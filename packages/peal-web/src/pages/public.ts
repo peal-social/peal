@@ -51,6 +51,7 @@ import {
   signedOutSignIn,
   signedOutText,
 } from "#pages/signed-out.ts";
+import { formatPostTime } from "#posts/post-time.ts";
 import { linkOfToken, tokenOfFragment } from "#review/link-token.ts";
 import { visitedPreviewOf } from "#review/previewed.ts";
 import { stillSays } from "#review/threads.ts";
@@ -357,7 +358,7 @@ export const CreateWorkspaceComponent = Html.component({
     const tr = createTranslator(h.props.locale);
 
     if (model.checkingExisting) {
-      return h.div.class("py-6 text-center text-sm text-muted-foreground").children("…");
+      return h.div.class("py-6 text-center text-ui text-muted-foreground").children("…");
     }
 
     // A name empty once trimmed says a name is needed; any other refusal
@@ -1393,7 +1394,9 @@ export const OAuthWorkspacePage = Html.component({
             AuthOAuthContinueCommand.make({ workspaceId }).pipe(
               Command.match({
                 onFailure: () =>
-                  OAuthWorkspaceMsg.Failed({ message: "Could not continue authorization." }),
+                  OAuthWorkspaceMsg.Failed({
+                    message: createTranslator($.props.locale).t("OAuth.workspace.failed"),
+                  }),
                 onSuccess: ({ redirectUri }) => OAuthWorkspaceMsg.Redirecting({ url: redirectUri }),
               }),
             ),
@@ -1444,8 +1447,9 @@ export const OAuthWorkspacePage = Html.component({
           onSome: ({ workspaces }) =>
             workspaces.length === 0
               ? uiEmptyState(h, {
+                  description: tr.t("OAuth.workspace.empty"),
                   illustration: emptyMembersIllustration(h),
-                  title: "No workspaces available",
+                  title: tr.t("OAuth.workspace.emptyTitle"),
                 })
               : uiListFrame(
                   h,
@@ -1547,7 +1551,9 @@ export const OAuthConsentPage = Html.component({
             }).pipe(
               Command.match({
                 onFailure: () =>
-                  OAuthConsentMsg.Failed({ message: "Could not complete authorization." }),
+                  OAuthConsentMsg.Failed({
+                    message: createTranslator($.props.locale).t("OAuth.consent.failed"),
+                  }),
                 onSuccess: ({ redirectUrl }) =>
                   OAuthConsentMsg.Succeeded(redirectUrl === undefined ? {} : { redirectUrl }),
               }),
@@ -1566,7 +1572,9 @@ export const OAuthConsentPage = Html.component({
             }).pipe(
               Command.match({
                 onFailure: () =>
-                  OAuthConsentMsg.Failed({ message: "Could not complete authorization." }),
+                  OAuthConsentMsg.Failed({
+                    message: createTranslator($.props.locale).t("OAuth.consent.failed"),
+                  }),
                 onSuccess: ({ redirectUrl }) =>
                   OAuthConsentMsg.Succeeded(redirectUrl === undefined ? {} : { redirectUrl }),
               }),
@@ -2695,7 +2703,9 @@ const ReviewVisitView = Html.component({
       }
 
       if ($.model.visitorName.trim() === "") {
-        return $.evolve({ validationError: "Enter your name before approving." });
+        return $.evolve({
+          validationError: createTranslator($.props.locale).t("Review.page.nameRequiredToApprove"),
+        });
       }
 
       return $.evolve({ failure: null, lastAction: "approve", submitting: true }).run(
@@ -2730,7 +2740,9 @@ const ReviewVisitView = Html.component({
       }
 
       if ($.model.visitorName.trim() === "" || $.model.commentText.trim() === "") {
-        return $.evolve({ validationError: "Enter your name and requested changes." });
+        return $.evolve({
+          validationError: createTranslator($.props.locale).t("Review.page.changesRequired"),
+        });
       }
 
       return $.evolve({ failure: null, submitting: true, validationError: null }).run(
@@ -2819,7 +2831,9 @@ const ReviewVisitView = Html.component({
       }
 
       if ($.model.visitorName.trim() === "" || $.model.commentText.trim() === "") {
-        return $.evolve({ validationError: "Enter your name and a comment." });
+        return $.evolve({
+          validationError: createTranslator($.props.locale).t("Review.page.commentRequired"),
+        });
       }
 
       if ($.model.replyThreadId !== null) {
@@ -2917,29 +2931,36 @@ const ReviewVisitView = Html.component({
             model.anchorChannelId === null ? null : channelNameOf(model.anchorChannelId);
 
           return h.div.class("flex flex-col gap-4").children(
-            h.div
-              .class("flex flex-wrap items-center justify-between gap-2")
-              .children(
-                h.div
-                  .class("flex items-center gap-2")
-                  .children(
-                    uiBadge(h, visited.status, "secondary"),
-                    h.span
-                      .class("text-xs text-muted-foreground")
-                      .children(tr.t("Review.preview.hint")),
-                  ),
-                visited.schedule !== null &&
-                  h.span
-                    .class("font-mono text-xs text-muted-foreground")
-                    .children(DateTime.formatIso(visited.schedule.at)),
+            h.div.class("flex flex-wrap items-center justify-between gap-2").children(
+              h.div.class("flex items-center gap-2").children(
+                uiBadge(
+                  h,
+                  tr.t("Posts.status", {
+                    status:
+                      visited.status === "Draft"
+                        ? "draft"
+                        : visited.status === "PendingApproval"
+                          ? "awaitingApproval"
+                          : "scheduled",
+                  }),
+                  "secondary",
+                ),
+                h.span
+                  .class("text-ui-xs text-muted-foreground")
+                  .children(tr.t("Review.preview.hint")),
               ),
+              visited.schedule !== null &&
+                h.span
+                  .class("text-ui-xs tabular-nums text-muted-foreground")
+                  .children(formatPostTime(visited.schedule.at, h.props.locale)),
+            ),
             preview.channels.length === 0
               ? uiCard(h).children(
                   h.div.class("flex flex-col gap-2").children(
                     ...visited.content.parts.map((part, idx) =>
                       h.p
                         .key(`part-${String(idx)}`)
-                        .class("whitespace-pre-wrap text-sm text-foreground")
+                        .class("whitespace-pre-wrap text-ui leading-copy text-foreground")
                         .children(part.text || tr.t("Review.preview.noText")),
                     ),
                   ),
@@ -2957,7 +2978,7 @@ const ReviewVisitView = Html.component({
                             .class("flex items-center gap-2")
                             .children(
                               h.span
-                                .class("text-sm font-medium text-foreground")
+                                .class("text-ui font-medium text-foreground")
                                 .children(channelLabel),
                               channel.platform !== null &&
                                 uiBadge(
@@ -2981,8 +3002,8 @@ const ReviewVisitView = Html.component({
                         h.p
                           .class(
                             channel.text === ""
-                              ? "mt-2 text-xs italic text-muted-foreground"
-                              : "mt-2 whitespace-pre-wrap text-sm text-foreground",
+                              ? "mt-2 text-ui-xs italic text-muted-foreground"
+                              : "mt-2 whitespace-pre-wrap text-ui leading-copy text-foreground",
                           )
                           .children(
                             channel.text === "" ? tr.t("Review.preview.noText") : channel.text,
@@ -2993,7 +3014,7 @@ const ReviewVisitView = Html.component({
                               h.div
                                 .key(item.mediaId)
                                 .class(
-                                  "hairline rounded-md bg-surface-2/40 px-2.5 py-1.5 text-xs text-muted-foreground",
+                                  "hairline rounded-md bg-surface-2/40 px-2.5 py-1.5 text-ui-xs text-muted-foreground",
                                 )
                                 .children(
                                   item.altText !== ""
@@ -3007,7 +3028,7 @@ const ReviewVisitView = Html.component({
                             .class("mt-3 flex flex-col gap-2 border-l-2 border-border pl-3")
                             .children(
                               h.span
-                                .class("text-xs font-medium text-muted-foreground")
+                                .class("text-ui-xs font-medium text-muted-foreground")
                                 .children(tr.t("Review.preview.partsLabel")),
                               ...channel.followUps.map((part, partIndex) =>
                                 h.div
@@ -3016,7 +3037,7 @@ const ReviewVisitView = Html.component({
                                   .children(
                                     h.div
                                       .class(
-                                        "flex items-center gap-2 text-xs text-muted-foreground",
+                                        "flex items-center gap-2 text-ui-xs text-muted-foreground",
                                       )
                                       .children(
                                         h.span.children(
@@ -3030,7 +3051,9 @@ const ReviewVisitView = Html.component({
                                           ),
                                       ),
                                     h.p
-                                      .class("whitespace-pre-wrap text-sm text-foreground")
+                                      .class(
+                                        "whitespace-pre-wrap text-ui leading-copy text-foreground",
+                                      )
                                       .children(part.text || tr.t("Review.preview.noText")),
                                   ),
                               ),
@@ -3044,7 +3067,7 @@ const ReviewVisitView = Html.component({
                   ...preview.poll.choices.map((choice, idx) =>
                     h.div
                       .key(`poll-${String(idx)}`)
-                      .class("hairline rounded-md px-3 py-1.5 text-xs text-foreground")
+                      .class("hairline rounded-md px-3 py-1.5 text-ui-xs text-foreground")
                       .children(choice),
                   ),
                 ),
@@ -3052,7 +3075,7 @@ const ReviewVisitView = Html.component({
             shownThreads.length > 0 &&
               h.div.class("flex flex-col gap-2").children(
                 h.h2
-                  .class("text-sm font-medium text-foreground")
+                  .class("text-ui font-medium text-foreground")
                   .children(tr.t("Review.thread.title")),
                 uiListFrame(
                   h,
@@ -3062,7 +3085,7 @@ const ReviewVisitView = Html.component({
 
                     return h.div
                       .key(thread.id)
-                      .class("flex flex-col gap-1.5 px-4 py-3 text-xs")
+                      .class("flex flex-col gap-1.5 px-4 py-3 text-ui-xs")
                       .children(
                         h.div.class("flex flex-wrap items-center justify-between gap-2").children(
                           h.div.class("flex flex-wrap items-center gap-1.5").children(
@@ -3126,7 +3149,7 @@ const ReviewVisitView = Html.component({
                     model.replyThreadId !== null &&
                       h.div
                         .class(
-                          "flex items-center justify-between gap-2 text-xs text-muted-foreground",
+                          "flex items-center justify-between gap-2 text-ui-xs text-muted-foreground",
                         )
                         .children(
                           h.span.children(tr.t("Review.form.answerLabel")),
@@ -3139,7 +3162,7 @@ const ReviewVisitView = Html.component({
                     activeAnchorName !== null &&
                       h.div
                         .class(
-                          "flex items-center justify-between gap-2 text-xs text-muted-foreground",
+                          "flex items-center justify-between gap-2 text-ui-xs text-muted-foreground",
                         )
                         .children(
                           h.span.children(

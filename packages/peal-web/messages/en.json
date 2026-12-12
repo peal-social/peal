@@ -2874,7 +2874,9 @@
       "picking": "Continuing…",
       "empty": "You do not belong to any workspace yet. Create one, then connect the application again.",
       "create": "Create a workspace",
-      "continueWith": "Continue with {workspace}"
+      "continueWith": "Continue with {workspace}",
+      "emptyTitle": "No workspaces available",
+      "failed": "Could not continue authorization."
     },
     "consent": {
       "title": "Allow {client} to use Peal?",
@@ -3594,7 +3596,10 @@
       "copy": "Copy",
       "copied": "Key copied.",
       "copyFailed": "The key could not be copied. Select it and copy it yourself.",
-      "done": "I saved it"
+      "done": "I saved it",
+      "namePlaceholder": "CI / automation",
+      "revokedToast": "API key revoked.",
+      "status": "{status, select, active {Active} other {Revoked}}"
     },
     "partner": {
       "description": "A partner account lets a product of yours use Peal for its own customers: one workspace for each of them, created and used through the API with a partner key, and hosted links where they connect their social accounts without a Peal account.",
@@ -3670,6 +3675,12 @@
       "oauthAppAdded": "Custom OAuth app added.",
       "oauthAppRemove": "Remove",
       "oauthAppRemoved": "Custom OAuth app removed.",
+      "nameRequired": "Enter a partner name.",
+      "activeBadge": "Active partner",
+      "customerWorkspaces": "{count, plural, =0 {No customer workspaces} one {# customer workspace} other {# customer workspaces}}",
+      "keyNamePlaceholder": "Production backend",
+      "keyStatus": "{status, select, active {Active} other {Revoked}}",
+      "oauthAppNamePlaceholder": "My Product OAuth App",
       "usageReport": {
         "title": "Usage per customer",
         "description": "What the account and its customers' workspaces used each UTC day, and per workspace over the period. Counts only: nothing here is priced.",
@@ -4854,7 +4865,10 @@
       "approved": "Thank you: the post is approved, and scheduled.",
       "approvedLate": "Thank you: the post is approved. Its time had passed, so it was not published: the team will give it a new one.",
       "changesSent": "Thank you: your request was sent, and the post went back to its author.",
-      "decided": "{status, select, approved {This post was approved.} changesRequested {Changes were requested on this post.} other {No approval is asked for this post now.}}"
+      "decided": "{status, select, approved {This post was approved.} changesRequested {Changes were requested on this post.} other {No approval is asked for this post now.}}",
+      "nameRequiredToApprove": "Enter your name before approving.",
+      "changesRequired": "Enter your name and requested changes.",
+      "commentRequired": "Enter your name and a comment."
     },
     "policy": {
       "title": "Approvals",
@@ -4944,7 +4958,10 @@
     "addFromLibrary": "Add from library",
     "openMedia": "Go to Media",
     "nothingChosen": "Nothing chosen yet",
-    "prompt": "Prompt"
+    "prompt": "Prompt",
+    "renderQueued": "Queued",
+    "renderStatus": "Render status",
+    "renderProgress": "Generation {id}: {status, select, queued {queued} running {running} ended {finished} other {{status}}}"
   },
   "Tags": {
     "description": "Tags file the workspace’s posts: by campaign, by subject, by client. A tag has a name and a colour, shows on the post in the drafts and on the calendar, and filters the calendar.",
@@ -5427,7 +5444,8 @@
     "staffResetConfirm": "Reset it",
     "staffResetDone": "Two-step verification is off for {name}, who is signed out everywhere.",
     "staffResetTitle": "Reset two-step verification for {name}?",
-    "staffConsoleRequires": "This server requires staff to have two-step verification on to use the console."
+    "staffConsoleRequires": "This server requires staff to have two-step verification on to use the console.",
+    "requireToggle": "{required, select, true {Required (turn off)} other {Optional (require)}}"
   },
   "Recycling": {
     "title": "Repeating posts",
@@ -5697,7 +5715,8 @@
     "save": "Save",
     "saved": "The feed is saved.",
     "madeBy": "Made from an item of a feed.",
-    "openFeed": "See the feed"
+    "openFeed": "See the feed",
+    "removeFeed": "Remove feed"
   },
   "Platforms": {
     "title": "Platforms",

@@ -100,7 +100,7 @@ export const setupFrame = <Msg, R = never>(
       .children(
         h.div.class("flex min-w-0 items-center gap-2 sm:gap-3").children(
           pealMark(h, "size-6 shrink-0"),
-          h.span.class("text-sm font-semibold text-foreground").children("Peal"),
+          h.span.class("text-ui font-semibold text-foreground").children("Peal"),
           options.backHref !== null &&
             uiLinkButton(h, {
               className: "ml-1",
@@ -110,7 +110,9 @@ export const setupFrame = <Msg, R = never>(
             }).children(icon(h, ArrowLeft, "size-3.5"), options.tr.t("AppPage.back")),
         ),
         h.div
-          .class("flex min-w-0 shrink-0 items-center gap-2 text-xs text-muted-foreground sm:gap-3")
+          .class(
+            "flex min-w-0 shrink-0 items-center gap-2 text-ui-xs text-muted-foreground sm:gap-3",
+          )
           .children(
             h.span.class("hidden max-w-48 truncate sm:inline").children(options.user.email),
             uiButton(h, {
@@ -832,7 +834,7 @@ export const workspaceFrame = <Msg, R = never, RA = never, RC = never, RT = neve
       ? h.div
           .attr("role", "status")
           .class(
-            "flex items-center justify-between gap-3 border-b border-warning/30 bg-warning-tint px-4 py-1.5 text-xs font-medium text-warning-text",
+            "flex items-center justify-between gap-3 border-b border-warning/30 bg-warning-tint px-4 py-1.5 text-ui-xs font-medium text-warning-text",
           )
           .children(
             h.span(

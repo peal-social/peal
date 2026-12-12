@@ -445,7 +445,7 @@ const SignatureCardRow = Html.component({
 
     return Option.match(AsyncResult.value(h.queries.card), {
       onNone: () =>
-        h.div.class("px-4 py-3 text-xs text-muted-foreground").children(h.props.signatureId),
+        h.div.class("px-4 py-3 text-ui-xs text-muted-foreground").children(h.props.signatureId),
       onSome: (snap) =>
         Option.match(snap.state, {
           onNone: () => h.div.class("hidden"),
@@ -556,7 +556,7 @@ const SignatureCardRow = Html.component({
                         model.editScope === "channel" &&
                           (channels.length === 0
                             ? h.p
-                                .class("self-center text-xs text-muted-foreground")
+                                .class("self-center text-ui-xs text-muted-foreground")
                                 .children(tr.t("Signatures.noChannels"))
                             : uiSelect(h, {
                                 ariaLabel: tr.t("Signatures.channel"),
@@ -614,7 +614,9 @@ const SignatureCardRow = Html.component({
                             ),
                           ),
                         h.p
-                          .class("whitespace-pre-wrap text-xs text-muted-foreground")
+                          .class(
+                            "whitespace-pre-wrap text-ui-xs leading-copy text-muted-foreground",
+                          )
                           .children(signature.text),
                       ),
                     h.div.class("flex shrink-0 items-center gap-1").children(
@@ -951,7 +953,7 @@ export const SignaturesSettingsPage = Html.component({
                         .children(tr.t("Signatures.channel")),
                       channels.length === 0
                         ? h.p
-                            .class("text-xs text-muted-foreground")
+                            .class("text-ui-xs text-muted-foreground")
                             .children(tr.t("Signatures.noChannels"))
                         : uiSelect(h, {
                             ariaLabel: tr.t("Signatures.channel"),
@@ -1254,7 +1256,8 @@ const SetCardRow = Html.component({
     const channels = rosterSocialChannelsOf(h.queries.roster);
 
     return Option.match(AsyncResult.value(h.queries.card), {
-      onNone: () => h.div.class("px-4 py-3 text-xs text-muted-foreground").children(h.props.setId),
+      onNone: () =>
+        h.div.class("px-4 py-3 text-ui-xs text-muted-foreground").children(h.props.setId),
       onSome: (snap) =>
         Option.match(snap.state, {
           onNone: () => h.div.class("hidden"),
@@ -1311,7 +1314,7 @@ const SetCardRow = Html.component({
                           .children(tr.t("ChannelSets.editDrops", { count: missing.length })),
                       channels.length === 0
                         ? h.p
-                            .class("text-xs text-muted-foreground")
+                            .class("text-ui-xs text-muted-foreground")
                             .children(tr.t("ChannelSets.noChannels"))
                         : h.div.class("flex flex-wrap gap-2").children(
                             ...channels.map((channel) => {
@@ -1615,7 +1618,7 @@ export const ChannelSetsSettingsPage = Html.component({
                     .children(tr.t("ChannelSets.channelsHint", { max: maxSocialAccountsPerSet })),
                   channels.length === 0
                     ? h.p
-                        .class("text-xs text-muted-foreground")
+                        .class("text-ui-xs text-muted-foreground")
                         .children(tr.t("ChannelSets.noChannels"))
                     : h.div.class("flex flex-wrap gap-2").children(
                         ...channels.map((channel) => {

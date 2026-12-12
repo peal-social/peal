@@ -394,7 +394,7 @@ const QueueCardRow = Html.component({
 
     return Option.match(AsyncResult.value(h.queries.card), {
       onNone: () =>
-        h.div.class("px-4 py-3 text-xs text-muted-foreground").children(h.props.queueId),
+        h.div.class("px-4 py-3 text-ui-xs text-muted-foreground").children(h.props.queueId),
       onSome: (snap) =>
         Option.match(snap.state, {
           onNone: () => h.div.class("hidden"),
@@ -1025,7 +1025,9 @@ export const QueuesSettingsPage = Html.component({
                     .class("text-ui-xs text-ink-tertiary")
                     .children(tr.t("Queues.channelsHint", { max: maxSocialAccountsPerQueue })),
                   channels.length === 0
-                    ? h.p.class("text-xs text-muted-foreground").children(tr.t("Queues.noChannels"))
+                    ? h.p
+                        .class("text-ui-xs text-muted-foreground")
+                        .children(tr.t("Queues.noChannels"))
                     : h.div.class("flex flex-wrap gap-2").children(
                         ...channels.map((channel) => {
                           const checked = model.channelIds.includes(channel.id);
@@ -1186,14 +1188,15 @@ const RecyclingCardRow = Html.component({
     const tr = createTranslator(h.props.locale);
 
     return Option.match(AsyncResult.value(h.queries.card), {
-      onNone: () => h.div.class("px-4 py-3 text-xs text-muted-foreground").children(h.props.ruleId),
+      onNone: () =>
+        h.div.class("px-4 py-3 text-ui-xs text-muted-foreground").children(h.props.ruleId),
       onSome: (snap) =>
         Option.match(snap.state, {
           onNone: () => h.div.class("hidden"),
           onSome: (rule) =>
             rule._tag !== "Kept"
               ? h.div.class("hidden")
-              : h.div.class("flex flex-col gap-2 px-4 py-3 text-sm").children(
+              : h.div.class("flex flex-col gap-2 px-4 py-3 text-ui").children(
                   model.failure !== null &&
                     commandFailureAlert(h, model.failure, {
                       locale: h.props.locale,
@@ -1206,16 +1209,16 @@ const RecyclingCardRow = Html.component({
                       .class("flex items-center gap-2")
                       .children(
                         h.span
-                          .class("font-mono text-xs text-foreground")
+                          .class("font-mono text-ui-xs text-foreground")
                           .children(rule.sourcePostId),
-                        uiBadge(h, `${String(rule.made)} made`, "secondary"),
+                        uiBadge(h, tr.t("Recycling.made", { made: rule.made }), "secondary"),
                       ),
                     uiButton(h, {
                       disabled: model.stopping,
                       onPress: RecyclingRowMsg.ClickedStop(),
                       size: "xs",
                       variant: "destructive",
-                    }).children("Stop"),
+                    }).children(tr.t("Recycling.stop")),
                   ),
                 ),
         }),
@@ -1269,7 +1272,7 @@ export const RecyclingSettingsPage = Html.component({
               ? uiEmptyState(h, {
                   headingLevel: 3,
                   illustration: emptyAutomationsIllustration(h),
-                  title: "No active recycling rules",
+                  title: tr.t("Recycling.empty"),
                 })
               : uiSettingsCard(
                   h,
@@ -1431,7 +1434,8 @@ const FollowUpCardRow = Html.component({
     const channels = rosterSocialChannelsOf(h.queries.roster);
 
     return Option.match(AsyncResult.value(h.queries.card), {
-      onNone: () => h.div.class("px-4 py-3 text-xs text-muted-foreground").children(h.props.ruleId),
+      onNone: () =>
+        h.div.class("px-4 py-3 text-ui-xs text-muted-foreground").children(h.props.ruleId),
       onSome: (snap) =>
         Option.match(snap.state, {
           onNone: () => h.div.class("hidden"),
@@ -1491,7 +1495,7 @@ const FollowUpCardRow = Html.component({
                   h.p.class("font-medium text-foreground").children(followUpSummaryOf(tr, rule)),
                   rule.comment !== null &&
                     h.p
-                      .class("whitespace-pre-wrap text-xs text-muted-foreground")
+                      .class("whitespace-pre-wrap text-ui-xs leading-copy text-muted-foreground")
                       .children(rule.comment),
                   rule.endedReason !== null &&
                     h.p
@@ -2069,14 +2073,16 @@ export const CommentRulesSettingsPage = Html.component({
               ? uiEmptyState(h, {
                   headingLevel: 3,
                   illustration: emptyAutomationsIllustration(h),
-                  title: "No comment automations",
+                  title: tr.t("CommentRules.empty"),
                 })
               : uiSettingsCard(
                   h,
                   ...rows.map((row) =>
                     h.div
                       .key(row.automationId)
-                      .class("flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs")
+                      .class(
+                        "flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-ui-xs",
+                      )
                       .children(
                         h.div
                           .class("flex flex-col gap-0.5")
@@ -2087,7 +2093,13 @@ export const CommentRulesSettingsPage = Html.component({
                             h.span.class("text-muted-foreground").children(row.reply),
                           ),
                         h.div.class("flex items-center gap-1.5").children(
-                          uiBadge(h, row.paused ? "Paused" : "Active", "secondary"),
+                          uiBadge(
+                            h,
+                            tr.t("CommentRules.status", {
+                              status: row.paused ? "paused" : "active",
+                            }),
+                            "secondary",
+                          ),
                           uiButton(h, {
                             disabled: model.submitting,
                             onPress: CommentRulesMsg.ClickedAction({
@@ -2096,7 +2108,9 @@ export const CommentRulesSettingsPage = Html.component({
                             }),
                             size: "xs",
                             variant: "outline",
-                          }).children(row.paused ? "Resume" : "Pause"),
+                          }).children(
+                            row.paused ? tr.t("CommentRules.resume") : tr.t("CommentRules.pause"),
+                          ),
                           uiButton(h, {
                             disabled: model.submitting,
                             onPress: CommentRulesMsg.ClickedAction({
@@ -2105,7 +2119,7 @@ export const CommentRulesSettingsPage = Html.component({
                             }),
                             size: "xs",
                             variant: "destructive",
-                          }).children("Stop"),
+                          }).children(tr.t("CommentRules.stop")),
                         ),
                       ),
                   ),
@@ -2171,14 +2185,15 @@ const FeedCardRow = Html.component({
     const tr = createTranslator(h.props.locale);
 
     return Option.match(AsyncResult.value(h.queries.card), {
-      onNone: () => h.div.class("px-4 py-3 text-xs text-muted-foreground").children(h.props.feedId),
+      onNone: () =>
+        h.div.class("px-4 py-3 text-ui-xs text-muted-foreground").children(h.props.feedId),
       onSome: (snap) =>
         Option.match(snap.state, {
           onNone: () => h.div.class("hidden"),
           onSome: (feed) =>
             feed._tag !== "Following"
               ? h.div.class("hidden")
-              : h.div.class("flex flex-col gap-2 px-4 py-3 text-sm").children(
+              : h.div.class("flex flex-col gap-2 px-4 py-3 text-ui").children(
                   model.failure !== null &&
                     commandFailureAlert(h, model.failure, {
                       locale: h.props.locale,
@@ -2194,11 +2209,11 @@ const FeedCardRow = Html.component({
                           .class("truncate font-medium text-foreground")
                           .children(feed.title ?? feed.address),
                         h.p
-                          .class("truncate font-mono text-xs text-muted-foreground")
+                          .class("truncate font-mono text-ui-xs text-muted-foreground")
                           .children(feed.address),
                       ),
                     uiButton(h, {
-                      ariaLabel: "Remove feed",
+                      ariaLabel: tr.t("Feeds.removeFeed"),
                       disabled: model.removing,
                       onPress: FeedRowMsg.ClickedRemove(),
                       size: "icon-sm",
@@ -2254,7 +2269,7 @@ export const FeedsSettingsPage = Html.component({
               ? uiEmptyState(h, {
                   headingLevel: 3,
                   illustration: emptyAutomationsIllustration(h),
-                  title: "No RSS / Atom feeds followed",
+                  title: tr.t("Feeds.empty"),
                 })
               : uiSettingsCard(
                   h,

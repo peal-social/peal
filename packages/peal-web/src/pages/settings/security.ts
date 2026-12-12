@@ -163,15 +163,7 @@ export const SecuritySettingsPage = Html.component({
                   disabled: model.submitting,
                   onPress: SecuritySettingsMsg.ClickedToggleTwoStep({ required: !required }),
                   variant: required ? "secondary" : "brand",
-                }).children(
-                  h.props.locale === "en"
-                    ? required
-                      ? "Required (turn off)"
-                      : "Optional (require)"
-                    : required
-                      ? tr.t("TwoStep.stopRequiring")
-                      : tr.t("TwoStep.requireConfirmAction"),
-                ),
+                }).children(tr.t("TwoStep.requireToggle", { required: String(required) })),
               );
             },
           }),
@@ -421,7 +413,7 @@ const ApiKeyCreateForm = Html.component({
                   uiInput(h, {
                     id: "api-key-name",
                     onUpdate: (value) => ApiKeyCreateMsg.ChangedName({ value }),
-                    placeholder: "CI / automation",
+                    placeholder: tr.t("WorkspaceSettings.apiKeys.namePlaceholder"),
                     required: true,
                     type: "text",
                     value: model.name,
@@ -548,14 +540,17 @@ export const ApiKeysSettingsPage = Html.component({
     ClosedRevokeConfirm: ($) => $.evolve({ confirmRevokeId: null }),
     KeyCreated: ($) =>
       $.run(retryKeysCmd.make({ workspaceId: $.props.workspaceId }).pipe(Command.asNoop)),
-    Revoked: ($) =>
-      $.evolve({ lastRevokeId: null, revokeFailure: null, submitting: false }).run(
+    Revoked: ($) => {
+      const tr = createTranslator($.props.locale);
+
+      return $.evolve({ lastRevokeId: null, revokeFailure: null, submitting: false }).run(
         ShowToastCommand.make({
           id: "api-key-revoked",
-          title: "API key revoked.",
+          title: tr.t("WorkspaceSettings.apiKeys.revokedToast"),
           type: "success",
         }).pipe(Command.asNoop),
-      ),
+      );
+    },
     RevokeFailed: ($, { error }) => $.evolve({ revokeFailure: error, submitting: false }),
   },
   view: (h, model) => {
@@ -648,11 +643,20 @@ export const ApiKeysSettingsPage = Html.component({
                                   keyCanPublish ? "default" : "outline",
                                 ),
                               ),
-                              h.span
-                                .class("font-mono text-muted-foreground")
-                                .children(
-                                  `${tr.t("WorkspaceSettings.apiKeys.startsWith", { start: item.start })} · ${item.revokedAt === null ? "Active" : "Revoked"}`,
-                                ),
+                              (() => {
+                                const [beforeStart = "", afterStart = ""] = tr
+                                  .t("WorkspaceSettings.apiKeys.startsWith", { start: "\0" })
+                                  .split("\0");
+
+                                return h.span.class("text-muted-foreground").children(
+                                  beforeStart,
+                                  h.code.class("font-mono text-foreground").children(item.start),
+                                  afterStart,
+                                  ` · ${tr.t("WorkspaceSettings.apiKeys.status", {
+                                    status: item.revokedAt === null ? "active" : "revoked",
+                                  })}`,
+                                );
+                              })(),
                             ),
                             item.revokedAt === null &&
                               uiButton(h, {

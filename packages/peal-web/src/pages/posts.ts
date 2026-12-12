@@ -3273,7 +3273,7 @@ export const PostsPage = Html.component({
                       }),
                     uiKeyValueRow(h, {
                       children: h.span
-                        .class("font-mono text-xs tabular-nums")
+                        .class("text-ui-xs tabular-nums")
                         .children(
                           inspected.scheduledAt !== null
                             ? formatPostTime(inspected.scheduledAt, h.props.locale)
@@ -3283,13 +3283,13 @@ export const PostsPage = Html.component({
                     }),
                     uiKeyValueRow(h, {
                       children: h.span
-                        .class("font-mono text-xs tabular-nums")
+                        .class("text-ui-xs tabular-nums")
                         .children(formatPostTime(inspected.createdAt, h.props.locale)),
                       label: tr.t("Posts.List.orderCreated"),
                     }),
                     uiKeyValueRow(h, {
                       children: h.span
-                        .class("truncate text-xs")
+                        .class("truncate text-ui-xs")
                         .children(
                           inspected.socialAccountIds.length > 0
                             ? postChannelsTitle(inspected)

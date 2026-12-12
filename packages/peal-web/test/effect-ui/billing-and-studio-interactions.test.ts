@@ -1,5 +1,5 @@
 import { assert, describe, expect, it } from "@effect/vitest";
-import { DateTime, Effect, Layer, Option, Schema } from "effect";
+import { DateTime, Effect, Layer, Option, Schema, Stream } from "effect";
 import { Command, Component, Query, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
@@ -17,6 +17,7 @@ import {
 } from "effect/ui/kit";
 import { Locator, TestHost } from "effect/ui/testing";
 import { rateCard } from "peal-contract/rate-card";
+import { GenerationId } from "peal-domain-assistant/Generation/Generation.id";
 import { CalendarMonth } from "peal-domain-billing/Period/Period.id";
 import { CalendarDay } from "peal-domain-shared/CalendarDay";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
@@ -31,6 +32,7 @@ import {
   BillingCustomerPanel,
   BillingPage,
   StudioEditorPage,
+  StudioGenerationProgress,
 } from "#pages/billing-notifications-studio.ts";
 import { captionClipOf } from "#studio/captions.ts";
 import { draftKeyOf, draftOf, storedDraftOf } from "#studio/draft.ts";
@@ -657,6 +659,59 @@ describe("StudioEditorPage document, captions, relay, drafts, and prompt strippi
           .click(HtmlLocator.role("button", { name: "Médiathèque" }))
           .expect(HtmlLocator.role("dialog", { name: "Médiathèque" }))
           .toExist();
+      }),
+  );
+
+  it.effect(
+    "renders localized French generation progress status via StudioGenerationProgress",
+    () =>
+      Effect.gen(function* () {
+        const generationId = GenerationId.make("gen_000000000000000000000000000001");
+
+        const queuedLayer = Layer.mergeAll(
+          AssistantUI.Progress.toLayer(
+            Effect.succeed(() =>
+              Stream.make({
+                cursor: 0,
+                state: Option.none(),
+              }),
+            ),
+          ),
+          Query.layer(),
+        );
+        const queuedPlay = yield* HtmlPlay.make(
+          Component.provide(StudioGenerationProgress, queuedLayer),
+          { generationId, locale: "fr" },
+        ).pipe(Effect.provide(TestHost.layer()));
+
+        yield* queuedPlay.expect(Locator.text("En attente")).toExist();
+
+        const runningLayer = Layer.mergeAll(
+          AssistantUI.Progress.toLayer(
+            Effect.succeed(() =>
+              Stream.make({
+                cursor: 1,
+                state: Option.some({
+                  ending: null,
+                  kind: null,
+                  status: "running" as const,
+                  workspaceId: wsId,
+                }),
+              }),
+            ),
+          ),
+          Query.layer(),
+        );
+        const runningPlay = yield* HtmlPlay.make(
+          Component.provide(StudioGenerationProgress, runningLayer),
+          { generationId, locale: "fr" },
+        ).pipe(Effect.provide(TestHost.layer()));
+
+        yield* runningPlay.expect(Locator.text("État du rendu")).toExist();
+        yield* runningPlay
+          .expect(Locator.text(`Génération ${generationId}\u00a0: en cours`))
+          .toExist();
+        yield* runningPlay.expect(Locator.text("running")).toBeAbsent();
       }),
   );
 });

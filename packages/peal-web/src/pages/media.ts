@@ -649,7 +649,7 @@ const MediaInspectorDetails = Html.component({
       media.status === "rejected" &&
         rejectionReason !== null &&
         h.p
-          .class("text-ui-xs text-destructive")
+          .class("text-ui-xs text-destructive-text")
           .children(tr.t(`Media.rejected.${rejectionReason}`)),
       holdersCount > 0 &&
         h.p
@@ -687,7 +687,7 @@ const MediaInspectorDetails = Html.component({
           h.span
             .class(
               draft.saving === "failed"
-                ? "text-ui-xs text-destructive"
+                ? "text-ui-xs text-destructive-text"
                 : "text-ui-xs text-ink-tertiary",
             )
             .children(altStatusNotice),
@@ -1468,7 +1468,7 @@ export const MediaPage = Html.component({
                 upload.status === "failed" &&
                   upload.errorReason !== null &&
                   h.p
-                    .class("text-ui-xs text-destructive")
+                    .class("text-ui-xs text-destructive-text")
                     .children(formatUploadError(tr, upload.errorReason, upload.errorLimit)),
               );
           }),

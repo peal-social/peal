@@ -2297,7 +2297,6 @@ const BoostComposerDialog = Html.component({
         ? [
             uiButton(h, {
               onPress: BoostComposerMsg.ClickedClose(),
-              size: "sm",
               variant: "outline",
             }).children(tr.t("Ads.boost.closeDialog")),
             uiButton(h, {
@@ -2308,7 +2307,6 @@ const BoostComposerDialog = Html.component({
                     targetId: effectiveTargetId,
                   })
                 : BoostComposerMsg.ClickedReviewInvalid(),
-              size: "sm",
               variant: "brand",
             }).children(tr.t("Ads.boost.review")),
           ]
@@ -2316,7 +2314,6 @@ const BoostComposerDialog = Html.component({
             uiButton(h, {
               disabled: model.submitting,
               onPress: BoostComposerMsg.ClickedBack(),
-              size: "sm",
               variant: "outline",
             }).children(tr.t("Ads.boost.summary.back")),
             (() => {
@@ -2344,6 +2341,7 @@ const BoostComposerDialog = Html.component({
                   : tr.t("Ads.boost.review");
 
               return uiButton(h, {
+                className: "h-auto min-h-8 max-w-full py-1.5 text-center whitespace-normal",
                 disabled: !valid || model.submitting,
                 onPress: valid
                   ? BoostComposerMsg.ClickedConfirm({
@@ -2364,7 +2362,6 @@ const BoostComposerDialog = Html.component({
                       },
                     })
                   : BoostComposerMsg.ClickedBack(),
-                size: "sm",
                 variant: "brand",
               }).children(confirmLabel);
             })(),

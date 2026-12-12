@@ -83,7 +83,7 @@ export const uiSidebarItem = <Msg>(
     options.badge !== undefined
       ? h.span
           .attr("data-slot", "sidebar-item-badge")
-          .class("shrink-0 font-mono text-xs tabular-nums text-ink-tertiary")
+          .class("shrink-0 text-ui-xs tabular-nums text-ink-tertiary")
           .children(String(options.badge))
       : options.shortcut !== undefined && options.shortcut.length > 0
         ? h.span

@@ -161,7 +161,7 @@ export const uiInspectorPane = <Msg, R = never>(
                       .children(options.title),
                     options.subtitle !== undefined &&
                       h.span
-                        .class("truncate font-mono text-ui-xs text-ink-tertiary")
+                        .class("truncate text-ui-xs tabular-nums text-ink-tertiary")
                         .children(options.subtitle),
                   ),
                 onClose !== undefined &&
@@ -240,7 +240,7 @@ export const uiInspectorPane = <Msg, R = never>(
                               .children(options.title),
                             options.subtitle !== undefined &&
                               h.span
-                                .class("truncate font-mono text-ui-xs text-ink-tertiary")
+                                .class("truncate text-ui-xs tabular-nums text-ink-tertiary")
                                 .children(options.subtitle),
                           ),
                         onClose !== undefined &&

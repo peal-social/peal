@@ -113,7 +113,7 @@ const buttonSizeClasses: Readonly<Record<ButtonSize, string>> = {
   "icon-sm": "size-7 rounded-full font-medium",
   "icon-xs": "size-7 rounded-full font-medium",
   inline: "gap-1 rounded-lg px-1 py-0.25 text-ui-xs font-normal",
-  lg: "h-9.5 gap-1.5 rounded-full px-4 text-sm font-medium",
+  lg: "h-9.5 gap-1.5 rounded-full px-4 text-ui font-medium",
   sm: buttonToolbarSizeClass,
   // The signed-out pages' 44px pill (DESIGN.md, Signed-out pages).
   xl: "h-11 gap-1.5 rounded-full px-4.5 text-ui font-medium",
@@ -835,11 +835,13 @@ const uiFieldset = <Msg, R = never>(
                 .legend(
                   h.div
                     .attr("data-slot", "fieldset-legend")
-                    .class("text-sm font-semibold tracking-tight text-foreground"),
+                    .class("text-ui font-semibold text-foreground"),
                 )
                 .children(options.legend),
               options.description !== undefined &&
-                h.p.class("text-xs text-muted-foreground").children(options.description),
+                h.p
+                  .class("text-ui-xs leading-copy text-muted-foreground")
+                  .children(options.description),
             ),
           ...children,
         ),
@@ -921,12 +923,12 @@ const uiCardHeader = <Msg>(h: Html.H<Msg>, className?: string) =>
   h.div.attr("data-slot", "card-header").class(cx("flex flex-col gap-1", className));
 
 const uiCardTitle = <Msg>(h: Html.H<Msg>, className?: string) =>
-  h.div
-    .attr("data-slot", "card-title")
-    .class(cx("text-[15px] leading-snug font-semibold tracking-tight", className));
+  h.div.attr("data-slot", "card-title").class(cx("text-ui-lg font-semibold", className));
 
 const uiCardDescription = <Msg>(h: Html.H<Msg>, className?: string) =>
-  h.div.attr("data-slot", "card-description").class(cx("text-muted-foreground text-sm", className));
+  h.div
+    .attr("data-slot", "card-description")
+    .class(cx("text-muted-foreground text-ui leading-copy", className));
 
 const uiCardContent = <Msg>(h: Html.H<Msg>, className?: string) =>
   h.div.attr("data-slot", "card-content").class(cx("flex flex-col gap-3", className));
@@ -973,7 +975,7 @@ const uiAlert = <Msg>(
           .attr("data-slot", "alert-description")
           .class(
             cx(
-              "text-sm tabular-nums",
+              "text-ui leading-copy tabular-nums",
               variant === "default" ? "text-muted-foreground" : "text-current/90",
               options.title !== undefined && "mt-0.5",
             ),
@@ -1387,7 +1389,7 @@ const uiRadioGroup = <Msg>(
           ...options.items.map((item) =>
             h.label
               .key(item.value)
-              .class("flex cursor-pointer items-start gap-2.5 text-sm text-foreground select-none")
+              .class("flex cursor-pointer items-start gap-2.5 text-ui text-foreground select-none")
               .children(
                 group
                   .radio({
@@ -1414,7 +1416,9 @@ const uiRadioGroup = <Msg>(
                   .children(
                     h.span.class("font-medium leading-snug").children(item.label),
                     item.description !== undefined &&
-                      h.span.class("text-xs text-muted-foreground").children(item.description),
+                      h.span
+                        .class("text-ui-xs leading-copy text-muted-foreground")
+                        .children(item.description),
                   ),
               ),
           ),
@@ -1707,7 +1711,9 @@ const uiFileDrop = <Msg>(
             .trigger(h.button.attr("type", "button").class(buttonClasses("outline", "sm")))
             .children(options.label),
           options.description !== undefined &&
-            h.p.class("text-xs text-muted-foreground").children(options.description),
+            h.p
+              .class("text-ui-xs leading-copy text-muted-foreground")
+              .children(options.description),
         ),
   });
 
@@ -1856,6 +1862,7 @@ const uiTable = <Msg, R = never>(
   options: {
     readonly className?: string;
     readonly containerClassName?: string;
+    readonly density?: "compact" | "default";
   },
   ...children: readonly View.Input<Msg, R>[]
 ) =>
@@ -1872,7 +1879,8 @@ const uiTable = <Msg, R = never>(
         .attr("data-slot", "table")
         .class(
           cx(
-            "w-full caption-bottom border-collapse text-left text-ui leading-copy tabular-nums",
+            "w-full caption-bottom border-collapse text-left leading-copy tabular-nums",
+            options.density === "compact" ? "text-ui-xs" : "text-ui",
             options.className,
           ),
         )
@@ -1918,7 +1926,7 @@ const uiTableHead = <Msg, R = never>(
     .attr("data-slot", "table-head")
     .class(
       cx(
-        "h-9 px-3 text-left align-middle text-[11px] font-medium tracking-[0.04em] uppercase whitespace-nowrap text-muted-foreground",
+        "h-9 px-3 text-left align-middle text-micro font-medium tracking-[0.04em] uppercase whitespace-nowrap text-muted-foreground",
         className,
       ),
     )
@@ -1931,7 +1939,7 @@ const uiTableCell = <Msg, R = never>(
 ) =>
   h.td
     .attr("data-slot", "table-cell")
-    .class(cx("px-3 py-2 align-middle text-[13px] text-foreground", className))
+    .class(cx("px-3 py-2 align-middle text-foreground", className))
     .children(...children);
 
 const uiListToolbar = <Msg, R = never>(
@@ -1975,13 +1983,13 @@ const uiSelectionBar = <Msg, R = never>(
     })
     .class(
       cx(
-        "hairline-strong bg-popover/96 text-popover-foreground shadow-overlay fixed bottom-6 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 overflow-x-auto rounded-full px-3 py-1.5 text-ui backdrop-blur-xl",
+        "hairline-strong bg-popover text-popover-foreground shadow-overlay fixed bottom-6 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 overflow-x-auto rounded-full px-3 py-1.5 text-ui",
         options.className,
       ),
     )
     .children(
       h.span
-        .class("px-1.5 text-xs font-medium tabular-nums text-foreground")
+        .class("px-1.5 text-ui-xs font-medium tabular-nums text-foreground")
         .children(options.countLabel),
       uiSeparator(h, "vertical", "h-4"),
       h.div.class("flex items-center gap-1.5").children(options.actions),

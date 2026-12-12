@@ -108,7 +108,7 @@ const renderOptionField = <Msg>(
   const rawValue = ctx.values[field.name];
   const problemNode =
     problem !== undefined
-      ? h.p.class("text-ui-xs text-destructive").children(problemText(ctx.tr, field, problem))
+      ? h.p.class("text-ui-xs text-destructive-text").children(problemText(ctx.tr, field, problem))
       : false;
   const noteNode =
     limits?.note !== undefined
@@ -355,7 +355,7 @@ export const renderChannelOptionsSection = <Msg>(
         ...mediaFit.problems.map((problem, idx) =>
           h.p
             .key(`mfit-${ctx.channelId}-${String(idx)}`)
-            .class("text-ui-xs text-destructive")
+            .class("text-ui-xs text-destructive-text")
             .children(mediaProblemText(ctx.tr, ctx.handle, problem)),
         ),
       ),
@@ -468,7 +468,7 @@ export const renderChannelPreviews = <Msg>(
             ),
           preview.refused &&
             h.p
-              .class("text-ui-xs text-destructive")
+              .class("text-ui-xs text-destructive-text")
               .children(options.tr.t("Posts.Preview.refused")),
           preview.textNotSent
             ? h.p

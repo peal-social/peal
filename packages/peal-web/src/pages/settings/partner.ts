@@ -706,7 +706,7 @@ const PartnerKeyCreateForm = Html.component({
                     id: "partner-key-name",
                     maxLength: 80,
                     onUpdate: (value) => PartnerKeyCreateMsg.ChangedName({ value }),
-                    placeholder: "Production backend",
+                    placeholder: tr.t("WorkspaceSettings.partner.keyNamePlaceholder"),
                     required: true,
                     type: "text",
                     value: model.name,
@@ -1148,7 +1148,7 @@ const PartnerOAuthAppsSection = Html.component({
                     id: "partner-oauth-name",
                     maxLength: 100,
                     onUpdate: (value) => PartnerOAuthAppsMsg.ChangedName({ value }),
-                    placeholder: "My Product OAuth App",
+                    placeholder: tr.t("WorkspaceSettings.partner.oauthAppNamePlaceholder"),
                     required: true,
                     type: "text",
                     value: model.name,
@@ -1387,7 +1387,9 @@ export const PartnerSettingsPage = Html.component({
       const name = decodePartnerName($.model.name);
 
       if ($.model.submitting || Option.isNone(name)) {
-        return $.evolve({ validationError: "Enter a partner name." });
+        const tr = createTranslator($.props.locale);
+
+        return $.evolve({ validationError: tr.t("WorkspaceSettings.partner.nameRequired") });
       }
 
       return $.evolve({
@@ -1550,10 +1552,12 @@ export const PartnerSettingsPage = Html.component({
                 uiSettingsRow(
                   h,
                   {
-                    description: `${String(customers.length)} customer workspace(s)`,
+                    description: tr.t("WorkspaceSettings.partner.customerWorkspaces", {
+                      count: customers.length,
+                    }),
                     label: openState.name,
                   },
-                  uiBadge(h, "Active partner", "default"),
+                  uiBadge(h, tr.t("WorkspaceSettings.partner.activeBadge"), "default"),
                 ),
               ),
               PartnerDetailsForm(h, {
@@ -1617,28 +1621,26 @@ export const PartnerSettingsPage = Html.component({
                               "flex min-h-15 flex-wrap items-center justify-between gap-2 px-4 py-3 text-ui-xs",
                             )
                             .children(
-                              h.div
-                                .class("flex min-w-0 flex-1 flex-col gap-1")
-                                .children(
-                                  h.div
-                                    .class("flex flex-wrap items-center gap-2")
-                                    .children(
-                                      h.span
-                                        .class("font-medium text-foreground")
-                                        .children(`${item.name} (${item.start}…)`),
-                                      uiBadge(
-                                        h,
-                                        item.revokedAt === null ? "Active" : "Revoked",
-                                        item.revokedAt === null ? "default" : "outline",
-                                      ),
-                                    ),
-                                  item.scopes.length > 0 &&
-                                    h.div
-                                      .class("flex flex-wrap gap-1")
-                                      .children(
-                                        ...item.scopes.map((scope) => uiBadge(h, scope, "outline")),
-                                      ),
+                              h.div.class("flex min-w-0 flex-1 flex-col gap-1").children(
+                                h.div.class("flex flex-wrap items-center gap-2").children(
+                                  h.span
+                                    .class("font-medium text-foreground")
+                                    .children(`${item.name} (${item.start}…)`),
+                                  uiBadge(
+                                    h,
+                                    tr.t("WorkspaceSettings.partner.keyStatus", {
+                                      status: item.revokedAt === null ? "active" : "revoked",
+                                    }),
+                                    item.revokedAt === null ? "default" : "outline",
+                                  ),
                                 ),
+                                item.scopes.length > 0 &&
+                                  h.div
+                                    .class("flex flex-wrap gap-1")
+                                    .children(
+                                      ...item.scopes.map((scope) => uiBadge(h, scope, "outline")),
+                                    ),
+                              ),
                               item.revokedAt === null &&
                                 uiButton(h, {
                                   ariaLabel: tr.t("WorkspaceSettings.partner.revokeKey", {

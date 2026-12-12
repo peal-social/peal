@@ -13,7 +13,8 @@ import { Locator, TestHost } from "effect/ui/testing";
 import { Slug } from "peal-domain-access/Workspace/Slug.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { AccessUI } from "#api/domain-ui.ts";
-import { AuthOAuthConsentCommand } from "#auth/commands.ts";
+import { AuthOAuthConsentCommand, AuthOAuthContinueCommand } from "#auth/commands.ts";
+import { AuthError } from "#auth/service.ts";
 import { ReadRouterHashCommand } from "#browser/router-commands.ts";
 import {
   CompletePlatformCallbackCommand,
@@ -27,6 +28,7 @@ import {
   ContractPage,
   desiredDayOf,
   OAuthConsentPage,
+  OAuthWorkspacePage,
   renderContractPage,
   renderDataDeletionPage,
 } from "#pages/public.ts";
@@ -632,5 +634,96 @@ describe("a partner's look on its hosted pages", () => {
       yield* play.expect(logo).toHaveAttribute("src", "https://cdn.example.com/acme-embed.svg");
       yield* play.expect(HtmlLocator.role("link", { name: "Peal" })).toBeAbsent();
     }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+});
+
+describe("OAuth pages localize empty state and authorization failures in French", () => {
+  it.effect("renders French empty state and continue failure on OAuthWorkspacePage", () =>
+    Effect.gen(function* () {
+      const fr = createTranslator("fr");
+
+      const emptyLayer = Layer.mergeAll(
+        TestHost.layer(),
+        Query.layer(),
+        AccessUI.Workspaces.toLayer(Effect.succeed(() => Effect.succeed({ workspaces: [] }))),
+        AuthOAuthContinueCommand.toLayer(Effect.succeed(unexpected)),
+      );
+
+      yield* Effect.gen(function* () {
+        const play = yield* HtmlPlay.make(OAuthWorkspacePage, {
+          locale: "fr",
+          signedIn: true,
+        });
+        yield* play.expect(Locator.text(fr.t("OAuth.workspace.emptyTitle"))).toExist();
+        yield* play.expect(Locator.text(fr.t("OAuth.workspace.empty"))).toExist();
+      }).pipe(Effect.provide(emptyLayer));
+
+      const failLayer = Layer.mergeAll(
+        TestHost.layer(),
+        Query.layer(),
+        AccessUI.Workspaces.toLayer(
+          Effect.succeed(() =>
+            Effect.succeed({
+              workspaces: [
+                {
+                  name: "Atelier Nord",
+                  role: "owner" as const,
+                  slug: Slug.make("atelier-nord"),
+                  twoStepRequired: false,
+                  workspaceId: wsId,
+                },
+              ],
+            }),
+          ),
+        ),
+        AuthOAuthContinueCommand.toLayer(
+          Effect.succeed(() =>
+            Effect.fail(new AuthError({ code: "OAUTH_FAILED", message: "failed", status: 500 })),
+          ),
+        ),
+      );
+
+      yield* Effect.gen(function* () {
+        const play = yield* HtmlPlay.make(OAuthWorkspacePage, {
+          locale: "fr",
+          signedIn: true,
+        });
+        yield* play.click(
+          HtmlLocator.role("button", {
+            name: fr.t("OAuth.workspace.continueWith", { workspace: "Atelier Nord" }),
+          }),
+        );
+        yield* play.expect(HtmlLocator.role("alert")).toHaveText(fr.t("OAuth.workspace.failed"));
+      }).pipe(Effect.provide(failLayer));
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("renders French failure alert on OAuthConsentPage when authorization fails", () =>
+    Effect.gen(function* () {
+      const fr = createTranslator("fr");
+
+      const layer = Layer.mergeAll(
+        TestHost.layer(),
+        Query.layer(),
+        AccessUI.Workspaces.toLayer(Effect.succeed(() => Effect.succeed({ workspaces: [] }))),
+        AuthOAuthConsentCommand.toLayer(
+          Effect.succeed(() =>
+            Effect.fail(new AuthError({ code: "OAUTH_FAILED", message: "failed", status: 500 })),
+          ),
+        ),
+      );
+
+      yield* Effect.gen(function* () {
+        const play = yield* HtmlPlay.make(OAuthConsentPage, {
+          activeWorkspaceId: wsId,
+          clientId: "cli_test",
+          locale: "fr",
+          rawScope: "post:read",
+          signedIn: true,
+        });
+        yield* play.click(HtmlLocator.role("button", { name: fr.t("OAuth.consent.allow") }));
+        yield* play.expect(HtmlLocator.role("alert")).toHaveText(fr.t("OAuth.consent.failed"));
+      }).pipe(Effect.provide(layer));
+    }).pipe(Effect.scoped),
   );
 });
