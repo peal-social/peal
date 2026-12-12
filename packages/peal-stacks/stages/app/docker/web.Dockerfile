@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.28.0@sha256:bb22d9815c728170f72750f4e5b0d672e06176142e1d602c7e66c050100b7e5b
 
-# The production image of peal-web: Effect UI SSR + Vite client bundle served
+# The production image of peal-web: Vite CSR SPA + Effect HTTP server served
 # on Node, as a user without privileges. Build it from the repository root:
 #
 #   bun nx run peal-docker:build-web-image
@@ -74,7 +74,7 @@ ARG POSTHOG_CLI_PROJECT_ID=""
 ARG POSTHOG_CLI_HOST="https://eu.i.posthog.com"
 
 RUN --mount=type=secret,id=posthog_cli_api_key,required=false \
-    if [ -n "$POSTHOG_CLI_PROJECT_ID" ] && [ -s /run/secrets/posthog_cli_api_key ]; then \
+    if [ -f packages/peal-web/scripts/upload-sourcemaps.sh ] && [ -n "$POSTHOG_CLI_PROJECT_ID" ] && [ -s /run/secrets/posthog_cli_api_key ]; then \
       SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt \
       POSTHOG_CLI_API_KEY="$(tr -d '\r\n' < /run/secrets/posthog_cli_api_key)" \
       POSTHOG_CLI_PROJECT_ID="$POSTHOG_CLI_PROJECT_ID" \
@@ -84,7 +84,7 @@ RUN --mount=type=secret,id=posthog_cli_api_key,required=false \
     fi && \
     find packages/peal-web/dist/client -name '*.map' -delete
 
-# Runtime: Node serving the Effect UI SSR handler and Vite client assets.
+# Runtime: Node serving the Vite CSR SPA bundle and API proxy.
 FROM node:26.14.0-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389
 
 WORKDIR /app
@@ -97,7 +97,6 @@ COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/packages/peal-web/package.json packages/peal-web/
 COPY --from=build /app/packages/peal-web/node_modules packages/peal-web/node_modules
 COPY --from=build /app/packages/peal-web/dist/client packages/peal-web/dist/client
-COPY --from=build /app/packages/peal-web/dist/server packages/peal-web/dist/server
 COPY --from=build /app/packages/peal-web/src packages/peal-web/src
 
 USER node

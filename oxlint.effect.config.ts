@@ -403,6 +403,7 @@ export default defineConfig({
         "packages/peal-server/src/Outbound/Transport.ts",
         "packages/peal-server/src/Platforms/Bluesky/Dpop.ts",
         "packages/peal-server/src/Platforms/Snapchat/SnapchatAdapter.ts",
+        "packages/peal-web/src/server.ts",
       ],
       rules: { "effecttsgo/node-builtin-import": "off" },
     },

@@ -1,0 +1,149 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter/wght.css";
+@import "./tokens.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+@custom-variant desktop (@media (width > 1024px));
+@custom-variant sidebar (@media (width > 880px));
+@custom-variant tablet (@media (width > 640px));
+@custom-variant mobile (@media (width <= 640px));
+
+@theme inline {
+  --font-sans: var(--peal-font-sans);
+  --font-mono: var(--peal-font-mono);
+
+  /* Surfaces */
+  --color-chrome: var(--peal-chrome);
+  --color-canvas: var(--peal-canvas);
+  --color-surface-subtle: var(--peal-surface-subtle);
+  --color-surface-control: var(--peal-surface-control);
+  --color-surface-active: var(--peal-surface-active);
+  --color-surface-tab-active: var(--peal-surface-tab-active);
+  --color-surface-overlay: var(--peal-surface-overlay);
+  --color-surface-overlay-control: var(--peal-surface-overlay-control);
+  --color-surface-overlay-active: var(--peal-surface-overlay-active);
+  --color-glass: var(--peal-glass-bg);
+
+  /* Borders */
+  --color-hairline: var(--peal-border-hairline);
+  --color-subtle: var(--peal-border-subtle);
+  --color-control: var(--peal-border-control);
+  --color-overlay: var(--peal-border-overlay);
+  --color-kbd: var(--peal-border-kbd);
+
+  /* Inks */
+  --color-ink-primary: var(--peal-ink-primary);
+  --color-ink-secondary: var(--peal-ink-secondary);
+  --color-ink-tertiary: var(--peal-ink-tertiary);
+  --color-ink-quaternary: var(--peal-ink-quaternary);
+
+  /* Brand & Status */
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--peal-accent-hover);
+  --color-brand-foreground: var(--peal-accent-foreground);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-soft-foreground: var(--brand-soft-foreground);
+  --color-danger: var(--peal-danger);
+  --color-danger-soft: var(--peal-danger-soft);
+  --color-danger-text: var(--peal-danger-text);
+  --color-warning: var(--peal-warning);
+  --color-warning-soft: var(--peal-warning-soft);
+  --color-warning-text: var(--peal-warning-text);
+  --color-success: var(--peal-success);
+  --color-success-soft: var(--peal-success-soft);
+  --color-success-text: var(--peal-success-text);
+
+  /* Semantic aliases for #ui/* primitives */
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+
+  /* Shadows */
+  --shadow-canvas: var(--peal-shadow-canvas);
+  --shadow-pill-ring: var(--peal-shadow-pill-ring);
+  --shadow-pill-ring-active: var(--peal-shadow-pill-ring-active);
+  --shadow-popover: var(--peal-shadow-popover);
+  --shadow-palette: var(--peal-shadow-palette);
+  --shadow-glass: var(--peal-shadow-glass);
+
+  /* Radii */
+  --radius-kbd: var(--peal-radius-kbd);
+  --radius-control: var(--peal-radius-control);
+  --radius-row: var(--peal-radius-row);
+  --radius-canvas: var(--peal-radius-canvas);
+  --radius-dock: var(--peal-radius-dock);
+}
+
+@layer base {
+  *,
+  *::before,
+  *::after {
+    border-color: var(--peal-border-hairline);
+  }
+
+  html,
+  body {
+    height: 100%;
+    overflow: hidden;
+    background-color: var(--peal-chrome);
+    color: var(--peal-ink-primary);
+    font-family: var(--peal-font-sans);
+    font-size: 13px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  #app {
+    height: 100%;
+    width: 100%;
+  }
+
+  :focus-visible {
+    outline: 1.5px solid var(--peal-focus-ring);
+    outline-offset: 1px;
+  }
+
+  ::selection {
+    background-color: var(--peal-accent-soft);
+    color: var(--peal-ink-primary);
+  }
+
+  /* Subtle scrollbars */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--peal-border-subtle) transparent;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/* Frosted glass surface used by mobile bottom dock & compose FAB */
+.peal-glass {
+  background-color: var(--peal-glass-bg);
+  backdrop-filter: saturate(1.8) blur(20px);
+  -webkit-backdrop-filter: saturate(1.8) blur(20px);
+}
