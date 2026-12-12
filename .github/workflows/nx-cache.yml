@@ -34,10 +34,6 @@ jobs:
         with:
           filter: blob:none
           persist-credentials: false
-          sparse-checkout: |
-            /*
-            !/.repos/
-          sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup
         with:
           bun-canary: "true"
@@ -72,10 +68,6 @@ jobs:
         with:
           filter: blob:none
           persist-credentials: false
-          sparse-checkout: |
-            /*
-            !/.repos/
-          sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup
         with:
           nx-cache: build
@@ -100,16 +92,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [server, web, stacks, domain, docs, packages]
+        part: [server, stacks, domain, docs, packages]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           filter: blob:none
           persist-credentials: false
-          sparse-checkout: |
-            /*
-            !/.repos/
-          sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup
         with:
           nx-cache: typecheck-${{ matrix.part }}

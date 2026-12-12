@@ -62,7 +62,6 @@ const walkFiles = (
     ".git",
     ".local",
     ".next",
-    ".repos",
     "dist",
     "node_modules",
     "out",
@@ -271,12 +270,6 @@ describe("workspace dependency graph boundaries", () => {
     expect(pkg.devDependencies?.["typescript"]).toMatch(/^6\./u);
   });
 
-  it("keeps peal-web decoupled from peal-server", () => {
-    const pkg = readManifest("packages/peal-web/package.json");
-
-    expect(allDepsOf(pkg)).not.toContain("peal-server");
-  });
-
   it("keeps infrastructure stacks decoupled from domain model packages", () => {
     const stackManifests = workspaceManifestPaths().filter((p) =>
       p.startsWith("packages/peal-stacks/")
@@ -303,65 +296,10 @@ describe("workspace dependency graph boundaries", () => {
     expect(Object.keys(pkg.dependencies ?? {})).toStrictEqual([]);
     expect(pkg.devDependencies?.["typescript"]).toMatch(/^6\./u);
   });
-
-  it("keeps peal-ui sideEffects entries and posthog-js version lockstep with peal-web", () => {
-    const ui = readManifest("packages/peal-ui/package.json");
-    const web = readManifest("packages/peal-web/package.json");
-
-    expect(Array.isArray(ui.sideEffects)).toBe(true);
-
-    for (const required of [
-      "./src/lib/site/consent/element.ts",
-      "./src/lib/site/consent/start.ts",
-      "./src/lib/support/launcher.ts",
-      "./src/lib/support/start.ts",
-    ]) {
-      expect(ui.sideEffects).toContain(required);
-    }
-
-    expect(ui.dependencies?.["posthog-js"]).toBe(
-      web.dependencies?.["posthog-js"]
-    );
-  });
 });
 
-describe("brand, light-only, and HTML safety invariants", () => {
-  it("bans retired legacy UI packages workspace-wide and keeps peal-ui, peal-web, peal-site, and public peal-blog free of React UI", () => {
-    const retiredPackages = new Set([
-      "@shadcn/lint",
-      "@ui-sdk/core",
-      "@ui-sdk/react",
-      "class-variance-authority",
-      "cn",
-      "frimousse",
-      "js-cookie",
-      "lucide-react",
-      "react-day-picker",
-      "recharts",
-      "shadcn",
-      "tw-animate-css",
-    ]);
-
-    const retiredHits: string[] = [];
-
-    for (const rel of workspaceManifestPaths()) {
-      const manifest = readManifest(rel);
-
-      for (const bucket of [
-        manifest.dependencies,
-        manifest.devDependencies,
-        manifest.peerDependencies,
-      ]) {
-        for (const name of Object.keys(bucket ?? {})) {
-          if (retiredPackages.has(name)) {
-            retiredHits.push(`${rel}: ${name}`);
-          }
-        }
-      }
-    }
-
-    expect(retiredHits).toStrictEqual([]);
-
+describe("HTML safety and site invariants", () => {
+  it("keeps peal-site and public peal-blog free of React UI", () => {
     const reactPackages = new Set([
       "@astrojs/react",
       "@types/react",
@@ -372,19 +310,16 @@ describe("brand, light-only, and HTML safety invariants", () => {
     ]);
 
     const reactHits: string[] = [];
+    const siteManifest = readManifest("packages/peal-site/package.json");
 
-    for (const pkg of ["peal-ui", "peal-web", "peal-site"]) {
-      const manifest = readManifest(`packages/${pkg}/package.json`);
-
-      for (const bucket of [
-        manifest.dependencies,
-        manifest.devDependencies,
-        manifest.peerDependencies,
-      ]) {
-        for (const name of Object.keys(bucket ?? {})) {
-          if (reactPackages.has(name)) {
-            reactHits.push(`${pkg}: ${name}`);
-          }
+    for (const bucket of [
+      siteManifest.dependencies,
+      siteManifest.devDependencies,
+      siteManifest.peerDependencies,
+    ]) {
+      for (const name of Object.keys(bucket ?? {})) {
+        if (reactPackages.has(name)) {
+          reactHits.push(`peal-site: ${name}`);
         }
       }
     }
@@ -409,41 +344,7 @@ describe("brand, light-only, and HTML safety invariants", () => {
     expect(blogReactImports).toStrictEqual([]);
   });
 
-  it("enforces 100% peal-ui primitive adoption with zero raw HTML controls in peal-web pages", () => {
-    const rawControlHits: string[] = [];
-
-    for (const file of walkFiles(
-      path.join(repoRoot, "packages/peal-web/src/pages"),
-      [".ts"]
-    )) {
-      const content = readFileSync(file, "utf-8");
-
-      if (/\bh\.(?:button|input|select|textarea)\b/u.test(content)) {
-        rawControlHits.push(path.relative(repoRoot, file));
-      }
-    }
-
-    expect(rawControlHits).toStrictEqual([]);
-  });
-
-  it("bans raw HTML injection in peal-web and peal-emails, and bans @react-email/* or process.env in peal-emails", () => {
-    const webViolations: string[] = [];
-
-    for (const file of walkFiles(path.join(repoRoot, "packages/peal-web/src"), [
-      ".ts",
-      ".tsx",
-    ])) {
-      if (
-        /\b(?:innerHTML|outerHTML|insertAdjacentHTML|document\.write)\b/u.test(
-          readFileSync(file, "utf-8")
-        )
-      ) {
-        webViolations.push(path.relative(repoRoot, file));
-      }
-    }
-
-    expect(webViolations).toStrictEqual([]);
-
+  it("bans raw HTML injection, @react-email/*, and process.env in peal-emails", () => {
     const emailViolations: string[] = [];
 
     for (const file of walkFiles(

@@ -4,6 +4,7 @@
 //
 // Usage:
 //   bun scripts/local-pre-push.ts
+import { existsSync } from "node:fs";
 import path from "node:path";
 
 import {
@@ -64,10 +65,7 @@ const changedFilesSince = (base: string): readonly string[] => {
   return raw
     .split("\n")
     .map((line) => line.trim())
-    .filter(
-      (line) =>
-        line !== "" && !line.startsWith(".repos/") && !line.startsWith("repos/")
-    );
+    .filter((line) => line !== "");
 };
 
 interface Step {
@@ -109,11 +107,7 @@ const runStep = async (step: Step): Promise<StepOutcome> => {
   };
 };
 
-const heavyTypecheckProjects = new Set([
-  "peal-server",
-  "peal-web",
-  "peal-stacks-app",
-]);
+const heavyTypecheckProjects = new Set(["peal-server", "peal-stacks-app"]);
 
 const typecheckParallelism = (affected: readonly string[]): string =>
   affected.some((project) => heavyTypecheckProjects.has(project)) ? "1" : "4";
@@ -124,19 +118,27 @@ const buildSteps = (
   full: boolean,
   runUnitTests: boolean
 ): readonly Step[] => {
+  const existingFiles = files.filter((file) =>
+    existsSync(path.join(repoRoot, file))
+  );
+
   const steps: Step[] = [
     { cmd: ["bun", "run", "fmt:check"], label: "format (bun fmt)" },
-    {
-      cmd: [
-        "./node_modules/.bin/effect-tsgo",
-        "--tsrs-lint",
-        "oxlint",
-        "--deny-warnings",
-        "--no-error-on-unmatched-pattern",
-        ...files,
-      ],
-      label: "lint (changed files)",
-    },
+    ...(existingFiles.length > 0
+      ? [
+          {
+            cmd: [
+              "./node_modules/.bin/effect-tsgo",
+              "--tsrs-lint",
+              "oxlint",
+              "--deny-warnings",
+              "--no-error-on-unmatched-pattern",
+              ...existingFiles,
+            ],
+            label: "lint (changed files)",
+          },
+        ]
+      : []),
   ];
 
   const touchesScripts = files.some((file) => file.startsWith("scripts/"));

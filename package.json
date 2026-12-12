@@ -17,7 +17,6 @@
   "scripts": {
     "prepare": "bun scripts/patch-typescript.ts",
     "references": "bun scripts/references.ts",
-    "subtrees": "bun scripts/subtrees.ts",
     "fmt": "bun fmt --no-script --config=oxfmt.config.ts",
     "fmt:check": "bun fmt --no-script --config=oxfmt.config.ts --check",
     "check": "nx run-many -t typegen check --exclude=tag:parked && bun run fmt:check && effect-tsgo --tsrs-lint oxlint --deny-warnings",
@@ -46,9 +45,23 @@
     "ultracite": "8.3.1"
   },
   "overrides": {
+    "@alchemy.run/ai": "https://pkg.alchemy.run/@alchemy.run/ai/7a86cce",
+    "@alchemy.run/axiom": "https://pkg.alchemy.run/@alchemy.run/axiom/7a86cce",
+    "@alchemy.run/better-auth": "https://pkg.alchemy.run/@alchemy.run/better-auth/7a86cce",
+    "@alchemy.run/cloudflare": "https://pkg.alchemy.run/@alchemy.run/cloudflare/pr:4352:1b61ad6",
+    "@alchemy.run/docker": "https://pkg.alchemy.run/@alchemy.run/docker/pr:4352:1b61ad6",
+    "@alchemy.run/domain": "https://pkg.alchemy.run/@alchemy.run/domain/pr:4352:1b61ad6",
+    "@alchemy.run/drizzle": "https://pkg.alchemy.run/@alchemy.run/drizzle/7a86cce",
+    "@alchemy.run/effect-cluster": "https://pkg.alchemy.run/@alchemy.run/effect-cluster/pr:4352:1b61ad6",
+    "@alchemy.run/github": "https://pkg.alchemy.run/@alchemy.run/github/7a86cce",
+    "@alchemy.run/hetzner": "https://pkg.alchemy.run/@alchemy.run/hetzner/pr:4352:1b61ad6",
+    "@alchemy.run/pi": "https://pkg.alchemy.run/@alchemy.run/pi/7a86cce",
+    "@alchemy.run/sql": "https://pkg.alchemy.run/@alchemy.run/sql/pr:4352:1b61ad6",
+    "@alchemy.run/stripe": "https://pkg.alchemy.run/@alchemy.run/stripe/7a86cce",
     "@posthog/browser-common": "0.12.0",
     "@posthog/core": "1.68.0",
-    "@posthog/types": "1.425.1"
+    "@posthog/types": "1.425.1",
+    "alchemy": "https://pkg.alchemy.run/alchemy/pr:4352:1b61ad6"
   },
   "engines": {
     "bun": "1.4.5",

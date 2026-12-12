@@ -50,14 +50,11 @@ from which the SDK is generated, is shaped over them.
 The data lives in Postgres, one schema per bounded context, with Drizzle;
 media in any S3 API; and logs, metrics and traces go out over OpenTelemetry.
 
-The rules the code follows are in [AGENTS.md](../AGENTS.md),
-[`packages/peal-web/AGENTS.md`](../packages/peal-web/AGENTS.md), and the
+The rules the code follows are in [AGENTS.md](../AGENTS.md) and the
 repository's lints and invariant tests (`scripts/repo-invariants.test.ts`).
-Effect, Alchemy and distilled are vendored as read-only git subtrees under
-`.repos/vendor/` at their pinned release tags, and `bun run references`
-clones the other fast-moving frameworks Peal uses (Drizzle, Better Auth,
-ui-sdk and others) into `.local/references/` at the installed versions. Read
-them, not memory, before using an API. Never edit `.repos/`.
+`bun run references` clones fast-moving frameworks Peal uses into
+`.local/references/` at the installed versions. Read them, not memory, before
+using an API.
 
 ## Set up
 

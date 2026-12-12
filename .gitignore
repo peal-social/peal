@@ -32,9 +32,7 @@ __pycache__/
 !/.claude/skills/**
 *.log
 .idea/
-# Exclude vendored subtrees from editor search/auto-imports in shared settings
-/.vscode/*
-!/.vscode/settings.json
+.vscode/
 .DS_Store
 *.swp
 *~

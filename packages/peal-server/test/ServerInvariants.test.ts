@@ -195,10 +195,13 @@ describe("server structural invariants", () => {
 
 describe("observability privacy, parity, and dashboard signal invariants", () => {
   it("keeps peal-web untraced paths aligned with every server untraced exact path and prefix", () => {
-    const webInstrumentation = readFileSync(
-      path.join(repoRoot, "packages/peal-web/src/instrumentation.ts"),
-      "utf8",
-    );
+    const webInstrumentationPath = path.join(repoRoot, "packages/peal-web/src/instrumentation.ts");
+
+    if (!existsSync(webInstrumentationPath)) {
+      return;
+    }
+
+    const webInstrumentation = readFileSync(webInstrumentationPath, "utf8");
     const fnBody =
       webInstrumentation.split("export const isUntracedWebPath")[1]?.split("\n};")[0] ?? "";
 

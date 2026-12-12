@@ -28,8 +28,8 @@ import { type AlertingSetting, alertingSettings, type UptimeSettings } from "./S
 
 /** The status page's mark, icon and fonts, from the repository's `packages` (DESIGN.md). */
 const brandFiles: ReadonlyArray<{ readonly from: string; readonly to: string }> = [
-  { from: "peal-web/public/icon.svg", to: "mark.svg" },
-  { from: "peal-web/public/apple-icon.png", to: "apple-touch-icon.png" },
+  { from: "peal-site/public/favicon.svg", to: "mark.svg" },
+  { from: "peal-site/public/apple-touch-icon.png", to: "apple-touch-icon.png" },
   {
     from: "peal-ui/node_modules/geist/dist/fonts/geist-sans/Geist-Variable.woff2",
     to: "geist.woff2",

@@ -6,10 +6,7 @@ export const generated = [
   "packages/peal-site/changelog.json",
   "packages/peal-blog/emdash-env.d.ts",
   ".local/**",
-  // Vendored upstream reference repositories (git subtrees), MIT skills, and
-  // upstream effect-traits markdown & oxlint plugin files.
-  ".repos",
-  ".repos/**",
+  // MIT skills and upstream effect-traits markdown & oxlint plugin files.
   ".agents/skills/effect/**",
   ".agents/skills/tear/**",
   ".agents/traits/**",
@@ -42,7 +39,6 @@ export const effectPackages = [
   "packages/peal-mcp/**",
   "packages/peal-cli/**",
   "packages/peal-ui/**",
-  "packages/peal-web/**",
   "packages/peal-stacks/**",
 ];
 

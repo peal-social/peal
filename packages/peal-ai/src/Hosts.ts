@@ -30,7 +30,7 @@ interface Mentioned {
   readonly "~alchemy/AI/Mention": {
     readonly name: string;
     readonly tools: Effect.Effect<ReadonlyArray<never>, never, any>;
-    readonly as: Mention["~alchemy/AI/Mention"]["as"];
+    readonly acts: boolean;
   };
 }
 
@@ -49,8 +49,8 @@ export const on = <H>(
       get name() {
         return inner.name;
       },
-      get as() {
-        return inner.as;
+      get acts() {
+        return inner.acts;
       },
       tools: Effect.flatMap(Effect.service(host), (context) =>
         Effect.provideContext(inner.tools as Effect.Effect<ReadonlyArray<never>>, context),
