@@ -26,6 +26,7 @@ const address = () =>
 const password = "synthetic composer dialog journey password";
 const channelHandle = `@composer-${run.slice(0, 8)}@example.test`;
 const secondChannelHandle = `@composer-b-${run.slice(0, 8)}.bsky.test`;
+const thirdChannelHandle = `@composer-long-${run.slice(0, 8)}-extra-long-handle-for-mobile-truncation@example.test`;
 
 let workspaceId = "";
 
@@ -202,7 +203,7 @@ describe(
       expect(composerLayout.pillsSideBySide).toBe(true);
       expect(composerLayout.footerSingleRow).toBe(true);
       expect(composerLayout.footerAlignedRight).toBe(true);
-      expect(composerLayout.typeWhenWidth).toBeGreaterThanOrEqual(320);
+      expect(composerLayout.typeWhenWidth).toBeGreaterThanOrEqual(380);
       expect(composerLayout.uploadSize).toBe("xs");
       expect(composerLayout.uploadVariant).toBe("outline");
 
@@ -232,6 +233,38 @@ describe(
       await expect(dialog).toBeHidden();
       await expect(newPostButton).toBeFocused();
       expect(await pathOf(browser)).toBe(`/${workspaceId}/posts`);
+
+      // Seed a second Mastodon channel to cover multi-channel platform groups
+      // (`group.channels.length > 1`): verify group checkbox indeterminate
+      // (`aria-checked="mixed"`) when 1 of 2 channels is chosen, toggling all on
+      // and off cleanly, and pills wrapping side by side inside the group.
+      await seedChannel(
+        browser,
+        app.baseUrl,
+        workspaceId,
+        thirdChannelHandle,
+        "mastodon"
+      );
+      await app.open(`/${workspaceId}/posts`);
+      await untilSettled(browser);
+      await browser.keyboard.press("c");
+      await expect(dialog).toBeVisible();
+
+      const groupCheckbox = browser.locator("#composer-group-mastodon");
+      await expect(groupCheckbox).toBeVisible();
+      await expect(groupCheckbox).toHaveAttribute("aria-checked", "false");
+
+      await dialog.getByLabel(channelHandle).tap();
+      await expect(groupCheckbox).toHaveAttribute("aria-checked", "mixed");
+
+      await groupCheckbox.tap();
+      await expect(groupCheckbox).toHaveAttribute("aria-checked", "true");
+
+      await groupCheckbox.tap();
+      await expect(groupCheckbox).toHaveAttribute("aria-checked", "false");
+
+      await browser.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
     });
 
     test("dirty Escape opens discard confirmation; Keep editing preserves draft, Discard draft closes both; uiSelect works inside the modal with zero native selects", async ({
@@ -458,6 +491,50 @@ describe(
           .getByRole("combobox", "Langue")
       ).toBeVisible({ timeout: 20_000 });
 
+      // Verify `Type when` fits its French placeholder unclipped at desktop width.
+      await browser.setViewport({ height: 800, width: 1280 });
+      await app.open(`/fr/${workspaceId}/posts`);
+      await untilSettled(browser);
+      await browser.keyboard.press("c");
+
+      const frDesktopDialog = screen.getByRole(
+        "dialog",
+        "Nouvelle publication"
+      );
+
+      await expect(frDesktopDialog).toBeVisible();
+
+      const frTypeWhen = Schema.decodeUnknownSync(
+        Schema.Struct({
+          placeholderFits: Schema.Boolean,
+          placeholderLength: Schema.Number,
+          width: Schema.Number,
+        })
+      )(
+        await browser.evaluate(`(() => {
+          const input = document.querySelector('#composer-date-phrase');
+          if (!input) return { placeholderFits: false, placeholderLength: 0, width: 0 };
+          const style = getComputedStyle(input);
+          const canvas = document.createElement("canvas");
+          const ctx = canvas.getContext("2d");
+          ctx.font = style.font;
+          const textWidth = ctx.measureText(input.placeholder).width;
+          const available = input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+          return {
+            placeholderFits: textWidth <= available + 2,
+            placeholderLength: input.placeholder.length,
+            width: Math.round(input.getBoundingClientRect().width),
+          };
+        })()`)
+      );
+
+      expect(frTypeWhen.placeholderLength).toBeGreaterThan(35);
+      expect(frTypeWhen.width).toBeGreaterThanOrEqual(380);
+      expect(frTypeWhen.placeholderFits).toBe(true);
+
+      await browser.keyboard.press("Escape");
+      await expect(frDesktopDialog).toBeHidden();
+
       await browser.setViewport({ height: 844, width: 390 });
       await app.open(`/fr/${workspaceId}/posts`);
       await untilSettled(browser);
@@ -473,6 +550,7 @@ describe(
         Schema.Struct({
           height: Schema.Number,
           noOverflow: Schema.Boolean,
+          pillsFitViewport: Schema.Boolean,
           radius: Schema.String,
           width: Schema.Number,
         })
@@ -480,9 +558,15 @@ describe(
         await browser.evaluate(`(() => {
         const el = document.querySelector('[data-slot="composer-dialog"]');
         const rect = el.getBoundingClientRect();
+        const pills = [...el.querySelectorAll('[data-slot="composer-channel-pill"]')];
+        const pillsFitViewport = pills.length > 0 && pills.every((pill) => {
+          const p = pill.getBoundingClientRect();
+          return p.right <= rect.right + 1;
+        });
         return {
           height: Math.round(rect.height),
           noOverflow: el.scrollWidth <= el.clientWidth + 1,
+          pillsFitViewport,
           radius: getComputedStyle(el).borderTopLeftRadius,
           width: Math.round(rect.width),
         };
@@ -492,6 +576,7 @@ describe(
       expect(sheet).toEqual({
         height: 844,
         noOverflow: true,
+        pillsFitViewport: true,
         radius: "0px",
         width: 390,
       });

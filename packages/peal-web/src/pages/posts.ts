@@ -3095,19 +3095,22 @@ export const PostsPage = Html.component({
                             ? "unconfirmed"
                             : "warning",
                       ),
-                    h.span.class("hidden sm:inline-flex").children(
-                      uiLinkButton(h, {
-                        ariaLabel: tr.t("Posts.Import.openPost"),
-                        href: localizePath(`/${ws}/posts/${post.postId}`, h.props.locale),
-                        size: "icon-xs",
-                        variant: "ghost",
-                      })
-                        .attr("data-row-open", "")
-                        // Only the tab stop row's link is a tab stop, as its
-                        // checkbox: the others are reached through their row.
-                        .attr("tabindex", tabStop ? undefined : "-1")
-                        .children(icon(h, ExternalLink, "size-3.5")),
-                    ),
+                    h.span
+                      .attr("data-slot", "data-row-open")
+                      .class("hidden sm:inline-flex")
+                      .children(
+                        uiLinkButton(h, {
+                          ariaLabel: tr.t("Posts.Import.openPost"),
+                          href: localizePath(`/${ws}/posts/${post.postId}`, h.props.locale),
+                          size: "icon-xs",
+                          variant: "ghost",
+                        })
+                          .attr("data-row-open", "")
+                          // Only the tab stop row's link is a tab stop, as its
+                          // checkbox: the others are reached through their row.
+                          .attr("tabindex", tabStop ? undefined : "-1")
+                          .children(icon(h, ExternalLink, "size-3.5")),
+                      ),
                   ],
                 }),
             });

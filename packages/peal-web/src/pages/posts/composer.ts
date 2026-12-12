@@ -2311,8 +2311,8 @@ export const PostComposerPage = Html.component({
                               .attr("data-slot", "composer-channel-pill")
                               .class(
                                 checked
-                                  ? "inline-flex min-h-7 cursor-pointer items-center gap-1.5 rounded-full bg-brand-tint px-2.5 py-1 text-ui-xs font-medium text-brand-text shadow-control-ring-pressed transition-[background-color,color,box-shadow] duration-(--speed-control-fade) ease-control has-[:focus-visible]:ring-1 has-[:focus-visible]:ring-brand-focus"
-                                  : "inline-flex min-h-7 cursor-pointer items-center gap-1.5 rounded-full bg-transparent px-2.5 py-1 text-ui-xs font-medium text-ink-muted shadow-control-ring transition-[background-color,color,box-shadow] duration-(--speed-control-fade) ease-control hover:bg-control-hover hover:text-foreground has-[:focus-visible]:ring-1 has-[:focus-visible]:ring-brand-focus",
+                                  ? "inline-flex min-h-7 max-w-full cursor-pointer items-center gap-1.5 rounded-full bg-brand-tint px-2.5 py-1 text-ui-xs font-medium text-brand-text shadow-control-ring-pressed transition-[background-color,color,box-shadow] duration-(--speed-control-fade) ease-control"
+                                  : "inline-flex min-h-7 max-w-full cursor-pointer items-center gap-1.5 rounded-full bg-transparent px-2.5 py-1 text-ui-xs font-medium text-ink-muted shadow-control-ring transition-[background-color,color,box-shadow] duration-(--speed-control-fade) ease-control hover:bg-control-hover hover:text-foreground",
                               )
                               .children(
                                 uiCheckbox(h, {
@@ -2325,7 +2325,7 @@ export const PostComposerPage = Html.component({
                                     }),
                                 }),
                                 platformMark(h, ch.platform, "size-3.5 shrink-0"),
-                                h.span(ch.handle),
+                                h.span.class("min-w-0 truncate").children(ch.handle),
                               );
                           };
 
@@ -2342,7 +2342,7 @@ export const PostComposerPage = Html.component({
 
                           return h.div
                             .key(`group-${group.platform}`)
-                            .class("flex basis-full flex-col gap-1.5")
+                            .class("flex min-w-0 basis-full flex-col gap-1.5")
                             .children(
                               h.label
                                 .class(
@@ -2352,6 +2352,7 @@ export const PostComposerPage = Html.component({
                                   uiCheckbox(h, {
                                     checked: choice === "all",
                                     id: `composer-group-${group.platform}`,
+                                    indeterminate: choice === "some",
                                     onToggle: (checked) =>
                                       ComposerMsg.ToggledPlatformGroup({
                                         ids: [
@@ -3051,7 +3052,7 @@ export const PostComposerPage = Html.component({
                       .attr("for", "composer-date-phrase")
                       .class("shrink-0 text-ink-tertiary")
                       .children(tr.t("Posts.Composer.phraseLabel")),
-                    h.div.class("w-full max-w-full sm:w-88").children(
+                    h.div.class("w-full max-w-full sm:w-96").children(
                       uiInput(h, {
                         ariaLabel: tr.t("Posts.Composer.phraseLabel"),
                         id: "composer-date-phrase",

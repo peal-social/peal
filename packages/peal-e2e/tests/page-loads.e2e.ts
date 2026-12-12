@@ -689,42 +689,60 @@ describe("the workspace shell", () => {
       })
       .toBe(true);
 
-    const platformsAlignment = Schema.decodeUnknownSync(
-      Schema.Struct({
-        connectCount: Schema.Number,
-        connectedStatusCount: Schema.Number,
-        maxLeftDelta: Schema.Number,
-        statusPrecedesConnect: Schema.Boolean,
-      })
-    )(
-      await browser.evaluate(`(() => {
-        const buttons = [...document.querySelectorAll('[data-slot-platform-connect]')];
-        const lefts = buttons.map((el) => Math.round(el.getBoundingClientRect().left));
-        const minLeft = Math.min(...lefts);
-        const maxLeft = Math.max(...lefts);
-        const statusEls = [...document.querySelectorAll('[data-slot="data-row-status"]')];
-        const statusPrecedesConnect = statusEls.every((statusEl) => {
-          const row = statusEl.closest('[data-slot="data-row"]');
-          const connectBtn = row?.querySelector('[data-slot-platform-connect]');
-          return (
-            connectBtn !== null &&
-            connectBtn !== undefined &&
-            statusEl.getBoundingClientRect().right <= connectBtn.getBoundingClientRect().left + 1
-          );
-        });
-        return {
-          connectCount: buttons.length,
-          connectedStatusCount: statusEls.length,
-          maxLeftDelta: lefts.length > 0 ? maxLeft - minLeft : 999,
-          statusPrecedesConnect,
-        };
-      })()`)
-    );
+    const measurePlatformsAlignment = async (width: number, height: number) => {
+      await browser.setViewport({ height, width });
 
-    expect(platformsAlignment.connectCount).toBeGreaterThan(2);
-    expect(platformsAlignment.connectedStatusCount).toBeGreaterThan(0);
-    expect(platformsAlignment.maxLeftDelta).toBeLessThanOrEqual(1);
-    expect(platformsAlignment.statusPrecedesConnect).toBe(true);
+      return Schema.decodeUnknownSync(
+        Schema.Struct({
+          connectCount: Schema.Number,
+          connectedStatusCount: Schema.Number,
+          maxLeftDelta: Schema.Number,
+          noOverflow: Schema.Boolean,
+          statusPrecedesConnect: Schema.Boolean,
+        })
+      )(
+        await browser.evaluate(`(() => {
+          const buttons = [...document.querySelectorAll('[data-slot-platform-connect]')];
+          const lefts = buttons.map((el) => Math.round(el.getBoundingClientRect().left));
+          const minLeft = Math.min(...lefts);
+          const maxLeft = Math.max(...lefts);
+          const main = document.querySelector('[data-slot="workspace-main"]');
+          const statusEls = [...document.querySelectorAll('[data-slot="data-row-status"]')];
+          const statusPrecedesConnect = statusEls.every((statusEl) => {
+            const row = statusEl.closest('[data-slot="data-row"]');
+            const connectBtn = row?.querySelector('[data-slot-platform-connect]');
+            return (
+              connectBtn !== null &&
+              connectBtn !== undefined &&
+              statusEl.getBoundingClientRect().right <= connectBtn.getBoundingClientRect().left + 1
+            );
+          });
+          return {
+            connectCount: buttons.length,
+            connectedStatusCount: statusEls.length,
+            maxLeftDelta: lefts.length > 0 ? maxLeft - minLeft : 999,
+            noOverflow: main ? main.scrollWidth <= main.clientWidth + 1 : false,
+            statusPrecedesConnect,
+          };
+        })()`)
+      );
+    };
+
+    const platformsDesktop = await measurePlatformsAlignment(1280, 800);
+    expect(platformsDesktop.connectCount).toBeGreaterThan(2);
+    expect(platformsDesktop.connectedStatusCount).toBeGreaterThan(0);
+    expect(platformsDesktop.maxLeftDelta).toBeLessThanOrEqual(1);
+    expect(platformsDesktop.noOverflow).toBe(true);
+    expect(platformsDesktop.statusPrecedesConnect).toBe(true);
+
+    const platformsMobile = await measurePlatformsAlignment(390, 844);
+    expect(platformsMobile.connectCount).toBeGreaterThan(2);
+    expect(platformsMobile.connectedStatusCount).toBeGreaterThan(0);
+    expect(platformsMobile.maxLeftDelta).toBeLessThanOrEqual(1);
+    expect(platformsMobile.noOverflow).toBe(true);
+    expect(platformsMobile.statusPrecedesConnect).toBe(true);
+
+    await browser.setViewport({ height: 800, width: 1280 });
 
     const platformsSearch = browser.locator("#platforms-search");
     await platformsSearch.fill("zzznomatchplatform");

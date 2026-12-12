@@ -809,20 +809,20 @@
      control fade (at once under reduced motion); always shown on coarse
      pointers. They stay in the tab order, so Tab shows them. */
   & [data-slot="data-row-menu"],
-  & [data-row-open] {
+  & [data-slot="data-row-open"] {
     opacity: 0;
     transition: opacity var(--speed-control-fade) var(--ease-control);
   }
 
   &:where(:hover, :focus-within, [data-highlighted="true"]) [data-slot="data-row-menu"],
-  &:where(:hover, :focus-within, [data-highlighted="true"]) [data-row-open],
+  &:where(:hover, :focus-within, [data-highlighted="true"]) [data-slot="data-row-open"],
   & [data-slot="data-row-menu"]:has([aria-expanded="true"]) {
     opacity: 1;
   }
 
   @media (prefers-reduced-motion: reduce) {
     & [data-slot="data-row-menu"],
-    & [data-row-open] {
+    & [data-slot="data-row-open"] {
       transition: none;
     }
   }
@@ -832,7 +832,7 @@
       opacity: 1;
     }
 
-    & [data-row-open] {
+    & [data-slot="data-row-open"] {
       opacity: 1;
     }
   }
@@ -1212,18 +1212,6 @@ html:has([data-slot="selection-bar"]) [data-slot="data-list"] {
     gap: 1.25rem;
   }
 
-  [data-slot="header-icon-action"] {
-    /* Compact header icon-only actions (such as mobile "Import from a file")
-       render as a 36x36 circle inside the header with a centred 44x44 touch
-       hit area via ::after below. */
-    position: relative;
-    min-height: 2.25rem;
-    height: 2.25rem;
-    min-width: 2.25rem;
-    width: 2.25rem;
-  }
-
-  [data-slot="header-icon-action"]::after,
   [data-slot="context-header"] :is(
     [data-slot="icon-menu-trigger"],
     [data-slot="icon-popover-trigger"],

@@ -223,29 +223,50 @@ describe("the posts list's rows", { serial: true }, () => {
     await search.fill("");
     await expect(rows).toHaveCount(2);
 
-    // Header "Import from a file" is visible on Posts list (text pill on desktop,
-    // compact icon-only at 390px mobile) and hidden on Calendar and Approvals.
-    await expect(
-      browser
-        .locator('[data-slot="workspace-header-actions"]')
-        .getByRole("link", "Import from a file")
-    ).toBeVisible();
+    // Header "Import from a file" is visible on Posts list and Drafts (text pill
+    // on desktop, compact icon-only at 390px mobile) and hidden on Calendar and
+    // Approvals — both via direct routes and via in-place view switches.
+    const importLink = browser
+      .locator('[data-slot="workspace-header-actions"]')
+      .getByRole("link", "Import from a file");
+
+    await expect(importLink).toBeVisible();
+
+    await app.open(`/${workspaceId}/drafts`);
+    await expect(importLink).toBeVisible();
 
     await app.open(`/${workspaceId}/calendar`);
-    await expect(
-      browser
-        .locator('[data-slot="workspace-header-actions"]')
-        .getByRole("link", "Import from a file")
-    ).toHaveCount(0);
+    await expect(importLink).toHaveCount(0);
 
     await app.open(`/${workspaceId}/approvals`);
-    await expect(
-      browser
-        .locator('[data-slot="workspace-header-actions"]')
-        .getByRole("link", "Import from a file")
-    ).toHaveCount(0);
+    await expect(importLink).toHaveCount(0);
 
     await app.open(`/${workspaceId}/posts`);
+    await expect(rows).toHaveCount(2);
+    await expect(importLink).toBeVisible();
+
+    // Clicking the Approvals tab (`status=awaitingApproval`) hides Import.
+    const viewTabs = screen.getByRole("navigation", "Views");
+    await viewTabs.getByRole("link", "Needs approval").tap();
+    await expect
+      .poll(async () => await browser.evaluate<string>("location.search"))
+      .toContain("status=awaitingApproval");
+    await expect(importLink).toHaveCount(0);
+
+    await viewTabs.getByRole("link", "All posts").tap();
+    await expect(importLink).toBeVisible();
+
+    // Switching to Calendar via the Display popover (`layout=calendar`) hides Import.
+    await screen.getByRole("button", "Display").tap();
+    await screen.getByRole("button", "Calendar").tap();
+    await expect
+      .poll(async () => await browser.evaluate<string>("location.search"))
+      .toContain("layout=calendar");
+    await expect(importLink).toHaveCount(0);
+
+    await screen.getByRole("button", "Display").tap();
+    await screen.getByRole("button", "List").tap();
+    await expect(importLink).toBeVisible();
     await expect(rows).toHaveCount(2);
 
     // On 390×844 mobile: POST-XXXX and row-open link hide, compact date renders,

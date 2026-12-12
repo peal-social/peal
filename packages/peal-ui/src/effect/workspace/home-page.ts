@@ -145,10 +145,10 @@ export const uiQuickAction = <Msg>(
     h.a
       .attrs({ "data-slot": "quick-action", href: options.href })
       .class(
-        "flex min-h-11 min-w-0 flex-1 items-start gap-2.5 rounded-lg px-2 py-2 outline-none transition-[background-color] duration-(--speed-control-fade) ease-control hover:bg-control-hover focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-brand-focus",
+        `flex min-h-11 min-w-0 flex-1 ${options.detail === undefined ? "items-center" : "items-start"} gap-2.5 rounded-lg px-2 py-2 outline-none transition-[background-color] duration-(--speed-control-fade) ease-control hover:bg-control-hover focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-brand-focus`,
       )
       .children(
-        icon(h, options.icon, "mt-0.5 size-4 shrink-0 text-ink-tertiary"),
+        icon(h, options.icon, "size-4 shrink-0 text-ink-tertiary"),
         h.span
           .class("flex min-w-0 flex-1 flex-col gap-0.5")
           .children(

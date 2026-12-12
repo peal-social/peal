@@ -51,6 +51,17 @@ describe(postPrimaryTitleOf, () => {
         "Post",
       ),
     ).toBe("Fresh sourdough from 7am every Saturday");
+    expect(
+      postPrimaryTitleOf(
+        {
+          firstLine: "  Fresh   sourdough\n\tfrom 7am  ",
+          postId: "00000000-0000-7000-8000-00000000a1b2",
+          socialAccountIds: ["acc-bsky"],
+        },
+        accounts,
+        "Post",
+      ),
+    ).toBe("Fresh sourdough from 7am");
   });
 
   it("falls back to channel handles when firstLine is null or blank", () => {
@@ -114,19 +125,34 @@ describe(postMatchesSearch, () => {
 });
 
 describe(showsPostsImportHeaderAction, () => {
-  it("shows Import from a file only on Posts list (never on Calendar, Approvals, or Drafts)", () => {
+  it("shows Import from a file on Posts list and Drafts, never on Calendar or Approvals", () => {
     expect(showsPostsImportHeaderAction({ _tag: "WorkspacePosts", search: {} })).toBe(true);
     expect(
       showsPostsImportHeaderAction({ _tag: "WorkspacePosts", search: { tab: "scheduled" } }),
     ).toBe(true);
+    expect(
+      showsPostsImportHeaderAction({ _tag: "WorkspacePosts", search: { status: "draft" } }),
+    ).toBe(true);
+    expect(showsPostsImportHeaderAction({ _tag: "WorkspaceDrafts" })).toBe(true);
     expect(
       showsPostsImportHeaderAction({ _tag: "WorkspacePosts", search: { layout: "calendar" } }),
     ).toBe(false);
     expect(
       showsPostsImportHeaderAction({ _tag: "WorkspacePosts", search: { tab: "approvals" } }),
     ).toBe(false);
+    expect(
+      showsPostsImportHeaderAction({
+        _tag: "WorkspacePosts",
+        search: { status: "awaitingApproval" },
+      }),
+    ).toBe(false);
+    expect(
+      showsPostsImportHeaderAction({
+        _tag: "WorkspacePosts",
+        search: { status: "pendingApproval" },
+      }),
+    ).toBe(false);
     expect(showsPostsImportHeaderAction({ _tag: "WorkspaceCalendar" })).toBe(false);
     expect(showsPostsImportHeaderAction({ _tag: "WorkspaceApprovals" })).toBe(false);
-    expect(showsPostsImportHeaderAction({ _tag: "WorkspaceDrafts" })).toBe(false);
   });
 });

@@ -44,7 +44,7 @@ export const postPrimaryTitleOf = (
   accountsById: ReadonlyMap<string, PostChannelSummary>,
   fallbackWord: string,
 ): string => {
-  const line = (post.firstLine ?? "").trim();
+  const line = (post.firstLine ?? "").replace(/\s+/gu, " ").trim();
 
   return line !== "" ? line : postChannelsTitleOf(post, accountsById, fallbackWord);
 };
@@ -79,9 +79,10 @@ export const postMatchesSearch = (
 };
 
 /**
- * Header `Import from a file` action appears only on the Posts list view —
- * never on Calendar (`WorkspaceCalendar` or `layout: "calendar"`), Approvals,
- * or Drafts routes.
+ * Header `Import from a file` action appears on the Posts list and Drafts
+ * views — never on Calendar (`WorkspaceCalendar` or `layout: "calendar"`) or
+ * Approvals (`WorkspaceApprovals`, `tab: "approvals"`, or
+ * `status: "awaitingApproval" | "pendingApproval"`).
  */
 export const showsPostsImportHeaderAction = (
   route:
@@ -89,16 +90,27 @@ export const showsPostsImportHeaderAction = (
         readonly _tag: "WorkspacePosts";
         readonly search?: {
           readonly layout?: string | undefined;
+          readonly status?: string | undefined;
           readonly tab?: string | undefined;
         };
       }
+    | { readonly _tag: "WorkspaceDrafts" }
     | { readonly _tag: string },
 ): boolean => {
+  if (route._tag === "WorkspaceDrafts") {
+    return true;
+  }
+
   if (route._tag !== "WorkspacePosts") {
     return false;
   }
 
   const search = "search" in route ? route.search : undefined;
 
-  return search?.layout !== "calendar" && search?.tab !== "approvals";
+  return (
+    search?.layout !== "calendar" &&
+    search?.tab !== "approvals" &&
+    search?.status !== "awaitingApproval" &&
+    search?.status !== "pendingApproval"
+  );
 };
