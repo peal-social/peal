@@ -1,0 +1,167 @@
+/* Peal Web Design Tokens — Light & Dark LCH neutral ladder + Peal brand accent */
+
+:root {
+  color-scheme: light;
+
+  /* Typography */
+  --peal-font-sans:
+    "Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+    "Helvetica Neue", sans-serif;
+  --peal-font-mono:
+    ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
+
+  /* Neutral surface ladder (Light) */
+  --peal-chrome: lch(99.2% 0 282.863);
+  --peal-canvas: lch(100% 0 282.863);
+  --peal-surface-subtle: lch(97.667% 0 282.863);
+  --peal-surface-control: lch(100% 0 282.863);
+  --peal-surface-active: lch(95.917% 0 282.863);
+  --peal-surface-tab-active: lch(97.029% 0 282.863);
+  --peal-surface-overlay: lch(100% 0 282.863);
+  --peal-surface-overlay-control: lch(96.333% 0 282.863);
+  --peal-surface-overlay-active: lch(92.5% 0 282.863);
+  --peal-glass-bg: rgb(255 255 255 / 0.8);
+
+  /* Borders (0.5px hairlines) */
+  --peal-border-hairline: lch(94.6% 0 282.863);
+  --peal-border-subtle: lch(91% 0 282.863);
+  --peal-border-overlay: lch(88.5% 0 282.863);
+  --peal-border-kbd: lch(86% 0 282.863);
+
+  /* Ink hierarchy (Light) */
+  --peal-ink-primary: lch(10.357% 0 282.863);
+  --peal-ink-secondary: lch(20.714% 1 282.863);
+  --peal-ink-tertiary: lch(41.429% 1 282.863);
+  --peal-ink-quaternary: lch(68.357% 1 282.863);
+
+  /* Peal brand accent & semantic status */
+  --peal-accent: #415eee;
+  --peal-accent-hover: #344fd9;
+  --peal-accent-foreground: #ffffff;
+  --peal-accent-soft: color-mix(in srgb, #415eee 12%, transparent);
+  --peal-focus-ring: color-mix(in srgb, #415eee 65%, transparent);
+
+  --peal-danger: #d9383a;
+  --peal-danger-soft: color-mix(in srgb, #d9383a 12%, transparent);
+  --peal-warning: #c77d0a;
+  --peal-warning-soft: color-mix(in srgb, #c77d0a 14%, transparent);
+  --peal-success: #1c8c54;
+  --peal-success-soft: color-mix(in srgb, #1c8c54 12%, transparent);
+
+  /* Signature 0.5px rings & elevation shadows (Light) */
+  --peal-shadow-canvas:
+    0 3px 6px -2px rgb(0 0 0 / 0.02), 0 1px 1px 0 rgb(0 0 0 / 0.04);
+  --peal-shadow-pill-ring:
+    0 0 0 0.5px rgb(0 0 0 / 0.09), 0 3px 6px -2px rgb(0 0 0 / 0.02),
+    0 1px 1px 0 rgb(0 0 0 / 0.04);
+  --peal-shadow-pill-ring-active: 0 0 0 0.5px rgb(0 0 0 / 0.09);
+  --peal-shadow-popover:
+    0 8px 24px -4px rgb(0 0 0 / 0.08), 0 2px 6px 0 rgb(0 0 0 / 0.05),
+    0 1px 1px 0 rgb(0 0 0 / 0.04);
+  --peal-shadow-palette:
+    0 16px 48px -4px rgb(0 0 0 / 0.14), 0 6px 18px 0 rgb(0 0 0 / 0.08),
+    0 1px 2px 0 rgb(0 0 0 / 0.06);
+  --peal-shadow-glass:
+    0 6px 18px 0 rgb(0 0 0 / 0.03), 0 3px 9px 0 rgb(0 0 0 / 0.04),
+    0 1px 1px 0 rgb(0 0 0 / 0.04);
+
+  /* Radii & layout geometry */
+  --peal-radius-kbd: 3px;
+  --peal-radius-control: 8px;
+  --peal-radius-row: 10px;
+  --peal-radius-canvas: 12px;
+  --peal-radius-dock: 28px;
+  --peal-radius-pill: 9999px;
+
+  --peal-rail-width: 48px;
+  --peal-sidebar-width: 244px;
+  --peal-header-row-1: 44px;
+  --peal-header-row-2: 43.5px;
+  --peal-inspector-width: 420px;
+
+  /* Motion */
+  --peal-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --peal-duration-fast: 120ms;
+  --peal-duration-normal: 160ms;
+
+  /* Semantic aliases for #ui/* primitives */
+  --background: var(--peal-canvas);
+  --foreground: var(--peal-ink-primary);
+  --muted: var(--peal-surface-subtle);
+  --muted-foreground: var(--peal-ink-tertiary);
+  --popover: var(--peal-surface-overlay);
+  --popover-foreground: var(--peal-ink-primary);
+  --border: var(--peal-border-hairline);
+  --input: var(--peal-border-subtle);
+  --primary: var(--peal-accent);
+  --primary-foreground: var(--peal-accent-foreground);
+  --secondary: var(--peal-surface-control);
+  --secondary-foreground: var(--peal-ink-secondary);
+  --accent: var(--peal-surface-active);
+  --accent-foreground: var(--peal-ink-primary);
+  --destructive: var(--peal-danger);
+  --destructive-foreground: #ffffff;
+  --brand: var(--peal-accent);
+  --brand-soft: var(--peal-accent-soft);
+  --brand-soft-foreground: var(--peal-accent);
+}
+
+:root.dark {
+  color-scheme: dark;
+
+  /* Neutral surface ladder (Dark — cool LCH hue 282.863) */
+  --peal-chrome: lch(6.221% 6.568 282.863);
+  --peal-canvas: lch(9.471% 6.568 282.863);
+  --peal-surface-subtle: lch(13.721% 7.068 282.863);
+  --peal-surface-control: lch(14.614% 6.889 282.863);
+  --peal-surface-active: lch(18.721% 7.568 282.863);
+  --peal-surface-tab-active: lch(21.9% 7.21 282.863);
+  --peal-surface-overlay: lch(17.471% 7.068 282.863);
+  --peal-surface-overlay-control: lch(22.614% 7.389 282.863);
+  --peal-surface-overlay-active: lch(29.9% 7.71 282.863);
+  --peal-glass-bg: rgb(26 26 27 / 0.8);
+
+  /* Borders (0.5px hairlines) */
+  --peal-border-hairline: lch(17.871% 7.768 282.863);
+  --peal-border-subtle: lch(21.471% 7.768 282.863);
+  --peal-border-overlay: lch(31.871% 8.268 282.863);
+  --peal-border-kbd: lch(25.871% 8.268 282.863);
+
+  /* Ink hierarchy (Dark) */
+  --peal-ink-primary: lch(100% 0 282.863);
+  --peal-ink-secondary: lch(90.947% 4.284 282.863);
+  --peal-ink-tertiary: lch(63.788% 4.284 282.863);
+  --peal-ink-quaternary: lch(40.251% 4.284 282.863);
+
+  /* Peal brand accent & semantic status (Dark) */
+  --peal-accent: #5874ff;
+  --peal-accent-hover: #6c86ff;
+  --peal-accent-foreground: #ffffff;
+  --peal-accent-soft: color-mix(in srgb, #5874ff 22%, transparent);
+  --peal-focus-ring: color-mix(in srgb, #5874ff 75%, transparent);
+
+  --peal-danger: #ef5350;
+  --peal-danger-soft: color-mix(in srgb, #ef5350 18%, transparent);
+  --peal-warning: #e5a93c;
+  --peal-warning-soft: color-mix(in srgb, #e5a93c 18%, transparent);
+  --peal-success: #36b37e;
+  --peal-success-soft: color-mix(in srgb, #36b37e 18%, transparent);
+
+  /* Signature 0.5px rings & elevation shadows (Dark) */
+  --peal-shadow-canvas: 0 0.5px 1px 1px rgb(0 0 0 / 0.3);
+  --peal-shadow-pill-ring:
+    0 0 0 0.5px rgb(255 255 255 / 0.16), 0 0.5px 1px 1px rgb(0 0 0 / 0.3);
+  --peal-shadow-pill-ring-active: 0 0 0 0.5px rgb(255 255 255 / 0.16);
+  --peal-shadow-popover:
+    0 3px 8px 0 rgb(0 0 0 / 0.14), 0 2px 5px 0 rgb(0 0 0 / 0.14),
+    0 1px 1px 0 rgb(0 0 0 / 0.16);
+  --peal-shadow-palette:
+    0 4px 40px 0 rgb(0 0 0 / 0.2), 0 3px 20px 0 rgb(0 0 0 / 0.18),
+    0 3px 12px 0 rgb(0 0 0 / 0.16), 0 2px 8px 0 rgb(0 0 0 / 0.14),
+    0 1px 1px 0 rgb(0 0 0 / 0.18);
+  --peal-shadow-glass:
+    0 3px 8px 0 rgb(0 0 0 / 0.16), 0 2px 5px 0 rgb(0 0 0 / 0.16),
+    0 1px 1px 0 rgb(0 0 0 / 0.18);
+
+  --brand-soft-foreground: #9db0ff;
+}
