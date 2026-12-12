@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#fcfcfd" />
+    <title>Peal</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <script>
+      (() => {
+        try {
+          const stored = localStorage.getItem("peal:theme");
+          const dark =
+            stored === "dark" ||
+            (stored !== "light" &&
+              window.matchMedia("(prefers-color-scheme: dark)").matches);
+          const root = document.documentElement;
+          root.classList.toggle("dark", dark);
+          root.dataset.theme = dark ? "dark" : "light";
+          const meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute("content", dark ? "#12121a" : "#fcfcfd");
+        } catch {}
+      })();
+    </script>
+    <style id="peal-boot-style">
+      /* Critical boot shell — removed synchronously when App mounts */
+      :root {
+        --boot-chrome: lch(99.2% 0 282.863);
+        --boot-canvas: lch(100% 0 282.863);
+        --boot-subtle: lch(97.667% 0 282.863);
+        --boot-border: lch(94.6% 0 282.863);
+        --boot-glass: rgb(255 255 255 / 0.8);
+      }
+      :root.dark {
+        --boot-chrome: lch(6.221% 6.568 282.863);
+        --boot-canvas: lch(9.471% 6.568 282.863);
+        --boot-subtle: lch(13.721% 7.068 282.863);
+        --boot-border: lch(17.871% 7.768 282.863);
+        --boot-glass: rgb(26 26 27 / 0.8);
+      }
+      html,
+      body,
+      #app {
+        margin: 0;
+        padding: 0;
+        height: 100%;
+        background: var(--boot-chrome);
+      }
+      .peal-boot {
+        display: flex;
+        height: 100dvh;
+        width: 100%;
+        background: var(--boot-chrome);
+      }
+      .peal-boot-rail {
+        width: 48px;
+        flex: none;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding-top: 14px;
+        gap: 10px;
+      }
+      .peal-boot-sidebar {
+        width: 244px;
+        flex: none;
+        padding: 16px 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .peal-boot-main {
+        flex: 1;
+        min-width: 0;
+        margin: 8px 8px 8px 0;
+        border-radius: 12px;
+        border: 0.5px solid var(--boot-border);
+        background: var(--boot-canvas);
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+      .peal-boot-h1 {
+        height: 44px;
+        border-bottom: 0.5px solid var(--boot-border);
+      }
+      .peal-boot-h2 {
+        height: 43.5px;
+      }
+      .peal-boot-bar {
+        height: 24px;
+        border-radius: 8px;
+        background: var(--boot-subtle);
+        opacity: 0.7;
+      }
+      .peal-boot-dock {
+        display: none;
+      }
+      @media (max-width: 880px) {
+        .peal-boot-sidebar {
+          display: none;
+        }
+        .peal-boot-main {
+          margin: 0;
+          border-radius: 0;
+          border: 0;
+        }
+      }
+      @media (max-width: 640px) {
+        .peal-boot-rail {
+          display: none;
+        }
+        .peal-boot-dock {
+          display: block;
+          position: fixed;
+          left: 12px;
+          right: 76px;
+          bottom: 12px;
+          height: 56px;
+          border-radius: 28px;
+          border: 0.5px solid var(--boot-border);
+          background: var(--boot-glass);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <div class="peal-boot" aria-hidden="true">
+        <div class="peal-boot-rail">
+          <div class="peal-boot-bar" style="width: 26px; height: 26px"></div>
+          <div class="peal-boot-bar" style="width: 32px; height: 32px"></div>
+          <div class="peal-boot-bar" style="width: 32px; height: 32px"></div>
+        </div>
+        <div class="peal-boot-sidebar">
+          <div class="peal-boot-bar" style="width: 96px; height: 20px; margin-bottom: 12px"></div>
+          <div class="peal-boot-bar" style="width: 100%; height: 28px"></div>
+          <div class="peal-boot-bar" style="width: 82%; height: 28px"></div>
+          <div class="peal-boot-bar" style="width: 74%; height: 28px"></div>
+        </div>
+        <div class="peal-boot-main">
+          <div class="peal-boot-h1"></div>
+          <div class="peal-boot-h2"></div>
+        </div>
+        <div class="peal-boot-dock"></div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,67 @@
+// Lightweight typed copy catalog for Peal Web.
+// English ships first while screens stabilize; additional locales plug into the
+// same typed key dictionary via user preference without URL prefixes.
+
+export type Locale = "en";
+
+const en = {
+  "app.name": "Peal",
+  "app.skipToContent": "Skip to content",
+  "theme.light": "Light",
+  "theme.dark": "Dark",
+  "theme.toggle": "Switch color theme",
+  "common.all": "All",
+  "common.cancel": "Cancel",
+  "common.clear": "Clear",
+  "common.close": "Close",
+  "common.create": "Create",
+  "common.delete": "Delete",
+  "common.display": "Display",
+  "common.filter": "Filter",
+  "common.inspector": "Details",
+  "common.loading": "Loading…",
+  "common.save": "Save",
+  "common.search": "Search",
+  "nav.home": "Home",
+  "nav.posts": "Posts",
+  "nav.inbox": "Inbox",
+  "nav.channels": "Channels",
+  "nav.calendar": "Calendar",
+  "nav.media": "Media",
+  "nav.analytics": "Analytics",
+  "nav.agent": "Agent",
+  "nav.settings": "Settings",
+  "nav.workspace": "Workspace",
+  "posts.title": "Posts",
+  "posts.new": "New post",
+  "posts.empty.title": "No posts yet",
+  "posts.empty.description":
+    "Draft a post, schedule it across connected channels, or ask the agent to prepare a week of content.",
+  "posts.status.draft": "Draft",
+  "posts.status.scheduled": "Scheduled",
+  "posts.status.approval": "Needs approval",
+  "posts.status.publishing": "Publishing",
+  "posts.status.published": "Published",
+  "posts.status.failed": "Failed",
+} as const;
+
+export type MessageKey = keyof typeof en;
+
+const catalogs: Readonly<Record<Locale, Readonly<Record<MessageKey, string>>>> = {
+  en,
+};
+
+export const t = (
+  key: MessageKey,
+  params?: Readonly<Record<string, string | number>>,
+  locale: Locale = "en",
+): string => {
+  const template = catalogs[locale][key];
+  if (params === undefined) {
+    return template;
+  }
+  return template.replaceAll(/\{(\w+)\}/gu, (_match, name: string) => {
+    const value = params[name];
+    return value === undefined ? `{${name}}` : String(value);
+  });
+};
