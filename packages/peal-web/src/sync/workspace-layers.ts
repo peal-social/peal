@@ -7,11 +7,13 @@ import { Query } from "effect/ui";
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
 import type { Belonging } from "peal-domain-access/Workspace/Belonging";
 import { Slug } from "peal-domain-access/Workspace/Slug.id";
+import { MemberApi as InboxApi } from "peal-domain-inbox/MemberApi.api";
 import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { MemberApi as SocialAccountsApi } from "peal-domain-social-accounts/MemberApi.api";
 import {
   AccessUI,
+  InboxUI,
   makeBrowserAccessLayer,
   makeBrowserWorkspaceDomainLayers,
   PublishingUI,
@@ -39,6 +41,7 @@ export type AccessLayerServices =
 export type WorkspaceLayerServices =
   | Layer.Success<typeof PublishingUI.layer>
   | Layer.Success<typeof SocialAccountsUI.layer>
+  | Layer.Success<typeof InboxUI.layer>
   | Layer.Success<ReturnType<typeof Query.layer>>;
 
 /**
@@ -116,6 +119,7 @@ export const makeTestWorkspaceDomainsLayer = (options?: {
   readonly accessClient?: unknown;
   readonly publishingClient?: unknown;
   readonly socialAccountsClient?: unknown;
+  readonly inboxClient?: unknown;
   readonly backend?: IdbBackend | undefined;
 }): Layer.Layer<WorkspaceDomains> => {
   const defaultAccessClient = {
@@ -150,9 +154,20 @@ export const makeTestWorkspaceDomainsLayer = (options?: {
     },
   };
 
+  const defaultInboxClient = {
+    Threads: () => Effect.succeed({ entries: [], cursor: null }),
+    Comments: () => Effect.succeed({ entries: [], cursor: null }),
+    Conversations: () => Effect.succeed({ entries: [], cursor: null }),
+    Messages: () => Effect.succeed({ entries: [], cursor: null }),
+    UnreadCount: () => Effect.succeed({ total: 0, bySocialAccount: [] }),
+    Reviews: () => Effect.succeed({ entries: [], cursor: null }),
+    Abilities: () => Effect.succeed({ accounts: [] }),
+  };
+
   const access = options?.accessClient ?? defaultAccessClient;
   const publishing = options?.publishingClient ?? defaultPublishingClient;
   const social = options?.socialAccountsClient ?? defaultSocialAccountsClient;
+  const inbox = options?.inboxClient ?? defaultInboxClient;
 
   return Layer.succeed(WorkspaceDomains, {
     makeAccessLayer: ({ userId, impersonated }) =>
@@ -181,6 +196,7 @@ export const makeTestWorkspaceDomainsLayer = (options?: {
           SocialAccountsUI.layer.pipe(
             Layer.provide(Layer.succeed(SocialAccountsApi.Client, social as never)),
           ),
+          InboxUI.layer.pipe(Layer.provide(Layer.succeed(InboxApi.Client, inbox as never))),
           Query.layer(),
         ).pipe(
           Layer.provide(

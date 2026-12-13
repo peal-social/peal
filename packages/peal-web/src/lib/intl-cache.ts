@@ -71,3 +71,41 @@ export const formatDateTime = (epochMs: number, timeZone?: string, locale = "en-
 /** Compact counter such as "1.2K" or "42". */
 export const formatCompactNumber = (value: number, locale = "en-US"): string =>
   getNumberFormat(locale, { notation: "compact", maximumFractionDigits: 1 }).format(value);
+
+/** Short wall-clock time such as "9:00 AM" without allocating per calendar pill. */
+export const formatShortTime = (epochMs: number, timeZone?: string, locale = "en-US"): string =>
+  getDateTimeFormat(locale, {
+    hour: "numeric",
+    minute: "2-digit",
+    ...(timeZone === undefined ? {} : { timeZone }),
+  }).format(epochMs);
+
+/** Calendar heading such as "June 2026" in UTC for civil-date anchor formatting. */
+export const formatMonthYear = (epochMs: number, locale = "en-US"): string =>
+  getDateTimeFormat(locale, {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(epochMs);
+
+/** Short weekday label such as "Mon" in UTC for civil-date headers. */
+export const formatWeekdayShort = (epochMs: number, locale = "en-US"): string =>
+  getDateTimeFormat(locale, { weekday: "short", timeZone: "UTC" }).format(epochMs);
+
+/** Accessible civil date label such as "Monday, June 15, 2026" in UTC. */
+export const formatFullDate = (epochMs: number, locale = "en-US"): string =>
+  getDateTimeFormat(locale, {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(epochMs);
+
+/** Short civil month+day such as "Jun 15" in UTC. */
+export const formatCivilShortDate = (epochMs: number, locale = "en-US"): string =>
+  getDateTimeFormat(locale, {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  }).format(epochMs);

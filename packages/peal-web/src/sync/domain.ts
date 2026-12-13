@@ -4,9 +4,14 @@ import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { Component, UiSchema } from "effect/ui";
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
+import type { CommentRow } from "peal-domain-inbox/Comment/CommentStore";
+import type { ConversationRow } from "peal-domain-inbox/Conversation/ConversationStore";
+import { MemberApi as InboxApi } from "peal-domain-inbox/MemberApi.api";
+import type { ReviewRow } from "peal-domain-inbox/Review/Reviews.query";
 import { hasChangeCallInFlight } from "peal-domain-publishing/Change/Change";
 import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
 import { PostRow } from "peal-domain-publishing/Post/PostIndex";
@@ -23,6 +28,7 @@ import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { Entry as RosterEntrySchema } from "peal-domain-social-accounts/Account/Roster.view";
 import type { Entry as RosterEntry } from "peal-domain-social-accounts/Account/Roster.view";
 import { MemberApi as SocialAccountsApi } from "peal-domain-social-accounts/MemberApi.api";
+import { extractQueryDenialTag, isRejectionQueryCause } from "#sync/refusals";
 
 /**
  * Explicit PII-safe IndexedDB persistence allowlist audited by tests.
@@ -487,6 +493,271 @@ export const SocialAccountsUI = EffectUI.make(SocialAccountsApi, {
   },
 });
 
+const patchCommentRow = (
+  rows: ReadonlyArray<CommentRow>,
+  commentId: string,
+  update: (row: CommentRow) => CommentRow,
+): ReadonlyArray<CommentRow> => {
+  let changed = false;
+  const next = rows.map((row) => {
+    if (row.commentId !== commentId) {
+      return row;
+    }
+    const updated = update(row);
+    if (updated !== row) {
+      changed = true;
+    }
+    return updated;
+  });
+  return changed ? next : rows;
+};
+
+const patchConversationRow = (
+  rows: ReadonlyArray<ConversationRow>,
+  conversationId: string,
+  listInput: {
+    readonly status?: ConversationRow["status"] | undefined;
+    readonly unread?: boolean | undefined;
+    readonly folder?: "inbox" | "requests" | undefined;
+  },
+  update: (row: ConversationRow) => ConversationRow,
+): ReadonlyArray<ConversationRow> => {
+  let changed = false;
+  const next: Array<ConversationRow> = [];
+  for (const row of rows) {
+    if (row.conversationId !== conversationId) {
+      next.push(row);
+      continue;
+    }
+    const updated = update(row);
+    if (updated === row) {
+      next.push(row);
+      continue;
+    }
+    changed = true;
+    const statusOk =
+      listInput.status === undefined || (updated.status ?? "active") === listInput.status;
+    const unreadOk = listInput.unread === undefined || updated.unread === listInput.unread;
+    const folderOk =
+      listInput.folder === undefined ||
+      (listInput.folder === "requests" ? updated.request : !updated.request);
+    if (statusOk && unreadOk && folderOk) {
+      next.push(updated);
+    }
+  }
+  return changed ? next : rows;
+};
+
+const reviewRowWaitingWhenOpen = (row: ReviewRow): boolean => {
+  if (row.locationReply !== null) {
+    return false;
+  }
+  const withdrawnAt =
+    row.withdrawal?._tag === "Done" ? DateTime.toEpochMillis(row.withdrawal.at) : null;
+  return !row.replies.some(
+    (reply) =>
+      reply.status._tag !== "Failed" &&
+      (withdrawnAt === null || DateTime.toEpochMillis(reply.writtenAt) > withdrawnAt),
+  );
+};
+
+const patchReviewRow = (
+  rows: ReadonlyArray<ReviewRow>,
+  reviewId: string,
+  listInput: { readonly status?: "active" | "archived" | undefined },
+  update: (row: ReviewRow) => ReviewRow,
+): ReadonlyArray<ReviewRow> => {
+  let changed = false;
+  const next: Array<ReviewRow> = [];
+  for (const row of rows) {
+    if (row.reviewId !== reviewId) {
+      next.push(row);
+      continue;
+    }
+    const updated = update(row);
+    if (updated === row) {
+      next.push(row);
+      continue;
+    }
+    changed = true;
+    const statusOk =
+      listInput.status === undefined || (listInput.status === "archived") === updated.archived;
+    if (statusOk) {
+      next.push(updated);
+    }
+  }
+  return changed ? next : rows;
+};
+
+/**
+ * Strictly in-memory Inbox domain client: NEVER sets `persist: true` on any
+ * query or view so third-party commenter, DM, and reviewer personal data is
+ * never written to IndexedDB.
+ */
+export const InboxUI = EffectUI.make(InboxApi, {
+  staleTime: "15 seconds",
+  queries: {
+    Threads: { key: (row) => row.threadId, take: 50 },
+    Comments: { key: (row) => row.commentId, take: 50 },
+    Conversations: { key: (row) => row.conversationId, take: 50 },
+    Messages: { key: (row) => row.platformMessageId, take: 50 },
+    Reviews: { key: (row) => row.reviewId, take: 50 },
+  },
+  commands: {
+    ArchiveComment: {
+      optimistic: ({ input }, queries) => [
+        queries.Comments.patchAll((page) => ({
+          ...page,
+          entries: patchCommentRow(page.entries, input.commentId, (row) =>
+            row.archived ? row : { ...row, archived: true },
+          ),
+        })),
+      ],
+      invalidates: (_args, queries) => [queries.Threads, queries.Comments],
+    },
+    OpenComment: {
+      optimistic: ({ input }, queries) => [
+        queries.Comments.patchAll((page) => ({
+          ...page,
+          entries: patchCommentRow(page.entries, input.commentId, (row) =>
+            !row.archived ? row : { ...row, archived: false },
+          ),
+        })),
+      ],
+      invalidates: (_args, queries) => [queries.Threads, queries.Comments],
+    },
+    ReplyToComment: {
+      optimistic: ({ input }, queries) => [
+        queries.Comments.patchAll((page) => ({
+          ...page,
+          entries: patchCommentRow(page.entries, input.commentId, (row) =>
+            row.answered ? row : { ...row, answered: true },
+          ),
+        })),
+      ],
+      invalidates: (_args, queries) => [queries.Threads, queries.Comments],
+    },
+    ModerateComment: {
+      invalidates: (_args, queries) => [queries.Threads, queries.Comments],
+    },
+    MarkConversationRead: {
+      optimistic: ({ input }, queries) => [
+        queries.Conversations.patchAll((page, args) => ({
+          ...page,
+          entries: patchConversationRow(page.entries, input.conversationId, args.input, (row) =>
+            row.unread ? { ...row, unread: false, readAt: DateTime.nowUnsafe() } : row,
+          ),
+        })),
+      ],
+      invalidates: (_args, queries) => [queries.Conversations, queries.UnreadCount],
+    },
+    SetConversationStatus: {
+      optimistic: ({ input }, queries) => [
+        queries.Conversations.patchAll((page, args) => ({
+          ...page,
+          entries: patchConversationRow(page.entries, input.conversationId, args.input, (row) =>
+            (row.status ?? "active") === input.status ? row : { ...row, status: input.status },
+          ),
+        })),
+      ],
+      invalidates: (_args, queries) => [queries.Conversations, queries.UnreadCount],
+    },
+    AcceptConversation: {
+      optimistic: ({ input }, queries) => [
+        queries.Conversations.patchAll((page, args) => ({
+          ...page,
+          entries: patchConversationRow(page.entries, input.conversationId, args.input, (row) =>
+            row.request ? { ...row, request: false } : row,
+          ),
+        })),
+      ],
+      invalidates: (_args, queries) => [queries.Conversations],
+    },
+    SendMessage: {
+      invalidates: (_args, queries) => [
+        queries.Conversations,
+        queries.Messages,
+        queries.UnreadCount,
+      ],
+    },
+    ArchiveReview: {
+      optimistic: ({ input }, queries) => [
+        queries.Reviews.patchAll((page, args) => ({
+          ...page,
+          entries: patchReviewRow(page.entries, input.reviewId, args.input, (row) =>
+            row.archived ? row : { ...row, archived: true, waiting: false },
+          ),
+        })),
+      ],
+      invalidates: (_args, queries) => [queries.Reviews],
+    },
+    OpenReview: {
+      optimistic: ({ input }, queries) => [
+        queries.Reviews.patchAll((page, args) => ({
+          ...page,
+          entries: patchReviewRow(page.entries, input.reviewId, args.input, (row) =>
+            !row.archived
+              ? row
+              : { ...row, archived: false, waiting: reviewRowWaitingWhenOpen(row) },
+          ),
+        })),
+      ],
+      invalidates: (_args, queries) => [queries.Reviews],
+    },
+    ReplyToReview: {
+      invalidates: (_args, queries) => [queries.Reviews],
+    },
+    WithdrawReviewReply: {
+      invalidates: (_args, queries) => [queries.Reviews],
+    },
+  },
+});
+
+const InboxUnreadMsg = UiSchema.TaggedEnum({
+  SyncedUnread: { hasUnread: Schema.Boolean },
+});
+
+/**
+ * Isolated unread-inbox indicator provider mounted at the workspace boundary
+ * so navigation chrome reflects live unread DMs without ever re-rendering
+ * `<main>` screen content.
+ */
+export const InboxUnreadProvider = Component.define({
+  name: "InboxUnreadProvider",
+  restore: false,
+  model: Schema.Struct({ hasUnread: Schema.Boolean }),
+  message: InboxUnreadMsg,
+  queries: {
+    unreadCount: {
+      query: InboxUI.UnreadCount,
+      args: () => ({ input: {} }),
+      restore: false,
+      onChange: (result) => {
+        if (
+          AsyncResult.isFailure(result) &&
+          (isRejectionQueryCause(result.cause, "MissingPermission") ||
+            isRejectionQueryCause(result.cause, "ConsentNeeded") ||
+            extractQueryDenialTag(result.cause) !== null)
+        ) {
+          return InboxUnreadMsg.SyncedUnread({ hasUnread: false });
+        }
+        const value = Option.getOrUndefined(AsyncResult.value(result));
+        return InboxUnreadMsg.SyncedUnread({ hasUnread: value !== undefined && value.total > 0 });
+      },
+    },
+  },
+  shares: {
+    value: ({ model }) => model.hasUnread,
+    receives: [],
+  },
+}).make({
+  init: () => ({ hasUnread: false }),
+  update: {
+    SyncedUnread: ($, { hasUnread }) =>
+      $.model.hasUnread === hasUnread ? $.model : $.evolve({ hasUnread }),
+  },
+});
+
 export const PostPreviewMessage = UiSchema.TaggedEnum({
   SetPreview: { post: Schema.NullOr(PostRow) },
   Cleared: {},
@@ -592,13 +863,19 @@ export const makeBrowserWorkspaceDomainLayers = (options?: {
     Layer.provide(browserHttpLayer),
   );
 
-  return Layer.mergeAll(publishingLayer, socialAccountsLayer);
+  const inboxLayer = InboxUI.layer.pipe(
+    Layer.provide(wsHeaders),
+    Layer.provide(InboxApi.layerClientHttp(`${baseUrl}/api/rpc/inbox`)),
+    Layer.provide(browserHttpLayer),
+  );
+
+  return Layer.mergeAll(publishingLayer, socialAccountsLayer, inboxLayer);
 };
 
 /**
  * Builds browser RPC layers for Access (omitting `peal-workspace` on
  * person-scoped operations) and workspace domains (`Publishing`,
- * `SocialAccounts`) over `/api/rpc/<api>`.
+ * `SocialAccounts`, `Inbox`) over `/api/rpc/<api>`.
  */
 export const makeBrowserDomainLayers = (options?: {
   readonly baseUrl?: string | undefined;

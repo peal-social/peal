@@ -46,9 +46,20 @@ export const AppRoute = Route.union(
         filter: Schema.optionalKey(Schema.String),
       },
     }),
-    WorkspaceInbox: Route.make("/:workspace/inbox", { params: workspaceParam }),
+    WorkspaceInbox: Route.make("/:workspace/inbox", {
+      params: workspaceParam,
+      search: {
+        view: Schema.optionalKey(Schema.String),
+        filter: Schema.optionalKey(Schema.String),
+      },
+    }),
     WorkspaceCalendar: Route.make("/:workspace/calendar", {
       params: workspaceParam,
+      search: {
+        view: Schema.optionalKey(Schema.String),
+        date: Schema.optionalKey(Schema.String),
+        filter: Schema.optionalKey(Schema.String),
+      },
     }),
     WorkspaceDrafts: Route.make("/:workspace/drafts", {
       params: workspaceParam,
@@ -129,9 +140,9 @@ export const sectionRoute = (workspace: string, section: WorkspaceSection): AppR
     case "posts":
       return AppRoute.WorkspacePosts({ params, search: {} });
     case "inbox":
-      return AppRoute.WorkspaceInbox({ params });
+      return AppRoute.WorkspaceInbox({ params, search: {} });
     case "calendar":
-      return AppRoute.WorkspaceCalendar({ params });
+      return AppRoute.WorkspaceCalendar({ params, search: {} });
     case "drafts":
       return AppRoute.WorkspaceDrafts({ params });
     case "channels":

@@ -11,6 +11,14 @@ import { Html } from "effect/ui/html";
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
 import { TestHost } from "effect/ui/testing";
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
+import { CommentId } from "peal-domain-inbox/Comment/Comment.id";
+import type { CommentRow } from "peal-domain-inbox/Comment/CommentStore";
+import { ConversationId } from "peal-domain-inbox/Conversation/Conversation.id";
+import type { ConversationRow } from "peal-domain-inbox/Conversation/ConversationStore";
+import { MemberApi as InboxApi } from "peal-domain-inbox/MemberApi.api";
+import { ReviewId } from "peal-domain-inbox/Review/Review.id";
+import type { ReviewRow } from "peal-domain-inbox/Review/Reviews.query";
+import { ThreadId } from "peal-domain-inbox/Thread/Thread.id";
 import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
 import type { PostRow } from "peal-domain-publishing/Post/PostIndex";
 import type { PostState } from "peal-domain-publishing/Post/PostState";
@@ -26,6 +34,7 @@ import { MemberApi as SocialAccountsApi } from "peal-domain-social-accounts/Memb
 import {
   AccessUI,
   headersForAccessOperation,
+  InboxUI,
   PERSISTED_DOMAIN_ALLOWLIST,
   PublishingUI,
   SocialAccountsUI,
@@ -102,6 +111,24 @@ describe("peal-web Alchemy Domain persistence allowlist, headers, & optimistic p
     expect(
       persistedNamesIn(SocialAccountsUI as unknown as Record<string, unknown>, social.views),
     ).toEqual(sortStrings(PERSISTED_DOMAIN_ALLOWLIST["social-accounts"].views));
+
+    // Inbox holds third-party personal data (comments, DMs, reviews) and must NEVER persist to IndexedDB
+    expect("inbox" in PERSISTED_DOMAIN_ALLOWLIST).toBe(false);
+    const inbox = apiNamesByKind(InboxApi.serves);
+    expect(inbox.queries).toContain("Threads");
+    expect(inbox.queries).toContain("Comments");
+    expect(inbox.queries).toContain("Conversations");
+    expect(inbox.queries).toContain("Messages");
+    expect(inbox.queries).toContain("UnreadCount");
+    expect(inbox.queries).toContain("Reviews");
+    expect(inbox.views).toContain("Handling");
+    expect(inbox.views).toContain("Outbox");
+    expect(persistedNamesIn(InboxUI as unknown as Record<string, unknown>, inbox.queries)).toEqual(
+      [],
+    );
+    expect(persistedNamesIn(InboxUI as unknown as Record<string, unknown>, inbox.views)).toEqual(
+      [],
+    );
 
     // Person-scoped AccessApi operations must never carry `peal-workspace`
     for (const op of ["Workspaces", "BySlug", "CreateWorkspace", "CloseAccount", "Closure"]) {
@@ -577,6 +604,248 @@ describe("peal-web Alchemy Domain persistence allowlist, headers, & optimistic p
 
           yield* Deferred.succeed(gate, undefined);
           yield* Deferred.succeed(pendingGate, undefined);
+          yield* Effect.yieldNow;
+        }).pipe(Effect.provide([TestHost.layer(), domainLayer]));
+      }),
+  );
+
+  it.effect(
+    "optimistically patches InboxUI Comments, Conversations, and Reviews and rolls back on failure",
+    () =>
+      Effect.gen(function* () {
+        const accId = Schema.decodeSync(SocialAccountId)("acc-ig-inbox");
+        const threadId = Schema.decodeSync(ThreadId)("thr-1");
+        const commentId = Schema.decodeSync(CommentId)("cmt-1");
+        const convId = Schema.decodeSync(ConversationId)("conv-1");
+        const reviewId = Schema.decodeSync(ReviewId)("rev-1");
+        const when = DateTime.makeUnsafe("2026-06-15T10:00:00Z");
+
+        const initialComment: CommentRow = {
+          commentId,
+          platformCommentId: "p-cmt-1",
+          parentId: null,
+          author: { platformId: "u-1", handle: "alex", displayName: "Alex" },
+          fromSocialAccount: false,
+          text: "Love this launch!",
+          permalink: null,
+          writtenAt: when,
+          shown: true,
+          expired: false,
+          answered: false,
+          archived: false,
+        };
+
+        const initialConversation: ConversationRow = {
+          conversationId: convId,
+          socialAccountId: accId,
+          platform: "instagram",
+          participants: [{ platformId: "u-2", handle: "maya", displayName: "Maya" }],
+          status: "active",
+          request: false,
+          lastMessageAt: when,
+          lastFromOthersAt: when,
+          readAt: null,
+          unread: true,
+        };
+
+        const initialReview: ReviewRow = {
+          reviewId,
+          socialAccountId: accId,
+          platform: "googleBusiness",
+          reviewer: "Taylor",
+          stars: 5,
+          recommendationType: null,
+          text: "Great studio!",
+          photos: 0,
+          updatedAt: when,
+          locationReply: null,
+          replies: [],
+          archived: false,
+          withdrawal: null,
+          waiting: true,
+        };
+
+        const archiveCommentGate = yield* Deferred.make<void, Error>();
+        const markReadGate = yield* Deferred.make<void>();
+        const archiveReviewGate = yield* Deferred.make<void>();
+
+        let convEntries: ReadonlyArray<ConversationRow> = [initialConversation];
+        let reviewEntries: ReadonlyArray<ReviewRow> = [initialReview];
+
+        const mockClient = {
+          Comments: () => Effect.succeed({ entries: [initialComment], cursor: null }),
+          Conversations: (input: { readonly unread?: boolean | undefined }) =>
+            Effect.succeed({
+              entries:
+                input.unread === undefined
+                  ? convEntries
+                  : convEntries.filter((row) => row.unread === input.unread),
+              cursor: null,
+            }),
+          UnreadCount: () =>
+            Effect.succeed({
+              total: convEntries.filter((c) => c.unread).length,
+              bySocialAccount: [],
+            }),
+          Reviews: () => Effect.succeed({ entries: reviewEntries, cursor: null }),
+          ArchiveComment: () =>
+            Deferred.await(archiveCommentGate).pipe(
+              Effect.as({
+                commandId: "cmd-arch-cmt",
+                reply: undefined,
+                receipt: { stream: `Comment/${commentId}`, version: 1 },
+                commits: [{ stream: `Comment/${commentId}`, version: 1 }],
+              }),
+            ),
+          MarkConversationRead: () =>
+            Deferred.await(markReadGate).pipe(
+              Effect.tap(() =>
+                Effect.sync(() => {
+                  convEntries = [{ ...initialConversation, unread: false, readAt: when }];
+                }),
+              ),
+              Effect.as({
+                commandId: "cmd-mark-read",
+                reply: undefined,
+                receipt: { stream: `Conversation/${convId}`, version: 1 },
+                commits: [{ stream: `Conversation/${convId}`, version: 1 }],
+              }),
+            ),
+          ArchiveReview: () =>
+            Deferred.await(archiveReviewGate).pipe(
+              Effect.tap(() =>
+                Effect.sync(() => {
+                  reviewEntries = [{ ...initialReview, archived: true, waiting: false }];
+                }),
+              ),
+              Effect.as({
+                commandId: "cmd-arch-rev",
+                reply: undefined,
+                receipt: { stream: `Review/${reviewId}`, version: 1 },
+                commits: [{ stream: `Review/${reviewId}`, version: 1 }],
+              }),
+            ),
+        };
+
+        const ProbeMsg = UiSchema.TaggedEnum({
+          ArchiveComment: {},
+          MarkRead: {},
+          ArchiveReview: {},
+          Settled: {},
+        });
+
+        const Probe = Html.component({
+          name: "InboxOptimisticProbe",
+          restore: false,
+          model: Schema.Null,
+          message: ProbeMsg,
+          queries: {
+            comments: { query: InboxUI.Comments, args: () => ({ input: { threadId } }) },
+            unreadConvs: {
+              query: InboxUI.Conversations,
+              args: () => ({ input: { unread: true } }),
+            },
+            reviews: { query: InboxUI.Reviews, args: () => ({ input: {} }) },
+          },
+        }).make({
+          init: () => null,
+          update: {
+            Settled: ($) => $.model,
+            ArchiveComment: ($) =>
+              $.run(
+                InboxUI.ArchiveComment.make({ input: { commentId } }).pipe(
+                  Command.match({
+                    onSuccess: () => ProbeMsg.Settled(),
+                    onFailure: () => ProbeMsg.Settled(),
+                  }),
+                ),
+              ),
+            MarkRead: ($) =>
+              $.run(
+                InboxUI.MarkConversationRead.make({ input: { conversationId: convId } }).pipe(
+                  Command.match({
+                    onSuccess: () => ProbeMsg.Settled(),
+                    onFailure: () => ProbeMsg.Settled(),
+                  }),
+                ),
+              ),
+            ArchiveReview: ($) =>
+              $.run(
+                InboxUI.ArchiveReview.make({ input: { reviewId } }).pipe(
+                  Command.match({
+                    onSuccess: () => ProbeMsg.Settled(),
+                    onFailure: () => ProbeMsg.Settled(),
+                  }),
+                ),
+              ),
+          },
+          view: (h) => {
+            const cmtState =
+              h.queries.comments._tag === "Success"
+                ? h.queries.comments.value.items[0]?.archived
+                  ? "archived"
+                  : "open"
+                : h.queries.comments._tag;
+            const unreadLen =
+              h.queries.unreadConvs._tag === "Success"
+                ? String(h.queries.unreadConvs.value.items.length)
+                : h.queries.unreadConvs._tag;
+            const revState =
+              h.queries.reviews._tag === "Success"
+                ? h.queries.reviews.value.items[0]?.archived
+                  ? "archived"
+                  : "waiting"
+                : h.queries.reviews._tag;
+
+            return h.div.children(
+              h.output.attrs({ "aria-label": "Comment state" }).children(cmtState),
+              h.output.attrs({ "aria-label": "Unread conversations" }).children(unreadLen),
+              h.output.attrs({ "aria-label": "Review state" }).children(revState),
+              h.button
+                .attrs({ type: "button" })
+                .on("click", ProbeMsg.ArchiveComment())
+                .children("Archive comment"),
+              h.button
+                .attrs({ type: "button" })
+                .on("click", ProbeMsg.MarkRead())
+                .children("Mark read"),
+              h.button
+                .attrs({ type: "button" })
+                .on("click", ProbeMsg.ArchiveReview())
+                .children("Archive review"),
+            );
+          },
+        });
+
+        const domainLayer = Layer.merge(InboxUI.layer, Query.layer()).pipe(
+          Layer.provide(Layer.succeed(InboxApi.Client, mockClient as never)),
+        );
+
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(Probe, {});
+          const cmtOut = HtmlLocator.role("status", { name: "Comment state" });
+          const unreadOut = HtmlLocator.role("status", { name: "Unread conversations" });
+          const revOut = HtmlLocator.role("status", { name: "Review state" });
+
+          yield* play.expect(cmtOut).toHaveText("open");
+          yield* play.expect(unreadOut).toHaveText("1");
+          yield* play.expect(revOut).toHaveText("waiting");
+
+          // Archive comment optimistically updates, then rolls back cleanly on server failure
+          yield* play.click(HtmlLocator.role("button", { name: "Archive comment" }));
+          yield* play.expect(cmtOut).toHaveText("archived");
+          yield* Deferred.fail(archiveCommentGate, new Error("network error"));
+          yield* play.expect(cmtOut).toHaveText("open");
+
+          // Mark conversation read immediately removes it from `unread: true` list
+          yield* play.click(HtmlLocator.role("button", { name: "Mark read" }));
+          yield* play.expect(unreadOut).toHaveText("0");
+          yield* Deferred.succeed(markReadGate, undefined);
+
+          // Archive review immediately transitions status
+          yield* play.click(HtmlLocator.role("button", { name: "Archive review" }));
+          yield* play.expect(revOut).toHaveText("archived");
+          yield* Deferred.succeed(archiveReviewGate, undefined);
           yield* Effect.yieldNow;
         }).pipe(Effect.provide([TestHost.layer(), domainLayer]));
       }),

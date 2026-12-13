@@ -104,9 +104,13 @@ export const App = Html.component({
       const routeSlug = workspaceSlugOf(route);
       const activeSection = activeSectionOf(route) ?? "posts";
       const sectionSearch =
-        route._tag === "WorkspacePosts" || route._tag === "WorkspaceChannels"
+        route._tag === "WorkspacePosts" ||
+        route._tag === "WorkspaceChannels" ||
+        route._tag === "WorkspaceInbox" ||
+        route._tag === "WorkspaceCalendar"
           ? route.search
           : undefined;
+      const sectionDate = route._tag === "WorkspaceCalendar" ? route.search.date : undefined;
 
       return WorkspaceGate(h, {
         key: "workspace-gate",
@@ -114,6 +118,7 @@ export const App = Html.component({
           routeSlug,
           activeSection,
           ...(sectionSearch?.view === undefined ? {} : { sectionView: sectionSearch.view }),
+          ...(sectionDate === undefined ? {} : { sectionDate }),
           ...(sectionSearch?.filter === undefined ? {} : { sectionFilter: sectionSearch.filter }),
         },
       });
