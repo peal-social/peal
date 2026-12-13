@@ -57,6 +57,7 @@ import {
 import { InboxUnreadProvider } from "#sync/domain";
 import { Avatar, initialsOf } from "#ui/avatar";
 import { Button } from "#ui/button";
+import { CollapsiblePanel, CollapsibleRoot, CollapsibleTrigger } from "#ui/collapsible";
 import { DrawerBackdrop, DrawerPopup, DrawerTitle, DrawerViewport } from "#ui/drawer";
 import { Kbd } from "#ui/kbd";
 import {
@@ -182,9 +183,9 @@ export const DesktopRail = Html.component({
   model: Schema.Struct({ openMenu: RailMenuKindSchema, isDesktop: Schema.Boolean }),
   message: RailMessage,
   reads: {
-    auth: { owner: AuthProvider, optional: true },
-    inboxUnread: { owner: InboxUnreadProvider, optional: true },
-    shell: { owner: ShellUiProvider, optional: true },
+    auth: { provider: AuthProvider, optional: true },
+    inboxUnread: { provider: InboxUnreadProvider, optional: true },
+    shell: { provider: ShellUiProvider, optional: true },
   },
 }).make({
   init: () => ({ openMenu: "none", isDesktop: true }),
@@ -304,11 +305,13 @@ export const DesktopRail = Html.component({
     const currentWorkspaceName =
       workspaceList.find((ws) => ws.slug === workspace)?.name ?? workspace;
     const workspaceMonogram = initialsOf(currentWorkspaceName);
-    const railIconClass = railExpanded ? "size-[18px]" : "size-4";
+    const railIconClass = cn(
+      "transition-[width,height] duration-[var(--peal-duration-layout)] ease-[var(--peal-ease-layout)]",
+      railExpanded ? "size-[18px]" : "size-4",
+    );
     const railLinkClass = (active: boolean) =>
       cn(
-        "relative flex items-center justify-center no-underline " +
-          "transition-[background-color,color,scale] duration-150 ease-[var(--peal-ease-out)] active:scale-[0.96]",
+        "peal-motion-rail-tile relative flex items-center justify-center no-underline active:scale-[0.96]",
         railExpanded
           ? "w-[72px] flex-col gap-1 rounded-[12px] px-1 py-2"
           : "size-8 rounded-control",
@@ -326,7 +329,11 @@ export const DesktopRail = Html.component({
             .children(
               iconNode,
               h.span
-                .class("max-w-full truncate text-[11px] leading-[14px] font-medium")
+                .class(
+                  "max-w-full truncate text-[11px] leading-[14px] font-medium " +
+                    "transition-[opacity,translate] duration-[var(--peal-duration-normal)] ease-[var(--peal-ease-out)] " +
+                    "starting:-translate-y-0.5 starting:opacity-0",
+                )
                 .children(label),
             )
         : iconNode;
@@ -338,8 +345,7 @@ export const DesktopRail = Html.component({
       })
       .class(
         cn(
-          "relative z-30 hidden shrink-0 flex-col items-center bg-chrome pt-3.5 pb-3 select-none " +
-            "transition-[width] duration-180 ease-[var(--peal-ease-out)] tablet:flex",
+          "peal-motion-pane relative z-30 hidden shrink-0 flex-col items-center bg-chrome pt-3.5 pb-3 select-none tablet:flex",
           railExpanded ? "w-[88px]" : "w-[48px]",
         ),
       )
@@ -543,7 +549,7 @@ export const DesktopRail = Html.component({
                   size: "icon",
                   tooltipDisabled: railExpanded,
                   class: cn(
-                    "border-0 text-ink-tertiary hover:bg-surface-active/60 hover:text-ink-secondary active:scale-[0.96]",
+                    "peal-motion-rail-tile border-0 text-ink-tertiary hover:bg-surface-active/60 hover:text-ink-secondary active:scale-[0.96]",
                     railExpanded
                       ? "h-auto w-[72px] rounded-[12px] px-1 py-2 [&_svg]:size-[18px]"
                       : "size-8 rounded-control [&_svg]:size-4",
@@ -783,8 +789,7 @@ const renderSidebarList = <Msg>(
       })
       .class(
         cn(
-          "flex h-7 items-center gap-2 rounded-control px-2.5 text-[13px] no-underline " +
-            "transition-[background-color,color] duration-150 ease-[var(--peal-ease-out)]",
+          "peal-motion-interactive flex h-7 items-center gap-2 rounded-control px-2.5 text-[13px] no-underline",
           active
             ? "bg-surface-active font-medium text-ink-primary"
             : "font-normal text-ink-secondary hover:bg-surface-active/60 hover:text-ink-primary",
@@ -836,38 +841,24 @@ const renderSidebarList = <Msg>(
         Settled: () => undefined,
       },
       view: (collapsible) =>
-        collapsible
-          .root(h.div.class(cn("flex flex-col gap-0.5", visibleIdx > 0 && "mt-4")))
-          .children(
-            collapsible
-              .trigger(
-                h.button.class(
-                  "flex h-7 cursor-pointer items-center gap-1 rounded-control px-1.5 text-xs " +
-                    "font-medium text-ink-tertiary transition-colors duration-150 hover:text-ink-secondary",
-                ),
-              )
-              .children(
-                h.span.children(label),
-                icon(h, ChevronDown, {
-                  class: cn(
-                    "size-3 text-ink-tertiary transition-[rotate] duration-150 ease-[var(--peal-ease-out)]",
-                    collapsed && "-rotate-90",
-                  ),
-                }),
+        CollapsibleRoot(h, collapsible, {
+          class: cn("gap-0.5", visibleIdx > 0 && "mt-4"),
+        }).children(
+          CollapsibleTrigger(h, collapsible, {
+            class: "h-7 gap-1 px-1.5 hover:text-ink-secondary",
+          }).children(
+            h.span.children(label),
+            icon(h, ChevronDown, {
+              class: cn(
+                "size-3 text-ink-tertiary transition-[rotate] duration-[var(--peal-duration-normal)] ease-[var(--peal-ease-out)]",
+                collapsed && "-rotate-90",
               ),
-            collapsible
-              .panel(
-                h.div.class(
-                  "h-[var(--collapsible-panel-height)] overflow-hidden " +
-                    "transition-[height,opacity] duration-180 ease-[var(--peal-ease-out)] " +
-                    "data-[starting-style]:h-0 data-[starting-style]:opacity-0 " +
-                    "data-[ending-style]:h-0 data-[ending-style]:opacity-0",
-                ),
-              )
-              ?.children(
-                h.div.class("flex flex-col gap-0.5 pt-0.5").children(...visibleSpecs.map(navRow)),
-              ),
+            }),
           ),
+          CollapsiblePanel(h, collapsible)?.children(
+            h.div.class("flex flex-col gap-0.5 pt-0.5").children(...visibleSpecs.map(navRow)),
+          ),
+        ),
     });
   };
 
@@ -949,14 +940,14 @@ export const DesktopSidebar = Html.component({
   message: SidebarMessage,
   reads: {
     shell: {
-      owner: ShellUiProvider,
+      provider: ShellUiProvider,
       onChange: (shell) =>
         SidebarMessage.SyncedShellState({
           peeking: shell.desktopSidebarCollapsed && shell.desktopSidebarPeeking,
           peekSuppressed: shell.peekSuppressed,
         }),
     },
-    compose: { owner: ComposeUiProvider, optional: true },
+    compose: { provider: ComposeUiProvider, optional: true },
   },
 }).make({
   init: () => ({
@@ -1192,11 +1183,11 @@ export const DesktopSidebar = Html.component({
           inert: desktopSidebarCollapsed ? "" : undefined,
           "aria-hidden": desktopSidebarCollapsed ? "true" : undefined,
           "data-collapsed": desktopSidebarCollapsed ? "true" : "false",
+          "data-resize-continuous": "",
         })
         .class(
           cn(
-            "flex max-w-[40vw] shrink-0 items-stretch overflow-hidden " +
-              "transition-[width,opacity] duration-200 ease-[var(--peal-ease-out)]",
+            "peal-motion-pane flex max-w-[40vw] shrink-0 items-stretch overflow-hidden",
             desktopSidebarCollapsed
               ? "pointer-events-none w-0 opacity-0"
               : "w-[calc(var(--peal-sidebar-width,244px)+1px)] opacity-100",
@@ -1204,9 +1195,12 @@ export const DesktopSidebar = Html.component({
         )
         .children(
           h.nav
-            .attr("aria-label", t("nav.sidebar"))
+            .attrs({
+              "aria-label": t("nav.sidebar"),
+              "data-resize-continuous": "",
+            })
             .class(
-              "flex w-[var(--peal-sidebar-width,244px)] min-w-0 shrink flex-col bg-chrome select-none",
+              "peal-motion-pane flex w-[var(--peal-sidebar-width,244px)] min-w-0 shrink flex-col bg-chrome select-none",
             )
             .children(
               renderSidebarList(h, {
@@ -1325,8 +1319,8 @@ export const TabletSidebarDrawer = Html.component({
   message: DrawerMessage,
   reads: {
     shell: ShellUiProvider,
-    auth: { owner: AuthProvider, optional: true },
-    compose: { owner: ComposeUiProvider, optional: true },
+    auth: { provider: AuthProvider, optional: true },
+    compose: { provider: ComposeUiProvider, optional: true },
   },
 }).make({
   init: () => null,
@@ -1551,8 +1545,8 @@ export const MobileBottomDock = Html.component({
   model: Schema.Null,
   message: MobileDockMessage,
   reads: {
-    compose: { owner: ComposeUiProvider, optional: true },
-    inboxUnread: { owner: InboxUnreadProvider, optional: true },
+    compose: { provider: ComposeUiProvider, optional: true },
+    inboxUnread: { provider: InboxUnreadProvider, optional: true },
   },
 }).make({
   init: () => null,

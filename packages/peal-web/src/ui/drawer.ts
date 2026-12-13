@@ -19,8 +19,8 @@ export const DrawerBackdrop = <Msg>(
   drawer.backdrop(
     h.div.class(
       cn(
-        "fixed inset-0 z-50 bg-black/35 transition-opacity duration-180 ease-[var(--peal-ease-out)] " +
-          "dark:bg-black/55 data-[starting-style]:opacity-0 data-[ending-style]:opacity-0",
+        "fixed inset-0 z-50 bg-black/35 transition-opacity duration-[var(--peal-duration-normal)] ease-[var(--peal-ease-out)] " +
+          "dark:bg-black/55 data-[starting-style]:opacity-0 data-[ending-style]:opacity-0 data-[ending-style]:duration-[var(--peal-duration-fast)]",
         options.class,
       ),
     ),
@@ -75,7 +75,7 @@ export const DrawerPopup = <Msg>(
     h.div.class(
       cn(
         "relative flex flex-col overflow-hidden text-[13px] text-ink-primary shadow-palette outline-none " +
-          "transition-[transform,translate] duration-200 ease-[var(--peal-ease-out)]",
+          "transition-[transform,translate] duration-[var(--peal-duration-layout)] ease-[var(--peal-ease-out)]",
         popupBySide[options.side ?? "right"],
         options.class,
       ),

@@ -1045,7 +1045,7 @@ export const PostInspectorPanel = Html.component({
   message: InspectorPanelMsg,
   events: InspectorPanelEvents,
   reads: {
-    preview: { owner: PostPreviewProvider, optional: true },
+    preview: { provider: PostPreviewProvider, optional: true },
   },
   queries: {
     details: {

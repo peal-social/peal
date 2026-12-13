@@ -34,6 +34,23 @@ const writeStoredWidth = (key: string, width: number): void => {
   }
 };
 
+interface DocumentResizeTrack {
+  readonly active: Set<object>;
+  readonly continuous: Set<object>;
+}
+
+const documentResizeTracks = new WeakMap<Document, DocumentResizeTrack>();
+
+const trackForDocument = (doc: Document): DocumentResizeTrack => {
+  const existing = documentResizeTracks.get(doc);
+  if (existing !== undefined) {
+    return existing;
+  }
+  const created: DocumentResizeTrack = { active: new Set(), continuous: new Set() };
+  documentResizeTracks.set(doc, created);
+  return created;
+};
+
 /**
  * Registers `<peal-resize-handle>` once in browser DOM hosts.
  * Updates a root CSS variable directly during pointer drag for 60fps resizing
@@ -70,6 +87,7 @@ export const ensureResizeHandleRegistered = (): boolean => {
     #dragStartX = 0;
     #dragStartWidth = 244;
     #windowListenersBound = false;
+    #dragDoc: Document | null = null;
 
     get cssVar(): string {
       return this.#cssVar;
@@ -300,6 +318,7 @@ export const ensureResizeHandleRegistered = (): boolean => {
       win.addEventListener("pointermove", this.#onWindowPointerMove);
       win.addEventListener("pointerup", this.#onWindowPointerUp);
       win.addEventListener("pointercancel", this.#onWindowPointerCancel);
+      win.addEventListener("blur", this.#onWindowBlur);
     }
 
     #unbindWindowDragListeners(): void {
@@ -312,6 +331,7 @@ export const ensureResizeHandleRegistered = (): boolean => {
         win.removeEventListener("pointermove", this.#onWindowPointerMove);
         win.removeEventListener("pointerup", this.#onWindowPointerUp);
         win.removeEventListener("pointercancel", this.#onWindowPointerCancel);
+        win.removeEventListener("blur", this.#onWindowBlur);
       }
     }
 
@@ -329,7 +349,17 @@ export const ensureResizeHandleRegistered = (): boolean => {
       this.#snapExpanded = this.#dragStartExpanded;
       this.#pendingDefaultSync = false;
       this.setAttribute("data-dragging", "true");
-      this.#rootElement()?.setAttribute("data-resizing", "true");
+      const doc = this.ownerDocument;
+      this.#dragDoc = doc;
+      if (doc !== null && doc !== undefined) {
+        const track = trackForDocument(doc);
+        track.active.add(this);
+        doc.documentElement.setAttribute("data-resizing", "true");
+        if (this.#snapThreshold <= 0) {
+          track.continuous.add(this);
+          doc.documentElement.setAttribute("data-resizing-continuous", "true");
+        }
+      }
       let captured = false;
       try {
         this.setPointerCapture(event.pointerId);
@@ -414,6 +444,13 @@ export const ensureResizeHandleRegistered = (): boolean => {
       this.#cancelActiveDrag();
     };
 
+    #onWindowBlur = (): void => {
+      if (!this.#dragging) {
+        return;
+      }
+      this.#cancelActiveDrag();
+    };
+
     #onLostPointerCapture = (event: PointerEvent): void => {
       if (!this.#dragging || event.pointerId !== this.#activePointerId) {
         return;
@@ -430,7 +467,19 @@ export const ensureResizeHandleRegistered = (): boolean => {
       this.#activePointerId = null;
       this.#unbindWindowDragListeners();
       this.removeAttribute("data-dragging");
-      this.#rootElement()?.removeAttribute("data-resizing");
+      const doc = this.#dragDoc ?? this.ownerDocument;
+      this.#dragDoc = null;
+      if (doc !== null && doc !== undefined) {
+        const track = trackForDocument(doc);
+        track.active.delete(this);
+        track.continuous.delete(this);
+        if (track.active.size === 0) {
+          doc.documentElement.removeAttribute("data-resizing");
+        }
+        if (track.continuous.size === 0) {
+          doc.documentElement.removeAttribute("data-resizing-continuous");
+        }
+      }
       if (pointerId !== null) {
         try {
           if (this.hasPointerCapture(pointerId)) {

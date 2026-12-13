@@ -1,11 +1,11 @@
 import * as Schema from "effect/Schema";
 import { Button as KitButton, type ButtonElement, type ButtonProps } from "effect/ui/kit";
 import { cn } from "#lib/cn";
+import { definedAttrs } from "#ui/surface";
 
 const base =
   "inline-flex shrink-0 items-center justify-center gap-1.5 border border-transparent " +
-  "font-medium whitespace-nowrap no-underline select-none cursor-pointer " +
-  "transition-[background-color,border-color,color,box-shadow,opacity,scale] duration-150 ease-[var(--peal-ease-out)] " +
+  "font-medium whitespace-nowrap no-underline select-none cursor-pointer peal-motion-interactive " +
   "active:scale-[0.98] disabled:pointer-events-none disabled:opacity-45 " +
   "data-[disabled]:pointer-events-none data-[disabled]:opacity-45 " +
   "[&_svg]:size-3.5 [&_svg]:shrink-0 " +
@@ -104,5 +104,9 @@ export const Button = <Msg, R = never>(
         : options.props,
   })
     .class(buttonVariants(options))
-    .attr("data-loading", options.loading === true ? "" : undefined)
-    .attr("aria-busy", options.loading === true ? "true" : undefined);
+    .attrs(
+      definedAttrs({
+        "data-loading": options.loading === true ? "" : undefined,
+        "aria-busy": options.loading === true ? "true" : undefined,
+      }),
+    );

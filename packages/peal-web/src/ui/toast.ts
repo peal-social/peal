@@ -98,7 +98,7 @@ export const PealToastViewport = <Msg>(h: Html.H<Msg>, toastProvider: ToastProvi
                 toast,
                 element: h.div.class(
                   cn(
-                    "flex gap-2.5 px-3.5 py-2.5 transition-opacity duration-150 " +
+                    "flex gap-2.5 px-3.5 py-2.5 transition-opacity duration-[var(--peal-duration-normal)] " +
                       "data-[behind]:opacity-0 data-[expanded]:opacity-100",
                     toast.description === undefined ? "items-center" : "items-start",
                   ),
@@ -134,8 +134,8 @@ export const PealToastViewport = <Msg>(h: Html.H<Msg>, toastProvider: ToastProvi
                     element: h.button
                       .attr("aria-label", t("common.close"))
                       .class(
-                        "-mr-1 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center " +
-                          "rounded-full text-ink-tertiary transition-[background-color,color] duration-120 " +
+                        "peal-motion-interactive -mr-1 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center " +
+                          "rounded-full text-ink-tertiary " +
                           "hover:bg-surface-overlay-control hover:text-ink-primary",
                       ),
                   })

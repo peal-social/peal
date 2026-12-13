@@ -104,7 +104,7 @@ export const CustomizeSidebarDialog = Html.component({
   message: CustomizeMsg,
   reads: {
     shell: {
-      owner: ShellUiProvider,
+      provider: ShellUiProvider,
       onChange: (shell) => CustomizeMsg.SyncedDialogOpen({ open: shell.customizeSidebarOpen }),
     },
   },

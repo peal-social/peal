@@ -2,6 +2,7 @@ import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import type { Popover as KitPopover } from "effect/ui/kit";
 import { cn } from "#lib/cn";
+import { overlayPopupClass, overlayPositionerClass } from "#ui/surface";
 
 export type PopoverParts = Component.Headless.Parts<typeof KitPopover>;
 
@@ -23,7 +24,7 @@ export const PopoverPositioner = <Msg>(
   h: Html.H<Msg>,
   popover: PopoverParts,
   options: ClassOption = {},
-) => popover.positioner(h.div.class(cn("z-50 outline-none", options.class)));
+) => popover.positioner(h.div.class(cn(overlayPositionerClass, options.class)));
 
 /**
  * Elevated `12px`-radius popover container with `0.5px` overlay border &
@@ -37,15 +38,8 @@ export const PopoverPopup = <Msg>(
   popover.popup(
     h.div.class(
       cn(
-        "relative flex origin-[var(--transform-origin)] flex-col rounded-canvas " +
-          "border-[0.5px] border-overlay bg-surface-overlay text-[13px] " +
-          "text-ink-primary shadow-popover outline-none " +
-          "transition-[opacity,translate,scale] duration-160 ease-[var(--peal-ease-out)] " +
-          "data-[starting-style]:scale-[0.97] data-[starting-style]:opacity-0 " +
-          "data-[side=bottom]:data-[starting-style]:-translate-y-1 data-[side=top]:data-[starting-style]:translate-y-1 " +
-          "data-[side=right]:data-[starting-style]:-translate-x-1 data-[side=left]:data-[starting-style]:translate-x-1 " +
-          "data-[ending-style]:scale-[0.97] data-[ending-style]:opacity-0 data-[ending-style]:duration-110 " +
-          "data-[instant]:transition-none",
+        "relative flex flex-col",
+        overlayPopupClass,
         sizes[options.size ?? "default"],
         options.class,
       ),

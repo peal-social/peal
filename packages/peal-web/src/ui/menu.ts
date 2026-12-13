@@ -3,6 +3,7 @@ import type { Html } from "effect/ui/html";
 import type { Menu as KitMenu, MenuTriggerOptions } from "effect/ui/kit";
 import { cn } from "#lib/cn";
 import { type ButtonSize, type ButtonVariant, buttonVariants } from "#ui/button";
+import { overlayPopupClass, overlayPositionerClass } from "#ui/surface";
 
 /** Shared styling helpers for both `Menu` and `ContextMenu` from `effect/ui/kit`. */
 export type MenuParts = Component.Headless.Parts<typeof KitMenu>;
@@ -11,16 +12,11 @@ interface ClassOption {
   readonly class?: string | undefined;
 }
 
-const popupClass =
+const popupClass = cn(
+  overlayPopupClass,
   "max-h-[var(--available-height)] max-w-[min(320px,var(--available-width))] min-w-[192px] " +
-  "origin-[var(--transform-origin)] overflow-y-auto rounded-canvas border-[0.5px] border-overlay " +
-  "bg-surface-overlay p-1 text-[13px] leading-snug text-ink-secondary shadow-popover outline-none " +
-  "transition-[opacity,translate,scale] duration-150 ease-[var(--peal-ease-out)] data-[nested]:min-w-[168px] " +
-  "data-[starting-style]:scale-[0.97] data-[starting-style]:opacity-0 " +
-  "data-[side=bottom]:data-[starting-style]:-translate-y-1 data-[side=top]:data-[starting-style]:translate-y-1 " +
-  "data-[side=right]:data-[starting-style]:-translate-x-1 data-[side=left]:data-[starting-style]:translate-x-1 " +
-  "data-[ending-style]:scale-[0.97] data-[ending-style]:opacity-0 data-[ending-style]:duration-100 " +
-  "data-[instant]:transition-none";
+    "overflow-y-auto p-1 leading-snug text-ink-secondary data-[nested]:min-w-[168px]",
+);
 
 const itemClass =
   "relative flex h-8 cursor-default items-center gap-2 rounded-control px-2.5 whitespace-nowrap " +
@@ -72,12 +68,7 @@ export const MenuPositioner = <Msg>(
   h: Html.H<Msg>,
   menu: Pick<MenuParts, "positioner">,
   options: ClassOption = {},
-) =>
-  menu.positioner(
-    h.div.class(
-      cn("z-50 m-0 overflow-visible border-0 bg-transparent p-0 outline-none", options.class),
-    ),
-  );
+) => menu.positioner(h.div.class(cn(overlayPositionerClass, options.class)));
 
 export const MenuPopup = <Msg>(
   h: Html.H<Msg>,
