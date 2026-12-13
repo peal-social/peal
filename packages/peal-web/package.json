@@ -17,6 +17,7 @@
     "#collection/*": "./src/collection/*.ts",
     "#sync/*": "./src/sync/*.ts",
     "#auth/*": "./src/auth/*.ts",
+    "#workspace/*": "./src/workspace/*.ts",
     "#screens/*": "./src/screens/*.ts",
     "#styles/*": "./src/styles/*",
     "#routes": "./src/routes.ts"

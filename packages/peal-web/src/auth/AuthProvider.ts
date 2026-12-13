@@ -25,6 +25,8 @@ const AuthModelSchema = Schema.Struct({
   status: AuthStatusSchema,
   user: Schema.NullOr(SessionUserSchema),
   offline: Schema.Boolean,
+  /** True while `SignOutCommand` or cross-tab sign-out IDB purge is still in flight. */
+  signingOut: Schema.Boolean,
   /** Monotonic generation counter discarding stale in-flight verification replies. */
   generation: Schema.Finite,
 });
@@ -33,6 +35,7 @@ export interface AuthState {
   readonly status: typeof AuthStatusSchema.Type;
   readonly user: typeof SessionUserSchema.Type | null;
   readonly offline: boolean;
+  readonly signingOut: boolean;
 }
 
 export const AuthMessage = UiSchema.TaggedEnum({
@@ -45,6 +48,7 @@ export const AuthMessage = UiSchema.TaggedEnum({
   NavigateToWorkspaceCompleted: { workspaceSlug: Schema.String, generation: Schema.Finite },
   RefreshRequested: {},
   SignOutRequested: {},
+  RememberWorkspaceSlug: { workspaceSlug: Schema.String },
   SignedOutCompleted: { generation: Schema.Finite },
   ReceivedOtherTabEvent: { event: AuthBroadcastEventSchema },
 });
@@ -91,16 +95,29 @@ export const AuthProvider = Component.define({
       status: model.status,
       user: model.user,
       offline: model.offline,
+      signingOut: model.signingOut,
     }),
-    receives: ["SignedIn", "RefreshRequested", "SignOutRequested"],
+    receives: ["SignedIn", "RefreshRequested", "SignOutRequested", "RememberWorkspaceSlug"],
   },
 }).make({
   init: ($) => {
     const hint = readSessionHint();
     const initial =
       hint !== null
-        ? { status: "signed-in" as const, user: hint.user, offline: false, generation: 0 }
-        : { status: "checking" as const, user: null, offline: false, generation: 0 };
+        ? {
+            status: "signed-in" as const,
+            user: hint.user,
+            offline: false,
+            signingOut: false,
+            generation: 0,
+          }
+        : {
+            status: "checking" as const,
+            user: null,
+            offline: false,
+            signingOut: false,
+            generation: 0,
+          };
     return $.set(initial)
       .run(
         VerifySessionCommand.make({ purgeUserId: null }).pipe(
@@ -119,18 +136,31 @@ export const AuthProvider = Component.define({
       }
       if (outcome._tag === "Unauthenticated") {
         const previousId = $.model.user?.id ?? null;
-        return $.evolve({ status: "signed-out", user: null, offline: false }).run(
-          PurgeAuthCacheCommand.make({
-            userId: previousId,
-            clearHint: true,
-            broadcastSwitchTo: null,
-          }).pipe(Command.asNoop),
+        const purge = PurgeAuthCacheCommand.make({
+          userId: previousId,
+          clearHint: true,
+          broadcastSwitchTo: null,
+        });
+        return $.evolve({
+          status: "signed-out",
+          user: null,
+          offline: false,
+          signingOut: previousId !== null,
+        }).run(
+          previousId !== null
+            ? purge.pipe(Command.map(() => AuthMessage.SignedOutCompleted({ generation })))
+            : purge.pipe(Command.asNoop),
         );
       }
       const previousId = $.model.user?.id ?? null;
       const switched = previousId !== null && previousId !== outcome.user.id;
       const impersonated = outcome.user.impersonatedBy !== null;
-      const base = $.evolve({ status: "signed-in", user: outcome.user, offline: false });
+      const base = $.evolve({
+        status: "signed-in",
+        user: outcome.user,
+        offline: false,
+        signingOut: false,
+      });
 
       if (impersonated) {
         return base.run(
@@ -168,6 +198,7 @@ export const AuthProvider = Component.define({
         status: "signed-in",
         user,
         offline: false,
+        signingOut: false,
         generation: nextGeneration,
       });
 
@@ -231,12 +262,25 @@ export const AuthProvider = Component.define({
         ),
       );
     },
+    RememberWorkspaceSlug: ($, { workspaceSlug }) =>
+      $.model.user === null || $.model.user.impersonatedBy !== null
+        ? $.model
+        : $.run(
+            WriteSessionHintCommand.make({
+              user: $.model.user,
+              workspaceSlug,
+            }).pipe(Command.asNoop),
+          ),
     SignOutRequested: ($) => {
+      if ($.model.signingOut) {
+        return $.model;
+      }
       const nextGeneration = $.model.generation + 1;
       return $.evolve({
         status: "signed-out",
         user: null,
         offline: false,
+        signingOut: true,
         generation: nextGeneration,
       }).run(
         SignOutCommand.make({ userId: $.model.user?.id ?? null }).pipe(
@@ -245,13 +289,25 @@ export const AuthProvider = Component.define({
       );
     },
     SignedOutCompleted: ($, { generation }) =>
-      generation !== $.model.generation
-        ? $.model
-        : $.run(Router.replace(AppRoute, AppRoute.Login({})).pipe(Command.asNoop)),
+      generation !== $.model.generation ? $.model : $.evolve({ signingOut: false }),
     ReceivedOtherTabEvent: ($, { event }: { readonly event: AuthBroadcastEvent }) => {
-      const nextGeneration = $.model.generation + 1;
       if (event._tag === "SignedOut") {
-        const wasSignedOut = $.model.status === "signed-out" && $.model.user === null;
+        // If a sign-out/purge is already in flight in this tab, preserve its
+        // generation and `signingOut` barrier; purge any distinct sibling userId silently.
+        if ($.model.signingOut) {
+          return event.userId === null
+            ? $.model
+            : $.run(
+                PurgeAuthCacheCommand.make({
+                  userId: event.userId,
+                  clearHint: true,
+                  broadcastSwitchTo: null,
+                }).pipe(Command.asNoop),
+              );
+        }
+        const nextGeneration = $.model.generation + 1;
+        const alreadySettledSignedOut =
+          $.model.status === "signed-out" && $.model.user === null && !$.model.signingOut;
         const purge = PurgeAuthCacheCommand.make({
           userId: event.userId ?? $.model.user?.id ?? null,
           clearHint: true,
@@ -261,21 +317,24 @@ export const AuthProvider = Component.define({
           status: "signed-out",
           user: null,
           offline: false,
+          signingOut: !alreadySettledSignedOut,
           generation: nextGeneration,
         }).run(
-          wasSignedOut
+          alreadySettledSignedOut
             ? purge.pipe(Command.asNoop)
             : purge.pipe(
                 Command.map(() => AuthMessage.SignedOutCompleted({ generation: nextGeneration })),
               ),
         );
       }
+      const nextGeneration = $.model.generation + 1;
       // Immediately drop the previous user from state so sibling tabs never
       // keep rendering the old user if verification fails or goes offline.
       return $.evolve({
         status: "checking",
         user: null,
         offline: false,
+        signingOut: false,
         generation: nextGeneration,
       }).run(
         VerifySessionCommand.make({

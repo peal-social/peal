@@ -770,6 +770,30 @@ export const sweepExpiredCacheEffect = (options?: {
 };
 
 /**
+ * Builds the person-scoped `QueryPersistence.layerKvs` layer for `AccessUI`
+ * (`Workspaces`, `BySlug`) nested under `userCachePrefix(userId)` so user sign-out
+ * sweeps it atomically while single-workspace revocations keep it intact.
+ * Returns `Layer.empty` whenever `impersonated === true`.
+ */
+export const makePersonAccessPersistenceLayer = (options: {
+  readonly userId: string;
+  readonly impersonated: boolean;
+  readonly version?: string | undefined;
+  readonly backend?: IdbBackend | undefined;
+}): Layer.Layer<never> => {
+  if (options.impersonated) {
+    return Layer.empty;
+  }
+  return Layer.fresh(
+    QueryPersistence.layerKvs({
+      prefix: `${userCachePrefix(options.userId)}access`,
+      maxAge: "7 days",
+      ...(options.version === undefined ? {} : { version: options.version }),
+    }).pipe(Layer.provide(makeIdbKeyValueStoreLayer(options.backend))),
+  );
+};
+
+/**
  * Builds the workspace-scoped `QueryPersistence.layerKvs` layer.
  * Returns `Layer.empty` whenever `impersonated === true` so staff impersonating
  * a user never persist any customer workspace data to IndexedDB.

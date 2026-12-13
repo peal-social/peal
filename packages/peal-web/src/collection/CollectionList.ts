@@ -158,7 +158,7 @@ export const RowContextMenu = Html.component({
         }
       },
       view: (menu) =>
-        h.div.class("contents").children(
+        h.div.class("min-w-0 w-full").children(
           menu.trigger(h.div.attr("tabindex", "-1").class("w-full")).children(h.slots.trigger),
           menu.mounted
             ? MenuPositioner(h, menu).children(
@@ -236,7 +236,7 @@ export const CollectionList = <T, Msg>(h: Html.H<Msg>, options: CollectionListOp
       vl
         .viewport(
           h.div.class(
-            "relative min-h-0 flex-1 overflow-y-auto pt-1 pb-24 outline-none tablet:pb-16",
+            "relative min-h-0 flex-1 overflow-y-auto pt-1 pb-[calc(5.5rem+env(safe-area-inset-bottom))] outline-none tablet:pb-16",
           ),
         )
         .children(

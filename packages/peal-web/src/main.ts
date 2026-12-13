@@ -3,6 +3,7 @@ import * as Layer from "effect/Layer";
 import { Router } from "effect/ui";
 import { BrowserHost, BrowserRouter } from "effect/ui/html";
 import { makeAuthCommandsLayer } from "#auth/commands";
+import { BrowserWorkspaceDomainsLayer } from "#sync/workspace-layers";
 import { App } from "./App.ts";
 import { AppRoute } from "./routes.ts";
 import "./styles/tailwind.css";
@@ -13,7 +14,11 @@ if (mountPoint !== null) {
   mountPoint.replaceChildren();
 
   const Main = BrowserHost.mount(App, Router.props(AppRoute), mountPoint).pipe(
-    Layer.provide([BrowserRouter.layer({ routes: AppRoute }), makeAuthCommandsLayer()]),
+    Layer.provide([
+      BrowserRouter.layer({ routes: AppRoute }),
+      makeAuthCommandsLayer(),
+      BrowserWorkspaceDomainsLayer,
+    ]),
   );
 
   Layer.launch(Main).pipe(Effect.runFork);

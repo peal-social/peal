@@ -33,7 +33,7 @@ export const DialogViewport = <Msg>(
   dialog.viewport(
     h.div.class(
       cn(
-        "fixed inset-0 z-50 flex justify-center p-3 outline-none",
+        "fixed inset-0 z-50 flex justify-center overflow-y-auto p-3 outline-none",
         options.align === "top" ? "items-start pt-[13vh]" : "items-center",
         options.class,
       ),
@@ -41,7 +41,8 @@ export const DialogViewport = <Msg>(
   );
 
 const popupVariants = {
-  default: "w-full max-w-[480px] p-5 shadow-palette",
+  default:
+    "my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-[480px] overflow-y-auto overscroll-contain p-5 shadow-palette",
   /** Top-anchored floating Command Palette surface (720px wide, 450px max-h) */
   palette: "w-full max-w-[720px] max-h-[450px] overflow-hidden p-0 shadow-palette",
 } as const;
