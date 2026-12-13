@@ -11,8 +11,10 @@ import { Button } from "#ui/button";
 import { CheckboxRoot } from "#ui/checkbox";
 import { MenuItem, MenuPopup, MenuPositioner, MenuSeparator } from "#ui/menu";
 
-export const FIRST_GROUP_HEADER_HEIGHT = 36;
-export const GROUP_HEADER_HEIGHT = 44;
+/** First (or adjacent collapsed) group header slot: `36px` bar + `2px` bottom gap. */
+export const FIRST_GROUP_HEADER_HEIGHT = 38;
+/** Subsequent group header slot following an item row: `2px` top gap + `36px` bar + `2px` bottom gap. */
+export const GROUP_HEADER_HEIGHT = 40;
 export const ITEM_ROW_HEIGHT = 44;
 
 export type FlatCollectionRow<T> =
@@ -55,10 +57,11 @@ export const flattenGroupedRows = <T>(
     const showHeader = group.id !== "__all__";
     const collapsed = showHeader && collapsedSet.has(group.id);
     if (showHeader) {
-      const isFirstRow = rows.length === 0;
+      const prevRow = rows[rows.length - 1];
+      const needsTopGap = prevRow !== undefined && prevRow._tag === "Item";
       rows.push({ _tag: "GroupHeader", group, collapsed });
       keys.push(`group:${group.id}`);
-      sizes.push(isFirstRow ? FIRST_GROUP_HEADER_HEIGHT : GROUP_HEADER_HEIGHT);
+      sizes.push(needsTopGap ? GROUP_HEADER_HEIGHT : FIRST_GROUP_HEADER_HEIGHT);
     }
     if (!collapsed) {
       for (const item of group.items) {
@@ -251,18 +254,24 @@ export const CollectionList = <T, Msg>(h: Html.H<Msg>, options: CollectionListOp
 
               if (entry._tag === "GroupHeader") {
                 const { group, collapsed } = entry;
+                const prevEntry = index > 0 ? flattened.rows[index - 1] : undefined;
+                const needsTopGap = prevEntry !== undefined && prevEntry._tag === "Item";
                 return vl
                   .item({
                     index,
                     element: h.div
                       .key(`group:${group.id}`)
-                      .class(index === 0 ? "flex items-start px-2" : "flex items-end px-2 pt-2"),
+                      .class(
+                        needsTopGap
+                          ? "flex items-center px-2 py-0.5"
+                          : "flex items-start px-2 pb-0.5",
+                      ),
                   })
                   .children(
                     h.div
                       .class(
                         "group/group-hdr flex h-9 w-full items-center justify-between gap-2 rounded-control " +
-                          "bg-surface-subtle px-2.5 select-none",
+                          "bg-surface-subtle px-2 select-none",
                       )
                       .children(
                         h.button
@@ -277,18 +286,27 @@ export const CollectionList = <T, Msg>(h: Html.H<Msg>, options: CollectionListOp
                           )
                           .on("click", options.onToggleGroup(group.id))
                           .children(
-                            icon(h, ChevronDown, {
-                              class: cn(
-                                "size-3.5 shrink-0 text-ink-tertiary transition-transform duration-150 ease-[var(--peal-ease-out)]",
-                                collapsed && "-rotate-90",
+                            h.span
+                              .attr("aria-hidden", "true")
+                              .class("inline-flex w-4 shrink-0 items-center justify-center")
+                              .children(
+                                icon(h, ChevronDown, {
+                                  class: cn(
+                                    "size-3.5 text-ink-tertiary transition-transform duration-150 ease-[var(--peal-ease-out)]",
+                                    collapsed && "-rotate-90",
+                                  ),
+                                }),
                               ),
-                            }),
                             group.color === undefined
                               ? undefined
                               : h.span
                                   .attr("aria-hidden", "true")
-                                  .class("size-2 shrink-0 rounded-full")
-                                  .style({ backgroundColor: group.color }),
+                                  .class("inline-flex w-4 shrink-0 items-center justify-center")
+                                  .children(
+                                    h.span
+                                      .class("size-2 rounded-full")
+                                      .style({ backgroundColor: group.color }),
+                                  ),
                             group.iconNode === undefined
                               ? undefined
                               : icon(h, group.iconNode, {
@@ -331,13 +349,13 @@ export const CollectionList = <T, Msg>(h: Html.H<Msg>, options: CollectionListOp
                 })
                 .class(
                   cn(
-                    "group flex h-11 w-full items-center gap-2 rounded-control px-2.5 " +
+                    "group flex h-11 w-full items-center gap-2 rounded-control px-2 " +
                       "transition-[background-color] duration-120",
                     selected
                       ? "bg-brand-soft"
                       : active
-                        ? "bg-surface-active"
-                        : "hover:bg-surface-active/70",
+                        ? "bg-surface-active/65"
+                        : "hover:bg-surface-active/55",
                   ),
                 )
                 .children(
@@ -346,7 +364,7 @@ export const CollectionList = <T, Msg>(h: Html.H<Msg>, options: CollectionListOp
                     : h.div
                         .class(
                           cn(
-                            "flex shrink-0 items-center transition-opacity duration-120",
+                            "flex w-4 shrink-0 items-center justify-center transition-opacity duration-120",
                             selected || anySelected
                               ? "opacity-100"
                               : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 mobile:opacity-100 [@media(hover:none)]:opacity-100",
@@ -371,7 +389,7 @@ export const CollectionList = <T, Msg>(h: Html.H<Msg>, options: CollectionListOp
                       "aria-current": active ? "true" : undefined,
                     })
                     .class(
-                      "flex h-full min-w-0 flex-1 cursor-pointer items-center justify-between gap-3 " +
+                      "flex h-full min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 " +
                         "rounded-control border-0 bg-transparent p-0 text-left text-[13px] text-ink-primary",
                     )
                     .on("click", options.onActivateRow(id))

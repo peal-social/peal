@@ -8,7 +8,7 @@ import * as Stream from "effect/Stream";
 import { Command, Subscription, UiSchema } from "effect/ui";
 import { Html, HtmlSubscription } from "effect/ui/html";
 import { Drawer } from "effect/ui/kit";
-import { Check, PanelLeft, Pencil, Plus, Send, Sparkles, Star, Trash2, X } from "lucide";
+import { Check, Orbit, PanelLeft, Pencil, Plus, Send, Star, Trash2, X } from "lucide";
 import { ApprovalId } from "peal-domain-agent/Approval/Approval.id";
 import type { Approval, Change } from "peal-domain-agent/Approval/Change";
 import { ConversationId } from "peal-domain-agent/Conversation/Conversation.id";
@@ -852,7 +852,7 @@ const AgentConversationPanel = Html.component({
               .class(
                 "inline-flex w-fit items-center gap-1.5 rounded-full bg-surface-subtle px-3 py-1 text-xs text-ink-tertiary",
               )
-              .children(icon(h, Sparkles, { class: "size-3 text-brand" }), t("agent.working"))
+              .children(icon(h, Orbit, { class: "size-3 text-brand" }), t("agent.working"))
           : undefined,
         approvals.length === 0
           ? undefined

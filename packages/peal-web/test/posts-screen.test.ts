@@ -1105,7 +1105,8 @@ describe("peal-web WorkspaceGate and live PostsScreen", () => {
             .expect(HtmlLocator.role("button", { name: /LinkedIn scheduled item/u }))
             .toHaveCount(1);
 
-          // 3. Stepping from first item (Scheduled) to second item (Draft), selecting it, and collapsing Draft prunes selectedIds
+          // 3. Entering keyboard nav at first item (Scheduled), stepping to second item (Draft), selecting it, and collapsing Draft prunes selectedIds
+          yield* play.press("j");
           yield* play.press("j");
           yield* play.press("x");
           yield* play.expect(Locator.text("1 selected")).toHaveCount(1);

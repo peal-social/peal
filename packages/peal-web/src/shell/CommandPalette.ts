@@ -517,7 +517,11 @@ export const CommandPaletteIsland = Html.component({
       owner: ShellUiProvider,
       onChange: (shell) =>
         IslandMessage.SyncedShellModal({
-          open: shell.paletteOpen || shell.mobileDrawerOpen || shell.shortcutsOpen,
+          open:
+            shell.paletteOpen ||
+            shell.mobileDrawerOpen ||
+            shell.shortcutsOpen ||
+            shell.customizeSidebarOpen,
         }),
     },
     theme: ThemeProvider,

@@ -1,4 +1,5 @@
-import { BarChart3, Image, Inbox, LayoutList, Radio, Settings, Sparkles } from "lucide";
+import * as Schema from "effect/Schema";
+import { BarChart3, Image, Inbox, LayoutList, Orbit, Radio, Settings } from "lucide";
 import type { MessageKey } from "#lib/i18n";
 import type { WorkspaceSection } from "#routes";
 
@@ -68,7 +69,7 @@ export const workspaceSections: ReadonlyArray<WorkspaceSectionSpec> = [
     group: "workspace",
     inHomeSidebar: false,
     labelKey: "nav.agent",
-    iconNode: Sparkles,
+    iconNode: Orbit,
     shortcutKey: "a",
     keywords: "agent ai assistant automation",
   },
@@ -83,14 +84,205 @@ export const workspaceSections: ReadonlyArray<WorkspaceSectionSpec> = [
   },
 ];
 
-export const sidebarPrimarySections: ReadonlyArray<WorkspaceSectionSpec> = workspaceSections.filter(
-  (spec) => spec.inHomeSidebar && spec.group === "primary",
-);
-
-export const sidebarWorkspaceSections: ReadonlyArray<WorkspaceSectionSpec> =
-  workspaceSections.filter((spec) => spec.inHomeSidebar && spec.group === "workspace");
-
 export const sectionSpecById: Readonly<Record<WorkspaceSection, WorkspaceSectionSpec>> =
   Object.fromEntries(workspaceSections.map((spec) => [spec.section, spec])) as Readonly<
     Record<WorkspaceSection, WorkspaceSectionSpec>
   >;
+
+const SIDEBAR_SECTION_IDS = ["posts", "channels", "media", "analytics", "settings"] as const;
+const SIDEBAR_GROUP_IDS = ["personal", "workspace"] as const;
+
+export const SidebarSectionIdSchema = Schema.Literals(SIDEBAR_SECTION_IDS);
+export type SidebarSectionId = typeof SidebarSectionIdSchema.Type;
+
+export const SidebarGroupIdSchema = Schema.Literals(SIDEBAR_GROUP_IDS);
+export type SidebarGroupId = typeof SidebarGroupIdSchema.Type;
+
+export const SidebarConfigSchema = Schema.Struct({
+  groupOrder: Schema.Array(SidebarGroupIdSchema),
+  personal: Schema.Array(SidebarSectionIdSchema),
+  workspace: Schema.Array(SidebarSectionIdSchema),
+  hidden: Schema.Array(SidebarSectionIdSchema),
+});
+export type SidebarConfig = typeof SidebarConfigSchema.Type;
+
+const SIDEBAR_ITEM_SET = new Set<string>(SIDEBAR_SECTION_IDS);
+const SIDEBAR_GROUP_SET = new Set<string>(SIDEBAR_GROUP_IDS);
+
+export const DEFAULT_SIDEBAR_CONFIG: SidebarConfig = {
+  groupOrder: ["personal", "workspace"],
+  personal: ["posts"],
+  workspace: ["channels", "media", "analytics", "settings"],
+  hidden: [],
+};
+
+/**
+ * Self-healing normalization for persisted sidebar layouts: guarantees both
+ * groups appear once, every Home destination appears once across Personal and
+ * Workspace, and at least one destination remains visible.
+ */
+export const normalizeSidebarConfig = (raw: unknown): SidebarConfig => {
+  if (typeof raw !== "object" || raw === null) {
+    return DEFAULT_SIDEBAR_CONFIG;
+  }
+  const obj = raw as Record<string, unknown>;
+  const rawOrder = Array.isArray(obj["groupOrder"]) ? obj["groupOrder"] : [];
+  const groupOrder: Array<SidebarGroupId> = [];
+  for (const entry of rawOrder) {
+    if (
+      typeof entry === "string" &&
+      SIDEBAR_GROUP_SET.has(entry) &&
+      !groupOrder.includes(entry as SidebarGroupId)
+    ) {
+      groupOrder.push(entry as SidebarGroupId);
+    }
+  }
+  for (const fallback of DEFAULT_SIDEBAR_CONFIG.groupOrder) {
+    if (!groupOrder.includes(fallback)) {
+      groupOrder.push(fallback);
+    }
+  }
+
+  const seen = new Set<SidebarSectionId>();
+  const personal: Array<SidebarSectionId> = [];
+  const workspace: Array<SidebarSectionId> = [];
+
+  const collect = (source: unknown, target: Array<SidebarSectionId>) => {
+    if (!Array.isArray(source)) {
+      return;
+    }
+    for (const entry of source) {
+      if (typeof entry === "string" && SIDEBAR_ITEM_SET.has(entry)) {
+        const id = entry as SidebarSectionId;
+        if (!seen.has(id)) {
+          seen.add(id);
+          target.push(id);
+        }
+      }
+    }
+  };
+
+  collect(obj["personal"], personal);
+  collect(obj["workspace"], workspace);
+
+  for (const id of DEFAULT_SIDEBAR_CONFIG.personal) {
+    if (!seen.has(id)) {
+      seen.add(id);
+      personal.push(id);
+    }
+  }
+  for (const id of DEFAULT_SIDEBAR_CONFIG.workspace) {
+    if (!seen.has(id)) {
+      seen.add(id);
+      workspace.push(id);
+    }
+  }
+
+  const hidden: Array<SidebarSectionId> = [];
+  const rawHidden = obj["hidden"];
+  if (Array.isArray(rawHidden)) {
+    for (const entry of rawHidden) {
+      if (typeof entry === "string" && SIDEBAR_ITEM_SET.has(entry)) {
+        const id = entry as SidebarSectionId;
+        if (!hidden.includes(id)) {
+          hidden.push(id);
+        }
+      }
+    }
+  }
+
+  // Keep at least one Home destination visible so the user can never lock out the sidebar.
+  if (hidden.length >= SIDEBAR_SECTION_IDS.length) {
+    hidden.pop();
+  }
+
+  return { groupOrder, personal, workspace, hidden };
+};
+
+export const isDefaultSidebarConfig = (config: SidebarConfig): boolean =>
+  config.groupOrder.length === DEFAULT_SIDEBAR_CONFIG.groupOrder.length &&
+  config.groupOrder.every((g, i) => g === DEFAULT_SIDEBAR_CONFIG.groupOrder[i]) &&
+  config.personal.length === DEFAULT_SIDEBAR_CONFIG.personal.length &&
+  config.personal.every((id, i) => id === DEFAULT_SIDEBAR_CONFIG.personal[i]) &&
+  config.workspace.length === DEFAULT_SIDEBAR_CONFIG.workspace.length &&
+  config.workspace.every((id, i) => id === DEFAULT_SIDEBAR_CONFIG.workspace[i]) &&
+  config.hidden.length === 0;
+
+export const swapSidebarGroups = (config: SidebarConfig): SidebarConfig => ({
+  ...config,
+  groupOrder: [...config.groupOrder].reverse(),
+});
+
+/**
+ * Moves a sidebar item to a specific group and index (supports both intra-group
+ * reordering and dragging items between Personal and Workspace).
+ */
+export const moveSidebarItemTo = (
+  config: SidebarConfig,
+  itemId: SidebarSectionId,
+  targetGroup: SidebarGroupId,
+  targetIndex: number,
+): SidebarConfig => {
+  const personal = config.personal.filter((id) => id !== itemId);
+  const workspace = config.workspace.filter((id) => id !== itemId);
+  const targetList = targetGroup === "personal" ? personal : workspace;
+  const clamped = Math.max(0, Math.min(targetList.length, targetIndex));
+  targetList.splice(clamped, 0, itemId);
+  return { ...config, personal, workspace };
+};
+
+/**
+ * Steps a sidebar item up (`-1`) or down (`1`) across the ordered Personal and
+ * Workspace sections, seamlessly crossing the section boundary at edges.
+ */
+export const stepSidebarItem = (
+  config: SidebarConfig,
+  itemId: SidebarSectionId,
+  delta: -1 | 1,
+): SidebarConfig => {
+  const firstGroup = config.groupOrder[0] ?? "personal";
+  const secondGroup = config.groupOrder[1] ?? "workspace";
+  const inFirst = config[firstGroup].indexOf(itemId);
+  if (inFirst !== -1) {
+    const nextIdx = inFirst + delta;
+    if (nextIdx >= 0 && nextIdx < config[firstGroup].length) {
+      return moveSidebarItemTo(config, itemId, firstGroup, nextIdx);
+    }
+    if (delta === 1) {
+      return moveSidebarItemTo(config, itemId, secondGroup, 0);
+    }
+    return config;
+  }
+  const inSecond = config[secondGroup].indexOf(itemId);
+  if (inSecond !== -1) {
+    const nextIdx = inSecond + delta;
+    if (nextIdx >= 0 && nextIdx < config[secondGroup].length) {
+      return moveSidebarItemTo(config, itemId, secondGroup, nextIdx);
+    }
+    if (delta === -1) {
+      return moveSidebarItemTo(config, itemId, firstGroup, config[firstGroup].length);
+    }
+  }
+  return config;
+};
+
+export const setSidebarItemVisible = (
+  config: SidebarConfig,
+  itemId: SidebarSectionId,
+  visible: boolean,
+): SidebarConfig => {
+  const currentlyHidden = config.hidden.includes(itemId);
+  if (visible) {
+    return currentlyHidden
+      ? { ...config, hidden: config.hidden.filter((id) => id !== itemId) }
+      : config;
+  }
+  if (currentlyHidden) {
+    return config;
+  }
+  const visibleCount = SIDEBAR_SECTION_IDS.length - config.hidden.length;
+  if (visibleCount <= 1) {
+    return config;
+  }
+  return { ...config, hidden: [...config.hidden, itemId] };
+};
