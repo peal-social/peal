@@ -2,6 +2,7 @@ import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import type { RadioGroup as KitRadioGroup } from "effect/ui/kit";
 import { cn } from "#lib/cn";
+import { definedAttrs } from "#ui/surface";
 
 export type RadioGroupParts = Component.Headless.Parts<typeof KitRadioGroup>;
 
@@ -30,7 +31,7 @@ export const RadioGroupRoot = <Msg, R = never>(
 ) =>
   group.root(
     (options.element ?? h.div)
-      .attr("aria-label", options.label)
+      .attrs(definedAttrs({ "aria-label": options.label }))
       .class(
         cn(
           "flex gap-2 data-[disabled]:opacity-50",
@@ -56,7 +57,7 @@ export const RadioGroupItem = <Msg, R = never>(
       value: options.value,
       element: (options.element ?? h.button)
         .key(options.value)
-        .attr("aria-label", options.label)
+        .attrs(definedAttrs({ "aria-label": options.label }))
         .class(
           cn(
             "inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-full " +

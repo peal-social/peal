@@ -2,6 +2,7 @@ import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import type { CheckboxGroup as KitCheckboxGroup } from "effect/ui/kit";
 import { cn } from "#lib/cn";
+import { definedAttrs } from "#ui/surface";
 
 export type CheckboxGroupParts = Component.Headless.Parts<typeof KitCheckboxGroup>;
 
@@ -19,7 +20,7 @@ export const CheckboxGroupRoot = <Msg, R = never>(
 ) =>
   group.root(
     (options.element ?? h.div)
-      .attr("aria-label", options.label)
+      .attrs(definedAttrs({ "aria-label": options.label }))
       .class(
         cn(
           "flex gap-2 data-[disabled]:opacity-50",

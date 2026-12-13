@@ -116,7 +116,9 @@ export const Stepper = <Msg>(
                         ? interactive
                           ? "mt-1 ml-[12px] h-4 w-[0.5px]"
                           : "mt-1 ml-[10px] h-4 w-[0.5px]"
-                        : "mt-2.5 h-[0.5px] min-w-4 flex-1 self-start",
+                        : interactive
+                          ? "mt-3 h-[0.5px] min-w-4 flex-1 self-start"
+                          : "mt-2.5 h-[0.5px] min-w-4 flex-1 self-start",
                     ),
                   ),
           );

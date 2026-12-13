@@ -4,7 +4,12 @@ import type { Select as KitSelect } from "effect/ui/kit";
 import { Check, ChevronDown } from "lucide";
 import { cn } from "#lib/cn";
 import { icon } from "#lib/icons";
-import { optionItemClass, overlayPopupClass, overlayPositionerClass } from "#ui/surface";
+import {
+  definedAttrs,
+  optionItemClass,
+  overlayPopupClass,
+  overlayPositionerClass,
+} from "#ui/surface";
 
 export type SelectParts = Component.Headless.Parts<typeof KitSelect>;
 
@@ -12,19 +17,30 @@ interface ClassOption {
   readonly class?: string | undefined;
 }
 
+type ButtonBuilder<Msg, R = never> = Html.Element<
+  Msg,
+  R,
+  Html.EventsOf<"button">,
+  HTMLButtonElement,
+  "button"
+>;
+
 /**
  * Compact `24px`-tall overlay select trigger (`120px` min width, `8px` radius)
  * matching Peal's Display popover controls.
  */
-export const SelectTrigger = <Msg>(
+export const SelectTrigger = <Msg, R = never>(
   h: Html.H<Msg>,
   select: SelectParts,
-  options: ClassOption & { readonly label?: string | undefined } = {},
+  options: ClassOption & {
+    readonly element?: ButtonBuilder<Msg, R> | undefined;
+    readonly label?: string | undefined;
+  } = {},
 ) =>
   select
     .trigger(
-      h.button
-        .attr("aria-label", options.label)
+      (options.element ?? h.button)
+        .attrs(definedAttrs({ "aria-label": options.label }))
         .class(
           cn(
             "peal-motion-interactive inline-flex h-6 min-w-[120px] cursor-pointer items-center justify-between gap-1.5 " +
@@ -55,7 +71,7 @@ export const SelectPopup = <Msg>(
 ) =>
   select.popup(
     h.div
-      .attr("aria-label", options.label)
+      .attrs(definedAttrs({ "aria-label": options.label }))
       .class(
         cn(
           overlayPopupClass,

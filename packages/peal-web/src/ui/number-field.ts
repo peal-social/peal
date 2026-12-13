@@ -4,6 +4,7 @@ import type { InputElement, NumberField as KitNumberField } from "effect/ui/kit"
 import { Minus, Plus } from "lucide";
 import { cn } from "#lib/cn";
 import { icon } from "#lib/icons";
+import { definedAttrs } from "#ui/surface";
 
 export type NumberFieldParts = Component.Headless.Parts<typeof KitNumberField>;
 
@@ -85,7 +86,7 @@ export const NumberFieldDecrement = <Msg>(
     .decrement({
       disabled: options.disabled,
       element: h.button
-        .attr("aria-label", options.label)
+        .attrs(definedAttrs({ "aria-label": options.label }))
         .class(cn(stepButtonClass, "border-r-[0.5px] border-hairline", options.class)),
     })
     .children(icon(h, Minus, { class: "size-3" }));
@@ -102,7 +103,7 @@ export const NumberFieldIncrement = <Msg>(
     .increment({
       disabled: options.disabled,
       element: h.button
-        .attr("aria-label", options.label)
+        .attrs(definedAttrs({ "aria-label": options.label }))
         .class(cn(stepButtonClass, "border-l-[0.5px] border-hairline", options.class)),
     })
     .children(icon(h, Plus, { class: "size-3" }));
@@ -112,16 +113,12 @@ export const NumberFieldInput = <Msg, R = never>(
   field: NumberFieldParts,
   options: ClassOption & {
     readonly element?: InputBuilder<Msg, R> | undefined;
-    readonly name?: string | undefined;
     readonly label?: string | undefined;
   } = {},
 ) =>
   field.input(
     (options.element ?? h.input)
-      .attrs({
-        name: options.name,
-        "aria-label": options.label,
-      })
+      .attrs(definedAttrs({ "aria-label": options.label }))
       .class(
         cn(
           "w-16 min-w-0 bg-transparent px-2 text-center text-[13px] tabular-nums text-ink-primary " +

@@ -2,6 +2,7 @@ import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import type { InputElement, Slider as KitSlider } from "effect/ui/kit";
 import { cn } from "#lib/cn";
+import { definedAttrs } from "#ui/surface";
 
 export type SliderParts = Component.Headless.Parts<typeof KitSlider>;
 
@@ -23,7 +24,7 @@ export const SliderRoot = <Msg, R = never>(
 ) =>
   slider.root(
     (options.element ?? h.div)
-      .attr("aria-label", options.label)
+      .attrs(definedAttrs({ "aria-label": options.label }))
       .class(
         cn(
           "flex w-full flex-col gap-2 select-none data-[orientation=vertical]:h-44 data-[orientation=vertical]:w-fit " +
@@ -109,8 +110,10 @@ export const SliderThumb = <Msg, R = never>(
         options.class,
       ),
     ),
-    input: (options.input ?? h.input).attrs({
-      "aria-label": options.label,
-      name: options.name,
-    }),
+    input: (options.input ?? h.input).attrs(
+      definedAttrs({
+        "aria-label": options.label,
+        name: options.name,
+      }),
+    ),
   });

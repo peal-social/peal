@@ -2,6 +2,7 @@ import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import type { InputElement, OTPField as KitOTPField } from "effect/ui/kit";
 import { cn } from "#lib/cn";
+import { definedAttrs } from "#ui/surface";
 
 export type OTPFieldParts = Component.Headless.Parts<typeof KitOTPField>;
 
@@ -23,7 +24,7 @@ export const OTPFieldRoot = <Msg, R = never>(
 ) =>
   otp.root(
     (options.element ?? h.div)
-      .attr("aria-label", options.label)
+      .attrs(definedAttrs({ "aria-label": options.label }))
       .class(cn("inline-flex items-center gap-1.5 data-[disabled]:opacity-50", options.class)),
   );
 

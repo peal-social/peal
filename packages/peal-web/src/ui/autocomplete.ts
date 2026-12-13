@@ -5,6 +5,7 @@ import { ChevronDown, X } from "lucide";
 import { cn } from "#lib/cn";
 import { icon } from "#lib/icons";
 import {
+  definedAttrs,
   fieldControlClass,
   optionItemClass,
   overlayPopupClass,
@@ -18,6 +19,14 @@ interface ClassOption {
 }
 
 type InputBuilder<Msg, R = never> = InputElement<Msg, R>;
+
+type ButtonBuilder<Msg, R = never> = Html.Element<
+  Msg,
+  R,
+  Html.EventsOf<"button">,
+  HTMLButtonElement,
+  "button"
+>;
 
 export const AutocompleteInputGroup = <Msg>(
   h: Html.H<Msg>,
@@ -34,33 +43,34 @@ export const AutocompleteInput = <Msg, R = never>(
   autocomplete: AutocompleteParts,
   options: ClassOption & {
     readonly element?: InputBuilder<Msg, R> | undefined;
-    readonly name?: string | undefined;
     readonly placeholder?: string | undefined;
     readonly label?: string | undefined;
   } = {},
 ) =>
   autocomplete.input(
     (options.element ?? h.input)
-      .attrs({
-        name: options.name,
-        placeholder: options.placeholder,
-        "aria-label": options.label,
-      })
+      .attrs(
+        definedAttrs({
+          placeholder: options.placeholder,
+          "aria-label": options.label,
+        }),
+      )
       .class(cn(fieldControlClass, "h-8 pr-14", options.class)),
   );
 
-export const AutocompleteTrigger = <Msg>(
+export const AutocompleteTrigger = <Msg, R = never>(
   h: Html.H<Msg>,
   autocomplete: AutocompleteParts,
   options: ClassOption & {
+    readonly element?: ButtonBuilder<Msg, R> | undefined;
     readonly label?: string | undefined;
     readonly variant?: "icon" | "button" | undefined;
   } = {},
 ) => {
   if (options.variant === "button") {
     return autocomplete.trigger(
-      h.button
-        .attr("aria-label", options.label)
+      (options.element ?? h.button)
+        .attrs(definedAttrs({ "aria-label": options.label }))
         .class(
           cn(
             "peal-motion-interactive flex h-8 w-full cursor-pointer items-center justify-between gap-2 " +
@@ -74,8 +84,8 @@ export const AutocompleteTrigger = <Msg>(
 
   return autocomplete
     .trigger(
-      h.button
-        .attr("aria-label", options.label)
+      (options.element ?? h.button)
+        .attrs(definedAttrs({ "aria-label": options.label }))
         .class(
           cn(
             "peal-motion-interactive inline-flex size-6 cursor-pointer items-center justify-center " +
@@ -104,7 +114,7 @@ export const AutocompleteClear = <Msg>(
     .clear({
       keepMounted: options.keepMounted,
       element: h.button
-        .attr("aria-label", options.label)
+        .attrs(definedAttrs({ "aria-label": options.label }))
         .class(
           cn(
             "peal-motion-interactive inline-flex size-5 cursor-pointer items-center justify-center " +
@@ -187,6 +197,9 @@ export const AutocompleteEmpty = <Msg>(
 ) =>
   autocomplete.empty(
     h.div.class(
-      cn("px-2.5 py-4 text-center text-xs text-ink-tertiary empty:hidden", options.class),
+      cn(
+        "px-2.5 py-4 text-center text-xs text-ink-tertiary empty:h-0 empty:overflow-hidden empty:p-0",
+        options.class,
+      ),
     ),
   );

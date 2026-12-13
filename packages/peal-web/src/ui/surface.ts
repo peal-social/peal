@@ -56,3 +56,20 @@ export const collapsiblePanelClass =
   "transition-[height,opacity] duration-[var(--peal-duration-layout)] ease-[var(--peal-ease-layout)] " +
   "data-[starting-style]:h-0 data-[starting-style]:opacity-0 " +
   "data-[ending-style]:h-0 data-[ending-style]:opacity-0";
+
+/**
+ * Strips `undefined` attribute entries before `.attrs(...)` so pre-existing
+ * attributes on caller-supplied `element` builders (such as `aria-invalid` or
+ * `name` from `FieldControl`/`FieldMember`) are never deleted.
+ */
+export const definedAttrs = (
+  entries: Readonly<Record<string, string | undefined>>,
+): Record<string, string> => {
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(entries)) {
+    if (value !== undefined) {
+      out[key] = value;
+    }
+  }
+  return out;
+};

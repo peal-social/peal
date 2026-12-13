@@ -119,6 +119,7 @@ export const CalendarDay = <Msg>(
             "peal-motion-interactive inline-flex size-7 cursor-pointer items-center justify-center rounded-control " +
               "text-xs tabular-nums text-ink-primary hover:bg-surface-active " +
               "data-[today]:font-semibold data-[today]:ring-1 data-[today]:ring-inset data-[today]:ring-brand " +
+              "dark:data-[today]:ring-brand-soft-foreground " +
               "data-[outside-month]:text-ink-tertiary " +
               "data-[selected]:not-data-[in-range]:bg-brand data-[selected]:not-data-[in-range]:font-medium data-[selected]:not-data-[in-range]:text-brand-foreground " +
               "data-[in-range]:rounded-none data-[in-range]:bg-brand-soft data-[in-range]:text-brand-soft-foreground " +

@@ -4,24 +4,34 @@ import type { Checkbox as KitCheckbox } from "effect/ui/kit";
 import { Check, Minus } from "lucide";
 import { cn } from "#lib/cn";
 import { icon } from "#lib/icons";
+import { definedAttrs } from "#ui/surface";
 
 export type CheckboxParts = Component.Headless.Parts<typeof KitCheckbox>;
+
+type ButtonBuilder<Msg, R = never> = Html.Element<
+  Msg,
+  R,
+  Html.EventsOf<"button">,
+  HTMLButtonElement,
+  "button"
+>;
 
 /**
  * Styled root & indicator helpers for `effect/ui/kit` `Checkbox`.
  */
-export const CheckboxRoot = <Msg>(
+export const CheckboxRoot = <Msg, R = never>(
   h: Html.H<Msg>,
   checkbox: CheckboxParts,
   options: {
+    readonly element?: ButtonBuilder<Msg, R> | undefined;
     readonly label?: string | undefined;
     readonly class?: string | undefined;
   } = {},
 ) =>
   checkbox
     .root(
-      h.button
-        .attr("aria-label", options.label)
+      (options.element ?? h.button)
+        .attrs(definedAttrs({ "aria-label": options.label }))
         .class(
           cn(
             "inline-flex size-4 shrink-0 items-center justify-center rounded-[4px] " +

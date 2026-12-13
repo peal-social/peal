@@ -5,6 +5,7 @@ import { Check, ChevronDown, X } from "lucide";
 import { cn } from "#lib/cn";
 import { icon } from "#lib/icons";
 import {
+  definedAttrs,
   fieldControlClass,
   optionItemClass,
   overlayPopupClass,
@@ -18,6 +19,14 @@ interface ClassOption {
 }
 
 type InputBuilder<Msg, R = never> = InputElement<Msg, R>;
+
+type ButtonBuilder<Msg, R = never> = Html.Element<
+  Msg,
+  R,
+  Html.EventsOf<"button">,
+  HTMLButtonElement,
+  "button"
+>;
 
 export const ComboboxInputGroup = <Msg>(
   h: Html.H<Msg>,
@@ -34,33 +43,34 @@ export const ComboboxInput = <Msg, R = never>(
   combobox: ComboboxParts,
   options: ClassOption & {
     readonly element?: InputBuilder<Msg, R> | undefined;
-    readonly name?: string | undefined;
     readonly placeholder?: string | undefined;
     readonly label?: string | undefined;
   } = {},
 ) =>
   combobox.input(
     (options.element ?? h.input)
-      .attrs({
-        name: options.name,
-        placeholder: options.placeholder,
-        "aria-label": options.label,
-      })
+      .attrs(
+        definedAttrs({
+          placeholder: options.placeholder,
+          "aria-label": options.label,
+        }),
+      )
       .class(cn(fieldControlClass, "h-8 pr-14", options.class)),
   );
 
-export const ComboboxTrigger = <Msg>(
+export const ComboboxTrigger = <Msg, R = never>(
   h: Html.H<Msg>,
   combobox: ComboboxParts,
   options: ClassOption & {
+    readonly element?: ButtonBuilder<Msg, R> | undefined;
     readonly label?: string | undefined;
     readonly variant?: "icon" | "button" | undefined;
   } = {},
 ) => {
   if (options.variant === "button") {
     return combobox.trigger(
-      h.button
-        .attr("aria-label", options.label)
+      (options.element ?? h.button)
+        .attrs(definedAttrs({ "aria-label": options.label }))
         .class(
           cn(
             "peal-motion-interactive flex h-8 w-full cursor-pointer items-center justify-between gap-2 " +
@@ -74,8 +84,8 @@ export const ComboboxTrigger = <Msg>(
 
   return combobox
     .trigger(
-      h.button
-        .attr("aria-label", options.label)
+      (options.element ?? h.button)
+        .attrs(definedAttrs({ "aria-label": options.label }))
         .class(
           cn(
             "peal-motion-interactive inline-flex size-6 cursor-pointer items-center justify-center " +
@@ -104,7 +114,7 @@ export const ComboboxClear = <Msg>(
     .clear({
       keepMounted: options.keepMounted,
       element: h.button
-        .attr("aria-label", options.label)
+        .attrs(definedAttrs({ "aria-label": options.label }))
         .class(
           cn(
             "peal-motion-interactive inline-flex size-5 cursor-pointer items-center justify-center " +
@@ -159,7 +169,7 @@ export const ComboboxChip = <Msg>(
         .chipRemove({
           value: options.value,
           element: h.button
-            .attr("aria-label", options.removeLabel)
+            .attrs(definedAttrs({ "aria-label": options.removeLabel }))
             .class(
               "peal-motion-interactive -mr-0.5 inline-flex size-3.5 cursor-pointer items-center justify-center " +
                 "rounded-full text-ink-tertiary hover:bg-surface-overlay-active hover:text-ink-primary",
@@ -250,6 +260,9 @@ export const ComboboxEmpty = <Msg>(
 ) =>
   combobox.empty(
     h.div.class(
-      cn("px-2.5 py-4 text-center text-xs text-ink-tertiary empty:hidden", options.class),
+      cn(
+        "px-2.5 py-4 text-center text-xs text-ink-tertiary empty:h-0 empty:overflow-hidden empty:p-0",
+        options.class,
+      ),
     ),
   );

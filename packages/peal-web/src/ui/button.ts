@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 import { Button as KitButton, type ButtonElement, type ButtonProps } from "effect/ui/kit";
 import { cn } from "#lib/cn";
+import { definedAttrs } from "#ui/surface";
 
 const base =
   "inline-flex shrink-0 items-center justify-center gap-1.5 border border-transparent " +
@@ -103,5 +104,9 @@ export const Button = <Msg, R = never>(
         : options.props,
   })
     .class(buttonVariants(options))
-    .attr("data-loading", options.loading === true ? "" : undefined)
-    .attr("aria-busy", options.loading === true ? "true" : undefined);
+    .attrs(
+      definedAttrs({
+        "data-loading": options.loading === true ? "" : undefined,
+        "aria-busy": options.loading === true ? "true" : undefined,
+      }),
+    );

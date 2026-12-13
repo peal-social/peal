@@ -12,7 +12,7 @@ import {
   CalendarNext,
   CalendarPrevious,
 } from "#ui/calendar";
-import { fieldControlClass, overlayPositionerClass } from "#ui/surface";
+import { definedAttrs, fieldControlClass, overlayPositionerClass } from "#ui/surface";
 
 export type DatePickerParts = Component.Headless.Parts<typeof KitDatePicker>;
 
@@ -36,17 +36,17 @@ export const DatePickerInput = <Msg, R = never>(
   options: ClassOption & {
     readonly placeholder?: string | undefined;
     readonly label?: string | undefined;
-    readonly name?: string | undefined;
     readonly element?: InputBuilder<Msg, R> | undefined;
   } = {},
 ) =>
   picker.input(
     (options.element ?? h.input)
-      .attrs({
-        placeholder: options.placeholder ?? picker.pattern,
-        "aria-label": options.label,
-        name: options.name,
-      })
+      .attrs(
+        definedAttrs({
+          placeholder: options.placeholder ?? picker.pattern,
+          "aria-label": options.label,
+        }),
+      )
       .class(cn(fieldControlClass, "h-8 pr-8 tabular-nums", options.class)),
   );
 
@@ -58,7 +58,7 @@ export const DatePickerTrigger = <Msg>(
   picker
     .trigger(
       h.button
-        .attr("aria-label", options.label)
+        .attrs(definedAttrs({ "aria-label": options.label }))
         .class(
           cn(
             "peal-motion-interactive absolute right-1 inline-flex size-6 cursor-pointer items-center justify-center " +
@@ -83,7 +83,7 @@ export const DatePickerPopup = <Msg>(
 ) =>
   picker.popup(
     h.div
-      .attr("aria-label", options.label)
+      .attrs(definedAttrs({ "aria-label": options.label }))
       .class(
         cn(
           "origin-[var(--transform-origin)] rounded-canvas border-[0.5px] border-overlay " +

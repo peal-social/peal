@@ -35,6 +35,7 @@ import {
   RadioGroup,
   RangeCalendar,
   ScrollArea,
+  Select,
   Slider,
   TimeField,
   ToggleGroup,
@@ -197,6 +198,7 @@ import {
   ScrollAreaRoot,
   ScrollAreaScrollbar,
   ScrollAreaViewport,
+  SelectTrigger,
   Skeleton,
   SliderControl,
   SliderIndicator,
@@ -1362,6 +1364,129 @@ describe("peal-web complete UI kit behavioral contracts", () => {
           side: "top",
           collisionPadding: 16,
         });
+      }).pipe(Effect.provide(TestHost.layer())),
+  );
+
+  it.effect(
+    "preserves FieldControl and FieldMember attributes across Textarea, SliderThumb, CheckboxRoot, and SelectTrigger",
+    () =>
+      Effect.gen(function* () {
+        const Harness = Html.component({
+          name: "FieldPreservationHarness",
+          model: Schema.Struct({}),
+          message: Schema.Never,
+        }).make({
+          init: () => ({}),
+          update: () => ({}),
+          view: (h) =>
+            h.div.children(
+              Field(h, {
+                key: "bio-field",
+                props: { invalid: true, described: true },
+                view: (field) =>
+                  FieldRoot(h, field).children(
+                    FieldLabel(h, field).children("Bio"),
+                    Textarea(h, {
+                      element: FieldControl(field, h.textarea).attr("name", "profile_bio"),
+                    }),
+                    FieldDescription(h, field).children("Short bio"),
+                    FieldError(h, field)?.children("Bio is required"),
+                  ),
+              }),
+              Field(h, {
+                key: "slider-field",
+                props: { invalid: true, described: true },
+                view: (field) =>
+                  FieldRoot(h, field).children(
+                    FieldLabel(h, field).children("Threshold"),
+                    Slider(h, {
+                      key: "threshold-slider",
+                      props: { value: 50, min: 0, max: 100 },
+                      view: (slider) =>
+                        SliderRoot(h, slider).children(
+                          SliderControl(h, slider).children(
+                            SliderTrack(h, slider).children(
+                              SliderIndicator(h, slider),
+                              SliderThumb(h, slider, {
+                                input: FieldControl(field, h.input).attr("name", "custom_slider"),
+                              }),
+                            ),
+                          ),
+                        ),
+                    }),
+                  ),
+              }),
+              Field(h, {
+                key: "terms-field",
+                props: { invalid: true, described: true },
+                view: (field) =>
+                  FieldRoot(h, field).children(
+                    FieldLabel(h, field).children("Accept terms"),
+                    Checkbox(h, {
+                      key: "terms-cb",
+                      props: { checked: false },
+                      view: (cb) =>
+                        CheckboxRoot(h, cb, {
+                          element: FieldControl(field, h.button),
+                        }),
+                    }),
+                    FieldDescription(h, field).children("Required to publish"),
+                  ),
+              }),
+              Field(h, {
+                key: "locale-field",
+                props: { invalid: true, described: true },
+                view: (field) =>
+                  FieldRoot(h, field).children(
+                    FieldLabel(h, field).children("Locale"),
+                    Select(h, {
+                      key: "locale-select",
+                      props: {
+                        open: false,
+                        value: "en",
+                        items: [{ value: "en", label: "English" }],
+                      },
+                      view: (select) =>
+                        SelectTrigger(h, select, {
+                          element: FieldMember(field, h.button),
+                        }),
+                    }),
+                    FieldDescription(h, field).children("Default posting language"),
+                  ),
+              }),
+            ),
+        });
+
+        const play = yield* HtmlPlay.make(Harness, {});
+
+        const bio = play.root.get(HtmlLocator.role("textbox", { name: "Bio" }));
+        expect(bio._tag).toBe("Element");
+        if (bio._tag === "Element") {
+          expect(bio.attrs["aria-invalid"]).toBe("true");
+          expect(bio.attrs["name"]).toBe("profile_bio");
+          expect(bio.attrs["aria-describedby"]).toBeTruthy();
+        }
+
+        const slider = play.root.get(HtmlLocator.role("slider", { name: "Threshold" }));
+        expect(slider._tag).toBe("Element");
+        if (slider._tag === "Element") {
+          expect(slider.attrs["aria-invalid"]).toBe("true");
+          expect(slider.attrs["name"]).toBe("custom_slider");
+        }
+
+        const checkbox = play.root.get(HtmlLocator.role("checkbox", { name: "Accept terms" }));
+        expect(checkbox._tag).toBe("Element");
+        if (checkbox._tag === "Element") {
+          expect(checkbox.attrs["aria-invalid"]).toBe("true");
+          expect(checkbox.attrs["aria-describedby"]).toBeTruthy();
+        }
+
+        const selectTrigger = play.root.get(HtmlLocator.role("combobox"));
+        expect(selectTrigger._tag).toBe("Element");
+        if (selectTrigger._tag === "Element") {
+          expect(selectTrigger.attrs["aria-invalid"]).toBe("true");
+          expect(selectTrigger.attrs["aria-describedby"]).toBeTruthy();
+        }
       }).pipe(Effect.provide(TestHost.layer())),
   );
 });

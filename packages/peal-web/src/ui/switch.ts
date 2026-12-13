@@ -1,6 +1,7 @@
 import type { Html } from "effect/ui/html";
 import { Switch as KitSwitch, type SwitchProps } from "effect/ui/kit";
 import { cn } from "#lib/cn";
+import { definedAttrs } from "#ui/surface";
 
 type ButtonBuilder<Msg, R = never> = Html.Element<
   Msg,
@@ -31,7 +32,7 @@ export const Switch = <Msg, R = never>(
       parts
         .root(
           (options.element ?? h.button)
-            .attr("aria-label", options.label)
+            .attrs(definedAttrs({ "aria-label": options.label }))
             .class(
               cn(
                 "relative inline-flex h-[16px] w-[28px] shrink-0 cursor-pointer items-center rounded-full " +
