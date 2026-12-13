@@ -53,15 +53,17 @@ export class List extends Domain.Query(
 export const ListLive = List.toLayer(
   Effect.gen(function* () {
     const index = yield* LinkIndex;
+
     return Effect.fn(function* (input, page) {
       const actor = yield* memberWith("analytics:read");
+      const now = yield* DateTime.now;
       const range = yield* Effect.fromResult(
         clickRangeOf(
           {
             from: Option.map(Option.fromUndefinedOr(input.from), instantOf),
             to: Option.map(Option.fromUndefinedOr(input.to), instantOf),
           },
-          yield* DateTime.now,
+          now,
         ),
       );
       const after = page.after === undefined ? Option.none() : parseCursor(page.after);

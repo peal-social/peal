@@ -92,14 +92,15 @@ export const runOnHost = (
     // Any non-zero exit, signal, or truncated step list without a reported failure is an incomplete run.
     if (code !== 0 || missing.length > 0) {
       const tail = stderr.trim().slice(-2000);
-      const reason =
-        statuses.length === 0 && code !== 0
-          ? `${program} exited ${code ?? "on a signal"}: ${tail || "no output"}`
-          : missing.length > 0
-            ? `${program} exited ${code ?? "on a signal"} before all steps completed (missing: ${missing.join(", ")})${tail ? `: ${tail}` : ""}`
-            : `${program} exited ${code ?? "on a signal"}: ${tail || "no output"}`;
+      let reason: string;
+      if ((statuses.length === 0 && code !== 0) || missing.length === 0) {
+        reason = `${program} exited ${code ?? "on a signal"}: ${tail || "no output"}`;
+      } else {
+        reason = `${program} exited ${code ?? "on a signal"} before all steps completed (missing: ${missing.join(", ")})${tail ? `: ${tail}` : ""}`;
+      }
       return yield* HostUnreachable.make({ reason });
     }
+
     return { statuses, exitCode: code, stderr };
   }).pipe(Effect.scoped);
 };

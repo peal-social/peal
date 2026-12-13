@@ -23,6 +23,7 @@ import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { maxCount, type SocialAccountDay } from "peal-domain-analytics/Metrics";
 import type { Platform } from "peal-domain-analytics/Platform";
@@ -67,10 +68,10 @@ const Insights = Schema.Struct({
     Schema.Struct({
       name: Schema.String,
       values: Schema.Struct({
-        value: Schema.optional(Schema.Unknown),
+        value: Schema.optional(Schema.Json),
         end_time: Schema.optional(Schema.String),
       }).pipe(Schema.Array, Schema.optional),
-      total_value: Schema.optional(Schema.Struct({ value: Schema.optional(Schema.Unknown) })),
+      total_value: Schema.optional(Schema.Struct({ value: Schema.optional(Schema.Json) })),
     }),
   ),
 });
@@ -139,8 +140,8 @@ const metaInstant = (raw: string | undefined): DateTime.Utc | null => {
 };
 
 /** A count Meta gave, bounded; null where it gave none. */
-const countOf = (value: unknown): number | null =>
-  typeof value === "number" && Number.isFinite(value) && value >= 0
+const countOf = (value: Schema.Json | undefined): number | null =>
+  Predicate.isNumber(value) && Number.isFinite(value) && value >= 0
     ? Math.min(Math.round(value), maxCount)
     : null;
 
@@ -276,6 +277,7 @@ export const metaMetrics = (settings: {
               }),
             ).pipe(Effect.flatMap(decoded(Insights))),
           );
+
           const found: PostFound = {
             _tag: "Counted",
             metrics: {
@@ -309,6 +311,7 @@ export const metaMetrics = (settings: {
               fields: ["followers_count", "fan_count"],
             }),
           ).pipe(Effect.flatMap(decoded(FacebookPage)));
+          const now = yield* DateTime.now;
           const insights = yield* optional(
             onGraph(
               as,
@@ -316,10 +319,11 @@ export const metaMetrics = (settings: {
                 page_id: call.secret.account?.id ?? "me",
                 metric: ["page_impressions", "page_impressions_unique"],
                 period: "day",
-                ...lastMonth(yield* DateTime.now),
+                ...lastMonth(now),
               }),
             ).pipe(Effect.flatMap(decoded(Insights))),
           );
+
           return {
             counters: {
               followers: countOf(page.followers_count ?? page.fan_count),
@@ -399,6 +403,7 @@ export const metaMetrics = (settings: {
               }),
             ).pipe(Effect.flatMap(decoded(Insights))),
           );
+
           const views = insight(insights, "views");
           const found: PostFound = {
             _tag: "Counted",
@@ -434,7 +439,8 @@ export const metaMetrics = (settings: {
               fields: ["followers_count", "follows_count", "media_count"],
             }),
           ).pipe(Effect.flatMap(decoded(InstagramUser)));
-          const asked = { metric: ["reach"], period: "day", ...lastMonth(yield* DateTime.now) };
+          const now = yield* DateTime.now;
+          const asked = { metric: ["reach"], period: "day", ...lastMonth(now) };
           // Instagram Login's node is the Instagram-only user, on its own host; the same edge.
           const read =
             call.secret.account?.server === "instagramLogin"
@@ -443,6 +449,7 @@ export const metaMetrics = (settings: {
           const insights = yield* optional(
             onGraph(as, read).pipe(Effect.flatMap(decoded(Insights))),
           );
+
           return {
             counters: {
               followers: countOf(user.followers_count),
@@ -543,14 +550,16 @@ export const metaMetrics = (settings: {
         ),
       socialAccount: (call) =>
         Effect.gen(function* () {
+          const now = yield* DateTime.now;
           const insights = yield* onThreads(
             call.secret,
             getUserThreadsInsights({
               threads_user_id: call.secret.account?.id ?? "me",
               metric: ["views", "followers_count"],
-              ...lastMonth(yield* DateTime.now),
+              ...lastMonth(now),
             }),
           ).pipe(Effect.flatMap(decoded(Insights)));
+
           return {
             counters: {
               followers: insight(insights, "followers_count"),
@@ -596,6 +605,7 @@ export const metaMetrics = (settings: {
 export const metaMetricsEntry = Effect.gen(function* () {
   const settings = yield* metaSettings;
   const readers = yield* metaMetrics({ meta: settings.meta, hosts: settings.hosts });
+
   const entry: Partial<Record<Platform, MetricsAdapter>> = {};
   if (settings.meta !== null) entry.facebook = readers.facebook;
   if (settings.meta !== null || settings.instagram !== null) entry.instagram = readers.instagram;

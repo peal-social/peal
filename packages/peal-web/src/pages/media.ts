@@ -1,4 +1,4 @@
-import { Array as Arr, DateTime, Duration, Effect, Option, Order, Schema, Stream } from "effect";
+import { Array, DateTime, Duration, Effect, Option, Order, Schema, Stream } from "effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, Router, Subscription, UiSchema } from "effect/ui";
 import { Html, HtmlSubscription } from "effect/ui/html";
@@ -191,7 +191,7 @@ const refreshDownloadCmd = Command.make(
 
 const MediaAssetPreview = Html.component({
   message: MediaPreviewMsg,
-  model: Schema.Struct({}),
+  model: Schema.Null,
   name: "MediaAssetPreview",
   props: Schema.Struct({
     locale: Schema.Literals(["en", "fr"]),
@@ -211,7 +211,7 @@ const MediaAssetPreview = Html.component({
     },
   },
 }).make({
-  init: () => ({}),
+  init: () => null,
   subscriptions: ({ props, queries }) => {
     const expiresAt = Option.map(
       AsyncResult.value(queries.download),
@@ -740,13 +740,13 @@ const sortMediaItems = (
 
   switch (order) {
     case "oldest":
-      return Arr.sort(items, byTime);
+      return Array.sort(items, byTime);
     case "largest":
-      return Arr.sort(items, Order.flip(bySize));
+      return Array.sort(items, Order.flip(bySize));
     case "smallest":
-      return Arr.sort(items, bySize);
+      return Array.sort(items, bySize);
     case "newest":
-      return Arr.sort(items, Order.flip(byTime));
+      return Array.sort(items, Order.flip(byTime));
   }
 };
 

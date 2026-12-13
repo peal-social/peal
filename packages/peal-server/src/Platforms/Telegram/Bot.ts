@@ -1,6 +1,7 @@
 import { check, Credentials } from "@distilled.cloud/telegram/Credentials";
 import { Retry } from "@distilled.cloud/telegram/Retry";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
@@ -86,34 +87,28 @@ export const refusalOf = (failure: Extract<SdkFailure, { readonly _tag: "Answere
 /** A failed call that sends a message: no answer, a 5xx or an unreadable answer may follow a message sent. */
 export const sendFailure = (
   failure: SdkFailure,
-): Effect.Effect<Outcome, Exclude<ReturnType<typeof refusalOf>, null> | Unavailable> => {
-  switch (failure._tag) {
-    case "NoAnswer":
-      return failure.noAnswer.sent === "unsent"
-        ? Effect.fail(unanswered(failure.noAnswer))
-        : Effect.succeed({ _tag: "Unknown", reason: "noResponse" });
-    case "Unreadable":
-      return Effect.succeed({ _tag: "Unknown", reason: "unreadableResponse" });
-    case "Answered": {
-      const refusal = refusalOf(failure);
+): Effect.Effect<Outcome, Exclude<ReturnType<typeof refusalOf>, null> | Unavailable> =>
+  Match.valueTags(failure, {
+    NoAnswer: (f) =>
+      f.noAnswer.sent === "unsent"
+        ? Effect.fail(unanswered(f.noAnswer))
+        : Effect.succeed<Outcome>({ _tag: "Unknown", reason: "noResponse" }),
+    Unreadable: () => Effect.succeed<Outcome>({ _tag: "Unknown", reason: "unreadableResponse" }),
+    Answered: (f) => {
+      const refusal = refusalOf(f);
       return refusal === null
-        ? Effect.succeed({ _tag: "Unknown", reason: "noResponse" })
+        ? Effect.succeed<Outcome>({ _tag: "Unknown", reason: "noResponse" })
         : Effect.fail(refusal);
-    }
-  }
-};
+    },
+  });
 
 /** A failed call that changes nothing anyone sees yet, or is safe to make again: the platform unavailable, or its refusal. */
-export const plainFailure = (failure: SdkFailure) => {
-  switch (failure._tag) {
-    case "NoAnswer":
-      return unanswered(failure.noAnswer);
-    case "Unreadable":
-      return Unavailable.make({ code: "unreadableAnswer" });
-    case "Answered":
-      return refusalOf(failure) ?? Unavailable.make({ code: `http${failure.status}` });
-  }
-};
+export const plainFailure = (failure: SdkFailure) =>
+  Match.valueTags(failure, {
+    NoAnswer: (f) => unanswered(f.noAnswer),
+    Unreadable: () => Unavailable.make({ code: "unreadableAnswer" }),
+    Answered: (f) => refusalOf(f) ?? Unavailable.make({ code: `http${f.status}` }),
+  });
 
 /** The status of an answered failure, if one came back. */
 export const statusOf = (failure: SdkFailure): Option.Option<number> =>

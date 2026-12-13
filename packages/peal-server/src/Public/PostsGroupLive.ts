@@ -1,5 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
+import * as Match from "effect/Match";
+import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import {
   ApprovalChanged,
@@ -134,6 +136,7 @@ const targetScheduleOf = (schedule: NonNullable<PublicTarget["schedule"]>, index
       Schema.Struct({ date: LocalDate, time: LocalTime, timeZone: TimeZone }),
       path,
     )({ date: { year, month, day }, time: { hour, minute }, timeZone: schedule.timeZone });
+
     return {
       at: fromWallClock(parsed.date, parsed.time, parsed.timeZone),
       timeZone: parsed.timeZone,
@@ -154,6 +157,7 @@ export const destinationsOf = (
             target.schedule === undefined
               ? undefined
               : yield* targetScheduleOf(target.schedule, index);
+
           return {
             targetId: yield* idOf(`target-${index}`),
             socialAccountId: target.socialAccountId,
@@ -167,50 +171,54 @@ export const destinationsOf = (
   });
 
 /** When a request asks a post to go out, in the model's shape, with the queue whose time it takes. */
-export const whenOf = (schedule: PublicSchedule, defaultQueueId: QueueId | null = null) =>
-  Effect.gen(function* () {
-    const decode = decodeWith(When, ["body", "schedule"]);
-    switch (schedule.type) {
-      case "now":
-        return {
-          when: yield* decode({ _tag: "Now", timeZone: schedule.timeZone ?? "UTC" }),
-          queueId: null,
-        };
-      case "at":
-        return {
-          when: yield* decode({
-            _tag: "Instant",
-            at: schedule.at,
-            timeZone: schedule.timeZone ?? "UTC",
-          }),
-          queueId:
-            schedule.queueId === undefined || schedule.queueId === null
-              ? null
-              : QueueId.make(schedule.queueId),
-        };
-      case "wallClock": {
-        const [year, month, day] = schedule.date.split("-").map(Number);
-        const [hour, minute] = schedule.time.split(":").map(Number);
-        return {
-          when: yield* decode({
-            _tag: "WallClock",
-            date: { year, month, day },
-            time: { hour, minute },
-            timeZone: schedule.timeZone,
-          }),
-          queueId:
-            schedule.queueId === undefined || schedule.queueId === null
-              ? null
-              : QueueId.make(schedule.queueId),
-        };
-      }
-      case "nextSlot":
-        return {
-          when: yield* decode({ _tag: "NextSlot" }),
-          queueId: schedule.queueId === undefined ? defaultQueueId : QueueId.make(schedule.queueId),
-        };
-    }
-  });
+export const whenOf = (schedule: PublicSchedule, defaultQueueId: QueueId | null = null) => {
+  const decode = decodeWith(When, ["body", "schedule"]);
+  const scheduled = (when: When, queueId: QueueId | null) => ({ when, queueId });
+  return Match.value(schedule).pipe(
+    Match.discriminatorsExhaustive("type")({
+      now: (s) =>
+        decode({ _tag: "Now", timeZone: s.timeZone ?? "UTC" }).pipe(
+          Effect.map((when) => scheduled(when, null)),
+        ),
+      at: (s) =>
+        decode({
+          _tag: "Instant",
+          at: s.at,
+          timeZone: s.timeZone ?? "UTC",
+        }).pipe(
+          Effect.map((when) =>
+            scheduled(
+              when,
+              s.queueId === undefined || s.queueId === null ? null : QueueId.make(s.queueId),
+            ),
+          ),
+        ),
+      wallClock: (s) => {
+        const [year, month, day] = s.date.split("-").map(Number);
+        const [hour, minute] = s.time.split(":").map(Number);
+        return decode({
+          _tag: "WallClock",
+          date: { year, month, day },
+          time: { hour, minute },
+          timeZone: s.timeZone,
+        }).pipe(
+          Effect.map((when) =>
+            scheduled(
+              when,
+              s.queueId === undefined || s.queueId === null ? null : QueueId.make(s.queueId),
+            ),
+          ),
+        );
+      },
+      nextSlot: (s) =>
+        decode({ _tag: "NextSlot" }).pipe(
+          Effect.map((when) =>
+            scheduled(when, s.queueId === undefined ? defaultQueueId : QueueId.make(s.queueId)),
+          ),
+        ),
+    }),
+  );
+};
 
 export const listedStatus = {
   Draft: "draft",
@@ -220,6 +228,16 @@ export const listedStatus = {
   Finished: "finished",
   Cancelled: "cancelled",
 } as const;
+
+const targetStatusByTag: Record<Target["status"]["_tag"], PublicPost["targets"][number]["status"]> =
+  {
+    Pending: "pending",
+    Publishing: "publishing",
+    Published: "published",
+    Failed: "failed",
+    Unconfirmed: "unconfirmed",
+    Cancelled: "cancelled",
+  };
 
 const targetOf = (target: Target, postSchedule: Schedule | null): PublicPost["targets"][number] => {
   const { status } = target;
@@ -231,18 +249,7 @@ const targetOf = (target: Target, postSchedule: Schedule | null): PublicPost["ta
     options: target.options === undefined ? null : { ...target.options },
     scheduledAt: effectiveSchedule?.at ?? null,
     timeZone: effectiveSchedule?.timeZone ?? null,
-    status:
-      status._tag === "Pending"
-        ? "pending"
-        : status._tag === "Publishing"
-          ? "publishing"
-          : status._tag === "Published"
-            ? "published"
-            : status._tag === "Failed"
-              ? "failed"
-              : status._tag === "Unconfirmed"
-                ? "unconfirmed"
-                : "cancelled",
+    status: targetStatusByTag[status._tag],
     publishedAt: published?.publishedAt ?? null,
     platformPostId: published?.platformPostId ?? null,
     permalink: published?.permalink ?? null,
@@ -408,10 +415,12 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
                             overrideMedia.push(entry);
                           }
                         }
+
                         return { ...override, media: overrideMedia };
                       }),
                     { concurrency: 1 },
                   );
+
             return {
               text: part.text,
               media: resolvedMedia,
@@ -422,6 +431,7 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
           }),
         { concurrency: 1 },
       );
+
       return {
         parts,
         ...(content.poll === undefined ? {} : { poll: content.poll }),
@@ -448,31 +458,33 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
       );
 
     /** The workspace the request acts in, and what its idempotency key gives. */
-    const prepare = Effect.fn(function* (
+    const prepare = <T>(
       request: { readonly headers: Parameters<typeof atSurface>[1] },
       headers: { readonly "peal-workspace"?: string; readonly "idempotency-key"?: string },
       operation: string,
-      body: unknown,
+      body: T,
       within?: string,
-    ) {
-      const workspaceId: WorkspaceId = yield* workspaceOf(
-        request.headers,
-        headers["peal-workspace"],
-      );
-      const keys = yield* idempotency(
-        workspaceId,
-        operation,
-        headers["idempotency-key"],
-        body,
-        within,
-      );
-      const options = {
-        headers: atSurface("api", request.headers),
-        consistency: "strong" as const,
-        ...(keys.commandId === undefined ? {} : { commandId: keys.commandId }),
-      };
-      return { workspaceId, keys, options };
-    });
+    ) =>
+      Effect.gen(function* () {
+        const workspaceId: WorkspaceId = yield* workspaceOf(
+          request.headers,
+          headers["peal-workspace"],
+        );
+        const keys = yield* idempotency(
+          workspaceId,
+          operation,
+          headers["idempotency-key"],
+          body,
+          within,
+        );
+
+        const options = {
+          headers: atSurface("api", request.headers),
+          consistency: "strong" as const,
+          ...(keys.commandId === undefined ? {} : { commandId: keys.commandId }),
+        };
+        return { workspaceId, keys, options };
+      });
 
     return handlers
       .handle(
@@ -486,6 +498,7 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
               ...(query.cursor === undefined ? {} : { after: query.cursor }),
             })
             .pipe(answer({ InvalidCursor }));
+
           return {
             items: page.entries.map((row) => ({
               id: row.postId,
@@ -507,7 +520,8 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
             "posts.create",
             payload,
           );
-          const postId = PostId.make(yield* keys.idOf("post"));
+          const rawPostId = yield* keys.idOf("post");
+          const postId = PostId.make(rawPostId);
           const resolved = yield* resolveInlineMedia(
             payload.content,
             workspaceId,
@@ -604,7 +618,8 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
               )
               .pipe(answer({ ...exists, ...scheduling, DuplicatePost }));
             if (inlineRecycling !== undefined) {
-              const ruleId = RecyclingRuleId.make(yield* keys.idOf("recycling-rule"));
+              const rawRuleId = yield* keys.idOf("recycling-rule");
+              const ruleId = RecyclingRuleId.make(rawRuleId);
               const recyclingOptions = {
                 ...options,
                 ...(options.commandId === undefined
@@ -643,6 +658,7 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
           const post = yield* read(postId, request.headers, answers).pipe(
             Effect.catchTag("PostNotFound", Effect.die),
           );
+
           return recyclingRuleId === undefined ? post : { ...post, recyclingRuleId };
         }),
       )
@@ -775,6 +791,7 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
                   ImportKeyReused.make({ importId: importIdOf(workspaceId, importKey) }),
               }),
             );
+
           return {
             dryRun: false as const,
             importId: receipt.reply.importId,
@@ -796,6 +813,7 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
           if (state === null || state._tag !== "Accepted") {
             return yield* ImportNotFound.make({ importId: params.importId });
           }
+
           return {
             id: decoded.value,
             importKey: state.importKey,
@@ -810,7 +828,7 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
                     status: "refused" as const,
                     row: outcome.row,
                     postId: outcome.postId,
-                    rejection: Object.fromEntries(Object.entries(outcome.rejection)),
+                    rejection: Record.fromEntries(Object.entries(outcome.rejection)),
                   },
             ),
           };
@@ -962,7 +980,8 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
             params,
             params.postId,
           );
-          const postId = PostId.make(yield* keys.idOf("post"));
+          const rawPostId = yield* keys.idOf("post");
+          const postId = PostId.make(rawPostId);
           yield* publishing
             .CopyPost({ postId, fromPostId: PostId.make(params.postId), workspaceId }, options)
             .pipe(
@@ -1079,6 +1098,7 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
               options,
             )
             .pipe(answer({ PostNotFound, TagNotFound, TooManyTags }));
+
           return { tagIds: [...receipt.reply.tagIds] };
         }),
       )
@@ -1089,6 +1109,7 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
           const state = yield* publishing.PostTagList.get(PostId.make(params.postId), {
             headers: atSurface("api", request.headers),
           }).pipe(answer({ PostNotFound }));
+
           return { tagIds: [...(state?.tagIds ?? [])] };
         }),
       )
@@ -1378,6 +1399,7 @@ export const PendingApprovalsGroupLive = HttpApiBuilder.group(
   (handlers) =>
     Effect.gen(function* () {
       const publishing = yield* PublishingApi.Client;
+
       return handlers.handle(
         "list",
         Effect.fn(function* ({ headers, query, request }) {
@@ -1392,6 +1414,7 @@ export const PendingApprovalsGroupLive = HttpApiBuilder.group(
               },
             )
             .pipe(answer({ InvalidCursor }));
+
           return {
             items: page.entries.map((row) => ({
               id: row.postId,
@@ -1411,6 +1434,7 @@ export const PendingApprovalsGroupLive = HttpApiBuilder.group(
 export const ApprovalsGroupLive = HttpApiBuilder.group(PublicApi, "approvals", (handlers) =>
   Effect.gen(function* () {
     const publishing = yield* PublishingApi.Client;
+
     return handlers
       .handle(
         "get",
@@ -1419,6 +1443,7 @@ export const ApprovalsGroupLive = HttpApiBuilder.group(PublicApi, "approvals", (
           const state = yield* publishing.Approvals.get(workspaceId, {
             headers: atSurface("api", request.headers),
           }).pipe(answer({}));
+
           return { approvals: state?.approvals ?? "never" };
         }),
       )
@@ -1443,6 +1468,7 @@ export const ApprovalsGroupLive = HttpApiBuilder.group(PublicApi, "approvals", (
               },
             )
             .pipe(answer({}));
+
           return { approvals: receipt.reply.approvals };
         }),
       );

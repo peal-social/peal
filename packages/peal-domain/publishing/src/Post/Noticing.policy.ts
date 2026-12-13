@@ -21,6 +21,7 @@ export const NoticingLive = Noticing.toLayer(
   Effect.gen(function* () {
     const posts = yield* Post;
     const notices = yield* Notices;
+
     return Effect.fn(function* ({ source, event }) {
       if (event.settlement._tag !== "Failed") return;
       const post = yield* posts.get(source);

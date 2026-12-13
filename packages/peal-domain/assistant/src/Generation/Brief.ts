@@ -106,7 +106,7 @@ export const problemOf = (brief: Brief): BriefProblem | undefined => {
 export const perDay = 20;
 
 /** Past this, a generation still on its way ends interrupted: its provider's own limit is 15 or 20 minutes. */
-export const staleAfter: { readonly [K in Kind]: Duration.Duration } = {
+export const staleAfter: Readonly<Record<Kind, Duration.Duration>> = {
   video: Duration.minutes(30),
   slideshow: Duration.minutes(40),
 };

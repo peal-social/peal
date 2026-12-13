@@ -7,8 +7,10 @@ import type * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import type * as Headers from "effect/http/Headers";
+import type * as JsonSchema from "effect/JsonSchema";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
@@ -121,12 +123,16 @@ const writeMeta = (
   workspaceBinding: options.workspaceBinding ?? "none",
 });
 
+export interface ToolMetaCatalog {
+  readonly [toolName: string]: ToolMeta;
+}
+
 /**
  * Authoritative metadata for every MCP tool registered by `PealMcp`.
  * Core tier stays strictly <= 35 tools so Claude, OpenAI, Cursor, and generic directory scanners
  * pass tool-count, token-frugality, annotation, and policy checks simultaneously.
  */
-export const toolMeta: Readonly<Record<string, ToolMeta>> = {
+export const toolMeta: ToolMetaCatalog = {
   // Workspace (1 core)
   workspace_Current_get: coreRead("Get Current Workspace", "workspace"),
 
@@ -532,12 +538,31 @@ export const toolMeta: Readonly<Record<string, ToolMeta>> = {
   webhooks_List_ask: extendedRead("List Webhook Deliveries", "webhooks"),
 };
 
-type JsonObject = Record<string, unknown>;
+export type JsonSchemaValue =
+  | string
+  | number
+  | boolean
+  | null
+  | undefined
+  | ReadonlyArray<JsonSchemaValue>
+  | JsonSchemaObject;
 
-const isRecord = (value: unknown): value is JsonObject =>
+export interface JsonSchemaObject {
+  [key: string]: JsonSchemaValue;
+}
+
+const isRecord = (value: unknown): value is JsonSchemaObject =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-const isSpecialNumberUnionMember = (node: unknown): boolean => {
+const isJsonSchemaObject = (value: JsonSchemaValue): value is JsonSchemaObject =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const isSchemaObject = <T>(value: T): value is T & JsonSchemaObject =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const isSpecialNumberUnionMember = (
+  node: unknown,
+): node is { readonly type: "string"; readonly enum: ReadonlyArray<string> } => {
   if (!isRecord(node) || node["type"] !== "string" || !Array.isArray(node["enum"])) {
     return false;
   }
@@ -548,28 +573,21 @@ const isSpecialNumberUnionMember = (node: unknown): boolean => {
   );
 };
 
-const isEmptySchema = (node: unknown): boolean => isRecord(node) && Object.keys(node).length === 0;
+const isEmptySchema = (node: unknown): node is Record<string, never> =>
+  isRecord(node) && Object.keys(node).length === 0;
 
-/**
- * Recursively strips JSON Schema features that break Claude, ChatGPT, Codex, Cursor, or Gemini
- * MCP schema validators: `$ref`/`$defs`, `not`, empty `{}` schemas, and Effect's `Infinity`/`NaN`
- * number unions.
- */
-const sanitizeSchemaNode = (node: unknown, depth: number): unknown => {
-  if (Array.isArray(node)) {
-    return node.map((item) => sanitizeSchemaNode(item, depth + 1));
-  }
-  if (!isRecord(node)) return node;
-
+const sanitizeSchemaObject = (node: JsonSchemaObject, depth: number): JsonSchemaObject => {
   // Replace externalized `$ref`s (TargetOptions / Suspend_ rich-text AST) with compact open objects
   // while keeping full runtime schema validation inside the Alchemy Domain handler.
-  if (typeof node["$ref"] === "string") {
-    const ref = node["$ref"];
-    const description = ref.endsWith("/TargetOptions")
-      ? "Optional platform-specific target options (inspect available options with publishing_Lookup_ask)."
-      : ref.endsWith("/Suspend_")
-        ? "Structured rich-text document node."
-        : "Structured object value.";
+  const ref = node["$ref"];
+  if (Predicate.isString(ref)) {
+    let description = "Structured object value.";
+    if (ref.endsWith("/TargetOptions")) {
+      description =
+        "Optional platform-specific target options (inspect available options with publishing_Lookup_ask).";
+    } else if (ref.endsWith("/Suspend_")) {
+      description = "Structured rich-text document node.";
+    }
     return {
       type: "object",
       additionalProperties: true,
@@ -579,11 +597,13 @@ const sanitizeSchemaNode = (node: unknown, depth: number): unknown => {
 
   // Cap pathological recursion depth safely.
   if (depth >= 8 && node["type"] === "object") {
-    return {
+    const capped: JsonSchemaObject = {
       type: "object",
       additionalProperties: true,
-      ...(typeof node["description"] === "string" ? { description: node["description"] } : {}),
     };
+    const cappedDescription = node["description"];
+    if (Predicate.isString(cappedDescription)) capped["description"] = cappedDescription;
+    return capped;
   }
 
   // Simplify `anyOf` by removing Infinity/NaN string enums and empty `{}` schemas.
@@ -591,24 +611,26 @@ const sanitizeSchemaNode = (node: unknown, depth: number): unknown => {
     const filtered = node["anyOf"]
       .filter((member) => !isSpecialNumberUnionMember(member) && !isEmptySchema(member))
       .map((member) => sanitizeSchemaNode(member, depth + 1));
-    const description = typeof node["description"] === "string" ? node["description"] : undefined;
-    if (filtered.length === 1 && isRecord(filtered[0])) {
+    const rawDescription = node["description"];
+    const description = Predicate.isString(rawDescription) ? rawDescription : undefined;
+    if (filtered.length === 1 && isJsonSchemaObject(filtered[0])) {
       return description === undefined ? filtered[0] : { ...filtered[0], description };
     }
     if (filtered.length > 1) {
-      return {
-        anyOf: filtered,
-        ...(description === undefined ? {} : { description }),
-      };
+      const union: JsonSchemaObject = { anyOf: filtered };
+      if (description !== undefined) union["description"] = description;
+      return union;
     }
-    return { type: "string", ...(description === undefined ? {} : { description }) };
+    const fallback: JsonSchemaObject = { type: "string" };
+    if (description !== undefined) fallback["description"] = description;
+    return fallback;
   }
 
-  const out: JsonObject = {};
+  const out: JsonSchemaObject = {};
   for (const [key, value] of Object.entries(node)) {
     if (key === "$defs" || key === "not") continue;
-    if (key === "properties" && isRecord(value)) {
-      const cleanedProps: JsonObject = {};
+    if (key === "properties" && isJsonSchemaObject(value)) {
+      const cleanedProps: JsonSchemaObject = {};
       for (const [propName, propSchema] of Object.entries(value)) {
         cleanedProps[propName] = isEmptySchema(propSchema)
           ? { type: "string" }
@@ -630,6 +652,24 @@ const sanitizeSchemaNode = (node: unknown, depth: number): unknown => {
   return out;
 };
 
+/**
+ * Recursively strips JSON Schema features that break Claude, ChatGPT, Codex, Cursor, or Gemini
+ * MCP schema validators: `$ref`/`$defs`, `not`, empty `{}` schemas, and Effect's `Infinity`/`NaN`
+ * number unions.
+ */
+const sanitizeSchemaNode = <T>(node: T, depth: number): JsonSchemaValue => {
+  if (node === null) return null;
+  if (node === undefined) return undefined;
+  if (Predicate.isString(node) || Predicate.isNumber(node) || Predicate.isBoolean(node)) {
+    return node;
+  }
+  if (Array.isArray(node)) {
+    return node.map((item) => sanitizeSchemaNode(item, depth + 1));
+  }
+  if (!isSchemaObject(node)) return undefined;
+  return sanitizeSchemaObject(node, depth);
+};
+
 const internalRpcFields: ReadonlySet<string> = new Set(["atLeast", "where", "consistency"]);
 
 /**
@@ -638,14 +678,17 @@ const internalRpcFields: ReadonlySet<string> = new Set(["atLeast", "where", "con
  * - Strips `not`, empty `{}`, and `Infinity`/`-Infinity`/`NaN` unions
  * - Makes `key` or `input.workspaceId` optional when auto-bound from the signed-in caller
  */
-export const sanitizeInputSchema = (raw: unknown, meta: ToolMeta): JsonObject => {
+export const sanitizeInputSchema = (
+  raw: JsonSchema.JsonSchema,
+  meta: ToolMeta,
+): JsonSchemaObject => {
   const sanitized = sanitizeSchemaNode(raw, 0);
-  if (!isRecord(sanitized)) {
+  if (!isJsonSchemaObject(sanitized)) {
     return { type: "object", properties: {}, additionalProperties: false };
   }
 
-  const properties: JsonObject = {};
-  const rawProps = isRecord(sanitized["properties"]) ? sanitized["properties"] : {};
+  const properties: JsonSchemaObject = {};
+  const rawProps = isJsonSchemaObject(sanitized["properties"]) ? sanitized["properties"] : {};
   for (const [name, propSchema] of Object.entries(rawProps)) {
     if (internalRpcFields.has(name)) continue;
     properties[name] = propSchema;
@@ -659,7 +702,7 @@ export const sanitizeInputSchema = (raw: unknown, meta: ToolMeta): JsonObject =>
 
   if (meta.workspaceBinding === "key") {
     required = required.filter((field) => field !== "key");
-    if (isRecord(properties["key"])) {
+    if (isJsonSchemaObject(properties["key"])) {
       properties["key"] = {
         ...properties["key"],
         description: "Workspace ID (optional; defaults to the signed-in workspace).",
@@ -667,10 +710,12 @@ export const sanitizeInputSchema = (raw: unknown, meta: ToolMeta): JsonObject =>
     }
   }
 
-  if (meta.workspaceBinding === "input.workspaceId" && isRecord(properties["input"])) {
+  if (meta.workspaceBinding === "input.workspaceId" && isJsonSchemaObject(properties["input"])) {
     const inputObj = { ...properties["input"] };
-    const inputProps = isRecord(inputObj["properties"]) ? { ...inputObj["properties"] } : {};
-    if (isRecord(inputProps["workspaceId"])) {
+    const inputProps = isJsonSchemaObject(inputObj["properties"])
+      ? { ...inputObj["properties"] }
+      : {};
+    if (isJsonSchemaObject(inputProps["workspaceId"])) {
       inputProps["workspaceId"] = {
         ...inputProps["workspaceId"],
         description: "Workspace ID (optional; defaults to the signed-in workspace).",
@@ -683,10 +728,18 @@ export const sanitizeInputSchema = (raw: unknown, meta: ToolMeta): JsonObject =>
     properties["input"] = inputObj;
   }
 
+  if (required.length > 0) {
+    return {
+      type: "object",
+      properties,
+      required,
+      additionalProperties: false,
+    };
+  }
+
   return {
     type: "object",
     properties,
-    ...(required.length > 0 ? { required } : {}),
     additionalProperties: false,
   };
 };
@@ -698,34 +751,41 @@ export const cleanDescription = (raw: string | undefined, meta: ToolMeta): strin
     .replace(/^Ask the [A-Za-z0-9]+ query for a page of entries\.\s*/u, "")
     .replace(/^Ask the [A-Za-z0-9]+ query\.\s*/u, "")
     .trim();
-  const suffix =
-    meta.workspaceBinding === "key"
-      ? " Defaults `key` to the signed-in workspace when omitted."
-      : meta.workspaceBinding === "input.workspaceId"
-        ? " Defaults `input.workspaceId` to the signed-in workspace when omitted."
-        : "";
+  let suffix = "";
+  if (meta.workspaceBinding === "key") {
+    suffix = " Defaults `key` to the signed-in workspace when omitted.";
+  } else if (meta.workspaceBinding === "input.workspaceId") {
+    suffix = " Defaults `input.workspaceId` to the signed-in workspace when omitted.";
+  }
   return `${base}${suffix}`;
 };
 
 /** Compact JSON object schema that preserves `structuredContent` without 300 KB of outputSchema bloat. */
 export const CompactResultSchema = Schema.Record(Schema.String, Schema.Unknown);
 
+const isJsonObject = (
+  value: Schema.Json | undefined,
+): value is Readonly<Record<string, Schema.Json>> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
 /** Injects the signed-in caller's bound `workspaceId` when omitted on workspace-scoped tools. */
 const injectWorkspaceId = (
-  payload: unknown,
+  payload: Schema.Json | undefined,
   meta: ToolMeta,
   workspaceId: string | undefined,
-): unknown => {
+): Schema.Json | undefined => {
   if (workspaceId === undefined || meta.workspaceBinding === "none") return payload;
-  const record = isRecord(payload) ? payload : {};
+  const record: Readonly<Record<string, Schema.Json>> = isJsonObject(payload) ? payload : {};
   if (meta.workspaceBinding === "key") {
     const existing = record["key"];
-    if (typeof existing === "string" && existing !== "") return record;
+    if (Predicate.isString(existing) && existing !== "") return record;
     return { ...record, key: workspaceId };
   }
-  const input = isRecord(record["input"]) ? record["input"] : {};
+  const input: Readonly<Record<string, Schema.Json>> = isJsonObject(record["input"])
+    ? record["input"]
+    : {};
   const existing = input["workspaceId"];
-  if (typeof existing === "string" && existing !== "") return record;
+  if (Predicate.isString(existing) && existing !== "") return record;
   return { ...record, input: { ...input, workspaceId } };
 };
 
@@ -753,30 +813,26 @@ interface BaseToolOutcome {
   readonly isFailure: boolean;
   readonly failureOrigin?: "parameters" | "handler" | "result" | undefined;
   readonly result?: unknown;
-  readonly encodedResult: unknown;
-}
-
-interface BaseHandle {
-  readonly handle: (
-    name: string,
-    params: unknown,
-  ) => Effect.Effect<Stream.Stream<BaseToolOutcome, AiError.AiError>, AiError.AiError>;
+  readonly encodedResult: JsonSchemaValue;
 }
 
 const parameterErrorMessage = (outcome: BaseToolOutcome): string => {
-  const fromReason = (value: unknown): string | undefined => {
-    if (!isRecord(value)) return undefined;
-    const reason = value["reason"];
+  const fromReason = (cause: unknown): string | undefined => {
+    if (!isRecord(cause)) return undefined;
+    const reason = cause["reason"];
     if (isRecord(reason)) {
-      if (typeof reason["description"] === "string" && reason["description"] !== "") {
-        return reason["description"];
+      const description = reason["description"];
+      if (Predicate.isString(description) && description !== "") {
+        return description;
       }
-      if (typeof reason["message"] === "string" && reason["message"] !== "") {
-        return reason["message"];
+      const message = reason["message"];
+      if (Predicate.isString(message) && message !== "") {
+        return message;
       }
     }
-    if (typeof value["message"] === "string" && value["message"] !== "") {
-      return value["message"];
+    const causeMessage = cause["message"];
+    if (Predicate.isString(causeMessage) && causeMessage !== "") {
+      return causeMessage;
     }
     return undefined;
   };
@@ -785,10 +841,17 @@ const parameterErrorMessage = (outcome: BaseToolOutcome): string => {
   );
 };
 
+interface BaseHandle {
+  readonly handle: (
+    name: string,
+    params: Schema.Json | undefined,
+  ) => Effect.Effect<Stream.Stream<BaseToolOutcome, AiError.AiError>, AiError.AiError>;
+}
+
 const invokeBase = (
   built: BaseHandle,
   name: string,
-  payload: unknown,
+  payload: Schema.Json | undefined,
 ): Effect.Effect<BaseToolOutcome, AiError.AiError | Cause.NoSuchElementError> =>
   built
     .handle(name, payload)
@@ -814,23 +877,18 @@ export const curateApiToolkit = <A extends DomainAi.Toolable, R = never>(
 
   const curatedTools = entries.map(({ rawTool, meta }) => makeCuratedTool(rawTool, meta));
 
-  const toolkit = Toolkit.make(...curatedTools) as unknown as Toolkit.Toolkit<
-    Record<string, CuratedTool>
-  >;
+  const toolkit = Toolkit.make(...curatedTools);
 
   const handlersEffect = Effect.gen(function* () {
     const built = (yield* base.toolkit) as unknown as BaseHandle;
     const resolver = yield* Effect.serviceOption(McpCallerResolver);
+
     return Object.fromEntries(
       entries.map(({ rawTool, meta }) => [
         rawTool.name,
         (
-          payload: unknown,
-        ): Effect.Effect<
-          Record<string, unknown>,
-          McpSchema.InvalidParams | Record<string, unknown>,
-          R
-        > =>
+          payload: Schema.Json | undefined,
+        ): Effect.Effect<JsonSchemaObject, McpSchema.InvalidParams | JsonSchemaObject, R> =>
           Effect.gen(function* () {
             let workspaceId: string | undefined;
             if (meta.workspaceBinding !== "none") {
@@ -840,10 +898,10 @@ export const curateApiToolkit = <A extends DomainAi.Toolable, R = never>(
               } else if (Option.isSome(resolver)) {
                 const headers = yield* resolveHeaders;
                 const caller = yield* resolver.value.resolve(headers);
-                workspaceId = Option.match(caller, {
-                  onNone: () => undefined,
-                  onSome: (c) => c.workspaceId,
-                });
+                workspaceId = caller.pipe(
+                  Option.map((c) => c.workspaceId),
+                  Option.getOrUndefined,
+                );
               }
             }
             const normalized = injectWorkspaceId(payload, meta, workspaceId);
@@ -863,12 +921,13 @@ export const curateApiToolkit = <A extends DomainAi.Toolable, R = never>(
               if (handled.failureOrigin === "result") {
                 return yield* Effect.die(handled.result ?? handled.encodedResult);
               }
-              const failure = isRecord(handled.encodedResult)
+              const failure = isJsonSchemaObject(handled.encodedResult)
                 ? handled.encodedResult
                 : { error: handled.encodedResult };
               return yield* Effect.fail(failure);
             }
-            return isRecord(handled.encodedResult)
+
+            return isJsonSchemaObject(handled.encodedResult)
               ? handled.encodedResult
               : { value: handled.encodedResult };
           }),

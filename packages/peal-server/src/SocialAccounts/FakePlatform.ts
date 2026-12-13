@@ -4,6 +4,7 @@ import * as Context from "effect/Context";
 import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Match from "effect/Match";
 import * as Schema from "effect/Schema";
 import { type Login, Platform } from "peal-domain-social-accounts/Platform";
 import type { CallRefusal, ExternalPost, Outcome, PlatformAdapter } from "../Platforms/Adapter.ts";
@@ -174,6 +175,7 @@ export const fakePlatformOver = <E, R>(
   Layer.effectContext(
     Effect.gen(function* () {
       const store = yield* makeStore;
+
       const host = hostname();
       /**
        * One call of `kind`: counted, then run as the mode says (`act`
@@ -212,21 +214,16 @@ export const fakePlatformOver = <E, R>(
                   : { ...state, intervals: state.intervals.with(index, { ...interval, endedAt }) },
               ];
             });
+
             return made;
           });
-          switch (mode._tag) {
-            case "refuse":
-              return yield* ContentRefused.make({ code: "fakeRefused" });
-            case "unavailable":
-              return yield* Unavailable.make({ code: "fakeDown" });
-            case "late":
-              yield* wait(mode.millis);
-              return yield* answer;
-            case "lose":
-              return yield* onLost(yield* store.update(act));
-            case "answer":
-              return yield* answer;
-          }
+          return yield* Match.valueTags(mode, {
+            refuse: () => Effect.fail(ContentRefused.make({ code: "fakeRefused" })),
+            unavailable: () => Effect.fail(Unavailable.make({ code: "fakeDown" })),
+            late: ({ millis }) => wait(millis).pipe(Effect.andThen(answer)),
+            lose: () => store.update(act).pipe(Effect.flatMap(onLost)),
+            answer: () => answer,
+          });
         });
       const byKey = (idempotencyKey: string) =>
         store.update(
@@ -241,29 +238,29 @@ export const fakePlatformOver = <E, R>(
       };
       const adapterFor = (platform: Platform): PlatformAdapter & Looks => ({
         platform,
-        lookup: (_grant, ask) => {
-          switch (ask._tag) {
-            case "YouTubePlaylists":
-              return Effect.succeed({ _tag: "YouTubePlaylists", playlists: [], cursor: null });
-            case "YouTubeCaptions":
-              return Effect.succeed({
-                _tag: "YouTubeCaptions",
-                captions: [
-                  {
-                    id: `caption-${ask.videoId}-en`,
-                    language: "en",
-                    name: "English (synthetic)",
-                    trackKind: "standard",
-                    status: "serving",
-                  },
-                ],
-              });
-            case "PinterestBoards":
-              return Effect.succeed({ _tag: "PinterestBoards", boards: [], cursor: null });
-            default:
-              return Effect.undefined;
-          }
-        },
+        lookup: (_grant, ask) =>
+          Match.value(ask).pipe(
+            Match.tags({
+              YouTubePlaylists: () =>
+                Effect.succeed({ _tag: "YouTubePlaylists" as const, playlists: [], cursor: null }),
+              YouTubeCaptions: (a) =>
+                Effect.succeed({
+                  _tag: "YouTubeCaptions" as const,
+                  captions: [
+                    {
+                      id: `caption-${a.videoId}-en`,
+                      language: "en",
+                      name: "English (synthetic)",
+                      trackKind: "standard" as const,
+                      status: "serving" as const,
+                    },
+                  ],
+                }),
+              PinterestBoards: () =>
+                Effect.succeed({ _tag: "PinterestBoards" as const, boards: [], cursor: null }),
+            }),
+            Match.orElse(() => Effect.undefined),
+          ),
         ...(platform === "youtube"
           ? {
               createPlaylist: (_grant, input) =>
@@ -445,17 +442,21 @@ export const fakePlatformOver = <E, R>(
               const offset =
                 query.cursor === null ? 0 : Math.max(0, Number.parseInt(query.cursor, 10) || 0);
               const page = all.slice(offset, offset + query.limit);
-              const items: ReadonlyArray<ExternalPost> = page.map((post) => ({
-                platformPostId: post.platformPostId,
-                permalink: `https://fake.invalid/${post.platformPostId}`,
-                text: post.text,
-                publishedAt: null,
-                mediaType:
-                  post.media.length > 1 ? "carousel" : post.media.length === 1 ? "image" : "text",
-                likes: 0,
-                comments: 0,
-                shares: 0,
-              }));
+              const items: ReadonlyArray<ExternalPost> = page.map((post) => {
+                let mediaType: ExternalPost["mediaType"] = "text";
+                if (post.media.length > 1) mediaType = "carousel";
+                else if (post.media.length === 1) mediaType = "image";
+                return {
+                  platformPostId: post.platformPostId,
+                  permalink: `https://fake.invalid/${post.platformPostId}`,
+                  text: post.text,
+                  publishedAt: null,
+                  mediaType,
+                  likes: 0,
+                  comments: 0,
+                  shares: 0,
+                };
+              });
               const nextOffset = offset + page.length;
               return {
                 items,

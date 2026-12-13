@@ -1,4 +1,4 @@
-import { Array as Arr, DateTime, Effect, Option, Order, Schema } from "effect";
+import { Array, DateTime, Effect, Option, Order, Schema } from "effect";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, UiSchema } from "effect/ui";
@@ -725,7 +725,7 @@ const retryBillingCmd = Command.make(
 
 export const BillingPage = Html.component({
   message: BillingMsg,
-  model: Schema.Struct({}),
+  model: Schema.Null,
   name: "BillingPage",
   props: Schema.Struct({
     locale: Schema.Literals(["en", "fr"]),
@@ -747,7 +747,7 @@ export const BillingPage = Html.component({
     },
   },
 }).make({
-  init: () => ({}),
+  init: () => null,
   update: {
     ClickedRetry: ($) =>
       $.run(retryBillingCmd.make({ workspaceId: $.props.workspaceId }).pipe(Command.asNoop)),
@@ -1169,7 +1169,7 @@ export const NotificationsPage = Html.component({
             ),
             Order.mapInput(Order.String, (n: (typeof filtered)[number]) => n.noticeId),
           );
-          const items = Arr.sort(
+          const items = Array.sort(
             filtered,
             model.order === "oldest" ? byIssued : Order.flip(byIssued),
           );
@@ -1743,7 +1743,7 @@ const saveStudioDraft = (
 // the file, so the picture has no text alternative of its own.
 const StudioMediaPreview = Html.component({
   message: UiSchema.TaggedEnum({}),
-  model: Schema.Struct({}),
+  model: Schema.Null,
   name: "StudioMediaPreview",
   props: Schema.Struct({
     mediaId: Schema.String,
@@ -1761,7 +1761,7 @@ const StudioMediaPreview = Html.component({
     },
   },
 }).make({
-  init: () => ({}),
+  init: () => null,
   update: {},
   view: (h) => {
     const kind = h.props.mediaKind;
@@ -1814,7 +1814,7 @@ const StudioMediaPreview = Html.component({
 
 export const StudioGenerationProgress = Html.component({
   message: UiSchema.TaggedEnum({}),
-  model: Schema.Struct({}),
+  model: Schema.Null,
   name: "StudioGenerationProgress",
   props: Schema.Struct({
     generationId: GenerationId,
@@ -1827,7 +1827,7 @@ export const StudioGenerationProgress = Html.component({
     },
   },
 }).make({
-  init: () => ({}),
+  init: () => null,
   update: {},
   view: (h) => {
     const tr = createTranslator(h.props.locale);

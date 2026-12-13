@@ -30,6 +30,7 @@ export class ListRuns extends Domain.Query(
 export const ListRunsLive = ListRuns.toLayer(
   Effect.gen(function* () {
     const store = yield* RunStore;
+
     return Effect.fn(function* (input, page) {
       const actor = yield* memberWith(readAutomations);
       return yield* store.pageRuns({

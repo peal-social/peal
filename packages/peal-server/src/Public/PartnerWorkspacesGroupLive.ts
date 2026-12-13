@@ -1,6 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import type * as Headers from "effect/http/Headers";
+import * as Match from "effect/Match";
 import * as Schema from "effect/Schema";
 import {
   Forbidden,
@@ -39,6 +40,7 @@ const requirePartnerScope = Effect.fn(function* (headers: Headers.Headers, scope
   if (!caller.scopes.includes(scope)) {
     return yield* Forbidden.make({ reason: "missingPermission", permission: scope });
   }
+
   return caller;
 });
 
@@ -60,6 +62,7 @@ export const PartnerWorkspacesGroupLive = HttpApiBuilder.group(
             const after = decoded?._tag === "Some" ? decoded.value : undefined;
             const limit = query.limit ?? defaultPartnerWorkspacePageSize;
             const { items, nextAfter } = yield* listPartnerWorkspaces(caller, { after, limit });
+
             return {
               items,
               nextCursor: nextAfter === null ? null : yield* encodeCursor(nextAfter),
@@ -76,32 +79,31 @@ export const PartnerWorkspacesGroupLive = HttpApiBuilder.group(
               headers["idempotency-key"],
               payload,
             );
+            let workspaceId: WorkspaceId | undefined;
+            if (headers["idempotency-key"] !== undefined) {
+              const rawWorkspaceId = yield* keys.idOf("workspace");
+              workspaceId = WorkspaceId.make(rawWorkspaceId);
+            }
+
             return yield* createPartnerWorkspace(caller, {
               name: payload.name,
               externalId: payload.externalId ?? null,
               slug: payload.slug === undefined ? undefined : Slug.make(payload.slug),
-              workspaceId:
-                headers["idempotency-key"] === undefined
-                  ? undefined
-                  : WorkspaceId.make(yield* keys.idOf("workspace")),
+              workspaceId,
               commandId: keys.commandId,
             }).pipe(
               Effect.catch(
-                (
-                  error,
-                ): Effect.Effect<never, ExternalIdInUse | SlugInUse | IdempotencyKeyReused> => {
-                  switch (error._tag) {
-                    case "ExternalIdTaken":
-                      return Effect.fail(ExternalIdInUse.make({ workspaceId: error.workspaceId }));
-                    case "SlugTaken":
-                      return Effect.fail(SlugInUse.make({}));
-                    case "CommandIdReused":
-                    case "WorkspaceExists":
-                      return Effect.fail(IdempotencyKeyReused.make({}));
-                    default:
-                      return Effect.die(error);
-                  }
-                },
+                (error): Effect.Effect<never, ExternalIdInUse | SlugInUse | IdempotencyKeyReused> =>
+                  Match.value(error).pipe(
+                    Match.tags({
+                      ExternalIdTaken: (e) =>
+                        Effect.fail(ExternalIdInUse.make({ workspaceId: e.workspaceId })),
+                      SlugTaken: () => Effect.fail(SlugInUse.make({})),
+                      CommandIdReused: () => Effect.fail(IdempotencyKeyReused.make({})),
+                      WorkspaceExists: () => Effect.fail(IdempotencyKeyReused.make({})),
+                    }),
+                    Match.orElse((e) => Effect.die(e)),
+                  ),
               ),
             );
           }),
@@ -120,16 +122,15 @@ export const PartnerWorkspacesGroupLive = HttpApiBuilder.group(
             );
             return yield* offboardPartnerWorkspace(caller, workspaceId, keys.commandId).pipe(
               Effect.catch(
-                (error): Effect.Effect<never, CustomerWorkspaceNotFound | IdempotencyKeyReused> => {
-                  switch (error._tag) {
-                    case "CustomerNotFound":
-                      return Effect.fail(CustomerWorkspaceNotFound.make({ workspaceId }));
-                    case "CommandIdReused":
-                      return Effect.fail(IdempotencyKeyReused.make({}));
-                    default:
-                      return Effect.die(error);
-                  }
-                },
+                (error): Effect.Effect<never, CustomerWorkspaceNotFound | IdempotencyKeyReused> =>
+                  Match.value(error).pipe(
+                    Match.tags({
+                      CustomerNotFound: () =>
+                        Effect.fail(CustomerWorkspaceNotFound.make({ workspaceId })),
+                      CommandIdReused: () => Effect.fail(IdempotencyKeyReused.make({})),
+                    }),
+                    Match.orElse((e) => Effect.die(e)),
+                  ),
               ),
             );
           }),

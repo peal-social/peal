@@ -104,6 +104,7 @@ const served = (opts?: {
       : Layer.unwrap(
           Effect.gen(function* () {
             const existing = yield* PlatformAdapters;
+
             return Layer.succeed(PlatformAdapters, {
               of: (platform) => (platform === "slack" ? mockSlack : existing.of(platform)),
               platforms: existing.platforms,
@@ -163,10 +164,12 @@ const issue = (
     headers,
   );
 
-const bearer = (key: string, workspaceId?: string): Record<string, string> => ({
-  authorization: `Bearer ${key}`,
-  ...(workspaceId === undefined ? {} : { "peal-workspace": workspaceId }),
-});
+const bearer = (key: string, workspaceId?: string) => {
+  const headers: Record<string, string> = {};
+  headers["authorization"] = `Bearer ${key}`;
+  if (workspaceId !== undefined) headers["peal-workspace"] = workspaceId;
+  return headers;
+};
 
 const until = <A, E, R>(read: Effect.Effect<A, E, R>, done: (a: A) => boolean) =>
   read.pipe(
@@ -192,7 +195,8 @@ describe("partner accounts, served", () => {
           .OpenPartner({ workspaceId: WorkspaceId.make(home), name: "Embedding Co" }, { headers })
           .pipe(Effect.flip);
         assert.strictEqual(refused._tag, "PartnerAccountsClosed");
-        assert.deepStrictEqual(yield* access.SelfService({}, { headers }), { canOpen: false });
+        const selfService = yield* access.SelfService({}, { headers });
+        assert.deepStrictEqual(selfService, { canOpen: false });
         const desk = yield* asStaff;
         yield* desk.GrantPartner(
           { workspaceId: WorkspaceId.make(home), name: "Embedding Co" },
@@ -291,7 +295,8 @@ describe("partner accounts, served", () => {
         const access = yield* AccessApi.Client;
         const headers = Headers.fromInput(browser(owner, home));
 
-        assert.deepStrictEqual(yield* access.SelfService({}, { headers }), { canOpen: true });
+        const selfService = yield* access.SelfService({}, { headers });
+        assert.deepStrictEqual(selfService, { canOpen: true });
         yield* access.OpenPartner(
           { workspaceId: WorkspaceId.make(home), name: "SelfServe Embed" },
           { headers, consistency: "strong" },
@@ -362,7 +367,11 @@ describe("partner accounts, served", () => {
         assert.strictEqual(page2.status, 200, JSON.stringify(page2.body));
         assert.strictEqual(page2.body.items.length, 1);
         assert.isNull(page2.body.nextCursor);
-        const byId = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+        const byId = (a: string, b: string) => {
+          if (a < b) return -1;
+          if (a > b) return 1;
+          return 0;
+        };
         assert.deepStrictEqual(
           [page1.body.items[0].id, page2.body.items[0].id].toSorted(byId),
           [customerId, customerTwoId].toSorted(byId),

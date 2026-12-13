@@ -38,11 +38,13 @@ export const OfficerLive = Layer.effect(
   Officer,
   Effect.gen(function* () {
     const auth = yield* Auth;
+
     const rolesOf = (userId: string) =>
       Effect.gen(function* () {
         const instance = yield* auth.auth;
         const context = yield* Effect.promise(() => instance.$context);
         const user = yield* Effect.promise(() => context.internalAdapter.findUserById(userId));
+
         return Option.getOrNull(
           Option.flatMap(decodeAccount(user), (account) => Option.fromNullishOr(account.role)),
         );
@@ -50,7 +52,11 @@ export const OfficerLive = Layer.effect(
     return (effect) =>
       Effect.gen(function* () {
         const actor = yield* CurrentActor;
-        const officer = actor._tag === "Staff" && holdsLegalRole(yield* rolesOf(actor.staffId));
+        let officer = false;
+        if (actor._tag === "Staff") {
+          const roles = yield* rolesOf(actor.staffId);
+          officer = holdsLegalRole(roles);
+        }
         return yield* Effect.provideService(effect, CurrentOfficer, { officer });
       });
   }),

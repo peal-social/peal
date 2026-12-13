@@ -59,6 +59,7 @@ export const RequestLinksLive = (fallback: Redacted.Redacted<string>) =>
         Effect.flatMap((derived) => Mac.key(Mac.hmacSha256, derived)),
         Effect.orDie,
       );
+
       const signed = (requestId: string) => encoder.encode(`${purpose}${requestId}`);
       return RequestLinks.of({
         recipientOf: (email) =>

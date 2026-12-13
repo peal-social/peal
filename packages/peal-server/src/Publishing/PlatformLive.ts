@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import { Responder } from "peal-domain-publishing/FollowUps/Responder.external";
 import { partsOn } from "peal-domain-publishing/Post/Content";
 import type { Live, Unknown } from "peal-domain-publishing/Post/Target";
@@ -44,35 +45,31 @@ type Failed =
  * token); a platform without an adapter, an account without a token set,
  * or a gate that did not take the call unavailable: nothing was sent.
  */
-const asRefusal = (failure: Failed): Refusal => {
-  switch (failure._tag) {
-    case "ContentRefused":
-      return BadRequest.make({ code: failure.code });
-    case "MediaRefused":
-      return MediaRejected.make({ code: failure.code });
-    case "Unavailable":
-      return PlatformUnavailable.make({ code: failure.code });
-    case "RateLimited":
-      return RateLimited.make({ code: failure.code, retryAfterMillis: failure.retryAfterMillis });
-    case "TokenRefused":
-      return TokenExpired.make();
-    case "NotTaken":
-      return PlatformUnavailable.make({ code: "gateNotTaken" });
-    case "Unusable":
-      switch (failure.reason) {
-        case "disconnected":
-        case "pending":
-          return BadRequest.make({ code: ownRefusalCodes.socialAccountDisconnected });
-        case "disabled":
-          return BadRequest.make({ code: ownRefusalCodes.socialAccountDisabled });
-        case "reconnectNeeded":
-          return TokenExpired.make();
-        case "noAdapter":
-        case "noToken":
-          return PlatformUnavailable.make({ code: failure.reason });
-      }
-  }
-};
+const asRefusal = (failure: Failed): Refusal =>
+  Match.value(failure).pipe(
+    Match.withReturnType<Refusal>(),
+    Match.tagsExhaustive({
+      ContentRefused: (e) => BadRequest.make({ code: e.code }),
+      MediaRefused: (e) => MediaRejected.make({ code: e.code }),
+      Unavailable: (e) => PlatformUnavailable.make({ code: e.code }),
+      RateLimited: (e) => RateLimited.make({ code: e.code, retryAfterMillis: e.retryAfterMillis }),
+      TokenRefused: () => TokenExpired.make(),
+      NotTaken: () => PlatformUnavailable.make({ code: "gateNotTaken" }),
+      Unusable: (e) =>
+        Match.value(e.reason).pipe(
+          Match.withReturnType<Refusal>(),
+          Match.literalsExhaustive({
+            disconnected: () =>
+              BadRequest.make({ code: ownRefusalCodes.socialAccountDisconnected }),
+            pending: () => BadRequest.make({ code: ownRefusalCodes.socialAccountDisconnected }),
+            disabled: () => BadRequest.make({ code: ownRefusalCodes.socialAccountDisabled }),
+            reconnectNeeded: () => TokenExpired.make(),
+            noAdapter: () => PlatformUnavailable.make({ code: "noAdapter" }),
+            noToken: () => PlatformUnavailable.make({ code: "noToken" }),
+          }),
+        ),
+    }),
+  );
 
 /** An adapter's outcome, as publishing records it. */
 const asTarget = (outcome: Outcome): Live | Unknown =>
@@ -150,6 +147,7 @@ export const PlatformLive = Platform.toLayer(
                 text: part.text,
               })
             : part.text;
+
         const call: PublishCall = {
           grant,
           workspaceId: post.workspaceId,
@@ -179,6 +177,7 @@ export const PlatformLive = Platform.toLayer(
         // `Outgoing` view lag cannot mask a committed `CallDispatched` and
         // turn an already-dispatched attempt into a retryable `notSent`.
         const post = yield* outgoing.current(args.postId);
+
         const target =
           post._tag === "Created"
             ? post.targets.find((each) => each.targetId === args.targetId)
@@ -190,20 +189,17 @@ export const PlatformLive = Platform.toLayer(
         return call?.dispatched === true ? unknown("interrupted") : notSent;
       });
 
-    const refusalOutcome = (refusal: Refusal): PublishMetricOutcome => {
-      switch (refusal._tag) {
-        case "RateLimited":
-          return "rate_limited";
-        case "TokenExpired":
-          return "token_expired";
-        case "MediaRejected":
-          return "media_rejected";
-        case "BadRequest":
-          return "bad_request";
-        case "PlatformUnavailable":
-          return "unavailable";
-      }
-    };
+    const refusalOutcome = (refusal: Refusal): PublishMetricOutcome =>
+      Match.value(refusal).pipe(
+        Match.withReturnType<PublishMetricOutcome>(),
+        Match.tagsExhaustive({
+          RateLimited: () => "rate_limited",
+          TokenExpired: () => "token_expired",
+          MediaRejected: () => "media_rejected",
+          BadRequest: () => "bad_request",
+          PlatformUnavailable: () => "unavailable",
+        }),
+      );
 
     const publishing = (
       args: Args,
@@ -219,7 +215,11 @@ export const PlatformLive = Platform.toLayer(
               Effect.gen(function* () {
                 if (!dispatch) yield* recordPublishRetry(adapter.platform, "resume");
                 const stopped = dispatch ? yield* dispatching(args) : null;
-                if (stopped === null) return asTarget(yield* run(adapter, call));
+                if (stopped === null) {
+                  const outcome = yield* run(adapter, call);
+
+                  return asTarget(outcome);
+                }
                 if (stopped._tag === "Unknown") return stopped;
                 return yield* stopped;
               }),
@@ -296,6 +296,7 @@ export const PlatformLive = Platform.toLayer(
                   text,
                 }),
           );
+
           return {};
         }),
       pin: (args) =>
@@ -325,6 +326,7 @@ export const PlatformLive = Platform.toLayer(
                   enabled,
                 }),
           );
+
           return { enabled };
         }),
       updateMetadata: (args) =>
@@ -342,6 +344,7 @@ export const PlatformLive = Platform.toLayer(
                   metadata,
                 }),
           );
+
           return {};
         }),
     };
@@ -358,6 +361,7 @@ export const ResponderLive = Responder.toLayer(
   Effect.gen(function* () {
     const calls = yield* PlatformCalls;
     const outgoing = yield* OutgoingReader;
+
     type Args = Parameters<(typeof Responder)["Service"]["send"]>[0];
     const replying = (args: Args, pick: (adapter: PlatformAdapter) => PlatformAdapter["reply"]) =>
       calls

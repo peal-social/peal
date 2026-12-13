@@ -15,6 +15,7 @@ import {
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import type { AdOptimizationGoal, AdTargetingSpec } from "peal-contract/AdsSchemas";
 import type {
@@ -44,38 +45,32 @@ const parseUtc = (raw: string | undefined): DateTime.Utc | null => {
   return Option.isSome(parsed) ? parsed.value : null;
 };
 
-const toMetaOptimizationGoal = (goal: AdOptimizationGoal | undefined): string => {
-  switch (goal) {
-    case "impressions":
-      return "IMPRESSIONS";
-    case "reach":
-      return "REACH";
-    case "landingPageViews":
-      return "LANDING_PAGE_VIEWS";
-    case "conversions":
-      return "OFFSITE_CONVERSIONS";
-    case "leadGeneration":
-      return "LEAD_GENERATION";
-    case "qualityCall":
-      return "QUALITY_CALL";
-    case "videoViews":
-      return "THRUPLAY";
-    case "postEngagement":
-      return "POST_ENGAGEMENT";
-    case "appInstalls":
-      return "APP_INSTALLS";
-    case "conversations":
-      return "CONVERSATIONS";
-    default:
-      return "LINK_CLICKS";
-  }
+const metaOptimizationGoalByGoal: Readonly<Record<AdOptimizationGoal, string>> = {
+  impressions: "IMPRESSIONS",
+  reach: "REACH",
+  linkClicks: "LINK_CLICKS",
+  landingPageViews: "LANDING_PAGE_VIEWS",
+  conversions: "OFFSITE_CONVERSIONS",
+  leadGeneration: "LEAD_GENERATION",
+  qualityCall: "QUALITY_CALL",
+  videoViews: "THRUPLAY",
+  postEngagement: "POST_ENGAGEMENT",
+  appInstalls: "APP_INSTALLS",
+  conversations: "CONVERSATIONS",
 };
+
+const toMetaOptimizationGoal = (goal: AdOptimizationGoal | undefined): string =>
+  goal === undefined ? "LINK_CLICKS" : metaOptimizationGoalByGoal[goal];
 
 const toMetaTargetingSpec = (targeting: AdTargetingSpec) => {
   const genders =
     targeting.genders === undefined
       ? []
-      : targeting.genders.flatMap((g) => (g === "male" ? [1] : g === "female" ? [2] : []));
+      : targeting.genders.flatMap((g) => {
+          if (g === "male") return [1];
+          if (g === "female") return [2];
+          return [];
+        });
   return {
     geo_locations: { countries: [...targeting.countries] },
     ...(targeting.ageMin === undefined ? {} : { age_min: targeting.ageMin }),
@@ -90,86 +85,66 @@ const toMetaTargetingSpec = (targeting: AdTargetingSpec) => {
   };
 };
 
-const mapOptionType = (raw: string | undefined): AdTargetingOptionType => {
-  switch ((raw ?? "").toLowerCase()) {
-    case "interests":
-    case "interest":
-      return "interest";
-    case "behaviors":
-    case "behavior":
-      return "behavior";
-    case "work_employers":
-    case "employers":
-      return "employer";
-    case "work_positions":
-    case "job_titles":
-      return "jobTitle";
-    case "industries":
-      return "industry";
-    case "locations":
-    case "adgeolocation":
-      return "location";
-    case "locales":
-      return "locale";
-    case "demographics":
-    case "life_events":
-    case "family_statuses":
-      return "demographic";
-    default:
-      return "other";
-  }
+const optionTypeByMeta: ReadonlyMap<string, AdTargetingOptionType> = new Map([
+  ["interests", "interest"],
+  ["interest", "interest"],
+  ["behaviors", "behavior"],
+  ["behavior", "behavior"],
+  ["work_employers", "employer"],
+  ["employers", "employer"],
+  ["work_positions", "jobTitle"],
+  ["job_titles", "jobTitle"],
+  ["industries", "industry"],
+  ["locations", "location"],
+  ["adgeolocation", "location"],
+  ["locales", "locale"],
+  ["demographics", "demographic"],
+  ["life_events", "demographic"],
+  ["family_statuses", "demographic"],
+]);
+
+const mapOptionType = (raw: string | undefined): AdTargetingOptionType =>
+  optionTypeByMeta.get((raw ?? "").toLowerCase()) ?? "other";
+
+const metaLimitTypeByOption: Readonly<Record<AdTargetingOptionType, string | undefined>> = {
+  interest: "interests",
+  behavior: "behaviors",
+  employer: "work_employers",
+  jobTitle: "work_positions",
+  industry: "industries",
+  locale: "locales",
+  demographic: undefined,
+  location: undefined,
+  keyword: undefined,
+  community: undefined,
+  other: undefined,
 };
 
-const toMetaLimitType = (type: AdTargetingOptionType | undefined): string | undefined => {
-  switch (type) {
-    case "interest":
-      return "interests";
-    case "behavior":
-      return "behaviors";
-    case "employer":
-      return "work_employers";
-    case "jobTitle":
-      return "work_positions";
-    case "industry":
-      return "industries";
-    case "locale":
-      return "locales";
-    default:
-      return undefined;
-  }
+const toMetaLimitType = (type: AdTargetingOptionType | undefined): string | undefined =>
+  type === undefined ? undefined : metaLimitTypeByOption[type];
+
+const subtypeByMeta: ReadonlyMap<string, AdAudienceSubtype> = new Map([
+  ["CUSTOM", "custom"],
+  ["WEBSITE", "website"],
+  ["APP", "app"],
+  ["ENGAGEMENT", "engagement"],
+  ["LOOKALIKE", "lookalike"],
+]);
+
+const mapSubtype = (raw: string | undefined): AdAudienceSubtype =>
+  subtypeByMeta.get((raw ?? "").toUpperCase()) ?? "other";
+
+const metaSubtypeBySubtype: Readonly<Record<AdAudienceSubtype, string>> = {
+  custom: "CUSTOM",
+  website: "WEBSITE",
+  app: "APP",
+  engagement: "ENGAGEMENT",
+  lookalike: "LOOKALIKE",
+  companyList: "CUSTOM",
+  other: "CUSTOM",
 };
 
-const mapSubtype = (raw: string | undefined): AdAudienceSubtype => {
-  switch ((raw ?? "").toUpperCase()) {
-    case "CUSTOM":
-      return "custom";
-    case "WEBSITE":
-      return "website";
-    case "APP":
-      return "app";
-    case "ENGAGEMENT":
-      return "engagement";
-    case "LOOKALIKE":
-      return "lookalike";
-    default:
-      return "other";
-  }
-};
-
-const toMetaSubtype = (subtype: AdAudienceSubtype): string => {
-  switch (subtype) {
-    case "website":
-      return "WEBSITE";
-    case "app":
-      return "APP";
-    case "engagement":
-      return "ENGAGEMENT";
-    case "lookalike":
-      return "LOOKALIKE";
-    default:
-      return "CUSTOM";
-  }
-};
+const toMetaSubtype = (subtype: AdAudienceSubtype): string => metaSubtypeBySubtype[subtype];
 
 const TargetingNode = Schema.Struct({
   id: Schema.optional(IdText),
@@ -232,7 +207,7 @@ const UsersMutationReply = Schema.Struct({
 
 const parseMetaTimestamp = (raw: string | number | undefined): DateTime.Utc | null => {
   if (raw === undefined) return null;
-  if (typeof raw === "number") {
+  if (Predicate.isNumber(raw)) {
     const dt = DateTime.make(raw * 1000);
     return Option.isSome(dt) ? dt.value : null;
   }
@@ -277,7 +252,7 @@ const toTargetingOption = (row: typeof TargetingNode.Type): AdTargetingOption =>
 const toMetaHashedUsersPayload = (
   users: ReadonlyArray<HashedAudienceUser>,
   customerFileSource: string,
-): Record<string, unknown> => ({
+) => ({
   schema: ["EMAIL", "PHONE", "FN", "LN", "CT", "ST", "COUNTRY", "ZIP", "EXTERN_ID"],
   data: users.map((u) => [
     u.emailHash ?? "",

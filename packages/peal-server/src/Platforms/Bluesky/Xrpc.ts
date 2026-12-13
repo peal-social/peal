@@ -32,20 +32,20 @@ export type Failed =
   | { readonly _tag: "Unreadable" };
 
 // The status of each of core's classes for a failed response.
-const statusOfClass: Readonly<Record<string, number>> = {
-  BadRequest: 400,
-  Unauthorized: 401,
-  Forbidden: 403,
-  NotFound: 404,
-  Conflict: 409,
-  UnprocessableEntity: 422,
-  Locked: 423,
-  TooManyRequests: 429,
-  InternalServerError: 500,
-  BadGateway: 502,
-  ServiceUnavailable: 503,
-  GatewayTimeout: 504,
-};
+const statusOfClass: ReadonlyMap<string, number> = new Map([
+  ["BadRequest", 400],
+  ["Unauthorized", 401],
+  ["Forbidden", 403],
+  ["NotFound", 404],
+  ["Conflict", 409],
+  ["UnprocessableEntity", 422],
+  ["Locked", 423],
+  ["TooManyRequests", 429],
+  ["InternalServerError", 500],
+  ["BadGateway", 502],
+  ["ServiceUnavailable", 503],
+  ["GatewayTimeout", 504],
+]);
 
 const XrpcBody = Schema.Struct({ error: Schema.String });
 
@@ -59,10 +59,15 @@ const Fields = Schema.Struct({
   body: Schema.optional(Schema.Unknown),
 });
 
-const nameInBody = (body: unknown): string | null =>
-  Option.getOrNull(Option.map(Schema.decodeUnknownOption(XrpcBody)(body), ({ error }) => error));
+const decodeXrpcBody = Schema.decodeUnknownOption(XrpcBody);
 
-const retryAfterOf = (error: object): number | null =>
+const nameInBody = (fields: typeof Fields.Type): string | null =>
+  Option.getOrNull(Option.map(decodeXrpcBody(fields.body), ({ error }) => error));
+
+const retryAfterOf = (error: {
+  readonly _tag: unknown;
+  readonly retryAfter?: unknown;
+}): number | null =>
   Predicate.hasProperty(error, "retryAfter") && Duration.isDuration(error.retryAfter)
     ? Duration.toMillis(error.retryAfter)
     : null;
@@ -85,12 +90,12 @@ export const failedOf = (error: { readonly _tag: string }): Failed => {
   if (error._tag === "BlueskyParseError") return { _tag: "Unreadable" };
   const none: typeof Fields.Type = {};
   const fields = Option.getOrElse(Schema.decodeUnknownOption(Fields)(error), () => none);
-  const classStatus = statusOfClass[error._tag];
+  const classStatus = statusOfClass.get(error._tag);
   if (classStatus !== undefined) {
     return {
       _tag: "Answered",
       status: classStatus,
-      name: nameInBody(fields.body),
+      name: nameInBody(fields),
       retryAfterMillis: retryAfterOf(error),
     };
   }
@@ -98,11 +103,11 @@ export const failedOf = (error: { readonly _tag: string }): Failed => {
     return {
       _tag: "Answered",
       status: fields.status ?? 0,
-      name: typeof fields.code === "string" ? fields.code : nameInBody(fields.body),
+      name: Predicate.isString(fields.code) ? fields.code : nameInBody(fields),
       retryAfterMillis: null,
     };
   }
-  if (typeof fields.code === "number") {
+  if (Predicate.isNumber(fields.code)) {
     // A Lexicon's typed error: its class is the XRPC name (`XrpcNotFound` for `NotFound`). The SDK
     // leaves its `code` at 0 (at 4a00df6): XRPC answers a named error 400, so 0 reads as 400.
     const status = fields.code === 0 ? 400 : fields.code;
@@ -133,4 +138,4 @@ export const xrpc =
 
 /** A token the SDK may give as `Redacted`, as Peal seals it. */
 export const reveal = (value: string | Redacted.Redacted<string>): string =>
-  typeof value === "string" ? value : Redacted.value(value);
+  Predicate.isString(value) ? value : Redacted.value(value);

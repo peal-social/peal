@@ -59,6 +59,7 @@ export const AbilitiesLive = Abilities.toLayer(
   Effect.gen(function* () {
     const directory = yield* Directory;
     const reach = yield* Reach;
+
     return Effect.fn(function* ({ socialAccountIds }) {
       const actor = yield* memberWith(readPosts);
       const facts = yield* directory.lookUp({
@@ -82,6 +83,7 @@ export const AbilitiesLive = Abilities.toLayer(
           }),
         { concurrency: 1 },
       );
+
       return { accounts };
     });
   }),

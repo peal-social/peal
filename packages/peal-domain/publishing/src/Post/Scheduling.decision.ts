@@ -63,6 +63,7 @@ export class Scheduling extends Domain.Decision(SchedulePost, {
       status: s.status,
       now,
     });
+
     return [
       post.record(placed.postEvent),
       ...(asked !== undefined && placed.slotEvent !== undefined

@@ -25,12 +25,11 @@ export const oauthClientOf = (prefix: string, id = "CLIENT_ID", secret = "CLIENT
   Effect.gen(function* () {
     const idName = `${prefix}_${id}`;
     const secretName = `${prefix}_${secret}`;
-    const clientId = Option.filter(
-      yield* Config.option(Config.String(idName)),
-      (value) => value.trim() !== "",
-    );
+    const rawClientId = yield* Config.option(Config.String(idName));
+    const clientId = Option.filter(rawClientId, (value) => value.trim() !== "");
+    const rawClientSecret = yield* Config.option(Config.Redacted(secretName));
     const clientSecret = Option.filter(
-      yield* Config.option(Config.Redacted(secretName)),
+      rawClientSecret,
       (value) => Redacted.value(value).trim() !== "",
     );
     if (Option.isSome(clientId) && Option.isSome(clientSecret)) {

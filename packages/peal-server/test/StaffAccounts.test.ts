@@ -51,7 +51,7 @@ interface Answer {
   readonly setCookies: ReadonlyArray<string>;
 }
 
-const post = (path: string, body: unknown, headers: Record<string, string>) =>
+const post = <T>(path: string, body: T, headers: Record<string, string>) =>
   HttpClient.execute(
     HttpClientRequest.post(path).pipe(
       HttpClientRequest.setHeaders(headers),
@@ -109,6 +109,7 @@ const staffMember = Effect.gen(function* () {
   const instance = yield* auth.auth;
   const context = yield* Effect.promise(() => instance.$context);
   yield* Effect.promise(() => context.internalAdapter.updateUser(desk.userId, { role: "admin" }));
+
   return desk;
 }).pipe(Effect.provide(RuntimeContext.phantom), Effect.scoped);
 

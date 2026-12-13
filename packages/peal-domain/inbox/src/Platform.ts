@@ -37,25 +37,24 @@ export type Platform = typeof Platform.Type;
  *   (DM fields are rejected with `400`).
  * - X and Bluesky remain `notAllowed`; other platforms have no comments API here.
  */
-export const automationSupport: { readonly [P in Platform]: "available" | "noApi" | "notAllowed" } =
-  {
-    bluesky: "notAllowed",
-    discord: "noApi",
-    facebook: "available",
-    googleBusiness: "noApi",
-    instagram: "available",
-    linkedin: "available",
-    mastodon: "available",
-    pinterest: "noApi",
-    slack: "noApi",
-    snapchat: "noApi",
-    telegram: "noApi",
-    threads: "available",
-    tiktok: "available",
-    whatsapp: "noApi",
-    x: "notAllowed",
-    youtube: "available",
-  };
+export const automationSupport: Readonly<Record<Platform, "available" | "noApi" | "notAllowed">> = {
+  bluesky: "notAllowed",
+  discord: "noApi",
+  facebook: "available",
+  googleBusiness: "noApi",
+  instagram: "available",
+  linkedin: "available",
+  mastodon: "available",
+  pinterest: "noApi",
+  slack: "noApi",
+  snapchat: "noApi",
+  telegram: "noApi",
+  threads: "available",
+  tiktok: "available",
+  whatsapp: "noApi",
+  x: "notAllowed",
+  youtube: "available",
+};
 
 /** Whether automations may answer comments on the platform. */
 export const automationAllowed = (platform: Platform): boolean =>
@@ -227,25 +226,24 @@ export type YouTubeModerationStatus = typeof YouTubeModerationStatus.Type;
  */
 export type ModerationCapability = "hide" | "delete" | "deleteOwn";
 
-export const moderationSupport: { readonly [P in Platform]: ReadonlyArray<ModerationCapability> } =
-  {
-    bluesky: ["hide", "deleteOwn"],
-    discord: [],
-    facebook: ["hide", "delete"],
-    googleBusiness: [],
-    instagram: ["hide", "delete"],
-    linkedin: ["delete"],
-    mastodon: ["deleteOwn"],
-    pinterest: [],
-    slack: [],
-    snapchat: [],
-    telegram: [],
-    threads: ["hide", "deleteOwn"],
-    tiktok: ["hide", "delete"],
-    whatsapp: [],
-    x: ["hide", "deleteOwn"],
-    youtube: ["hide", "deleteOwn"],
-  };
+export const moderationSupport: Readonly<Record<Platform, ReadonlyArray<ModerationCapability>>> = {
+  bluesky: ["hide", "deleteOwn"],
+  discord: [],
+  facebook: ["hide", "delete"],
+  googleBusiness: [],
+  instagram: ["hide", "delete"],
+  linkedin: ["delete"],
+  mastodon: ["deleteOwn"],
+  pinterest: [],
+  slack: [],
+  snapchat: [],
+  telegram: [],
+  threads: ["hide", "deleteOwn"],
+  tiktok: ["hide", "delete"],
+  whatsapp: [],
+  x: ["hide", "deleteOwn"],
+  youtube: ["hide", "deleteOwn"],
+};
 
 /** Whether the platform takes the moderation action (`fromSocialAccount` unlocks `deleteOwn` platforms). */
 export const moderationAllowed = (
@@ -270,7 +268,7 @@ export const ReactionAction = Schema.Literals(["like", "unlike"]);
 export type ReactionAction = typeof ReactionAction.Type;
 
 /** Platforms that support liking/unliking comments via API (Instagram requires Facebook Login). */
-export const likeCommentSupport: { readonly [P in Platform]: boolean } = {
+export const likeCommentSupport: Readonly<Record<Platform, boolean>> = {
   bluesky: true,
   discord: false,
   facebook: true,
@@ -290,7 +288,7 @@ export const likeCommentSupport: { readonly [P in Platform]: boolean } = {
 };
 
 /** Platforms that support liking/unliking posts via API (Instagram requires Facebook Login). */
-export const likePostSupport: { readonly [P in Platform]: boolean } = {
+export const likePostSupport: Readonly<Record<Platform, boolean>> = {
   bluesky: true,
   discord: false,
   facebook: true,
@@ -320,7 +318,7 @@ export const PinAction = Schema.Literals(["pin", "unpin"]);
 export type PinAction = typeof PinAction.Type;
 
 /** Platforms that support pinning/unpinning comments via API (TikTok Business). */
-export const pinSupport: { readonly [P in Platform]: boolean } = {
+export const pinSupport: Readonly<Record<Platform, boolean>> = {
   bluesky: false,
   discord: false,
   facebook: false,

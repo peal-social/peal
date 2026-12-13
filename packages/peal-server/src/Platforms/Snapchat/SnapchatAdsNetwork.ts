@@ -34,6 +34,8 @@ import {
   strOf,
   toSdkReadError,
   toSdkWriteError,
+  type WireRecord,
+  type WireValue,
 } from "../../Ads/AdapterHelpers.ts";
 import type { HashedAudienceUser, HashedConversionEvent } from "../../Ads/AudienceHashing.ts";
 import type {
@@ -73,6 +75,7 @@ export const snapchatAdsSettings: Effect.Effect<SnapchatAdsSettings | null> = Ef
   function* () {
     const dedicated = yield* oauthClientOf("SNAPCHAT_ADS");
     const client = dedicated ?? (yield* oauthClientOf("SNAPCHAT"));
+
     return client === null ? null : { client };
   },
 ).pipe(Effect.orElseSucceed(() => null));
@@ -80,32 +83,30 @@ export const snapchatAdsSettings: Effect.Effect<SnapchatAdsSettings | null> = Ef
 const toSnapStatus = (status: AdWritableStatus): "ACTIVE" | "PAUSED" =>
   status === "active" ? "ACTIVE" : "PAUSED";
 
-const fromSnapStatus = (status: unknown): AdEntityStatus => {
+const fromSnapStatus = (status: WireValue): AdEntityStatus => {
   const upper = strOf(status, "PAUSED").toUpperCase();
   if (upper === "ACTIVE") return "active";
   if (upper === "DELETED") return "deleted";
   return "paused";
 };
 
-const toSnapObjective = (objective: AdObjective | undefined): string => {
-  switch (objective) {
-    case "awareness":
-      return "BRAND_AWARENESS";
-    case "leads":
-      return "LEAD_GENERATION";
-    case "sales":
-      return "WEB_CONVERSION";
-    case "appPromotion":
-      return "APP_PROMOTION";
-    case "engagement":
-      return "ENGAGEMENT";
-    default:
-      return "WEB_VIEW";
-  }
+const snapObjectiveByObjective: Readonly<Record<AdObjective, string>> = {
+  awareness: "BRAND_AWARENESS",
+  leads: "LEAD_GENERATION",
+  sales: "WEB_CONVERSION",
+  appPromotion: "APP_PROMOTION",
+  engagement: "ENGAGEMENT",
+  traffic: "WEB_VIEW",
+  videoViews: "WEB_VIEW",
+  messages: "WEB_VIEW",
+  calls: "WEB_VIEW",
 };
 
-const toReadError = (error: unknown): ManagementReads => toSdkReadError(error);
-const toWriteError = (error: unknown): ManagementWrites => toSdkWriteError(error);
+const toSnapObjective = (objective: AdObjective | undefined): string =>
+  objective === undefined ? "WEB_VIEW" : snapObjectiveByObjective[objective];
+
+const toReadError = (cause: unknown): ManagementReads => toSdkReadError(cause);
+const toWriteError = (cause: unknown): ManagementWrites => toSdkWriteError(cause);
 
 const snapSdk = {
   credentials: SnapchatCredentials.Credentials,
@@ -142,14 +143,10 @@ const runSdkWrite = <A, E>(
     Effect.mapError(toWriteError),
   );
 
-const unwrapSnapItems = (
-  res: unknown,
-  listKey: string,
-  itemKey: string,
-): ReadonlyArray<Record<string, unknown>> =>
+const unwrapSnapItems = <T>(res: T, listKey: string, itemKey: string): ReadonlyArray<WireRecord> =>
   asArray(asRecord(res)[listKey]).map((entry) => asRecord(entry[itemKey] ?? entry));
 
-const toManagedCampaign = (row: Record<string, unknown>, fallbackId = ""): ManagedCampaign => ({
+const toManagedCampaign = (row: WireRecord, fallbackId = ""): ManagedCampaign => ({
   id: strOf(row["id"], fallbackId),
   name: strOf(row["name"], "Snapchat Campaign"),
   status: fromSnapStatus(row["status"]),
@@ -171,7 +168,7 @@ const toManagedCampaign = (row: Record<string, unknown>, fallbackId = ""): Manag
   updatedAt: parseIso(row["updated_at"]),
 });
 
-const toManagedAdSet = (row: Record<string, unknown>, fallbackId = ""): ManagedAdSet => ({
+const toManagedAdSet = (row: WireRecord, fallbackId = ""): ManagedAdSet => ({
   id: strOf(row["id"], fallbackId),
   campaignId: strOf(row["campaign_id"]),
   name: strOf(row["name"], "Snapchat Ad Squad"),
@@ -196,7 +193,7 @@ const toManagedAdSet = (row: Record<string, unknown>, fallbackId = ""): ManagedA
   targeting: null,
 });
 
-const toManagedAd = (row: Record<string, unknown>, fallbackId = ""): ManagedAd => ({
+const toManagedAd = (row: WireRecord, fallbackId = ""): ManagedAd => ({
   id: strOf(row["id"], fallbackId),
   campaignId: null,
   adSetId: strOf(row["ad_squad_id"]),
@@ -221,9 +218,7 @@ export const makeSnapchatAdsAdapter = (
     { readonly receivedCount: number; readonly sessionId: string | null },
     ManagementWrites
   > => {
-    const emailRows = users
-      .map((u) => (u.emailHash ? [u.emailHash] : null))
-      .filter((r): r is Array<string> => r !== null);
+    const emailRows = users.flatMap((u) => (u.emailHash ? [[u.emailHash]] : []));
     if (emailRows.length === 0) return Effect.succeed({ receivedCount: 0, sessionId: null });
     const encoded = json({
       users: [{ schema: ["EMAIL_SHA256"], data: emailRows }],
@@ -323,13 +318,13 @@ export const makeSnapchatAdsAdapter = (
         if (res.status < 200 || res.status >= 300) {
           return yield* SignInFailed.make({ reason: "codeRejected" });
         }
-        const parsed = asRecord(
-          yield* Schema.decodeEffect(jsonText)(new TextDecoder().decode(res.body)).pipe(
-            Effect.mapError(() => SignInFailed.make({ reason: "codeRejected" })),
-          ),
-        );
+        const decodedBody = yield* Schema.decodeEffect(jsonText)(
+          new TextDecoder().decode(res.body),
+        ).pipe(Effect.mapError(() => SignInFailed.make({ reason: "codeRejected" })));
+        const parsed = asRecord(decodedBody);
         const accessToken = strOf(parsed["access_token"]);
         if (!accessToken) return yield* SignInFailed.make({ reason: "codeRejected" });
+
         return { person: "snapchat-ads-user", token: Redacted.make(accessToken) };
       }),
 
@@ -574,6 +569,7 @@ export const makeSnapchatAdsAdapter = (
             ],
           }),
         );
+
         const first = unwrapSnapItems(res, "adsquads", "adsquad")[0] ?? {};
         return toManagedAdSet(first, adSetId);
       }),
@@ -595,6 +591,7 @@ export const makeSnapchatAdsAdapter = (
             adsquads: [{ id: adSetId, status: toSnapStatus(status) }],
           }),
         );
+
         return toManagedAdSet(
           { id: adSetId, campaign_id: campaignId, status: toSnapStatus(status) },
           adSetId,
@@ -686,6 +683,7 @@ export const makeSnapchatAdsAdapter = (
             ads: [{ id: adId, status: toSnapStatus(status) }],
           }),
         );
+
         return toManagedAd(
           { id: adId, ad_squad_id: adSquadId, status: toSnapStatus(status) },
           adId,
@@ -723,7 +721,12 @@ export const makeSnapchatAdsAdapter = (
       const startTime = `${since}T00:00:00Z`;
       const endTime = `${until}T23:59:59Z`;
       const fields = "impressions,swipes,spend,conversion_purchases";
-      const mapStats = (res: unknown): ReadonlyArray<AdInsightRow> => {
+      const mapStats = (
+        res:
+          | SnapchatAds.GetCampaignStatsResponse
+          | SnapchatAds.GetAdStatsResponse
+          | SnapchatAds.GetAdAccountStatsResponse,
+      ): ReadonlyArray<AdInsightRow> => {
         const statsList = unwrapSnapItems(res, "timeseries_stats", "timeseries_stat");
         const rows: Array<AdInsightRow> = [];
         for (const stat of statsList) {
@@ -1124,6 +1127,7 @@ export const makeSnapchatAdsAdapter = (
           name: `${boostLabel} — Snap Ad`,
           creative: {},
         });
+
         return { objectId: a.id };
       }),
 
@@ -1137,10 +1141,11 @@ export const makeSnapchatAdsAdapter = (
 export const snapchatNetworks: Effect.Effect<{ snapchat?: NetworkAdapter }, never, PlatformHttp> =
   Effect.gen(function* () {
     const settings = yield* snapchatAdsSettings;
-    const entries: { snapchat?: NetworkAdapter } = {};
+    const entries: Partial<Record<"snapchat", NetworkAdapter>> = {};
     if (settings !== null) {
       const http = yield* PlatformHttp;
       entries.snapchat = makeSnapchatAdsAdapter(settings, http);
     }
+
     return entries;
   });

@@ -540,11 +540,11 @@ describe("InboxList in the contextual sidebar and the drawer", () => {
 
         const Host = Html.component({
           message: UiSchema.TaggedEnum({}),
-          model: Schema.Struct({}),
+          model: Schema.Null,
           name: "TestInboxListHost",
           props: Schema.Struct({ sidebarCollapsed: Schema.Boolean }),
         }).make({
-          init: () => ({}),
+          init: () => null,
           update: {},
           view: (h) =>
             InboxList(h, {
@@ -604,12 +604,12 @@ describe("InboxList in the contextual sidebar and the drawer", () => {
   it("resets InboxListPrefs non-URL filters when leaving the Inbox context", async () => {
     const Reader = Html.component({
       message: UiSchema.TaggedEnum({ Dirty: {} }),
-      model: Schema.Struct({}),
+      model: Schema.Null,
       name: "TestInboxPrefsReader",
       props: Schema.Struct({}),
       reads: { prefs: InboxListPrefs },
     }).make({
-      init: () => ({}),
+      init: () => null,
       update: {
         Dirty: ($) =>
           $.send(InboxListPrefs, InboxListPrefsMsg.ChangedSearch({ value: "bakery" }))
@@ -630,11 +630,11 @@ describe("InboxList in the contextual sidebar and the drawer", () => {
 
     const Host = Html.component({
       message: UiSchema.TaggedEnum({}),
-      model: Schema.Struct({}),
+      model: Schema.Null,
       name: "TestInboxPrefsHost",
       props: Schema.Struct({ active: Schema.Boolean }),
     }).make({
-      init: () => ({}),
+      init: () => null,
       update: {},
       view: (h) =>
         InboxListPrefs(h, {
@@ -1119,10 +1119,10 @@ describe("InboxConversationDetail outgoingShown deduplication, unreadNow, and un
 
         const Host = Html.component({
           message: UiSchema.TaggedEnum({}),
-          model: Schema.Struct({}),
+          model: Schema.Null,
           name: "InboxListPrefsHost",
         }).make({
-          init: () => ({}),
+          init: () => null,
           update: {},
           view: (h) =>
             InboxListPrefs(h, {

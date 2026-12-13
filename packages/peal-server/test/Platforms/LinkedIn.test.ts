@@ -91,6 +91,7 @@ const setUp = (
           kept: started.kept,
           server: null,
         });
+
         return { started, scope, reached };
       });
     const profile = yield* signInWith("linkedinProfile");
@@ -99,6 +100,7 @@ const setUp = (
     const [page] = pages.reached;
     if (member === undefined || page === undefined)
       return yield* Effect.die("a profile and a page reached");
+
     return {
       linkedin,
       tokens,
@@ -194,7 +196,8 @@ describe("LinkedIn", () => {
     () =>
       Effect.gen(function* () {
         const { linkedin, adapter, member } = yield* setUp();
-        const outcome = yield* adapter.publish(yield* callOf(member.secret, "key-image"));
+        const call = yield* callOf(member.secret, "key-image");
+        const outcome = yield* adapter.publish(call);
         assert.strictEqual(outcome._tag, "Live");
         const [post] = linkedin.posts();
         assert.strictEqual(post?.body["author"], "urn:li:person:synthetic-member");
@@ -219,9 +222,10 @@ describe("LinkedIn", () => {
       Effect.gen(function* () {
         const { linkedin, files, adapter, page } = yield* setUp();
         linkedin.processFor(2);
-        const outcome = yield* adapter.publish(
-          yield* callOf(page.secret, "key-video", { media: [{ assetId: video, altText: "" }] }),
-        );
+        const call = yield* callOf(page.secret, "key-video", {
+          media: [{ assetId: video, altText: "" }],
+        });
+        const outcome = yield* adapter.publish(call);
         assert.strictEqual(outcome._tag, "Live");
         const parts = linkedin.uploads().filter((each) => each.path.includes(":part"));
         assert.strictEqual(parts.length, 2);
@@ -236,25 +240,21 @@ describe("LinkedIn", () => {
   it.live("a PDF shows alone under its title", () =>
     Effect.gen(function* () {
       const { linkedin, adapter, page } = yield* setUp();
-      yield* adapter.publish(
-        yield* callOf(page.secret, "key-pdf", {
-          media: [{ assetId: pdf, altText: "" }],
-          options: { platform: "linkedin", documentTitle: "Synthetic deck" },
-        }),
-      );
+      const pdfCall = yield* callOf(page.secret, "key-pdf", {
+        media: [{ assetId: pdf, altText: "" }],
+        options: { platform: "linkedin", documentTitle: "Synthetic deck" },
+      });
+      yield* adapter.publish(pdfCall);
       assert.deepStrictEqual(linkedin.posts()[0]?.body["content"], {
         media: { id: "urn:li:document:D511", title: "Synthetic deck" },
       });
-      const mixed = yield* adapter
-        .publish(
-          yield* callOf(page.secret, "key-mixed", {
-            media: [
-              { assetId: pdf, altText: "" },
-              { assetId: image, altText: "" },
-            ],
-          }),
-        )
-        .pipe(Effect.flip);
+      const mixedCall = yield* callOf(page.secret, "key-mixed", {
+        media: [
+          { assetId: pdf, altText: "" },
+          { assetId: image, altText: "" },
+        ],
+      });
+      const mixed = yield* adapter.publish(mixedCall).pipe(Effect.flip);
       assert.deepStrictEqual(
         [mixed._tag, "code" in mixed ? mixed.code : null],
         ["MediaRefused", "documentWithOtherMedia"],
@@ -267,17 +267,16 @@ describe("LinkedIn", () => {
     () =>
       Effect.gen(function* () {
         const { linkedin, adapter, member } = yield* setUp();
-        yield* adapter.publish(
-          yield* callOf(member.secret, "key-link", {
-            options: {
-              platform: "linkedin",
-              linkUrl: "https://peal.example/a",
-              linkTitle: "A synthetic page",
-              visibility: "connections",
-              disableReshare: true,
-            },
-          }),
-        );
+        const linkCall = yield* callOf(member.secret, "key-link", {
+          options: {
+            platform: "linkedin",
+            linkUrl: "https://peal.example/a",
+            linkTitle: "A synthetic page",
+            visibility: "connections",
+            disableReshare: true,
+          },
+        });
+        yield* adapter.publish(linkCall);
         const [post] = linkedin.posts();
         assert.deepStrictEqual(post?.body["content"], {
           article: {
@@ -302,7 +301,8 @@ describe("LinkedIn", () => {
           (request) => request.method === "POST" && request.path === "/rest/posts",
           "loseAnswer",
         );
-        assert.deepStrictEqual(yield* adapter.publish(call), {
+        const published = yield* adapter.publish(call);
+        assert.deepStrictEqual(published, {
           _tag: "Unknown",
           reason: "noResponse",
         });
@@ -319,7 +319,8 @@ describe("LinkedIn", () => {
           "loseAnswer",
         );
         yield* adapter.publish(theirs);
-        assert.deepStrictEqual(yield* adapter.resume(theirs), {
+        const memberResumed = yield* adapter.resume(theirs);
+        assert.deepStrictEqual(memberResumed, {
           _tag: "Unknown",
           reason: "noResponse",
         });
@@ -330,10 +331,9 @@ describe("LinkedIn", () => {
   it.effect("a member's call resumed before its post was sent (no note) sends it now, once", () =>
     Effect.gen(function* () {
       const { linkedin, adapter, member } = yield* setUp();
-      assert.strictEqual(
-        (yield* adapter.resume(yield* callOf(member.secret, "key-never-sent", { media: [] })))._tag,
-        "Live",
-      );
+      const call = yield* callOf(member.secret, "key-never-sent", { media: [] });
+      const resumed = yield* adapter.resume(call);
+      assert.strictEqual(resumed._tag, "Live");
       assert.strictEqual(linkedin.posts().length, 1);
     }),
   );
@@ -344,9 +344,8 @@ describe("LinkedIn", () => {
       const unreached = yield* linkedinAdapter(settings).pipe(
         Effect.provide([fakeHttp({}).layer, manyFiles().layer, MemoryCallNotes]),
       );
-      const refused = yield* unreached
-        .publish(yield* callOf(member.secret, "key-unsent", { media: [] }))
-        .pipe(Effect.flip);
+      const call = yield* callOf(member.secret, "key-unsent", { media: [] });
+      const refused = yield* unreached.publish(call).pipe(Effect.flip);
       assert.strictEqual(refused._tag, "Unavailable");
     }),
   );
@@ -354,14 +353,17 @@ describe("LinkedIn", () => {
   it.effect("edits a post's commentary, deletes it, and one already gone is alreadyGone", () =>
     Effect.gen(function* () {
       const { linkedin, adapter, page } = yield* setUp();
-      const live = yield* adapter.publish(yield* callOf(page.secret, "key-change", { media: [] }));
+      const call = yield* callOf(page.secret, "key-change", { media: [] });
+      const live = yield* adapter.publish(call);
       if (live._tag !== "Live" || adapter.edit === undefined || adapter.remove === undefined)
         return assert.fail("live, and LinkedIn edits");
       const change = { grant: grantOf(page), platformPostId: live.platformPostId, resumed: false };
       yield* adapter.edit({ ...change, text: "edited (synthetic)" });
       assert.strictEqual(linkedin.posts()[0]?.body["commentary"], "edited \\(synthetic\\)");
-      assert.deepStrictEqual(yield* adapter.remove(change), { alreadyGone: false });
-      assert.deepStrictEqual(yield* adapter.remove(change), { alreadyGone: true });
+      const firstRemoval = yield* adapter.remove(change);
+      assert.deepStrictEqual(firstRemoval, { alreadyGone: false });
+      const secondRemoval = yield* adapter.remove(change);
+      assert.deepStrictEqual(secondRemoval, { alreadyGone: true });
     }),
   );
 
@@ -370,7 +372,8 @@ describe("LinkedIn", () => {
     () =>
       Effect.gen(function* () {
         const { linkedin, http, adapter, page, member } = yield* setUp();
-        const live = yield* adapter.publish(yield* callOf(page.secret, "key-root", { media: [] }));
+        const rootCall = yield* callOf(page.secret, "key-root", { media: [] });
+        const live = yield* adapter.publish(rootCall);
         if (live._tag !== "Live" || adapter.reply === undefined || adapter.findReply === undefined)
           return assert.fail("LinkedIn comments");
         const startedAt = (yield* callOf(page.secret, "unused")).startedAt;
@@ -387,7 +390,8 @@ describe("LinkedIn", () => {
           (request) => request.method === "POST" && request.path.endsWith("/comments"),
           "loseAnswer",
         );
-        assert.deepStrictEqual(yield* adapter.reply(call), {
+        const replyOutcome = yield* adapter.reply(call);
+        assert.deepStrictEqual(replyOutcome, {
           _tag: "Unknown",
           reason: "noResponse",
         });
@@ -408,17 +412,15 @@ describe("LinkedIn", () => {
       const post = (request: { readonly method: string; readonly path: string }) =>
         request.method === "POST" && request.path === "/rest/posts";
       rest.answerNext(post, { status: 401, text: "<html>synthetic proxy</html>" });
-      const bare = yield* adapter
-        .publish(yield* callOf(page.secret, "key-bare-401", { media: [] }))
-        .pipe(Effect.flip);
+      const bareCall = yield* callOf(page.secret, "key-bare-401", { media: [] });
+      const bare = yield* adapter.publish(bareCall).pipe(Effect.flip);
       assert.strictEqual(bare._tag, "Unavailable");
       rest.answerNext(post, {
         status: 401,
         body: { status: 401, serviceErrorCode: 65_600, code: "REVOKED_ACCESS_TOKEN" },
       });
-      const own = yield* adapter
-        .publish(yield* callOf(page.secret, "key-own-401", { media: [] }))
-        .pipe(Effect.flip);
+      const ownCall = yield* callOf(page.secret, "key-own-401", { media: [] });
+      const own = yield* adapter.publish(ownCall).pipe(Effect.flip);
       assert.strictEqual(own._tag, "TokenRefused");
     }),
   );
@@ -455,19 +457,16 @@ describe("LinkedIn", () => {
       Effect.gen(function* () {
         const { linkedin, adapter, page, member } = yield* setUp({ refreshTokens: true });
         linkedin.expire();
-        const refused = yield* adapter
-          .publish(yield* callOf(page.secret, "key-expired", { media: [] }))
-          .pipe(Effect.flip);
+        const expiredCall = yield* callOf(page.secret, "key-expired", { media: [] });
+        const refused = yield* adapter.publish(expiredCall).pipe(Effect.flip);
         assert.strictEqual(refused._tag, "TokenRefused");
         if (adapter.renew === undefined) return assert.fail("LinkedIn renews pages");
         assert.strictEqual(page.lifetime._tag, "Renewable");
         const renewed = yield* adapter.renew(grantOf(page));
         assert.strictEqual(renewed.secret.account?.id, linkedin.page);
-        assert.strictEqual(
-          (yield* adapter.publish(yield* callOf(renewed.secret, "key-renewed", { media: [] })))
-            ._tag,
-          "Live",
-        );
+        const renewedCall = yield* callOf(renewed.secret, "key-renewed", { media: [] });
+        const republished = yield* adapter.publish(renewedCall);
+        assert.strictEqual(republished._tag, "Live");
         assert.strictEqual(
           (yield* adapter.renew(grantOf(member)).pipe(Effect.flip))._tag,
           "TokenRefused",
@@ -478,29 +477,29 @@ describe("LinkedIn", () => {
   it.effect("reads a page's post statistics and followers; a member's profile has none", () =>
     Effect.gen(function* () {
       const { linkedin, adapter, metrics, page, member } = yield* setUp();
-      const live = yield* adapter.publish(yield* callOf(page.secret, "key-stats", { media: [] }));
+      const call = yield* callOf(page.secret, "key-stats", { media: [] });
+      const live = yield* adapter.publish(call);
       if (live._tag !== "Live") return assert.fail("live");
       const read = { socialAccountId, secret: page.secret, scopes: page.scopes };
-      assert.deepStrictEqual(
-        yield* metrics.post({ ...read, platformPostId: live.platformPostId }),
-        {
-          _tag: "Counted",
-          metrics: {
-            likes: 9,
-            comments: 2,
-            shares: 1,
-            quotes: null,
-            impressions: 300,
-            clicks: 4,
-            reach: 250,
-            saves: null,
-            views: null,
-          },
+      const postStats = yield* metrics.post({ ...read, platformPostId: live.platformPostId });
+      assert.deepStrictEqual(postStats, {
+        _tag: "Counted",
+        metrics: {
+          likes: 9,
+          comments: 2,
+          shares: 1,
+          quotes: null,
+          impressions: 300,
+          clicks: 4,
+          reach: 250,
+          saves: null,
+          views: null,
         },
-      );
+      });
       // A post under a `ugcPost` URN, asked in `ugcPosts`: the fake answers nothing for one asked in `shares`.
       const ugcPost = linkedin.ugcPostBy(linkedin.page, "a synthetic ugcPost");
-      assert.deepStrictEqual(yield* metrics.post({ ...read, platformPostId: ugcPost }), {
+      const ugcStats = yield* metrics.post({ ...read, platformPostId: ugcPost });
+      assert.deepStrictEqual(ugcStats, {
         _tag: "Counted",
         metrics: {
           likes: 5,
@@ -515,7 +514,8 @@ describe("LinkedIn", () => {
         },
       });
       // A ugcPost LinkedIn returns nothing for counts zero, as LinkedIn says; a URN of neither kind is missing.
-      assert.deepStrictEqual(yield* metrics.post({ ...read, platformPostId: "urn:li:ugcPost:1" }), {
+      const emptyUgcStats = yield* metrics.post({ ...read, platformPostId: "urn:li:ugcPost:1" });
+      assert.deepStrictEqual(emptyUgcStats, {
         _tag: "Counted",
         metrics: {
           likes: 0,
@@ -529,10 +529,8 @@ describe("LinkedIn", () => {
           views: null,
         },
       });
-      assert.deepStrictEqual(
-        yield* metrics.post({ ...read, platformPostId: "urn:li:activity:1" }),
-        { _tag: "Missing" },
-      );
+      const missingStats = yield* metrics.post({ ...read, platformPostId: "urn:li:activity:1" });
+      assert.deepStrictEqual(missingStats, { _tag: "Missing" });
       assert.deepStrictEqual((yield* metrics.socialAccount(read)).counters, {
         followers: 1234,
         following: null,
@@ -553,7 +551,8 @@ describe("LinkedIn", () => {
     () =>
       Effect.gen(function* () {
         const { linkedin, http, adapter, inbox, page } = yield* setUp();
-        const live = yield* adapter.publish(yield* callOf(page.secret, "key-inbox", { media: [] }));
+        const publishCall = yield* callOf(page.secret, "key-inbox", { media: [] });
+        const live = yield* adapter.publish(publishCall);
         if (live._tag !== "Live") return assert.fail("live");
         const theirs = linkedin.commentFrom(
           live.platformPostId,
@@ -573,7 +572,8 @@ describe("LinkedIn", () => {
           (request) => request.method === "POST" && request.path.endsWith("/comments"),
           "loseAnswer",
         );
-        assert.deepStrictEqual(yield* inbox.comments.reply(call), {
+        const replyOutcome = yield* inbox.comments.reply(call);
+        assert.deepStrictEqual(replyOutcome, {
           _tag: "Unconfirmed",
           reason: "noResponse",
         });
@@ -605,7 +605,8 @@ describe("LinkedIn", () => {
     () =>
       Effect.gen(function* () {
         const { linkedin, adapter, inbox, page } = yield* setUp();
-        const live = yield* adapter.publish(yield* callOf(page.secret, "key-paged", { media: [] }));
+        const call = yield* callOf(page.secret, "key-paged", { media: [] });
+        const live = yield* adapter.publish(call);
         if (live._tag !== "Live") return assert.fail("live");
         for (let index = 0; index < 150; index += 1)
           linkedin.commentFrom(
@@ -633,7 +634,8 @@ describe("LinkedIn", () => {
   it.effect("comment reads stop at the member's calls for the day", () =>
     Effect.gen(function* () {
       const { adapter, inbox, page } = yield* setUp({ dailyCalls: 1 });
-      const live = yield* adapter.publish(yield* callOf(page.secret, "key-budget", { media: [] }));
+      const call = yield* callOf(page.secret, "key-budget", { media: [] });
+      const live = yield* adapter.publish(call);
       if (live._tag !== "Live") return assert.fail("live");
       assert.strictEqual(
         (yield* inbox.comments.read({ secret: page.secret, platformPostId: live.platformPostId }))
@@ -651,9 +653,8 @@ describe("LinkedIn", () => {
   it.effect("the day's calls are the cluster's: a second runner's inbox finds them spent", () =>
     Effect.gen(function* () {
       const { adapter, inbox, elsewhere, page } = yield* setUp({ dailyCalls: 1 });
-      const live = yield* adapter.publish(
-        yield* callOf(page.secret, "key-budget-cluster", { media: [] }),
-      );
+      const call = yield* callOf(page.secret, "key-budget-cluster", { media: [] });
+      const live = yield* adapter.publish(call);
       if (live._tag !== "Live") return assert.fail("live");
       assert.strictEqual(
         (yield* inbox.comments.read({ secret: page.secret, platformPostId: live.platformPostId }))
@@ -676,7 +677,8 @@ describe("LinkedIn", () => {
       Effect.gen(function* () {
         const { adapter, page, member } = yield* setUp();
         const ask = { _tag: "LinkedInOrganizations", vanityName: "synthetic-company" } as const;
-        assert.deepStrictEqual(yield* adapter.lookup(grantOf(page), ask), {
+        const foundOrgs = yield* adapter.lookup(grantOf(page), ask);
+        assert.deepStrictEqual(foundOrgs, {
           _tag: "LinkedInOrganizations",
           organizations: [
             {
@@ -686,17 +688,18 @@ describe("LinkedIn", () => {
             },
           ],
         });
-        assert.deepStrictEqual(
-          yield* adapter.lookup(grantOf(page), { ...ask, vanityName: "nobody" }),
-          {
-            _tag: "LinkedInOrganizations",
-            organizations: [],
-          },
-        );
-        assert.isUndefined(yield* adapter.lookup(grantOf(member), ask));
-        assert.isUndefined(
-          yield* adapter.lookup(grantOf(page), { _tag: "PinterestBoards", cursor: null }),
-        );
+        const emptyOrgs = yield* adapter.lookup(grantOf(page), { ...ask, vanityName: "nobody" });
+        assert.deepStrictEqual(emptyOrgs, {
+          _tag: "LinkedInOrganizations",
+          organizations: [],
+        });
+        const memberLookup = yield* adapter.lookup(grantOf(member), ask);
+        assert.isUndefined(memberLookup);
+        const wrongKindLookup = yield* adapter.lookup(grantOf(page), {
+          _tag: "PinterestBoards",
+          cursor: null,
+        });
+        assert.isUndefined(wrongKindLookup);
       }),
   );
 });

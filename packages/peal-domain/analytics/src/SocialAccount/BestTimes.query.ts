@@ -44,6 +44,7 @@ export class BestTimes extends Domain.Query(
 export const BestTimesLive = BestTimes.toLayer(
   Effect.gen(function* () {
     const snapshots = yield* Snapshots;
+
     return Effect.fn(function* ({ socialAccountId, days, timeZone }) {
       const actor = yield* memberWith(readAnalytics);
       const now = yield* DateTime.now;
@@ -73,6 +74,7 @@ export const BestTimesLive = BestTimes.toLayer(
         }
         after = page.cursor;
       } while (after !== null);
+
       return bestTimesOf(weighed, timeZone);
     });
   }),

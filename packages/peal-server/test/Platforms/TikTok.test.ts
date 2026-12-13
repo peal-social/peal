@@ -5,11 +5,11 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 import { Key } from "peal-domain-media/Asset/Key";
 import type { TikTokOptions } from "peal-domain-publishing/Rules/TargetOptions";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { MemoryGate } from "peal-domain-social-accounts/Gate";
-import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
 import type { File, PublishCall } from "../../src/Platforms/Adapter.ts";
 import { CallNotes, MemoryCallNotes } from "../../src/Platforms/CallNotes.ts";
 import { PlatformCalls, PlatformCallsLive } from "../../src/Platforms/Calls.ts";
@@ -29,6 +29,7 @@ import { tiktokMetrics } from "../../src/Platforms/TikTok/TikTokMetrics.ts";
 import { tokenCipherOf } from "../../src/SocialAccounts/TokenCipher.ts";
 import { MemoryTokenRows } from "../../src/SocialAccounts/TokenRows.ts";
 import { type Secret, TokenVault, TokenVaultLive } from "../../src/SocialAccounts/TokenVault.ts";
+import { connectedAccess, mockSocialAccountsClient, stubReceipt, stubView } from "../stubs.ts";
 import { fakeHttp } from "./fakeServers.ts";
 import { callOf, scripted, socialAccountId, workspaceId } from "./support.ts";
 import {
@@ -283,11 +284,10 @@ describe("TikTok", () => {
     () =>
       withTikTok({ fake: { pollsBeforeDone: 2 } }, ({ fake, adapter, call }) =>
         Effect.gen(function* () {
-          const outcome = yield* adapter.publish(
-            yield* call("key-video", {
-              options: optionsOf({ disableComment: false, aiGenerated: true }),
-            }),
-          );
+          const publishCall = yield* call("key-video", {
+            options: optionsOf({ disableComment: false, aiGenerated: true }),
+          });
+          const outcome = yield* adapter.publish(publishCall);
           assert.deepStrictEqual(outcome, {
             _tag: "Live",
             platformPostId: bigPostId,
@@ -295,7 +295,7 @@ describe("TikTok", () => {
           });
           const [post] = fake.posts();
           assert.strictEqual(post?.source, "FILE_UPLOAD");
-          const info = post?.body["post_info"] as Record<string, unknown>;
+          const info = post?.body["post_info"] as Schema.JsonObject;
           assert.strictEqual(info["privacy_level"], "PUBLIC_TO_EVERYONE");
           assert.strictEqual(info["disable_comment"], false);
           // The creator turned Duets off: off whatever the options say.
@@ -315,11 +315,10 @@ describe("TikTok", () => {
     withTikTok({}, ({ fake, adapter, call }) =>
       Effect.gen(function* () {
         slices.length = 0;
-        const outcome = yield* adapter.publish(
-          yield* call("key-big", { media: [{ assetId: bigVideo, altText: "" }] }),
-        );
+        const publishCall = yield* call("key-big", { media: [{ assetId: bigVideo, altText: "" }] });
+        const outcome = yield* adapter.publish(publishCall);
         assert.strictEqual(outcome._tag, "Live");
-        const sourceInfo = fake.posts()[0]?.body["source_info"] as Record<string, unknown>;
+        const sourceInfo = fake.posts()[0]?.body["source_info"] as Schema.JsonObject;
         assert.deepStrictEqual(sourceInfo, {
           source: "FILE_UPLOAD",
           video_size: 25_000_001,
@@ -341,7 +340,9 @@ describe("TikTok", () => {
   it.live("has TikTok pull a video the store serves under the verified prefix", () =>
     withTikTok({ pullFrom: `${store}/media/` }, ({ fake, adapter, call }) =>
       Effect.gen(function* () {
-        assert.strictEqual((yield* adapter.publish(yield* call("key-pull")))._tag, "Live");
+        const publishCall = yield* call("key-pull");
+        const outcome = yield* adapter.publish(publishCall);
+        assert.strictEqual(outcome._tag, "Live");
         const [post] = fake.posts();
         assert.strictEqual(post?.source, "PULL_FROM_URL");
         assert.deepStrictEqual(post?.body["source_info"], {
@@ -358,33 +359,43 @@ describe("TikTok", () => {
     () =>
       withTikTok({ pullFrom: `${store}/` }, ({ fake, adapter, call }) =>
         Effect.gen(function* () {
-          const outcome = yield* adapter.publish(
-            yield* call("key-photos", {
-              media: [
-                { assetId: photo, altText: "" },
-                { assetId: photo, altText: "" },
-              ],
-              options: optionsOf({
-                photoTitle: "A synthetic title",
-                photoCoverIndex: 1,
-                autoAddMusic: true,
-              }),
+          const publishCall = yield* call("key-photos", {
+            media: [
+              { assetId: photo, altText: "" },
+              { assetId: photo, altText: "" },
+            ],
+            options: optionsOf({
+              photoTitle: "A synthetic title",
+              photoCoverIndex: 1,
+              autoAddMusic: true,
             }),
-          );
+          });
+          const outcome = yield* adapter.publish(publishCall);
           assert.strictEqual(
             outcome._tag === "Live" ? outcome.permalink : null,
             `https://www.tiktok.com/@synthetic.creator/photo/${bigPostId}`,
           );
-          const body = fake.posts()[0]?.body as Record<string, Record<string, unknown>>;
-          assert.strictEqual(body["media_type"] as unknown, "PHOTO");
+          const body = fake.posts()[0]?.body as {
+            readonly media_type?: string;
+            readonly post_info?: {
+              readonly description?: string;
+              readonly title?: string;
+              readonly auto_add_music?: boolean;
+            };
+            readonly source_info?: {
+              readonly photo_cover_index?: number;
+              readonly photo_images?: ReadonlyArray<string>;
+            };
+          };
+          assert.strictEqual(body.media_type, "PHOTO");
           assert.strictEqual(
-            body["post_info"]?.["description"],
+            body.post_info?.description,
             "Hello from a synthetic test #peal https://peal.example",
           );
-          assert.strictEqual(body["post_info"]?.["title"], "A synthetic title");
-          assert.strictEqual(body["post_info"]?.["auto_add_music"], true);
-          assert.strictEqual(body["source_info"]?.["photo_cover_index"], 1);
-          assert.lengthOf(body["source_info"]?.["photo_images"] as ReadonlyArray<string>, 2);
+          assert.strictEqual(body.post_info?.title, "A synthetic title");
+          assert.strictEqual(body.post_info?.auto_add_music, true);
+          assert.strictEqual(body.source_info?.photo_cover_index, 1);
+          assert.lengthOf(body.source_info?.photo_images ?? [], 2);
         }),
       ),
   );
@@ -394,30 +405,27 @@ describe("TikTok", () => {
     () =>
       withTikTok({}, ({ fake, adapter, call }) =>
         Effect.gen(function* () {
-          const unverified = yield* adapter
-            .publish(yield* call("key-unverified", { media: [{ assetId: photo, altText: "" }] }))
-            .pipe(Effect.flip);
+          const unverifiedCall = yield* call("key-unverified", {
+            media: [{ assetId: photo, altText: "" }],
+          });
+          const unverified = yield* adapter.publish(unverifiedCall).pipe(Effect.flip);
           assert.strictEqual(
             unverified._tag === "ContentRefused" ? unverified.code : null,
             "url_ownership_unverified",
           );
-          const notTaken = yield* adapter
-            .publish(yield* call("key-png", { media: [{ assetId: png, altText: "" }] }))
-            .pipe(Effect.flip);
+          const pngCall = yield* call("key-png", { media: [{ assetId: png, altText: "" }] });
+          const notTaken = yield* adapter.publish(pngCall).pipe(Effect.flip);
           assert.strictEqual(
             notTaken._tag === "MediaRefused" ? notTaken.code : null,
             "file_format_check_failed",
           );
-          const mixed = yield* adapter
-            .publish(
-              yield* call("key-mixed", {
-                media: [
-                  { assetId: video, altText: "" },
-                  { assetId: photo, altText: "" },
-                ],
-              }),
-            )
-            .pipe(Effect.flip);
+          const mixedCall = yield* call("key-mixed", {
+            media: [
+              { assetId: video, altText: "" },
+              { assetId: photo, altText: "" },
+            ],
+          });
+          const mixed = yield* adapter.publish(mixedCall).pipe(Effect.flip);
           assert.strictEqual(mixed._tag === "MediaRefused" ? mixed.code : null, "mixedMedia");
           assert.lengthOf(fake.posts(), 0);
         }),
@@ -431,23 +439,22 @@ describe("TikTok", () => {
         { fake: { privacyLevels: ["SELF_ONLY"], maxVideoSeconds: 10 } },
         ({ fake, adapter, call }) =>
           Effect.gen(function* () {
-            const audience = yield* adapter.publish(yield* call("key-audience")).pipe(Effect.flip);
+            const audienceCall = yield* call("key-audience");
+            const audience = yield* adapter.publish(audienceCall).pipe(Effect.flip);
             assert.strictEqual(
               audience._tag === "ContentRefused" ? audience.code : null,
               "privacy_level_option_mismatch",
             );
-            const tooLong = yield* adapter
-              .publish(
-                yield* call("key-long", { options: optionsOf({ privacyLevel: "SELF_ONLY" }) }),
-              )
-              .pipe(Effect.flip);
+            const longCall = yield* call("key-long", {
+              options: optionsOf({ privacyLevel: "SELF_ONLY" }),
+            });
+            const tooLong = yield* adapter.publish(longCall).pipe(Effect.flip);
             assert.strictEqual(
               tooLong._tag === "MediaRefused" ? tooLong.code : null,
               "duration_check_failed",
             );
-            const none = yield* adapter
-              .publish(yield* call("key-none", { options: null }))
-              .pipe(Effect.flip);
+            const missingOptionsCall = yield* call("key-none", { options: null });
+            const none = yield* adapter.publish(missingOptionsCall).pipe(Effect.flip);
             assert.strictEqual(none._tag === "ContentRefused" ? none.code : null, "optionsMissing");
             assert.lengthOf(fake.posts(), 0);
           }),
@@ -462,7 +469,8 @@ describe("TikTok", () => {
           { fake: { creatorCode: "spam_risk_too_many_posts" } },
           ({ adapter, call }) =>
             Effect.gen(function* () {
-              const limited = yield* adapter.publish(yield* call("key-capped")).pipe(Effect.flip);
+              const cappedCall = yield* call("key-capped");
+              const limited = yield* adapter.publish(cappedCall).pipe(Effect.flip);
               assert.strictEqual(
                 limited._tag === "RateLimited" ? limited.retryAfterMillis : null,
                 3_600_000,
@@ -473,7 +481,8 @@ describe("TikTok", () => {
           { fake: { creatorCode: "spam_risk_user_banned_from_posting" } },
           ({ adapter, call }) =>
             Effect.gen(function* () {
-              const banned = yield* adapter.publish(yield* call("key-banned")).pipe(Effect.flip);
+              const bannedCall = yield* call("key-banned");
+              const banned = yield* adapter.publish(bannedCall).pipe(Effect.flip);
               assert.strictEqual(
                 banned._tag === "ContentRefused" ? banned.code : null,
                 "spam_risk_user_banned_from_posting",
@@ -486,7 +495,8 @@ describe("TikTok", () => {
   it.live("fails as TikTok's processing does, by its reason", () =>
     withTikTok({ fake: { failReason: "frame_rate_check_failed" } }, ({ adapter, call }) =>
       Effect.gen(function* () {
-        const refused = yield* adapter.publish(yield* call("key-failed")).pipe(Effect.flip);
+        const failedCall = yield* call("key-failed");
+        const refused = yield* adapter.publish(failedCall).pipe(Effect.flip);
         assert.strictEqual(
           refused._tag === "MediaRefused" ? refused.code : null,
           "frame_rate_check_failed",
@@ -513,9 +523,10 @@ describe("TikTok", () => {
   it.live("publishes a post only its creator sees under its publish_id, without an address", () =>
     withTikTok({ fake: { noPublicId: true } }, ({ fake, adapter, call }) =>
       Effect.gen(function* () {
-        const outcome = yield* adapter.publish(
-          yield* call("key-private", { options: optionsOf({ privacyLevel: "SELF_ONLY" }) }),
-        );
+        const privateCall = yield* call("key-private", {
+          options: optionsOf({ privacyLevel: "SELF_ONLY" }),
+        });
+        const outcome = yield* adapter.publish(privateCall);
         assert.deepStrictEqual(outcome, {
           _tag: "Live",
           platformPostId: fake.posts()[0]?.publishId ?? "",
@@ -534,11 +545,13 @@ describe("TikTok", () => {
           (request) => request.path === "/v2/post/publish/video/init/",
           "loseAnswer",
         );
-        assert.deepStrictEqual(yield* adapter.publish(sent), {
+        const published = yield* adapter.publish(sent);
+        assert.deepStrictEqual(published, {
           _tag: "Unknown",
           reason: "noResponse",
         });
-        assert.deepStrictEqual(yield* adapter.resume(sent), {
+        const resumed = yield* adapter.resume(sent);
+        assert.deepStrictEqual(resumed, {
           _tag: "Unknown",
           reason: "noResponse",
         });
@@ -553,7 +566,8 @@ describe("TikTok", () => {
       withTikTok({ fake: { pollsBeforeDone: 1_000 } }, ({ fake, adapter, call }) =>
         Effect.gen(function* () {
           const sent = yield* call("key-slow");
-          assert.deepStrictEqual(yield* adapter.publish(sent), {
+          const published = yield* adapter.publish(sent);
+          assert.deepStrictEqual(published, {
             _tag: "Unknown",
             reason: "stillProcessing",
           });
@@ -573,13 +587,17 @@ describe("TikTok", () => {
     () =>
       withTikTok({}, ({ fake, adapter, call }) =>
         Effect.gen(function* () {
-          assert.strictEqual((yield* adapter.resume(yield* call("key-nothing")))._tag, "Live");
+          const unnotedCall = yield* call("key-nothing");
+          const unnotedOutcome = yield* adapter.resume(unnotedCall);
+          assert.strictEqual(unnotedOutcome._tag, "Live");
           const notes = yield* CallNotes;
           yield* notes.note(
             "key-uploading",
             JSON.stringify({ _tag: "uploading", publishId: "v_pub_synthetic~0" }),
           );
-          assert.strictEqual((yield* adapter.resume(yield* call("key-uploading")))._tag, "Live");
+          const uploadingCall = yield* call("key-uploading");
+          const uploadingOutcome = yield* adapter.resume(uploadingCall);
+          assert.strictEqual(uploadingOutcome._tag, "Live");
           assert.lengthOf(fake.posts(), 2);
         }),
       ),
@@ -589,7 +607,9 @@ describe("TikTok", () => {
     withTikTok({}, ({ fake, http, adapter, call }) =>
       Effect.gen(function* () {
         yield* http.next("https://open-upload.tiktokapis.com", () => true, "unreachable");
-        assert.strictEqual((yield* adapter.publish(yield* call("key-chunk-again")))._tag, "Live");
+        const retryCall = yield* call("key-chunk-again");
+        const outcome = yield* adapter.publish(retryCall);
+        assert.strictEqual(outcome._tag, "Live");
         assert.lengthOf(fake.posts()[0]?.received ?? [], 1);
       }),
     ),
@@ -605,13 +625,15 @@ describe("TikTok", () => {
             (request) => request.path === "/v2/post/publish/video/init/",
             "unreachable",
           );
-          const unanswered = yield* adapter
-            .publish(yield* call("key-unanswered"))
-            .pipe(Effect.flip);
+          const unansweredCall = yield* call("key-unanswered");
+          const unanswered = yield* adapter.publish(unansweredCall).pipe(Effect.flip);
           assert.strictEqual(unanswered._tag, "Unavailable");
-          assert.strictEqual((yield* adapter.publish(yield* call("key-unanswered")))._tag, "Live");
+          const retriedCall = yield* call("key-unanswered");
+          const retriedOutcome = yield* adapter.publish(retriedCall);
+          assert.strictEqual(retriedOutcome._tag, "Live");
           fake.revoke();
-          const refused = yield* adapter.publish(yield* call("key-revoked")).pipe(Effect.flip);
+          const revokedCall = yield* call("key-revoked");
+          const refused = yield* adapter.publish(revokedCall).pipe(Effect.flip);
           assert.strictEqual(refused._tag, "TokenRefused");
           assert.lengthOf(fake.posts(), 1);
         }),
@@ -648,37 +670,39 @@ describe("TikTok", () => {
         Effect.gen(function* () {
           const reader = yield* tiktokMetrics(settingsOf(null));
           const scopes = ["video.publish", "video.list", "user.info.stats"];
-          assert.deepStrictEqual(
-            yield* reader.post({ socialAccountId, secret, scopes, platformPostId: bigPostId }),
-            {
-              _tag: "Counted",
-              metrics: {
-                likes: 9,
-                comments: 2,
-                shares: 1,
-                quotes: null,
-                impressions: 300,
-                clicks: null,
-                reach: null,
-                saves: null,
-                views: 300,
-              },
+          const publicMetrics = yield* reader.post({
+            socialAccountId,
+            secret,
+            scopes,
+            platformPostId: bigPostId,
+          });
+          assert.deepStrictEqual(publicMetrics, {
+            _tag: "Counted",
+            metrics: {
+              likes: 9,
+              comments: 2,
+              shares: 1,
+              quotes: null,
+              impressions: 300,
+              clicks: null,
+              reach: null,
+              saves: null,
+              views: 300,
             },
-          );
-          assert.deepStrictEqual(
-            yield* reader.post({
-              socialAccountId,
-              secret,
-              scopes,
-              platformPostId: "v_pub_synthetic~1",
-            }),
-            { _tag: "Missing" },
-          );
+          });
+          const privateMetrics = yield* reader.post({
+            socialAccountId,
+            secret,
+            scopes,
+            platformPostId: "v_pub_synthetic~1",
+          });
+          assert.deepStrictEqual(privateMetrics, { _tag: "Missing" });
           const paused = yield* reader
             .post({ socialAccountId, secret, scopes: ["video.publish"], platformPostId: bigPostId })
             .pipe(Effect.flip);
           assert.strictEqual(paused._tag === "Unreadable" ? paused.reason : null, "paused");
-          assert.deepStrictEqual(yield* reader.socialAccount({ socialAccountId, secret, scopes }), {
+          const accountMetrics = yield* reader.socialAccount({ socialAccountId, secret, scopes });
+          assert.deepStrictEqual(accountMetrics, {
             counters: { followers: 120, following: 7, posts: 3 },
             days: [],
           });
@@ -701,7 +725,8 @@ describe("TikTok", () => {
       withTikTok({ fake: { pollsBeforeDone: 1_000 } }, ({ fake, adapter, secret, call }) =>
         Effect.gen(function* () {
           const sent = yield* call("key-lookat-401");
-          assert.deepStrictEqual(yield* adapter.publish(sent), {
+          const published = yield* adapter.publish(sent);
+          assert.deepStrictEqual(published, {
             _tag: "Unknown",
             reason: "stillProcessing",
           });
@@ -758,6 +783,7 @@ describe("TikTok", () => {
           PlatformHttp,
           Effect.gen(function* () {
             const inner = yield* PlatformHttp;
+
             return PlatformHttp.of({
               send: (request) => {
                 if (failInitUnsent && request.url.pathname === "/v2/post/publish/video/init/") {
@@ -867,13 +893,15 @@ describe("TikTok", () => {
             },
             "signIn",
           );
-          const current = Option.getOrThrow(yield* vault.current(socialAccountId));
+          const currentEntry = yield* vault.current(socialAccountId);
+          const current = Option.getOrThrow(currentEntry);
           const saved = yield* renewAndSave(adapter, socialAccountId, current);
           assert.strictEqual(saved.generation, 2);
           assert.deepStrictEqual(seenTokens, [
             { clientKey: "byo-tiktok-client-key", clientSecret: "byo-tiktok-client-secret" },
           ]);
-          const after = Option.getOrThrow(yield* vault.current(socialAccountId));
+          const afterEntry = yield* vault.current(socialAccountId);
+          const after = Option.getOrThrow(afterEntry);
           assert.strictEqual(after.secret.accessToken, "byo-tiktok-access-2");
           assert.strictEqual(after.secret.oauthAppId, app.id);
 
@@ -919,30 +947,24 @@ describe("TikTok", () => {
             Layer.provide(Layer.mergeAll(MemoryTokenRows, tokenCipherOf(keyring))),
           );
           let renewalsRecorded = 0;
-          const socialAccountsClient = Layer.succeed(SocialAccountsInternalApi.Client, {
-            Access: {
-              get: () =>
-                Effect.succeed({
-                  _tag: "Connected" as const,
+          const socialAccountsClient = mockSocialAccountsClient({
+            Access: stubView(() =>
+              Effect.succeed(
+                connectedAccess({
                   workspaceId,
-                  platform: "tiktok" as const,
-                  disabled: false,
-                  reconnectNeeded: false,
+                  platform: "tiktok",
                   scopes: ["user.info.basic", "user.info.profile", "video.publish"],
                   generation: 1,
-                  lifetime: {
-                    _tag: "Renewable" as const,
-                    expiresAt: DateTime.makeUnsafe("2099-01-01T00:00:00Z"),
-                  },
-                  accountId: socialAccountId,
                 }),
-            },
+              ),
+            ),
             RecordRenewal: () =>
               Effect.sync(() => {
                 renewalsRecorded += 1;
+                return stubReceipt(`Account:${socialAccountId}`, undefined, renewalsRecorded);
               }),
-            RejectToken: () => Effect.void,
-          } as unknown as typeof SocialAccountsInternalApi.Client.Service);
+            RejectToken: () => Effect.succeed(stubReceipt(`Account:${socialAccountId}`, undefined)),
+          });
           const base = Layer.mergeAll(
             withInt64s(http.layer),
             Files,
@@ -988,7 +1010,8 @@ describe("TikTok", () => {
               assert.lengthOf(fake.posts()[0]?.received ?? [], 1);
             }
             assert.strictEqual(renewalsRecorded, 1);
-            const after = Option.getOrThrow(yield* vault.current(socialAccountId));
+            const afterEntry = yield* vault.current(socialAccountId);
+            const after = Option.getOrThrow(afterEntry);
             assert.strictEqual(after.generation, 2);
           }).pipe(Effect.provide(base));
         }

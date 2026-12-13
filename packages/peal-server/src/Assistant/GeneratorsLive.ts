@@ -1,6 +1,7 @@
 import type * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import type * as Schema from "effect/Schema";
 import type { Endpoint } from "peal-ai/Models";
 import type { FailureReason } from "peal-domain-assistant/Generation/Brief";
@@ -28,12 +29,11 @@ import { slideTimelineOf } from "./Timeline.ts";
 const refused = (reason: FailureReason) => GenerationRefused.make({ reason });
 
 /** A provider's failure, as the generation's: a provider this server has no adapter for is `unavailable`. */
-const reasonOf = (failure: MakeFailed | FileFailure): FailureReason =>
-  typeof failure === "string"
-    ? failure
-    : failure.reason === "notOffered"
-      ? "unavailable"
-      : failure.reason;
+const reasonOf = (failure: MakeFailed | FileFailure): FailureReason => {
+  if (Predicate.isString(failure)) return failure;
+  if (failure.reason === "notOffered") return "unavailable";
+  return failure.reason;
+};
 
 /**
  * The `Generators` external system over the real providers (`Makers`),
@@ -101,6 +101,7 @@ export const GeneratorsLive = Generators.toLayer(
               const bytes = yield* files
                 .read(actor, file, maxByteSize.image)
                 .pipe(Effect.mapError((failure) => refused(reasonOf(failure))));
+
               return { bytes, contentType: file.contentType };
             });
             const firstFrame = frameAsset === null ? null : yield* firstFrameOf;
@@ -126,6 +127,7 @@ export const GeneratorsLive = Generators.toLayer(
               (slide) =>
                 Effect.gen(function* () {
                   const file = yield* readyOf(actor, slide.assetId, images);
+
                   return {
                     file,
                     imageUrl: yield* linkOf(actor, file),
@@ -154,13 +156,16 @@ export const GeneratorsLive = Generators.toLayer(
           // A whole edit: checked again (the model checked it when it was asked for), its files linked.
           const edit = withOutputDefaults(jsonObjectOf(plan.edit) ?? {});
           const named = editFilesOf(edit);
-          if (typeof named === "string") return yield* refused("mediaNotSupported");
+          if (Predicate.isString(named)) return yield* refused("mediaNotSupported");
           const links = new Map<string, string>();
           let generated = editGenerates(edit);
           for (const { assetId, kinds } of named) {
             const file = yield* readyOf(actor, MediaAssetId.make(assetId), kinds);
             generated ||= file.aiGenerated;
-            if (!links.has(assetId)) links.set(assetId, yield* linkOf(actor, file));
+            if (!links.has(assetId)) {
+              const link = yield* linkOf(actor, file);
+              links.set(assetId, link);
+            }
           }
           const assetId = yield* compose(
             actor,
@@ -168,6 +173,7 @@ export const GeneratorsLive = Generators.toLayer(
             editRenderOf(editWithLinks(edit, links)),
             generated,
           );
+
           return { assetId };
         }),
     };

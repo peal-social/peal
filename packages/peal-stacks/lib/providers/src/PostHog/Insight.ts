@@ -3,6 +3,7 @@ import { deepEqual, isResolved } from "alchemy/Diff";
 import * as Provider from "alchemy/Provider";
 import { Resource } from "alchemy/Resource";
 import * as Effect from "effect/Effect";
+import * as Predicate from "effect/Predicate";
 import type { Providers } from "./Providers.ts";
 
 export interface InsightProps {
@@ -58,9 +59,8 @@ const extractHogql = (
   query: Insights.InsightQuerySchema | null | undefined,
 ): string | undefined => {
   if (query === null || query === undefined) return undefined;
-  if ("source" in query && query.source !== undefined && "query" in query.source) {
-    const raw = (query.source as { readonly query?: unknown }).query;
-    return typeof raw === "string" ? raw : undefined;
+  if ("source" in query && Predicate.hasProperty(query.source, "query")) {
+    return Predicate.isString(query.source.query) ? query.source.query : undefined;
   }
   return undefined;
 };
@@ -69,7 +69,7 @@ const extractDisplay = (
   query: Insights.InsightQuerySchema | null | undefined,
 ): string | undefined => {
   if (query === null || query === undefined) return undefined;
-  if ("display" in query && typeof query.display === "string") return query.display;
+  if ("display" in query && Predicate.isString(query.display)) return query.display;
   return undefined;
 };
 
@@ -86,9 +86,9 @@ const toAttributes = (
   hogql: extractHogql(insight.query) ?? fallback.hogql,
   display: extractDisplay(insight.query) ?? fallback.display ?? "ActionsTable",
   dashboards:
-    insight.dashboard_tiles
-      ?.filter((tile) => tile.deleted !== true && typeof tile.dashboard_id === "number")
-      .map((tile) => tile.dashboard_id as number) ??
+    insight.dashboard_tiles?.flatMap((tile) =>
+      tile.deleted !== true && Predicate.isNumber(tile.dashboard_id) ? [tile.dashboard_id] : [],
+    ) ??
     insight.dashboards ??
     fallback.dashboards ??
     [],
@@ -135,6 +135,7 @@ export const InsightProvider = () =>
         id: String(output.id),
         include_dashboards: true,
       }).pipe(Effect.catchTag("NotFound", () => Effect.undefined));
+
       if (found === undefined || found.deleted === true) return undefined;
       return toAttributes(olds.projectId, found, olds);
     }),
@@ -191,6 +192,7 @@ export const InsightProvider = () =>
         tags: desired.tags,
         include_dashboards: true,
       });
+
       return toAttributes(news.projectId, updated, news);
     }),
 

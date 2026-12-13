@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import { NoticeAddressed } from "../Notice/AddressNotice.command.ts";
 import { NoticeExpired } from "../Notice/ExpireNotice.command.ts";
 import { NoticeIssued } from "../Notice/IssueNotice.command.ts";
@@ -25,33 +26,28 @@ export class NoticeLedger extends Domain.Projection(
 export const NoticeLedgerLive = NoticeLedger.toLayer(
   Effect.gen(function* () {
     const index = yield* NoticeIndex;
+
     return {
       write: Effect.fn(function* (batch) {
         for (const { key, event } of batch) {
-          switch (event._tag) {
-            case "NoticeIssued":
-              yield* index.issue([
+          yield* Match.valueTags(event, {
+            NoticeIssued: (e) =>
+              index.issue([
                 {
                   noticeId: key.id,
-                  workspaceId: event.workspaceId,
-                  kind: event.kind,
-                  issuedAt: event.issuedAt,
+                  workspaceId: e.workspaceId,
+                  kind: e.kind,
+                  issuedAt: e.issuedAt,
                 },
-              ]);
-              break;
-            case "NoticeAddressed":
-              yield* index.address(
+              ]),
+            NoticeAddressed: (e) =>
+              index.address(
                 key.id,
-                event.readers.map((reader) => reader.userId),
-              );
-              break;
-            case "NoticeResolved":
-              yield* index.resolve(key.id);
-              break;
-            case "NoticeExpired":
-              yield* index.remove(key.id);
-              break;
-          }
+                e.readers.map((reader) => reader.userId),
+              ),
+            NoticeResolved: () => index.resolve(key.id),
+            NoticeExpired: () => index.remove(key.id),
+          });
         }
       }),
       rewrite: Effect.fn(function* (batch) {

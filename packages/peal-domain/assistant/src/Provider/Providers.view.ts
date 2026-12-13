@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { memberWith } from "peal-domain-shared/Permission";
@@ -31,12 +32,8 @@ export class Providers extends Domain.View(
         connections: { ...s.connections, [e.provider]: { address: e.address } },
       }),
       ProviderDisconnected: (s, e) => ({
-        connections: Object.fromEntries(
-          Object.entries(s.connections).filter(([provider]) => provider !== e.provider),
-        ),
-        choices: Object.fromEntries(
-          Object.entries(s.choices).filter(([use]) => !e.unset.some((u) => u === use)),
-        ),
+        connections: Record.remove(s.connections, e.provider),
+        choices: Record.filter(s.choices, (_, use) => !e.unset.some((u) => u === use)),
       }),
       ModelChosen: (s, e) => ({
         ...s,
@@ -44,7 +41,7 @@ export class Providers extends Domain.View(
       }),
       ModelCleared: (s, e) => ({
         ...s,
-        choices: Object.fromEntries(Object.entries(s.choices).filter(([use]) => use !== e.use)),
+        choices: Record.remove(s.choices, e.use),
       }),
     },
   },

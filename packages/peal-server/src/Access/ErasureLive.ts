@@ -5,6 +5,8 @@ import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Match from "effect/Match";
+import * as Predicate from "effect/Predicate";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import { Erasure } from "peal-domain-access/Erasure/Erasure.external";
@@ -144,6 +146,7 @@ export const erasureCalls = Effect.gen(function* () {
     const auth = yield* handle.auth;
     const instance = yield* auth.auth;
     const better = yield* Effect.promise(() => instance.$context);
+
     return better.internalAdapter;
   }).pipe(Effect.provide(RuntimeContext.phantom), Effect.scoped);
 
@@ -163,161 +166,158 @@ export const erasureCalls = Effect.gen(function* () {
           Effect.annotateLogs({
             distinctIds: distinctIds.join(","),
             "event.name": "peal.erasure.analytics_failed",
-            "peal.product_analytics.error":
-              typeof error.cause === "object" && error.cause !== null && "_tag" in error.cause
-                ? String((error.cause as { readonly _tag: unknown })._tag)
-                : "unknown",
+            "peal.product_analytics.error": Predicate.hasProperty(error.cause, "_tag")
+              ? String(error.cause._tag)
+              : "unknown",
           }),
         ),
       ),
     );
 
-  const eraseStep = Effect.fn("Erasure.erase")(function* (
-    step: WorkspaceStep,
-    workspaceId: WorkspaceId,
-  ) {
+  const eraseStep = (step: WorkspaceStep, workspaceId: WorkspaceId) => {
     const id = `erase:${workspaceId}`;
-    switch (step) {
-      case "automations":
-        yield* automations.EraseWorkspace({ workspaceId }, { commandId: id }).pipe(Effect.orDie);
-        return done;
-      case "publishing": {
-        yield* publishing.EraseWorkspace({ workspaceId }, { commandId: id }).pipe(Effect.orDie);
-        // The publishing erasure saga finishes in a couple of seconds when no
-        // post is in flight; poll briefly before yielding to the 1-minute durable wait.
-        const status = yield* publishing.ErasureStatus.get(workspaceId, { atLeast: [] }).pipe(
-          Effect.repeat({
-            schedule: Schedule.spaced("50 millis"),
-            until: (read) => read?.status === "erased",
-            times: 120,
-          }),
-          Effect.orDie,
-        );
-        return status?.status === "erased" ? done : wait;
-      }
-      case "blogs":
-        return (yield* eraseArticles(workspaceId)).length === 0 ? done : wait;
-      case "ads":
-        return yield* eraseAds(workspaceId).pipe(
-          Effect.as(done),
-          Effect.catchIf(
-            (error): error is BoostsMayRun => Schema.is(BoostsMayRun)(error),
-            () => Effect.succeed(wait),
-          ),
-        );
-      case "inbox":
-        yield* inbox.EraseWorkspace({ workspaceId }, { commandId: id }).pipe(Effect.orDie);
-        return done;
-      case "webhooks":
-        yield* webhooks.EraseWebhooks({ workspaceId }, { commandId: id }).pipe(Effect.orDie);
-        return done;
-      case "socialAccounts": {
-        const held = yield* socialAccounts.Holdings.get(workspaceId, { atLeast: [] }).pipe(
-          Effect.orDie,
-        );
-        for (const accountId of held?.accounts ?? []) {
-          yield* socialAccounts
-            .RemoveAccount(
-              { accountId, cause: "workspaceErased" },
-              { commandId: `erase:${accountId}` },
-            )
-            .pipe(Effect.orDie);
-        }
-        return done;
-      }
-      case "media":
-        yield* media.EraseFolder({ workspaceId }, { commandId: id }).pipe(Effect.orDie);
-        return done;
-      case "analytics":
-        yield* eraseAnalytics(workspaceId);
-        yield* forgetAnalytics([
-          workspaceId,
-          workspaceSubject(workspaceId),
-          billingAccountSubject(workspaceId),
-        ]);
-        return done;
-      case "notifications":
-        yield* notifications.EraseWorkspace({ workspaceId }, { commandId: id }).pipe(Effect.orDie);
-        return done;
-      case "assistant":
-        yield* Effect.forEach(
-          ProviderId.literals,
-          (provider) => keyRows.remove(workspaceId, provider),
-          { concurrency: 1, discard: true },
-        );
-        return done;
-      case "auditLogs":
-        yield* entries.removeWorkspace(workspaceId);
-        return done;
-      case "billing":
-        // The senders let go, and the customer closed: what the payment provider still bills ends.
-        yield* eraseBilling(workspaceId);
-        return done;
-      case "agent": {
-        // Each conversation and each person's own skills, then the workspace's skills.
-        const desks = yield* agent.Desks.get(workspaceId, { atLeast: [] }).pipe(Effect.orDie);
-        for (const conversationId of Object.keys(desks?.conversations ?? {})) {
-          yield* agent
-            .EraseConversation(
-              { conversationId: ConversationId.make(conversationId) },
-              { commandId: `erase:${conversationId}` },
-            )
-            .pipe(Effect.orDie);
-        }
-        for (const userId of Object.keys(desks?.shelves ?? {})) {
-          const desk = deskId(workspaceId, UserId.make(userId));
-          yield* agent
-            .EraseShelf({ deskId: desk }, { commandId: `erase:${desk}` })
-            .pipe(Effect.orDie);
-        }
-        yield* agent.EraseCatalogue({ workspaceId }, { commandId: id }).pipe(Effect.orDie);
-        return done;
-      }
-      case "shortLinks":
-        return done;
-      case "idempotency":
-        yield* idempotencyKeys.removeWorkspace(workspaceId);
-        return done;
-    }
-  });
-
-  const forgetStep = Effect.fn("Erasure.forget")(function* (
-    step: PersonStep,
-    userId: UserId,
-    workspaceIds: ReadonlyArray<WorkspaceId>,
-  ) {
-    switch (step) {
-      case "agent": {
-        // In each workspace they left: their conversations and their own skills go, their name leaves the workspace's skills.
-        for (const workspaceId of workspaceIds) {
-          const desks = yield* agent.Desks.get(workspaceId, { atLeast: [] });
-          for (const [conversationId, owner] of Object.entries(desks?.conversations ?? {})) {
-            if (owner !== userId) continue;
-            yield* agent.EraseConversation(
-              { conversationId: ConversationId.make(conversationId) },
-              { commandId: `erase:${conversationId}` },
+    return Match.value(step).pipe(
+      Match.literalsExhaustive({
+        automations: () =>
+          automations
+            .EraseWorkspace({ workspaceId }, { commandId: id })
+            .pipe(Effect.orDie, Effect.as(done)),
+        publishing: () =>
+          Effect.gen(function* () {
+            yield* publishing.EraseWorkspace({ workspaceId }, { commandId: id });
+            // The publishing erasure saga finishes in a couple of seconds when no
+            // post is in flight; poll briefly before yielding to the 1-minute durable wait.
+            const status = yield* publishing.ErasureStatus.get(workspaceId, { atLeast: [] }).pipe(
+              Effect.repeat({
+                schedule: Schedule.spaced("50 millis"),
+                until: (read) => read?.status === "erased",
+                times: 120,
+              }),
             );
-          }
-          const desk = deskId(workspaceId, userId);
-          yield* agent.EraseShelf({ deskId: desk }, { commandId: `forget:${desk}` });
-          yield* agent.ForgetAuthor(
-            { workspaceId, userId },
-            { commandId: `forget:${workspaceId}:${userId}` },
-          );
-        }
-        return done;
-      }
-      case "notifications":
-        yield* notifications.ForgetPerson({ userId }, { commandId: `forget:${userId}` });
-        return done;
-      case "publishing":
-      case "blogs":
-      case "ads":
-      case "inbox":
-      case "auditLogs":
-        return done;
-    }
-  }, Effect.orDie);
+
+            return status?.status === "erased" ? done : wait;
+          }).pipe(Effect.orDie),
+        blogs: () =>
+          eraseArticles(workspaceId).pipe(
+            Effect.map((remaining) => (remaining.length === 0 ? done : wait)),
+          ),
+        ads: () =>
+          eraseAds(workspaceId).pipe(
+            Effect.as(done),
+            Effect.catchIf(
+              (error): error is BoostsMayRun => Schema.is(BoostsMayRun)(error),
+              () => Effect.succeed(wait),
+            ),
+          ),
+        inbox: () =>
+          inbox
+            .EraseWorkspace({ workspaceId }, { commandId: id })
+            .pipe(Effect.orDie, Effect.as(done)),
+        webhooks: () =>
+          webhooks
+            .EraseWebhooks({ workspaceId }, { commandId: id })
+            .pipe(Effect.orDie, Effect.as(done)),
+        socialAccounts: () =>
+          Effect.gen(function* () {
+            const held = yield* socialAccounts.Holdings.get(workspaceId, { atLeast: [] });
+            for (const accountId of held?.accounts ?? []) {
+              yield* socialAccounts.RemoveAccount(
+                { accountId, cause: "workspaceErased" },
+                { commandId: `erase:${accountId}` },
+              );
+            }
+
+            return done;
+          }).pipe(Effect.orDie),
+        media: () =>
+          media.EraseFolder({ workspaceId }, { commandId: id }).pipe(Effect.orDie, Effect.as(done)),
+        analytics: () =>
+          eraseAnalytics(workspaceId).pipe(
+            Effect.flatMap(() =>
+              forgetAnalytics([
+                workspaceId,
+                workspaceSubject(workspaceId),
+                billingAccountSubject(workspaceId),
+              ]),
+            ),
+            Effect.as(done),
+          ),
+        notifications: () =>
+          notifications
+            .EraseWorkspace({ workspaceId }, { commandId: id })
+            .pipe(Effect.orDie, Effect.as(done)),
+        assistant: () =>
+          Effect.forEach(ProviderId.literals, (provider) => keyRows.remove(workspaceId, provider), {
+            concurrency: 1,
+            discard: true,
+          }).pipe(Effect.as(done)),
+        auditLogs: () => entries.removeWorkspace(workspaceId).pipe(Effect.as(done)),
+        billing: () =>
+          // The senders let go, and the customer closed: what the payment provider still bills ends.
+          eraseBilling(workspaceId).pipe(Effect.as(done)),
+        agent: () =>
+          Effect.gen(function* () {
+            // Each conversation and each person's own skills, then the workspace's skills.
+            const desks = yield* agent.Desks.get(workspaceId, { atLeast: [] });
+            for (const conversationId of Object.keys(desks?.conversations ?? {})) {
+              yield* agent.EraseConversation(
+                { conversationId: ConversationId.make(conversationId) },
+                { commandId: `erase:${conversationId}` },
+              );
+            }
+            for (const userId of Object.keys(desks?.shelves ?? {})) {
+              const desk = deskId(workspaceId, UserId.make(userId));
+              yield* agent.EraseShelf({ deskId: desk }, { commandId: `erase:${desk}` });
+            }
+            yield* agent.EraseCatalogue({ workspaceId }, { commandId: id });
+
+            return done;
+          }).pipe(Effect.orDie),
+        shortLinks: () => Effect.succeed(done),
+        idempotency: () => idempotencyKeys.removeWorkspace(workspaceId).pipe(Effect.as(done)),
+      }),
+      Effect.withSpan("Erasure.erase"),
+    );
+  };
+
+  const forgetStep = (step: PersonStep, userId: UserId, workspaceIds: ReadonlyArray<WorkspaceId>) =>
+    Match.value(step).pipe(
+      Match.literalsExhaustive({
+        agent: () =>
+          Effect.gen(function* () {
+            // In each workspace they left: their conversations and their own skills go, their name leaves the workspace's skills.
+            for (const workspaceId of workspaceIds) {
+              const desks = yield* agent.Desks.get(workspaceId, { atLeast: [] });
+              for (const [conversationId, owner] of Object.entries(desks?.conversations ?? {})) {
+                if (owner !== userId) continue;
+                yield* agent.EraseConversation(
+                  { conversationId: ConversationId.make(conversationId) },
+                  { commandId: `erase:${conversationId}` },
+                );
+              }
+              const desk = deskId(workspaceId, userId);
+              yield* agent.EraseShelf({ deskId: desk }, { commandId: `forget:${desk}` });
+              yield* agent.ForgetAuthor(
+                { workspaceId, userId },
+                { commandId: `forget:${workspaceId}:${userId}` },
+              );
+            }
+
+            return done;
+          }),
+        notifications: () =>
+          notifications
+            .ForgetPerson({ userId }, { commandId: `forget:${userId}` })
+            .pipe(Effect.as(done)),
+        publishing: () => Effect.succeed(done),
+        blogs: () => Effect.succeed(done),
+        ads: () => Effect.succeed(done),
+        inbox: () => Effect.succeed(done),
+        auditLogs: () => Effect.succeed(done),
+      }),
+      Effect.withSpan("Erasure.forget"),
+      Effect.orDie,
+    );
 
   const hold = Effect.fn("Erasure.hold")(function* (userId: UserId) {
     if (!(yield* legalRetention.pipe(Effect.orDie))) return;
@@ -406,7 +406,8 @@ export const erasureSlot = () => {
   const fill = Layer.effectDiscard(
     Effect.gen(function* () {
       const { impl } = yield* Slot;
-      yield* Deferred.succeed(impl, yield* erasureCalls);
+      const calls = yield* erasureCalls;
+      yield* Deferred.succeed(impl, calls);
     }),
   ).pipe(Layer.provide(slot));
   return { layer, fill };

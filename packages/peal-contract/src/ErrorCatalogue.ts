@@ -1,4 +1,5 @@
 import * as HttpApi from "effect/http-api/HttpApi";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { errorCodeOf, generalErrors } from "./ErrorCodes.ts";
 import { errorEnvelope } from "./Errors.ts";
@@ -67,10 +68,11 @@ const declaredErrors = (): ReadonlyArray<CatalogueEntry> => {
       for (const [status, schemas] of errors) for (const schema of schemas) visit(status, schema);
       // A middleware's errors, which every endpoint under it answers.
       for (const service of middleware) {
-        for (const schema of (service as unknown as { readonly error: ReadonlySet<Schema.Top> })
-          .error) {
+        if (!Predicate.hasProperty(service, "error") || !(service.error instanceof Set)) continue;
+        for (const schema of service.error) {
+          if (!Schema.isSchema(schema)) continue;
           const status = schema.ast.annotations?.["httpApiStatus"];
-          if (typeof status === "number") visit(status, schema);
+          if (Predicate.isNumber(status)) visit(status, schema);
         }
       }
     },
@@ -81,9 +83,13 @@ const declaredErrors = (): ReadonlyArray<CatalogueEntry> => {
 
 /** A tagged error's tag, read from its schema's `_tag` literal. */
 const tagOf = (schema: Schema.Top): string | undefined => {
-  const fields = (schema as unknown as { readonly fields?: Record<string, Schema.Top> }).fields;
-  const literal = fields?.["_tag"]?.ast;
-  const value = (literal as { readonly literal?: unknown } | undefined)?.literal;
+  if (!Predicate.hasProperty(schema, "fields") || !Predicate.isObject(schema.fields)) {
+    return undefined;
+  }
+  const tagField = Predicate.hasProperty(schema.fields, "_tag") ? schema.fields._tag : undefined;
+  if (!Schema.isSchema(tagField)) return undefined;
+  const literal = tagField.ast;
+  const value = Predicate.hasProperty(literal, "literal") ? literal.literal : undefined;
   return Schema.is(TaggedAst)({ _tag: value }) ? String(value) : undefined;
 };
 

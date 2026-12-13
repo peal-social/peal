@@ -72,6 +72,7 @@ export class List extends Domain.Query(
 export const ListLive = List.toLayer(
   Effect.gen(function* () {
     const index = yield* PostIndex;
+
     return Effect.fn(function* (input, page) {
       const actor = yield* memberWith(readPosts);
       const sort = input.sort ?? "createdDesc";

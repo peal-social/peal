@@ -2,6 +2,7 @@ import * as Domain from "@alchemy.run/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
 import { type ContentType, formats, type Kind } from "peal-domain-media/Asset/Format";
 import { keyOf } from "peal-domain-media/Asset/Key";
 import { MemberApi as MediaApi } from "peal-domain-media/MemberApi.api";
@@ -62,10 +63,8 @@ export class GeneratedFiles extends Context.Service<
 const workspaceOf = (actor: Actor): WorkspaceId | undefined =>
   actor._tag === "Member" ? actor.workspaceId : undefined;
 
-const tagOf = (rejection: unknown): string | undefined =>
-  typeof rejection === "object" && rejection !== null && "_tag" in rejection
-    ? String(rejection._tag)
-    : undefined;
+const tagOf = (cause: unknown): string | undefined =>
+  Predicate.hasProperty(cause, "_tag") ? String(cause._tag) : undefined;
 
 /** The files over media's member client (in process, its actor named per call) and the bucket's {@link StoredFiles}. */
 export const GeneratedFilesLive = Layer.effect(
@@ -78,7 +77,8 @@ export const GeneratedFilesLive = Layer.effect(
 
     const ready = (actor: Actor, assetId: MediaAssetId) =>
       Effect.gen(function* () {
-        const details = yield* media.Details.get(assetId, yield* optionsOf(actor)).pipe(
+        const options = yield* optionsOf(actor);
+        const details = yield* media.Details.get(assetId, options).pipe(
           Effect.mapError(() => "mediaUnavailable" as const),
         );
         if (
@@ -90,6 +90,7 @@ export const GeneratedFilesLive = Layer.effect(
         ) {
           return yield* Effect.fail("mediaUnavailable" as const);
         }
+
         return {
           assetId,
           contentType: details.contentType,
@@ -104,7 +105,9 @@ export const GeneratedFilesLive = Layer.effect(
         Effect.gen(function* () {
           const workspaceId = workspaceOf(actor);
           if (workspaceId === undefined) return yield* Effect.fail("notStored" as const);
-          const assetId = MediaAssetId.make(yield* randomUuid);
+          const rawAssetId = yield* randomUuid;
+          const assetId = MediaAssetId.make(rawAssetId);
+          const createOptions = yield* optionsOf(actor);
           yield* media
             .CreateUpload(
               {
@@ -115,7 +118,7 @@ export const GeneratedFilesLive = Layer.effect(
                 fileName: `${fileName}.${formats[made.contentType].extension}`,
                 aiGenerated,
               },
-              yield* optionsOf(actor),
+              createOptions,
             )
             .pipe(
               Effect.mapError((rejection): FileFailure => {
@@ -132,9 +135,11 @@ export const GeneratedFilesLive = Layer.effect(
             made.bytes,
           );
           if (!written) return yield* Effect.fail("notStored" as const);
+          const completeOptions = yield* optionsOf(actor);
           yield* media
-            .CompleteUpload({ assetId, workspaceId }, yield* optionsOf(actor))
+            .CompleteUpload({ assetId, workspaceId }, completeOptions)
             .pipe(Effect.mapError(() => "notStored" as const));
+
           return assetId;
         }),
       ready,
@@ -145,6 +150,7 @@ export const GeneratedFilesLive = Layer.effect(
           const fetched = yield* stored.read(keyOf(workspaceId, file.assetId, file.contentType), {
             limit,
           });
+
           return fetched._tag === "Bytes"
             ? fetched.bytes
             : yield* Effect.fail("mediaUnavailable" as const);
@@ -161,12 +167,12 @@ export const GeneratedFilesLive = Layer.effect(
         Effect.gen(function* () {
           const workspaceId = workspaceOf(actor);
           if (workspaceId === undefined) return false;
-          return yield* media
-            .DescribeAsset({ assetId, workspaceId, altText: text }, yield* optionsOf(actor))
-            .pipe(
-              Effect.as(true),
-              Effect.orElseSucceed(() => false),
-            );
+          const options = yield* optionsOf(actor);
+
+          return yield* media.DescribeAsset({ assetId, workspaceId, altText: text }, options).pipe(
+            Effect.as(true),
+            Effect.orElseSucceed(() => false),
+          );
         }),
     });
   }),

@@ -32,16 +32,19 @@ export const RetentionLive = Retention.toLayer(
   Effect.gen(function* () {
     const deliveries = yield* Delivery;
     const events = yield* Event;
+
     return Effect.fn(function* ({ source, event }) {
       const delivery = yield* deliveries.get(source);
       if (delivery._tag !== "Open" || delivery.expired) return;
 
-      const eventRun =
-        event._tag === "DeliveryCreated"
-          ? 1
-          : event._tag === "AttemptRecorded"
-            ? event.attempt.run
-            : event.run;
+      let eventRun: number;
+      if (event._tag === "DeliveryCreated") {
+        eventRun = 1;
+      } else if (event._tag === "AttemptRecorded") {
+        eventRun = event.attempt.run;
+      } else {
+        eventRun = event.run;
+      }
       // Ignore redelivered events from superseded runs so deadlines never move backwards.
       if (delivery.run !== eventRun) return;
 

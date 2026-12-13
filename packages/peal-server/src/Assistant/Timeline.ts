@@ -10,18 +10,18 @@ export interface LinkedSlide {
 }
 
 // The frame's pixels at 1080p, which a caption's band is drawn in.
-const frames: { readonly [A in Aspect]: { readonly width: number } } = {
+const frames = {
   "16:9": { width: 1920 },
   "9:16": { width: 1080 },
   "1:1": { width: 1080 },
-};
+} satisfies Record<Aspect, { readonly width: number }>;
 
 // A caption's band: high enough for two or three lines, in a size the phone a portrait video plays on reads.
-const bands: { readonly [A in Aspect]: { readonly fontSize: number; readonly height: number } } = {
+const bands = {
   "16:9": { fontSize: 52, height: 240 },
   "9:16": { fontSize: 60, height: 360 },
   "1:1": { fontSize: 52, height: 280 },
-};
+} satisfies Record<Aspect, { readonly fontSize: number; readonly height: number }>;
 
 const captionMargin = 80;
 

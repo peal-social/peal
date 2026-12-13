@@ -77,17 +77,18 @@ const boundValue = (process: Bound, name: string) =>
   Effect.gen(function* () {
     const output = process.env[name];
     if (output === undefined) return undefined;
-    const value = unpackEnvValue<unknown>(
-      Packed(yield* Output.evaluate(output, applied).pipe(Effect.orDie)),
-    );
+    const evaluated = yield* Output.evaluate(output, applied).pipe(Effect.orDie);
+    const value = unpackEnvValue<unknown>(Packed(evaluated));
+
     return Redacted.isRedacted(value) ? String(Redacted.value(value)) : String(value);
   });
 
 /** The settings the operator gives a server's stage here: none of its own secrets but one. */
-const given: Readonly<Record<string, string>> = {
+const given = {
   PUBLIC_URL: "https://sandbox.peal.test",
   PEAL_INBOX_DIGEST_KEY: "synthetic-given-digest-key",
-};
+} as const;
+const givenByName = new Map<string, string>(Object.entries(given));
 
 /** The checks a process's start-up runs, which refuse a public address without their secret. */
 const checks = Effect.gen(function* () {
@@ -131,7 +132,7 @@ const assertGenerated = (processes: Declared) =>
         );
         assert.strictEqual(
           value,
-          given[secret.name] ?? secret.format(bytesOf(secret.random)),
+          givenByName.get(secret.name) ?? secret.format(bytesOf(secret.random)),
           `${processName}'s ${secret.name}`,
         );
       }
@@ -144,19 +145,19 @@ describe("a server's stage's generated secrets, as a plan binds them", () => {
     () =>
       Effect.gen(function* () {
         const declared: Declared = {};
-        declared["Api"] = boundOf(
-          yield* Process(
-            "Api",
-            { main: "api.ts" },
-            serverStartUp(
-              Effect.gen(function* () {
-                declared["ApiObjects"] = yield* objectHost("ApiObjects");
-                yield* checks;
-                return {};
-              }),
-            ),
+        const apiProcess = yield* Process(
+          "Api",
+          { main: "api.ts" },
+          serverStartUp(
+            Effect.gen(function* () {
+              declared["ApiObjects"] = yield* objectHost("ApiObjects");
+              yield* checks;
+
+              return {};
+            }),
           ),
         );
+        declared["Api"] = boundOf(apiProcess);
         yield* assertGenerated(declared);
       }).pipe(planned),
   );
@@ -173,16 +174,15 @@ describe("a server's stage's generated secrets, as a plan binds them", () => {
           }),
         );
         // `cronJob`'s deploy branch: the jobs and the pool, under `whileDeployingServer`.
-        declared["Cron"] = boundOf(
-          yield* Process(
-            "Cron",
-            { main: "cron.ts" },
-            Effect.succeed({}).pipe(
-              Effect.provide(Layer.merge(jobs, RunnerSettings)),
-              whileDeployingServer,
-            ),
+        const cronProcess = yield* Process(
+          "Cron",
+          { main: "cron.ts" },
+          Effect.succeed({}).pipe(
+            Effect.provide(Layer.merge(jobs, RunnerSettings)),
+            whileDeployingServer,
           ),
         );
+        declared["Cron"] = boundOf(cronProcess);
         yield* assertGenerated(declared);
       }).pipe(planned),
   );

@@ -7,11 +7,7 @@ export const signedContent = (id: string, timestamp: number, body: string): stri
   `${id}.${timestamp}.${body}`;
 
 /** The headers of an attempt, with one signature per secret that signs at its time, which a receiver checks against any. */
-export const signedHeaders = (
-  id: string,
-  timestamp: number,
-  macs: ReadonlyArray<string>,
-): Record<string, string> => ({
+export const signedHeaders = (id: string, timestamp: number, macs: ReadonlyArray<string>) => ({
   "webhook-id": id,
   "webhook-timestamp": timestamp.toString(),
   "webhook-signature": macs.map((mac) => `v1,${mac}`).join(" "),

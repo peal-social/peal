@@ -24,6 +24,7 @@ export class ChangingSocialAccountSet extends Domain.Decision(ChangeSocialAccoun
     yield* memberWith(updatePosts, cmd.workspaceId);
     if (!isFreeFor(name.state, cmd.setId)) return yield* NameInUse.make({ name: cmd.name });
     yield* checkSet(cmd.socialAccountIds, cmd.options);
+
     const before = nameKeyOf(cmd.workspaceId, "set", kept.name);
     const after = nameKeyOf(cmd.workspaceId, "set", cmd.name);
     return [

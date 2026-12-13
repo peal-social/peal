@@ -30,6 +30,7 @@ const sshTunnel = (settings: EnvironmentSettings, audiences: Audiences) =>
       ingress: sshIngressRules(settings, audiences),
       catchAllService: "http_status:404",
     });
+
     return tunnel;
   });
 

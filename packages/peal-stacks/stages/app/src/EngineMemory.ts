@@ -32,12 +32,10 @@ export const engineMemory = <R>(
   Effect.gen(function* () {
     const settings = yield* Settings;
     const configured = yield* Config.option(Config.Redacted("PEAL_DOCKER_HOST")).pipe(Effect.orDie);
-    const host =
-      settings.engine === "current"
-        ? undefined
-        : configured._tag === "Some"
-          ? configured.value
-          : yield* serverHost;
+    let host: Redacted.Redacted<string> | undefined;
+    if (settings.engine !== "current") {
+      host = configured._tag === "Some" ? configured.value : yield* serverHost;
+    }
     if (settings.engine === "ssh" && host === undefined) {
       return yield* Effect.die(
         new Error(
@@ -64,5 +62,6 @@ export const engineMemory = <R>(
         ),
       );
     }
+
     return memory;
   });

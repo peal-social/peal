@@ -137,6 +137,7 @@ export class ContentDecay extends Domain.Query(
 export const ContentDecayLive = ContentDecay.toLayer(
   Effect.gen(function* () {
     const snapshots = yield* Snapshots;
+
     return Effect.fn(function* (input) {
       const actor = yield* memberWith(readAnalytics);
       const range = { from: input.from, to: input.to };
@@ -148,6 +149,7 @@ export const ContentDecayLive = ContentDecay.toLayer(
         source: input.source ?? null,
         range,
       });
+
       return contentDecayOf(histories);
     });
   }),

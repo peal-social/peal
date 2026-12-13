@@ -6,6 +6,7 @@ import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { Announcements } from "peal-domain-inbox/Announcements";
@@ -117,7 +118,7 @@ const MetaEvents = Schema.Struct({
     Schema.Struct({
       id: MetaId,
       // When Meta sent it: milliseconds since the epoch, or seconds when too small to be milliseconds.
-      time: Schema.optionalKey(Schema.Unknown),
+      time: Schema.optionalKey(Schema.Json),
       messaging: MetaMessagingEvent.pipe(Schema.Array, Schema.optionalKey),
       changes: MetaChangeEvent.pipe(Schema.Array, Schema.optionalKey),
     }),
@@ -130,11 +131,11 @@ const decodeEvents = Schema.decodeUnknownOption(
 /** Meta retries a delivery for an hour at most: an entry sent more than a day ago was kept and sent again, and causes nothing. */
 const maxEventAge = 24 * 60 * 60 * 1000;
 
-const parseEventTime = (time: unknown): DateTime.Utc | null => {
-  if (typeof time === "number" && Number.isFinite(time)) {
+const parseEventTime = (time: Schema.Json | undefined): DateTime.Utc | null => {
+  if (Predicate.isNumber(time) && Number.isFinite(time)) {
     return DateTime.makeUnsafe(time < 100_000_000_000 ? time * 1000 : time);
   }
-  if (typeof time === "string" && time.trim() !== "") {
+  if (Predicate.isString(time) && time.trim() !== "") {
     const num = Number(time);
     if (Number.isFinite(num)) {
       return DateTime.makeUnsafe(num < 100_000_000_000 ? num * 1000 : num);
@@ -145,9 +146,10 @@ const parseEventTime = (time: unknown): DateTime.Utc | null => {
 };
 
 /** Whether an entry was sent more than `maxEventAge` before `now`; an unreadable time is no time. */
-const isStale = (time: unknown, now: DateTime.Utc): boolean => {
-  const value =
-    typeof time === "number" ? time : typeof time === "string" ? Number(time) : Number.NaN;
+const isStale = (time: Schema.Json | undefined, now: DateTime.Utc): boolean => {
+  let value = Number.NaN;
+  if (Predicate.isNumber(time)) value = time;
+  else if (Predicate.isString(time)) value = Number(time);
   if (!Number.isFinite(value)) return false;
   const millis = value < 100_000_000_000 ? value * 1000 : value;
   return DateTime.toEpochMillis(now) - millis > maxEventAge;
@@ -229,7 +231,7 @@ const TikTokWebhookEvent = Schema.Struct({
   event: Schema.String,
   user_openid: Schema.optionalKey(Schema.String),
   business_id: Schema.optionalKey(MetaId),
-  create_time: Schema.optionalKey(Schema.Unknown),
+  create_time: Schema.optionalKey(Schema.Json),
   video_id: Schema.optionalKey(MetaId),
   item_id: Schema.optionalKey(MetaId),
   conversation_id: Schema.optionalKey(Schema.String),
@@ -244,6 +246,29 @@ const tiktokDmEvents: ReadonlySet<string> = new Set([
   "message.receive",
 ]);
 
+const tikTokAccountIdOf = (event: typeof TikTokWebhookEvent.Type): string | null => {
+  if (event.business_id !== undefined) return String(event.business_id);
+  if (event.user_openid !== undefined) return event.user_openid;
+  return null;
+};
+
+const tikTokContentOf = (
+  raw: (typeof TikTokWebhookEvent.Type)["content"],
+): typeof TikTokContentIds.Type | null => {
+  if (raw === undefined) return null;
+  return Predicate.isString(raw) ? Option.getOrNull(decodeTikTokContent(raw)) : raw;
+};
+
+const tikTokTextOf = (raw: (typeof TikTokContentIds.Type)["text"]): string => {
+  if (raw === undefined) return "";
+  return Predicate.isString(raw) ? raw : raw.body;
+};
+
+const formatHandle = (raw: string): string => {
+  if (raw === "") return "";
+  return raw.startsWith("@") ? raw : `@${raw}`;
+};
+
 export const receiveTikTokDmEvents = Effect.fn("Peal.Inbox.receiveTikTokDmEvents")(function* (
   body: string,
   now: DateTime.Utc,
@@ -253,31 +278,16 @@ export const receiveTikTokDmEvents = Effect.fn("Peal.Inbox.receiveTikTokDmEvents
   const event = decoded.value;
   if (!tiktokDmEvents.has(event.event)) return 0;
   if (isStale(event.create_time, now)) return 0;
-  const accountPlatformId =
-    event.business_id !== undefined
-      ? String(event.business_id)
-      : event.user_openid !== undefined
-        ? event.user_openid
-        : null;
+  const accountPlatformId = tikTokAccountIdOf(event);
   if (accountPlatformId === null || accountPlatformId === "") return 0;
-  const content =
-    event.content === undefined
-      ? null
-      : typeof event.content === "string"
-        ? Option.getOrNull(decodeTikTokContent(event.content))
-        : event.content;
+  const content = tikTokContentOf(event.content);
   const convKey = event.conversation_id ?? content?.conversation_id ?? null;
   const messageId = event.message_id ?? content?.message_id ?? null;
   if (convKey === null || convKey === "" || messageId === null || messageId === "") return 0;
 
   const senderId = content?.sender_id ?? convKey;
   const fromSelf = senderId === accountPlatformId;
-  const text =
-    content?.text === undefined
-      ? ""
-      : typeof content.text === "string"
-        ? content.text
-        : content.text.body;
+  const text = tikTokTextOf(content?.text);
   const attachments: ReadonlyArray<InboundAttachment> =
     content?.image !== undefined
       ? [
@@ -312,7 +322,7 @@ export const receiveTikTokDmEvents = Effect.fn("Peal.Inbox.receiveTikTokDmEvents
       : [
           {
             platformId: senderId,
-            handle: handleRaw === "" ? "" : handleRaw.startsWith("@") ? handleRaw : `@${handleRaw}`,
+            handle: formatHandle(handleRaw),
             displayName: content?.sender_display_name ?? null,
           },
         ];
@@ -371,6 +381,7 @@ export const receiveTikTokDmEvents = Effect.fn("Peal.Inbox.receiveTikTokDmEvents
     }
     ingested += 1;
   }
+
   return ingested;
 });
 
@@ -391,27 +402,18 @@ export const receiveTikTokEvents = Effect.fn("Peal.Inbox.receiveTikTokEvents")(f
     return yield* receiveTikTokDmEvents(body, now);
   }
   if (isStale(event.create_time, now)) return 0;
-  const accountPlatformId =
-    event.business_id !== undefined
-      ? String(event.business_id)
-      : event.user_openid !== undefined
-        ? event.user_openid
-        : null;
+  const accountPlatformId = tikTokAccountIdOf(event);
   if (accountPlatformId === null || accountPlatformId === "") return 0;
 
   if (event.event !== "comment.update") return 0;
 
-  let videoId: string | null =
-    event.video_id !== undefined
-      ? String(event.video_id)
-      : event.item_id !== undefined
-        ? String(event.item_id)
-        : null;
+  let videoId: string | null = null;
+  if (event.video_id !== undefined) videoId = String(event.video_id);
+  else if (event.item_id !== undefined) videoId = String(event.item_id);
   if (videoId === null && event.content !== undefined) {
-    const content =
-      typeof event.content === "string"
-        ? Option.getOrNull(decodeTikTokContent(event.content))
-        : event.content;
+    const content = Predicate.isString(event.content)
+      ? Option.getOrNull(decodeTikTokContent(event.content))
+      : event.content;
     if (content?.video_id !== undefined) videoId = String(content.video_id);
     else if (content?.item_id !== undefined) videoId = String(content.item_id);
   }
@@ -458,6 +460,7 @@ export const receiveTikTokEvents = Effect.fn("Peal.Inbox.receiveTikTokEvents")(f
       if (attached !== null) refreshed++;
     }
   }
+
   return refreshed;
 });
 
@@ -519,12 +522,9 @@ const commentThreadsOf = (
     if (value === undefined) continue;
     if (platform === "instagram") {
       if (change.field === "comments" || change.field === "live_comments") {
-        const mediaId =
-          value.media?.id !== undefined
-            ? String(value.media.id)
-            : value.media_id !== undefined
-              ? String(value.media_id)
-              : null;
+        let mediaId: string | null = null;
+        if (value.media?.id !== undefined) mediaId = String(value.media.id);
+        else if (value.media_id !== undefined) mediaId = String(value.media_id);
         if (mediaId !== null && mediaId !== "") {
           const isLive =
             change.field === "live_comments" || value.media?.media_product_type === "LIVE";
@@ -618,12 +618,12 @@ export const receiveMetaEvents = Effect.fn("Peal.Inbox.receiveMetaEvents")(funct
                           : item.delivery.watermark,
                       )
                     : now;
-                const mids =
-                  item.delivery.mids !== undefined && item.delivery.mids.length > 0
-                    ? item.delivery.mids
-                    : item.delivery.watermark !== undefined
-                      ? [`watermark:${item.delivery.watermark}`]
-                      : [];
+                let mids: ReadonlyArray<string> = [];
+                if (item.delivery.mids !== undefined && item.delivery.mids.length > 0) {
+                  mids = item.delivery.mids;
+                } else if (item.delivery.watermark !== undefined) {
+                  mids = [`watermark:${item.delivery.watermark}`];
+                }
                 for (const mid of mids) {
                   yield* announcements.announce({
                     _tag: "MessageDelivered",
@@ -742,6 +742,7 @@ export const receiveMetaEvents = Effect.fn("Peal.Inbox.receiveMetaEvents")(funct
       }
     }
   }
+
   return handled;
 });
 
@@ -821,7 +822,7 @@ const instantFromWhatsAppTimestamp = (
   fallback: DateTime.Utc,
 ): DateTime.Utc => {
   if (raw === undefined) return fallback;
-  const num = typeof raw === "number" ? raw : Number(raw);
+  const num = Predicate.isNumber(raw) ? raw : Number(raw);
   if (!Number.isFinite(num)) return fallback;
   return DateTime.makeUnsafe(num < 100_000_000_000 ? num * 1000 : num);
 };
@@ -1012,8 +1013,9 @@ export const receiveWhatsAppEvents = Effect.fn("Peal.Inbox.receiveWhatsAppEvents
               processed++;
             } else if (st.status === "failed") {
               const code = st.errors?.[0]?.code;
-              const reason =
-                code === 131_047 ? "windowClosed" : code !== undefined ? `wa_${code}` : "refused";
+              let reason = "refused";
+              if (code === 131_047) reason = "windowClosed";
+              else if (code !== undefined) reason = `wa_${code}`;
               yield* announcementsOption.value.announce({
                 _tag: "MessageFailed",
                 eventId: `wa-failed:${socialAccountId}:${st.id}`,
@@ -1031,6 +1033,7 @@ export const receiveWhatsAppEvents = Effect.fn("Peal.Inbox.receiveWhatsAppEvents
       }
     }
   }
+
   return processed;
 });
 
@@ -1211,6 +1214,7 @@ export const receiveTelegramEvents = Effect.fn("Peal.Inbox.receiveTelegramEvents
       messageId: String(msg.message_id),
     });
   }
+
   return 1;
 });
 
@@ -1296,11 +1300,9 @@ export const receiveSlackEvents = Effect.fn("Peal.Inbox.receiveSlackEvents")(fun
   const teamId = envelope.team_id ?? "";
   if (teamId === "") return 0;
 
-  const platformConversationId = isMention
-    ? `${ev.channel}:${ev.thread_ts ?? ev.ts}`
-    : ev.thread_ts !== undefined
-      ? `${ev.channel}:${ev.thread_ts}`
-      : ev.channel;
+  let platformConversationId = ev.channel;
+  if (isMention) platformConversationId = `${ev.channel}:${ev.thread_ts ?? ev.ts}`;
+  else if (ev.thread_ts !== undefined) platformConversationId = `${ev.channel}:${ev.thread_ts}`;
 
   const tsSeconds = Number(ev.ts);
   const sentAt =
@@ -1392,6 +1394,7 @@ export const receiveSlackEvents = Effect.fn("Peal.Inbox.receiveSlackEvents")(fun
     }
     ingested += 1;
   }
+
   return ingested;
 });
 
@@ -1407,6 +1410,7 @@ const notFound = HttpServerResponse.empty({ status: 404 });
 export const PlatformEventRoutes = Layer.unwrap(
   Effect.gen(function* () {
     const settings = yield* InboxSettings;
+
     const meta = settings.meta;
     const tiktok = settings.tiktok ?? null;
     const whatsapp = settings.whatsapp ?? null;
@@ -1418,6 +1422,7 @@ export const PlatformEventRoutes = Layer.unwrap(
         Effect.gen(function* () {
           if (meta === null) return notFound;
           const request = yield* HttpServerRequest;
+
           const query = new URL(request.url, "http://localhost").searchParams;
           return query.get("hub.mode") === "subscribe" &&
             query.get("hub.verify_token") === Redacted.value(meta.verifyToken)
@@ -1435,12 +1440,14 @@ export const PlatformEventRoutes = Layer.unwrap(
           // Each app's events are signed with its secret: the main app's (`facebook`), and Instagram Login's
           // (`instagram`) with the Instagram app's or the main app's, as Meta's pages do not say which.
           const app = new URL(request.url, "http://localhost").pathname.split("/").at(-1);
-          const secrets =
-            app === "facebook"
-              ? [meta.appSecret]
-              : app === "instagram"
-                ? [meta.instagramSecret ?? null, meta.appSecret].filter((each) => each !== null)
-                : [];
+          let secrets: ReadonlyArray<Redacted.Redacted<string>> = [];
+          if (app === "facebook") {
+            secrets = [meta.appSecret];
+          } else if (app === "instagram") {
+            secrets = [meta.instagramSecret ?? null, meta.appSecret].filter(
+              (each) => each !== null,
+            );
+          }
           if (secrets.length === 0) return notFound;
           const signature = request.headers["x-hub-signature-256"];
           const signed = yield* Effect.forEach(
@@ -1451,7 +1458,9 @@ export const PlatformEventRoutes = Layer.unwrap(
             },
           );
           if (!signed.includes(true)) return HttpServerResponse.empty({ status: 401 });
-          yield* receiveMetaEvents(body, yield* DateTime.now);
+          const now = yield* DateTime.now;
+          yield* receiveMetaEvents(body, now);
+
           return HttpServerResponse.empty({ status: 200 });
         }),
       ),
@@ -1467,6 +1476,7 @@ export const PlatformEventRoutes = Layer.unwrap(
           if (!(yield* signedByTikTok(tiktok.webhookSecret, body, signature, now)))
             return HttpServerResponse.empty({ status: 401 });
           yield* receiveTikTokEvents(body, now);
+
           return HttpServerResponse.empty({ status: 200 });
         }),
       ),
@@ -1476,6 +1486,7 @@ export const PlatformEventRoutes = Layer.unwrap(
         Effect.gen(function* () {
           if (whatsapp === null) return notFound;
           const request = yield* HttpServerRequest;
+
           const query = new URL(request.url, "http://localhost").searchParams;
           return query.get("hub.mode") === "subscribe" &&
             query.get("hub.verify_token") === Redacted.value(whatsapp.verifyToken)
@@ -1494,7 +1505,9 @@ export const PlatformEventRoutes = Layer.unwrap(
           if (!(yield* signedBy(whatsapp.appSecret, body, signature))) {
             return HttpServerResponse.empty({ status: 401 });
           }
-          yield* receiveWhatsAppEvents(body, yield* DateTime.now);
+          const now = yield* DateTime.now;
+          yield* receiveWhatsAppEvents(body, now);
+
           return HttpServerResponse.empty({ status: 200 });
         }),
       ),
@@ -1512,7 +1525,9 @@ export const PlatformEventRoutes = Layer.unwrap(
             return HttpServerResponse.empty({ status: 401 });
           }
           const body = yield* Effect.orDie(request.text);
-          yield* receiveTelegramEvents(SocialAccountId.make(accountId), body, yield* DateTime.now);
+          const now = yield* DateTime.now;
+          yield* receiveTelegramEvents(SocialAccountId.make(accountId), body, now);
+
           return HttpServerResponse.empty({ status: 200 });
         }),
       ),
@@ -1538,6 +1553,7 @@ export const PlatformEventRoutes = Layer.unwrap(
             return HttpServerResponse.jsonUnsafe({ challenge: decoded.value.challenge });
           }
           yield* receiveSlackEvents(body, now);
+
           return HttpServerResponse.empty({ status: 200 });
         }),
       ),

@@ -23,46 +23,44 @@ export const metaAdapters = (settings: MetaSettings) =>
     const adapters: Array<PlatformAdapter> = [];
     const { hosts } = settings;
     if (settings.meta !== null) {
-      adapters.push(
-        yield* facebookAdapter({
-          app: settings.meta,
-          hosts,
-          optionalScopes: [
-            "read_insights",
-            ...(settings.comments.has("facebook") ? facebookCommentScopes : []),
-            ...(settings.messages.has("facebook") ? facebookMessageScopes : []),
-          ],
-          // Meta signs an event when a comment or message comes, which hastens the inbox's read.
-          subscribedFields: [
-            ...(settings.comments.has("facebook") ? ["feed"] : []),
-            ...(settings.messages.has("facebook") ? ["messages", "message_echoes"] : []),
-          ],
-        }),
-      );
+      const facebook = yield* facebookAdapter({
+        app: settings.meta,
+        hosts,
+        optionalScopes: [
+          "read_insights",
+          ...(settings.comments.has("facebook") ? facebookCommentScopes : []),
+          ...(settings.messages.has("facebook") ? facebookMessageScopes : []),
+        ],
+        // Meta signs an event when a comment or message comes, which hastens the inbox's read.
+        subscribedFields: [
+          ...(settings.comments.has("facebook") ? ["feed"] : []),
+          ...(settings.messages.has("facebook") ? ["messages", "message_echoes"] : []),
+        ],
+      });
+      adapters.push(facebook);
     }
     if (settings.meta !== null || settings.instagram !== null) {
-      adapters.push(
-        yield* instagramAdapter({
-          metaApp: settings.meta,
-          instagramApp: settings.instagram,
-          hosts,
-          comments: settings.comments.has("instagram"),
-          messages: settings.messages.has("instagram"),
-          configId: settings.instagramConfigId,
-        }),
-      );
+      const instagram = yield* instagramAdapter({
+        metaApp: settings.meta,
+        instagramApp: settings.instagram,
+        hosts,
+        comments: settings.comments.has("instagram"),
+        messages: settings.messages.has("instagram"),
+        configId: settings.instagramConfigId,
+      });
+      adapters.push(instagram);
     }
     if (settings.threads !== null) {
-      adapters.push(
-        yield* threadsAdapter({
-          app: settings.threads,
-          hosts,
-          optionalScopes: [
-            threadsInsightsScope,
-            ...(settings.comments.has("threads") ? [threadsReadRepliesScope] : []),
-          ],
-        }),
-      );
+      const threads = yield* threadsAdapter({
+        app: settings.threads,
+        hosts,
+        optionalScopes: [
+          threadsInsightsScope,
+          ...(settings.comments.has("threads") ? [threadsReadRepliesScope] : []),
+        ],
+      });
+      adapters.push(threads);
     }
+
     return adapters;
   });

@@ -35,7 +35,8 @@ export class Authorization extends Domain.Decision(AllowSpending, {
     if (a._tag !== "Connected")
       return yield* AdAccountNotFound.make({ adAccountId: cmd.adAccountId });
     const network = networkOf(ceiling.id);
-    if (!spends(yield* CurrentModes, network)) {
+    const modes = yield* CurrentModes;
+    if (!spends(modes, network)) {
       return yield* SpendingUnavailable.make({ network });
     }
     if (cmd.ceiling.currency !== a.currency) {
@@ -45,6 +46,7 @@ export class Authorization extends Domain.Decision(AllowSpending, {
     const spending = ceiling.state.spending;
     if (spending._tag === "On" && spending.workspaceId !== workspaceId)
       return yield* HeldElsewhere.make();
+
     if (spending._tag === "On" && spending.ceiling.amount === cmd.ceiling.amount) return [];
     return [
       ceiling.record(SpendingAllowed.make({ workspaceId, ceiling: cmd.ceiling, by: owner.userId })),

@@ -27,6 +27,7 @@ const healthOf = (name: string) =>
       [child.stdout.pipe(Stream.decodeText, Stream.mkString), child.exitCode],
       { concurrency: "unbounded" },
     );
+
     return code === 0 ? stdout.trim() : "missing";
   }).pipe(
     Effect.scoped,

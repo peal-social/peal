@@ -148,6 +148,7 @@ export const ProviderKeysLive = Layer.effect(
   Effect.gen(function* () {
     const rows = yield* KeyRows;
     const cipher = yield* TokenCipher;
+
     const seal = (
       workspaceId: WorkspaceId,
       provider: ProviderId,
@@ -172,6 +173,7 @@ export const ProviderKeysLive = Layer.effect(
           keyId: cipher.keyId,
           savedAt: yield* DateTime.nowAsDate,
         });
+
         // Another key took this generation meanwhile: take the next one.
         return inserted ? generation : yield* seal(workspaceId, provider, address, key);
       });
@@ -184,6 +186,7 @@ export const ProviderKeysLive = Layer.effect(
           const plain = yield* cipher
             .open(row.value.sealed, bindingOf(workspaceId, provider, address))
             .pipe(Effect.option);
+
           return Option.map(plain, Redacted.make);
         }),
       discard: (workspaceId, provider, upTo) => rows.discard(workspaceId, provider, upTo),
@@ -199,6 +202,7 @@ export const ProviderKeysLive = Layer.effect(
 export const KeysLive = Keys.toLayer(
   Effect.gen(function* () {
     const keys = yield* ProviderKeys;
+
     return {
       discard: ({ workspaceId, provider, upTo }) =>
         keys.discard(workspaceId, provider, upTo).pipe(Effect.as({})),

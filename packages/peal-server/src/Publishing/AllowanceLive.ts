@@ -114,8 +114,9 @@ export const PostClaimsLive = Layer.effect(
           return { _tag: "Granted" as const, month, fresh: false, round: row.value.round };
         }
         const round = Option.match(row, { onNone: () => 1, onSome: (held) => held.round + 1 });
+        const usage = yield* book(workspaceId, month);
         const claimed = yield* billing
-          .ClaimUsage(yield* book(workspaceId, month), { commandId: `posts:${claimId}#${round}` })
+          .ClaimUsage(usage, { commandId: `posts:${claimId}#${round}` })
           .pipe(
             Effect.as(true),
             Effect.catchTag("LimitReached", () => Effect.succeed(false)),
@@ -123,6 +124,7 @@ export const PostClaimsLive = Layer.effect(
           );
         if (!claimed) return { _tag: "Refused" as const, month, reason: "monthFull" as const };
         const won = yield* ledger.markHeld(claimId, round);
+
         return { _tag: "Granted" as const, month, fresh: won, round };
       }).pipe(Effect.provide(context));
 
@@ -131,8 +133,9 @@ export const PostClaimsLive = Layer.effect(
         const row = yield* ledger.get(claimId);
         if (Option.isNone(row) || !row.value.held) return;
         if (expectedRound !== undefined && row.value.round !== expectedRound) return;
+        const usage = yield* book(workspaceId, month);
         yield* billing
-          .ReturnUsage(yield* book(workspaceId, month), {
+          .ReturnUsage(usage, {
             commandId: `posts:${claimId}#${row.value.round}:return`,
           })
           .pipe(Effect.orDie);
@@ -201,6 +204,7 @@ export const PostClaimsLive = Layer.effect(
 export const PublishingAllowanceLive = Allowance.toLayer(
   Effect.gen(function* () {
     const claims = yield* PostClaims;
+
     return {
       claim: (args) =>
         Effect.map(claims.claim(args), (answer) =>
@@ -251,6 +255,7 @@ export const MonthlyAllowanceLive = Layer.effect(
   Effect.gen(function* () {
     const allowance = yield* PostClaims;
     const reader = yield* OutgoingReader;
+
     return (effect, { payload, headers }) =>
       Effect.gen(function* () {
         const call = askedOf(payload);
@@ -287,6 +292,7 @@ export const MonthlyAllowanceLive = Layer.effect(
           // Read the live Post aggregate directly (`PostSnapshot`) so `Outgoing`
           // view lag cannot bypass allowance checks on `ApprovePost` / `DecideThroughLink`.
           const post = yield* reader.current(postId);
+
           if (
             post._tag === "Created" &&
             post.status._tag === "PendingApproval" &&

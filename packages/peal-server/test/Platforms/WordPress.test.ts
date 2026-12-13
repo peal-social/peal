@@ -39,6 +39,7 @@ const setUp = Effect.gen(function* () {
   const signIn = account.signIn;
   if (signIn._tag !== "Secret")
     return yield* Effect.die("a self-hosted site connects with a password");
+
   return { site, com, http, layer, adapter, signIn };
 });
 
@@ -49,6 +50,7 @@ const connected = Effect.gen(function* () {
     secret: wordpressPassword,
     server: "blog.synthetic.test",
   });
+
   const { files, kept } = takenFiles();
   return { ...set, reached, secret: reached.secret as Secret, files, kept };
 });
@@ -87,19 +89,14 @@ describe("WordPress, self-hosted", () => {
           signIn
             .connect({ identifier: wordpressUser, secret, server })
             .pipe(Effect.flip, Effect.map(reasonOf));
-        assert.strictEqual(
-          yield* refused("synthetic-wrong-password", origin),
-          "credentialsRefused",
-        );
-        assert.strictEqual(
-          yield* refused(wordpressPassword, `${origin}/nothing-here`),
-          "notWordPress",
-        );
-        assert.strictEqual(
-          yield* refused(wordpressPassword, "https://nowhere.synthetic.test"),
-          "notWordPress",
-        );
-        assert.strictEqual(yield* refused(wordpressPassword, ""), "invalidServer");
+        const wrongPassword = yield* refused("synthetic-wrong-password", origin);
+        assert.strictEqual(wrongPassword, "credentialsRefused");
+        const missingSite = yield* refused(wordpressPassword, `${origin}/nothing-here`);
+        assert.strictEqual(missingSite, "notWordPress");
+        const unknownHost = yield* refused(wordpressPassword, "https://nowhere.synthetic.test");
+        assert.strictEqual(unknownHost, "notWordPress");
+        const emptyServer = yield* refused(wordpressPassword, "");
+        assert.strictEqual(emptyServer, "invalidServer");
       }),
   );
 
@@ -107,9 +104,8 @@ describe("WordPress, self-hosted", () => {
     Effect.gen(function* () {
       const { adapter, secret, files, site } = yield* connected;
       const content = contentOf("Peas & <carrots>");
-      const live = yield* adapter.publish(
-        yield* siteCallOf("wordpress", secret, files, content, "key-publish"),
-      );
+      const publishCall = yield* siteCallOf("wordpress", secret, files, content, "key-publish");
+      const live = yield* adapter.publish(publishCall);
       assert.strictEqual(live._tag, "Live");
       const [post] = site.posts();
       assert.strictEqual(post?.title, "Peas &amp; &lt;carrots&gt;");
@@ -119,9 +115,14 @@ describe("WordPress, self-hosted", () => {
       assert.strictEqual(post?.featured, site.media()[0]?.id);
       assert.strictEqual(site.terms().categories.length, 2);
       // A second article showing the same file sends it no more.
-      yield* adapter.publish(
-        yield* siteCallOf("wordpress", secret, files, contentOf("Another"), "key-again"),
+      const againCall = yield* siteCallOf(
+        "wordpress",
+        secret,
+        files,
+        contentOf("Another"),
+        "key-again",
       );
+      yield* adapter.publish(againCall);
       assert.strictEqual(site.media().length, 1);
       assert.strictEqual(site.terms().categories.length, 2);
     }),
@@ -130,7 +131,8 @@ describe("WordPress, self-hosted", () => {
   it.live("a post the site publishes itself is sent with its time", () =>
     Effect.gen(function* () {
       const { adapter, secret, files, site } = yield* connected;
-      const at = DateTime.add(yield* DateTime.now, { days: 2 });
+      const now = yield* DateTime.now;
+      const at = DateTime.add(now, { days: 2 });
       const call = yield* siteCallOf(
         "wordpress",
         secret,
@@ -186,14 +188,17 @@ describe("WordPress, self-hosted", () => {
           contentOf("Common title"),
           "key-common",
         );
-        assert.deepStrictEqual(yield* adapter.find(call), { _tag: "Absent" });
-        assert.deepStrictEqual(yield* adapter.resume(call), {
+        const initialFind = yield* adapter.find(call);
+        assert.deepStrictEqual(initialFind, { _tag: "Absent" });
+        const resumed = yield* adapter.resume(call);
+        assert.deepStrictEqual(resumed, {
           _tag: "Unknown",
           reason: "interrupted",
         });
         site.plant("Common title", 7);
         site.plant("Common title", 7);
-        assert.deepStrictEqual(yield* adapter.find(call), {
+        const ambiguousFind = yield* adapter.find(call);
+        assert.deepStrictEqual(ambiguousFind, {
           _tag: "Unknown",
           reason: "severalOnSite",
         });
@@ -208,9 +213,14 @@ describe("WordPress, self-hosted", () => {
     Effect.gen(function* () {
       const { adapter, secret, files, site } = yield* connected;
       site.dropCover();
-      yield* adapter.publish(
-        yield* siteCallOf("wordpress", secret, files, contentOf("A lost cover"), "key-cover"),
+      const coverCall = yield* siteCallOf(
+        "wordpress",
+        secret,
+        files,
+        contentOf("A lost cover"),
+        "key-cover",
       );
+      yield* adapter.publish(coverCall);
       assert.strictEqual(site.posts().length, 1);
       assert.strictEqual(site.media().length, 2);
       assert.strictEqual(site.posts()[0]?.featured, site.media()[1]?.id);
@@ -222,9 +232,14 @@ describe("WordPress, self-hosted", () => {
     () =>
       Effect.gen(function* () {
         const { adapter, secret, files, site } = yield* connected;
-        const live = yield* adapter.publish(
-          yield* siteCallOf("wordpress", secret, files, contentOf("Before"), "key-change"),
+        const changeCall = yield* siteCallOf(
+          "wordpress",
+          secret,
+          files,
+          contentOf("Before"),
+          "key-change",
         );
+        const live = yield* adapter.publish(changeCall);
         const id = live._tag === "Live" ? live.platformPostId : "";
         yield* adapter.update(siteChangeOf("wordpress", secret, files, id, contentOf("After")));
         assert.strictEqual(site.posts()[0]?.title, "After");
@@ -272,15 +287,14 @@ describe("WordPress.com", () => {
       assert.strictEqual(reached?.platformAccountId, "4242");
       assert.strictEqual(reached?.handle, "synthetic.wordpress.test");
       const { files } = takenFiles();
-      const live = yield* adapter.publish(
-        yield* siteCallOf(
-          "wordpressCom",
-          reached?.secret as Secret,
-          files,
-          contentOf("On WordPress.com"),
-          "key-com",
-        ),
+      const comCall = yield* siteCallOf(
+        "wordpressCom",
+        reached?.secret as Secret,
+        files,
+        contentOf("On WordPress.com"),
+        "key-com",
       );
+      const live = yield* adapter.publish(comCall);
       assert.strictEqual(live._tag, "Live");
       assert.strictEqual(com.posts()[0]?.title, "On WordPress.com");
       assert.isTrue(com.requests().some((request) => request.path === "/wp/v2/sites/4242/posts"));

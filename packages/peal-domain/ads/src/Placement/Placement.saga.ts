@@ -5,7 +5,7 @@ import { Activity, DurableClock } from "effect/workflow";
 import { networkAccountOf } from "../AdAccount/AdAccount.id.ts";
 import { Boost } from "../Boost/Boost.aggregate.ts";
 import { BoostId } from "../Boost/Boost.id.ts";
-import { type Asked, type BoostState, lastCallOf } from "../Boost/BoostState.ts";
+import { type Asked, type BoostState, lastCallOf, objectOf } from "../Boost/BoostState.ts";
 import { CurrentModes } from "../CurrentModes.context.ts";
 import { Activation } from "./Activation.decision.ts";
 import { callsOf, creates } from "./Calls.ts";
@@ -81,6 +81,7 @@ export const PlacementLive = Placement.toLayer(
 
     return Effect.fn(function* ({ key: boostId }) {
       const read = boosts.get(boostId);
+      const readAsked = Effect.map(read, asked);
       const { ids, end, start, lookUp, settlePending, sent } = callsOf(
         boostId,
         `Placement/${boostId}`,
@@ -95,17 +96,12 @@ export const PlacementLive = Placement.toLayer(
       // Make one object, paused, unless it is made already.
       const make = (step: (typeof creates)[number]) =>
         Effect.gen(function* () {
-          let s = asked(yield* read);
+          let s = yield* readAsked;
           if (s === undefined) return "Stop" as Next;
           const pending = yield* settlePending(s);
-          s = asked(yield* read);
+          s = yield* readAsked;
           if (s === undefined) return "Stop" as Next;
-          const current =
-            step.step === "createCampaign"
-              ? s.objects.campaignId
-              : step.step === "createAdSet"
-                ? s.objects.adSetId
-                : s.objects.adId;
+          const current = objectOf(s.objects, step.step);
           if (current !== null) return "Continue" as Next;
           // A call of this step just settled: unknown waits for the next attempt, absent is made now.
           if (pending !== undefined && pending.outcome._tag === "Unknown") return "Retry" as Next;
@@ -124,12 +120,9 @@ export const PlacementLive = Placement.toLayer(
             if (looked._tag !== "Absent") return yield* end(seq, looked);
           }
           const account = networkAccountOf(s.order.adAccountId);
-          const parentId =
-            step.step === "createAdSet"
-              ? s.objects.campaignId
-              : step.step === "createAd"
-                ? s.objects.adSetId
-                : null;
+          let parentId: string | null = null;
+          if (step.step === "createAdSet") parentId = s.objects.campaignId;
+          else if (step.step === "createAd") parentId = s.objects.adSetId;
           const create = network.create({
             networkAccountId: account,
             adAccountId: s.order.adAccountId,
@@ -143,10 +136,10 @@ export const PlacementLive = Placement.toLayer(
       // Turn on an object under the paused campaign: a state, so it may be sent again.
       const turnOn = (step: "activateAd" | "activateAdSet") =>
         Effect.gen(function* () {
-          let s = asked(yield* read);
+          let s = yield* readAsked;
           if (s === undefined) return "Stop" as Next;
           const pending = yield* settlePending(s);
-          s = asked(yield* read);
+          s = yield* readAsked;
           if (s === undefined) return "Stop" as Next;
           if (pending !== undefined && pending.outcome._tag === "Unknown") return "Retry" as Next;
           const last = lastCallOf(s, step)?.outcome;
@@ -172,13 +165,13 @@ export const PlacementLive = Placement.toLayer(
 
       // The one request that spends, after the ceiling's last check.
       const spend = Effect.gen(function* () {
-        let s = asked(yield* read);
+        let s = yield* readAsked;
         if (s === undefined) return "Stop" as Next;
         const pending = yield* settlePending(s);
         // A start cut short is settled by what the network says, never sent again in this attempt.
         if (pending !== undefined)
           return pending.next === "Continue" ? ("Stop" as Next) : pending.next;
-        s = asked(yield* read);
+        s = yield* readAsked;
         if (s === undefined || s.objects.campaignId === null) return "Stop" as Next;
         const account = networkAccountOf(s.order.adAccountId);
         const modes = yield* settings.modes;
@@ -201,7 +194,7 @@ export const PlacementLive = Placement.toLayer(
       // Hold the post for the boost: publishing then keeps it as it is.
       const hold = (name: string) =>
         Effect.gen(function* () {
-          const s = asked(yield* read);
+          const s = yield* readAsked;
           if (s === undefined) return "Stop" as Next;
           const held = yield* posts
             .hold({
@@ -217,13 +210,14 @@ export const PlacementLive = Placement.toLayer(
                 PostsUnavailable: () => Effect.succeed<Next>("Retry"),
               }),
             );
+
           return held;
         });
 
       // Read the account from the network now.
       const check = (name: string) =>
         Effect.gen(function* () {
-          const s = asked(yield* read);
+          const s = yield* readAsked;
           if (s === undefined) return "Stop" as Next;
           const account = networkAccountOf(s.order.adAccountId);
           return yield* gate
@@ -255,27 +249,26 @@ export const PlacementLive = Placement.toLayer(
                 // A read the gate did not take, or lost, changed nothing: tried again later.
                 NotTaken: () => Effect.succeed<Next>("Retry"),
                 Lost: () => Effect.succeed<Next>("Retry"),
-                NetworkRefused: (refused) =>
-                  refused.kind === "unavailable"
-                    ? Effect.succeed<Next>("Retry")
-                    : refused.kind === "tokenRejected"
-                      ? fail(name, "reconnectNeeded")
-                      : fail(
-                          name,
-                          refused.kind === "accountUnusable" ? "accountUnusable" : "refused",
-                          refused.code,
-                        ),
+                NetworkRefused: (refused) => {
+                  if (refused.kind === "unavailable") return Effect.succeed<Next>("Retry");
+                  if (refused.kind === "tokenRejected") return fail(name, "reconnectNeeded");
+                  return fail(
+                    name,
+                    refused.kind === "accountUnusable" ? "accountUnusable" : "refused",
+                    refused.code,
+                  );
+                },
               }),
             );
         });
 
       // Past the last attempt: hold the campaign paused if it was ever told to run, then fail.
       const giveUp = Effect.gen(function* () {
-        let s = asked(yield* read);
+        let s = yield* readAsked;
         if (s === undefined) return;
         const pending = yield* settlePending(s);
         if (pending !== undefined && pending.next === "Stop") return;
-        s = asked(yield* read);
+        s = yield* readAsked;
         if (s === undefined) return;
         const tried = s.calls.some((call) => call.step === "activateCampaign");
         const campaignId = s.objects.campaignId;
@@ -323,6 +316,7 @@ export const PlacementLive = Placement.toLayer(
             const next = yield* step(`${name}/${n}`, run);
             if (next !== "Continue") return next;
           }
+
           return "Stop" as Next;
         });
 

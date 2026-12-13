@@ -18,6 +18,7 @@ import { PlatformServices } from "alchemy/Util/PlatformServices";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import {
   accountsMonthly,
@@ -36,30 +37,49 @@ import {
 } from "../src/Catalogue.ts";
 import { environmentSettings } from "../src/Settings.ts";
 
-type Props = Readonly<Record<string, unknown>>;
+type PropValue =
+  | string
+  | number
+  | boolean
+  | null
+  | undefined
+  | Redacted.Redacted<string>
+  | ReadonlyArray<PropValue>
+  | Props;
+
+interface Props {
+  readonly [key: string]: PropValue;
+}
+
+interface MutableProps {
+  [key: string]: PropValue;
+}
 
 /** What each recorded Stripe resource answers with besides its props: ids named after its logical id. */
-const attributesOf = (type: string, id: string, props: Props): Props => ({
-  ...props,
-  id: `${id}-id`,
-  ...(type === "Stripe.WebhookEndpoint" ? { secret: Redacted.make(`${id}-secret-synthetic`) } : {}),
-  ...(type === "Stripe.EventDestination"
-    ? { signingSecret: Redacted.make(`${id}-secret-synthetic`) }
-    : {}),
-});
+const attributesOf = (type: string, id: string, props: Props) => {
+  const attrs: MutableProps = {};
+  Object.assign(attrs, props);
+  attrs["id"] = `${id}-id`;
+  if (type === "Stripe.WebhookEndpoint") {
+    attrs["secret"] = Redacted.make(`${id}-secret-synthetic`);
+  }
+  if (type === "Stripe.EventDestination") {
+    attrs["signingSecret"] = Redacted.make(`${id}-secret-synthetic`);
+  }
+  return attrs;
+};
 
 const recording: ProviderCollectionService = {
   kind: "ProviderCollection",
   // SAFETY: every type is answered with its props and synthetic ids, which
   // is all the catalogue reads of another resource.
-  get: <R extends ResourceLike>(type: string) =>
-    ({
-      list: () => Effect.succeed([]),
-      read: () => Effect.undefined,
-      reconcile: ({ id, news }: { readonly id: string; readonly news: Props }) =>
-        Effect.succeed(attributesOf(type, id, news)),
-      delete: () => Effect.void,
-    }) as unknown as ProviderService<R>,
+  get: <R extends ResourceLike>(type: string): ProviderService<R> => ({
+    list: () => Effect.succeed([]),
+    read: () => Effect.undefined,
+    reconcile: ({ id, news }) =>
+      Effect.succeed(attributesOf(type, id, (news ?? {}) as Props) as any),
+    delete: () => Effect.void,
+  }),
   providers: {},
 };
 
@@ -83,6 +103,7 @@ const record = (stage: "sandbox" | "production") => {
       Effect.flatMap((plan) => Apply.apply(plan)),
       Effect.provide(compiled.services),
     );
+
     const recorded: ReadonlyArray<Recorded> = Object.values(rows["Environment"]?.[stage] ?? {}).map(
       (row) => ({
         type: row.resourceType,
@@ -209,7 +230,9 @@ describe("the payment provider's catalogue", () => {
       const sandbox = yield* record("sandbox");
       const production = yield* record("production");
       const webhook = find(production.recorded, "Webhook");
-      assert.match(String(webhook["url"]), /^https:\/\/[^/]+\/api\/stripe\/events$/u);
+      const rawWebhookUrl = webhook["url"];
+      const webhookUrl = Predicate.isString(rawWebhookUrl) ? rawWebhookUrl : "";
+      assert.match(webhookUrl, /^https:\/\/[^/]+\/api\/stripe\/events$/u);
       assert.deepStrictEqual(webhook["enabledEvents"], [...webhookEvents]);
       const thin = find(production.recorded, "MeterErrors");
       assert.strictEqual(thin["eventPayload"], "thin");

@@ -71,6 +71,7 @@ export class RecyclingRule extends Domain.Aggregate(
         ) {
           return yield* RecyclingEndsTooSoon.make({ firstDueAt: s.nextDueAt });
         }
+
         return [RecyclingChanged.make({ ending: cmd.ending, variants: cmd.variants })];
       }),
       PauseRecycling: Effect.fn(function* (s, cmd) {
@@ -78,11 +79,13 @@ export class RecyclingRule extends Domain.Aggregate(
         yield* mayChange(s.workspaceId, s.starter);
         const over = ended(s, cmd.ruleId);
         if (over !== undefined) return yield* over;
+
         return s.status._tag === "Paused" ? [] : [RecyclingPaused.make()];
       }),
       StopRecycling: Effect.fn(function* (s, cmd) {
         if (s._tag !== "Kept") return yield* RecyclingRuleNotFound.make({ ruleId: cmd.ruleId });
         yield* mayChange(s.workspaceId, s.starter);
+
         return s.status._tag === "Ended" ? [] : [RecyclingEnded.make({ reason: "stopped" })];
       }),
       MakeOccurrence: (s, cmd, { now }) => {

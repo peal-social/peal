@@ -18,6 +18,7 @@ import { roleTable } from "../Auth/Roles.ts";
 export const MembersLive = Members.toLayer(
   Effect.gen(function* () {
     const access = yield* AccessInternalApi.Client;
+
     return {
       now: ({ workspaceId, userId }) =>
         access.Standing.get(WorkspaceId.make(workspaceId), { atLeast: [] }).pipe(

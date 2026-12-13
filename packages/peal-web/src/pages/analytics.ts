@@ -242,7 +242,7 @@ const retryBestTimesCmd = Command.make("Analytics/BestTimes/Retry", {}, () =>
 
 const BestTimesWidgetBody = Html.component({
   message: BestTimesWidgetMsg,
-  model: Schema.Struct({}),
+  model: Schema.Null,
   name: "AnalyticsBestTimesWidgetBody",
   props: Schema.Struct({
     channelId: Schema.NullOr(Schema.String),
@@ -269,7 +269,7 @@ const BestTimesWidgetBody = Html.component({
     },
   },
 }).make({
-  init: () => ({}),
+  init: () => null,
   update: {
     ClickedRetry: ($) => $.run(retryBestTimesCmd.make().pipe(Command.asNoop)),
   },

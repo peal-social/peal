@@ -17,6 +17,7 @@ import { openWorkspace, secretOf } from "./accounts.ts";
 // Synthetic ids only. The command line signs in with an API key, as a script does.
 const keys = Effect.gen(function* () {
   const person = yield* openWorkspace("ws-1");
+
   return {
     owner: yield* secretOf(person, "ws-1", [
       "post:read",
@@ -52,6 +53,7 @@ const peal$ = (args: ReadonlyArray<string>, key: string) =>
     );
     const out = (yield* TestConsole.logLines).map(String).join("\n");
     const err = (yield* TestConsole.errorLines).map(String).join("\n");
+
     return { exit, out, err };
   }).pipe(Effect.provide(TestConsole.layer));
 

@@ -28,6 +28,7 @@ const setUp = Effect.gen(function* () {
     identifier: `@${account.handle}`,
     secret: account.appPassword,
   });
+
   return { pds, http, adapter, reached };
 });
 
@@ -62,7 +63,8 @@ describe("Bluesky", () => {
     () =>
       Effect.gen(function* () {
         const { pds, adapter, reached } = yield* setUp;
-        const outcome = yield* adapter.publish(yield* callOf(reached.secret, "key-1"));
+        const call = yield* callOf(reached.secret, "key-1");
+        const outcome = yield* adapter.publish(call);
         assert.strictEqual(outcome._tag, "Live");
         const [record] = pds.records();
         assert.strictEqual(pds.blobs().length, 1);
@@ -83,7 +85,8 @@ describe("Bluesky", () => {
         const { pds, http, adapter, reached } = yield* setUp;
         const call = yield* callOf(reached.secret, "key-lost");
         yield* http.next(origin, (request) => request.path.endsWith("createRecord"), "loseAnswer");
-        assert.deepStrictEqual(yield* adapter.publish(call), {
+        const published = yield* adapter.publish(call);
+        assert.deepStrictEqual(published, {
           _tag: "Unknown",
           reason: "noResponse",
         });
@@ -108,14 +111,14 @@ describe("Bluesky", () => {
   it.effect("a thread's next part answers the part before it", () =>
     Effect.gen(function* () {
       const { pds, adapter, reached } = yield* setUp;
-      const first = yield* adapter.publish(yield* callOf(reached.secret, "key-thread-0"));
+      const firstCall = yield* callOf(reached.secret, "key-thread-0");
+      const first = yield* adapter.publish(firstCall);
       const uri = first._tag === "Live" ? first.platformPostId : "";
-      yield* adapter.publish(
-        yield* callOf(reached.secret, "key-thread-1", {
-          media: [],
-          replyTo: { parent: uri, root: uri },
-        }),
-      );
+      const replyCall = yield* callOf(reached.secret, "key-thread-1", {
+        media: [],
+        replyTo: { parent: uri, root: uri },
+      });
+      yield* adapter.publish(replyCall);
       const reply = pds.records()[1]?.value as { reply?: { parent: { uri: string } } };
       assert.strictEqual(reply.reply?.parent.uri, uri);
     }),
@@ -141,9 +144,8 @@ describe("Bluesky", () => {
     Effect.gen(function* () {
       const { pds, adapter, reached } = yield* setUp;
       pds.expire();
-      const refused = yield* adapter
-        .publish(yield* callOf(reached.secret, "key-expired", { media: [] }))
-        .pipe(Effect.flip);
+      const expiredCall = yield* callOf(reached.secret, "key-expired", { media: [] });
+      const refused = yield* adapter.publish(expiredCall).pipe(Effect.flip);
       assert.strictEqual(refused._tag, "TokenRefused");
     }),
   );
@@ -151,34 +153,32 @@ describe("Bluesky", () => {
   it.effect("a post is deleted, and one already gone says so", () =>
     Effect.gen(function* () {
       const { pds, adapter, reached } = yield* setUp;
-      const live = yield* adapter.publish(yield* callOf(reached.secret, "key-delete"));
+      const deleteCall = yield* callOf(reached.secret, "key-delete");
+      const live = yield* adapter.publish(deleteCall);
       const platformPostId = live._tag === "Live" ? live.platformPostId : "";
       const remove = adapter.remove;
       if (remove === undefined) return assert.fail("Bluesky deletes");
-      assert.deepStrictEqual(
-        yield* remove({
-          grant: { socialAccountId, secret: reached.secret },
-          platformPostId,
-          resumed: false,
-        }),
-        { alreadyGone: false },
-      );
+      const firstRemoval = yield* remove({
+        grant: { socialAccountId, secret: reached.secret },
+        platformPostId,
+        resumed: false,
+      });
+      assert.deepStrictEqual(firstRemoval, { alreadyGone: false });
       assert.strictEqual(pds.records().length, 0);
-      assert.deepStrictEqual(
-        yield* remove({
-          grant: { socialAccountId, secret: reached.secret },
-          platformPostId,
-          resumed: true,
-        }),
-        { alreadyGone: true },
-      );
+      const repeatRemoval = yield* remove({
+        grant: { socialAccountId, secret: reached.secret },
+        platformPostId,
+        resumed: true,
+      });
+      assert.deepStrictEqual(repeatRemoval, { alreadyGone: true });
     }),
   );
 
   it.effect("a delete whose answer was lost is unavailable, to be made again: never a defect", () =>
     Effect.gen(function* () {
       const { http, adapter, reached } = yield* setUp;
-      const live = yield* adapter.publish(yield* callOf(reached.secret, "key-delete-lost"));
+      const deleteLostCall = yield* callOf(reached.secret, "key-delete-lost");
+      const live = yield* adapter.publish(deleteLostCall);
       const platformPostId = live._tag === "Live" ? live.platformPostId : "";
       yield* http.next(origin, (request) => request.path.endsWith("deleteRecord"), "loseAnswer");
       const lost = yield* adapter.remove!({
@@ -188,14 +188,12 @@ describe("Bluesky", () => {
       }).pipe(Effect.flip);
       assert.strictEqual(lost._tag, "Unavailable");
       // Made again, it finds the post gone.
-      assert.deepStrictEqual(
-        yield* adapter.remove!({
-          grant: { socialAccountId, secret: reached.secret },
-          platformPostId,
-          resumed: true,
-        }),
-        { alreadyGone: true },
-      );
+      const repeatRemoval = yield* adapter.remove!({
+        grant: { socialAccountId, secret: reached.secret },
+        platformPostId,
+        resumed: true,
+      });
+      assert.deepStrictEqual(repeatRemoval, { alreadyGone: true });
     }),
   );
 
@@ -203,7 +201,8 @@ describe("Bluesky", () => {
     Effect.gen(function* () {
       const { pds, adapter, reached } = yield* setUp;
       const grant = { socialAccountId, secret: reached.secret };
-      const live = yield* adapter.publish(yield* callOf(reached.secret, "key-read"));
+      const readCall = yield* callOf(reached.secret, "key-read");
+      const live = yield* adapter.publish(readCall);
       const uri = live._tag === "Live" ? live.platformPostId : "";
       pds.replyTo(uri, "A synthetic reply");
       const counted = yield* adapter.postCounts!(grant, uri);
@@ -211,8 +210,10 @@ describe("Bluesky", () => {
         _tag: "Counted",
         counts: { likes: 7, comments: 1, shares: 2, quotes: 1, impressions: null },
       });
-      assert.deepStrictEqual(yield* adapter.postCounts!(grant, `${uri}-gone`), { _tag: "Missing" });
-      assert.deepStrictEqual(yield* adapter.accountCounts!(grant), {
+      const missingCounts = yield* adapter.postCounts!(grant, `${uri}-gone`);
+      assert.deepStrictEqual(missingCounts, { _tag: "Missing" });
+      const accountCounts = yield* adapter.accountCounts!(grant);
+      assert.deepStrictEqual(accountCounts, {
         followers: 12,
         following: 3,
         posts: 1,

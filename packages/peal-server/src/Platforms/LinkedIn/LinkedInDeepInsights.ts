@@ -6,6 +6,7 @@ import {
 } from "@distilled.cloud/linkedin/linkedin";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Predicate from "effect/Predicate";
 import { maxCount } from "peal-domain-analytics/Metrics";
 import type { Range } from "peal-domain-analytics/Range";
 import { instantOf } from "peal-domain-shared/CalendarDay";
@@ -22,13 +23,13 @@ import type { LinkedInSettings } from "./LinkedInSettings.ts";
 
 const statisticsScope = "rw_organization_admin";
 
-const countOf = (value: unknown): number | null =>
-  typeof value === "number" && Number.isFinite(value) && value >= 0
+const countOf = (value: number | null | undefined): number | null =>
+  Predicate.isNumber(value) && Number.isFinite(value) && value >= 0
     ? Math.min(Math.round(value), maxCount)
     : null;
 
-const numOf = (value: unknown): number | null =>
-  typeof value === "number" && Number.isFinite(value) ? Math.round(value * 10_000) / 10_000 : null;
+const numOf = (value: number | null | undefined): number | null =>
+  Predicate.isNumber(value) && Number.isFinite(value) ? Math.round(value * 10_000) / 10_000 : null;
 
 const mapLinkedinFailure = (failed: Failed): LiveReadError => {
   if (failed._tag !== "Answered") return { _tag: "LiveUnavailable" };
@@ -232,6 +233,7 @@ export const linkedinDeepInsights = (
             onLinkedIn(http, settings, call.secret.accessToken),
             Effect.mapError(mapLinkedinFailure),
           );
+
           const first = response.elements?.[0];
           return {
             seniority: mapSegments(
@@ -276,6 +278,7 @@ export const linkedinDeepInsights = (
             onLinkedIn(http, settings, call.secret.accessToken),
             Effect.mapError(mapLinkedinFailure),
           );
+
           const summaries = metadata.reactionSummaries;
           const commentsCount = countOf(metadata.commentSummary?.count);
           if (summaries === undefined) {

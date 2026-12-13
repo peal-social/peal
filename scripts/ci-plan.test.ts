@@ -377,7 +377,7 @@ describe("the CI plan", () => {
 
     expect(emailsOnly.full).toBe(false);
     expect(emailsOnly.test_unit).toBe(true);
-    expect(emailsOnly.lint_ultracite).toBe(true);
+    expect(emailsOnly.lint).toBe(true);
     expect(emailsOnly.typecheck_packages).toBe(true);
     expect(emailsOnly.test_server).toBe(false);
     expect(emailsOnly.test_docs).toBe(false);
@@ -396,7 +396,7 @@ describe("the CI plan", () => {
 
     expect(designChange.affected).toContain("peal-emails");
     expect(designChange.affected).toContain("peal-ui");
-    expect(designChange.lint_effect).toBe(true);
+    expect(designChange.lint).toBe(true);
     expect(designChange.test_unit).toBe(true);
     expect(designChange.e2e).toBe(false);
 

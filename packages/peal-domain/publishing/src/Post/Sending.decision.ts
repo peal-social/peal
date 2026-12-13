@@ -81,6 +81,7 @@ export class Sending extends Domain.Decision(SendPost, {
           });
       }
     }
+
     return [
       post.record(
         PostCreated.make({

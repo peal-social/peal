@@ -62,6 +62,7 @@ export const DrizzleConversationStore = <E, R>(
     ConversationStore,
     Effect.gen(function* () {
       const { db, run } = yield* pool(url);
+
       const drop = (conversationIds: ReadonlyArray<string>) =>
         conversationIds.length === 0
           ? Effect.void
@@ -222,6 +223,7 @@ export const DrizzleConversationStore = <E, R>(
                 .from(conversations)
                 .where(eq(conversations.socialAccountId, read.socialAccountId)),
             );
+
             return {
               received,
               lastMessageAt: last?.at == null ? null : DateTime.makeUnsafe(dateAt(last.at)),
@@ -263,6 +265,7 @@ export const DrizzleConversationStore = <E, R>(
                   ),
                 ),
             );
+
             return Option.some({
               ...fact,
               outboundSinceLastInbound: Number(counted?.total ?? 0),
@@ -454,6 +457,7 @@ export const DrizzleConversationStore = <E, R>(
                 .orderBy(desc(conversations.lastMessageAt), desc(conversations.conversationId))
                 .limit(page.take + 1),
             );
+
             const listed = rows.map((row): ConversationRow => {
               const fact = conversationOf(row);
               const readAt = utcOrNull(row.readAt);
@@ -505,6 +509,7 @@ export const DrizzleConversationStore = <E, R>(
                 .groupBy(conversations.socialAccountId, conversations.platform)
                 .orderBy(conversations.socialAccountId),
             );
+
             const bySocialAccount = rows.map((row) => ({
               socialAccountId: row.socialAccountId as SocialAccountId,
               platform: row.platform as Platform,
@@ -530,6 +535,7 @@ export const DrizzleConversationStore = <E, R>(
                 .orderBy(desc(messages.sentAt), desc(messages.platformMessageId))
                 .limit(page.take + 1),
             );
+
             const listed = rows.map((row): MessageRow => ({
               platformMessageId: row.platformMessageId,
               fromSocialAccount: row.fromSocialAccount,
@@ -581,6 +587,7 @@ export const DrizzleMailboxIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<s
     MailboxIndex,
     Effect.gen(function* () {
       const { db, run } = yield* pool(url);
+
       return {
         put: (row) => {
           const values = { ...row, since: dateOf(row.since), nextReadAt: dateOf(row.nextReadAt) };
@@ -787,20 +794,26 @@ export const DrizzleMatchIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<str
                 kind === "reply"
                   ? deliveryStatus
                   : (existing.publicReplyStatus as DeliveryStatus | null);
+              let dmFailureCode: string | null = null;
+              if (kind === "dm") {
+                dmFailureCode = failureCode;
+              } else if (dmStatus === "failed") {
+                dmFailureCode = existing.failureCode;
+              }
+              let publicFailureCode: string | null = null;
+              if (kind === "reply") {
+                publicFailureCode = failureCode;
+              } else if (publicReplyStatus === "failed") {
+                publicFailureCode = existing.failureCode;
+              }
               const computed = computeMatchStatus({
                 outcome: existing.outcome as MatchRow["outcome"],
                 dmReplyId,
                 publicReplyId,
                 dmStatus,
                 publicReplyStatus,
-                dmFailureCode:
-                  kind === "dm" ? failureCode : dmStatus === "failed" ? existing.failureCode : null,
-                publicFailureCode:
-                  kind === "reply"
-                    ? failureCode
-                    : publicReplyStatus === "failed"
-                      ? existing.failureCode
-                      : null,
+                dmFailureCode,
+                publicFailureCode,
               });
               yield* run(
                 db

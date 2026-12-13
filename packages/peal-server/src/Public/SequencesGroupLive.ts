@@ -121,6 +121,7 @@ export const SequencesGroupLive = HttpApiBuilder.group(PublicApi, "sequences", (
               ...(query.limit === undefined ? {} : { take: query.limit }),
             })
             .pipe(answer({}));
+
           return {
             items: page.entries.map(toPublicSequenceFromRow),
             nextCursor: page.cursor,
@@ -162,6 +163,7 @@ export const SequencesGroupLive = HttpApiBuilder.group(PublicApi, "sequences", (
               }),
             );
           const created = yield* readSequence(sequenceId, asCaller).pipe(Effect.orDie);
+
           return toPublicSequence(created);
         }),
       )
@@ -171,6 +173,7 @@ export const SequencesGroupLive = HttpApiBuilder.group(PublicApi, "sequences", (
           yield* workspaceOf(request.headers, headers["peal-workspace"]);
           const asCaller = { headers: atSurface("api", request.headers) };
           const details = yield* readSequence(params.sequenceId, asCaller);
+
           return toPublicSequence(details);
         }),
       )
@@ -210,6 +213,7 @@ export const SequencesGroupLive = HttpApiBuilder.group(PublicApi, "sequences", (
               }),
             );
           const updated = yield* readSequence(sequenceId, asCaller);
+
           return toPublicSequence(updated);
         }),
       )
@@ -260,6 +264,7 @@ export const SequencesGroupLive = HttpApiBuilder.group(PublicApi, "sequences", (
             )
             .pipe(answer({ SequenceNotFound }));
           const details = yield* readSequence(sequenceId, asCaller);
+
           return toPublicSequence(details);
         }),
       )
@@ -286,6 +291,7 @@ export const SequencesGroupLive = HttpApiBuilder.group(PublicApi, "sequences", (
             )
             .pipe(answer({ SequenceNotFound }));
           const details = yield* readSequence(sequenceId, asCaller);
+
           return toPublicSequence(details);
         }),
       )
@@ -372,6 +378,7 @@ export const SequencesGroupLive = HttpApiBuilder.group(PublicApi, "sequences", (
             enrolledAt: now,
             updatedAt: now,
           };
+
           return toPublicEnrollment(stored);
         }),
       )
@@ -434,6 +441,7 @@ export const SequencesGroupLive = HttpApiBuilder.group(PublicApi, "sequences", (
               },
             )
             .pipe(answer({}));
+
           return {
             items: page.entries.map(toPublicEnrollment),
             nextCursor: page.cursor,

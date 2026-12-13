@@ -4,15 +4,18 @@ import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
-import * as Headers from "effect/http/Headers";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as TestClock from "effect/testing/TestClock";
 import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalApi.api";
 import { AllowanceClaim, type ClaimAnswer } from "peal-domain-publishing/Allowance/Claim.context";
 import { MonthlyAllowance } from "peal-domain-publishing/Allowance/MonthlyAllowance.middleware";
-import type { PostState } from "peal-domain-publishing/Post/PostState";
+import { RequestId } from "peal-domain-publishing/Approval/Request.id";
+import type { PostState, Status as PostStatus } from "peal-domain-publishing/Post/PostState";
 import { Month, monthOf } from "peal-domain-publishing/Schedule/Schedule";
+import { TimeZone } from "peal-domain-shared/TimeZone";
+import { UserId } from "peal-domain-shared/User.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { NoPartners } from "../src/Billing/Partners.ts";
 import {
   MonthlyAllowanceLive,
@@ -21,6 +24,7 @@ import {
 } from "../src/Publishing/AllowanceLive.ts";
 import { ClaimLedger, MemoryClaimLedger } from "../src/Publishing/ClaimLedger.ts";
 import { OutgoingReader } from "../src/Publishing/OutgoingReader.ts";
+import { rpcMiddlewareOptions } from "./stubs.ts";
 
 // The `MonthlyAllowance` middleware over a billing that, as billing's
 // `ClaimUsage` does, takes no claim on a month before the current one
@@ -29,16 +33,50 @@ import { OutgoingReader } from "../src/Publishing/OutgoingReader.ts";
 // a claim. Synthetic ids only.
 
 const now = DateTime.makeUnsafe("2026-12-01T00:00:20Z");
+type BillingClient = typeof BillingInternalApi.Client.Service;
 const postId = "post-synthetic";
-const workspaceId = "ws-synthetic";
+const workspaceId = WorkspaceId.make("ws-synthetic");
+
+const createdPost = (status: PostStatus): PostState => ({
+  _tag: "Created",
+  workspaceId,
+  authorId: null,
+  content: { parts: [] },
+  targets: [],
+  revision: 1,
+  requests: 0,
+  approvedSubject: null,
+  status,
+});
+
+const defaultSchedule = { at: now, timeZone: TimeZone.make("Europe/Paris") } as const;
+
+const pendingApprovalStatus = (month: Month): PostStatus => ({
+  _tag: "PendingApproval",
+  schedule: defaultSchedule,
+  slot: null,
+  month,
+  requestId: RequestId.make("req-synthetic"),
+  subjectHash: "hash-synthetic",
+  requestedBy: UserId.make("user-synthetic"),
+  asker: "person",
+});
+
+const scheduledStatus = (month: Month): PostStatus => ({
+  _tag: "Scheduled",
+  schedule: defaultSchedule,
+  slot: null,
+  month,
+});
 
 /** The middleware over a billing that records each month claimed, and a post that waits for approval in `pending`. */
 const world = (pending?: Month) => {
   const claimed: Array<string> = [];
   const claim = ({ month }: { readonly month: Month }) =>
     Effect.gen(function* () {
-      if (month < monthOf(yield* DateTime.now))
-        return yield* Effect.die(new Error("NotCurrentPeriod"));
+      const current = yield* DateTime.now;
+      if (month < monthOf(current)) return yield* Effect.die(new Error("NotCurrentPeriod"));
+
       claimed.push(month);
       return { _tag: "Granted" as const, month, fresh: true, round: 1 };
     });
@@ -47,14 +85,12 @@ const world = (pending?: Month) => {
     release: () => Effect.void,
     withClaim: (args, run) => Effect.flatMap(claim(args), run),
   });
-  const post = {
-    _tag: "Created",
-    workspaceId,
-    status: { _tag: "PendingApproval", month: pending },
-  };
+  const post = createdPost(
+    pending === undefined ? { _tag: "Draft" } : pendingApprovalStatus(pending),
+  );
   const reader = Layer.succeed(OutgoingReader, {
-    read: () => Effect.succeed(post as unknown as PostState),
-    current: () => Effect.succeed(post as unknown as PostState),
+    read: () => Effect.succeed(post),
+    current: () => Effect.succeed(post),
     rule: () => Effect.die(new Error("not read here")),
     timetable: () => Effect.die(new Error("not read here")),
     dispatch: () => Effect.die(new Error("not dispatched here")),
@@ -64,17 +100,20 @@ const world = (pending?: Month) => {
 };
 
 /** Runs a command's input through the middleware, and gives what its decision would read. */
-const decide = (input: Record<string, unknown>) =>
+const decide = (input: {
+  readonly postId: string;
+  readonly workspaceId?: WorkspaceId;
+  readonly when?: ReturnType<typeof instant>;
+}) =>
   Effect.gen(function* () {
     const middleware = yield* MonthlyAllowance;
     let read: ClaimAnswer | undefined;
     const decision = Effect.gen(function* () {
       read = yield* AllowanceClaim;
     });
-    const options = { payload: { input }, headers: Headers.empty } as unknown as Parameters<
-      typeof middleware
-    >[1];
+    const options = rpcMiddlewareOptions({ input });
     yield* Effect.scoped(middleware(decision as never, options));
+
     return read;
   });
 
@@ -153,13 +192,17 @@ describe("the monthly allowance", () => {
           Payer: {
             get: () => Effect.succeed({ customerId: workspaceId }),
           },
-          ClaimUsage: (_input: unknown, options?: { readonly commandId?: string }) =>
+          ClaimUsage: (
+            _input: Parameters<BillingClient["ClaimUsage"]>[0],
+            options?: { readonly commandId?: string },
+          ) =>
             Effect.gen(function* () {
               claimCalls += 1;
               if (claimCalls === 1) {
                 yield* Deferred.succeed(claimEntered, undefined);
                 yield* Deferred.await(releaseClaim);
               }
+
               const key = options?.commandId ?? `anon-${claimCalls}`;
               if (!receipts.has(key)) {
                 receipts.add(key);
@@ -167,7 +210,10 @@ describe("the monthly allowance", () => {
               }
               return { reply: { metered: true, used: billingUsed } };
             }),
-          ReturnUsage: (_input: unknown, options?: { readonly commandId?: string }) =>
+          ReturnUsage: (
+            _input: Parameters<BillingClient["ReturnUsage"]>[0],
+            options?: { readonly commandId?: string },
+          ) =>
             Effect.sync(() => {
               const key = options?.commandId ?? "ret";
               if (!receipts.has(key)) {
@@ -198,15 +244,15 @@ describe("the monthly allowance", () => {
         const program = Effect.gen(function* () {
           const middleware = yield* MonthlyAllowance;
           const ledger = yield* ClaimLedger;
-          const options = {
-            payload: { input: { postId, workspaceId, when: instant("2026-12-15T10:00:00Z") } },
-            headers: Headers.empty,
-          } as unknown as Parameters<typeof middleware>[1];
+          const options = rpcMiddlewareOptions({
+            input: { postId, workspaceId, when: instant("2026-12-15T10:00:00Z") },
+          });
 
           let postScheduled = false;
           const decision = Effect.gen(function* () {
             yield* AllowanceClaim;
             if (postScheduled) return yield* Effect.fail("InvalidTransition" as const);
+
             postScheduled = true;
             return "scheduled" as const;
           });
@@ -251,7 +297,10 @@ describe("the monthly allowance", () => {
 
         const billing = Layer.succeed(BillingInternalApi.Client, {
           Payer: { get: () => Effect.succeed({ customerId: workspaceId }) },
-          ClaimUsage: (_input: unknown, options?: { readonly commandId?: string }) =>
+          ClaimUsage: (
+            _input: Parameters<BillingClient["ClaimUsage"]>[0],
+            options?: { readonly commandId?: string },
+          ) =>
             Effect.sync(() => {
               const key = options?.commandId ?? "claim";
               if (!receipts.has(key)) {
@@ -260,7 +309,10 @@ describe("the monthly allowance", () => {
               }
               return { reply: { metered: true, used: billingUsed } };
             }),
-          ReturnUsage: (_input: unknown, options?: { readonly commandId?: string }) =>
+          ReturnUsage: (
+            _input: Parameters<BillingClient["ReturnUsage"]>[0],
+            options?: { readonly commandId?: string },
+          ) =>
             Effect.sync(() => {
               const key = options?.commandId ?? "ret";
               if (!receipts.has(key)) {
@@ -291,10 +343,9 @@ describe("the monthly allowance", () => {
         const program = Effect.gen(function* () {
           const middleware = yield* MonthlyAllowance;
           const ledger = yield* ClaimLedger;
-          const options = {
-            payload: { input: { postId, workspaceId, when: instant("2026-12-15T10:00:00Z") } },
-            headers: Headers.empty,
-          } as unknown as Parameters<typeof middleware>[1];
+          const options = rpcMiddlewareOptions({
+            input: { postId, workspaceId, when: instant("2026-12-15T10:00:00Z") },
+          });
 
           const failingDecision = Effect.gen(function* () {
             yield* AllowanceClaim;
@@ -304,6 +355,7 @@ describe("the monthly allowance", () => {
           });
           const succeedingDecision = Effect.gen(function* () {
             yield* AllowanceClaim;
+
             return "scheduled" as const;
           });
 
@@ -357,11 +409,7 @@ describe("the monthly allowance", () => {
           Room: () => Effect.succeed({ paused: null }),
         } as never);
 
-        let livePost: PostState = {
-          _tag: "Created",
-          workspaceId,
-          status: { _tag: "Scheduled", month: "2026-12" },
-        } as unknown as PostState;
+        let livePost: PostState = createdPost(scheduledStatus(Month.make("2026-12")));
 
         const reader = Layer.succeed(OutgoingReader, {
           read: () => Effect.succeed({ _tag: "Absent" } as PostState),
@@ -390,14 +438,16 @@ describe("the monthly allowance", () => {
           // Delayed Release.policy invokes release after immediate reschedule into 2026-12:
           yield* claims.release(args);
           assert.strictEqual(billingUsed, 1);
-          assert.isTrue(Option.isSome(yield* ledger.get(args.claimId)));
-          assert.strictEqual(Option.getOrThrow(yield* ledger.get(args.claimId)).held, true);
+          const kept = yield* ledger.get(args.claimId);
+          assert.isTrue(Option.isSome(kept));
+          assert.strictEqual(Option.getOrThrow(kept).held, true);
 
           // Once the post is truly Draft or Deleted, release returns the unit:
-          livePost = { _tag: "Deleted", workspaceId } as unknown as PostState;
+          livePost = { _tag: "Deleted", workspaceId };
           yield* claims.release(args);
           assert.strictEqual(billingUsed, 0);
-          assert.strictEqual(Option.getOrThrow(yield* ledger.get(args.claimId)).held, false);
+          const released = yield* ledger.get(args.claimId);
+          assert.strictEqual(Option.getOrThrow(released).held, false);
         }).pipe(Effect.provide(layer));
       }),
   );
@@ -426,20 +476,11 @@ describe("the monthly allowance", () => {
             })),
         } as never);
 
-        let livePost: PostState = {
-          _tag: "Created",
-          workspaceId,
-          status: { _tag: "PendingApproval", month: "2026-12" },
-        } as unknown as PostState;
+        let livePost: PostState = createdPost(pendingApprovalStatus(Month.make("2026-12")));
 
         const reader = Layer.succeed(OutgoingReader, {
           // Lagging Outgoing view still reports Draft!
-          read: () =>
-            Effect.succeed({
-              _tag: "Created",
-              workspaceId,
-              status: { _tag: "Draft" },
-            } as unknown as PostState),
+          read: () => Effect.succeed(createdPost({ _tag: "Draft" })),
           // Strong PostSnapshot reports actual live state:
           current: () => Effect.sync(() => livePost),
           rule: () => Effect.die(new Error("not read here")),
@@ -485,11 +526,7 @@ describe("the monthly allowance", () => {
 
           // 4. Non-PendingApproval post receives Refused (never bypasses allowance with Granted).
           paused = null;
-          livePost = {
-            _tag: "Created",
-            workspaceId,
-            status: { _tag: "Draft" },
-          } as unknown as PostState;
+          livePost = createdPost({ _tag: "Draft" });
           const notWaiting = yield* decide({ postId });
           assert.strictEqual(notWaiting?._tag, "Refused");
         }).pipe(Effect.provide(layer));
@@ -505,7 +542,10 @@ describe("the monthly allowance", () => {
         const receipts = new Set<string>();
         const billing = Layer.succeed(BillingInternalApi.Client, {
           Payer: { get: () => Effect.succeed({ customerId: workspaceId }) },
-          ClaimUsage: (_input: unknown, options?: { readonly commandId?: string }) =>
+          ClaimUsage: (
+            _input: Parameters<BillingClient["ClaimUsage"]>[0],
+            options?: { readonly commandId?: string },
+          ) =>
             Effect.sync(() => {
               const key = options?.commandId ?? "claim";
               if (!receipts.has(key)) {
@@ -514,7 +554,10 @@ describe("the monthly allowance", () => {
               }
               return { reply: { metered: true, used: billingUsed } };
             }),
-          ReturnUsage: (_input: unknown, options?: { readonly commandId?: string }) =>
+          ReturnUsage: (
+            _input: Parameters<BillingClient["ReturnUsage"]>[0],
+            options?: { readonly commandId?: string },
+          ) =>
             Effect.sync(() => {
               const key = options?.commandId ?? "ret";
               if (!receipts.has(key)) {
@@ -527,21 +570,13 @@ describe("the monthly allowance", () => {
         } as never);
 
         const posts = new Map<string, PostState>([
-          [
-            "post-post-commit-timeout",
-            { _tag: "Created", workspaceId, status: { _tag: "Draft" } } as unknown as PostState,
-          ],
-          [
-            "post-pre-commit-fail",
-            { _tag: "Created", workspaceId, status: { _tag: "Draft" } } as unknown as PostState,
-          ],
+          ["post-post-commit-timeout", createdPost({ _tag: "Draft" })],
+          ["post-pre-commit-fail", createdPost({ _tag: "Draft" })],
         ]);
 
         const reader = Layer.succeed(OutgoingReader, {
-          read: (id) =>
-            Effect.sync(() => posts.get(id) ?? ({ _tag: "Absent" } as unknown as PostState)),
-          current: (id) =>
-            Effect.sync(() => posts.get(id) ?? ({ _tag: "Absent" } as unknown as PostState)),
+          read: (id) => Effect.sync(() => posts.get(id) ?? { _tag: "Absent" }),
+          current: (id) => Effect.sync(() => posts.get(id) ?? { _tag: "Absent" }),
           rule: () => Effect.die(new Error("not read here")),
           timetable: () => Effect.die(new Error("not read here")),
           dispatch: () => Effect.die(new Error("not dispatched here")),
@@ -565,11 +600,7 @@ describe("the monthly allowance", () => {
           const timeoutErr = yield* claims
             .withClaim(committedArgs, () =>
               Effect.gen(function* () {
-                posts.set("post-post-commit-timeout", {
-                  _tag: "Created",
-                  workspaceId,
-                  status: { _tag: "Scheduled", month },
-                } as unknown as PostState);
+                posts.set("post-post-commit-timeout", createdPost(scheduledStatus(month)));
                 return yield* Domain.ConsistencyTimeout.make({
                   view: "Outgoing",
                   key: "post-post-commit-timeout",
@@ -581,8 +612,9 @@ describe("the monthly allowance", () => {
             .pipe(Effect.flip);
           assert.strictEqual(timeoutErr._tag, "ConsistencyTimeout");
           assert.strictEqual(billingUsed, 1);
+          const committedRow = yield* ledger.get(committedArgs.claimId);
           assert.deepStrictEqual(
-            yield* ledger.get(committedArgs.claimId),
+            committedRow,
             Option.some({ claimId: committedArgs.claimId, round: 1, held: true }),
           );
 
@@ -597,8 +629,9 @@ describe("the monthly allowance", () => {
             .pipe(Effect.flip);
           assert.strictEqual(rejected, "SlotTaken");
           assert.strictEqual(billingUsed, 1);
+          const rejectedRow = yield* ledger.get(rejectedArgs.claimId);
           assert.deepStrictEqual(
-            yield* ledger.get(rejectedArgs.claimId),
+            rejectedRow,
             Option.some({ claimId: rejectedArgs.claimId, round: 1, held: false }),
           );
         }).pipe(Effect.provide(layer));

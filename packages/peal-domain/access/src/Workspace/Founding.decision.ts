@@ -34,6 +34,7 @@ export class Founding extends Domain.Decision(CreateWorkspace, {
     if (workspace.state._tag !== "Absent" || id.state._tag !== "Free")
       return yield* WorkspaceExists.make();
     if (claim.state._tag !== "Free") return yield* SlugTaken.make();
+
     return [
       workspace.record(WorkspaceCreated.make({ owner: userId, name: cmd.name, slug: cmd.slug })),
       claim.record(SlugClaimed.make({ workspaceId: workspace.id })),

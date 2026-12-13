@@ -20,6 +20,7 @@ import * as Formatter from "effect/Formatter";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { issueKey, openWorkspace, originOf } from "./accounts.ts";
 
@@ -40,7 +41,7 @@ const crawler = {
 };
 
 let failures = 0;
-const check = (name: string, ok: boolean, detail?: unknown) =>
+const check = <T>(name: string, ok: boolean, detail?: T) =>
   Effect.suspend(() => {
     if (!ok) failures += 1;
     return Console.log(
@@ -50,11 +51,11 @@ const check = (name: string, ok: boolean, detail?: unknown) =>
 
 const JsonText = Schema.fromJsonString(Schema.Json);
 
-const call = (
+const call = <T>(
   method: "GET" | "POST" | "PUT",
   path: string,
   headers: Record<string, string> = {},
-  body?: unknown,
+  body?: T,
 ) =>
   Effect.gen(function* () {
     const request = HttpClientRequest.make(method)(`${url}${path}`, { headers });
@@ -67,6 +68,7 @@ const call = (
       text === ""
         ? null
         : yield* Schema.decodeEffect(JsonText)(text).pipe(Effect.orElseSucceed(() => text));
+
     return { status: response.status, location: response.headers["location"] ?? null, json };
   }).pipe(
     // Redirects are answers to check, never followed.
@@ -80,6 +82,7 @@ const eventually = <A, E, R>(read: Effect.Effect<A, E, R>, done: (a: A) => boole
       yield* Effect.sleep("100 millis");
       last = yield* read;
     }
+
     return last;
   });
 
@@ -97,7 +100,8 @@ Effect.gen(function* () {
     authorization: `Bearer ${yield* issueKey(url, owner, "Viewer", ["post:read"])}`,
   };
 
-  const today = DateTime.formatIsoDateUtc(yield* DateTime.now);
+  const now = yield* DateTime.now;
+  const today = DateTime.formatIsoDateUtc(now);
 
   const createBody = {
     workspaceId,
@@ -191,7 +195,7 @@ Effect.gen(function* () {
   const page = yield* call("GET", "/api/v1/links?limit=1", admin);
   yield* check(
     "a page of one has a cursor",
-    page.json?.items?.length === 1 && typeof page.json.nextCursor === "string",
+    page.json?.items?.length === 1 && Predicate.isString(page.json.nextCursor),
     page.json,
   );
   const next = yield* call(
@@ -234,7 +238,7 @@ Effect.gen(function* () {
   // short links' entries are read here.
   const settingsChanges = (json: any): any[] =>
     (json?.items ?? []).filter(
-      (item: any) => typeof item.action === "string" && item.action.startsWith("shortLinks."),
+      (item: any) => Predicate.isString(item.action) && item.action.startsWith("shortLinks."),
     );
   const logStarted = yield* Clock.currentTimeMillis;
   const log = yield* eventually(

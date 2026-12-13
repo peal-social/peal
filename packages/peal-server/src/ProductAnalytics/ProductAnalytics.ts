@@ -2,6 +2,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type { ProductAnalyticsErasureFailed } from "./ProductAnalyticsErasureFailed.ts";
+import type { GroupIdentifyEvent, ProductEvent } from "./ProductEvent.ts";
 
 /** What became of an erasure's persons at the provider. */
 export type ErasureOutcome =
@@ -30,8 +31,8 @@ export class ProductAnalytics extends Context.Service<
   ProductAnalytics,
   {
     readonly enabled: boolean;
-    readonly capture: (event: unknown) => Effect.Effect<void>;
-    readonly identifyGroup: (event: unknown) => Effect.Effect<void>;
+    readonly capture: (event: ProductEvent) => Effect.Effect<void>;
+    readonly identifyGroup: (event: GroupIdentifyEvent) => Effect.Effect<void>;
     readonly forget: (
       distinctIds: ReadonlyArray<string>,
     ) => Effect.Effect<ErasureOutcome, ProductAnalyticsErasureFailed>;

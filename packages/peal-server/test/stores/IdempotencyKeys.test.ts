@@ -60,7 +60,8 @@ for (const [name, storeLayer, available] of implementations) {
             if (first._tag !== "Claimed") return;
 
             // While pending: the same request is in flight; another payload conflicts.
-            assert.deepStrictEqual(yield* claimAt(scope, "hash-a", t0 + 1_000), {
+            const inFlight = yield* claimAt(scope, "hash-a", t0 + 1_000);
+            assert.deepStrictEqual(inFlight, {
               _tag: "InFlight",
             });
             assert.strictEqual((yield* claimAt(scope, "hash-b", t0 + 1_000))._tag, "Conflict");
@@ -70,7 +71,8 @@ for (const [name, storeLayer, available] of implementations) {
             // Release must NOT remove a completed entry.
             yield* store.release(scope, first.token);
 
-            assert.deepStrictEqual(yield* claimAt(scope, "hash-a", t0 + 3_600_000), {
+            const completed = yield* claimAt(scope, "hash-a", t0 + 3_600_000);
+            assert.deepStrictEqual(completed, {
               _tag: "Completed",
               answer,
             });
@@ -94,7 +96,8 @@ for (const [name, storeLayer, available] of implementations) {
               undefined,
               dateAt(t0 + day),
             );
-            assert.deepStrictEqual(yield* claimAt(scope, "hash-a", t0 + 1_000), {
+            const completed = yield* claimAt(scope, "hash-a", t0 + 1_000);
+            assert.deepStrictEqual(completed, {
               _tag: "Completed",
               answer: undefined,
             });
@@ -142,7 +145,8 @@ for (const [name, storeLayer, available] of implementations) {
               undefined,
               dateAt(t0 + day),
             );
-            assert.deepStrictEqual(yield* claimAt(scope, "hash-a", t0 + 123_000), {
+            const completed = yield* claimAt(scope, "hash-a", t0 + 123_000);
+            assert.deepStrictEqual(completed, {
               _tag: "Completed",
               answer: undefined,
             });
@@ -225,7 +229,8 @@ for (const [name, storeLayer, available] of implementations) {
 
             const removed = yield* store.purge(dateAt(t0 + 61_000));
             assert.isAtLeast(removed, 2);
-            assert.deepStrictEqual(yield* claimAt(live, "hash-a", t0 + 62_000), {
+            const kept = yield* claimAt(live, "hash-a", t0 + 62_000);
+            assert.deepStrictEqual(kept, {
               _tag: "Completed",
               answer,
             });
@@ -249,12 +254,14 @@ for (const [name, storeLayer, available] of implementations) {
                 dateAt(t0 + day),
               );
 
-              assert.deepStrictEqual(yield* claimAt(scope, "hash-a", t0 + day - 1), {
+              const beforeExpiry = yield* claimAt(scope, "hash-a", t0 + day - 1);
+              assert.deepStrictEqual(beforeExpiry, {
                 _tag: "Completed",
                 answer,
               });
               // A day later the answer is no longer given back, and another payload is still refused.
-              assert.deepStrictEqual(yield* claimAt(scope, "hash-a", t0 + day + 1), {
+              const afterExpiry = yield* claimAt(scope, "hash-a", t0 + day + 1);
+              assert.deepStrictEqual(afterExpiry, {
                 _tag: "Completed",
                 answer: undefined,
               });
@@ -282,7 +289,8 @@ for (const [name, storeLayer, available] of implementations) {
 
             yield* store.purge(dateAt(t0 + day + 1));
             // Read as of before the answer's time: the purge took it away all the same.
-            assert.deepStrictEqual(yield* claimAt(scope, "hash-a", t0 + 1_000), {
+            const afterPurge = yield* claimAt(scope, "hash-a", t0 + 1_000);
+            assert.deepStrictEqual(afterPurge, {
               _tag: "Completed",
               answer: undefined,
             });
@@ -306,7 +314,8 @@ for (const [name, storeLayer, available] of implementations) {
             yield* store.removeWorkspace(gone);
 
             assert.strictEqual((yield* claimAt(mine, "hash-a", t0 + 1_000, gone))._tag, "Claimed");
-            assert.deepStrictEqual(yield* claimAt(theirs, "hash-a", t0 + 1_000, kept), {
+            const surviving = yield* claimAt(theirs, "hash-a", t0 + 1_000, kept);
+            assert.deepStrictEqual(surviving, {
               _tag: "Completed",
               answer,
             });
@@ -337,7 +346,8 @@ describe.skipIf(databaseUrl === "")("IdempotencyKeys: drizzle, records from befo
             .pipe(Scope.provide(scope), Effect.orDie);
           assert.strictEqual((yield* claimAt(old, "hash-b", t0))._tag, "Conflict");
 
-          assert.isAtLeast(yield* store.purge(dateAt(t0)), 1);
+          const purged = yield* store.purge(dateAt(t0));
+          assert.isAtLeast(purged, 1);
           assert.strictEqual((yield* claimAt(old, "hash-b", t0))._tag, "Claimed");
         }),
       ),

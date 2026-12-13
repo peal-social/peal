@@ -8,6 +8,7 @@ import { commandPaths, helpPages } from "../src/HelpPages.ts";
 Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   yield* fs.makeDirectory("out", { recursive: true });
-  yield* fs.writeFileString("out/help.txt", yield* helpPages);
+  const pages = yield* helpPages;
+  yield* fs.writeFileString("out/help.txt", pages);
   yield* Effect.log(`Wrote ${commandPaths.length} help pages to out/help.txt`);
 }).pipe(Effect.provide(NodeServices.layer), NodeRuntime.runMain);

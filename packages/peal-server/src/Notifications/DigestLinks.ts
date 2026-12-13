@@ -67,6 +67,7 @@ export const DigestLinksLive = (fallback: Redacted.Redacted<string>) =>
         Effect.flatMap((derived) => Mac.key(Mac.hmacSha256, derived)),
         Effect.orDie,
       );
+
       return DigestLinks.of({
         tokenOf: (userId, generation) =>
           mac.sign(key, signed(userId, generation)).pipe(

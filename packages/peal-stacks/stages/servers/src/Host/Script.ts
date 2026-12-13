@@ -111,5 +111,9 @@ export const missingSteps = (
   statuses: ReadonlyArray<{ readonly status: StepStatus; readonly step: string }>,
 ): ReadonlyArray<string> => {
   const reported = new Set(statuses.map(({ step }) => step));
-  return steps.map(({ name }) => name).filter((name) => !reported.has(name));
+  return steps
+    .values()
+    .map(({ name }) => name)
+    .filter((name) => !reported.has(name))
+    .toArray();
 };

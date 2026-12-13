@@ -176,6 +176,7 @@ export const whatsappAdapter = (settings: WhatsAppSettings) =>
         if (reached.length === 0) {
           return yield* SignInRefused.make({ reason: "failed" });
         }
+
         return reached;
       });
 

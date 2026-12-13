@@ -1,6 +1,6 @@
 import { credentials as credentialsOf } from "@distilled.cloud/posthog/Credentials";
 import * as Persons from "@distilled.cloud/posthog/persons";
-import * as Arr from "effect/Array";
+import * as Array from "effect/Array";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -9,6 +9,7 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as Layer from "effect/Layer";
 import * as Metric from "effect/Metric";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
@@ -91,14 +92,13 @@ const normalizeIds = (distinctIds: ReadonlyArray<string>): ReadonlyArray<string>
 
 const workspaceOfCaptured = (event: CapturedEvent): string | undefined => {
   const groups = event.properties["$groups"];
-  if (typeof groups === "object" && groups !== null && "workspace" in groups) {
-    const workspace = (groups as { readonly workspace?: unknown }).workspace;
-    if (typeof workspace === "string") return workspace;
+  if (Predicate.hasProperty(groups, "workspace") && Predicate.isString(groups.workspace)) {
+    return groups.workspace;
   }
   const workspaceId = event.properties["workspace_id"];
-  if (typeof workspaceId === "string") return workspaceId;
+  if (Predicate.isString(workspaceId)) return workspaceId;
   const groupKey = event.properties["$group_key"];
-  return typeof groupKey === "string" ? groupKey : undefined;
+  return Predicate.isString(groupKey) ? groupKey : undefined;
 };
 
 // A request to PostHog is not Peal's to trace: no span of Peal's trace and
@@ -170,8 +170,10 @@ export const PostHogProductAnalytics = (
 
       const now = DateTime.now.pipe(Effect.map(DateTime.formatIso));
 
-      const warn = (message: string, annotations: Record<string, unknown>) =>
-        Effect.logWarning(message).pipe(Effect.annotateLogs(annotations));
+      const warn = (
+        message: string,
+        annotations: Readonly<Record<string, string | number | boolean>>,
+      ) => Effect.logWarning(message).pipe(Effect.annotateLogs(annotations));
 
       const sendBatch = (batch: ReadonlyArray<CapturedEvent>) =>
         Effect.gen(function* () {
@@ -187,7 +189,9 @@ export const PostHogProductAnalytics = (
           const results = answer.results ?? {};
           const outcomes = batch.map(({ uuid }): EventOutcome => {
             const result = results[uuid]?.result;
-            return result === "drop" ? "rejected" : result === "retry" ? "failed" : "sent";
+            if (result === "drop") return "rejected";
+            if (result === "retry") return "failed";
+            return "sent";
           });
           for (const outcome of ["sent", "rejected", "failed"] as const) {
             yield* count(outcome, outcomes.filter((each) => each === outcome).length);
@@ -251,7 +255,7 @@ export const PostHogProductAnalytics = (
           }
           const left = yield* Ref.make(pending.length);
           yield* Effect.forEach(
-            Arr.chunksOf(pending, maxBatch),
+            Array.chunksOf(pending, maxBatch),
             (batch) => post(batch).pipe(Effect.andThen(Ref.update(left, (n) => n - batch.length))),
             { concurrency: 1, discard: true },
           ).pipe(
@@ -262,19 +266,15 @@ export const PostHogProductAnalytics = (
         }),
       );
 
-      const capture = (input: unknown) =>
+      const capture = (input: ProductEvent) =>
         Effect.gen(function* () {
           const decoded = decodeEvent(input);
           if (Option.isNone(decoded)) {
             // By the event's name alone, when it has one: never a value.
-            const name =
-              typeof input === "object" && input !== null
-                ? (input as { name?: unknown }).name
-                : undefined;
+            const name = Predicate.isString(input.name) ? input.name : undefined;
             yield* count("invalid");
             return yield* warn("Left out a product analytics event that may not leave", {
-              "peal.product_analytics.event":
-                typeof name === "string" ? name.slice(0, 64) : "unknown",
+              "peal.product_analytics.event": name !== undefined ? name.slice(0, 64) : "unknown",
             });
           }
           const event = decoded.value;
@@ -304,7 +304,8 @@ export const PostHogProductAnalytics = (
                     : { billing_account: billingAccountGroup }),
                 };
 
-          if (leftOutEvent(event.distinctId, workspaceGroup, yield* Ref.get(forgotten))) {
+          const gone = yield* Ref.get(forgotten);
+          if (leftOutEvent(event.distinctId, workspaceGroup, gone)) {
             return yield* count("skipped");
           }
 
@@ -340,7 +341,8 @@ export const PostHogProductAnalytics = (
 
           const outcome = yield* stateLock.withPermits(1)(
             Effect.gen(function* () {
-              if (leftOutEvent(event.distinctId, workspaceGroup, yield* Ref.get(forgotten))) {
+              const currentGone = yield* Ref.get(forgotten);
+              if (leftOutEvent(event.distinctId, workspaceGroup, currentGone)) {
                 return "skipped" as const;
               }
               const queued = yield* Queue.offer(queue, {
@@ -372,13 +374,14 @@ export const PostHogProductAnalytics = (
                 timestamp,
                 uuid,
               });
+
               return queued ? ("queued" as const) : ("dropped" as const);
             }),
           );
           yield* count(outcome);
         }).pipe(Effect.catchCause((cause) => Effect.logWarning("Product analytics failed", cause)));
 
-      const identifyGroup = (input: unknown) =>
+      const identifyGroup = (input: GroupIdentifyEvent) =>
         Effect.gen(function* () {
           const decoded = decodeGroupIdentify(input);
           if (Option.isNone(decoded)) {
@@ -392,7 +395,8 @@ export const PostHogProductAnalytics = (
             event.groupType === "workspace"
               ? workspaceSubject(event.groupKey)
               : billingAccountSubject(event.groupKey);
-          if (leftOutEvent(distinctId, event.groupKey, yield* Ref.get(forgotten))) {
+          const gone = yield* Ref.get(forgotten);
+          if (leftOutEvent(distinctId, event.groupKey, gone)) {
             return yield* count("skipped");
           }
           const spanTraceId = yield* currentTraceId;
@@ -404,7 +408,8 @@ export const PostHogProductAnalytics = (
               : yield* deterministicEventUuid(`group:${event.groupType}:${event.eventId}`);
           const outcome = yield* stateLock.withPermits(1)(
             Effect.gen(function* () {
-              if (leftOutEvent(distinctId, event.groupKey, yield* Ref.get(forgotten))) {
+              const currentGone = yield* Ref.get(forgotten);
+              if (leftOutEvent(distinctId, event.groupKey, currentGone)) {
                 return "skipped" as const;
               }
               const queued = yield* Queue.offer(queue, {
@@ -422,6 +427,7 @@ export const PostHogProductAnalytics = (
                 timestamp,
                 uuid,
               });
+
               return queued ? ("queued" as const) : ("dropped" as const);
             }),
           );
@@ -443,6 +449,7 @@ export const PostHogProductAnalytics = (
               );
               const kept = waiting.filter((event) => !leftOutCaptured(event, gone));
               const refused = yield* Queue.offerAll(queue, kept);
+
               return waiting.length - kept.length + refused.length;
             }),
           );
@@ -469,7 +476,7 @@ export const PostHogProductAnalytics = (
           const { appHost, personalKey, projectId } = settings.erasure.value;
           // Deleting is idempotent at PostHog: a chunk deleted before is deleted again harmlessly.
           yield* Effect.forEach(
-            Arr.chunksOf(uniqueIds, maxErasureBatch),
+            Array.chunksOf(uniqueIds, maxErasureBatch),
             (chunk) =>
               Persons.personsBulkDeleteCreate({
                 project_id: projectId,
@@ -488,6 +495,7 @@ export const PostHogProductAnalytics = (
             ),
             untraced,
           );
+
           return "deleted" satisfies ErasureOutcome as ErasureOutcome;
         });
 

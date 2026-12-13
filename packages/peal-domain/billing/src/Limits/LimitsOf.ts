@@ -22,27 +22,26 @@ export const limitsOf = (
   socialAccounts: number,
   limitOverride = false,
 ): PlanLimits => {
-  const base: PlanLimits =
-    plan === "free"
-      ? {
-          socialAccounts: freeTier ? card.freeSocialAccounts : 0,
-          members: null,
-          scheduledPosts: null,
-          assistantRequests: 0,
-          mediaStorage: card.storage.withoutPaymentMethod,
-        }
-      : plan === "payAsYouGo"
-        ? {
-            socialAccounts: null,
-            members: null,
-            scheduledPosts: null,
-            assistantRequests: card.payingAssistantRequests,
-            mediaStorage: Math.max(
-              card.storage.minimum,
-              card.storage.perSocialAccount * socialAccounts,
-            ),
-          }
-        : card.legacyPlans[plan];
+  let base: PlanLimits;
+  if (plan === "free") {
+    base = {
+      socialAccounts: freeTier ? card.freeSocialAccounts : 0,
+      members: null,
+      scheduledPosts: null,
+      assistantRequests: 0,
+      mediaStorage: card.storage.withoutPaymentMethod,
+    };
+  } else if (plan === "payAsYouGo") {
+    base = {
+      socialAccounts: null,
+      members: null,
+      scheduledPosts: null,
+      assistantRequests: card.payingAssistantRequests,
+      mediaStorage: Math.max(card.storage.minimum, card.storage.perSocialAccount * socialAccounts),
+    };
+  } else {
+    base = card.legacyPlans[plan];
+  }
   return limitOverride
     ? {
         socialAccounts: null,

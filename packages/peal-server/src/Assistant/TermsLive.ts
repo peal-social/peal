@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { Use } from "peal-domain-assistant/Provider/Catalogue";
 import { claimIdOf } from "peal-domain-assistant/Request/Allowance.external";
@@ -27,11 +28,8 @@ const Asked = Schema.Struct({
 });
 const askedOf = Schema.decodeUnknownOption(Asked);
 
-const isConsistencyTimeout = (error: unknown): boolean =>
-  typeof error === "object" &&
-  error !== null &&
-  "_tag" in error &&
-  error._tag === "ConsistencyTimeout";
+const isConsistencyTimeout = (cause: unknown): boolean =>
+  Predicate.isTagged(cause, "ConsistencyTimeout");
 
 /** The meter a use spends on billing's book: images apart, every other request one of text. */
 const meterOf = (use: Use) =>
@@ -79,8 +77,12 @@ export const TermsLive = Layer.effect(
             claim: Option.none(),
           };
         }
-        const served =
-          use === "text" ? models.text : use === "image" ? models.image : Option.none();
+        const servedOf = (kind: Use) => {
+          if (kind === "text") return models.text;
+          if (kind === "image") return models.image;
+          return Option.none();
+        };
+        const served = servedOf(use);
         if (Option.isNone(served)) {
           return {
             terms: { _tag: "Off", poolId: workspaceId } satisfies TermsValue,
@@ -109,10 +111,11 @@ export const TermsLive = Layer.effect(
           };
           return { terms: daily, claim: Option.none() };
         }
+        const now = yield* DateTime.now;
         const book = {
           workspaceId,
           customerId,
-          month: monthOf(yield* DateTime.now),
+          month: monthOf(now),
           meter: meterOf(use),
           units: 1,
         };
@@ -124,6 +127,7 @@ export const TermsLive = Layer.effect(
           ),
           Effect.orDie,
         );
+
         const metered: TermsValue = { _tag: "Metered", poolId: customerId, claim };
         return {
           terms: metered,

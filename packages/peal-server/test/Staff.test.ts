@@ -54,7 +54,7 @@ const call = (request: HttpClientRequest.HttpClientRequest, headers: Record<stri
     ),
   );
 
-const command = (path: string, input: unknown, headers: Record<string, string>) =>
+const command = <T>(path: string, input: T, headers: Record<string, string>) =>
   call(
     HttpClientRequest.post(path).pipe(
       HttpClientRequest.bodyJsonUnsafe({
@@ -65,7 +65,7 @@ const command = (path: string, input: unknown, headers: Record<string, string>) 
     ),
     headers,
   );
-const query = (path: string, input: unknown, headers: Record<string, string>) =>
+const query = <T>(path: string, input: T, headers: Record<string, string>) =>
   call(HttpClientRequest.query(path).pipe(HttpClientRequest.bodyJsonUnsafe({ input })), headers);
 const view = (path: string, headers: Record<string, string>) =>
   call(HttpClientRequest.get(path), headers);
@@ -81,6 +81,7 @@ const staffMember = Effect.gen(function* () {
   const instance = yield* auth.auth;
   const context = yield* Effect.promise(() => instance.$context);
   yield* Effect.promise(() => context.internalAdapter.updateUser(desk.userId, { role: "admin" }));
+
   return desk;
 }).pipe(Effect.provide(RuntimeContext.phantom), Effect.scoped);
 

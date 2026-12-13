@@ -163,7 +163,7 @@ export interface HashedConversionEvent {
   readonly currency: string | null;
   readonly orderId: string | null;
   readonly userData: HashedConversionUserData;
-  readonly customData: Readonly<Record<string, unknown>> | null;
+  readonly customData: NonNullable<ConversionEventInput["customData"]> | null;
 }
 
 /** Normalizes and SHA-256 hashes all PII fields on a conversion event before forwarding. */
@@ -184,6 +184,7 @@ export const hashConversionEvent = Effect.fn("hashConversionEvent")(function* (
     },
     { concurrency: "unbounded" },
   );
+
   const event: HashedConversionEvent = {
     eventId: input.eventId,
     eventName: input.eventName,
@@ -205,13 +206,18 @@ export const hashConversionEvent = Effect.fn("hashConversionEvent")(function* (
   return event;
 });
 
+export interface EventMatchQuality {
+  readonly score: number;
+  readonly hints: ReadonlyArray<string>;
+}
+
 /**
  * Estimates Event Match Quality (0.0 – 10.0) and actionable hints across a batch
  * of hashed conversion events without inspecting raw PII.
  */
 export const computeEventMatchQuality = (
   events: ReadonlyArray<HashedConversionEvent>,
-): { readonly score: number; readonly hints: ReadonlyArray<string> } => {
+): EventMatchQuality => {
   if (events.length === 0) return { score: 0, hints: ["No new events to score."] };
   let total = 0;
   let missingEmail = 0;

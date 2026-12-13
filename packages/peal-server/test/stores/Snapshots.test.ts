@@ -97,20 +97,22 @@ for (const [name, store, available] of implementations) {
               );
               yield* store.savePost(target(1), time("2026-11-20T11:00:00Z"), metrics(3));
               yield* store.savePost(target(1), time("2026-11-20T11:00:00Z"), metrics(3));
-              const post = Option.getOrThrow(yield* store.post(ws, target(1)));
+              const postOption = yield* store.post(ws, target(1));
+              const post = Option.getOrThrow(postOption);
               assert.deepStrictEqual(post.latest, metrics(5, { impressions: 40 }));
               assert.deepStrictEqual(
                 post.snapshots.map((s) => s.metrics.likes),
                 [3, 5],
               );
-              assert.isTrue(
-                Option.isNone(yield* store.post(WorkspaceId.make(`ws-${unique()}`), target(1))),
+              const otherWorkspacePost = yield* store.post(
+                WorkspaceId.make(`ws-${unique()}`),
+                target(1),
               );
-              assert.deepStrictEqual(
-                yield* store.likesOf(account, `status-${target(1)}`),
-                Option.some(5),
-              );
-              assert.isTrue(Option.isNone(yield* store.likesOf(account, "status-unknown")));
+              assert.isTrue(Option.isNone(otherWorkspacePost));
+              const likes = yield* store.likesOf(account, `status-${target(1)}`);
+              assert.deepStrictEqual(likes, Option.some(5));
+              const unknownLikes = yield* store.likesOf(account, "status-unknown");
+              assert.isTrue(Option.isNone(unknownLikes));
             }),
         );
 
@@ -126,11 +128,13 @@ for (const [name, store, available] of implementations) {
               yield* store.untrackPost(target(1), "window");
               yield* store.savePost(target(1), time("2026-11-20T12:00:00Z"), metrics(9));
               yield* store.savePost(target(2), time("2026-11-20T12:00:00Z"), metrics(9));
-              const post = Option.getOrThrow(yield* store.post(ws, target(1)));
+              const postOption = yield* store.post(ws, target(1));
+              const post = Option.getOrThrow(postOption);
               assert.strictEqual(post.untracked, "removed");
               assert.deepStrictEqual(post.latest, metrics(3));
               assert.strictEqual(post.snapshots.length, 1);
-              assert.isTrue(Option.isNone(yield* store.post(ws, target(2))));
+              const missingPost = yield* store.post(ws, target(2));
+              assert.isTrue(Option.isNone(missingPost));
             }),
         );
 
@@ -149,7 +153,8 @@ for (const [name, store, available] of implementations) {
             }
             yield* store.thinPost(target(1));
             yield* store.thinPost(target(1));
-            const post = Option.getOrThrow(yield* store.post(ws, target(1)));
+            const postOption = yield* store.post(ws, target(1));
+            const post = Option.getOrThrow(postOption);
             assert.deepStrictEqual(
               post.snapshots.map((s) => s.metrics.likes),
               [2, 4],
@@ -164,9 +169,12 @@ for (const [name, store, available] of implementations) {
             yield* putPost(ws, account, target(1), "2026-11-20T10:15:00Z");
             yield* putPost(ws, account, target(2), "2026-11-20T10:15:00Z");
             yield* store.releasePost(target(1));
-            assert.deepStrictEqual(yield* store.postsOf(account), [target(2)]);
-            assert.deepStrictEqual(yield* store.postsIn(ws), [target(2)]);
-            assert.isTrue(Option.isSome(yield* store.post(ws, target(1))));
+            const accountPosts = yield* store.postsOf(account);
+            assert.deepStrictEqual(accountPosts, [target(2)]);
+            const workspacePosts = yield* store.postsIn(ws);
+            assert.deepStrictEqual(workspacePosts, [target(2)]);
+            const releasedPost = yield* store.post(ws, target(1));
+            assert.isTrue(Option.isSome(releasedPost));
           }),
         );
 
@@ -231,12 +239,11 @@ for (const [name, store, available] of implementations) {
                 counters: { followers: 125, following: 5, posts: null },
                 days: [{ day: day("2026-11-19"), views: 12, reach: 3 }],
               });
-              const history = Option.getOrThrow(
-                yield* store.socialAccount(ws, account, {
-                  from: day("2026-11-01"),
-                  to: day("2026-11-30"),
-                }),
-              );
+              const historyOption = yield* store.socialAccount(ws, account, {
+                from: day("2026-11-01"),
+                to: day("2026-11-30"),
+              });
+              const history = Option.getOrThrow(historyOption);
               assert.deepStrictEqual(history.counters, {
                 followers: 125,
                 following: 5,
@@ -261,18 +268,16 @@ for (const [name, store, available] of implementations) {
                 counters: { followers: 999, following: 5, posts: null },
                 days: [],
               });
-              assert.isTrue(
-                Option.isNone(
-                  yield* store.socialAccount(ws, account, {
-                    from: day("2026-11-01"),
-                    to: day("2026-11-30"),
-                  }),
-                ),
-              );
-              assert.deepStrictEqual(
-                yield* store.days(ws, { from: day("2026-11-01"), to: day("2026-11-30") }),
-                [],
-              );
+              const leftHistory = yield* store.socialAccount(ws, account, {
+                from: day("2026-11-01"),
+                to: day("2026-11-30"),
+              });
+              assert.isTrue(Option.isNone(leftHistory));
+              const leftDays = yield* store.days(ws, {
+                from: day("2026-11-01"),
+                to: day("2026-11-30"),
+              });
+              assert.deepStrictEqual(leftDays, []);
             }),
         );
 
@@ -354,20 +359,21 @@ for (const [name, store, available] of implementations) {
                 workspaceId: ws,
                 platform: "mastodon",
               });
-              const history = Option.getOrThrow(
-                yield* store.socialAccount(ws, other, {
-                  from: day("2026-11-20"),
-                  to: day("2026-11-20"),
-                }),
-              );
+              const historyOption = yield* store.socialAccount(ws, other, {
+                from: day("2026-11-20"),
+                to: day("2026-11-20"),
+              });
+              const history = Option.getOrThrow(historyOption);
               assert.deepStrictEqual(history.counters, {
                 followers: 120,
                 following: 5,
                 posts: null,
               });
               assert.strictEqual(history.days.length, 1);
-              assert.deepStrictEqual(yield* store.postsOf(other), [target(1)]);
-              assert.deepStrictEqual(yield* store.socialAccountsIn(ws), [other]);
+              const movedPosts = yield* store.postsOf(other);
+              assert.deepStrictEqual(movedPosts, [target(1)]);
+              const accountsInWorkspace = yield* store.socialAccountsIn(ws);
+              assert.deepStrictEqual(accountsInWorkspace, [other]);
             }),
         );
 
@@ -384,8 +390,10 @@ for (const [name, store, available] of implementations) {
               });
               yield* putPost(ws, account, target(1), "2026-11-20T10:15:00Z");
               yield* store.forgetSocialAccount(account);
-              assert.isTrue(Option.isNone(yield* store.post(ws, target(1))));
-              assert.deepStrictEqual(yield* store.socialAccountsIn(ws), []);
+              const forgottenPost = yield* store.post(ws, target(1));
+              assert.isTrue(Option.isNone(forgottenPost));
+              const accountsAfterForget = yield* store.socialAccountsIn(ws);
+              assert.deepStrictEqual(accountsAfterForget, []);
               yield* store.putSocialAccount({
                 socialAccountId: other,
                 workspaceId: ws,
@@ -400,8 +408,10 @@ for (const [name, store, available] of implementations) {
                 workspaceId: ws,
                 platform: "mastodon",
               });
-              assert.deepStrictEqual(yield* store.postsIn(ws), []);
-              assert.deepStrictEqual(yield* store.socialAccountsIn(ws), []);
+              const postsAfterErase = yield* store.postsIn(ws);
+              assert.deepStrictEqual(postsAfterErase, []);
+              const accountsAfterErase = yield* store.socialAccountsIn(ws);
+              assert.deepStrictEqual(accountsAfterErase, []);
             }),
         );
 
@@ -431,19 +441,23 @@ for (const [name, store, available] of implementations) {
               });
               // Pinterest keeps 90 days: the post went live at 10:15 on 10 January 1975.
               yield* store.purge(time("1975-04-10T10:14:00Z"));
-              assert.isTrue(Option.isSome(yield* store.post(ws, target(1))));
+              const pinterestBeforePurge = yield* store.post(ws, target(1));
+              assert.isTrue(Option.isSome(pinterestBeforePurge));
               yield* store.purge(time("1975-04-10T10:15:00Z"));
-              assert.isTrue(Option.isNone(yield* store.post(ws, target(1))));
+              const pinterestAfterPurge = yield* store.post(ws, target(1));
+              assert.isTrue(Option.isNone(pinterestAfterPurge));
               assert.deepStrictEqual(
                 (yield* store.days(ws, { from: day("1975-01-01"), to: day("1975-12-31") })).map(
                   (d) => d.socialAccountId,
                 ),
                 [],
               );
-              assert.isTrue(Option.isSome(yield* store.post(ws, target(2))));
+              const mastodonBeforePurge = yield* store.post(ws, target(2));
+              assert.isTrue(Option.isSome(mastodonBeforePurge));
               // Mastodon keeps two years.
               yield* store.purge(time("1977-01-09T10:15:00Z"));
-              assert.isTrue(Option.isNone(yield* store.post(ws, target(2))));
+              const mastodonAfterPurge = yield* store.post(ws, target(2));
+              assert.isTrue(Option.isNone(mastodonAfterPurge));
               const again = yield* store.purge(time("1977-01-09T10:15:00Z"));
               assert.deepStrictEqual(again, { posts: 0, days: 0 });
             }),
@@ -464,18 +478,21 @@ for (const [name, store, available] of implementations) {
                 held: true,
                 metered: false,
               };
-              assert.isTrue(Option.isNone(yield* claims.get(row.claim)));
+              const initialClaim = yield* claims.get(row.claim);
+              assert.isTrue(Option.isNone(initialClaim));
               yield* claims.put(row);
               yield* claims.put({ ...row, claim: `${ws}/x:post:2@1975-02-01` });
-              assert.deepStrictEqual(yield* claims.get(row.claim), Option.some(row));
-              assert.strictEqual(yield* claims.allowanceUsed(ws, "1975-02-01"), 2);
+              const storedClaim = yield* claims.get(row.claim);
+              assert.deepStrictEqual(storedClaim, Option.some(row));
+              const usedAllowance = yield* claims.allowanceUsed(ws, "1975-02-01");
+              assert.strictEqual(usedAllowance, 2);
               yield* claims.put({ ...row, held: false, round: 2 });
-              assert.deepStrictEqual(
-                yield* claims.get(row.claim),
-                Option.some({ ...row, held: false, round: 2 }),
-              );
-              assert.isAtLeast(yield* claims.purgeBefore("1975-02-02"), 2);
-              assert.isTrue(Option.isNone(yield* claims.get(row.claim)));
+              const updatedClaim = yield* claims.get(row.claim);
+              assert.deepStrictEqual(updatedClaim, Option.some({ ...row, held: false, round: 2 }));
+              const purged = yield* claims.purgeBefore("1975-02-02");
+              assert.isAtLeast(purged, 2);
+              const claimAfterPurge = yield* claims.get(row.claim);
+              assert.isTrue(Option.isNone(claimAfterPurge));
             }),
         );
       });

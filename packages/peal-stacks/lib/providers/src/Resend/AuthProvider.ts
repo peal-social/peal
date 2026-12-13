@@ -25,6 +25,7 @@ const readEnvironment = Effect.gen(function* () {
       message: "Resend CI credentials not found. Set RESEND_API_KEY.",
     });
   }
+
   return {
     apiKey,
     apiBaseUrl: (yield* getEnv("RESEND_API_BASE_URL")) ?? DEFAULT_API_BASE_URL,

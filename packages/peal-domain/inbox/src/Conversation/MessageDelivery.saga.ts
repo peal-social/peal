@@ -131,6 +131,7 @@ export const MessageDeliveryLive = MessageDelivery.toLayer(
           const { reply: started } = yield* conversations.send(
             StartMessage.make({ conversationId, messageId }),
           );
+
           return started.call._tag === "Send"
             ? yield* ask(false, started.call.socialAccountId, started.call.startedAt)
             : ({ _tag: "Stopped" } as Called);

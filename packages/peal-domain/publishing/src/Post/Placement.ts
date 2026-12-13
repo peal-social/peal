@@ -87,6 +87,7 @@ const slotIn = Effect.fn(function* (asked: Asked) {
   const next = nextSlotOf(queue, asked.postId, asked.now);
   if (next._tag === "None")
     return yield* QueueHasNoRoom.make({ queueId: asked.queueId, reason: next.reason });
+
   const schedule: Schedule = { at: next.at, timeZone: queue.timeZone };
   return { queue, next: schedule };
 });
@@ -140,6 +141,7 @@ export const place = Effect.fn(function* (asked: Asked) {
   const newSlot = queueId === null ? null : slotIdOf(queueId, schedule.at);
   if (newSlot !== null && holder !== undefined && holder !== asked.postId)
     return yield* SlotTaken.make({ slotId: newSlot });
+
   const before = heldBefore(asked.status);
   const freed = {
     slot: before.slot !== null && before.slot !== newSlot ? before.slot : null,
@@ -176,16 +178,17 @@ export const place = Effect.fn(function* (asked: Asked) {
   return { postEvent, slotEvent, schedule, actor };
 });
 
+const statusOf = (s: PostState | undefined) => {
+  if (s?._tag === "Created") return s.status._tag;
+  if (s?._tag === "Deleted") return "Deleted" as const;
+  return "Draft" as const;
+};
+
 /** Where the post stands after a decision, as its reply says it. */
 export const standingOf = (post: PostState | ReadonlyArray<PostState>) => {
   const s = "_tag" in post ? post : post[0];
   return {
-    status:
-      s?._tag === "Created"
-        ? s.status._tag
-        : s?._tag === "Deleted"
-          ? ("Deleted" as const)
-          : ("Draft" as const),
+    status: statusOf(s),
     revision: s?._tag === "Created" ? s.revision : 0,
   };
 };

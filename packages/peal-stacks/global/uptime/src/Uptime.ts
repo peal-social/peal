@@ -11,6 +11,7 @@ import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
+import * as Predicate from "effect/Predicate";
 import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { findRepositoryRoot } from "peal-stacks-topology";
@@ -59,7 +60,7 @@ const encoder = new TextEncoder();
 
 /** The bytes of `parts` one after the other, strings as UTF-8. */
 const concatenated = (parts: ReadonlyArray<string | Uint8Array>): Uint8Array => {
-  const chunks = parts.map((part) => (typeof part === "string" ? encoder.encode(part) : part));
+  const chunks = parts.map((part) => (Predicate.isString(part) ? encoder.encode(part) : part));
   const bytes = new Uint8Array(chunks.reduce((length, chunk) => length + chunk.length, 0));
   let offset = 0;
   for (const chunk of chunks) {
@@ -109,7 +110,7 @@ const writtenContext = Effect.fn("writtenContext")(function* (
   const path = yield* Path.Path;
   for (const file of files) {
     yield* fs.makeDirectory(path.join(folder, file.path, ".."), { recursive: true });
-    yield* typeof file.content === "string"
+    yield* Predicate.isString(file.content)
       ? fs.writeFileString(path.join(folder, file.path), file.content)
       : fs.writeFile(path.join(folder, file.path), file.content);
   }
@@ -130,6 +131,7 @@ const repositoryFiles = Effect.fn("repositoryFiles")(function* () {
         .pipe(Effect.map((content) => ({ path: `brand/${file.to}`, content }))),
     { concurrency: 1 },
   );
+
   return { css, brand };
 }, Effect.orDie);
 
@@ -196,10 +198,11 @@ export const uptime = (settings: UptimeSettings, inputs: UptimeInputs) =>
     // Each heartbeat's token, generated once and kept in the stack's
     // encrypted state; the environment's alerting is given it.
     const heartbeats: Record<string, Input<Redacted.Redacted<string>>> = {};
-    const monitorEnvironment: Record<string, Input<string | Redacted.Redacted<string>>> = {
-      GATUS_CONFIG_PATH: "/config/config.yaml",
-      ...alertingValues,
-    };
+    const monitorEnvironment: Record<string, Input<string | Redacted.Redacted<string>>> = {};
+    monitorEnvironment["GATUS_CONFIG_PATH"] = "/config/config.yaml";
+    for (const [key, value] of Object.entries(alertingValues)) {
+      if (value !== undefined) monitorEnvironment[key] = value;
+    }
     for (const environment of settings.environments) {
       if (environment.heartbeat) {
         const token = yield* Alchemy.makeRandom(`${environment.name}-heartbeat-token`);
@@ -251,7 +254,7 @@ export const uptime = (settings: UptimeSettings, inputs: UptimeInputs) =>
       context,
       name: "peal-uptime-monitor",
       image: monitorImage.imageRef,
-      environment: monitorEnvironment as Record<string, string | Redacted.Redacted<string>>,
+      environment: monitorEnvironment,
       volumes: [{ hostPath: monitorData.name, containerPath: "/data" }],
       networks: on("monitor"),
       // The private dashboard, on the loopback: `ssh -L 18080:127.0.0.1:18080`.
@@ -311,11 +314,10 @@ export const uptime = (settings: UptimeSettings, inputs: UptimeInputs) =>
       `https://${productionEnv?.hostnames.app ?? "app.peal.social"}`,
       settings.statusHostname,
     );
-    const canaryEnv: Record<string, string | Redacted.Redacted<string>> = {
-      CANARY_TARGETS_JSON: yield* Schema.encodeEffect(Schema.fromJsonString(CanaryTargets))(
-        canaryTargets,
-      ).pipe(Effect.orDie),
-    };
+    const canaryEnv: Record<string, string | Redacted.Redacted<string>> = {};
+    canaryEnv["CANARY_TARGETS_JSON"] = yield* Schema.encodeEffect(
+      Schema.fromJsonString(CanaryTargets),
+    )(canaryTargets).pipe(Effect.orDie);
     if (alertingValues.SLACK_ALERTS_WEBHOOK_URL !== undefined) {
       canaryEnv["SLACK_WEBHOOK_URL"] = alertingValues.SLACK_ALERTS_WEBHOOK_URL;
     }

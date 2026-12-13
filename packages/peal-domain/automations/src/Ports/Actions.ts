@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import type { FactRecord } from "../Evaluator.ts";
 import type { NotifyChannel } from "../RuleSpec.ts";
 
 /** Failure returned by an external action execution. */
@@ -33,7 +34,7 @@ export interface WebhookRequest {
   readonly url: string;
   readonly method: "POST" | "PUT";
   readonly headers?: Readonly<Record<string, string>>;
-  readonly body?: Readonly<Record<string, unknown>>;
+  readonly body?: FactRecord;
 }
 
 /** Outbound automated message request (always automated; HUMAN_AGENT always rejected). */

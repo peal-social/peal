@@ -7,7 +7,7 @@
  * Each keeps its state in files under `/var/lib/fake`, so a second run
  * sees what the first one did.
  */
-export const hostShims: Readonly<Record<string, string>> = {
+export const hostShims = {
   // Root already: `sudo -n <command>` runs the command.
   sudo: `#!/bin/sh
 [ "$1" = -n ] && shift
@@ -113,4 +113,4 @@ if [ "$1" = info ]; then
 fi
 echo "docker stand-in: $*" >&2; exit 3
 `,
-};
+} as const satisfies Readonly<Record<string, string>>;

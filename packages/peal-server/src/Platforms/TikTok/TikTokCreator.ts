@@ -99,7 +99,8 @@ export const readCreator = (
     if (Option.isSome(blocked))
       return { _tag: "blocked", reason: blocked.value } satisfies TikTokPosting;
     if (!isOk(answer)) {
-      const refusal = refusalOf(answer, yield* Clock.currentTimeMillis);
+      const nowMillis = yield* Clock.currentTimeMillis;
+      const refusal = refusalOf(answer, nowMillis);
       return yield* refusal._tag === "ContentRefused"
         ? Unavailable.make({ code: refusal.code })
         : refusal;
@@ -108,6 +109,7 @@ export const readCreator = (
       Option.fromUndefinedOr(data),
     );
     if (Option.isNone(data)) return yield* Unavailable.make({ code: "unreadableAnswer" });
+
     const info = data.value;
     const seconds = info.max_video_post_duration_sec;
     const creator: TikTokCreator = {

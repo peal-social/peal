@@ -9,10 +9,13 @@ export type LogDayId = typeof LogDayId.Type;
 export const logDayId = (workspaceId: WorkspaceId, day: CalendarDay): LogDayId =>
   LogDayId.make(`${workspaceId}.${day}`);
 
+export interface LogDayParts {
+  readonly workspaceId: WorkspaceId;
+  readonly day: CalendarDay;
+}
+
 /** The workspace and the day a book is for. A day holds no `.`, so the last one splits them. */
-export const logDayOf = (
-  id: string,
-): { readonly workspaceId: WorkspaceId; readonly day: CalendarDay } => {
+export const logDayOf = (id: string): LogDayParts => {
   const split = id.lastIndexOf(".");
   return {
     workspaceId: WorkspaceId.make(id.slice(0, split)),

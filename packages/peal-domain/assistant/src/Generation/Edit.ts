@@ -1,4 +1,7 @@
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
+import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 
 /**
@@ -73,7 +76,7 @@ const decodeString = Schema.decodeUnknownOption(Schema.String);
 const decodeNumber = Schema.decodeUnknownOption(Schema.Finite);
 
 /** The value as a JSON object, when it is one. */
-export const jsonObjectOf = (value: unknown): Schema.JsonObject | undefined =>
+export const jsonObjectOf = <T>(value: T): Schema.JsonObject | undefined =>
   Option.getOrUndefined(decodeObject(value));
 
 const objectAt = (value: Schema.JsonObject, key: string) => jsonObjectOf(value[key]);
@@ -111,17 +114,13 @@ const mapStrings = (value: Schema.Json, map: (text: string) => string): Schema.J
   const array = decodeArray(value);
   if (Option.isSome(array)) return array.value.map((each): Schema.Json => mapStrings(each, map));
   const object = decodeObject(value);
-  return Option.isSome(object)
-    ? Object.fromEntries(
-        Object.entries(object.value).map(([key, each]) => [key, mapStrings(each, map)]),
-      )
-    : value;
+  return Option.isSome(object) ? Record.map(object.value, (each) => mapStrings(each, map)) : value;
 };
 
 /** The object with each value given set, the others kept. */
 export const withValues = (
   object: Schema.JsonObject,
-  values: Readonly<Record<string, Schema.Json | undefined>>,
+  values: Readonly<globalThis.Record<string, Schema.Json | undefined>>,
 ): Schema.JsonObject =>
   Object.fromEntries([
     ...Object.entries(object),
@@ -197,20 +196,25 @@ const sourceOf = (src: string, place: SourcePlace): EditFile | null | EditProble
   const named = src.startsWith(mediaReferencePrefix)
     ? src.slice(mediaReferencePrefix.length)
     : null;
-  switch (place._tag) {
-    case "font":
-      if (named !== null) return "mediaNotSupported";
-      return src.startsWith(googleFontsPrefix) ? null : "editInvalid";
-    case "option":
-      if (named !== null) return { assetId: named, kinds: kinds("image", "video") };
-      return addressPattern.test(src.trim()) ? "editInvalid" : null;
-    case "soundtrack":
-      return named === null ? "editInvalid" : { assetId: named, kinds: kinds("audio") };
-    case "asset":
-      if (named !== null)
-        return { assetId: named, kinds: fileAssets.get(place.assetType) ?? kinds() };
-      return aliasedAssets.has(place.assetType) && aliasPattern.test(src) ? null : "editInvalid";
-  }
+  return Match.value(place).pipe(
+    Match.withReturnType<EditFile | null | EditProblem>(),
+    Match.tagsExhaustive({
+      font: () => {
+        if (named !== null) return "mediaNotSupported";
+        return src.startsWith(googleFontsPrefix) ? null : "editInvalid";
+      },
+      option: () => {
+        if (named !== null) return { assetId: named, kinds: kinds("image", "video") };
+        return addressPattern.test(src.trim()) ? "editInvalid" : null;
+      },
+      soundtrack: () =>
+        named === null ? "editInvalid" : { assetId: named, kinds: kinds("audio") },
+      asset: ({ assetType }) => {
+        if (named !== null) return { assetId: named, kinds: fileAssets.get(assetType) ?? kinds() };
+        return aliasedAssets.has(assetType) && aliasPattern.test(src) ? null : "editInvalid";
+      },
+    }),
+  );
 };
 
 /**
@@ -225,7 +229,7 @@ export const editFilesOf = (edit: Schema.JsonObject): ReadonlyArray<EditFile> | 
   mapEditSources(edit, (src, place) => {
     if (problem === undefined) {
       const found = sourceOf(src, place);
-      if (typeof found === "string") problem = found;
+      if (Predicate.isString(found)) problem = found;
       else if (found !== null) files.push(found);
     }
     return src;
@@ -298,9 +302,7 @@ export const withOutputDefaults = (edit: Schema.JsonObject): Schema.JsonObject =
 export const editRenderOf = (edit: Schema.JsonObject): Schema.JsonObject => {
   const output = objectAt(edit, "output") ?? {};
   const timeline = objectAt(edit, "timeline") ?? {};
-  const kept = Object.fromEntries(
-    Object.entries(edit).filter(([key]) => key !== "callback" && key !== "disk"),
-  );
+  const kept = Record.filter(edit, (_, key) => key !== "callback" && key !== "disk");
   return withValues(kept, {
     output: withValues(output, {
       destinations: [{ provider: "shotstack", exclude: true }],
@@ -370,7 +372,7 @@ export const editVideoOf = (edit: Schema.JsonObject): EditVideo | EditProblem =>
 /** The aspect an edit renders in, 16:9 where its output names none Peal renders. */
 export const editAspectOf = (edit: Schema.JsonObject): EditVideo["aspect"] => {
   const video = editVideoOf(edit);
-  return typeof video === "string" ? "16:9" : video.aspect;
+  return Predicate.isString(video) ? "16:9" : video.aspect;
 };
 
 /**
@@ -379,8 +381,8 @@ export const editAspectOf = (edit: Schema.JsonObject): EditVideo["aspect"] => {
  * long; and the files the brief lists must be the ones it names, in order,
  * and its aspect the edit's.
  */
-export const editProblemOf = (
-  edit: unknown,
+export const editProblemOf = <T>(
+  edit: T,
   assetIds: ReadonlyArray<string>,
   aspect: string,
 ): EditProblem | "slides" | undefined => {
@@ -388,9 +390,9 @@ export const editProblemOf = (
   if (object === undefined) return "editInvalid";
   const withDefaults = withOutputDefaults(object);
   const files = editFilesOf(withDefaults);
-  if (typeof files === "string") return files;
+  if (Predicate.isString(files)) return files;
   const video = editVideoOf(withDefaults);
-  if (typeof video === "string") return video;
+  if (Predicate.isString(video)) return video;
   if (video.aspect !== aspect) return "outputNotSupported";
   const named = editAssetIdsOf(withDefaults);
   if (named.length === 0) return "slides";

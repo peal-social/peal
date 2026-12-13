@@ -24,6 +24,7 @@ export class ReviewRetention extends Domain.Policy(
 export const ReviewRetentionLive = ReviewRetention.toLayer(
   Effect.gen(function* () {
     const reviews = yield* Review;
+
     return Effect.fn(function* ({ source, event, envelope }) {
       if (event._tag === "ReviewExpired") {
         yield* reviews

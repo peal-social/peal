@@ -97,6 +97,7 @@ export const ReviewDeliveryLive = ReviewDelivery.toLayer(
           const { reply: attempt } = yield* reviews.send(
             AttemptReviewReply.make({ reviewId, replyId }),
           );
+
           return attempt.call._tag === "Send"
             ? yield* send(attempt.call.socialAccountId, attempt.call.startedAt)
             : ({ _tag: "Stopped" } as Called);

@@ -75,6 +75,7 @@ const credentialsPath = Effect.gen(function* () {
       Config.map(Config.String("HOME"), (home) => path.join(home, ".config", "peal")),
     ),
   );
+
   return { directory, file: path.join(directory, "credentials.json") };
 });
 
@@ -106,7 +107,8 @@ const writeFile = (contents: CredentialsFile) =>
     const { directory, file } = yield* credentialsPath;
     yield* fs.makeDirectory(directory, { recursive: true, mode: directoryMode });
     const copy = `${file}.${yield* randomUuid}`;
-    yield* fs.writeFileString(copy, yield* Schema.encodeEffect(CredentialsFile)(contents), {
+    const encoded = yield* Schema.encodeEffect(CredentialsFile)(contents);
+    yield* fs.writeFileString(copy, encoded, {
       mode: fileMode,
     });
     // A umask may have narrowed the mode, never widened it: set it again.
@@ -195,6 +197,7 @@ export const withFileLock = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
         yield* release(ownerFile);
         return yield* LockContended.make();
       }
+
       return ownerFile;
     });
     // Every 20 ms for up to 10 s, past which a lock left behind is stale.
@@ -214,8 +217,10 @@ export const changeFile = <A>(
 ) =>
   withFileLock(
     Effect.gen(function* () {
-      const [next, result] = change(yield* readFile);
+      const current = yield* readFile;
+      const [next, result] = change(current);
       if (next !== undefined) yield* writeFile(next);
+
       return result;
     }),
   );
@@ -250,22 +255,18 @@ const post = (url: string, form: Record<string, string>) =>
 
 const savedFrom = (answer: typeof TokenAnswer.Type, resource: string, previous?: Saved) =>
   Effect.all([DateTime.now, randomUuid], { concurrency: 1 }).pipe(
-    Effect.map(([now, signIn]) => ({
-      accessToken: answer.access_token,
-      ...(answer.refresh_token !== undefined
-        ? { refreshToken: answer.refresh_token }
-        : previous?.refreshToken !== undefined
-          ? { refreshToken: previous.refreshToken }
-          : {}),
-      expiresAt: DateTime.add(now, { seconds: answer.expires_in }),
-      scope: answer.scope ?? previous?.scope ?? scope,
-      resource,
-      ...(previous === undefined
-        ? { signIn }
-        : previous.signIn === undefined
-          ? {}
-          : { signIn: previous.signIn }),
-    })),
+    Effect.map(([now, signIn]) => {
+      const refreshToken = answer.refresh_token ?? previous?.refreshToken;
+      const savedSignIn = previous === undefined ? signIn : previous.signIn;
+      return {
+        accessToken: answer.access_token,
+        ...(refreshToken !== undefined ? { refreshToken } : {}),
+        expiresAt: DateTime.add(now, { seconds: answer.expires_in }),
+        scope: answer.scope ?? previous?.scope ?? scope,
+        resource,
+        ...(savedSignIn !== undefined ? { signIn: savedSignIn } : {}),
+      };
+    }),
   );
 
 /** Signed in at a terminal and refused or abandoned. */
@@ -411,6 +412,7 @@ export const savedAccessToken = Effect.gen(function* () {
   ) {
     yield* revoke(base, next.refreshToken);
   }
+
   return Option.map(Option.fromUndefinedOr(kept), (entry) => Redacted.make(entry.accessToken));
 }).pipe(
   Effect.provide(FetchHttpClient.layer),

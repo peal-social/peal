@@ -70,7 +70,7 @@ declare const process: {
 const url = process.argv[2] ?? process.env["PEAL_URL"] ?? "http://localhost:8787";
 
 let failures = 0;
-const check = (name: string, ok: boolean, detail?: unknown) =>
+const check = <T>(name: string, ok: boolean, detail?: T) =>
   Effect.suspend(() => {
     if (!ok) failures += 1;
     return Console.log(
@@ -88,12 +88,7 @@ const png = Uint8Array.from(
 
 const JsonText = Schema.fromJsonString(Schema.Json);
 
-const json = (
-  method: "GET" | "POST",
-  path: string,
-  headers: Record<string, string>,
-  body?: unknown,
-) =>
+const json = <T>(method: "GET" | "POST", path: string, headers: Record<string, string>, body?: T) =>
   Effect.gen(function* () {
     const request = HttpClientRequest.make(method)(`${url}${path}`, {
       headers: { ...headers, "content-type": "application/json" },
@@ -104,6 +99,7 @@ const json = (
     const text = yield* response.text;
     // Read as anything: the checks look into it as they please.
     const read: any = text === "" ? null : yield* Schema.decodeEffect(JsonText)(text);
+
     return { status: response.status, body: read };
   }).pipe(Effect.provide(FetchHttpClient.layer), Effect.orDie);
 
@@ -118,7 +114,7 @@ const clients = Layer.mergeAll(
 const waitFor = <A, E, R>(read: Effect.Effect<A, E, R>, done: (a: A) => boolean) =>
   read.pipe(Effect.repeat({ schedule: Schedule.spaced("100 millis"), until: done, times: 150 }));
 
-const flow = (name: string, mode: unknown) =>
+const flow = (name: string, mode: { readonly _tag: "answer" | "lose" }) =>
   Effect.gen(function* () {
     const run = `flow-${name}-${yield* Clock.currentTimeMillis}`;
     const workspaceId = WorkspaceId.make(`ws-${run}`);
@@ -198,7 +194,8 @@ const flow = (name: string, mode: unknown) =>
       );
 
       const postId = PostId.make(`post-${run}`);
-      const at = DateTime.add(yield* DateTime.now, { seconds: 2 });
+      const now = yield* DateTime.now;
+      const at = DateTime.add(now, { seconds: 2 });
       const sent = yield* publishing.SendPost(
         {
           postId,
@@ -240,6 +237,7 @@ const flow = (name: string, mode: unknown) =>
           page.entries.some((entry) => entry.action === action && entry.result === "success"),
         ),
       );
+
       return {
         workspaceId,
         headers,
@@ -265,8 +263,12 @@ const byKind = json("GET", "/test/platform", {}).pipe(
   Effect.map((read) => (read.body as { byKind: Counts }).byKind),
 );
 
-const resultOf = (state: unknown) =>
-  (state as { status?: { result?: string } } | null)?.status?.result;
+type PostDetails = Effect.Success<
+  ReturnType<Effect.Success<typeof PublishingApi.Client>["Details"]["get"]>
+>;
+
+const resultOf = (state: PostDetails) =>
+  state?._tag === "Created" && state.status._tag === "Finished" ? state.status.result : undefined;
 
 // What the third wave hosted: a published post told to a webhook once, signed;
 // followed by the inbox, whose comment is answered once; tracked by analytics;
@@ -337,6 +339,7 @@ const wave = Effect.gen(function* () {
   const targetId = PostTargetId.make(`target-${run}`);
   const platformPostId = yield* Effect.gen(function* () {
     const publishing = yield* PublishingApi.Client;
+    const now = yield* DateTime.now;
     yield* publishing.SendPost(
       {
         postId,
@@ -345,7 +348,7 @@ const wave = Effect.gen(function* () {
         targets: [{ targetId, socialAccountId }],
         when: {
           _tag: "Instant",
-          at: DateTime.add(yield* DateTime.now, { seconds: 1 }),
+          at: DateTime.add(now, { seconds: 1 }),
           timeZone: TimeZone.make("UTC"),
         },
         queueId: null,
@@ -363,6 +366,7 @@ const wave = Effect.gen(function* () {
       target?.status._tag === "Published",
       target?.status,
     );
+
     return target?.status._tag === "Published" ? (target.status.platformPostId ?? "") : "";
   }).pipe(Effect.provide(waveClients));
 
@@ -402,18 +406,17 @@ const wave = Effect.gen(function* () {
     toldOnce("post.scheduled", postId),
   );
   const signature = delivered[0];
-  const mac =
-    signature === undefined
-      ? ""
-      : Base64.encode(
-          yield* hmacSha256(
-            Result.getOrElse(
-              Base64.decodeLenient(secret.replace(/^whsec_/u, "")),
-              () => new Uint8Array(),
-            ),
-            `${signature.headers["webhook-id"]}.${signature.headers["webhook-timestamp"]}.${signature.body}`,
-          ),
-        );
+  let mac = "";
+  if (signature !== undefined) {
+    const digest = yield* hmacSha256(
+      Result.getOrElse(
+        Base64.decodeLenient(secret.replace(/^whsec_/u, "")),
+        () => new Uint8Array(),
+      ),
+      `${signature.headers["webhook-id"]}.${signature.headers["webhook-timestamp"]}.${signature.body}`,
+    );
+    mac = Base64.encode(digest);
+  }
   yield* check(
     "wave: the delivery is signed with the endpoint's secret",
     (signature?.headers["webhook-signature"] ?? "").split(" ").includes(`v1,${mac}`),
@@ -456,7 +459,8 @@ const wave = Effect.gen(function* () {
     const answered = yield* replies;
 
     const analytics = yield* AnalyticsApi.Client;
-    const today = calendarDayOf(yield* DateTime.now);
+    const now = yield* DateTime.now;
+    const today = calendarDayOf(now);
     const tracked = yield* waitFor(
       analytics.Posts({ from: today, to: today }, { headers }),
       (page) => page.posts.some((row) => row.targetId === targetId),
@@ -500,7 +504,8 @@ const wave = Effect.gen(function* () {
       }
     ).posts.filter((each) => each.title === `A synthetic article ${run}`).length;
 
-    const account = String(yield* Clock.currentTimeMillis).slice(-9);
+    const currentMillis = yield* Clock.currentTimeMillis;
+    const account = String(currentMillis).slice(-9);
     const signedIn = yield* json("POST", "/test/ads/connect", headers, {
       workspaceId,
       userId: owner.userId,
@@ -535,6 +540,7 @@ const wave = Effect.gen(function* () {
       allowed,
     );
     const ads = yield* AdsApi.Client;
+    const boostNow = yield* DateTime.now;
     const refused = yield* ads
       .RequestBoost(
         {
@@ -545,7 +551,7 @@ const wave = Effect.gen(function* () {
           budget: { _tag: "Lifetime", amount: 2_000 },
           currency: eur,
           startsAt: null,
-          endsAt: DateTime.add(yield* DateTime.now, { days: 3 }),
+          endsAt: DateTime.add(boostNow, { days: 3 }),
           targeting: { countries: ["CA"], ageMin: 18, ageMax: 65 },
           specialAdCategory: "none",
           beneficiary: null,
@@ -557,6 +563,7 @@ const wave = Effect.gen(function* () {
         Effect.as("accepted"),
         Effect.catch((error) => Effect.succeed(String((error as { readonly _tag?: string })._tag))),
       );
+
     return {
       followed: followed.entries.length > 0,
       answered,
@@ -618,6 +625,7 @@ Effect.gen(function* () {
     const edited = yield* waitFor(targetOf, (target) => target?.editedAt !== undefined);
     yield* publishing.UnpublishTarget({ postId, targetId }, { headers, consistency: "strong" });
     const removed = yield* waitFor(targetOf, (target) => target?.removedAt !== undefined);
+
     return { edited: edited?.editedAt !== undefined, removed: removed?.removedAt !== undefined };
   }).pipe(Effect.provide(clients));
   const afterChanges = yield* byKind;
@@ -680,6 +688,7 @@ Effect.gen(function* () {
       if (state?._tag === "Created" && state.status._tag === "Scheduled")
         times.push(DateTime.toEpochMillis(state.status.schedule.at));
     }
+
     return times;
   }).pipe(Effect.provide(clients));
   yield* check(

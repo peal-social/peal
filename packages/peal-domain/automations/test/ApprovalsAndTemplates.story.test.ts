@@ -391,6 +391,7 @@ describe("Human-in-the-loop Approvals & Reusable Templates", () => {
         ApprovalStore,
         Effect.gen(function* () {
           const inner = yield* ApprovalStore;
+
           return ApprovalStore.of({
             ...inner,
             listExpiredPending: (now, limit) =>

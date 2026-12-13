@@ -26,6 +26,7 @@ export class Disconnection extends Domain.Decision(DisconnectAdAccount, {
     if (account.state._tag !== "Connected")
       return yield* AdAccountNotFound.make({ adAccountId: cmd.adAccountId });
     if (heldBy(ceiling.state, workspaceId)) return yield* BoostsRunning.make();
+
     const spending = ceiling.state.spending;
     return [
       account.record(AdAccountDisconnected.make({ workspaceId })),

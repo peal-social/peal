@@ -19,6 +19,7 @@ import {
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
@@ -286,7 +287,8 @@ export const youtubeAdapter = (settings: YouTubeSettings) =>
         if (isQuotaSpent(failed)) yield* exhaustToday(quota, bucket, allowance);
         if (failed._tag !== "Answered")
           return yield* Unavailable.make({ code: "unreadableAnswer" });
-        return yield* refusalOf(failed, yield* DateTime.now);
+        const now = yield* DateTime.now;
+        return yield* refusalOf(failed, now);
       });
 
     // --- Signing in -------------------------------------------------------
@@ -345,6 +347,7 @@ export const youtubeAdapter = (settings: YouTubeSettings) =>
           const reached = yield* reachedOf(issued);
           // A Google account without a channel reaches none: the member makes one on YouTube first.
           if (reached.length === 0) return yield* SignInRefused.make({ reason: "denied" });
+
           return reached;
         }),
     };
@@ -475,6 +478,7 @@ export const youtubeAdapter = (settings: YouTubeSettings) =>
         const uploadId = uploadIdOf(opened?.uri);
         if (uploadId === null) return yield* Unavailable.make({ code: "uploadUrlNotAllowed" });
         yield* journal.open(call.idempotencyKey, { uploadId, byteSize: file.byteSize });
+
         return sessionOf(uploadId);
       });
 
@@ -587,6 +591,7 @@ export const youtubeAdapter = (settings: YouTubeSettings) =>
         }).pipe(Effect.orElseSucceed(() => false));
         if (!set) return { ...live, thumbnailNotSet: true };
         yield* journal.thumbnailSet(call.idempotencyKey).pipe(Effect.ignore);
+
         return live;
       });
 
@@ -596,12 +601,10 @@ export const youtubeAdapter = (settings: YouTubeSettings) =>
         // The video exists whatever the journal says: a resume would ask the session.
         yield* journal.made(call.idempotencyKey, video.id).pipe(Effect.ignore);
         const live = yield* processed(call.grant.secret, video, chosen);
-        return yield* withThumbnail(
-          call,
-          chosen,
-          live,
-          yield* journal.find(call.idempotencyKey).pipe(Effect.orElseSucceed(Option.none)),
-        );
+        const entry = yield* journal
+          .find(call.idempotencyKey)
+          .pipe(Effect.orElseSucceed(Option.none));
+        return yield* withThumbnail(call, chosen, live, entry);
       });
 
     /**
@@ -644,24 +647,28 @@ export const youtubeAdapter = (settings: YouTubeSettings) =>
             Effect.orElseSucceed(() => true),
           );
         const settle = (standing: Standing): Effect.Effect<Outcome | "Expired", CallRefusal> =>
-          Effect.gen(function* () {
-            switch (standing._tag) {
-              case "Made":
-                return yield* finished(call, chosen, standing.video);
-              case "Expired":
-                return "Expired" as const;
-              case "TokenRefused":
-                // A 401 proves YouTube rejected the request before accepting bytes: propagate
-                // TokenRefused so the gate renews the token and resumes the journaled session.
-                return yield* TokenRefused.make();
-              case "Refused":
-                return yield* refused(standing.failed, quotaBuckets.uploads, settings.dailyUploads);
-              case "Incomplete":
-              case "NotKnown":
-                if (yield* finalSent()) return { _tag: "Unknown", reason: "noResponse" } as const;
-                return yield* Unavailable.make({ code: "uploadInterrupted" });
-            }
-          });
+          Match.value(standing).pipe(
+            Match.tag("Made", (s) => finished(call, chosen, s.video)),
+            Match.tag("Expired", () => Effect.succeed("Expired" as const)),
+            Match.tag("TokenRefused", () =>
+              // A 401 proves YouTube rejected the request before accepting bytes: propagate
+              // TokenRefused so the gate renews the token and resumes the journaled session.
+              Effect.fail(TokenRefused.make()),
+            ),
+            Match.tag("Refused", (s) =>
+              refused(s.failed, quotaBuckets.uploads, settings.dailyUploads),
+            ),
+            Match.tag("Incomplete", "NotKnown", () =>
+              finalSent().pipe(
+                Effect.flatMap((sent) =>
+                  sent
+                    ? Effect.succeed({ _tag: "Unknown", reason: "noResponse" } as const)
+                    : Effect.fail(Unavailable.make({ code: "uploadInterrupted" })),
+                ),
+              ),
+            ),
+            Match.exhaustive,
+          );
 
         const session = Option.map(
           Option.flatMap(kept, (found) => Option.fromNullOr(found.uploadId)),
@@ -675,14 +682,16 @@ export const youtubeAdapter = (settings: YouTubeSettings) =>
               ? yield* upload(call, file, session.value, asked.next)
               : asked;
         } else {
-          standing = yield* upload(call, file, yield* openSession(call, chosen, file), 0);
+          const opened = yield* openSession(call, chosen, file);
+          standing = yield* upload(call, file, opened, 0);
         }
         const settled = yield* settle(standing);
         if (settled !== "Expired") return settled;
         if (yield* finalSent()) return { _tag: "Unknown", reason: "noResponse" } as const;
-        const again = yield* settle(
-          yield* upload(call, file, yield* openSession(call, chosen, file), 0),
-        );
+        const retrySession = yield* openSession(call, chosen, file);
+        const retryStanding = yield* upload(call, file, retrySession, 0);
+        const again = yield* settle(retryStanding);
+
         return again === "Expired" ? ({ _tag: "Unknown", reason: "noResponse" } as const) : again;
       });
 
@@ -726,7 +735,8 @@ export const youtubeAdapter = (settings: YouTubeSettings) =>
           return { _tag: "Unknown", reason: "unreadableResponse" } as const;
         // YouTube failed on the comment itself: it may be there.
         if (failed.status >= 500) return { _tag: "Unknown", reason: "noResponse" } as const;
-        return yield* refusalOf(failed, yield* DateTime.now);
+        const now = yield* DateTime.now;
+        return yield* refusalOf(failed, now);
       });
 
     /**
@@ -774,15 +784,19 @@ export const youtubeAdapter = (settings: YouTubeSettings) =>
           listed.value.nextPageToken === undefined ||
           (oldest !== undefined && writtenAt(oldest) < since);
         if (matching.length === 0 && whole) return yield* comment(call);
+
         return { _tag: "Unknown", reason: "noResponse" } as const;
       });
 
-    const metadataFailure = (failed: Failed): CallRefusal =>
-      failed._tag === "NoAnswer"
-        ? Unavailable.make({ code: failed.noAnswer.reason ?? "noAnswer" })
-        : failed._tag === "Unreadable"
-          ? Unavailable.make({ code: "unreadableAnswer" })
-          : refusalOf(failed, nowUtc());
+    const metadataFailure = (failed: Failed): CallRefusal => {
+      if (failed._tag === "NoAnswer") {
+        return Unavailable.make({ code: failed.noAnswer.reason ?? "noAnswer" });
+      }
+      if (failed._tag === "Unreadable") {
+        return Unavailable.make({ code: "unreadableAnswer" });
+      }
+      return refusalOf(failed, nowUtc());
+    };
 
     const updateMetadata = (call: ChangeCall & { readonly metadata: LiveMetadata }) =>
       Effect.gen(function* () {
@@ -805,37 +819,30 @@ export const youtubeAdapter = (settings: YouTubeSettings) =>
           meta.madeForKids !== undefined ||
           meta.embeddable !== undefined;
         if (needsVideoUpdate) {
+          const tags = meta.tags !== undefined ? [...meta.tags] : existing.snippet?.tags;
+          const defaultLanguage =
+            meta.defaultLanguage !== undefined
+              ? meta.defaultLanguage
+              : existing.snippet?.defaultLanguage;
           const snippet: VideoSnippet = {
             title: meta.title ?? existing.snippet?.title ?? "",
             description: meta.description ?? existing.snippet?.description ?? "",
             categoryId: meta.categoryId ?? existing.snippet?.categoryId ?? "22",
-            ...(meta.tags !== undefined
-              ? { tags: [...meta.tags] }
-              : existing.snippet?.tags === undefined
-                ? {}
-                : { tags: existing.snippet.tags }),
-            ...(meta.defaultLanguage !== undefined
-              ? { defaultLanguage: meta.defaultLanguage }
-              : existing.snippet?.defaultLanguage === undefined
-                ? {}
-                : { defaultLanguage: existing.snippet.defaultLanguage }),
+            ...(tags === undefined ? {} : { tags }),
+            ...(defaultLanguage === undefined ? {} : { defaultLanguage }),
           };
+          const privacyStatus =
+            meta.privacy !== undefined ? meta.privacy : existing.status?.privacyStatus;
+          const selfDeclaredMadeForKids =
+            meta.madeForKids !== undefined
+              ? meta.madeForKids
+              : existing.status?.selfDeclaredMadeForKids;
+          const embeddable =
+            meta.embeddable !== undefined ? meta.embeddable : existing.status?.embeddable;
           const status: VideoStatus = {
-            ...(meta.privacy !== undefined
-              ? { privacyStatus: meta.privacy }
-              : existing.status?.privacyStatus === undefined
-                ? {}
-                : { privacyStatus: existing.status.privacyStatus }),
-            ...(meta.madeForKids !== undefined
-              ? { selfDeclaredMadeForKids: meta.madeForKids }
-              : existing.status?.selfDeclaredMadeForKids === undefined
-                ? {}
-                : { selfDeclaredMadeForKids: existing.status.selfDeclaredMadeForKids }),
-            ...(meta.embeddable !== undefined
-              ? { embeddable: meta.embeddable }
-              : existing.status?.embeddable === undefined
-                ? {}
-                : { embeddable: existing.status.embeddable }),
+            ...(privacyStatus === undefined ? {} : { privacyStatus }),
+            ...(selfDeclaredMadeForKids === undefined ? {} : { selfDeclaredMadeForKids }),
+            ...(embeddable === undefined ? {} : { embeddable }),
           };
           yield* updateVideos({
             part: ["snippet", "status"],
@@ -880,6 +887,7 @@ export const youtubeAdapter = (settings: YouTubeSettings) =>
           maxResults: Math.min(Math.max(query.limit, 1), 50),
           ...(query.cursor === null ? {} : { pageToken: query.cursor }),
         }).pipe(sdk(grant.secret.accessToken));
+
         const items: ReadonlyArray<ExternalPost> = (listed.items ?? []).flatMap((item) => {
           const videoId = item.contentDetails?.videoId ?? item.snippet?.resourceId?.videoId;
           if (videoId === undefined) return [];
@@ -922,6 +930,7 @@ export const youtubeAdapter = (settings: YouTubeSettings) =>
       findReply: findComment,
       listPosts,
     };
+
     return adapter;
   });
 

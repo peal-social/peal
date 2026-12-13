@@ -90,6 +90,11 @@ const docker = (args: ReadonlyArray<string>, timeout = 120_000) =>
     timeout,
   }).trim();
 
+export interface StripeMockHandle {
+  readonly url: string;
+  readonly stop: () => void;
+}
+
 /**
  * The payment mock for a test file: `PEAL_TEST_STRIPE_URL` when set (CI's
  * own), else a throwaway `stripe/stripe-mock` container on a free local
@@ -97,7 +102,7 @@ const docker = (args: ReadonlyArray<string>, timeout = 120_000) =>
  * function. Without Docker, `url` is "" and the suites that need it skip.
  * Nothing here reaches the payment provider.
  */
-export const startStripeMock = (): { readonly url: string; readonly stop: () => void } => {
+export const startStripeMock = (): StripeMockHandle => {
   const given = process.env["PEAL_TEST_STRIPE_URL"];
   if (given !== undefined && given !== "") return { url: given, stop: () => undefined };
   try {

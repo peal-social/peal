@@ -1,3 +1,4 @@
+import * as Match from "effect/Match";
 import * as Schema from "effect/Schema";
 import { PostId } from "peal-domain-shared/Post.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
@@ -28,20 +29,15 @@ export const covers = (
   postId: string | null,
   socialAccountId: string,
   platformPostId: string | null = null,
-): boolean => {
-  switch (scope._tag) {
-    case "Post":
-      return postId !== null && scope.postId === postId;
-    case "PlatformPost":
-      return (
-        scope.socialAccountId === socialAccountId &&
-        platformPostId !== null &&
-        scope.platformPostId === platformPostId
-      );
-    case "SocialAccount":
-      return scope.socialAccountId === socialAccountId;
-  }
-};
+): boolean =>
+  Match.valueTags(scope, {
+    Post: (s) => postId !== null && s.postId === postId,
+    PlatformPost: (s) =>
+      s.socialAccountId === socialAccountId &&
+      platformPostId !== null &&
+      s.platformPostId === platformPostId,
+    SocialAccount: (s) => s.socialAccountId === socialAccountId,
+  });
 
 /** The most replies one automation writes a UTC day, whatever its comments. */
 export const maxRepliesPerDay = 25;

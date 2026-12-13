@@ -16,6 +16,7 @@ import { fakeGoogleWorkspace } from "./FakeGoogleWorkspace.ts";
 const setup = Effect.gen(function* () {
   const fake = fakeGoogleWorkspace();
   const api = yield* fakeApi(fake.handle);
+
   const credentials = fromAccessToken({
     accessToken: Redacted.make("ya29.synthetic-token"),
   });
@@ -44,6 +45,7 @@ describe("GoogleWorkspace", () => {
           userKey: "maxime@peal.example",
           alias: "privacy@peal.example",
         });
+
         return { hello, privacy };
       });
 
@@ -122,6 +124,7 @@ describe("GoogleWorkspace", () => {
             criteria: { to: toAddress },
             action: { addLabelIds: [label.labelId] },
           });
+
           return { label, filter };
         });
 

@@ -36,12 +36,14 @@ const read = Schema.decodeUnknownSync(Letter);
 /** Each task's process, played: it answers from the letter it is sent, and keeps every letter. */
 const played = Effect.gen(function* () {
   const letters = yield* Ref.make<ReadonlyArray<typeof Letter.Type>>([]);
+
   /** What a model would answer, from the letter. */
   const answer = (make: (letter: typeof Letter.Type) => string) =>
     Effect.succeed(({ text }: AI.Turn) =>
       Effect.gen(function* () {
         const letter = read(text);
         yield* Ref.update(letters, (all) => [...all, letter]);
+
         return make(letter);
       }),
     );

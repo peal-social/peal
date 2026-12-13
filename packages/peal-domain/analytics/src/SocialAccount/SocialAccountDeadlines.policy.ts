@@ -27,6 +27,7 @@ export const SocialAccountDeadlinesLive = SocialAccountDeadlines.toLayer(
   Effect.gen(function* () {
     const socialAccounts = yield* SocialAccount;
     const ledger = yield* SocialAccountLedger.Progress;
+
     return Effect.fn(function* ({ source, event, envelope }) {
       if (event._tag === "SocialAccountTracked") {
         yield* ledger

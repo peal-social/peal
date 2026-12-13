@@ -285,6 +285,7 @@ export const cronRun = <R>(name: string, definition: Job<R>) =>
       ],
       { concurrency: 1, discard: true },
     );
+
     return result;
   }).pipe(
     Effect.catchCause((cause) => Effect.logWarning(`The job ${name} failed`, cause)),

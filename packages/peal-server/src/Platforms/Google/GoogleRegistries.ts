@@ -27,10 +27,15 @@ export const googleAdapters = Effect.gen(function* () {
   if (youtube !== null) {
     // Built in the registry's scope, so the ledger's connections live as long as it.
     const stores = yield* Layer.build(Layer.merge(UploadJournalLive, QuotaLedgerFromConfig));
-    adapters.push(yield* youtubeAdapter(youtube).pipe(Effect.provide(stores)));
+    const adapter = yield* youtubeAdapter(youtube).pipe(Effect.provide(stores));
+    adapters.push(adapter);
   }
   const business = yield* googleBusinessSettings;
-  if (business !== null) adapters.push(yield* googleBusinessAdapter(business));
+  if (business !== null) {
+    const adapter = yield* googleBusinessAdapter(business);
+    adapters.push(adapter);
+  }
+
   return adapters;
 }).pipe(Effect.orDie);
 
@@ -38,7 +43,7 @@ export const googleAdapters = Effect.gen(function* () {
 export const googleInbox = Effect.gen(function* () {
   const youtube = yield* youtubeSettings;
   const business = yield* googleBusinessSettings;
-  const entries: { youtube?: InboxAdapter; googleBusiness?: InboxAdapter } = {};
+  const entries: Partial<Record<"youtube" | "googleBusiness", InboxAdapter>> = {};
   if (youtube !== null) {
     const quota = yield* Layer.build(QuotaLedgerFromConfig);
     entries.youtube = yield* youtubeInbox({ dailyCommentUnits: youtube.dailyCommentUnits }).pipe(
@@ -46,22 +51,25 @@ export const googleInbox = Effect.gen(function* () {
     );
   }
   if (business !== null) entries.googleBusiness = yield* googleBusinessInbox;
+
   return entries;
 }).pipe(Effect.orDie);
 
 /** YouTube's and Business Profile's numbers, for `RealMetrics`. */
 export const googleMetrics = Effect.gen(function* () {
-  const entries: { youtube?: MetricsAdapter; googleBusiness?: MetricsAdapter } = {};
+  const entries: Partial<Record<"youtube" | "googleBusiness", MetricsAdapter>> = {};
   if ((yield* youtubeSettings) !== null) entries.youtube = yield* youtubeMetrics;
   if ((yield* googleBusinessSettings) !== null)
     entries.googleBusiness = yield* googleBusinessMetrics;
+
   return entries;
 }).pipe(Effect.orDie);
 
 /** Google Ads, read only, for `RealNetworks`. */
 export const googleNetworks = Effect.gen(function* () {
   const settings = yield* googleAdsSettings;
-  const entries: { google?: NetworkAdapter } = {};
+  const entries: Partial<Record<"google", NetworkAdapter>> = {};
   if (settings !== null) entries.google = yield* googleAdsNetwork(settings);
+
   return entries;
 }).pipe(Effect.orDie);

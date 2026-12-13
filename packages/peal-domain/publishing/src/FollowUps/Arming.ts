@@ -46,12 +46,14 @@ export const Armer = Effect.gen(function* () {
   const directory = yield* Directory;
   const followUps = yield* FollowUp;
   const rules = yield* FollowUpRule;
+
   // The rule an earlier follow-up waits for, when that rule ended.
   const endedHolder = Effect.fn(function* (followUpId: FollowUpId, ruleId: FollowUpRuleId) {
     const existing = yield* followUps.get(FollowUp.ref(followUpId));
     if (existing._tag !== "Kept" || existing.ruleId === ruleId) return {};
     if (existing.status._tag !== "Armed" && existing.status._tag !== "Due") return {};
     const holder = yield* rules.get(FollowUpRule.ref(existing.ruleId));
+
     return holder._tag === "Kept" && holder.status._tag === "Ended"
       ? { replaces: existing.ruleId }
       : {};

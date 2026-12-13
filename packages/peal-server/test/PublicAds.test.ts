@@ -63,17 +63,18 @@ interface Answer {
   readonly body: any;
 }
 
-const call = (
+const call = <T = undefined>(
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
   path: string,
   headers: Record<string, string>,
-  body?: unknown,
+  body?: T,
 ) =>
   Effect.gen(function* () {
     const base = HttpClientRequest.make(method)(path).pipe(HttpClientRequest.setHeaders(headers));
     const request = body === undefined ? base : HttpClientRequest.bodyJsonUnsafe(base, body);
     const response = yield* HttpClient.execute(request);
     const text = yield* response.text;
+
     return {
       status: response.status,
       headers: response.headers,
@@ -111,6 +112,7 @@ const openAdsWorkspace = (name: string) =>
       )
       .pipe(Effect.orDie);
     const apiKey = yield* secretOf(owner, workspaceId, allAdsPermissions);
+
     return {
       owner,
       workspaceId,
@@ -169,6 +171,7 @@ const connectAdAccount = (options: {
         { consistency: "strong" },
       )
       .pipe(Effect.orDie);
+
     return adAccountId;
   });
 
@@ -208,6 +211,7 @@ const publishPost = (options: {
       call("GET", `/api/v1/posts/${created.body.id}`, options.key),
       (read) => read.body?.status === "finished",
     );
+
     assert.strictEqual(finished.body.result, "published");
     return {
       socialAccountId,
@@ -492,7 +496,8 @@ describe("the public Ads API — boosts CRUD and validateOnly dry-run", () => {
           key,
           platform: "mastodon",
         });
-        const endsAt = DateTime.formatIso(DateTime.add(yield* DateTime.now, { days: 3 }));
+        const now = yield* DateTime.now;
+        const endsAt = DateTime.formatIso(DateTime.add(now, { days: 3 }));
         const basePayload = {
           adAccountId: metaId,
           postId: fbPost.postId,
@@ -614,7 +619,8 @@ describe("the public Ads API — boosts CRUD and validateOnly dry-run", () => {
         );
         assert.strictEqual(allowed.status, 200);
 
-        const endsAt = DateTime.formatIso(DateTime.add(yield* DateTime.now, { days: 3 }));
+        const now = yield* DateTime.now;
+        const endsAt = DateTime.formatIso(DateTime.add(now, { days: 3 }));
         const payload = {
           adAccountId: metaId,
           postId: fbPost.postId,
@@ -769,7 +775,8 @@ describe("the public Ads API — boosts CRUD and validateOnly dry-run", () => {
 
         // Exhaust the 500 managedAds included without a payment method.
         const billing = yield* BillingInternalApi.Client;
-        const month = monthOf(yield* DateTime.now);
+        const billingNow = yield* DateTime.now;
+        const month = monthOf(billingNow);
         yield* billing
           .ClaimUsage({
             workspaceId,
@@ -780,7 +787,8 @@ describe("the public Ads API — boosts CRUD and validateOnly dry-run", () => {
           })
           .pipe(Effect.orDie);
 
-        const endsAt = DateTime.formatIso(DateTime.add(yield* DateTime.now, { days: 3 }));
+        const boostNow = yield* DateTime.now;
+        const endsAt = DateTime.formatIso(DateTime.add(boostNow, { days: 3 }));
         const payload = {
           adAccountId: metaId,
           postId: fbPost.postId,
@@ -1021,7 +1029,8 @@ describe("the public Ads API — boosts CRUD and validateOnly dry-run", () => {
         );
         assert.strictEqual(allowed.status, 200);
 
-        const endsAt = DateTime.formatIso(DateTime.add(yield* DateTime.now, { days: 4 }));
+        const now = yield* DateTime.now;
+        const endsAt = DateTime.formatIso(DateTime.add(now, { days: 4 }));
         const boosted = yield* call("POST", "/api/v1/ads/boost", key, {
           adAccountId: metaId,
           postId: fbPost.postId,

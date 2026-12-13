@@ -1,6 +1,7 @@
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type {
@@ -154,6 +155,7 @@ export const AdsLeadsGroupLive = HttpApiBuilder.group(PublicApi, "adsLeads", (ha
       if (state === null || state._tag !== "Connected") {
         return yield* AdAccountNotFound.make({ adAccountId });
       }
+
       return state;
     });
 
@@ -261,7 +263,7 @@ export const AdsLeadsGroupLive = HttpApiBuilder.group(PublicApi, "adsLeads", (ha
         }
         const dryId =
           options.payload.commitmentId === undefined
-            ? BoostId.make(yield* randomUuid)
+            ? yield* Effect.map(randomUuid, (id) => BoostId.make(id))
             : yield* decodeWith(BoostId, ["body", "commitmentId"])(options.payload.commitmentId);
         const ceilingState = yield* answers.Spending.get(networkAccountId, {
           headers: atSurface("api", options.requestHeaders),
@@ -278,21 +280,14 @@ export const AdsLeadsGroupLive = HttpApiBuilder.group(PublicApi, "adsLeads", (ha
           committed: planned.plan.committed,
         });
         if (admitted._tag !== "SpendCommitted") {
-          switch (admitted._tag) {
-            case "BoostExists":
-              return yield* BoostExists.make({ boostId: admitted.boostId });
-            case "SpendingOff":
-              return yield* SpendingOff.make({});
-            case "HeldElsewhere":
-              return yield* HeldElsewhere.make({});
-            case "CurrencyMismatch":
-              return yield* CurrencyMismatch.make({
-                expected: admitted.expected,
-                given: admitted.given,
-              });
-            case "CeilingExceeded":
-              return yield* ceilingExceeded(admitted);
-          }
+          return yield* Match.valueTags(admitted, {
+            BoostExists: ({ boostId }) => Effect.fail(BoostExists.make({ boostId })),
+            SpendingOff: () => Effect.fail(SpendingOff.make({})),
+            HeldElsewhere: () => Effect.fail(HeldElsewhere.make({})),
+            CurrencyMismatch: ({ expected, given }) =>
+              Effect.fail(CurrencyMismatch.make({ expected, given })),
+            CeilingExceeded: (rejection) => Effect.fail(ceilingExceeded(rejection)),
+          });
         }
         return {
           dryRun: true,
@@ -320,7 +315,7 @@ export const AdsLeadsGroupLive = HttpApiBuilder.group(PublicApi, "adsLeads", (ha
       const callerId = options.payload.commitmentId !== undefined;
       const commitmentId = callerId
         ? yield* decodeWith(BoostId, ["body", "commitmentId"])(options.payload.commitmentId)
-        : BoostId.make(yield* keys.idOf(options.objective));
+        : yield* Effect.map(keys.idOf(options.objective), (id) => BoostId.make(id));
 
       const { adapter, reach } = yield* reachFor(adAccountId);
       const createCampaignOp = yield* requireManagementOp(adapter, "createCampaign");
@@ -400,6 +395,7 @@ export const AdsLeadsGroupLive = HttpApiBuilder.group(PublicApi, "adsLeads", (ha
               name: options.payload.name,
               creative: options.payload.creative,
             });
+
             return { campaign, adSet, ad };
           }),
         )
@@ -413,9 +409,11 @@ export const AdsLeadsGroupLive = HttpApiBuilder.group(PublicApi, "adsLeads", (ha
         // Innermost-out activation: ad -> adSet -> campaign.
         const settle = () =>
           settleActivationOutcome(adapter, reach, created.ad.id).pipe(
-            Effect.map((s): "active" | "paused" | "unconfirmed" =>
-              s === "active" ? "active" : s === "paused" ? "paused" : "unconfirmed",
-            ),
+            Effect.map((s): "active" | "paused" | "unconfirmed" => {
+              if (s === "active") return "active";
+              if (s === "paused") return "paused";
+              return "unconfirmed";
+            }),
           );
         finalStatus = yield* gate
           .serial(
@@ -476,6 +474,7 @@ export const AdsLeadsGroupLive = HttpApiBuilder.group(PublicApi, "adsLeads", (ha
               limit: query.limit ?? defaultLeadPageSize,
               ...(query.cursor === undefined ? {} : { cursor: query.cursor }),
             }).pipe(Effect.mapError(mapNetworkError(adAccountId)));
+
             return {
               items: page.items.map((row) => toLeadForm(adAccountId, row)),
               nextCursor: page.nextCursor,
@@ -509,6 +508,7 @@ export const AdsLeadsGroupLive = HttpApiBuilder.group(PublicApi, "adsLeads", (ha
                 }),
               )
               .pipe(Effect.mapError(mapNetworkError(adAccountId, "leadForm")));
+
             return toLeadForm(adAccountId, created);
           }),
         )
@@ -534,6 +534,7 @@ export const AdsLeadsGroupLive = HttpApiBuilder.group(PublicApi, "adsLeads", (ha
                 objectId: params.formId,
               });
             }
+
             return toLeadForm(adAccountId, found);
           }),
         )
@@ -578,6 +579,7 @@ export const AdsLeadsGroupLive = HttpApiBuilder.group(PublicApi, "adsLeads", (ha
               workspaceId,
               page.items.map((l) => l.id),
             );
+
             return {
               items: page.items.map((row) => toLead(adAccountId, row, metas.get(row.id))),
               nextCursor: page.nextCursor,
@@ -674,6 +676,7 @@ export const AdsLeadsGroupLive = HttpApiBuilder.group(PublicApi, "adsLeads", (ha
               workspaceId,
               page.items.map((l) => l.id),
             );
+
             return {
               items: page.items.map((row) => toLead(adAccountId, row, metas.get(row.id))),
               nextCursor: page.nextCursor,
@@ -703,6 +706,7 @@ export const AdsLeadsGroupLive = HttpApiBuilder.group(PublicApi, "adsLeads", (ha
               updatedAt: now,
             };
             yield* leadMeta.upsert(nextRow);
+
             return {
               id: params.leadId,
               adAccountId,
@@ -741,15 +745,16 @@ export const AdsLeadsGroupLive = HttpApiBuilder.group(PublicApi, "adsLeads", (ha
           "createMessagingAd",
           Effect.fn(function* ({ headers, payload, request }) {
             const { validateOnly: _ignored, ...canonicalBody } = payload;
+            let defaultCallToAction: "WHATSAPP_MESSAGE" | "INSTAGRAM_MESSAGE" | "SEND_MESSAGE" =
+              "SEND_MESSAGE";
+            if (payload.channel === "whatsapp") {
+              defaultCallToAction = "WHATSAPP_MESSAGE";
+            } else if (payload.channel === "instagramDirect") {
+              defaultCallToAction = "INSTAGRAM_MESSAGE";
+            }
             const creativeWithChannel: AdCreativeSpec = {
               ...payload.creative,
-              callToAction:
-                payload.creative.callToAction ??
-                (payload.channel === "whatsapp"
-                  ? "WHATSAPP_MESSAGE"
-                  : payload.channel === "instagramDirect"
-                    ? "INSTAGRAM_MESSAGE"
-                    : "SEND_MESSAGE"),
+              callToAction: payload.creative.callToAction ?? defaultCallToAction,
               ...(payload.pageId === undefined ? {} : { pageId: payload.pageId }),
             };
             return yield* createSpecializedAd({
@@ -801,6 +806,7 @@ export const AdsLeadsGroupLive = HttpApiBuilder.group(PublicApi, "adsLeads", (ha
               adAccountId,
               params.adId,
             );
+
             return { adId: params.adId, adAccountId, tagIds: [...tagIds] };
           }),
         )
@@ -824,6 +830,7 @@ export const AdsLeadsGroupLive = HttpApiBuilder.group(PublicApi, "adsLeads", (ha
               tagIds: uniqueTags,
               updatedAt: now,
             });
+
             return { adId: params.adId, adAccountId, tagIds: uniqueTags };
           }),
         )

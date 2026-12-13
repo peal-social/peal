@@ -48,6 +48,7 @@ export const VisitorCheckLive = Layer.effect(
       .split(",")
       .map((name) => name.trim())
       .filter((name) => name !== "");
+
     return (effect, { headers }) =>
       Effect.provideServiceEffect(
         effect,

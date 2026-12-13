@@ -25,6 +25,7 @@ const readEnvironment = Effect.gen(function* () {
       message: "PostHog CI credentials not found. Set POSTHOG_API_KEY.",
     });
   }
+
   return {
     apiKey,
     apiBaseUrl: (yield* getEnv("POSTHOG_HOST")) ?? DEFAULT_API_BASE_URL,

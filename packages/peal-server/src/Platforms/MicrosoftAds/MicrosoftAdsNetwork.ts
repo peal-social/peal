@@ -26,6 +26,8 @@ import {
   numOf,
   rawAccountId,
   strOf,
+  type WireRecord,
+  type WireValue,
 } from "../../Ads/AdapterHelpers.ts";
 import type { HashedAudienceUser, HashedConversionEvent } from "../../Ads/AudienceHashing.ts";
 import type {
@@ -66,6 +68,7 @@ export const microsoftAdsSettings: Effect.Effect<MicrosoftAdsSettings | null> = 
     const client = yield* oauthClientOf("MICROSOFT_ADS");
     if (client === null) return null;
     const tokenOpt = yield* Config.option(Config.Redacted("MICROSOFT_ADS_DEVELOPER_TOKEN"));
+
     const devToken = Option.filter(tokenOpt, (v) => Redacted.value(v).trim().length > 0);
     if (Option.isNone(devToken)) return null;
     return { client, developerToken: devToken.value };
@@ -77,14 +80,14 @@ const decimalFromMinor = (minor: number): number => Math.max(0.01, minor / 100);
 const toMsStatus = (status: AdWritableStatus): "Active" | "Paused" =>
   status === "active" ? "Active" : "Paused";
 
-const fromMsStatus = (status: unknown): AdEntityStatus => {
+const fromMsStatus = (status: WireValue): AdEntityStatus => {
   const upper = strOf(status, "Paused").toUpperCase();
   if (upper === "ACTIVE") return "active";
   if (upper === "DELETED") return "deleted";
   return "paused";
 };
 
-const toManagedCampaign = (row: Record<string, unknown>, fallbackId = ""): ManagedCampaign => ({
+const toManagedCampaign = (row: WireRecord, fallbackId = ""): ManagedCampaign => ({
   id: strOf(row["Id"], fallbackId),
   name: strOf(row["Name"], "Microsoft Campaign"),
   status: fromMsStatus(row["Status"]),
@@ -97,7 +100,7 @@ const toManagedCampaign = (row: Record<string, unknown>, fallbackId = ""): Manag
   updatedAt: null,
 });
 
-const toManagedAdSet = (row: Record<string, unknown>, fallbackId = ""): ManagedAdSet => ({
+const toManagedAdSet = (row: WireRecord, fallbackId = ""): ManagedAdSet => ({
   id: strOf(row["Id"], fallbackId),
   campaignId: strOf(row["CampaignId"]),
   name: strOf(row["Name"], "Microsoft Ad Group"),
@@ -116,7 +119,7 @@ const toManagedAdSet = (row: Record<string, unknown>, fallbackId = ""): ManagedA
   targeting: null,
 });
 
-const toManagedAd = (row: Record<string, unknown>, fallbackId = ""): ManagedAd => ({
+const toManagedAd = (row: WireRecord, fallbackId = ""): ManagedAd => ({
   id: strOf(row["Id"], fallbackId),
   campaignId: null,
   adSetId: strOf(row["AdGroupId"]),
@@ -139,17 +142,16 @@ export const makeMicrosoftAdsAdapter = (
     token: Redacted.Redacted<string>,
     onLost: () => E,
     accountId?: string,
-    body?: Record<string, unknown>,
-  ): Effect.Effect<Record<string, unknown>, ManagementReads | E> =>
+    body?: WireRecord,
+  ): Effect.Effect<WireRecord, ManagementReads | E> =>
     Effect.gen(function* () {
       const encoded = body !== undefined ? json(body) : null;
-      const headers: Record<string, string> = {
-        accept: "application/json",
-        authorization: `Bearer ${Redacted.value(token)}`,
-        DeveloperToken: Redacted.value(settings.developerToken),
-        ...(accountId ? { CustomerAccountId: accountId } : {}),
-        ...(encoded !== null ? encoded.headers : {}),
-      };
+      const headers: Record<string, string> = {};
+      headers["accept"] = "application/json";
+      headers["authorization"] = `Bearer ${Redacted.value(token)}`;
+      headers["DeveloperToken"] = Redacted.value(settings.developerToken);
+      if (accountId) headers["CustomerAccountId"] = accountId;
+      if (encoded !== null) Object.assign(headers, encoded.headers);
       const res = yield* http
         .send({
           url: new URL(`${base}${path}`),
@@ -183,14 +185,15 @@ export const makeMicrosoftAdsAdapter = (
           code: `http${res.status}`,
         });
       }
+
       if (res.body.length === 0) return {};
-      return asRecord(
-        yield* Schema.decodeEffect(jsonText)(new TextDecoder().decode(res.body)).pipe(
-          Effect.mapError(() =>
-            NetworkUnavailable.make({ code: "bad_json", retryAfterMillis: null }),
-          ),
+      const decoded = yield* Schema.decodeEffect(jsonText)(new TextDecoder().decode(res.body)).pipe(
+        Effect.mapError(() =>
+          NetworkUnavailable.make({ code: "bad_json", retryAfterMillis: null }),
         ),
       );
+
+      return asRecord(decoded);
     });
 
   const callRead = (
@@ -198,7 +201,7 @@ export const makeMicrosoftAdsAdapter = (
     path: string,
     token: Redacted.Redacted<string>,
     accountId?: string,
-    body?: Record<string, unknown>,
+    body?: WireRecord,
   ) =>
     sendMs(
       base,
@@ -216,8 +219,8 @@ export const makeMicrosoftAdsAdapter = (
     method: "POST" | "PUT" | "DELETE",
     token: Redacted.Redacted<string>,
     accountId: string,
-    body?: Record<string, unknown>,
-  ): Effect.Effect<Record<string, unknown>, ManagementWrites> =>
+    body?: WireRecord,
+  ): Effect.Effect<WireRecord, ManagementWrites> =>
     sendMs(base, path, method, token, () => OutcomeUnknown.make({}), accountId, body);
 
   const signIn: NetworkSignIn = {
@@ -270,13 +273,13 @@ export const makeMicrosoftAdsAdapter = (
         if (res.status < 200 || res.status >= 300) {
           return yield* SignInFailed.make({ reason: "codeRejected" });
         }
-        const parsed = asRecord(
-          yield* Schema.decodeEffect(jsonText)(new TextDecoder().decode(res.body)).pipe(
-            Effect.mapError(() => SignInFailed.make({ reason: "codeRejected" })),
-          ),
-        );
+        const decoded = yield* Schema.decodeEffect(jsonText)(
+          new TextDecoder().decode(res.body),
+        ).pipe(Effect.mapError(() => SignInFailed.make({ reason: "codeRejected" })));
+        const parsed = asRecord(decoded);
         const accessToken = strOf(parsed["access_token"]);
         if (!accessToken) return yield* SignInFailed.make({ reason: "codeRejected" });
+
         return { person: "microsoft-ads-user", token: Redacted.make(accessToken) };
       }),
 
@@ -289,8 +292,12 @@ export const makeMicrosoftAdsAdapter = (
           const accounts: Array<ListedAccount> = asArray(res["Accounts"]).map((acc) => {
             const id = strOf(acc["Id"]);
             const life = strOf(acc["AccountLifeCycleStatus"], "Active").toUpperCase();
-            const status: AccountStatus =
-              life === "ACTIVE" ? "active" : life === "PENDING" ? "pendingReview" : "disabled";
+            let status: AccountStatus = "disabled";
+            if (life === "ACTIVE") {
+              status = "active";
+            } else if (life === "PENDING") {
+              status = "pendingReview";
+            }
             const tz = Option.getOrNull(decodeTimeZone("UTC"));
             return {
               networkAccountId: NetworkAccountId.make(`microsoft:${id}`),
@@ -470,6 +477,7 @@ export const makeMicrosoftAdsAdapter = (
             ],
           });
         }
+
         return toManagedAdSet(
           { Id: adGroupId, CampaignId: campaignId, Name: name, Status: "Paused" },
           adGroupId,
@@ -583,12 +591,12 @@ export const makeMicrosoftAdsAdapter = (
 
     createReport: ({ token, networkAccountId, level, since, until }) => {
       const accountId = rawAccountId(networkAccountId);
-      const reportType =
-        level === "ad"
-          ? "AdPerformanceReportRequest"
-          : level === "adSet"
-            ? "AdGroupPerformanceReportRequest"
-            : "CampaignPerformanceReportRequest";
+      let reportType = "CampaignPerformanceReportRequest";
+      if (level === "ad") {
+        reportType = "AdPerformanceReportRequest";
+      } else if (level === "adSet") {
+        reportType = "AdGroupPerformanceReportRequest";
+      }
       return callWrite(MS_REPORTING_BASE, "/GenerateReport/Submit", "POST", token, accountId, {
         ReportRequest: {
           Type: reportType,
@@ -626,8 +634,12 @@ export const makeMicrosoftAdsAdapter = (
       }).pipe(
         Effect.map((res): ManagedReport => {
           const st = strOf(asRecord(res["ReportRequestStatus"])["Status"], "Pending").toUpperCase();
-          const status: ManagedReport["status"] =
-            st === "SUCCESS" ? "completed" : st === "ERROR" ? "failed" : "running";
+          let status: ManagedReport["status"] = "running";
+          if (st === "SUCCESS") {
+            status = "completed";
+          } else if (st === "ERROR") {
+            status = "failed";
+          }
           return {
             reportId,
             status,
@@ -860,6 +872,7 @@ export const makeMicrosoftAdsAdapter = (
           name: `${label} — Ad`,
           creative: {},
         });
+
         return { objectId: a.id };
       }),
 
@@ -873,10 +886,11 @@ export const makeMicrosoftAdsAdapter = (
 export const microsoftNetworks: Effect.Effect<{ microsoft?: NetworkAdapter }, never, PlatformHttp> =
   Effect.gen(function* () {
     const settings = yield* microsoftAdsSettings;
-    const entries: { microsoft?: NetworkAdapter } = {};
+    const entries: Partial<Record<"microsoft", NetworkAdapter>> = {};
     if (settings !== null) {
       const http = yield* PlatformHttp;
       entries.microsoft = makeMicrosoftAdsAdapter(settings, http);
     }
+
     return entries;
   });

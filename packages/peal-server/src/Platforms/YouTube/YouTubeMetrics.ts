@@ -126,6 +126,7 @@ export const youtubeMetrics = Effect.gen(function* () {
           id: items.map((item) => item.id),
           part: ["statistics"],
         }).pipe(sdk(secret));
+
         const byId = new Map((stats.items ?? []).map((video) => [video.id, video.statistics]));
         return items.map((item): ExternalPlatformPost => {
           const statistics = byId.get(item.id);

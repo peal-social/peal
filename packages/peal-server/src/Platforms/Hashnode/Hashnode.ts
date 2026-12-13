@@ -1,6 +1,7 @@
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { Content } from "peal-domain-blogs/Article/Content";
@@ -245,7 +246,7 @@ const operate =
   <A>(
     token: string,
     sent: Operation,
-    variables: Record<string, unknown>,
+    variables: Readonly<Record<string, Schema.Json | undefined>>,
     schema: Schema.Codec<A, unknown>,
   ): Effect.Effect<Answered<A>, NoAnswer> =>
     http
@@ -282,26 +283,24 @@ export const hashnodeAccount = (settings: HashnodeSettings) =>
     const ask = operate(http, settings.api);
 
     /** Hashnode's refusal at connection: the token, the plan, the publication, or Hashnode down. */
-    const asked = <A>(answered: Answered<A>) => {
-      switch (answered._tag) {
-        case "Data":
-          return Effect.succeed(answered.data);
-        case "Refused":
-          return Effect.fail(
-            answered.codes.includes("UNAUTHENTICATED")
-              ? SignInRefused.make({ reason: "credentialsRefused" })
-              : answered.planRequired
-                ? SignInRefused.make({ reason: "planRequired" })
-                : answered.codes.includes("NOT_FOUND")
-                  ? SignInRefused.make({ reason: "publicationNotFound" })
-                  : Unavailable.make({ code: "refused" }),
-          );
-        case "RateLimited":
-          return Effect.fail(Unavailable.make({ code: "http429" }));
-        case "Unreadable":
-          return Effect.fail(Unavailable.make({ code: `http${answered.status}` }));
-      }
-    };
+    const asked = <A>(answered: Answered<A>) =>
+      Match.valueTags(answered, {
+        Data: (data) => Effect.succeed(data.data),
+        Refused: (refused) => {
+          let refusal: SignInRefused | Unavailable = Unavailable.make({ code: "refused" });
+          if (refused.codes.includes("UNAUTHENTICATED")) {
+            refusal = SignInRefused.make({ reason: "credentialsRefused" });
+          } else if (refused.planRequired) {
+            refusal = SignInRefused.make({ reason: "planRequired" });
+          } else if (refused.codes.includes("NOT_FOUND")) {
+            refusal = SignInRefused.make({ reason: "publicationNotFound" });
+          }
+          return Effect.fail(refusal);
+        },
+        RateLimited: () => Effect.fail(Unavailable.make({ code: "http429" })),
+        Unreadable: (unreadable) =>
+          Effect.fail(Unavailable.make({ code: `http${unreadable.status}` })),
+      });
 
     /** The publication at `host`, which the member may publish to: their own, or a team's where they are an owner or an editor. */
     const publicationFor = (token: string, host: string, me: string) =>
@@ -365,6 +364,7 @@ export const hashnodeAccount = (settings: HashnodeSettings) =>
           else if (host === "") return yield* SignInRefused.make({ reason: "publicationNotFound" });
           else publication = yield* publicationFor(token, host, me.id);
         }
+
         const title = publication.title.trim();
         const picture = me.profilePicture ?? "";
         const reached: Reached = {
@@ -405,30 +405,31 @@ export const hashnodeSite = (settings: HashnodeSettings) =>
     const refusalOf = (
       answered: Exclude<Answered<unknown>, { readonly _tag: "Data" }>,
       upload: boolean,
-    ): Refusal => {
-      switch (answered._tag) {
-        case "RateLimited":
-          return RateLimited.make({ code: null, retryAfterMillis: null });
-        case "Unreadable":
-          return PlatformUnavailable.make({ code: `http${answered.status}` });
-        case "Refused": {
-          if (answered.codes.includes("UNAUTHENTICATED")) return TokenExpired.make();
-          if (answered.planRequired)
-            return BadRequest.make({ code: refusalCodes.sitePlanRequired });
-          const [first] = answered.codes;
-          if (first === undefined || first === "INTERNAL_SERVER_ERROR")
-            return PlatformUnavailable.make({ code: "internalError" });
-          const code = first === "" ? "refused" : first.toLowerCase();
-          return upload ? MediaRejected.make({ code }) : BadRequest.make({ code });
-        }
-      }
-    };
+    ): Refusal =>
+      Match.value(answered).pipe(
+        Match.withReturnType<Refusal>(),
+        Match.tagsExhaustive({
+          RateLimited: () => RateLimited.make({ code: null, retryAfterMillis: null }),
+          Unreadable: (unreadable) =>
+            PlatformUnavailable.make({ code: `http${unreadable.status}` }),
+          Refused: (refused) => {
+            if (refused.codes.includes("UNAUTHENTICATED")) return TokenExpired.make();
+            if (refused.planRequired)
+              return BadRequest.make({ code: refusalCodes.sitePlanRequired });
+            const [first] = refused.codes;
+            if (first === undefined || first === "INTERNAL_SERVER_ERROR")
+              return PlatformUnavailable.make({ code: "internalError" });
+            const code = first === "" ? "refused" : first.toLowerCase();
+            return upload ? MediaRejected.make({ code }) : BadRequest.make({ code });
+          },
+        }),
+      );
 
     /** One operation's data, or its refusal; no answer is Hashnode down. */
     const call = <A>(
       granted: Granted,
       sent: Operation,
-      variables: Record<string, unknown>,
+      variables: Readonly<Record<string, Schema.Json | undefined>>,
       schema: Schema.Codec<A, unknown>,
       upload = false,
     ) =>
@@ -479,6 +480,7 @@ export const hashnodeSite = (settings: HashnodeSettings) =>
             true,
           )).confirmImageUpload;
           if (!confirmed.ok) return yield* MediaRejected.make({ code: "upload_not_confirmed" });
+
           const url = confirmed.cdnUrl ?? presignedPut.cdnUrl;
           const taken: SiteFile = { siteMediaId: url, url };
           return taken;
@@ -529,6 +531,7 @@ export const hashnodeSite = (settings: HashnodeSettings) =>
           : ((yield* call_(call, recentPosts, Posts)).publication?.posts.edges ?? []).map(
               ({ node }) => node,
             );
+
         const matching = listed.filter(
           (post) =>
             (post.title ?? "").trim() === expected.title &&
@@ -610,7 +613,10 @@ export const hashnodeSite = (settings: HashnodeSettings) =>
         const now = yield* DateTime.now;
         if (DateTime.isLessThan(now, DateTime.addDuration(siteCall.startedAt, cacheLife)))
           return yield* PlatformUnavailable.make({ code: "readCache" });
-        return asFind(yield* lookUp(siteCall, siteCall.since));
+
+        const outcome = yield* lookUp(siteCall, siteCall.since);
+
+        return asFind(outcome);
       });
 
     const update = (change: SiteChange) =>

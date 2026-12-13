@@ -72,12 +72,19 @@ const rootFromLink = (header: string | undefined, base: URL): Option.Option<URL>
 const handleOf = (home: URL) => `${home.host}${home.pathname.replace(/\/+$/u, "")}`;
 
 /** A request the guard refused (the address's fault), the site down, or a name that does not resolve. */
-const unreachable = (noAnswer: NoAnswer) =>
-  noAnswer.sent === "unsent" && noAnswer.reason === "unknownHost"
-    ? SignInRefused.make({ reason: "notWordPress" })
-    : noAnswer.sent === "unsent" && noAnswer.reason !== null && noAnswer.reason !== "lookupFailed"
-      ? SignInRefused.make({ reason: "serverNotAllowed" })
-      : unanswered(noAnswer);
+const unreachable = (noAnswer: NoAnswer) => {
+  if (noAnswer.sent === "unsent" && noAnswer.reason === "unknownHost") {
+    return SignInRefused.make({ reason: "notWordPress" });
+  }
+  if (
+    noAnswer.sent === "unsent" &&
+    noAnswer.reason !== null &&
+    noAnswer.reason !== "lookupFailed"
+  ) {
+    return SignInRefused.make({ reason: "serverNotAllowed" });
+  }
+  return unanswered(noAnswer);
+};
 
 const isDown = (status: number) => status >= 500 || status === 429;
 
@@ -181,6 +188,7 @@ export const wordpressAccount = Effect.gen(function* () {
       const granted = kept.filter((capability) => me.value.capabilities[capability] === true);
       if (!needed.every((capability) => granted.includes(capability)))
         return yield* SignInRefused.make({ reason: "cannotPublish" });
+
       const homePage = Option.getOrElse(
         Option.flatMap(Option.fromUndefinedOr(index.value.home), (written) =>
           Option.fromNullOr(URL.parse(written)),
@@ -322,6 +330,7 @@ export const wordpressComAccount = (settings: WordPressComSettings) =>
         const may = site.value.capabilities ?? {};
         if (may.publish_posts !== true || may.upload_files !== true)
           return yield* SignInRefused.make({ reason: "cannotPublish" });
+
         const home = URL.parse(site.value.URL);
         const name = site.value.name?.trim() ?? "";
         const icon = site.value.icon?.img ?? "";

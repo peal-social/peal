@@ -23,6 +23,7 @@ export const AftermathLive = Aftermath.toLayer(
     const generations = yield* Generation;
     const studios = yield* Studio;
     const notices = yield* Notices;
+
     return Effect.fn(function* ({ source, event }) {
       const generation = yield* generations.get(source);
       if (generation._tag !== "Ended") return;

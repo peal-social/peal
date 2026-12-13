@@ -52,8 +52,10 @@ describe("billing's managed ads, as the ads count them", () => {
       const { workspaceId, adAccountId } = account();
       const managed = yield* ManagedAds;
       const now = new Date();
-      assert.strictEqual(yield* managed.count(adAccountId, ["c-1", "c-2"], now), 0);
-      assert.strictEqual(yield* managed.count(adAccountId, ["c-1", "c-2"], now), 0);
+      const firstCount = yield* managed.count(adAccountId, ["c-1", "c-2"], now);
+      assert.strictEqual(firstCount, 0);
+      const secondCount = yield* managed.count(adAccountId, ["c-1", "c-2"], now);
+      assert.strictEqual(secondCount, 0);
       // One more unit, claimed apart, lands on top of the two counted once.
       const billing = yield* InternalApi.Client;
       const claimed = yield* billing.ClaimUsage({
@@ -74,8 +76,10 @@ describe("billing's managed ads, as the ads count them", () => {
         const { workspaceId, adAccountId } = account();
         const managed = yield* ManagedAds;
         const now = new Date();
-        assert.deepStrictEqual(yield* managed.allowance(workspaceId), { paused: null });
-        assert.strictEqual(yield* managed.count(adAccountId, ["c-1", "c-2", "c-3"], now), 1);
+        const before = yield* managed.allowance(workspaceId);
+        assert.deepStrictEqual(before, { paused: null });
+        const uncounted = yield* managed.count(adAccountId, ["c-1", "c-2", "c-3"], now);
+        assert.strictEqual(uncounted, 1);
         const allowance = yield* managed.allowance(workspaceId);
         assert.strictEqual(allowance.paused?.reason, "paymentMethodRequired");
       }).pipe(Effect.scoped, Effect.provide(world(twoIncluded))),
@@ -85,8 +89,10 @@ describe("billing's managed ads, as the ads count them", () => {
     Effect.gen(function* () {
       const { workspaceId, adAccountId } = account();
       const managed = yield* ManagedAds;
-      assert.strictEqual(yield* managed.count(adAccountId, ["c-1"], new Date()), 0);
-      assert.deepStrictEqual(yield* managed.allowance(workspaceId), { paused: null });
+      const uncounted = yield* managed.count(adAccountId, ["c-1"], new Date());
+      assert.strictEqual(uncounted, 0);
+      const allowance = yield* managed.allowance(workspaceId);
+      assert.deepStrictEqual(allowance, { paused: null });
     }).pipe(Effect.scoped, Effect.provide(world({ _tag: "Unmetered" }))),
   );
 });

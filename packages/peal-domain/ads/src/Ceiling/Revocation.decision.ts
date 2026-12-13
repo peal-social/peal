@@ -23,6 +23,7 @@ export class Revocation extends Domain.Decision(StopSpending, {
     const spending = ceiling.state.spending;
     if (spending._tag === "Off" || spending.workspaceId !== workspaceId) return [];
     if (isSpending(ceiling.state)) return yield* BoostsRunning.make();
+
     return [ceiling.record(SpendingStopped.make({ cause: "owner" }))];
   }),
 }) {}

@@ -23,6 +23,7 @@ export const FetchingLive = Fetching.toLayer(
   Effect.gen(function* () {
     const feeds = yield* Feed;
     const reader = yield* Reader;
+
     return Effect.fn(function* ({ source, event }) {
       const feed = yield* feeds.get(source);
       if (feed._tag !== "Following" || feed.pendingRead !== event.read) return;

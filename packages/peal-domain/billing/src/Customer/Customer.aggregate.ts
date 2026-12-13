@@ -100,7 +100,13 @@ const subscriptionChanges = (
   if (plan !== "payAsYouGo" || !billsAt(cmd.status)) return [changed];
   const live = Object.entries(withSubscription(s, changed).subscriptions)
     .filter(([, sub]) => sub.plan === "payAsYouGo" && billsAt(sub.status))
-    .sort(([a, x], [b, y]) => startOf(x) - startOf(y) || (a < b ? -1 : a > b ? 1 : 0));
+    .sort(([a, x], [b, y]) => {
+      const delta = startOf(x) - startOf(y);
+      if (delta !== 0) return delta;
+      if (a < b) return -1;
+      if (a > b) return 1;
+      return 0;
+    });
   const kept = live[0]?.[0];
   if (kept === undefined) return [changed];
   const found = live
@@ -177,6 +183,7 @@ export class Customer extends Domain.Aggregate(
         if (!s.opened) return yield* NotBillingWorkspace.make({ customerId: cmd.customerId });
         if (!capOffered(terms.card, cmd.group))
           return yield* SpendCapNotOffered.make({ group: cmd.group });
+
         return s.spendCaps[cmd.group] === cmd.cents
           ? []
           : [SpendCapSet.make({ group: cmd.group, cents: cmd.cents })];
@@ -184,6 +191,7 @@ export class Customer extends Domain.Aggregate(
       RequirePaymentMethod: Effect.fn(function* (s, cmd) {
         const staff = yield* staffOnly();
         if (!s.opened) return yield* NotBillingWorkspace.make({ customerId: cmd.customerId });
+
         return s.freeTier
           ? [PaymentMethodRequired.make({ by: staff.staffId, reason: cmd.reason })]
           : [];
@@ -203,6 +211,7 @@ export class Customer extends Domain.Aggregate(
             ? terms.card.socialAccountsUntilPaid
             : socialAccounts;
         if (limit !== null && held > limit) return yield* NoPlace.make({ limit });
+
         const peak = peakOf(s, cmd.customerId, dayOf(now), held);
         return [
           PlaceReserved.make({ reservation: cmd.reservation }),
@@ -220,11 +229,13 @@ export class Customer extends Domain.Aggregate(
       RestoreFreeTier: Effect.fn(function* (s, cmd) {
         const staff = yield* staffOnly();
         if (!s.opened) return yield* NotBillingWorkspace.make({ customerId: cmd.customerId });
+
         return s.freeTier ? [] : [FreeTierRestored.make({ by: staff.staffId, reason: cmd.reason })];
       }),
       GrantLimitOverride: Effect.fn(function* (s, cmd) {
         const staff = yield* staffOnly();
         if (!s.opened) return yield* NotBillingWorkspace.make({ customerId: cmd.customerId });
+
         return s.limitOverride === true
           ? []
           : [LimitOverrideGranted.make({ by: staff.staffId, reason: cmd.reason })];
@@ -232,6 +243,7 @@ export class Customer extends Domain.Aggregate(
       RevokeLimitOverride: Effect.fn(function* (s, cmd) {
         const staff = yield* staffOnly();
         if (!s.opened) return yield* NotBillingWorkspace.make({ customerId: cmd.customerId });
+
         return s.limitOverride === true
           ? [LimitOverrideRevoked.make({ by: staff.staffId, reason: cmd.reason })]
           : [];
@@ -247,6 +259,7 @@ export class Customer extends Domain.Aggregate(
         if (!s.opened) return yield* NotBillingWorkspace.make({ customerId: cmd.customerId });
         if (s.lastOrderId === cmd.orderId) return [];
         if (subscribed(s)) return yield* AlreadySubscribed.make();
+
         return [
           OrderPlaced.make({
             orderId: cmd.orderId,
@@ -259,6 +272,7 @@ export class Customer extends Domain.Aggregate(
         yield* memberInPerson("billing:manage", cmd.customerId);
         if (!s.opened) return yield* NotBillingWorkspace.make({ customerId: cmd.customerId });
         if (s.providerCustomerId === null) return yield* NoProviderCustomer.make();
+
         return [];
       }),
       CloseCustomer: (s) =>

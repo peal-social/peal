@@ -29,10 +29,12 @@ export class Days extends Domain.Query(
 export const DaysLive = Days.toLayer(
   Effect.gen(function* () {
     const snapshots = yield* Snapshots;
+
     return Effect.fn(function* (range) {
       const actor = yield* memberWith(readAnalytics);
       const invalid = checkRange(range);
       if (invalid !== undefined) return yield* invalid;
+
       return { days: yield* snapshots.days(actor.workspaceId, { from: range.from, to: range.to }) };
     });
   }),

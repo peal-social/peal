@@ -21,6 +21,7 @@ export const DrizzleQuotaLedger = <E, R>(url: Effect.Effect<Redacted.Redacted<st
     QuotaLedger,
     Effect.gen(function* () {
       const { db, scope } = yield* sharedDrizzle(url);
+
       const run = <A, E2, R2>(query: Effect.Effect<A, E2, R2>) =>
         query.pipe(Scope.provide(scope), Effect.option);
       return QuotaLedger.of({

@@ -98,6 +98,7 @@ export const resolveByoClient = (
     if (Option.isNone(app) || app.value.platform !== set.platform) {
       return yield* Unavailable.make({ code: "clientRefused" });
     }
+
     return { clientId: app.value.clientId, clientSecret: app.value.clientSecret };
   });
 
@@ -131,6 +132,7 @@ const renewed = (
           Effect.catch(Effect.failCause),
           Effect.orDie,
         );
+
       const saved: Saved = { generation, lifetime: answer.lifetime, scopes: answer.scopes };
       return saved;
     }),

@@ -103,7 +103,7 @@ const fetchStaffJson = <A>(
     Effect.mapError((failure): StaffHttpError => {
       const { key, tag } = classifyStaffFailure(failure);
 
-      return failure instanceof StaffRefused
+      return Schema.is(StaffRefused)(failure)
         ? {
             _tag: "StaffHttpError",
             errorKey: key,

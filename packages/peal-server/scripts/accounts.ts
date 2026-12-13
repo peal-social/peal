@@ -12,6 +12,8 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
+import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
 import { Slug } from "peal-domain-access/Workspace/Slug.id";
@@ -24,7 +26,7 @@ export const originOf = (url: string): string => new URL(url).origin;
 /** Someone signed up: their id, and the headers their browser sends in their workspace. */
 export interface Owner {
   readonly userId: string;
-  readonly headers: Record<string, string>;
+  readonly headers: globalThis.Record<string, string>;
 }
 
 const Json = Schema.fromJsonString(Schema.Json);
@@ -57,7 +59,8 @@ const signUp = (url: string, name: string) =>
         }),
       ),
     );
-    const body = yield* bodyOf(yield* response.text);
+    const text = yield* response.text;
+    const body = yield* bodyOf(text);
     const id = Option.flatMap(Schema.decodeUnknownOption(SignedUp)(body), (answer) =>
       Option.fromUndefinedOr(answer.user?.id),
     );
@@ -66,6 +69,7 @@ const signUp = (url: string, name: string) =>
         message: `sign-up answered ${response.status}: ${yield* shown(body)}`,
       });
     }
+
     return { userId: id.value, cookie: Cookies.toCookieHeader(response.cookies) };
   });
 
@@ -75,7 +79,7 @@ const signUp = (url: string, name: string) =>
  * to a Domain client travels inside the RPC message instead, where the
  * server does not take it as the browser's: it answers Unauthorized.
  */
-export const asBrowser = (headers: Record<string, string>) =>
+export const asBrowser = (headers: globalThis.Record<string, string>) =>
   Layer.effect(
     HttpClient.HttpClient,
     Effect.map(HttpClient.HttpClient, (client) =>
@@ -113,9 +117,12 @@ export const openWorkspace = (url: string, name: string, id: string) =>
         ),
       ),
     );
+
     const owner: Owner = { userId: person.userId, headers: { ...headers, "peal-workspace": id } };
     return owner;
   });
+
+const isJsonObject = (value: Schema.Json): value is Schema.JsonObject => Predicate.isObject(value);
 
 /** An API key `owner` issues in their workspace, holding `permissions`: its secret. */
 export const issueKey = (
@@ -131,19 +138,20 @@ export const issueKey = (
         HttpClientRequest.bodyJsonUnsafe({ name, permissions }),
       ),
     );
-    const body = yield* bodyOf(yield* response.text);
+    const text = yield* response.text;
+    const body = yield* bodyOf(text);
     const key = Option.flatMap(Schema.decodeUnknownOption(Issued)(body), (answer) =>
       Option.fromUndefinedOr(answer.key),
     );
     if (response.status !== 201 || Option.isNone(key)) {
       // Never the key itself, should one come with a refusal.
-      const withoutKey: Schema.Json =
-        typeof body === "object" && body !== null && !Array.isArray(body)
-          ? Object.fromEntries(Object.entries(body).filter(([field]) => field !== "key"))
-          : body;
+      const withoutKey: Schema.Json = isJsonObject(body)
+        ? Record.filter(body, (_, field) => field !== "key")
+        : body;
       return yield* ScriptFailed.make({
         message: `issuing a key answered ${response.status}: ${yield* shown(withoutKey)}`,
       });
     }
+
     return key.value;
   });

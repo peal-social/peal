@@ -2,6 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import { retentionPeriods } from "peal-contract/data-processing";
 import { dashboardsOf, mplQueryPackOf } from "../src/Dashboards.ts";
@@ -46,13 +47,26 @@ const record = (
 const byId = (recorded: ReadonlyArray<Recorded>, id: string) =>
   recorded.find((resource) => resource.id === id);
 
-const props = (
-  recorded: ReadonlyArray<Recorded>,
-  id: string,
-): Readonly<Record<string, unknown>> => {
+type PropValue =
+  | string
+  | number
+  | boolean
+  | null
+  | undefined
+  | Redacted.Redacted<string>
+  | ReadonlyArray<PropValue>
+  | RecordedProps;
+
+interface RecordedProps {
+  readonly [key: string]: PropValue;
+}
+
+const textOf = (value: PropValue): string => (Predicate.isString(value) ? value : "");
+
+const props = (recorded: ReadonlyArray<Recorded>, id: string): RecordedProps => {
   const found = byId(recorded, id)?.props;
   assert.isDefined(found, id);
-  return found as Readonly<Record<string, unknown>>;
+  return found as RecordedProps;
 };
 
 const pascal = (name: string) =>
@@ -144,7 +158,7 @@ describe("the Telemetry stack", () => {
           const slack = props(recorded, "Slack");
           assert.strictEqual(slack["name"], `peal-${stage}-slack`);
           const properties = slack["properties"] as {
-            slack: { slackUrl: unknown; messageTemplate: typeof slackMessage };
+            slack: { slackUrl: PropValue; messageTemplate: typeof slackMessage };
           };
           assert.isTrue(Redacted.isRedacted(properties.slack.slackUrl));
           const templates = `${properties.slack.messageTemplate.title} ${properties.slack.messageTemplate.body} ${telegramText}`;
@@ -167,7 +181,7 @@ describe("the Telemetry stack", () => {
             );
             assert.strictEqual(monitor["includeChart"], false);
             assert.strictEqual(monitor["type"], "Threshold");
-            assert.include(String(monitor["name"]), `(${stage})`);
+            assert.include(textOf(monitor["name"]), `(${stage})`);
           }
         }
       }),
@@ -181,7 +195,11 @@ describe("the Telemetry stack", () => {
         const telegram = props(recorded, "Telegram");
         assert.strictEqual(telegram["name"], "peal-production-telegram");
         const { customWebhook } = telegram["properties"] as {
-          customWebhook: { url: unknown; body: unknown; headers: Readonly<Record<string, string>> };
+          customWebhook: {
+            url: PropValue;
+            body: PropValue;
+            headers: Readonly<Record<string, string>>;
+          };
         };
         assert.isTrue(Redacted.isRedacted(customWebhook.url));
         assert.isTrue(Redacted.isRedacted(customWebhook.body));
@@ -232,7 +250,7 @@ describe("the Telemetry stack", () => {
         const notifier = props(recorded, "ClaudeRoutine");
         assert.strictEqual(notifier["name"], "peal-production-claude-routine");
         const { claudeCode } = notifier["properties"] as {
-          claudeCode: { routineId: string; token: unknown };
+          claudeCode: { routineId: string; token: PropValue };
         };
         assert.strictEqual(claudeCode.routineId, "trig_synthetic");
         assert.isTrue(Redacted.isRedacted(claudeCode.token));
@@ -258,7 +276,7 @@ describe("the Telemetry stack", () => {
         const { recorded } = yield* record(stage);
         for (const id of monitorIds) {
           const monitor = props(recorded, id);
-          const query = String(monitor["aplQuery"] ?? monitor["mplQuery"]);
+          const query = textOf(monitor["aplQuery"] ?? monitor["mplQuery"]);
           assert.match(query, new RegExp(`peal-${stage}-(traces|logs|metrics)`), id);
           const other = stage === "sandbox" ? "production" : "sandbox";
           assert.notInclude(query, `peal-${other}-`, id);
@@ -317,13 +335,13 @@ describe("the Telemetry stack", () => {
       assert.strictEqual(silent["alertOnNoData"], true);
       assert.strictEqual(silent["operator"], "Below");
       assert.include(
-        String(silent["aplQuery"]),
+        textOf(silent["aplQuery"]),
         "union ['peal-production-traces'], ['peal-production-logs']",
       );
 
       // Fast & slow API availability burn-rate alerts run on metrics, never sampled spans or logs.
       const failing = props(recorded, "FailingRequests");
-      assert.include(String(failing["mplQuery"]), "`peal.http.requests`");
+      assert.include(textOf(failing["mplQuery"]), "`peal.http.requests`");
       assert.deepInclude(failing, {
         operator: "AboveOrEqual",
         threshold: 0.02,
@@ -331,22 +349,22 @@ describe("the Telemetry stack", () => {
       });
 
       const slowBurn = props(recorded, "ApiAvailabilitySlowBurn");
-      assert.include(String(slowBurn["mplQuery"]), "`peal.http.requests`");
+      assert.include(textOf(slowBurn["mplQuery"]), "`peal.http.requests`");
       assert.deepInclude(slowBurn, { operator: "AboveOrEqual", threshold: 0.006 });
 
       // Publishing p95 lag SLO tightened to 2 minutes (120,000 ms).
       const stalled = props(recorded, "PublishingStalled");
-      assert.include(String(stalled["mplQuery"]), "interpolate_cumulative_histogram(rate, 0.95)");
-      assert.include(String(stalled["mplQuery"]), `in ["${publishingConsumers.join('", "')}"]`);
+      assert.include(textOf(stalled["mplQuery"]), "interpolate_cumulative_histogram(rate, 0.95)");
+      assert.include(textOf(stalled["mplQuery"]), `in ["${publishingConsumers.join('", "')}"]`);
       assert.deepInclude(stalled, { operator: "Above", threshold: 120_000 });
 
       // Crons use restart-safe `peal.cron.runs` counts instead of brittle `offset -2h`/`-26h`.
-      const crons = String(props(recorded, "CronsStopped")["mplQuery"]);
+      const crons = textOf(props(recorded, "CronsStopped")["mplQuery"]);
       assert.include(crons, "`peal.cron.runs`");
       assert.include(crons, `not (cron in ["${dailyCrons.join('", "')}"])`);
       assert.notInclude(crons, "offset -2h");
 
-      const daily = String(props(recorded, "DailyCronsStopped")["mplQuery"]);
+      const daily = textOf(props(recorded, "DailyCronsStopped")["mplQuery"]);
       assert.include(daily, "`peal.cron.runs`");
       assert.notInclude(daily, "offset -26h");
 

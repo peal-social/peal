@@ -123,7 +123,8 @@ describe("signedIn", () => {
         assert.strictEqual((yield* of(person("user-2"))).userId, "user-2");
         assert.strictEqual((yield* of(member("ws-1", [], "user-3"))).userId, "user-3");
         for (const actor of [staff("staff-1"), system("publishing")]) {
-          assert.deepStrictEqual(yield* Effect.flip(of(actor)), NotSignedIn.make());
+          const refused = yield* Effect.flip(of(actor));
+          assert.deepStrictEqual(refused, NotSignedIn.make());
         }
       }),
   );

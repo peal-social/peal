@@ -26,6 +26,7 @@ export const OpeningLive = Opening.toLayer(
   Effect.gen(function* () {
     const assets = yield* Asset;
     const bucket = yield* Bucket;
+
     return Effect.fn(function* ({ source, event }) {
       if (event.plan._tag !== "Multipart") return;
       const { uploadId } = yield* bucket.open({ key: event.key, contentType: event.contentType });

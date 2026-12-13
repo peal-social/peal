@@ -54,13 +54,16 @@ export const ManagedAdsLive = Layer.effect(
   Effect.gen(function* () {
     const billing = yield* BillingInternalApi.Client;
     const context = yield* Effect.context<PayerClients>();
+
     return ManagedAds.of({
       allowance: (workspaceId) =>
         Effect.gen(function* () {
-          const month = monthOf(yield* DateTime.now);
+          const now = yield* DateTime.now;
+          const month = monthOf(now);
           const { paused } = yield* billing
             .Room({ workspaceId, meter: "managedAds", month })
             .pipe(Effect.orDie);
+
           return {
             paused: paused === null ? null : { reason: paused.reason, resetsAt: paused.resetsAt },
           };
@@ -90,6 +93,7 @@ export const ManagedAdsLive = Layer.effect(
             "A workspace's managed ads are paused: running ads past the month's allowance are not counted",
           ).pipe(Effect.annotateLogs({ adAccountId, refused }));
         }
+
         return refused;
       }, Effect.provide(context)),
     });
@@ -117,6 +121,7 @@ export const MeteringLive = Layer.effect(
   Metering,
   Effect.gen(function* () {
     const managed = yield* ManagedAds;
+
     return (effect, { payload }) =>
       Effect.gen(function* () {
         const asked = askedOf(payload);

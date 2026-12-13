@@ -68,6 +68,7 @@ export const CheckImportLive = CheckImport.toLayer(
     const settings = yield* Settings;
     const fingerprints = yield* Fingerprints;
     const directory = yield* Directory;
+
     return Effect.fn(function* (input) {
       yield* memberWith(createPosts, input.workspaceId);
       const planned = planOf(input.workspaceId, input.importKey, input.csv);
@@ -128,6 +129,7 @@ export const CheckImportLive = CheckImport.toLayer(
               subjectOf(command.content, command.targets),
               own?.approvedSubject ?? null,
             );
+
             const kept = command.allowDuplicate
               ? []
               : command.targets.flatMap((target) => {
@@ -166,6 +168,7 @@ export const CheckImportLive = CheckImport.toLayer(
           }),
         { concurrency: 8 },
       );
+
       return { importId: importIdOf(input.workspaceId, input.importKey), rows };
     });
   }),

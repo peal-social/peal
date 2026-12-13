@@ -29,6 +29,7 @@ export const SettlingLive = Settling.toLayer(
     const days = yield* Day;
     const slots = yield* Slots;
     const allowance = yield* Allowance;
+
     return Effect.fn(function* ({ source, event }) {
       const request = yield* requests.get(source);
       if (request._tag !== "Closed") return;

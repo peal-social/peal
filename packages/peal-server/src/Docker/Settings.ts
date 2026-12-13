@@ -232,6 +232,7 @@ export const Settings = Effect.gen(function* () {
   const override = yield* StageSettingsOverride;
   if (override !== undefined) return override;
   const stack = yield* Stack;
+
   return settingsOf(stack.stage);
 });
 
@@ -259,45 +260,57 @@ export const devServices = {
  * into its service (`alchemy.run/environments/secrets`). The process
  * environment still overrides each, as it does every setting.
  */
-export const serverEnvironment = (settings: AppSettings): Readonly<Record<string, string>> => ({
-  PUBLIC_URL: settings.publicUrl,
-  SHORT_LINK_BASE: settings.shortLinkBase,
-  MAIL_FROM: settings.mailFrom,
-  ...(settings.mailIdentity === undefined
-    ? {}
-    : {
-        PEAL_MAIL_IDENTITY: settings.mailIdentity.en,
-        PEAL_MAIL_IDENTITY_FR: settings.mailIdentity.fr,
-      }),
-  AUTH_REQUIRE_EMAIL_VERIFICATION: settings.emailVerification ? "true" : "false",
+export const serverEnvironment = (settings: AppSettings) => {
+  const env: Record<string, string> = {};
+  Object.assign(env, {
+    PUBLIC_URL: settings.publicUrl,
+    SHORT_LINK_BASE: settings.shortLinkBase,
+    MAIL_FROM: settings.mailFrom,
+    AUTH_REQUIRE_EMAIL_VERIFICATION: settings.emailVerification ? "true" : "false",
+    // The routes and the platform that let scripts drive a stage end to end:
+    // a developer's stage only, never a server reaching real platforms.
+    SHORT_LINKS_TEST_ROUTES: settings.testRoutes ? "on" : "off",
+    PEAL_TEST_ROUTES: settings.testRoutes ? "on" : "off",
+    PEAL_FAKE_PLATFORM: settings.testRoutes ? "on" : "off",
+  });
+  if (settings.mailIdentity !== undefined) {
+    Object.assign(env, {
+      PEAL_MAIL_IDENTITY: settings.mailIdentity.en,
+      PEAL_MAIL_IDENTITY_FR: settings.mailIdentity.fr,
+    });
+  }
   // Behind the tunnel, the reader's address is in the edge's header.
   // (The operators' door sets the same header: `Door.ts`.)
-  ...(settings.tunnel ? { AUTH_IP_HEADERS: clientAddressHeader } : {}),
-  // The routes and the platform that let scripts drive a stage end to end:
-  // a developer's stage only, never a server reaching real platforms.
-  SHORT_LINKS_TEST_ROUTES: settings.testRoutes ? "on" : "off",
-  PEAL_TEST_ROUTES: settings.testRoutes ? "on" : "off",
-  PEAL_FAKE_PLATFORM: settings.testRoutes ? "on" : "off",
+  if (settings.tunnel) {
+    Object.assign(env, { AUTH_IP_HEADERS: clientAddressHeader });
+  }
   // Ads on the fake network, which spends nothing: what the flow's boost reaches.
-  ...(settings.testRoutes ? { PEAL_ADS: "spend", PEAL_ADS_NETWORKS: "meta" } : {}),
-  ...(settings.mailCatcher ? { SMTP_URL: devServices.smtpUrl } : {}),
-  ...(settings.devServices
-    ? {
-        SMTP_URL: devServices.smtpUrl,
-        PEAL_S3_ENDPOINT: devServices.s3Endpoint,
-        ...(settings.storagePort === undefined
-          ? {}
-          : { PEAL_S3_PUBLIC_ENDPOINT: `http://127.0.0.1:${settings.storagePort}` }),
-        PEAL_S3_BUCKET: devServices.s3Bucket,
-        PEAL_S3_REGION: "us-east-1",
-        PEAL_S3_ACCESS_KEY_ID: devServices.s3AccessKeyId,
-        PEAL_S3_SECRET_ACCESS_KEY: devServices.s3SecretAccessKey,
-        // The stage's store is its own: one database, one folder.
-        PEAL_S3_KEY_PREFIX: "",
-        STRIPE_API_URL: devServices.stripeApiUrl,
-      }
-    : {}),
-});
+  if (settings.testRoutes) {
+    Object.assign(env, { PEAL_ADS: "spend", PEAL_ADS_NETWORKS: "meta" });
+  }
+  if (settings.mailCatcher) {
+    Object.assign(env, { SMTP_URL: devServices.smtpUrl });
+  }
+  if (settings.devServices) {
+    Object.assign(env, {
+      SMTP_URL: devServices.smtpUrl,
+      PEAL_S3_ENDPOINT: devServices.s3Endpoint,
+      PEAL_S3_BUCKET: devServices.s3Bucket,
+      PEAL_S3_REGION: "us-east-1",
+      PEAL_S3_ACCESS_KEY_ID: devServices.s3AccessKeyId,
+      PEAL_S3_SECRET_ACCESS_KEY: devServices.s3SecretAccessKey,
+      // The stage's store is its own: one database, one folder.
+      PEAL_S3_KEY_PREFIX: "",
+      STRIPE_API_URL: devServices.stripeApiUrl,
+    });
+    if (settings.storagePort !== undefined) {
+      Object.assign(env, {
+        PEAL_S3_PUBLIC_ENDPOINT: `http://127.0.0.1:${settings.storagePort}`,
+      });
+    }
+  }
+  return env;
+};
 
 /**
  * The secrets a developer's stage derives from its own name instead of
@@ -306,7 +319,7 @@ export const serverEnvironment = (settings: AppSettings): Readonly<Record<string
  * agree. A server's stage generates its own once and keeps them in the
  * stack's state (`StageSecrets.ts`), unless the operator gives them.
  */
-export const localSecrets = (stage: string): Readonly<Record<string, string>> => {
+export const localSecrets = (stage: string) => {
   const derive = (purpose: string) =>
     createHash("sha256").update(`synthetic:${stage}:${purpose}`).digest();
   return {

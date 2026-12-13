@@ -20,6 +20,7 @@ export class ChoiceLifetime extends Domain.Policy(
 export const ChoiceLifetimeLive = ChoiceLifetime.toLayer(
   Effect.gen(function* () {
     const choices = yield* Choice;
+
     return Effect.fn(function* ({ source, event }) {
       if (event._tag === "ChoiceOffered") {
         yield* choices.schedule(ExpireChoice.make({ choiceId: source.id }), {

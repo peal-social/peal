@@ -10,6 +10,7 @@ import { answer, atSurface, workspaceOf } from "./Domain.ts";
 export const AuditLogsLive = HttpApiBuilder.group(PublicApi, "auditLogs", (handlers) =>
   Effect.gen(function* () {
     const auditLogs = yield* AuditLogsApi.Client;
+
     return handlers.handle(
       "list",
       Effect.fn(function* ({ headers, query, request }) {
@@ -28,6 +29,7 @@ export const AuditLogsLive = HttpApiBuilder.group(PublicApi, "auditLogs", (handl
             },
           )
           .pipe(answer({ InvalidCursor }));
+
         return {
           items: page.entries.map(({ workspaceId: _, day: __, ...log }) => log),
           nextCursor: page.cursor,

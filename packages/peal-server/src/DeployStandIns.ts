@@ -30,6 +30,7 @@ export const secretOrStandIn = (name: string) =>
     const value = yield* Config.option(Config.Redacted(name));
     if (Option.isSome(value)) return value;
     const standIn = (yield* DeployStandIns).get(name);
+
     return standIn === undefined
       ? Option.none<Redacted.Redacted<string>>()
       : Option.some(Redacted.make(standIn));

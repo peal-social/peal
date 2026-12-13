@@ -265,11 +265,14 @@ for (const [name, stores, available] of implementations) {
                 outputId: `msg-${n}`,
                 at: now,
               });
-              assert.isTrue(yield* store.isAutomatedOutput(ws, `msg-${n}`));
+              const recordedOutput = yield* store.isAutomatedOutput(ws, `msg-${n}`);
+              assert.isTrue(recordedOutput);
 
               yield* store.removeWorkspace(ws);
-              assert.isNull(yield* store.getRun(runId));
-              assert.isFalse(yield* store.isAutomatedOutput(ws, `msg-${n}`));
+              const erasedRun = yield* store.getRun(runId);
+              assert.isNull(erasedRun);
+              const erasedOutput = yield* store.isAutomatedOutput(ws, `msg-${n}`);
+              assert.isFalse(erasedOutput);
             }),
         );
 
@@ -292,7 +295,8 @@ for (const [name, stores, available] of implementations) {
             assert.isFalse(afterRemove?.tags.includes("vip"));
 
             yield* contactsPort.removeWorkspace(ws);
-            assert.isNull(yield* contactsPort.getContact(ws, cid));
+            const erased = yield* contactsPort.getContact(ws, cid);
+            assert.isNull(erased);
           }),
         );
 
@@ -349,46 +353,42 @@ for (const [name, stores, available] of implementations) {
               // Atomic due-enrollment claim rejects mismatched cycle/step/dueAt and allows one winner
               const claimNow = at("2026-12-05T12:05:00Z");
               const leaseUntil = at("2026-12-05T12:06:00Z");
-              assert.isNull(
-                yield* store.claimDueEnrollment({
-                  enrollmentId: enrId,
-                  expectedCycle: 2,
-                  expectedStepIndex: 0,
-                  expectedNextDueAt: now,
-                  leaseUntil,
-                  now: claimNow,
-                }),
-              );
-              assert.isNull(
-                yield* store.claimDueEnrollment({
-                  enrollmentId: enrId,
-                  expectedCycle: 1,
-                  expectedStepIndex: 1,
-                  expectedNextDueAt: now,
-                  leaseUntil,
-                  now: claimNow,
-                }),
-              );
-              assert.isNull(
-                yield* store.claimDueEnrollment({
-                  enrollmentId: enrId,
-                  expectedCycle: 1,
-                  expectedStepIndex: 0,
-                  expectedNextDueAt: at("2026-12-05T12:01:00Z"),
-                  leaseUntil,
-                  now: claimNow,
-                }),
-              );
-              assert.isNull(
-                yield* store.claimDueEnrollment({
-                  enrollmentId: enrId,
-                  expectedCycle: 1,
-                  expectedStepIndex: 0,
-                  expectedNextDueAt: now,
-                  leaseUntil,
-                  now: at("2026-12-05T11:59:00Z"),
-                }),
-              );
+              const wrongCycle = yield* store.claimDueEnrollment({
+                enrollmentId: enrId,
+                expectedCycle: 2,
+                expectedStepIndex: 0,
+                expectedNextDueAt: now,
+                leaseUntil,
+                now: claimNow,
+              });
+              assert.isNull(wrongCycle);
+              const wrongStep = yield* store.claimDueEnrollment({
+                enrollmentId: enrId,
+                expectedCycle: 1,
+                expectedStepIndex: 1,
+                expectedNextDueAt: now,
+                leaseUntil,
+                now: claimNow,
+              });
+              assert.isNull(wrongStep);
+              const wrongDueAt = yield* store.claimDueEnrollment({
+                enrollmentId: enrId,
+                expectedCycle: 1,
+                expectedStepIndex: 0,
+                expectedNextDueAt: at("2026-12-05T12:01:00Z"),
+                leaseUntil,
+                now: claimNow,
+              });
+              assert.isNull(wrongDueAt);
+              const tooEarly = yield* store.claimDueEnrollment({
+                enrollmentId: enrId,
+                expectedCycle: 1,
+                expectedStepIndex: 0,
+                expectedNextDueAt: now,
+                leaseUntil,
+                now: at("2026-12-05T11:59:00Z"),
+              });
+              assert.isNull(tooEarly);
 
               const claims = yield* Effect.all(
                 [
@@ -487,8 +487,10 @@ for (const [name, stores, available] of implementations) {
               assert.strictEqual(byContact.length, 1);
 
               yield* store.removeWorkspace(ws);
-              assert.isNull(yield* store.getSequence(seqId));
-              assert.isNull(yield* store.getEnrollment(enrId));
+              const erasedSeq = yield* store.getSequence(seqId);
+              assert.isNull(erasedSeq);
+              const erasedEnr = yield* store.getEnrollment(enrId);
+              assert.isNull(erasedEnr);
             }),
         );
 
@@ -557,17 +559,16 @@ for (const [name, stores, available] of implementations) {
               assert.isTrue(due.some((row) => row.executionId === execId));
 
               // Atomic claim rejects mismatched waitingKind / node / steps, and allows at most one concurrent winner
-              assert.isNull(yield* store.claimWaitingExecution(execId, "delay"));
-              assert.isNull(
-                yield* store.claimWaitingExecution(execId, "wait_for_reply", {
-                  currentNodeId: "other-node",
-                }),
-              );
-              assert.isNull(
-                yield* store.claimWaitingExecution(execId, "wait_for_reply", {
-                  stepsExecuted: 99,
-                }),
-              );
+              const wrongKind = yield* store.claimWaitingExecution(execId, "delay");
+              assert.isNull(wrongKind);
+              const wrongNode = yield* store.claimWaitingExecution(execId, "wait_for_reply", {
+                currentNodeId: "other-node",
+              });
+              assert.isNull(wrongNode);
+              const wrongSteps = yield* store.claimWaitingExecution(execId, "wait_for_reply", {
+                stepsExecuted: 99,
+              });
+              assert.isNull(wrongSteps);
 
               const claims = yield* Effect.all(
                 [
@@ -588,7 +589,8 @@ for (const [name, stores, available] of implementations) {
               assert.isNull(winners[0]?.waitingKind);
               assert.isNull(winners[0]?.waitingSaveAs);
               assert.isNull(winners[0]?.resumeAt);
-              assert.isNull(yield* store.claimWaitingExecution(execId, "wait_for_reply"));
+              const secondClaim = yield* store.claimWaitingExecution(execId, "wait_for_reply");
+              assert.isNull(secondClaim);
 
               yield* store.appendExecutionEvent({
                 eventId: `ev-${n}`,
@@ -621,8 +623,10 @@ for (const [name, stores, available] of implementations) {
               assert.isNotNull(lastRef);
 
               yield* store.removeWorkspace(ws);
-              assert.isNull(yield* store.getWorkflow(wfId));
-              assert.isNull(yield* store.getExecution(execId));
+              const erasedWorkflow = yield* store.getWorkflow(wfId);
+              assert.isNull(erasedWorkflow);
+              const erasedExecution = yield* store.getExecution(execId);
+              assert.isNull(erasedExecution);
               assert.strictEqual((yield* store.listExecutionEvents(execId)).length, 0);
             }),
         );
@@ -689,8 +693,10 @@ for (const [name, stores, available] of implementations) {
               assert.strictEqual(raises.totalPercent, 15);
 
               yield* store.removeWorkspace(ws);
-              assert.isNull(yield* store.getRule(ruleId));
-              assert.isNull(yield* store.getActivity(actId));
+              const erasedRule = yield* store.getRule(ruleId);
+              assert.isNull(erasedRule);
+              const erasedActivity = yield* store.getActivity(actId);
+              assert.isNull(erasedActivity);
             }),
         );
 
@@ -755,8 +761,10 @@ for (const [name, stores, available] of implementations) {
 
               yield* apprStore.removeWorkspace(ws);
               yield* tplStore.removeWorkspace(ws);
-              assert.isNull(yield* apprStore.getApproval(apprId));
-              assert.isNull(yield* tplStore.getTemplate(ws, tplId));
+              const erasedApproval = yield* apprStore.getApproval(apprId);
+              assert.isNull(erasedApproval);
+              const erasedTemplate = yield* tplStore.getTemplate(ws, tplId);
+              assert.isNull(erasedTemplate);
             }),
         );
 

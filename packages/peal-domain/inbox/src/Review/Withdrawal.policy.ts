@@ -25,6 +25,7 @@ export const WithdrawalLive = Withdrawal.toLayer(
     const reviews = yield* Review;
     const gate = yield* Gate;
     const store = yield* ReviewStore;
+
     return Effect.fn(function* ({ source, event }) {
       // A late or second delivery finds the withdrawal ended: Google may show a newer reply by now.
       const s = yield* reviews.get(source);

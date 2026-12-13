@@ -42,6 +42,7 @@ export const WorkforceLive = Layer.effect(
     const access = yield* AccessInternalApi.Client;
     const people = yield* People;
     const context = yield* Effect.context<Domain.Api.ClientKey<"access-internal">>();
+
     const standingOf = (workspaceId: WorkspaceId) =>
       access.Standing.get(workspaceId, { atLeast: [] }).pipe(Effect.orDie, Effect.provide(context));
     const actingAs = (userId: UserId, role: Role, twoStepRequired: boolean) =>
@@ -66,11 +67,13 @@ export const WorkforceLive = Layer.effect(
             ([userId, role]) => actingAs(UserId.make(userId), role, standing.twoStepRequired),
             { concurrency: 8 },
           );
+
           return each.flatMap(Option.toArray);
         }),
       one: (workspaceId, userId) =>
         Effect.gen(function* () {
           const standing = yield* standingOf(workspaceId);
+
           const role = standing?.members[userId];
           return standing === null || role === undefined
             ? Option.none()
@@ -88,6 +91,7 @@ export const WorkforceLive = Layer.effect(
 export const MembersLive = Members.toLayer(
   Effect.gen(function* () {
     const workforce = yield* Workforce;
+
     return {
       list: ({ workspaceId, permissions }) =>
         Effect.map(workforce.acting(workspaceId), (acting) => ({
@@ -100,10 +104,7 @@ export const MembersLive = Members.toLayer(
         })),
       member: ({ workspaceId, userId }) =>
         Effect.map(workforce.one(workspaceId, userId), (found) => ({
-          permissions: Option.match(found, {
-            onNone: () => null,
-            onSome: (member) => [...member.permissions],
-          }),
+          permissions: Option.getOrNull(Option.map(found, (member) => [...member.permissions])),
         })),
     };
   }),

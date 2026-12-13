@@ -121,7 +121,8 @@ export const attachExternalThread = Effect.fn("Peal.Inbox.attachExternalThread")
   if (input.waitForRead !== false) {
     // Wait briefly for the runner's `ThreadRefresh` policy to record the initial read
     // (`Schedule` advances `nextReadAt` past `afterNudge`, or clears it if the thread ended).
-    const afterNudgeMs = DateTime.toEpochMillis(yield* DateTime.now);
+    const afterNudge = yield* DateTime.now;
+    const afterNudgeMs = DateTime.toEpochMillis(afterNudge);
     for (let attempt = 0; attempt < 120; attempt += 1) {
       const current = yield* threadIndex.get(threadId);
       if (
@@ -134,6 +135,7 @@ export const attachExternalThread = Effect.fn("Peal.Inbox.attachExternalThread")
       yield* Effect.sleep(Duration.millis(25));
     }
   }
+
   return threadId;
 });
 
@@ -165,6 +167,7 @@ const matchSocialAccountForAdStory = Effect.fn("Peal.Inbox.matchSocialAccountFor
       if (expectedClaim !== null && access.claim === expectedClaim) return accountId;
       if (fallback === null) fallback = accountId;
     }
+
     return fallback;
   },
 );
@@ -211,6 +214,7 @@ export const syncMetaAdThreadsForWorkspace = Effect.fn("Peal.Inbox.syncMetaAdThr
         if (threadId !== null) attached += 1;
       }
     }
+
     return attached;
   },
 );
@@ -267,5 +271,6 @@ export const resolveAdThread = Effect.fn("Peal.Inbox.resolveAdThread")(function*
       adId: story.adId,
     });
   }
+
   return null;
 });

@@ -151,6 +151,7 @@ export const InboxReaderSlot = Layer.effect(
 export const fillInboxReader = Layer.effectDiscard(
   Effect.gen(function* () {
     const reader = yield* InboxReader;
-    yield* reader.fill(yield* InboxInternalApi.Client);
+    const internal = yield* InboxInternalApi.Client;
+    yield* reader.fill(internal);
   }),
 );

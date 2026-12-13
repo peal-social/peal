@@ -5,11 +5,20 @@ import { PosthogProtocol } from "@distilled.cloud/posthog/Protocol";
 import * as Retry from "@distilled.cloud/posthog/Retry";
 import * as T from "@distilled.cloud/posthog/Traits";
 
+export type CapturedPropertyValue =
+  | string
+  | number
+  | boolean
+  | null
+  | undefined
+  | ReadonlyArray<CapturedPropertyValue>
+  | { readonly [key: string]: CapturedPropertyValue };
+
 /** One event as capture takes it. */
 export interface CapturedEvent {
   readonly event: string;
   readonly distinct_id: string;
-  readonly properties: Readonly<Record<string, unknown>>;
+  readonly properties: Readonly<Record<string, CapturedPropertyValue>>;
   readonly timestamp: string;
   readonly uuid: string;
 }

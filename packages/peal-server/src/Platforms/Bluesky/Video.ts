@@ -46,9 +46,10 @@ export const jobOutcome = (
 ):
   | { readonly _tag: "Ready"; readonly blob: BlobRef }
   | { readonly _tag: "Working" }
-  | MediaRefused =>
-  status.blob !== undefined
-    ? { _tag: "Ready", blob: status.blob }
-    : status.state === "JOB_STATE_FAILED"
-      ? MediaRefused.make({ code: status.failureCode ?? "processingFailed" })
-      : { _tag: "Working" };
+  | MediaRefused => {
+  if (status.blob !== undefined) return { _tag: "Ready", blob: status.blob };
+  if (status.state === "JOB_STATE_FAILED") {
+    return MediaRefused.make({ code: status.failureCode ?? "processingFailed" });
+  }
+  return { _tag: "Working" };
+};

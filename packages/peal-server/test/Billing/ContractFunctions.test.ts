@@ -218,6 +218,7 @@ describe("the contract functions, hosted", () => {
                 },
                 { commandId: `form:${requestId}` },
               );
+
               return requestId;
             }),
           { concurrency: 1 },

@@ -5,12 +5,19 @@ hooks {
     fix = true
     stash = "git"
     steps {
-      ["fmt-and-lint"] {
+      ["fmt"] {
+        batch = false
+        check = "bun fmt --no-script --config=oxfmt.config.ts --check --no-error-on-unmatched-pattern --ignore-unknown {{files}}"
+        fix = "bun fmt --no-script --config=oxfmt.config.ts --no-error-on-unmatched-pattern --ignore-unknown {{files}}"
+        stage = "**/*"
+      }
+      ["lint"] {
+        depends = List("fmt")
         // One run for every file: Oxlint parallelizes inside, and each batch
         // would load the TypeScript program again.
         batch = false
-        check = "bun scripts/hk-staged.ts {{files}}"
-        fix = "bun scripts/hk-staged.ts --fix {{files}}"
+        check = "./node_modules/.bin/effect-tsgo --tsrs-lint oxlint --deny-warnings --no-error-on-unmatched-pattern {{files}}"
+        fix = "./node_modules/.bin/effect-tsgo --tsrs-lint oxlint --deny-warnings --no-error-on-unmatched-pattern --fix {{files}}"
         stage = "**/*"
       }
     }
@@ -26,9 +33,13 @@ hooks {
 
   ["check"] {
     steps {
-      ["fmt-and-lint"] {
+      ["fmt"] {
         batch = false
-        check = "bun scripts/hk-staged.ts {{files}}"
+        check = "bun fmt --no-script --config=oxfmt.config.ts --check --no-error-on-unmatched-pattern --ignore-unknown {{files}}"
+      }
+      ["lint"] {
+        batch = false
+        check = "./node_modules/.bin/effect-tsgo --tsrs-lint oxlint --deny-warnings --no-error-on-unmatched-pattern {{files}}"
       }
     }
   }
@@ -36,10 +47,16 @@ hooks {
   ["fix"] {
     fix = true
     steps {
-      ["fmt-and-lint"] {
+      ["fmt"] {
         batch = false
-        check = "bun scripts/hk-staged.ts {{files}}"
-        fix = "bun scripts/hk-staged.ts --fix {{files}}"
+        check = "bun fmt --no-script --config=oxfmt.config.ts --check --no-error-on-unmatched-pattern --ignore-unknown {{files}}"
+        fix = "bun fmt --no-script --config=oxfmt.config.ts --no-error-on-unmatched-pattern --ignore-unknown {{files}}"
+      }
+      ["lint"] {
+        depends = List("fmt")
+        batch = false
+        check = "./node_modules/.bin/effect-tsgo --tsrs-lint oxlint --deny-warnings --no-error-on-unmatched-pattern {{files}}"
+        fix = "./node_modules/.bin/effect-tsgo --tsrs-lint oxlint --deny-warnings --no-error-on-unmatched-pattern --fix {{files}}"
       }
     }
   }

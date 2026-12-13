@@ -120,13 +120,16 @@ describe("server structural invariants", () => {
 
     const domainRoot = path.join(repoRoot, "packages/peal-domain");
     const declaredSources = readdirSync(domainRoot, { withFileTypes: true })
+      .values()
       .filter((entry) => entry.isDirectory() && entry.name !== "notifications")
       .flatMap((entry) =>
         ["src/Grants.ts", "src/Permissions.ts"]
+          .values()
           .map((rel) => path.join(domainRoot, entry.name, rel))
           .filter((full) => existsSync(full)),
       )
       .map((full) => readFileSync(full, "utf8"))
+      .toArray()
       .join("\n");
 
     for (const perm of referenced) {

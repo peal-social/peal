@@ -77,7 +77,9 @@ export const changed = (email: Email, change: EmailChange): Email => ({
 /** Whether a person wants the kind by email: always for those no choice covers, never for the app's alone. */
 export const wantsEmail = (email: Email, kind: Kind): boolean => {
   const category = categoryOf(kind);
-  return category === "always" ? true : category === "never" ? false : email[category];
+  if (category === "always") return true;
+  if (category === "never") return false;
+  return email[category];
 };
 
 /**

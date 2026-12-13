@@ -6,8 +6,11 @@ import { isGone, isSuccess, type Outcome } from "../Receivers.external.ts";
 import { Delivery } from "./Delivery.aggregate.ts";
 import { AttemptRecorded, DeliveryAbandoned } from "./RecordAttempt.command.ts";
 
-const verdictOf = (outcome: Outcome): Verdict =>
-  isSuccess(outcome) ? "succeeded" : isGone(outcome) ? "gone" : "failed";
+const verdictOf = (outcome: Outcome): Verdict => {
+  if (isSuccess(outcome)) return "succeeded";
+  if (isGone(outcome)) return "gone";
+  return "failed";
+};
 
 /**
  * Whenever an attempt is recorded, or a delivery abandoned for a secret
@@ -29,6 +32,7 @@ export const HealthLive = Health.toLayer(
   Effect.gen(function* () {
     const deliveries = yield* Delivery;
     const reporting = yield* Reporting;
+
     return Effect.fn(function* ({ source, event, envelope }) {
       if (
         event._tag === "DeliveryAbandoned" &&

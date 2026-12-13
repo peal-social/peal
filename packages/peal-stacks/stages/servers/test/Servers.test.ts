@@ -15,8 +15,17 @@ import {
 } from "../src/Hetzner/FirstBoot.ts";
 import { servers } from "../src/Servers.ts";
 import { type ServerSettings, serverSettings } from "../src/Settings.ts";
-import type { ServersOutputs } from "../src/Stack.ts";
 import { recordStack } from "./Recording.ts";
+
+interface RecordedHetznerServer {
+  readonly name?: string;
+  readonly serverType?: string;
+  readonly image?: string;
+  readonly location?: string;
+  readonly bootstrap?: boolean;
+  readonly deleteProtection?: boolean;
+  readonly userData?: string;
+}
 
 /** The first boot as the stack builds it, read synchronously for the tests. */
 const firstBoot = (keys: ReadonlyArray<string>, revision: FirstBootRevision = "next") =>
@@ -30,12 +39,9 @@ const syntheticKey = "ssh-ed25519 AAAAsyntheticTestKeyNotARealKey000000000000000
  * outputs, one through a lookup's `Output`s and one through declared
  * resources', which the engine resolves alike: read back as the handle's.
  */
-const record = (settings: ServerSettings, stage: string) => {
-  // SAFETY: both programs resolve to ServersOutputs once applied; their
-  // providers are the recording collection.
-  const program = servers(settings) as unknown as Effect.Effect<ServersOutputs, unknown, never>;
-  return recordStack(
-    program.pipe(
+const record = (settings: ServerSettings, stage: string) =>
+  recordStack(
+    servers(settings).pipe(
       Effect.provideService(
         ConfigProvider.ConfigProvider,
         ConfigProvider.fromUnknown({ PEAL_ADMIN_SSH_PUBLIC_KEYS: syntheticKey }),
@@ -43,7 +49,6 @@ const record = (settings: ServerSettings, stage: string) => {
     ),
     { stack: "Servers", stage },
   );
-};
 
 describe("the sandbox's Hetzner server", () => {
   it.effect(
@@ -58,7 +63,7 @@ describe("the sandbox's Hetzner server", () => {
           "Peal.Host.Configuration/Host",
         ]);
         const server = recorded.find((resource) => resource.type === "Hetzner.Server")
-          ?.props as Record<string, unknown>;
+          ?.props as RecordedHetznerServer;
         assert.strictEqual(server["name"], "peal-sandbox");
         assert.strictEqual(server["serverType"], "cx23");
         assert.strictEqual(server["image"], "ubuntu-24.04");
@@ -141,7 +146,7 @@ describe("the sandbox's first boot, once the server runs", () => {
       Effect.gen(function* () {
         const { recorded } = yield* record(serverSettings.sandbox, "sandbox");
         const server = recorded.find((resource) => resource.type === "Hetzner.Server")
-          ?.props as Record<string, unknown>;
+          ?.props as RecordedHetznerServer;
         assert.strictEqual(server["userData"], firstBoot([syntheticKey], "2026-11-30"));
         assert.notStrictEqual(server["userData"], firstBoot([syntheticKey], "next"));
         // The sshd limits came after the build; they reached the server by hand.
@@ -154,7 +159,7 @@ describe("the sandbox's first boot, once the server runs", () => {
       const rebuild = { ...serverSettings.sandbox, firstBoot: "next" } as ServerSettings;
       const { recorded } = yield* record(rebuild, "sandbox");
       const server = recorded.find((resource) => resource.type === "Hetzner.Server")
-        ?.props as Record<string, unknown>;
+        ?.props as RecordedHetznerServer;
       assert.strictEqual(server["userData"], firstBoot([syntheticKey], "next"));
     }),
   );
@@ -261,14 +266,12 @@ describe("an administrator's key at the hosting company", () => {
   it.effect("is named after its body, whatever its comment or its place in the list", () =>
     Effect.gen(function* () {
       const label = yield* keyLabelOf(syntheticKey);
-      assert.strictEqual(
-        label,
-        yield* keyLabelOf("ssh-ed25519 AAAAsyntheticTestKeyNotARealKey000000000000000000 renamed"),
+      const renamedLabel = yield* keyLabelOf(
+        "ssh-ed25519 AAAAsyntheticTestKeyNotARealKey000000000000000000 renamed",
       );
-      assert.notStrictEqual(
-        label,
-        yield* keyLabelOf("ssh-ed25519 AAAAsyntheticSecondKey other@test"),
-      );
+      assert.strictEqual(label, renamedLabel);
+      const otherLabel = yield* keyLabelOf("ssh-ed25519 AAAAsyntheticSecondKey other@test");
+      assert.notStrictEqual(label, otherLabel);
       assert.match(label, /^[0-9a-f]{12}$/u);
     }),
   );

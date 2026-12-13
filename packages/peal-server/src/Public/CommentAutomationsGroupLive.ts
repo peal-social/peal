@@ -2,6 +2,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import type * as Headers from "effect/http/Headers";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type {
@@ -78,42 +79,37 @@ type PublicLinkClicks = typeof AutomationLinkClicksSchema.Type;
 const isInboxPlatform = Schema.is(InboxPlatform);
 const decodeShortCode = Schema.decodeUnknownOption(ShortCode);
 
-const publicScopeOf = (scope: Scope): PublicScope => {
-  switch (scope._tag) {
-    case "Post":
-      return { type: "post", postId: scope.postId };
-    case "PlatformPost":
-      return {
-        type: "platform_post",
-        socialAccountId: scope.socialAccountId,
-        platformPostId: scope.platformPostId,
-      };
-    case "SocialAccount":
-      return { type: "social_account", socialAccountId: scope.socialAccountId };
-  }
-};
+const publicScopeOf = (scope: Scope): PublicScope =>
+  Match.valueTags(scope, {
+    Post: (s): PublicScope => ({ type: "post", postId: s.postId }),
+    PlatformPost: (s): PublicScope => ({
+      type: "platform_post",
+      socialAccountId: s.socialAccountId,
+      platformPostId: s.platformPostId,
+    }),
+    SocialAccount: (s): PublicScope => ({
+      type: "social_account",
+      socialAccountId: s.socialAccountId,
+    }),
+  });
 
-const publicRepeatOf = (repeat: RepeatPolicy): PublicRepeat => {
-  switch (repeat._tag) {
-    case "Once":
-      return { type: "once" };
-    case "Cooldown":
-      return { type: "cooldown", hours: repeat.hours };
-    case "Always":
-      return { type: "always" };
-  }
-};
+const publicRepeatOf = (repeat: RepeatPolicy): PublicRepeat =>
+  Match.valueTags(repeat, {
+    Once: (): PublicRepeat => ({ type: "once" }),
+    Cooldown: (r): PublicRepeat => ({ type: "cooldown", hours: r.hours }),
+    Always: (): PublicRepeat => ({ type: "always" }),
+  });
 
 const domainRepeatOf = (repeat: PublicRepeat | undefined): RepeatPolicy | undefined => {
   if (repeat === undefined) return undefined;
-  switch (repeat.type) {
-    case "once":
-      return { _tag: "Once" };
-    case "cooldown":
-      return { _tag: "Cooldown", hours: repeat.hours };
-    case "always":
-      return { _tag: "Always" };
-  }
+  return Match.value(repeat).pipe(
+    Match.withReturnType<RepeatPolicy>(),
+    Match.discriminatorsExhaustive("type")({
+      once: () => ({ _tag: "Once" }),
+      cooldown: (r) => ({ _tag: "Cooldown", hours: r.hours }),
+      always: () => ({ _tag: "Always" }),
+    }),
+  );
 };
 
 /** Extracts distinct Peal short-link codes appearing in an automation's DM and reply templates. */
@@ -161,8 +157,24 @@ const templateTextsOf = (
   return texts;
 };
 
+const commentReplyOfRow = (row: AutomationRow) => {
+  if (row.commentReply !== undefined) return row.commentReply;
+  return row.reply !== "" ? { variations: [row.reply] } : null;
+};
+
+const defaultPublicReplyPolicy = (hasDm: boolean, hasCommentReply: boolean) => {
+  if (!hasDm) return "always" as const;
+  return hasCommentReply ? ("after_dm" as const) : ("never" as const);
+};
+
 const toLogEntry = (row: MatchRow): PublicLogEntry => {
   const status = executionStatusOf(row);
+  let failureCode: PublicLogEntry["failureCode"] = null;
+  if (row.failureCode !== undefined) {
+    failureCode = row.failureCode;
+  } else if (row.outcome._tag === "Skipped") {
+    failureCode = row.outcome.reason;
+  }
   return {
     commentId: row.commentId,
     status,
@@ -170,12 +182,7 @@ const toLogEntry = (row: MatchRow): PublicLogEntry => {
     publicReplyStatus: row.publicReplyStatus ?? null,
     dmReplyId: row.dmReplyId ?? null,
     publicReplyId: row.publicReplyId ?? null,
-    failureCode:
-      row.failureCode !== undefined
-        ? row.failureCode
-        : row.outcome._tag === "Skipped"
-          ? row.outcome.reason
-          : null,
+    failureCode,
     at: row.at,
     updatedAt: row.updatedAt ?? row.at,
   };
@@ -193,20 +200,18 @@ const automationIdFromKey = (
         AutomationId.make(`auto_${hex.slice(0, 20)}`),
       );
 
-const commandOptionsOf = Effect.fn("commandOptionsOf")(function* (
+const commandOptionsOf = <T>(
   workspaceId: string,
   operation: string,
   key: string | undefined,
   requestHeaders: Headers.Headers,
-  body: unknown,
-) {
-  const { commandId } = yield* idempotency(workspaceId, operation, key, body);
-  return {
+  body: T,
+) =>
+  Effect.map(idempotency(workspaceId, operation, key, body), ({ commandId }) => ({
     headers: atSurface("api", requestHeaders),
     consistency: "strong" as const,
     ...(commandId === undefined ? {} : { commandId }),
-  };
-});
+  })).pipe(Effect.withSpan("commandOptionsOf"));
 
 const positionsOf = (receipt: {
   readonly commits: ReadonlyArray<{ readonly stream: string; readonly version: number }>;
@@ -281,6 +286,7 @@ export const CommentAutomationsGroupLive = HttpApiBuilder.group(
             ),
           { concurrency: 8 },
         );
+
         return entries.flat();
       });
 
@@ -290,20 +296,15 @@ export const CommentAutomationsGroupLive = HttpApiBuilder.group(
         prefetched?: ReadonlyMap<string, PublicLinkClicks>,
       ): Effect.fn.Return<PublicAutomation> {
         const dm = row.dm ?? null;
-        const commentReply =
-          row.commentReply !== undefined
-            ? row.commentReply
-            : row.reply !== ""
-              ? { variations: [row.reply] }
-              : null;
+        const commentReply = commentReplyOfRow(row);
         const publicReplyPolicy =
-          row.publicReplyPolicy ??
-          (dm !== null ? (commentReply !== null ? "after_dm" : "never") : "always");
+          row.publicReplyPolicy ?? defaultPublicReplyPolicy(dm !== null, commentReply !== null);
         const linkClicks = yield* resolveLinkClicks(
           templateTextsOf(dm, commentReply),
           requestHeaders,
           prefetched,
         );
+
         return {
           id: row.automationId,
           status: row.paused ? "paused" : "active",
@@ -356,13 +357,15 @@ export const CommentAutomationsGroupLive = HttpApiBuilder.group(
             linkClicks: [],
           };
         }
-        const day = DateTime.formatIsoDateUtc(yield* DateTime.now);
+        const now = yield* DateTime.now;
+        const day = DateTime.formatIsoDateUtc(now);
         const dm = dmOf(state);
         const commentReply = commentReplyOf(state);
         const linkClicks = yield* resolveLinkClicks(
           templateTextsOf(dm, commentReply),
           requestHeaders,
         );
+
         return {
           id: automationId,
           status: state.paused ? "paused" : "active",
@@ -440,12 +443,7 @@ export const CommentAutomationsGroupLive = HttpApiBuilder.group(
             });
             const allTexts = filtered.flatMap((row) => {
               const dm = row.dm ?? null;
-              const commentReply =
-                row.commentReply !== undefined
-                  ? row.commentReply
-                  : row.reply !== ""
-                    ? { variations: [row.reply] }
-                    : null;
+              const commentReply = commentReplyOfRow(row);
               return templateTextsOf(dm, commentReply);
             });
             const resolvedClicks = yield* resolveLinkClicks(allTexts, request.headers);
@@ -455,6 +453,7 @@ export const CommentAutomationsGroupLive = HttpApiBuilder.group(
               (row) => fromRow(row, request.headers, clicksByCode),
               { concurrency: 1 },
             );
+
             return { items };
           }),
         )
@@ -548,6 +547,13 @@ export const CommentAutomationsGroupLive = HttpApiBuilder.group(
               headers["idempotency-key"],
             );
             const repeatPolicy = domainRepeatOf(payload.repeatPolicy);
+            const options = yield* commandOptionsOf(
+              workspaceId,
+              "comment-automations.create",
+              headers["idempotency-key"],
+              request.headers,
+              payload,
+            );
             const receipt = yield* inbox
               .StartAutomation(
                 {
@@ -571,13 +577,7 @@ export const CommentAutomationsGroupLive = HttpApiBuilder.group(
                     : { alsoMatchInDms: payload.alsoMatchInDms }),
                   ...(payload.triggers === undefined ? {} : { triggers: payload.triggers }),
                 },
-                yield* commandOptionsOf(
-                  workspaceId,
-                  "comment-automations.create",
-                  headers["idempotency-key"],
-                  request.headers,
-                  payload,
-                ),
+                options,
               )
               .pipe(answer(createErrors));
 
@@ -678,6 +678,13 @@ export const CommentAutomationsGroupLive = HttpApiBuilder.group(
             }
 
             const repeatPolicy = domainRepeatOf(payload.repeatPolicy);
+            const options = yield* commandOptionsOf(
+              workspaceId,
+              `comment-automations.update:${automationId}`,
+              headers["idempotency-key"],
+              request.headers,
+              payload,
+            );
             const receipt = yield* inbox
               .ChangeAutomation(
                 {
@@ -699,13 +706,7 @@ export const CommentAutomationsGroupLive = HttpApiBuilder.group(
                     : { alsoMatchInDms: payload.alsoMatchInDms }),
                   ...(payload.triggers === undefined ? {} : { triggers: payload.triggers }),
                 },
-                yield* commandOptionsOf(
-                  workspaceId,
-                  `comment-automations.update:${automationId}`,
-                  headers["idempotency-key"],
-                  request.headers,
-                  payload,
-                ),
+                options,
               )
               .pipe(answer(updateErrors));
 
@@ -724,17 +725,15 @@ export const CommentAutomationsGroupLive = HttpApiBuilder.group(
           Effect.fn(function* ({ headers, params, request }) {
             const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
             const automationId = AutomationId.make(params.automationId);
+            const options = yield* commandOptionsOf(
+              workspaceId,
+              `comment-automations.delete:${automationId}`,
+              headers["idempotency-key"],
+              request.headers,
+              {},
+            );
             yield* inbox
-              .StopAutomation(
-                { automationId, workspaceId },
-                yield* commandOptionsOf(
-                  workspaceId,
-                  `comment-automations.delete:${automationId}`,
-                  headers["idempotency-key"],
-                  request.headers,
-                  {},
-                ),
-              )
+              .StopAutomation({ automationId, workspaceId }, options)
               .pipe(answer({ AutomationNotFound, CommandIdReused: IdempotencyKeyReused }));
           }),
         )
@@ -743,24 +742,20 @@ export const CommentAutomationsGroupLive = HttpApiBuilder.group(
           Effect.fn(function* ({ headers, params, request }) {
             const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
             const automationId = AutomationId.make(params.automationId);
-            const receipt = yield* inbox
-              .PauseAutomation(
-                { automationId },
-                yield* commandOptionsOf(
-                  workspaceId,
-                  `comment-automations.pause:${automationId}`,
-                  headers["idempotency-key"],
-                  request.headers,
-                  {},
-                ),
-              )
-              .pipe(
-                answer({
-                  AutomationNotFound,
-                  AutomationOver,
-                  CommandIdReused: IdempotencyKeyReused,
-                }),
-              );
+            const options = yield* commandOptionsOf(
+              workspaceId,
+              `comment-automations.pause:${automationId}`,
+              headers["idempotency-key"],
+              request.headers,
+              {},
+            );
+            const receipt = yield* inbox.PauseAutomation({ automationId }, options).pipe(
+              answer({
+                AutomationNotFound,
+                AutomationOver,
+                CommandIdReused: IdempotencyKeyReused,
+              }),
+            );
             const state = yield* inbox.Details.get(automationId, {
               headers: atSurface("api", request.headers),
               atLeast: positionsOf(receipt),
@@ -776,24 +771,20 @@ export const CommentAutomationsGroupLive = HttpApiBuilder.group(
           Effect.fn(function* ({ headers, params, request }) {
             const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
             const automationId = AutomationId.make(params.automationId);
-            const receipt = yield* inbox
-              .ResumeAutomation(
-                { automationId },
-                yield* commandOptionsOf(
-                  workspaceId,
-                  `comment-automations.resume:${automationId}`,
-                  headers["idempotency-key"],
-                  request.headers,
-                  {},
-                ),
-              )
-              .pipe(
-                answer({
-                  AutomationNotFound,
-                  AutomationOver,
-                  CommandIdReused: IdempotencyKeyReused,
-                }),
-              );
+            const options = yield* commandOptionsOf(
+              workspaceId,
+              `comment-automations.resume:${automationId}`,
+              headers["idempotency-key"],
+              request.headers,
+              {},
+            );
+            const receipt = yield* inbox.ResumeAutomation({ automationId }, options).pipe(
+              answer({
+                AutomationNotFound,
+                AutomationOver,
+                CommandIdReused: IdempotencyKeyReused,
+              }),
+            );
             const state = yield* inbox.Details.get(automationId, {
               headers: atSurface("api", request.headers),
               atLeast: positionsOf(receipt),

@@ -40,6 +40,7 @@ process.umask(0o022);
 const state = Layer.unwrap(
   Effect.gen(function* () {
     const stage = yield* Stage;
+
     // Peal's own servers keep their state at Cloudflare; a developer's stage
     // keeps its state in `.alchemy/` here.
     return kindOf(stage) === "sandbox" || kindOf(stage) === "production"

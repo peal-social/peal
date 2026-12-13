@@ -28,6 +28,7 @@ export class ChangingSignature extends Domain.Decision(ChangeSignature, {
     if (kept === undefined) return yield* SignatureNotFound.make({ signatureId: cmd.signatureId });
     yield* memberWith(updatePosts, cmd.workspaceId);
     if (!isFreeFor(name.state, cmd.signatureId)) return yield* NameInUse.make({ name: cmd.name });
+
     const before = nameKeyOf(cmd.workspaceId, "signature", kept.name);
     const after = nameKeyOf(cmd.workspaceId, "signature", cmd.name);
     const oldScope = scopeKeyOf(kept.scope);

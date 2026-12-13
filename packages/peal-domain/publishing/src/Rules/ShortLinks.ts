@@ -26,24 +26,24 @@ export const keepsLinksAsWritten = (platform: string): boolean => linksAsWritten
  * The hosts of each platform's own pages: a link to one is left as written
  * on that platform, which shows it natively (a post quoted, a video played).
  */
-const ownHosts: Readonly<Record<string, ReadonlyArray<string>>> = {
-  bluesky: ["bsky.app"],
-  facebook: ["facebook.com", "fb.com", "fb.me", "fb.watch"],
-  instagram: ["instagram.com"],
-  linkedin: ["linkedin.com", "lnkd.in"],
-  pinterest: ["pinterest.com", "pin.it"],
-  slack: ["slack.com"],
-  threads: ["threads.net", "threads.com"],
-  tiktok: ["tiktok.com"],
-  x: ["x.com", "twitter.com"],
-  youtube: ["youtube.com", "youtu.be"],
-};
+const ownHosts = new Map<string, ReadonlyArray<string>>([
+  ["bluesky", ["bsky.app"]],
+  ["facebook", ["facebook.com", "fb.com", "fb.me", "fb.watch"]],
+  ["instagram", ["instagram.com"]],
+  ["linkedin", ["linkedin.com", "lnkd.in"]],
+  ["pinterest", ["pinterest.com", "pin.it"]],
+  ["slack", ["slack.com"]],
+  ["threads", ["threads.net", "threads.com"]],
+  ["tiktok", ["tiktok.com"]],
+  ["x", ["x.com", "twitter.com"]],
+  ["youtube", ["youtube.com", "youtu.be"]],
+]);
 
 const isOwnLink = (address: string, platform: string): boolean => {
   const host = URL.parse(address)?.hostname.toLowerCase();
   return (
     host !== undefined &&
-    (ownHosts[platform] ?? []).some((own) => host === own || host.endsWith(`.${own}`))
+    (ownHosts.get(platform) ?? []).some((own) => host === own || host.endsWith(`.${own}`))
   );
 };
 

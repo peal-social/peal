@@ -105,23 +105,17 @@ const decodeCreditNote = Schema.decodeUnknownOption(CreditNoteRead);
 const decodePayment = Schema.decodeUnknownOption(PaymentRead);
 const decodeRefund = Schema.decodeUnknownOption(RefundRead);
 const decodeStatus = Schema.decodeUnknownOption(SubscriptionStatus);
-const decodeList = Schema.decodeUnknownOption(
-  Schema.Struct({ data: Schema.Array(Schema.Unknown) }),
-);
 
 const instant = (seconds: number | null | undefined) =>
   seconds === null || seconds === undefined ? null : DateTime.makeUnsafe(seconds * 1000);
 const seconds = (at: DateTime.Utc) => Math.floor(DateTime.toEpochMillis(at) / 1000);
 
 /** The items of a list the provider answered, each read as `decode` reads it; those it cannot read are left out. */
-const itemsOf = <A>(
-  answer: unknown,
-  decode: (item: unknown) => Option.Option<A>,
+const itemsOf = <Item, A>(
+  answer: { readonly data?: ReadonlyArray<Item> | undefined },
+  decode: (item: Item) => Option.Option<A>,
 ): ReadonlyArray<A> =>
-  Option.match(decodeList(answer), {
-    onNone: () => [],
-    onSome: ({ data }) => data.flatMap((item) => Option.toArray(decode(item))),
-  });
+  Array.isArray(answer.data) ? answer.data.flatMap((item) => Option.toArray(decode(item))) : [];
 
 /** A refund that took money back, or still may. */
 const refunding: ReadonlySet<string> = new Set(["pending", "requires_action", "succeeded"]);
@@ -141,8 +135,8 @@ const creditRefusals: ReadonlySet<string> = new Set([
 ]);
 
 /** A call that may go again: a defect of the run, which the policy runs again under the same keys. */
-const unavailable = (operation: string) => (error: unknown) =>
-  Effect.die(new ProviderUnavailable({ operation, outcome: outcomeOf(error, new Set()) }));
+const unavailable = (operation: string) => (cause: unknown) =>
+  Effect.die(new ProviderUnavailable({ operation, outcome: outcomeOf(cause, new Set()) }));
 
 /** An answer the server cannot read: a defect too, so nothing is decided on half a subscription. */
 const unreadable = (operation: string) =>
@@ -224,6 +218,7 @@ export const stripeContracts = (settings: StripeSettings) => {
           ),
         { concurrency: 1 },
       );
+
       const fromNotes = new Set(
         notes.flatMap(({ refunds: made }) => (made ?? []).map(({ refund }) => idOf(refund))),
       );
@@ -269,15 +264,14 @@ export const stripeContracts = (settings: StripeSettings) => {
         itemsOf(invoices, decodeInvoice).filter(({ amount_paid }) => amount_paid > 0),
         (invoice) =>
           Effect.gen(function* () {
-            const left = yield* refundableOf(
-              "describe",
-              invoice,
-              yield* notesOf("describe", invoice.id),
-            );
+            const notes = yield* notesOf("describe", invoice.id);
+            const left = yield* refundableOf("describe", invoice, notes);
+
             return { ...invoice, left };
           }),
         { concurrency: 1 },
       );
+
       const paid: ReadonlyArray<PaidInvoice> = read
         .filter(({ left }) => left > 0)
         .map((invoice) => ({
@@ -315,8 +309,8 @@ export const stripeContracts = (settings: StripeSettings) => {
 
   const refusedOr =
     <E>(operation: string, refusals: ReadonlySet<string>, refused: (code: string) => E) =>
-    (error: unknown) => {
-      const outcome = outcomeOf(error, refusals);
+    (cause: unknown) => {
+      const outcome = outcomeOf(cause, refusals);
       return outcome.sort === "refused"
         ? Effect.fail(refused(outcome.code))
         : Effect.die(new ProviderUnavailable({ operation, outcome }));
@@ -353,7 +347,8 @@ export const stripeContracts = (settings: StripeSettings) => {
             );
             const invoice = decodeInvoice(answered);
             if (Option.isNone(invoice)) return yield* unreadable("credit");
-            const credited = Math.min(amount, yield* refundableOf("credit", invoice.value, notes));
+            const refundable = yield* refundableOf("credit", invoice.value, notes);
+            const credited = Math.min(amount, refundable);
             if (credited <= 0) return { credited: 0 };
             return yield* CreateCreditNote({
               invoice: invoiceId,

@@ -41,14 +41,16 @@ export const latenessLimit = Duration.hours(1);
  * The instant a caller asked for, before it is judged against now: for the
  * queue's next free time, `next` (`nextSlotOf` in `Queue.aggregate.ts`).
  */
-export const instantOf = (when: When, now: DateTime.Utc, next: DateTime.Utc = now): DateTime.Utc =>
-  when._tag === "Now"
-    ? now
-    : when._tag === "Instant"
-      ? when.at
-      : when._tag === "WallClock"
-        ? fromWallClock(when.date, when.time, when.timeZone)
-        : next;
+export const instantOf = (
+  when: When,
+  now: DateTime.Utc,
+  next: DateTime.Utc = now,
+): DateTime.Utc => {
+  if (when._tag === "Now") return now;
+  if (when._tag === "Instant") return when.at;
+  if (when._tag === "WallClock") return fromWallClock(when.date, when.time, when.timeZone);
+  return next;
+};
 
 /**
  * The schedule a time asked for at `now` gives: itself, `now` for a time up

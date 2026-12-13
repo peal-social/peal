@@ -107,17 +107,20 @@ const platformConversationIdOf = (row: ConversationRow): string => {
 
 const outgoingMessageOf = (message: Message): PublicOutgoingMessage => {
   const { status } = message;
+  let statusText: PublicOutgoingMessage["status"];
+  if (status._tag === "Pending") {
+    statusText = "pending";
+  } else if (status._tag === "Sent") {
+    statusText = "sent";
+  } else if (status._tag === "Failed") {
+    statusText = "failed";
+  } else {
+    statusText = "unconfirmed";
+  }
   return {
     id: encodePublicMessageId(message.messageId),
     text: message.text,
-    status:
-      status._tag === "Pending"
-        ? "pending"
-        : status._tag === "Sent"
-          ? "sent"
-          : status._tag === "Failed"
-            ? "failed"
-            : "unconfirmed",
+    status: statusText,
     writtenAt: message.writtenAt,
     settledAt: status._tag === "Pending" ? null : status.at,
     platformMessageId: status._tag === "Sent" ? status.platformReplyId : null,
@@ -153,6 +156,14 @@ const conversationOf = (
 ): PublicConversation => {
   const win = windowOf(row.platform, row.lastFromOthersAt, options.humanAgent);
   const open = windowOpen(win, options.now);
+  let replyWindow: PublicConversation["replyWindow"];
+  if (win._tag === "Open") {
+    replyWindow = { state: "open", closesAt: null };
+  } else if (win._tag === "Until") {
+    replyWindow = open ? { state: "until", closesAt: win.at } : { state: "shut", closesAt: win.at };
+  } else {
+    replyWindow = { state: "shut", closesAt: null };
+  }
   return {
     id: encodePublicConversationId(row.conversationId),
     platformConversationId: platformConversationIdOf(row),
@@ -166,14 +177,7 @@ const conversationOf = (
     lastFromOthersAt: row.lastFromOthersAt,
     readAt: row.readAt,
     unread: row.unread,
-    replyWindow:
-      win._tag === "Open"
-        ? { state: "open", closesAt: null }
-        : win._tag === "Until"
-          ? open
-            ? { state: "until", closesAt: win.at }
-            : { state: "shut", closesAt: win.at }
-          : { state: "shut", closesAt: null },
+    replyWindow,
     canSend: options.messagesOn && options.abilities?.messages === "available" && open,
   };
 };
@@ -197,20 +201,18 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
       onSome: (settings) => settings.humanAgent === true,
     });
 
-    const commandOptions = Effect.fn("commandOptions")(function* (
+    const commandOptions = <T>(
       workspaceId: string,
       operation: string,
       key: string | undefined,
       requestHeaders: Headers.Headers,
-      body: unknown,
-    ) {
-      const { commandId } = yield* idempotency(workspaceId, operation, key, body);
-      return {
+      body: T,
+    ) =>
+      Effect.map(idempotency(workspaceId, operation, key, body), ({ commandId }) => ({
         headers: atSurface("api", requestHeaders),
         consistency: "strong" as const,
         ...(commandId === undefined ? {} : { commandId }),
-      };
-    });
+      })).pipe(Effect.withSpan("commandOptions"));
 
     const partialFailuresOf = Effect.fn(function* (
       workspaceId: WorkspaceId,
@@ -251,6 +253,7 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
           }),
         { concurrency: 8 },
       );
+
       return loaded.flat();
     }, Effect.orDie);
 
@@ -284,6 +287,7 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
           ),
         { concurrency: 8 },
       );
+
       return new Map(
         entries.map((entry) => [
           entry.socialAccountId,
@@ -325,6 +329,7 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
           conversationId: encodePublicConversationId(conversationId),
         });
       }
+
       return row;
     });
 
@@ -377,6 +382,7 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
             ],
             { concurrency: 1 },
           );
+
           const humanAgent = serverHumanAgent && actor._tag === "Member" && isInPerson(actor.via);
           return {
             items: page.entries.map((row) => {
@@ -457,6 +463,12 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
           if (Option.isNone(conversationStoreOption)) {
             return yield* MessagesUnavailable.make({ standing: "unsupported" });
           }
+          let fallbackHandle = "";
+          if (participantUsername !== undefined) {
+            fallbackHandle = participantUsername.startsWith("@")
+              ? participantUsername
+              : `@${participantUsername}`;
+          }
           const opened = Option.isSome(inboxGateOption)
             ? yield* inboxGateOption.value
                 .through(socialAccountId, ({ adapter, secret }) =>
@@ -470,12 +482,7 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
                         platformConversationId: participantId ?? participantUsername ?? "",
                         participant: {
                           platformId: participantId ?? participantUsername ?? "",
-                          handle:
-                            participantUsername === undefined
-                              ? ""
-                              : participantUsername.startsWith("@")
-                                ? participantUsername
-                                : `@${participantUsername}`,
+                          handle: fallbackHandle,
                           displayName: null,
                         },
                       }),
@@ -485,12 +492,7 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
                 platformConversationId: participantId ?? participantUsername ?? "",
                 participant: {
                   platformId: participantId ?? participantUsername ?? "",
-                  handle:
-                    participantUsername === undefined
-                      ? ""
-                      : participantUsername.startsWith("@")
-                        ? participantUsername
-                        : `@${participantUsername}`,
+                  handle: fallbackHandle,
                   displayName: null,
                 },
               };
@@ -526,6 +528,23 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
                   ...(att.attachmentUrl === undefined ? {} : { attachmentUrl: att.attachmentUrl }),
                   ...(att.filename === undefined ? {} : { filename: att.filename }),
                 }));
+          const options = yield* commandOptions(
+            workspaceId,
+            "messages.create",
+            headers["idempotency-key"],
+            request.headers,
+            {
+              socialAccountId,
+              participantId,
+              participantUsername,
+              text,
+              attachments: payload.attachments,
+              buttons: payload.buttons,
+              quickReplies: payload.quickReplies,
+              cards: payload.cards,
+              template: payload.template,
+            },
+          );
           const { reply } = yield* inbox
             .SendMessage(
               {
@@ -539,23 +558,7 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
                 ...(payload.cards === undefined ? {} : { cards: payload.cards }),
                 ...(payload.template === undefined ? {} : { template: payload.template }),
               },
-              yield* commandOptions(
-                workspaceId,
-                "messages.create",
-                headers["idempotency-key"],
-                request.headers,
-                {
-                  socialAccountId,
-                  participantId,
-                  participantUsername,
-                  text,
-                  attachments: payload.attachments,
-                  buttons: payload.buttons,
-                  quickReplies: payload.quickReplies,
-                  cards: payload.cards,
-                  template: payload.template,
-                },
-              ),
+              options,
             )
             .pipe(
               answer({
@@ -592,6 +595,7 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
             ],
             { concurrency: 1 },
           );
+
           const found =
             outbox._tag === "Known"
               ? outbox.messages.find((each) => each.messageId === reply.messageId)
@@ -663,6 +667,7 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
             ],
             { concurrency: 1 },
           );
+
           const humanAgent = serverHumanAgent && actor._tag === "Member" && isInPerson(actor.via);
           return {
             items: page.entries.map((row) => {
@@ -697,6 +702,7 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
               { headers: apiHeaders },
             )
             .pipe(answer({ ConsentNeeded }));
+
           return {
             total: result.total,
             bySocialAccount: result.bySocialAccount.map((entry) => ({
@@ -724,6 +730,7 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
             ],
             { concurrency: 1 },
           );
+
           const ctx = accountMap.get(row.socialAccountId);
           const humanAgent = serverHumanAgent && actor._tag === "Member" && isInPerson(actor.via);
           return {
@@ -747,17 +754,15 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
           );
           const apiHeaders = atSurface("api", request.headers);
           const conversationId = resolveConversationId(params.conversationId);
+          const options = yield* commandOptions(
+            workspaceId,
+            "messages.update",
+            headers["idempotency-key"],
+            request.headers,
+            { conversationId, status: payload.status },
+          );
           yield* inbox
-            .SetConversationStatus(
-              { conversationId, status: payload.status },
-              yield* commandOptions(
-                workspaceId,
-                "messages.update",
-                headers["idempotency-key"],
-                request.headers,
-                { conversationId, status: payload.status },
-              ),
-            )
+            .SetConversationStatus({ conversationId, status: payload.status }, options)
             .pipe(
               answer({
                 ConsentNeeded,
@@ -771,6 +776,7 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
             [DateTime.now, accountContextOf([row.socialAccountId], apiHeaders)],
             { concurrency: 1 },
           );
+
           const ctx = accountMap.get(row.socialAccountId);
           const humanAgent = serverHumanAgent && actor._tag === "Member" && isInPerson(actor.via);
           return conversationOf(row, {
@@ -786,25 +792,21 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
         Effect.fn(function* ({ headers, params, request }) {
           const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
           const conversationId = resolveConversationId(params.conversationId);
-          yield* inbox
-            .DeleteConversation(
-              { conversationId },
-              yield* commandOptions(
-                workspaceId,
-                "messages.delete",
-                headers["idempotency-key"],
-                request.headers,
-                { conversationId },
-              ),
-            )
-            .pipe(
-              answer({
-                ConsentNeeded,
-                ConversationNotFound: () =>
-                  ConversationNotFound.make({ conversationId: params.conversationId }),
-                CommandIdReused: () => IdempotencyKeyReused.make({}),
-              }),
-            );
+          const options = yield* commandOptions(
+            workspaceId,
+            "messages.delete",
+            headers["idempotency-key"],
+            request.headers,
+            { conversationId },
+          );
+          yield* inbox.DeleteConversation({ conversationId }, options).pipe(
+            answer({
+              ConsentNeeded,
+              ConversationNotFound: () =>
+                ConversationNotFound.make({ conversationId: params.conversationId }),
+              CommandIdReused: () => IdempotencyKeyReused.make({}),
+            }),
+          );
         }),
       )
       .handle(
@@ -831,30 +833,27 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
               )
               .pipe(Effect.mapError(mapRefused));
           }
-          yield* inbox
-            .AcceptConversation(
-              { conversationId },
-              yield* commandOptions(
-                workspaceId,
-                "messages.accept",
-                headers["idempotency-key"],
-                request.headers,
-                { conversationId },
-              ),
-            )
-            .pipe(
-              answer({
-                ConsentNeeded,
-                ConversationNotFound: () =>
-                  ConversationNotFound.make({ conversationId: params.conversationId }),
-                CommandIdReused: () => IdempotencyKeyReused.make({}),
-              }),
-            );
+          const options = yield* commandOptions(
+            workspaceId,
+            "messages.accept",
+            headers["idempotency-key"],
+            request.headers,
+            { conversationId },
+          );
+          yield* inbox.AcceptConversation({ conversationId }, options).pipe(
+            answer({
+              ConsentNeeded,
+              ConversationNotFound: () =>
+                ConversationNotFound.make({ conversationId: params.conversationId }),
+              CommandIdReused: () => IdempotencyKeyReused.make({}),
+            }),
+          );
           const row = yield* loadConversation(conversationId, apiHeaders);
           const [now, accountMap] = yield* Effect.all(
             [DateTime.now, accountContextOf([row.socialAccountId], apiHeaders)],
             { concurrency: 1 },
           );
+
           const ctx = accountMap.get(row.socialAccountId);
           const humanAgent = serverHumanAgent && actor._tag === "Member" && isInPerson(actor.via);
           return conversationOf(row, {
@@ -901,6 +900,7 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
               reason: `Typing indicators are not supported on ${row.platform}.`,
             });
           }
+
           return {
             conversationId: encodePublicConversationId(conversationId),
             active,
@@ -951,6 +951,7 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
               reason: `Thread control handover is not supported on ${row.platform}.`,
             });
           }
+
           return {
             conversationId: encodePublicConversationId(conversationId),
             action: payload.action,
@@ -985,6 +986,7 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
             { concurrency: 1 },
           );
           const accountMap = yield* accountContextOf([row.socialAccountId], apiHeaders);
+
           const ctx = accountMap.get(row.socialAccountId);
           const humanAgent = serverHumanAgent && actor._tag === "Member" && isInPerson(actor.via);
           return {
@@ -1016,6 +1018,21 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
                   ...(att.attachmentUrl === undefined ? {} : { attachmentUrl: att.attachmentUrl }),
                   ...(att.filename === undefined ? {} : { filename: att.filename }),
                 }));
+          const options = yield* commandOptions(
+            workspaceId,
+            "messages.send",
+            headers["idempotency-key"],
+            request.headers,
+            {
+              conversationId,
+              text,
+              attachments: payload.attachments,
+              buttons: payload.buttons,
+              quickReplies: payload.quickReplies,
+              cards: payload.cards,
+              template: payload.template,
+            },
+          );
           const { reply } = yield* inbox
             .SendMessage(
               {
@@ -1029,21 +1046,7 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
                 ...(payload.cards === undefined ? {} : { cards: payload.cards }),
                 ...(payload.template === undefined ? {} : { template: payload.template }),
               },
-              yield* commandOptions(
-                workspaceId,
-                "messages.send",
-                headers["idempotency-key"],
-                request.headers,
-                {
-                  conversationId,
-                  text,
-                  attachments: payload.attachments,
-                  buttons: payload.buttons,
-                  quickReplies: payload.quickReplies,
-                  cards: payload.cards,
-                  template: payload.template,
-                },
-              ),
+              options,
             )
             .pipe(
               answer({
@@ -1062,6 +1065,7 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
               }),
             );
           const outbox = yield* outboxOf(conversationId, apiHeaders);
+
           const found =
             outbox._tag === "Known"
               ? outbox.messages.find((each) => each.messageId === reply.messageId)
@@ -1151,17 +1155,15 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
           const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
           const conversationId = resolveConversationId(params.conversationId);
           const messageId = resolveMessageId(params.messageId);
+          const options = yield* commandOptions(
+            workspaceId,
+            "messages.confirm",
+            headers["idempotency-key"],
+            request.headers,
+            { conversationId, messageId, found: payload.found },
+          );
           yield* inbox
-            .ConfirmMessage(
-              { conversationId, messageId, found: payload.found },
-              yield* commandOptions(
-                workspaceId,
-                "messages.confirm",
-                headers["idempotency-key"],
-                request.headers,
-                { conversationId, messageId, found: payload.found },
-              ),
-            )
+            .ConfirmMessage({ conversationId, messageId, found: payload.found }, options)
             .pipe(
               answer({
                 ConsentNeeded,
@@ -1172,6 +1174,7 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
                 CommandIdReused: () => IdempotencyKeyReused.make({}),
               }),
             );
+
           return {
             conversationId: encodePublicConversationId(conversationId),
             messageId: encodePublicMessageId(messageId),
@@ -1185,29 +1188,26 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
           const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
           const apiHeaders = atSurface("api", request.headers);
           const conversationId = resolveConversationId(params.conversationId);
-          yield* inbox
-            .MarkConversationRead(
-              { conversationId },
-              yield* commandOptions(
-                workspaceId,
-                "messages.markRead",
-                headers["idempotency-key"],
-                request.headers,
-                { conversationId },
-              ),
-            )
-            .pipe(
-              answer({
-                ConsentNeeded,
-                ConversationNotFound: () =>
-                  ConversationNotFound.make({ conversationId: params.conversationId }),
-                CommandIdReused: () => IdempotencyKeyReused.make({}),
-              }),
-            );
+          const options = yield* commandOptions(
+            workspaceId,
+            "messages.markRead",
+            headers["idempotency-key"],
+            request.headers,
+            { conversationId },
+          );
+          yield* inbox.MarkConversationRead({ conversationId }, options).pipe(
+            answer({
+              ConsentNeeded,
+              ConversationNotFound: () =>
+                ConversationNotFound.make({ conversationId: params.conversationId }),
+              CommandIdReused: () => IdempotencyKeyReused.make({}),
+            }),
+          );
           const [outbox, now] = yield* Effect.all(
             [outboxOf(conversationId, apiHeaders), DateTime.now],
             { concurrency: 1 },
           );
+
           return {
             conversationId: encodePublicConversationId(conversationId),
             readAt: (outbox._tag === "Known" ? outbox.readAt : null) ?? now,
@@ -1252,6 +1252,7 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
               reason: `Message reactions are not supported on ${row.platform}.`,
             });
           }
+
           return {
             conversationId: encodePublicConversationId(conversationId),
             messageId: params.messageId,
@@ -1341,6 +1342,7 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
               payload.text,
             );
           }
+
           return {
             conversationId: encodePublicConversationId(conversationId),
             messageId: params.messageId,

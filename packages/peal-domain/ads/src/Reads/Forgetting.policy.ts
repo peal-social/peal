@@ -19,6 +19,7 @@ export class Forgetting extends Domain.Policy(
 export const ForgettingLive = Forgetting.toLayer(
   Effect.gen(function* () {
     const insights = yield* Insights;
+
     return Effect.fn(function* ({ source }) {
       yield* insights.forget(source.id);
     });

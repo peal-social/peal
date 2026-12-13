@@ -51,6 +51,7 @@ export class Attempt extends Domain.Aggregate(
       StartAttempt: Effect.fn(function* (s, cmd, { now }) {
         const actor = yield* memberWith(connectSocialAccounts, cmd.workspaceId);
         if (s._tag !== "Absent") return yield* InvalidConnectState.make();
+
         return [
           AttemptStarted.make({
             workspaceId: cmd.workspaceId,
@@ -75,6 +76,7 @@ export class Attempt extends Domain.Aggregate(
         ) {
           return yield* InvalidConnectState.make();
         }
+
         return [AttemptCompleted.make()];
       }),
       ExpireAttempt: (s) => (s._tag === "Started" ? [AttemptExpired.make()] : []),

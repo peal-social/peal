@@ -17,6 +17,7 @@ import { PlatformServices } from "alchemy/Util/PlatformServices";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
 
 /**
  * A resource the program declared, as the engine persisted it once
@@ -29,7 +30,16 @@ export interface Recorded {
   readonly removalPolicy: string | undefined;
 }
 
-type Props = Readonly<Record<string, unknown>>;
+type PropValue = string | number | boolean | null | undefined | ReadonlyArray<PropValue> | Props;
+
+interface Props {
+  readonly [key: string]: PropValue;
+}
+
+const textOf = (value: PropValue): string =>
+  Predicate.isString(value) || Predicate.isNumber(value) || Predicate.isBoolean(value)
+    ? String(value)
+    : "undefined";
 
 /** What a recorded resource answers with: its props and the outputs read. */
 const attributesOf = (type: string, id: string, props: Props): Props =>
@@ -37,16 +47,15 @@ const attributesOf = (type: string, id: string, props: Props): Props =>
     ? {
         ...props,
         repoId: 1,
-        fullName: `${String(props["owner"])}/${String(props["name"])}`,
-        htmlUrl: `https://github.test/${String(props["owner"])}/${String(props["name"])}`,
+        fullName: `${textOf(props["owner"])}/${textOf(props["name"])}`,
+        htmlUrl: `https://github.test/${textOf(props["owner"])}/${textOf(props["name"])}`,
       }
     : { ...props, id: `${id}-id` };
 
-const recordingProvider = (type: string) => ({
+const recordingProvider = <R extends ResourceLike>(type: string): ProviderService<R> => ({
   list: () => Effect.succeed([]),
   read: () => Effect.undefined,
-  reconcile: ({ id, news }: { readonly id: string; readonly news: Props }) =>
-    Effect.succeed(attributesOf(type, id, news)),
+  reconcile: ({ id, news }) => Effect.succeed(attributesOf(type, id, (news ?? {}) as Props) as any),
   delete: () => Effect.void,
 });
 
@@ -55,8 +64,7 @@ const recordingCollection: ProviderCollectionService = {
   // SAFETY: the engine hands each provider its own resource's props and
   // stores what it answers; a recording provider answers with the props
   // and the outputs the program reads, which the tests pin.
-  get: <R extends ResourceLike>(type: string) =>
-    recordingProvider(type) as unknown as ProviderService<R>,
+  get: <R extends ResourceLike>(type: string) => recordingProvider<R>(type),
   providers: {},
 };
 

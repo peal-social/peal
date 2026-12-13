@@ -59,25 +59,27 @@ type Prepared = {
   };
 };
 
-const prepare = Effect.fn(function* (
+const prepare = <T>(
   requestHeaders: Headers.Headers,
   headers: { readonly "peal-workspace"?: string; readonly "idempotency-key"?: string },
   operation: string,
-  body: unknown,
-) {
-  const workspaceId = yield* workspaceOf(requestHeaders, headers["peal-workspace"]);
-  const keys = yield* idempotency(workspaceId, operation, headers["idempotency-key"], body);
-  const prepared: Prepared = {
-    workspaceId,
-    idOf: keys.idOf,
-    options: {
-      headers: atSurface("api", requestHeaders),
-      consistency: "strong",
-      ...(keys.commandId === undefined ? {} : { commandId: keys.commandId }),
-    },
-  };
-  return prepared;
-});
+  body: T,
+) =>
+  Effect.gen(function* () {
+    const workspaceId = yield* workspaceOf(requestHeaders, headers["peal-workspace"]);
+    const keys = yield* idempotency(workspaceId, operation, headers["idempotency-key"], body);
+
+    const prepared: Prepared = {
+      workspaceId,
+      idOf: keys.idOf,
+      options: {
+        headers: atSurface("api", requestHeaders),
+        consistency: "strong",
+        ...(keys.commandId === undefined ? {} : { commandId: keys.commandId }),
+      },
+    };
+    return prepared;
+  });
 
 const saving = {
   NameInUse,
@@ -98,12 +100,11 @@ const queueDetailsOf = (payload: typeof WriteQueueSchema.Type) =>
 
 const pad = (value: number) => String(value).padStart(2, "0");
 
-const scopeOf = (scope: typeof SignatureScopeSchema.Type) =>
-  scope.type === "workspace"
-    ? { _tag: "workspace" }
-    : scope.type === "platform"
-      ? { _tag: "platform", platform: scope.platform }
-      : { _tag: "socialAccount", socialAccountId: scope.socialAccountId };
+const scopeOf = (scope: typeof SignatureScopeSchema.Type) => {
+  if (scope.type === "workspace") return { _tag: "workspace" };
+  if (scope.type === "platform") return { _tag: "platform", platform: scope.platform };
+  return { _tag: "socialAccount", socialAccountId: scope.socialAccountId };
+};
 
 const publicSlotOf = (slot: PreviewSlot) => ({
   at: slot.at,
@@ -119,6 +120,7 @@ export const QueuesGroupLive = HttpApiBuilder.group(PublicApi, "queues", (handle
     const publishing = yield* PublishingApi.Client;
     // A command answers what it wrote through `answers` (`Answering.ts`).
     const answers = yield* PostAnswers;
+
     const readTimetable = Effect.fn(function* (
       id: string,
       headers: Headers.Headers,
@@ -129,6 +131,7 @@ export const QueuesGroupLive = HttpApiBuilder.group(PublicApi, "queues", (handle
       }).pipe(answer({ QueueNotFound }));
       if (state === null || state._tag !== "Kept")
         return yield* QueueNotFound.make({ queueId: id });
+
       return state;
     });
     const read = Effect.fn(function* (
@@ -142,6 +145,7 @@ export const QueuesGroupLive = HttpApiBuilder.group(PublicApi, "queues", (handle
         knownDefaultQueue !== undefined
           ? knownDefaultQueue
           : yield* defaultQueueOf(state.workspaceId, headers, from);
+
       return {
         id,
         name: state.name,
@@ -173,6 +177,7 @@ export const QueuesGroupLive = HttpApiBuilder.group(PublicApi, "queues", (handle
               ),
             { concurrency: 8 },
           );
+
           return { items: items.flat() };
         }),
       )
@@ -185,7 +190,8 @@ export const QueuesGroupLive = HttpApiBuilder.group(PublicApi, "queues", (handle
             "queues.create",
             payload,
           );
-          const queueId = QueueId.make(yield* idOf("queue"));
+          const rawQueueId = yield* idOf("queue");
+          const queueId = QueueId.make(rawQueueId);
           const details = yield* queueDetailsOf(payload);
           yield* publishing
             .CreateQueue(
@@ -248,6 +254,7 @@ export const QueuesGroupLive = HttpApiBuilder.group(PublicApi, "queues", (handle
           if (next._tag === "None") {
             return yield* QueueHasNoRoom.make({ reason: next.reason });
           }
+
           const clock = wallClockOf(next.at, state.timeZone);
           return {
             queueId: params.queueId,
@@ -265,6 +272,7 @@ export const QueuesGroupLive = HttpApiBuilder.group(PublicApi, "queues", (handle
           yield* workspaceOf(request.headers, headers["peal-workspace"]);
           const state = yield* readTimetable(params.queueId, request.headers);
           const now = yield* DateTime.now;
+
           const preview = previewSlotsOf(state, now, query.count ?? defaultQueuePreviewCount);
           return {
             queueId: params.queueId,
@@ -283,6 +291,7 @@ export const QueuesGroupLive = HttpApiBuilder.group(PublicApi, "queues", (handle
             .ReshuffleQueue({ queueId: QueueId.make(params.queueId) }, options)
             .pipe(answer({ QueueNotFound, QueueHasNoRoom }));
           const queue = yield* read(params.queueId, request.headers, answers);
+
           return { moved: receipt.reply.moved, queue };
         }),
       );
@@ -294,6 +303,7 @@ export const TagsGroupLive = HttpApiBuilder.group(PublicApi, "tags", (handlers) 
     const publishing = yield* PublishingApi.Client;
     // A command answers what it wrote through `answers` (`Answering.ts`).
     const answers = yield* PostAnswers;
+
     const read = Effect.fn(function* (
       id: string,
       headers: Headers.Headers,
@@ -303,6 +313,7 @@ export const TagsGroupLive = HttpApiBuilder.group(PublicApi, "tags", (handlers) 
         headers: atSurface("api", headers),
       }).pipe(answer({ TagNotFound }));
       if (state === null || state._tag !== "Kept") return yield* TagNotFound.make({ tagId: id });
+
       return { id, name: state.name, colour: state.colour };
     });
     const details = decodeWith(Schema.Struct(TagDetails));
@@ -321,6 +332,7 @@ export const TagsGroupLive = HttpApiBuilder.group(PublicApi, "tags", (handlers) 
               ),
             { concurrency: 8 },
           );
+
           return { items: items.flat() };
         }),
       )
@@ -333,7 +345,8 @@ export const TagsGroupLive = HttpApiBuilder.group(PublicApi, "tags", (handlers) 
             "tags.create",
             payload,
           );
-          const tagId = TagId.make(yield* idOf("tag"));
+          const rawTagId = yield* idOf("tag");
+          const tagId = TagId.make(rawTagId);
           yield* publishing
             .CreateTag({ tagId, workspaceId, ...(yield* details(payload)) }, options)
             .pipe(answer({ ...saving, TagExists: IdempotencyKeyReused }));
@@ -384,6 +397,7 @@ export const SignaturesGroupLive = HttpApiBuilder.group(PublicApi, "signatures",
     const publishing = yield* PublishingApi.Client;
     // A command answers what it wrote through `answers` (`Answering.ts`).
     const answers = yield* PostAnswers;
+
     const read = Effect.fn(function* (
       id: string,
       headers: Headers.Headers,
@@ -394,17 +408,18 @@ export const SignaturesGroupLive = HttpApiBuilder.group(PublicApi, "signatures",
       }).pipe(answer({ SignatureNotFound }));
       if (state === null || state._tag !== "Kept")
         return yield* SignatureNotFound.make({ signatureId: id });
-      const scope = state.scope;
+
+      const publicScopeOf = (scope: typeof state.scope) => {
+        if (scope._tag === "workspace") return { type: "workspace" as const };
+        if (scope._tag === "platform")
+          return { type: "platform" as const, platform: scope.platform };
+        return { type: "socialAccount" as const, socialAccountId: scope.socialAccountId };
+      };
       return {
         id,
         name: state.name,
         text: state.text,
-        scope:
-          scope._tag === "workspace"
-            ? { type: "workspace" as const }
-            : scope._tag === "platform"
-              ? { type: "platform" as const, platform: scope.platform }
-              : { type: "socialAccount" as const, socialAccountId: scope.socialAccountId },
+        scope: publicScopeOf(state.scope),
       };
     });
     const details = decodeWith(Schema.Struct(SignatureDetails));
@@ -423,6 +438,7 @@ export const SignaturesGroupLive = HttpApiBuilder.group(PublicApi, "signatures",
               ),
             { concurrency: 8 },
           );
+
           return { items: items.flat() };
         }),
       )
@@ -435,7 +451,8 @@ export const SignaturesGroupLive = HttpApiBuilder.group(PublicApi, "signatures",
             "signatures.create",
             payload,
           );
-          const signatureId = SignatureId.make(yield* idOf("signature"));
+          const rawSignatureId = yield* idOf("signature");
+          const signatureId = SignatureId.make(rawSignatureId);
           const written = yield* details({
             name: payload.name,
             text: payload.text,
@@ -510,6 +527,7 @@ export const SocialAccountSetsGroupLive = HttpApiBuilder.group(
       const publishing = yield* PublishingApi.Client;
       // A command answers what it wrote through `answers` (`Answering.ts`).
       const answers = yield* PostAnswers;
+
       const read = Effect.fn(function* (
         id: string,
         headers: Headers.Headers,
@@ -520,6 +538,7 @@ export const SocialAccountSetsGroupLive = HttpApiBuilder.group(
         }).pipe(answer({ SocialAccountSetNotFound: setNotFound }));
         if (state === null || state._tag !== "Kept")
           return yield* SocialAccountSetNotFound.make({ socialAccountSetId: id });
+
         return {
           id,
           name: state.name,
@@ -554,6 +573,7 @@ export const SocialAccountSetsGroupLive = HttpApiBuilder.group(
                 ),
               { concurrency: 8 },
             );
+
             return { items: items.flat() };
           }),
         )
@@ -566,7 +586,8 @@ export const SocialAccountSetsGroupLive = HttpApiBuilder.group(
               "socialAccountSets.create",
               payload,
             );
-            const setId = SocialAccountSetId.make(yield* idOf("set"));
+            const rawSetId = yield* idOf("set");
+            const setId = SocialAccountSetId.make(rawSetId);
             const written = yield* details({ ...payload, options: payload.options ?? [] });
             yield* publishing
               .CreateSocialAccountSet({ setId, workspaceId, ...written }, options)

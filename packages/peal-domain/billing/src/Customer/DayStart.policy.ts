@@ -20,6 +20,7 @@ export class DayStart extends Domain.Policy(
 export const DayStartLive = DayStart.toLayer(
   Effect.gen(function* () {
     const customers = yield* Customer;
+
     return Effect.fn(function* ({ source, event }) {
       const day = nextDay(event.day);
       yield* customers.schedule(StartDay.make({ customerId: source.id, day }), {

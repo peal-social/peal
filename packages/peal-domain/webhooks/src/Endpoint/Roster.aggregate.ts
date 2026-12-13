@@ -1,4 +1,5 @@
 import * as Domain from "@alchemy.run/domain";
+import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { EndpointUnlisted } from "./DeleteEndpoint.command.ts";
@@ -32,9 +33,7 @@ export class Roster extends Domain.Aggregate(
     evolve: {
       EndpointListed: (s, e) => ({ endpoints: { ...s.endpoints, [e.endpointId]: e.listing } }),
       EndpointUnlisted: (s, e) => ({
-        endpoints: Object.fromEntries(
-          Object.entries(s.endpoints).filter(([id]) => id !== e.endpointId),
-        ),
+        endpoints: Record.remove(s.endpoints, e.endpointId),
       }),
       WebhooksErased: () => ({ endpoints: {} }),
     },

@@ -26,11 +26,13 @@ export const splitHolders = <H extends { readonly accountId: SocialAccountId }>(
 ) => ({
   accounts: holders.filter((each) => !each.accountId.startsWith(prefix)),
   connections: holders
+    .values()
     .filter((each) => each.accountId.startsWith(prefix))
     .map((each) => ({
       ...each,
       connectionId: ConnectionId.make(each.accountId.slice(prefix.length)),
-    })),
+    }))
+    .toArray(),
 });
 
 /**

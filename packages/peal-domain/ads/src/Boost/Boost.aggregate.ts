@@ -54,13 +54,10 @@ const asked = (s: BoostState, f: (s: Asked) => Asked): BoostState =>
 const withObject = (objects: Objects, step: Call["step"], outcome: Outcome): Objects => {
   const objectId = outcome._tag === "Done" || outcome._tag === "Found" ? outcome.objectId : null;
   if (objectId === null) return objects;
-  return step === "createCampaign"
-    ? { ...objects, campaignId: objectId }
-    : step === "createAdSet"
-      ? { ...objects, adSetId: objectId }
-      : step === "createAd"
-        ? { ...objects, adId: objectId }
-        : objects;
+  if (step === "createCampaign") return { ...objects, campaignId: objectId };
+  if (step === "createAdSet") return { ...objects, adSetId: objectId };
+  if (step === "createAd") return { ...objects, adId: objectId };
+  return objects;
 };
 
 /** How each event changes a boost, shared by the aggregate and the views that show it. */
@@ -194,6 +191,7 @@ const judged = (s: BoostState, boostId: BoostId, permissions: ReadonlyArray<stri
     if (!holds || (actor.via?._tag === "Session" && actor.via.impersonatedBy !== undefined)) {
       return yield* MissingPermission.make({ permission: permissions[0] ?? spendAds });
     }
+
     return s;
   });
 
@@ -208,11 +206,9 @@ const consequenceOf = (step: Call["step"], outcome: Outcome) => {
   }
   const done = outcome._tag === "Done" || outcome._tag === "Found";
   if (step === "activateCampaign") {
-    return done
-      ? [BoostStarted.make()]
-      : outcome._tag === "Unknown"
-        ? [BoostUnconfirmed.make()]
-        : [];
+    if (done) return [BoostStarted.make()];
+    if (outcome._tag === "Unknown") return [BoostUnconfirmed.make()];
+    return [];
   }
   if (step === "pause") {
     return done
@@ -295,6 +291,7 @@ export class Boost extends Domain.Aggregate(
         if (callInFlight(s) !== undefined || s.pauseAsked !== null || s.resumeAsked !== null) {
           return yield* CallInFlight.make();
         }
+
         return mayRun(s)
           ? [StopAsked.make()]
           : [BoostStopped.make({ committed: committedWhenStopped(s, now) })];
@@ -305,6 +302,7 @@ export class Boost extends Domain.Aggregate(
         if (callInFlight(b) !== undefined || b.stopAsked !== null || b.resumeAsked !== null) {
           return yield* CallInFlight.make();
         }
+
         return [PauseAsked.make()];
       }),
       ResumeBoost: Effect.fn(function* (s, cmd) {
@@ -313,6 +311,7 @@ export class Boost extends Domain.Aggregate(
         if (callInFlight(b) !== undefined || b.stopAsked !== null || b.pauseAsked !== null) {
           return yield* CallInFlight.make();
         }
+
         return [ResumeAsked.make()];
       }),
       StartCall: (s, cmd) => {
@@ -325,14 +324,16 @@ export class Boost extends Domain.Aggregate(
           s.stopAsked === null &&
           s.status._tag === "Active" &&
           idle;
-        const allowed =
-          cmd.purpose === "place"
-            ? placeable(s)
-            : cmd.purpose === "pause"
-              ? pausing
-              : cmd.purpose === "stop"
-                ? stopping
-                : placeable(s) || stopping || pausing;
+        let allowed: boolean;
+        if (cmd.purpose === "place") {
+          allowed = placeable(s);
+        } else if (cmd.purpose === "pause") {
+          allowed = pausing;
+        } else if (cmd.purpose === "stop") {
+          allowed = stopping;
+        } else {
+          allowed = placeable(s) || stopping || pausing;
+        }
         return allowed ? [CallStarted.make({ seq: s.calls.length + 1, step: cmd.step })] : [];
       },
       EndCall: (s, cmd, { now }) => {
@@ -358,14 +359,9 @@ export class Boost extends Domain.Aggregate(
         }
         if (call.step === "resume" && s.resumeAsked !== null) {
           // Turned on, it spends; no answer it can read is the start's lost answer: counted, for a person.
-          return [
-            ended,
-            confirmed
-              ? BoostResumed.make()
-              : cmd.outcome._tag === "Unknown"
-                ? BoostUnconfirmed.make()
-                : ResumeNotConfirmed.make(),
-          ];
+          if (confirmed) return [ended, BoostResumed.make()];
+          if (cmd.outcome._tag === "Unknown") return [ended, BoostUnconfirmed.make()];
+          return [ended, ResumeNotConfirmed.make()];
         }
         if (s.status._tag !== "Requested") return [ended];
         const consequence = consequenceOf(call.step, cmd.outcome);

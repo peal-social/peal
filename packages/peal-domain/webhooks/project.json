@@ -7,7 +7,7 @@
   ],
   "targets": {
     "typecheck": {
-      "command": "tsc --noEmit",
+      "command": "tsrs --noEmit --fast",
       "options": {
         "cwd": "{projectRoot}"
       }

@@ -91,13 +91,13 @@ export const keyFromBase64 = (encoded: string): Option.Option<SigningKey> => {
   }
 };
 
-const segment = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
+const segment = <T>(value: T) => Buffer.from(JSON.stringify(value)).toString("base64url");
 
 /** A JWT signed with `key` (ES256, the signature as `r || s`). */
 export const signedJwt = (
   key: SigningKey,
-  header: Record<string, unknown>,
-  claims: Record<string, unknown>,
+  header: Readonly<Record<string, Schema.Json | undefined>>,
+  claims: Readonly<Record<string, Schema.Json | undefined>>,
 ): string => {
   const input = `${segment({ ...header, alg: "ES256" })}.${segment(claims)}`;
   const signature = sign("sha256", Buffer.from(input), {
@@ -200,6 +200,7 @@ export const sendWithProof = <E = never>(
         );
     const sent = nonces.get(origin);
     const first = yield* attempt(sent);
+
     const fresh = nonces.get(origin);
     return wantsNonce(first) && fresh !== undefined && fresh !== sent
       ? yield* attempt(fresh)

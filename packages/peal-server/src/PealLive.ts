@@ -1022,6 +1022,7 @@ export const pealInMemory = <E = never>(
 const mailConfigured = Effect.gen(function* () {
   const resend = yield* Config.option(Config.String("RESEND_API_KEY"));
   const smtp = yield* Config.option(Config.String("SMTP_URL"));
+
   return Option.isSome(resend) || Option.isSome(smtp);
 });
 

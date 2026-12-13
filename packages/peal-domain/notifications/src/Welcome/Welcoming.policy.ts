@@ -32,33 +32,35 @@ export const WelcomingLive = Welcoming.toLayer(
     const welcomes = yield* Welcome;
     const readers = yield* Readers;
     const mailer = yield* Mailer;
+
     return Effect.fn(function* ({ source, event }) {
       const standing = yield* readers.find({ userId: source.id });
-      const outcome: WelcomeOutcome =
-        standing._tag === "Gone"
-          ? { _tag: "Skipped", reason: "readerGone" }
-          : !standing.confirmed
-            ? { _tag: "Wait" }
-            : yield* mailer
-                .welcome({
-                  userId: source.id,
-                  locale: standing.locale,
-                  idempotencyKey: welcomeKeyOf(source.id),
-                })
-                .pipe(
-                  Effect.as<WelcomeOutcome>({ _tag: "Sent" }),
-                  Effect.catchTags({
-                    WelcomeOff: () =>
-                      Effect.succeed<WelcomeOutcome>({ _tag: "Skipped", reason: "off" }),
-                    Deferred: () => Effect.succeed<WelcomeOutcome>({ _tag: "Wait" }),
-                    Refused: (refused) =>
-                      Effect.succeed<WelcomeOutcome>(
-                        refused.refusedFor === null
-                          ? { _tag: "Wait" }
-                          : { _tag: "Skipped", reason: "refused" },
-                      ),
-                  }),
-                );
+      let outcome: WelcomeOutcome;
+      if (standing._tag === "Gone") {
+        outcome = { _tag: "Skipped", reason: "readerGone" };
+      } else if (!standing.confirmed) {
+        outcome = { _tag: "Wait" };
+      } else {
+        outcome = yield* mailer
+          .welcome({
+            userId: source.id,
+            locale: standing.locale,
+            idempotencyKey: welcomeKeyOf(source.id),
+          })
+          .pipe(
+            Effect.as<WelcomeOutcome>({ _tag: "Sent" }),
+            Effect.catchTags({
+              WelcomeOff: () => Effect.succeed<WelcomeOutcome>({ _tag: "Skipped", reason: "off" }),
+              Deferred: () => Effect.succeed<WelcomeOutcome>({ _tag: "Wait" }),
+              Refused: (refused) =>
+                Effect.succeed<WelcomeOutcome>(
+                  refused.refusedFor === null
+                    ? { _tag: "Wait" }
+                    : { _tag: "Skipped", reason: "refused" },
+                ),
+            }),
+          );
+      }
       yield* welcomes
         .send(RecordWelcome.make({ userId: source.id, check: event.check, outcome }), {
           commandId: `welcome:${source.id}:${event.check}`,

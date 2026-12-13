@@ -15,6 +15,7 @@ export class Forgiveness extends Domain.Decision(ForgiveUsage, {
   keyOf: (cmd) => ({ customer: cmd.customerId, period: periodId(cmd.customerId, cmd.month) }),
   decide: Effect.fn(function* ({ customer, period }, cmd) {
     const terms = yield* CurrentTerms;
+
     // A closed month was carried and reported: what it billed stands.
     if (terms._tag === "Unmetered" || period.state.closed) return [];
     const count = period.state.meters[cmd.meter];

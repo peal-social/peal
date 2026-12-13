@@ -238,6 +238,7 @@ export const tiktokDeepInsights = (
           if (Option.isNone(parsed)) {
             return yield* Effect.fail<LiveReadError>({ _tag: "LiveUnavailable" });
           }
+
           const data = parsed.value.data;
           return {
             genders: (data?.audience_genders ?? [])

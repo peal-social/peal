@@ -25,17 +25,20 @@ for (const [name, notes, available] of implementations) {
             Effect.gen(function* () {
               const store = yield* CallNotes;
               const key = `call-${unique()}`;
-              assert.deepStrictEqual(yield* store.read(key), Option.none());
+              const initial = yield* store.read(key);
+              assert.deepStrictEqual(initial, Option.none());
               yield* store.note(key, '{"_tag":"pulling","kind":"video"}');
               yield* store.note(
                 key,
                 '{"_tag":"pulled","kind":"video","publishId":"v_pub_synthetic~1"}',
               );
+              const latest = yield* store.read(key);
               assert.deepStrictEqual(
-                yield* store.read(key),
+                latest,
                 Option.some('{"_tag":"pulled","kind":"video","publishId":"v_pub_synthetic~1"}'),
               );
-              assert.deepStrictEqual(yield* store.read(`${key}-other`), Option.none());
+              const other = yield* store.read(`${key}-other`);
+              assert.deepStrictEqual(other, Option.none());
             }),
         );
       });

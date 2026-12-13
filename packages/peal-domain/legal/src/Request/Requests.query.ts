@@ -34,6 +34,7 @@ export class Requests extends Domain.Query(
 export const RequestsLive = Requests.toLayer(
   Effect.gen(function* () {
     const index = yield* RequestIndex;
+
     return Effect.fn(function* (_, page) {
       yield* staffOnly();
       const after = yield* pageEndOf(page.after);

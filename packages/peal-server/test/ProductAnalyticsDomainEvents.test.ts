@@ -7,6 +7,7 @@ import * as Headers from "effect/http/Headers";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
+import type * as Schema from "effect/Schema";
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
 import { Slug } from "peal-domain-access/Workspace/Slug.id";
 import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
@@ -46,12 +47,17 @@ const fakePostHog = (request: Received): Answer => {
   return { status: 404, body: { detail: "not found" } };
 };
 
+interface CapturedPostHogEvent {
+  readonly event: string;
+  readonly distinct_id: string;
+  readonly uuid?: string;
+  readonly properties: Schema.JsonObject;
+}
+
 const capturedEvents = (received: ReadonlyArray<Received>) =>
   received
     .filter((request) => request.path === "/i/v1/analytics/events")
-    .flatMap(
-      (request) => (request.body as { batch: ReadonlyArray<Record<string, unknown>> }).batch,
-    );
+    .flatMap((request) => (request.body as { batch: ReadonlyArray<CapturedPostHogEvent> }).batch);
 
 describe("Domain product analytics instrumentation", () => {
   it("maps audited member commands, rejections, and billing limits with deterministic deduplication", () => {
@@ -200,7 +206,7 @@ describe("Domain product analytics instrumentation", () => {
     () =>
       Effect.gen(function* () {
         const api = yield* fakeHttp(fakePostHog);
-        const captured: Array<Record<string, unknown>> = [];
+        const captured: Array<CapturedPostHogEvent> = [];
 
         const liveAnalytics = PostHogProductAnalytics({
           key: Redacted.make("phc_synthetic"),
@@ -328,10 +334,10 @@ describe("Domain product analytics instrumentation", () => {
         assert.include(names, "post_created");
 
         // Verify exact correlation spine on workspace_created.
-        const wsCreated = captured.find((e) => e["event"] === "workspace_created");
+        const wsCreated = captured.find((e) => e.event === "workspace_created");
         assert.isDefined(wsCreated);
-        assert.strictEqual(wsCreated?.["distinct_id"], userId);
-        const wsProps = wsCreated?.["properties"] as Record<string, unknown>;
+        assert.strictEqual(wsCreated.distinct_id, userId);
+        const wsProps = wsCreated.properties;
         assert.strictEqual(wsProps["$session_id"], consentedSessionId);
         assert.strictEqual(wsProps["workspace_id"], workspaceId);
         assert.strictEqual(wsProps["billing_account_id"], workspaceId);
@@ -339,14 +345,12 @@ describe("Domain product analytics instrumentation", () => {
         assert.strictEqual(wsProps["$geoip_disable"], true);
 
         // Verify user_signed_up uses deterministic UUID and carries surface.
-        const signedUp = captured.find((e) => e["event"] === "user_signed_up");
+        const signedUp = captured.find((e) => e.event === "user_signed_up");
         assert.isDefined(signedUp);
-        assert.strictEqual(signedUp?.["distinct_id"], userId);
-        assert.strictEqual(
-          (signedUp?.["properties"] as Record<string, unknown> | undefined)?.["surface"],
-          "web",
-        );
-        assert.strictEqual(signedUp?.["uuid"], yield* deterministicEventUuid(`signup:${userId}`));
+        assert.strictEqual(signedUp.distinct_id, userId);
+        assert.strictEqual(signedUp.properties["surface"], "web");
+        const expectedUuid = yield* deterministicEventUuid(`signup:${userId}`);
+        assert.strictEqual(signedUp.uuid, expectedUuid);
 
         // Zero PII / user content anywhere across all captured PostHog payloads!
         const serialized = JSON.stringify(captured);

@@ -13,6 +13,8 @@ import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import type { DmButton, DmRichPayload } from "peal-domain-inbox/Automation/Actions";
 import type { FailureReason } from "peal-domain-inbox/Comment/Reply";
@@ -171,10 +173,7 @@ const metaButtonOf = (button: DmButton) =>
  * buttons (`button` template), generic carousel cards (`generic` template),
  * and quick-reply chips (`quick_replies`).
  */
-export const buildMetaMessagePayload = (
-  text: string,
-  dmPayload?: DmRichPayload,
-): Record<string, unknown> => {
+export const buildMetaMessagePayload = (text: string, dmPayload?: DmRichPayload) => {
   const quickReplies =
     dmPayload?.quickReplies !== undefined && dmPayload.quickReplies.length > 0
       ? {
@@ -251,29 +250,28 @@ const humanAgentWindow = Duration.days(7);
  * Meta's warning that tag use is bothersome, which may follow a message
  * that went out: never taken for not sent.
  */
-const tagRefusal = (code: number, subcode: number): "notGranted" | "restricted" | null =>
-  (code === 100 && subcode === 2_018_276) || (code === 10 && subcode === 2_534_044)
-    ? "notGranted"
-    : code === 613 && subcode === 2_018_338
-      ? "restricted"
-      : null;
+const tagRefusal = (code: number, subcode: number): "notGranted" | "restricted" | null => {
+  if ((code === 100 && subcode === 2_018_276) || (code === 10 && subcode === 2_534_044)) {
+    return "notGranted";
+  }
+  if (code === 613 && subcode === 2_018_338) return "restricted";
+  return null;
+};
 
 /** Why a call refused by Meta changed nothing, as the inbox records it. */
 export const refusedAs = (failed: Failed): InboxRefused => {
   if (failed._tag !== "Answered") return InboxRefused.make({ reason: "platformUnavailable" });
   const refusal = refusalOf(failed);
-  const reason: FailureReason =
-    refusal._tag === "token"
-      ? refusal.permission
-        ? "refused"
-        : "reconnectNeeded"
-      : refusal._tag === "rateLimited"
-        ? "rateLimited"
-        : refusal._tag === "unavailable"
-          ? "platformUnavailable"
-          : refusal._tag === "gone"
-            ? "commentGone"
-            : "refused";
+  let reason: FailureReason = "refused";
+  if (refusal._tag === "token") {
+    reason = refusal.permission ? "refused" : "reconnectNeeded";
+  } else if (refusal._tag === "rateLimited") {
+    reason = "rateLimited";
+  } else if (refusal._tag === "unavailable") {
+    reason = "platformUnavailable";
+  } else if (refusal._tag === "gone") {
+    reason = "commentGone";
+  }
   return InboxRefused.make({ reason });
 };
 
@@ -317,14 +315,12 @@ export const sendFailed = (
 };
 
 /** A comment reply's refusals that left nothing: the comment gone, a limit, a permission; anything else may have gone. */
-export const replyCodes = (code: number, subcode: number): FailureReason | null =>
-  code === 100 && subcode === 33
-    ? "commentGone"
-    : code === 4 || code === 17 || code === 32 || code === 613
-      ? "rateLimited"
-      : code === 10 || (code >= 200 && code <= 299) || code === 100
-        ? "refused"
-        : null;
+export const replyCodes = (code: number, subcode: number): FailureReason | null => {
+  if (code === 100 && subcode === 33) return "commentGone";
+  if (code === 4 || code === 17 || code === 32 || code === 613) return "rateLimited";
+  if (code === 10 || (code >= 200 && code <= 299) || code === 100) return "refused";
+  return null;
+};
 
 /** A message's refusals that left nothing (the Messenger Platform's error codes page). */
 export const messageCodes = (code: number, subcode: number): FailureReason | null => {
@@ -367,12 +363,14 @@ export const moderated = (
     Effect.matchEffect({
       onSuccess: ({ success }) =>
         success ? Effect.void : Effect.fail(InboxRefused.make({ reason: "refused" })),
-      onFailure: (failed) =>
-        failed._tag === "Answered" && refusalOf(failed)._tag === "gone"
-          ? action === "delete"
+      onFailure: (failed) => {
+        if (failed._tag === "Answered" && refusalOf(failed)._tag === "gone") {
+          return action === "delete"
             ? Effect.void
-            : Effect.fail(InboxRefused.make({ reason: "commentGone" }))
-          : Effect.fail(refusedAs(failed)),
+            : Effect.fail(InboxRefused.make({ reason: "commentGone" }));
+        }
+        return Effect.fail(refusedAs(failed));
+      },
     }),
   );
 
@@ -483,19 +481,17 @@ const parseAttachments = (
     url: raw.image_data?.url ?? raw.video_data?.url ?? raw.audio_data?.url ?? raw.file_url ?? null,
     mimeType: raw.mime_type ?? null,
     filename: raw.name ?? null,
-    size: typeof raw.size === "number" && Number.isFinite(raw.size) ? Math.trunc(raw.size) : null,
+    size: Predicate.isNumber(raw.size) && Number.isFinite(raw.size) ? Math.trunc(raw.size) : null,
   }));
 
-const messageButtonToMeta = (button: MessageButton): Record<string, unknown> => {
-  switch (button.type) {
-    case "url":
-      return { type: "web_url", title: button.title, url: button.url };
-    case "postback":
-      return { type: "postback", title: button.title, payload: button.payload };
-    case "phone":
-      return { type: "phone_number", title: button.title, payload: button.phoneNumber };
-  }
-};
+const messageButtonToMeta = (button: MessageButton) =>
+  Match.value(button).pipe(
+    Match.discriminatorsExhaustive("type")({
+      url: (b) => ({ type: "web_url", title: b.title, url: b.url }),
+      postback: (b) => ({ type: "postback", title: b.title, payload: b.payload }),
+      phone: (b) => ({ type: "phone_number", title: b.title, payload: b.phoneNumber }),
+    }),
+  );
 
 const buildMetaMessageBody = (
   text: string,
@@ -505,7 +501,7 @@ const buildMetaMessageBody = (
     readonly quickReplies?: ReadonlyArray<QuickReply>;
     readonly cards?: ReadonlyArray<MessageCard>;
   },
-): Record<string, unknown> => {
+) => {
   const quickReplies =
     rich?.quickReplies !== undefined && rich.quickReplies.length > 0
       ? {
@@ -589,11 +585,16 @@ const conversationPages = 5;
 
 /** An instant as the Conversations API writes it: ISO 8601, or seconds or milliseconds. */
 const sentAtOf = (written: string | number | undefined): DateTime.Utc => {
-  if (typeof written === "number")
+  if (Predicate.isNumber(written))
     return DateTime.makeUnsafe(written < 100_000_000_000 ? written * 1000 : written);
   const parsed = instantOf(written);
   return DateTime.makeUnsafe(parsed === null ? 0 : parsed.getTime());
 };
+
+export interface MetaMessages {
+  readonly messages: MessageCalls;
+  readonly privateReplies: PrivateReplyCalls;
+}
 
 /**
  * The direct messages of a Page or an Instagram account, as `as(secret)`
@@ -607,7 +608,7 @@ export const metaMessages = (
   platform: "messenger" | "instagram",
   granted: (secret: Secret) => boolean,
   messaging: MessagingSettings = { humanAgent: false },
-): { readonly messages: MessageCalls; readonly privateReplies: PrivateReplyCalls } => {
+): MetaMessages => {
   const paced = messaging.pacer ?? accountPace(messaging.pace ?? conversationsPace);
   const accountIdOf = (secret: Secret) => secret.account?.id ?? "";
 
@@ -688,12 +689,9 @@ export const metaMessages = (
             revision,
             complete: true,
             messages: (read.messages?.data ?? []).map((message) => {
-              const triggerKind =
-                message.story?.reply_to !== undefined
-                  ? ("story_reply" as const)
-                  : message.story?.mention !== undefined
-                    ? ("story_mention" as const)
-                    : undefined;
+              let triggerKind: "story_reply" | "story_mention" | undefined;
+              if (message.story?.reply_to !== undefined) triggerKind = "story_reply";
+              else if (message.story?.mention !== undefined) triggerKind = "story_mention";
               const attachments = parseAttachments(message.attachments?.data);
               return {
                 platformMessageId: message.id,
@@ -716,6 +714,7 @@ export const metaMessages = (
         }
         if (usage.past()) break;
       }
+
       return { _tag: "Read", listedWhole: whole, conversations } satisfies MessagesRead;
     }).pipe(
       Effect.catch((failed) => {
@@ -747,17 +746,17 @@ export const metaMessages = (
       }),
     );
 
+  type MetaMessageBody =
+    | ReturnType<typeof buildMetaMessagePayload>
+    | ReturnType<typeof buildMetaMessageBody>;
+
   /**
    * `POST /me/messages` with `messaging_type: MESSAGE_TAG` and
    * `tag: HUMAN_AGENT`, over `PlatformHttp`: `meta-business` types the
    * Send API's `tag` as an object, where Meta takes the tag's name. The
    * token in the header, the main app's proof in the query where it has one.
    */
-  const taggedSend = (
-    secret: Secret,
-    recipientId: string,
-    messageBody: Record<string, unknown>,
-  ) => {
+  const taggedSend = (secret: Secret, recipientId: string, messageBody: MetaMessageBody) => {
     const reached = as(secret);
     const url = versioned(reached.origin, graphVersion, "/me/messages");
     const body = form({
@@ -789,7 +788,7 @@ export const metaMessages = (
   const send = (
     secret: Secret,
     recipient: { readonly id: string } | { readonly comment_id: string },
-    messageBody: Record<string, unknown>,
+    messageBody: MetaMessageBody,
     codes: typeof messageCodes,
     tagged = false,
   ) =>
@@ -854,14 +853,18 @@ export const metaMessages = (
         Effect.mapError(refusedAs),
       );
       if (recipient === null) return yield* InboxRefused.make({ reason: "conversationGone" });
-      const since = lastWrote === null ? null : DateTime.distance(lastWrote, yield* DateTime.now);
-      const late = since !== null && Duration.isGreaterThan(since, responseWindow);
-      // Checked again at delivery: past the 24 hours, only a message the model let go under the tag goes.
-      if (
-        late &&
-        (!messaging.humanAgent || !humanAgent || Duration.isGreaterThan(since, humanAgentWindow))
-      ) {
-        return yield* InboxRefused.make({ reason: "windowClosed" });
+      let late = false;
+      if (lastWrote !== null) {
+        const now = yield* DateTime.now;
+        const since = DateTime.distance(lastWrote, now);
+        late = Duration.isGreaterThan(since, responseWindow);
+        // Checked again at delivery: past the 24 hours, only a message the model let go under the tag goes.
+        if (
+          late &&
+          (!messaging.humanAgent || !humanAgent || Duration.isGreaterThan(since, humanAgentWindow))
+        ) {
+          return yield* InboxRefused.make({ reason: "windowClosed" });
+        }
       }
       const messageBody =
         dmPayload !== undefined

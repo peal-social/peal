@@ -12,6 +12,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import { Payments } from "peal-domain-billing/Payments.external";
 import { meterEventRefusals, outcomeOf } from "../../src/Billing/ProviderOutcome.ts";
 import { ProviderUnavailable } from "../../src/Billing/ProviderUnavailable.ts";
@@ -197,8 +198,9 @@ describe("a provider that does not answer", () => {
         assert.isTrue(Exit.isFailure(exit));
         if (Exit.isFailure(exit)) {
           const defect = exit.cause.pipe(Cause.squash, Option.fromUndefinedOr);
-          assert.isTrue(Option.isSome(defect) && defect.value instanceof ProviderUnavailable);
-          if (Option.isSome(defect) && defect.value instanceof ProviderUnavailable) {
+          const isProviderUnavailable = Schema.is(ProviderUnavailable);
+          assert.isTrue(Option.isSome(defect) && isProviderUnavailable(defect.value));
+          if (Option.isSome(defect) && isProviderUnavailable(defect.value)) {
             assert.strictEqual(defect.value.outcome.sort, "unavailable");
           }
         }

@@ -30,6 +30,7 @@ export class DueMailboxes extends Domain.Query(
 export const DueMailboxesLive = DueMailboxes.toLayer(
   Effect.gen(function* () {
     const index = yield* MailboxIndex;
+
     return Effect.fn(function* ({ before, limit }) {
       return yield* index.due(before, limit);
     });

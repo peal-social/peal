@@ -1,6 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as Schema from "effect/Schema";
 import { isInPerson } from "peal-domain-shared/Credential";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
@@ -99,10 +100,14 @@ const absentWithCounter = (s: ConversationState): ConversationState => {
   return next > 1 ? { _tag: "Absent", nextMessage: next } : { _tag: "Absent" };
 };
 
+interface CarriedNextMessage {
+  readonly nextMessage?: number;
+}
+
 const carriedNextMessage = (
   s: Extract<ConversationState, { readonly _tag: "Absent" }>,
   seq?: number,
-): { readonly nextMessage?: number } => {
+): CarriedNextMessage => {
   if (s.nextMessage !== undefined) return { nextMessage: s.nextMessage };
   return seq !== undefined && seq > 1 ? { nextMessage: seq } : {};
 };
@@ -331,6 +336,7 @@ export class Conversation extends Domain.Aggregate(
         const waiting = s._tag === "Known" ? s.messages.find(blocks) : undefined;
         if (waiting !== undefined)
           return yield* MessagePending.make({ messageId: waiting.messageId });
+
         return [
           MessageWritten.make({
             messageId: messageIdOf(cmd.conversationId, nextMessageNumber(s, version)),
@@ -355,20 +361,20 @@ export class Conversation extends Domain.Aggregate(
       },
       EndMessage: (s, cmd) => {
         if (pendingOf(s, cmd.messageId) === undefined) return [];
-        const outcome = cmd.outcome;
-        switch (outcome._tag) {
-          case "Sent":
-            return [
-              MessageSent.make({
-                messageId: cmd.messageId,
-                platformMessageId: outcome.platformReplyId,
-              }),
-            ];
-          case "Failed":
-            return [MessageFailed.make({ messageId: cmd.messageId, reason: outcome.reason })];
-          case "Unconfirmed":
-            return [MessageUnconfirmed.make({ messageId: cmd.messageId, reason: outcome.reason })];
-        }
+        return Match.valueTags(cmd.outcome, {
+          Sent: (outcome) => [
+            MessageSent.make({
+              messageId: cmd.messageId,
+              platformMessageId: outcome.platformReplyId,
+            }),
+          ],
+          Failed: (outcome) => [
+            MessageFailed.make({ messageId: cmd.messageId, reason: outcome.reason }),
+          ],
+          Unconfirmed: (outcome) => [
+            MessageUnconfirmed.make({ messageId: cmd.messageId, reason: outcome.reason }),
+          ],
+        });
       },
       HandOverMessage: (s, cmd) => {
         const status = pendingOf(s, cmd.messageId);
@@ -393,6 +399,7 @@ export class Conversation extends Domain.Aggregate(
         if (message === undefined) return yield* MessageNotFound.make({ messageId: cmd.messageId });
         if (message.status._tag !== "Unconfirmed")
           return yield* NotUnconfirmed.make({ status: message.status._tag });
+
         return [MessageConfirmed.make({ messageId: cmd.messageId, found: cmd.found })];
       }),
       MarkConversationRead: Effect.fn(function* (s, cmd) {
@@ -404,6 +411,7 @@ export class Conversation extends Domain.Aggregate(
         if (actor._tag !== "Member" || actor.workspaceId !== facts.workspaceId) {
           return yield* ConversationNotFound.make({ conversationId: cmd.conversationId });
         }
+
         const readAt = s._tag === "Known" ? s.readAt : null;
         if (
           readAt !== null &&
@@ -428,6 +436,7 @@ export class Conversation extends Domain.Aggregate(
         if (actor._tag !== "Member" || actor.workspaceId !== facts.workspaceId) {
           return yield* ConversationNotFound.make({ conversationId: cmd.conversationId });
         }
+
         return [
           ConversationStatusChanged.make({
             workspaceId: facts.workspaceId,
@@ -445,6 +454,7 @@ export class Conversation extends Domain.Aggregate(
         if (actor._tag !== "Member" || actor.workspaceId !== facts.workspaceId) {
           return yield* ConversationNotFound.make({ conversationId: cmd.conversationId });
         }
+
         return [
           ConversationAccepted.make({
             workspaceId: facts.workspaceId,
@@ -461,6 +471,7 @@ export class Conversation extends Domain.Aggregate(
         if (actor._tag !== "Member" || actor.workspaceId !== facts.workspaceId) {
           return yield* ConversationNotFound.make({ conversationId: cmd.conversationId });
         }
+
         return [
           ConversationDeleted.make({
             workspaceId: facts.workspaceId,

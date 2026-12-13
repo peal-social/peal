@@ -1,6 +1,7 @@
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schedule from "effect/Schedule";
@@ -208,10 +209,19 @@ const oauthErrorOf = (answer: PlatformAnswer) =>
 const optionsOf = (call: PublishCall): TikTokOptions | null =>
   call.options !== null && call.options.platform === "tiktok" ? call.options : null;
 
-type JsonBody = Record<string, unknown>;
+type JsonValue =
+  | null
+  | undefined
+  | boolean
+  | number
+  | string
+  | ReadonlyArray<JsonValue>
+  | { readonly [key: string]: JsonValue };
+
+type JsonBody = Readonly<Record<string, JsonValue>>;
 
 /** The post's text: a video's caption, or a photo post's description with its title. */
-const textFields = (call: PublishCall, kind: PostKind, chosen: TikTokOptions): JsonBody => {
+const textFields = (call: PublishCall, kind: PostKind, chosen: TikTokOptions) => {
   if (kind === "video") return call.text.trim() === "" ? {} : { title: call.text };
   const titled = chosen.photoTitle === undefined ? {} : { title: chosen.photoTitle };
   return call.text.trim() === "" ? titled : { description: call.text, ...titled };
@@ -242,18 +252,17 @@ const postInfo = (
           is_aigc: chosen.aiGenerated === true,
         }
       : comments;
-  const chosenFields =
-    kind === "video"
-      ? chosen.videoCoverTimestampMs === undefined
-        ? {}
-        : { video_cover_timestamp_ms: chosen.videoCoverTimestampMs }
-      : chosen.autoAddMusic === true
-        ? { auto_add_music: true }
-        : {};
+  const videoCoverField =
+    kind === "video" && chosen.videoCoverTimestampMs !== undefined
+      ? { video_cover_timestamp_ms: chosen.videoCoverTimestampMs }
+      : {};
+  const autoAddMusicField =
+    kind !== "video" && chosen.autoAddMusic === true ? { auto_add_music: true } : {};
   return {
     ...textFields(call, kind, chosen),
     ...interactions,
-    ...chosenFields,
+    ...videoCoverField,
+    ...autoAddMusicField,
     brand_content_toggle: commercial && chosen.brandContent === true,
     brand_organic_toggle: commercial && chosen.brandOrganic === true,
     privacy_level: privacyLevel,
@@ -397,6 +406,7 @@ export const tiktokAdapter = (settings: TikTokSettings) =>
           Option.fromUndefinedOr(data?.user),
         );
         if (Option.isNone(user)) return yield* SignInRefused.make({ reason: "failed" });
+
         const displayName = nonBlank(user.value.display_name);
         const username = nonBlank(user.value.username);
         const reached: Reached = {
@@ -458,6 +468,7 @@ export const tiktokAdapter = (settings: TikTokSettings) =>
         // The old refresh token no longer works: an answer that cannot be read loses the session.
         const token = bodyAs(Token)(answer);
         if (Option.isNone(token)) return yield* TokenRefused.make();
+
         return {
           secret: { ...grant.secret, ...secretOf(token.value, refreshToken) },
           lifetime: lifetimeOf(token.value, at),
@@ -595,6 +606,7 @@ export const tiktokAdapter = (settings: TikTokSettings) =>
         if (completedAt !== null)
           return { _tag: "Live", platformPostId: publishId, permalink: null } satisfies Outcome;
         yield* Effect.logWarning("TikTok did not finish publishing a post in time");
+
         return { _tag: "Unknown", reason: "stillProcessing" } satisfies Outcome;
       });
 
@@ -830,6 +842,7 @@ export const tiktokAdapter = (settings: TikTokSettings) =>
         }
         const [video] = delivered;
         if (video === undefined) return yield* MediaRefused.make({ code: "mediaRequired" });
+
         const pullUrl = pullUrlOf(video);
         return pullUrl === null
           ? yield* uploadVideo(call, info, video, creator, onlyMe)
@@ -872,32 +885,44 @@ export const tiktokAdapter = (settings: TikTokSettings) =>
           if (Option.isNone(step))
             return { _tag: "Unknown", reason: "noResponse" } satisfies Outcome;
           const onlyMe = optionsOf(call)?.privacyLevel === "SELF_ONLY";
-          switch (step.value._tag) {
-            case "uploading":
-            case "failed":
+          return yield* Match.value(step.value).pipe(
+            Match.tag("uploading", "failed", () =>
               // Its last chunk never went, or TikTok failed it: nothing went live.
-              break;
-            case "pulling":
-              return { _tag: "Unknown", reason: "noResponse" } satisfies Outcome;
-            case "pulled":
-              return yield* awaitPublished(
-                call.idempotencyKey,
-                call.grant.secret,
-                step.value.publishId,
-                step.value.kind,
-                yield* usernameOf(call.grant.secret),
-                onlyMe,
-              );
-            case "finishing":
-              return yield* awaitPublished(
-                call.idempotencyKey,
-                call.grant.secret,
-                step.value.publishId,
-                "video",
-                yield* usernameOf(call.grant.secret),
-                onlyMe,
-              );
-          }
+              startPublish(call),
+            ),
+            Match.tag("pulling", () =>
+              Effect.succeed<Outcome>({ _tag: "Unknown", reason: "noResponse" }),
+            ),
+            Match.tag("pulled", (pulled) =>
+              usernameOf(call.grant.secret).pipe(
+                Effect.flatMap((username) =>
+                  awaitPublished(
+                    call.idempotencyKey,
+                    call.grant.secret,
+                    pulled.publishId,
+                    pulled.kind,
+                    username,
+                    onlyMe,
+                  ),
+                ),
+              ),
+            ),
+            Match.tag("finishing", (finishing) =>
+              usernameOf(call.grant.secret).pipe(
+                Effect.flatMap((username) =>
+                  awaitPublished(
+                    call.idempotencyKey,
+                    call.grant.secret,
+                    finishing.publishId,
+                    "video",
+                    username,
+                    onlyMe,
+                  ),
+                ),
+              ),
+            ),
+            Match.exhaustive,
+          );
         }
         return yield* startPublish(call);
       });

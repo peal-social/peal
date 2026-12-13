@@ -318,22 +318,21 @@ const toInsightRow = (
   if (row.publisher_platform !== undefined)
     breakdowns["publisher_platform"] = row.publisher_platform;
   if (row.device_platform !== undefined) breakdowns["device_platform"] = row.device_platform;
-  const objectId =
-    level === "ad"
-      ? row.ad_id
-      : level === "adSet"
-        ? row.adset_id
-        : level === "campaign"
-          ? row.campaign_id
-          : row.account_id;
-  const objectName =
-    level === "ad"
-      ? row.ad_name
-      : level === "adSet"
-        ? row.adset_name
-        : level === "campaign"
-          ? row.campaign_name
-          : row.account_name;
+  let objectId: string | number | undefined;
+  let objectName: string | undefined;
+  if (level === "ad") {
+    objectId = row.ad_id;
+    objectName = row.ad_name;
+  } else if (level === "adSet") {
+    objectId = row.adset_id;
+    objectName = row.adset_name;
+  } else if (level === "campaign") {
+    objectId = row.campaign_id;
+    objectName = row.campaign_name;
+  } else {
+    objectId = row.account_id;
+    objectName = row.account_name;
+  }
   return {
     objectId: objectId === undefined ? null : idOf(objectId),
     objectName: objectName ?? null,
@@ -364,22 +363,22 @@ const intOf = (value: string | number | undefined): number | null => {
 const dateOf = (value: string | undefined): DateTime.Utc | null =>
   value === undefined ? null : Option.getOrNull(DateTime.make(value));
 
-const statusMap: Readonly<Record<string, AdEntityStatus>> = {
-  ACTIVE: "active",
-  PAUSED: "paused",
-  CAMPAIGN_PAUSED: "paused",
-  ADSET_PAUSED: "paused",
-  PENDING_REVIEW: "inReview",
-  PREAPPROVED: "inReview",
-  IN_PROCESS: "inReview",
-  DISAPPROVED: "rejected",
-  WITH_ISSUES: "rejected",
-  ARCHIVED: "archived",
-  DELETED: "deleted",
-};
+const statusMap: ReadonlyMap<string, AdEntityStatus> = new Map([
+  ["ACTIVE", "active"],
+  ["PAUSED", "paused"],
+  ["CAMPAIGN_PAUSED", "paused"],
+  ["ADSET_PAUSED", "paused"],
+  ["PENDING_REVIEW", "inReview"],
+  ["PREAPPROVED", "inReview"],
+  ["IN_PROCESS", "inReview"],
+  ["DISAPPROVED", "rejected"],
+  ["WITH_ISSUES", "rejected"],
+  ["ARCHIVED", "archived"],
+  ["DELETED", "deleted"],
+]);
 
 const normalizeStatus = (effective?: string, configured?: string): AdEntityStatus =>
-  statusMap[effective ?? configured ?? ""] ?? "other";
+  statusMap.get(effective ?? configured ?? "") ?? "other";
 
 const metaWritableStatus: Readonly<Record<AdWritableStatus, "ACTIVE" | "PAUSED" | "ARCHIVED">> = {
   active: "ACTIVE",
@@ -421,39 +420,54 @@ const metaBidStrategyMap: Readonly<Record<AdBidStrategy, string>> = {
   manualCpc: "LOWEST_COST_WITH_BID_CAP",
 };
 
-const toMetaTargeting = (targeting: AdTargetingSpec): Record<string, unknown> => {
-  const result: Record<string, unknown> = {
+type MetaTargetingPayload = {
+  geo_locations: { countries: Array<string> };
+  age_min: number;
+  age_max: number;
+  targeting_automation: { advantage_audience: number };
+  genders?: Array<number>;
+  flexible_spec?: Array<{ interests: Array<{ id: string }> }>;
+  custom_audiences?: Array<{ id: string }>;
+  excluded_custom_audiences?: Array<{ id: string }>;
+  publisher_platforms?: Array<string>;
+  device_platforms?: Array<string>;
+};
+
+const toMetaTargeting = (targeting: AdTargetingSpec): MetaTargetingPayload => {
+  const result: MetaTargetingPayload = {
     geo_locations: { countries: [...targeting.countries] },
     age_min: targeting.ageMin ?? 18,
     age_max: targeting.ageMax ?? 65,
     targeting_automation: { advantage_audience: 0 },
   };
   if (targeting.genders !== undefined && targeting.genders.length > 0) {
-    const mapped = targeting.genders.flatMap((g) =>
-      g === "male" ? [1] : g === "female" ? [2] : [],
-    );
-    if (mapped.length > 0) result["genders"] = mapped;
+    const mapped = targeting.genders.flatMap((g) => {
+      if (g === "male") return [1];
+      if (g === "female") return [2];
+      return [];
+    });
+    if (mapped.length > 0) result.genders = mapped;
   }
   if (targeting.interestIds !== undefined && targeting.interestIds.length > 0) {
-    result["flexible_spec"] = [{ interests: targeting.interestIds.map((id) => ({ id })) }];
+    result.flexible_spec = [{ interests: targeting.interestIds.map((id) => ({ id })) }];
   }
   if (targeting.customAudienceIds !== undefined && targeting.customAudienceIds.length > 0) {
-    result["custom_audiences"] = targeting.customAudienceIds.map((id) => ({ id }));
+    result.custom_audiences = targeting.customAudienceIds.map((id) => ({ id }));
   }
   if (
     targeting.excludedCustomAudienceIds !== undefined &&
     targeting.excludedCustomAudienceIds.length > 0
   ) {
-    result["excluded_custom_audiences"] = targeting.excludedCustomAudienceIds.map((id) => ({ id }));
+    result.excluded_custom_audiences = targeting.excludedCustomAudienceIds.map((id) => ({ id }));
   }
   if (targeting.publisherPlatforms !== undefined && targeting.publisherPlatforms.length > 0) {
     const metaPlatforms = targeting.publisherPlatforms.filter(
       (p) => p === "facebook" || p === "instagram" || p === "audience_network" || p === "messenger",
     );
-    if (metaPlatforms.length > 0) result["publisher_platforms"] = metaPlatforms;
+    if (metaPlatforms.length > 0) result.publisher_platforms = metaPlatforms;
   }
   if (targeting.devicePlatforms !== undefined && targeting.devicePlatforms.length > 0) {
-    result["device_platforms"] = [...targeting.devicePlatforms];
+    result.device_platforms = [...targeting.devicePlatforms];
   }
   return result;
 };
@@ -540,51 +554,81 @@ const adFields = [
   "issues_info",
 ];
 
-const buildInlineCreativeSpec = (creative: AdCreativeSpec): Record<string, unknown> => {
+type MetaCallToAction = {
+  type: NonNullable<AdCreativeSpec["callToAction"]>;
+  value?: { lead_gen_form_id: string } | { link: string };
+};
+
+type MetaCreativeLinkData = {
+  message?: string;
+  name?: string;
+  description?: string;
+  link?: string;
+  image_hash?: string;
+  picture?: string;
+  call_to_action?: MetaCallToAction;
+};
+
+type MetaVideoData = {
+  video_id: string;
+  message?: string;
+  title?: string;
+  image_hash?: string;
+};
+
+type MetaObjectStorySpec = {
+  page_id?: string;
+  instagram_user_id?: string;
+  video_data?: MetaVideoData;
+  link_data?: MetaCreativeLinkData;
+};
+
+type MetaInlineCreativeSpec = {
+  object_story_id?: string;
+  name?: string;
+  object_story_spec?: MetaObjectStorySpec;
+};
+
+const buildInlineCreativeSpec = (creative: AdCreativeSpec): MetaInlineCreativeSpec => {
   if (creative.postId !== undefined) {
     return { object_story_id: creative.postId };
   }
-  const linkData: Record<string, unknown> = {
-    ...(creative.primaryText === undefined ? {} : { message: creative.primaryText }),
-    ...(creative.headline === undefined ? {} : { name: creative.headline }),
-    ...(creative.description === undefined ? {} : { description: creative.description }),
-    ...(creative.destinationUrl === undefined ? {} : { link: creative.destinationUrl }),
-    ...(creative.imageHash === undefined ? {} : { image_hash: creative.imageHash }),
-    ...(creative.imageUrl === undefined ? {} : { picture: creative.imageUrl }),
-    ...(creative.callToAction === undefined
-      ? {}
-      : {
-          call_to_action: {
-            type: creative.callToAction,
-            ...(creative.leadFormId !== undefined
-              ? { value: { lead_gen_form_id: creative.leadFormId } }
-              : creative.phoneNumber !== undefined
-                ? { value: { link: `tel:${creative.phoneNumber}` } }
-                : creative.destinationUrl !== undefined
-                  ? { value: { link: creative.destinationUrl } }
-                  : {}),
-          },
-        }),
-  };
-  return {
-    ...(creative.name === undefined ? {} : { name: creative.name }),
-    object_story_spec: {
-      ...(creative.pageId === undefined ? {} : { page_id: creative.pageId }),
-      ...(creative.instagramAccountId === undefined
-        ? {}
-        : { instagram_user_id: creative.instagramAccountId }),
-      ...(creative.videoId !== undefined
-        ? {
-            video_data: {
-              video_id: creative.videoId,
-              ...(creative.primaryText === undefined ? {} : { message: creative.primaryText }),
-              ...(creative.headline === undefined ? {} : { title: creative.headline }),
-              ...(creative.imageHash === undefined ? {} : { image_hash: creative.imageHash }),
-            },
-          }
-        : { link_data: linkData }),
-    },
-  };
+  const storySpec: MetaObjectStorySpec = {};
+  if (creative.pageId !== undefined) storySpec.page_id = creative.pageId;
+  if (creative.instagramAccountId !== undefined) {
+    storySpec.instagram_user_id = creative.instagramAccountId;
+  }
+  if (creative.videoId !== undefined) {
+    const videoData: MetaVideoData = { video_id: creative.videoId };
+    if (creative.primaryText !== undefined) videoData.message = creative.primaryText;
+    if (creative.headline !== undefined) videoData.title = creative.headline;
+    if (creative.imageHash !== undefined) videoData.image_hash = creative.imageHash;
+    storySpec.video_data = videoData;
+  } else {
+    const linkData: MetaCreativeLinkData = {};
+    if (creative.primaryText !== undefined) linkData.message = creative.primaryText;
+    if (creative.headline !== undefined) linkData.name = creative.headline;
+    if (creative.description !== undefined) linkData.description = creative.description;
+    if (creative.destinationUrl !== undefined) linkData.link = creative.destinationUrl;
+    if (creative.imageHash !== undefined) linkData.image_hash = creative.imageHash;
+    if (creative.imageUrl !== undefined) linkData.picture = creative.imageUrl;
+    if (creative.callToAction !== undefined) {
+      const cta: MetaCallToAction = { type: creative.callToAction };
+      if (creative.leadFormId !== undefined) {
+        cta.value = { lead_gen_form_id: creative.leadFormId };
+      } else if (creative.phoneNumber !== undefined) {
+        cta.value = { link: `tel:${creative.phoneNumber}` };
+      } else if (creative.destinationUrl !== undefined) {
+        cta.value = { link: creative.destinationUrl };
+      }
+      linkData.call_to_action = cta;
+    }
+    storySpec.link_data = linkData;
+  }
+  const spec: MetaInlineCreativeSpec = {};
+  if (creative.name !== undefined) spec.name = creative.name;
+  spec.object_story_spec = storySpec;
+  return spec;
 };
 
 export const metaAdsManagement = (
@@ -656,6 +700,7 @@ export const metaAdsManagement = (
           }),
         ).pipe(Effect.flatMap(decoded(Made)), Effect.mapError(writeFailure));
         const now = yield* DateTime.now;
+
         return {
           id: idOf(created.id),
           name: reach.name,
@@ -801,6 +846,7 @@ export const metaAdsManagement = (
             ...(reach.payer === null ? {} : { dsa_payor: reach.payer }),
           }),
         ).pipe(Effect.flatMap(decoded(Made)), Effect.mapError(writeFailure));
+
         return {
           id: idOf(created.id),
           campaignId: reach.campaignId,
@@ -940,6 +986,7 @@ export const metaAdsManagement = (
           }),
         ).pipe(Effect.flatMap(decoded(Made)), Effect.mapError(writeFailure));
         const now = yield* DateTime.now;
+
         return {
           id: idOf(created.id),
           campaignId: null,
@@ -1023,29 +1070,29 @@ export const metaAdsManagement = (
           onFailure: readFailure,
           onSuccess: (ad): ManagedAdReview => {
             const eff = ad.effective_status ?? ad.status ?? null;
-            const issues = (ad.issues_info ?? []).map((issue) => ({
-              code:
-                issue.error_code === undefined ? "meta_issue" : `meta.${idOf(issue.error_code)}`,
-              level:
-                issue.level === "WARNING"
-                  ? ("warning" as const)
-                  : issue.level === "INFO"
-                    ? ("info" as const)
-                    : ("error" as const),
-              field: issue.error_type ?? null,
-            }));
-            const reviewStatus: ManagedAdReview["reviewStatus"] =
-              eff === "DISAPPROVED"
-                ? "rejected"
-                : eff === "WITH_ISSUES" || issues.length > 0
-                  ? "withIssues"
-                  : eff === "PENDING_REVIEW" || eff === "PREAPPROVED" || eff === "IN_PROCESS"
-                    ? "inReview"
-                    : eff === "PAUSED" || eff === "CAMPAIGN_PAUSED" || eff === "ADSET_PAUSED"
-                      ? "paused"
-                      : eff === "ACTIVE"
-                        ? "approved"
-                        : "unknown";
+            const issues = (ad.issues_info ?? []).map((issue) => {
+              let level: "warning" | "info" | "error" = "error";
+              if (issue.level === "WARNING") level = "warning";
+              else if (issue.level === "INFO") level = "info";
+              return {
+                code:
+                  issue.error_code === undefined ? "meta_issue" : `meta.${idOf(issue.error_code)}`,
+                level,
+                field: issue.error_type ?? null,
+              };
+            });
+            let reviewStatus: ManagedAdReview["reviewStatus"] = "unknown";
+            if (eff === "DISAPPROVED") {
+              reviewStatus = "rejected";
+            } else if (eff === "WITH_ISSUES" || issues.length > 0) {
+              reviewStatus = "withIssues";
+            } else if (eff === "PENDING_REVIEW" || eff === "PREAPPROVED" || eff === "IN_PROCESS") {
+              reviewStatus = "inReview";
+            } else if (eff === "PAUSED" || eff === "CAMPAIGN_PAUSED" || eff === "ADSET_PAUSED") {
+              reviewStatus = "paused";
+            } else if (eff === "ACTIVE") {
+              reviewStatus = "approved";
+            }
             return {
               adId: idOf(ad.id),
               reviewStatus,
@@ -1095,6 +1142,7 @@ export const metaAdsManagement = (
             ...buildInlineCreativeSpec(reach.creative),
           }),
         ).pipe(Effect.flatMap(decoded(Made)), Effect.mapError(writeFailure));
+
         return {
           id: idOf(created.id),
           name: reach.name,
@@ -1206,6 +1254,7 @@ export const metaAdsManagement = (
           }),
         ).pipe(Effect.flatMap(decoded(Made)), Effect.mapError(writeFailure));
         const now = yield* DateTime.now;
+
         return {
           id: idOf(created.id),
           title: reach.title ?? null,
@@ -1289,23 +1338,26 @@ export const metaAdsManagement = (
         fields,
         limit: reach.limit ?? 200,
       };
-      const call =
-        reach.level === "ad" && reach.objectId !== undefined
-          ? on(reach.token, listAdInsights({ ad_id: reach.objectId, ...commonParams }))
-          : reach.level === "campaign" && reach.objectId !== undefined
-            ? on(
-                reach.token,
-                listCampaignInsights({ campaign_id: reach.objectId, ...commonParams }),
-              )
-            : on(
-                reach.token,
-                listAdAccountInsights({
-                  ad_account_id: actOf(reach),
-                  level: metaLevel,
-                  ...commonParams,
-                }),
-              );
-      return call.pipe(
+      const fetchInsights = () => {
+        if (reach.level === "ad" && reach.objectId !== undefined) {
+          return on(reach.token, listAdInsights({ ad_id: reach.objectId, ...commonParams }));
+        }
+        if (reach.level === "campaign" && reach.objectId !== undefined) {
+          return on(
+            reach.token,
+            listCampaignInsights({ campaign_id: reach.objectId, ...commonParams }),
+          );
+        }
+        return on(
+          reach.token,
+          listAdAccountInsights({
+            ad_account_id: actOf(reach),
+            level: metaLevel,
+            ...commonParams,
+          }),
+        );
+      };
+      return fetchInsights().pipe(
         Effect.flatMap(decoded(LiveInsightPage)),
         Effect.mapBoth({
           onFailure: readFailure,
@@ -1365,14 +1417,14 @@ export const metaAdsManagement = (
           }),
         ).pipe(Effect.flatMap(decoded(ReportRunDetail)));
         const asyncStatus = run.async_status ?? "";
-        const status: ManagedReport["status"] =
-          asyncStatus === "Job Completed"
-            ? "completed"
-            : asyncStatus === "Job Failed" || asyncStatus === "Job Skipped"
-              ? "failed"
-              : asyncStatus === "Job Started" || asyncStatus === "Job Running"
-                ? "running"
-                : "pending";
+        let status: ManagedReport["status"] = "pending";
+        if (asyncStatus === "Job Completed") {
+          status = "completed";
+        } else if (asyncStatus === "Job Failed" || asyncStatus === "Job Skipped") {
+          status = "failed";
+        } else if (asyncStatus === "Job Started" || asyncStatus === "Job Running") {
+          status = "running";
+        }
         const rows =
           status === "completed"
             ? yield* on(
@@ -1385,6 +1437,7 @@ export const metaAdsManagement = (
                 ),
               )
             : [];
+
         return {
           reportId: reach.reportId,
           status,

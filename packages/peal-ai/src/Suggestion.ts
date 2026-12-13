@@ -112,8 +112,11 @@ const jsonOf = (reply: string): string =>
     .replace(/^```(?:json)?\s*/u, "")
     .replace(/\s*```$/u, "");
 
-const limitsOf = (task: Task): ReadonlyArray<Limit> =>
-  task._tag === "shorten" ? task.limits : task._tag === "write" ? (task.limits ?? []) : [];
+const limitsOf = (task: Task): ReadonlyArray<Limit> => {
+  if (task._tag === "shorten") return task.limits;
+  if (task._tag === "write") return task.limits ?? [];
+  return [];
+};
 
 /**
  * The suggestion a session's answer holds, checked before anyone sees it:

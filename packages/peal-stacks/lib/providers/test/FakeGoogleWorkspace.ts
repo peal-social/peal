@@ -1,3 +1,6 @@
+import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
+import * as Schema from "effect/Schema";
 import type { Answer, Handler } from "./FakeApi.ts";
 
 interface StoredForwardingAddress {
@@ -21,19 +24,20 @@ interface StoredLabel {
 
 interface StoredFilter {
   id: string;
-  criteria?: Record<string, unknown>;
-  action?: Record<string, unknown>;
+  criteria?: Schema.JsonObject;
+  action?: Schema.JsonObject;
 }
 
-const ok = (body?: unknown): Answer => ({ status: 200, body });
+const decodeObject = Schema.decodeUnknownOption(Schema.JsonObject);
+const ok = <T>(body?: T): Answer => ({ status: 200, body });
 const notFound = (message: string): Answer => ({
   status: 404,
   body: { error: { code: 404, message, status: "NOT_FOUND" } },
 });
 
 const decode = (segment: string) => decodeURIComponent(segment);
-const text = (value: unknown): string | undefined =>
-  typeof value === "string" ? value : undefined;
+const text = (value: Schema.Json | undefined): string | undefined =>
+  Predicate.isString(value) ? value : undefined;
 
 /**
  * In-memory fake of Google Admin Directory (user aliases) and Gmail API
@@ -90,7 +94,10 @@ export const fakeGoogleWorkspace = () => {
 
   const handle: Handler = ({ method, path, body }) => {
     const pathname = path.split("?")[0] ?? path;
-    const payload = (body ?? {}) as Record<string, unknown>;
+    const payload: Schema.JsonObject = Option.getOrElse(
+      decodeObject(body),
+      (): Schema.JsonObject => ({}),
+    );
 
     // Admin Directory: /admin/directory/v1/users/{userKey}/aliases[/{alias}]
     const aliasListMatch = /^\/admin\/directory\/v1\/users\/([^/]+)\/aliases$/.exec(pathname);
@@ -243,14 +250,12 @@ export const fakeGoogleWorkspace = () => {
       }
       if (method === "POST") {
         const id = `Filter_${++nextFilter}`;
+        const criteria = Option.getOrUndefined(decodeObject(payload["criteria"]));
+        const action = Option.getOrUndefined(decodeObject(payload["action"]));
         const filter: StoredFilter = {
           id,
-          ...(payload["criteria"] === undefined
-            ? {}
-            : { criteria: payload["criteria"] as Record<string, unknown> }),
-          ...(payload["action"] === undefined
-            ? {}
-            : { action: payload["action"] as Record<string, unknown> }),
+          ...(criteria === undefined ? {} : { criteria }),
+          ...(action === undefined ? {} : { action }),
         };
         userFilters(userId).set(id, filter);
         return ok(filter);

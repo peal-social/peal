@@ -38,7 +38,8 @@ export const announcingSlot = <I, F>(tag: Context.Key<I, Telling<F>>, name: stri
     Layer.effectDiscard(
       Effect.gen(function* () {
         const { impl } = yield* Slot;
-        yield* Deferred.succeed(impl, yield* tag);
+        const service = yield* tag;
+        yield* Deferred.succeed(impl, service);
       }),
     ).pipe(Layer.provide(Layer.merge(slot, live)));
   return { port, fill };

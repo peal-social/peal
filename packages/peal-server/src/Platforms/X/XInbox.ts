@@ -197,6 +197,7 @@ export const xInbox = (settings: XSettings) =>
           next = list.value.meta?.next_token;
           if (next === undefined) break;
         }
+
         // The recent search reaches seven days back only: a read never proves a reply gone.
         return { _tag: "Read", complete: false, comments, refreshBy: null } satisfies CommentsRead;
       });
@@ -279,6 +280,7 @@ export const xInbox = (settings: XSettings) =>
         if (Option.isNone(answer)) return unconfirmed;
         if (answer.value.status === 401 && isXProblem(answer.value))
           return yield* InboxRefused.make({ reason: "reconnectNeeded" });
+
         const listed = answer.value.status === 200 ? bodyAs(PostList)(answer.value) : Option.none();
         const found = Option.getOrElse(
           Option.map(listed, ({ data }) => data ?? []),
@@ -404,6 +406,7 @@ export const xInbox = (settings: XSettings) =>
         if (mediaId === undefined || mediaId === "") {
           return yield* InboxRefused.make({ reason: "platformUnavailable" });
         }
+
         return mediaId;
       });
 
@@ -626,6 +629,7 @@ export const xInbox = (settings: XSettings) =>
             }
             return unconfirmed;
           }
+
           const sinceMs = DateTime.toEpochMillis(DateTime.subtractDuration(startedAt, clockSkew));
           const normalized = text.trim();
           const matches = (answer.success.data ?? []).filter((event) => {
@@ -681,6 +685,7 @@ export const xInbox = (settings: XSettings) =>
           if (user === undefined) {
             return yield* InboxRefused.make({ reason: "conversationGone" });
           }
+
           return {
             platformConversationId: `with:${user.id}`,
             participant: {
@@ -736,5 +741,6 @@ export const xInbox = (settings: XSettings) =>
 /** The inbox registry's entry: X's adapter where the operator registered an app. */
 export const xInboxEntry = Effect.gen(function* () {
   const settings = yield* xSettings;
+
   return settings === null ? {} : { x: yield* xInbox(settings) };
 }).pipe(Effect.orDie);

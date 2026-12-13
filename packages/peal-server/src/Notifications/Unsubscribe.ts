@@ -35,6 +35,7 @@ export const unsubscribe = Effect.fn("Notifications.unsubscribe")(function* (tok
       { commandId: `stop-digest:${userId}:${String(generation)}` },
     )
     .pipe(Effect.orDie);
+
   return true;
 });
 
@@ -55,6 +56,7 @@ export const UnsubscribeRoutes = Layer.mergeAll(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest;
       const done = yield* unsubscribe(tokenOf(request.url));
+
       return HttpServerResponse.empty({ headers: kept, status: done ? 200 : 404 });
     }),
   ),
@@ -63,6 +65,7 @@ export const UnsubscribeRoutes = Layer.mergeAll(
     `${unsubscribePath}*`,
     Effect.gen(function* () {
       const links = yield* AppLinks;
+
       return HttpServerResponse.empty({
         headers: { ...kept, location: links.page("/", "en") },
         status: 302,

@@ -964,7 +964,7 @@ const AuditLogSettingsMsg = UiSchema.TaggedEnum({
 
 export const AuditLogSettingsPage = Html.component({
   message: AuditLogSettingsMsg,
-  model: Schema.Struct({}),
+  model: Schema.Null,
   name: "AuditLogSettingsPage",
   props: Schema.Struct({
     locale: LocaleSchema,
@@ -977,7 +977,7 @@ export const AuditLogSettingsPage = Html.component({
     },
   },
 }).make({
-  init: () => ({}),
+  init: () => null,
   update: {
     ClickedLoadMore: ($) => $.loadMore("entries"),
     ClickedRetry: ($) => $.run(retryAuditLogsCmd.make().pipe(Command.asNoop)),

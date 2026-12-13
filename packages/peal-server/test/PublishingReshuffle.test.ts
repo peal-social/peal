@@ -54,7 +54,7 @@ const served = () => {
   );
 };
 
-const post = (path: string, headers: Record<string, string>, body: unknown) =>
+const post = <T>(path: string, headers: Record<string, string>, body: T) =>
   HttpClient.execute(
     HttpClientRequest.post(path).pipe(
       HttpClientRequest.setHeaders(headers),
@@ -101,8 +101,9 @@ describe("a queue's reshuffle, through the server", () => {
           platformAccountId: "fake-reshuffle",
           handle: "@reshuffle@fake.invalid",
         });
+        const connectedBody = yield* connected.json;
         const { socialAccountId } = yield* Schema.decodeUnknownEffect(Connected)(
-          yield* connected.json,
+          connectedBody,
         ).pipe(Effect.orDie);
         const socialAccounts = yield* SocialAccountsInternalApi.Client;
         yield* waitFor(

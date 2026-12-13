@@ -37,6 +37,7 @@ const asSeenBySessions = <H>(key: Context.Key<H, Context.Context<never>>) =>
     Effect.gen(function* () {
       const context = yield* Effect.context<never>();
       const session = yield* AgentSession;
+
       return Context.add(context, Session, session) as Context.Context<never>;
     }),
   );

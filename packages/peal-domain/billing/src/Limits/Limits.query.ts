@@ -52,6 +52,7 @@ export const LimitsLive = Limits.toLayer(
   Effect.gen(function* () {
     const workspaces = yield* Workspace;
     const customers = yield* Customer;
+
     return Effect.fn(function* ({ workspaceId, socialAccounts }) {
       const terms = yield* CurrentTerms;
       if (terms._tag === "Unmetered") {
@@ -67,6 +68,7 @@ export const LimitsLive = Limits.toLayer(
       const { customerId } = yield* workspaces.get(Workspace.ref(workspaceId));
       const customer =
         customerId === null ? initialCustomer : yield* customers.get(Customer.ref(customerId));
+
       const { plan, standing } = entitlementOf(customer);
       const limitOverride = customer.limitOverride === true;
       const limits = limitsOf(terms.card, plan, customer.freeTier, socialAccounts, limitOverride);

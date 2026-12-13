@@ -11,19 +11,19 @@ import {
 } from "peal-domain-inbox/Conversation/ConversationStore";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
 import { AccountDirectory } from "../../src/Inbox/AccountDirectory.ts";
 import { receiveTikTokDmEvents } from "../../src/Inbox/PlatformEvents.ts";
 import { PlatformHttp } from "../../src/Platforms/PlatformHttp.ts";
 import { tiktokInbox } from "../../src/Platforms/TikTok/TikTokInbox.ts";
 import type { Secret } from "../../src/SocialAccounts/TokenVault.ts";
+import { connectedAccess, mockSocialAccountsClient, stubView } from "../stubs.ts";
 
 // Synthetic IDs, tokens, and payloads only.
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
-const jsonAnswer = (status: number, body: unknown) => ({
+const jsonAnswer = <T>(status: number, body: T) => ({
   status,
   headers: { "content-type": "application/json" },
   body: encoder.encode(JSON.stringify(body)),
@@ -219,19 +219,11 @@ describe("TikTok Business DMs inbox adapter and webhook ingestion", () => {
                 }),
             }),
           ),
-          Layer.succeed(SocialAccountsInternalApi.Client, {
-            Access: {
-              get: () =>
-                Effect.succeed({
-                  _tag: "Connected" as const,
-                  workspaceId: ws,
-                  platform: "tiktok" as const,
-                  login: null,
-                  disabled: false,
-                  reconnectNeeded: false,
-                }),
-            },
-          } as unknown as typeof SocialAccountsInternalApi.Client.Service),
+          mockSocialAccountsClient({
+            Access: stubView(() =>
+              Effect.succeed(connectedAccess({ workspaceId: ws, platform: "tiktok" })),
+            ),
+          }),
         );
 
         yield* Effect.gen(function* () {

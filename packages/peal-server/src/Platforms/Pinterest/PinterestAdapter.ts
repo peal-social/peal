@@ -100,24 +100,28 @@ const pinterestCodeOf = (answer: PlatformAnswer): number | null =>
 // The names the SDK gives the form fields Pinterest's API description
 // lists, and the names they go under; any other field Pinterest gives
 // (the SDK keeps it as it came) goes as it came.
-const wireNames: Readonly<Record<string, string>> = {
-  x_amz_date: "x-amz-date",
-  x_amz_signature: "x-amz-signature",
-  x_amz_security_token: "x-amz-security-token",
-  x_amz_algorithm: "x-amz-algorithm",
-  x_amz_credential: "x-amz-credential",
-  Content_Type: "Content-Type",
-};
+const wireNames: ReadonlyMap<string, string> = new Map([
+  ["x_amz_date", "x-amz-date"],
+  ["x_amz_signature", "x-amz-signature"],
+  ["x_amz_security_token", "x-amz-security-token"],
+  ["x_amz_algorithm", "x-amz-algorithm"],
+  ["x_amz_credential", "x-amz-credential"],
+  ["Content_Type", "Content-Type"],
+]);
 
 /**
  * The form fields of a video's upload, every one Pinterest gave, under the
  * names it gave them (the SDK hands back those it describes renamed, some
  * redacted); the file goes after them.
  */
-const uploadFields = (parameters: object) =>
+type PinterestUploadParameters = NonNullable<
+  Effect.Success<ReturnType<typeof createMedia>>["upload_parameters"]
+>;
+
+const uploadFields = (parameters: PinterestUploadParameters) =>
   Object.entries(parameters).flatMap(([name, value]: [string, unknown]) => {
     const text = Redacted.isRedacted(value) ? Redacted.value(value) : value;
-    return Predicate.isString(text) ? [{ name: wireNames[name] ?? name, value: text }] : [];
+    return Predicate.isString(text) ? [{ name: wireNames.get(name) ?? name, value: text }] : [];
   });
 
 // What the adapter reads of Pinterest's answers, checked against these
@@ -278,14 +282,15 @@ export const pinterestAdapter = (settings: PinterestSettings) =>
         const account = yield* getUserAccount({}).pipe(
           answerAs(Account),
           on(token.access_token),
-          Effect.mapError((failed: Failed) =>
-            failed._tag === "NoAnswer"
-              ? unanswered(failed.noAnswer)
-              : failed._tag === "Answered" && (failed.status === 429 || failed.status >= 500)
-                ? Unavailable.make({ code: `http${failed.status}` })
-                : SignInRefused.make({ reason: "failed" }),
-          ),
+          Effect.mapError((failed: Failed) => {
+            if (failed._tag === "NoAnswer") return unanswered(failed.noAnswer);
+            if (failed._tag === "Answered" && (failed.status === 429 || failed.status >= 500)) {
+              return Unavailable.make({ code: `http${failed.status}` });
+            }
+            return SignInRefused.make({ reason: "failed" });
+          }),
         );
+
         const id = account.id ?? account.username;
         const name = account.business_name?.trim() ?? "";
         const reached: Reached = {
@@ -333,6 +338,7 @@ export const pinterestAdapter = (settings: PinterestSettings) =>
         }
         // Whether the token sent still works is not said: an answer that cannot be read is tried again later.
         const token = yield* readAs(TokenAnswer)(answer);
+
         const renewed: Renewed = {
           secret: {
             ...grant.secret,
@@ -366,6 +372,7 @@ export const pinterestAdapter = (settings: PinterestSettings) =>
         ) {
           return yield* MediaRefused.make({ code: "unsupportedType" });
         }
+
         return found;
       });
 
@@ -446,20 +453,22 @@ export const pinterestAdapter = (settings: PinterestSettings) =>
         const options = optionsOf(call);
         const [first] = found;
         if (first === undefined) return yield* MediaRefused.make({ code: "mediaRequired" });
-        const mediaSource: PinMediaSource =
-          first.kind === "video"
-            ? {
-                source_type: "video_id",
-                media_id: yield* uploadVideo(call.grant.secret, first),
-                cover_image_key_frame_time: options?.coverSecond ?? 0,
-              }
-            : found.length === 1
-              ? // Pinterest fetches the image itself, while it makes the Pin: the signed address is a credential, never logged.
-                { source_type: "image_url", url: first.download.url }
-              : {
-                  source_type: "multiple_image_urls",
-                  items: found.map((file) => ({ url: file.download.url })),
-                };
+        let mediaSource: PinMediaSource;
+        if (first.kind === "video") {
+          mediaSource = {
+            source_type: "video_id",
+            media_id: yield* uploadVideo(call.grant.secret, first),
+            cover_image_key_frame_time: options?.coverSecond ?? 0,
+          };
+        } else if (found.length === 1) {
+          // Pinterest fetches the image itself, while it makes the Pin: the signed address is a credential, never logged.
+          mediaSource = { source_type: "image_url", url: first.download.url };
+        } else {
+          mediaSource = {
+            source_type: "multiple_image_urls",
+            items: found.map((file) => ({ url: file.download.url })),
+          };
+        }
         const altText = call.media[0]?.altText.trim() ?? "";
         const pin = {
           board_id: board,
@@ -511,7 +520,8 @@ export const pinterestAdapter = (settings: PinterestSettings) =>
       Effect.gen(function* () {
         const unknown: Outcome = { _tag: "Unknown", reason: "noResponse" };
         // No note: the call stopped before the Pin was sent, which is safe to send now.
-        if (Option.isNone(yield* notes.read(call.idempotencyKey))) return yield* publish(call);
+        const keptNote = yield* notes.read(call.idempotencyKey);
+        if (Option.isNone(keptNote)) return yield* publish(call);
         const board = yield* boardOf(call);
         const options = optionsOf(call);
         const sent = {
@@ -522,15 +532,12 @@ export const pinterestAdapter = (settings: PinterestSettings) =>
         if (sent.title.trim() === "" && sent.description.trim() === "" && sent.link.trim() === "")
           return unknown;
         const found = yield* delivered(call).pipe(Effect.option);
-        const mediaType = Option.match(found, {
-          onNone: () => null,
-          onSome: (each) =>
-            each.some(({ kind }) => kind === "video")
-              ? "video"
-              : each.length > 1
-                ? "multiple_images"
-                : "image",
-        });
+        const mediaType = Option.getOrNull(
+          Option.map(found, (each) => {
+            if (each.some(({ kind }) => kind === "video")) return "video";
+            return each.length > 1 ? "multiple_images" : "image";
+          }),
+        );
         const since = DateTime.toEpochMillis(DateTime.subtractDuration(call.startedAt, clockSkew));
         const section = options?.boardSectionId;
         const pageOf = (bookmark: string | null) => {
@@ -570,6 +577,7 @@ export const pinterestAdapter = (settings: PinterestSettings) =>
           bookmark = next;
           if (bookmark === null || bookmark === "") break;
         }
+
         const [only, ...others] = matches;
         if (only === undefined || others.length > 0) return unknown;
         return {
@@ -647,26 +655,29 @@ export const pinterestAdapter = (settings: PinterestSettings) =>
             return Unavailable.make({ code: `http${failed.status}` });
           },
           onSuccess: (listed) => {
-            const items: ReadonlyArray<ExternalPost> = listed.items.map((pin) => ({
-              platformPostId: pin.id,
-              permalink: permalinkOf(pin.id),
-              text: pin.description ?? pin.title ?? "",
-              publishedAt:
-                pin.created_at === undefined || pin.created_at === null
-                  ? null
-                  : Option.getOrNull(DateTime.make(pin.created_at)),
-              mediaType:
-                pin.media?.media_type === "video"
-                  ? "video"
-                  : pin.media?.media_type === "multiple_images"
-                    ? "carousel"
-                    : pin.media?.media_type === "image"
-                      ? "image"
-                      : "unknown",
-              likes: null,
-              comments: null,
-              shares: null,
-            }));
+            const items: ReadonlyArray<ExternalPost> = listed.items.map((pin) => {
+              let mediaType: ExternalPost["mediaType"] = "unknown";
+              if (pin.media?.media_type === "video") {
+                mediaType = "video";
+              } else if (pin.media?.media_type === "multiple_images") {
+                mediaType = "carousel";
+              } else if (pin.media?.media_type === "image") {
+                mediaType = "image";
+              }
+              return {
+                platformPostId: pin.id,
+                permalink: permalinkOf(pin.id),
+                text: pin.description ?? pin.title ?? "",
+                publishedAt:
+                  pin.created_at === undefined || pin.created_at === null
+                    ? null
+                    : Option.getOrNull(DateTime.make(pin.created_at)),
+                mediaType,
+                likes: null,
+                comments: null,
+                shares: null,
+              };
+            });
             const bookmark = listed.bookmark ?? null;
             return {
               items,
@@ -692,5 +703,6 @@ export const pinterestAdapter = (settings: PinterestSettings) =>
       updateMetadata,
       listPosts,
     };
+
     return adapter;
   });

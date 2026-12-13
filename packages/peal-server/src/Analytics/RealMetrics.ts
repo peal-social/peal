@@ -30,22 +30,27 @@ export const RealMetrics: Layer.Layer<MetricsAdapters, never, PlatformHttp> = La
       { concurrency: 1 },
     );
     // TikTok, where its app is set.
-    Object.assign(adapters, yield* tiktokMetricsEntry);
+    const tiktok = yield* tiktokMetricsEntry;
+    Object.assign(adapters, tiktok);
     // Bluesky and Mastodon, over their adapters' reads.
-    Object.assign(adapters, yield* blueskyMetricsEntry, yield* mastodonMetricsEntry);
+    const bluesky = yield* blueskyMetricsEntry;
+    const mastodon = yield* mastodonMetricsEntry;
+    Object.assign(adapters, bluesky, mastodon);
     // X (where its reads are on), LinkedIn and Pinterest, where their apps are set.
-    Object.assign(
-      adapters,
-      yield* xMetricsEntry,
-      yield* linkedinMetricsEntry,
-      yield* pinterestMetricsEntry,
-    );
+    const x = yield* xMetricsEntry;
+    const linkedin = yield* linkedinMetricsEntry;
+    const pinterest = yield* pinterestMetricsEntry;
+    Object.assign(adapters, x, linkedin, pinterest);
     // YouTube and Google Business Profile, where their Google clients are set.
-    Object.assign(adapters, yield* googleMetrics);
+    const google = yield* googleMetrics;
+    Object.assign(adapters, google);
     // Facebook Pages, Instagram and Threads, where Meta's apps are set.
-    Object.assign(adapters, yield* metaMetricsEntry);
+    const meta = yield* metaMetricsEntry;
+    Object.assign(adapters, meta);
     // Snapchat Public Profiles, where Snap's app is set.
-    Object.assign(adapters, yield* snapchatMetricsEntry);
+    const snapchat = yield* snapchatMetricsEntry;
+    Object.assign(adapters, snapchat);
+
     return MetricsAdapters.of({ of: (platform) => adapters[platform] });
   }),
 );

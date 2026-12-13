@@ -39,25 +39,33 @@ import { shelfOf } from "./Shelf.ts";
 
 type PublishingClient = Domain.Api.ClientOf<typeof PublishingApi>;
 
-const prepare = Effect.fn(function* (
+const prepare = <T>(
   requestHeaders: Headers.Headers,
   headers: { readonly "peal-workspace"?: string; readonly "idempotency-key"?: string },
   operation: string,
-  body: unknown,
+  body: T,
   within?: string,
-) {
-  const workspaceId: WorkspaceId = yield* workspaceOf(requestHeaders, headers["peal-workspace"]);
-  const keys = yield* idempotency(workspaceId, operation, headers["idempotency-key"], body, within);
-  return {
-    workspaceId,
-    idOf: keys.idOf,
-    options: {
-      headers: atSurface("api", requestHeaders),
-      consistency: "strong" as const,
-      ...(keys.commandId === undefined ? {} : { commandId: keys.commandId }),
-    },
-  };
-});
+) =>
+  Effect.gen(function* () {
+    const workspaceId: WorkspaceId = yield* workspaceOf(requestHeaders, headers["peal-workspace"]);
+    const keys = yield* idempotency(
+      workspaceId,
+      operation,
+      headers["idempotency-key"],
+      body,
+      within,
+    );
+
+    return {
+      workspaceId,
+      idOf: keys.idOf,
+      options: {
+        headers: atSurface("api", requestHeaders),
+        consistency: "strong" as const,
+        ...(keys.commandId === undefined ? {} : { commandId: keys.commandId }),
+      },
+    };
+  });
 
 const parseLocalDate = (raw: string, path: ReadonlyArray<string | number>) => {
   const [year, month, day] = raw.split("-").map(Number);
@@ -108,12 +116,14 @@ export const decodeRecyclingQueueId = (
   input === undefined || input === null ? Effect.succeed(null) : decodeWith(QueueId, path)(input);
 
 const ruleFrom = (id: string, state: Kept) => {
-  const status =
-    state.status._tag === "Active"
-      ? ("active" as const)
-      : state.status._tag === "Paused"
-        ? ("paused" as const)
-        : ("ended" as const);
+  let status: "active" | "paused" | "ended";
+  if (state.status._tag === "Active") {
+    status = "active";
+  } else if (state.status._tag === "Paused") {
+    status = "paused";
+  } else {
+    status = "ended";
+  }
   return {
     id,
     sourcePostId: state.sourcePostId,
@@ -153,6 +163,7 @@ const readCard = (ruleId: string, headers: Headers.Headers, publishing: Publishi
     if (state === null || state._tag !== "Kept") {
       return yield* RecyclingRuleNotFound.make({ ruleId });
     }
+
     return { id: parsed.value, state };
   });
 
@@ -175,6 +186,7 @@ export const RecyclingGroupLive = HttpApiBuilder.group(
   Effect.fn(function* (handlers) {
     const publishing = yield* PublishingApi.Client;
     const answers = yield* PostAnswers;
+
     return handlers
       .handle(
         "list",
@@ -184,12 +196,12 @@ export const RecyclingGroupLive = HttpApiBuilder.group(
           const filter = query.status;
           const activeIds = shelf === null ? [] : shelf.recyclingRule;
           const endedIds = shelf === null ? [] : shelf.endedRecyclingRule;
-          const ids =
-            filter === "ended"
-              ? endedIds
-              : filter === "all"
-                ? [...new Set([...activeIds, ...endedIds])]
-                : activeIds;
+          let ids = activeIds;
+          if (filter === "ended") {
+            ids = endedIds;
+          } else if (filter === "all") {
+            ids = [...new Set([...activeIds, ...endedIds])];
+          }
           const cards = yield* Effect.forEach(
             ids,
             (id) =>
@@ -199,6 +211,7 @@ export const RecyclingGroupLive = HttpApiBuilder.group(
               ),
             { concurrency: 8 },
           );
+
           const items = cards
             .flat()
             .filter((rule) =>
@@ -216,7 +229,8 @@ export const RecyclingGroupLive = HttpApiBuilder.group(
             "recycling.create",
             payload,
           );
-          const ruleId = RecyclingRuleId.make(yield* idOf("recycling-rule"));
+          const rawRuleId = yield* idOf("recycling-rule");
+          const ruleId = RecyclingRuleId.make(rawRuleId);
           const postId = yield* decodeWith(PostId, ["body", "postId"])(payload.postId);
           const interval = yield* decodeRecyclingInterval(payload.interval);
           const ending = yield* decodeRecyclingEnding(payload.ending);

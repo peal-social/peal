@@ -81,11 +81,13 @@ export const AutomationsLive = Automations.toLayer(
   Effect.gen(function* () {
     const workspaces = yield* Workspace;
     const automations = yield* Automation;
+
     return Effect.fn(function* () {
       const actor = yield* memberActing(readInbox);
       if (actor._tag !== "Member") return yield* MissingPermission.make({ permission: readInbox });
       const workspace = yield* workspaces.get(actor.workspaceId);
-      const day = DateTime.formatIsoDateUtc(yield* DateTime.now);
+      const now = yield* DateTime.now;
+      const day = DateTime.formatIsoDateUtc(now);
       const loaded = yield* Effect.forEach(
         workspace.automations,
         (automationId) =>
@@ -116,6 +118,7 @@ export const AutomationsLive = Automations.toLayer(
           ),
         { concurrency: 8 },
       );
+
       return loaded.flat();
     });
   }),

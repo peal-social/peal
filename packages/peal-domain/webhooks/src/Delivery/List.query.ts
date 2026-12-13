@@ -55,6 +55,7 @@ export class List extends Domain.Query(
 export const ListLive = List.toLayer(
   Effect.gen(function* () {
     const index = yield* DeliveryIndex;
+
     return Effect.fn(function* (input, page) {
       const actor = yield* memberWith(readWebhooks);
       const after = page.after === undefined ? Option.none() : parseCursor(page.after);

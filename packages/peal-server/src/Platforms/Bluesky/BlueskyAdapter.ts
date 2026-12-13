@@ -125,10 +125,15 @@ const expiryOf = (jwt: string): DateTime.Utc | null => {
   );
 };
 
+const decodePostValue = Schema.decodeUnknownOption(PostValue);
+
 /** The PDS a session's DID document names, else where it signed in. */
-const pdsOf = (didDoc: unknown, entryway: URL): string =>
+const pdsOf = (
+  session: Server.CreateSessionResponse | Server.RefreshSessionResponse,
+  entryway: URL,
+): string =>
   Option.getOrElse(
-    Option.flatMap(Schema.decodeUnknownOption(DidDocument)(didDoc), (document) =>
+    Option.flatMap(Schema.decodeUnknownOption(DidDocument)(session.didDoc), (document) =>
       Option.fromNullishOr(
         document.service.find((service) => service.id === "#atproto_pds")?.serviceEndpoint,
       ),
@@ -144,8 +149,10 @@ export const permalinkOf = (did: string, recordKey: string) =>
 export const keyOf = (uri: string) => uri.slice(uri.lastIndexOf("/") + 1);
 
 /** A post record's fields, or none. */
-export const postValueOf = (value: unknown): typeof PostValue.Type =>
-  Option.getOrElse(Schema.decodeUnknownOption(PostValue)(value), () => ({}));
+export const postValueOf = (
+  source: Repo.GetRecordResponse | Feed.PostView,
+): typeof PostValue.Type =>
+  Option.getOrElse(decodePostValue("record" in source ? source.record : source.value), () => ({}));
 
 type ThreadNode = Feed.GetPostThreadResponseThread;
 
@@ -321,12 +328,13 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
     };
 
     /** A call that changes something and failed: maybe landed when no answer came back, else refused. */
-    const writeFailed = (failed: Failed) =>
-      failed._tag === "NoAnswer"
-        ? unknownOutcome(failed.noAnswer)
-        : failed._tag === "Unreadable"
-          ? Effect.succeed<Outcome>({ _tag: "Unknown", reason: "unreadableResponse" })
-          : Effect.fail(refusalOf(failed));
+    const writeFailed = (failed: Failed) => {
+      if (failed._tag === "NoAnswer") return unknownOutcome(failed.noAnswer);
+      if (failed._tag === "Unreadable") {
+        return Effect.succeed<Outcome>({ _tag: "Unknown", reason: "unreadableResponse" });
+      }
+      return Effect.fail(refusalOf(failed));
+    };
 
     const lifetimeOf = (expiresAt: DateTime.Utc, at: DateTime.Utc) => ({
       _tag: "Renewable" as const,
@@ -341,7 +349,7 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
     ): Secret => ({
       accessToken: reveal(issued.accessJwt),
       refreshToken: reveal(issued.refreshJwt),
-      account: { id: issued.did, server: pdsOf(issued.didDoc, settings.entryway) },
+      account: { id: issued.did, server: pdsOf(issued, settings.entryway) },
     });
 
     /** The account's public profile, as anyone sees it: its name and picture, when the AppView answers. */
@@ -377,6 +385,7 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
         const secretSet = secretOf(session);
         const profile = yield* profileOf(secretSet, session.did);
         const at = yield* DateTime.now;
+
         const reached: Reached = {
           platformAccountId: session.did,
           handle: `@${session.handle}`,
@@ -411,6 +420,7 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
                   issued.handle ??
                   Option.getOrUndefined(Option.map(profile, (found) => found.handle)) ??
                   did;
+                const now = yield* DateTime.now;
                 const reached: Reached = {
                   platformAccountId: did,
                   handle: `@${handle}`,
@@ -421,9 +431,10 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
                     Option.flatMap(profile, (found) => Option.fromNullishOr(found.avatar)),
                   ),
                   secret: issued.secret,
-                  lifetime: lifetimeOf(issued.expiresAt, yield* DateTime.now),
+                  lifetime: lifetimeOf(issued.expiresAt, now),
                   scopes: issued.scopes,
                 };
+
                 return [reached];
               }),
           };
@@ -433,9 +444,10 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
         if (grant.secret.dpop !== undefined) {
           if (oauth === undefined) return yield* TokenRefused.make();
           const issued = yield* oauth.renew(grant.secret);
+          const now = yield* DateTime.now;
           const renewed: Renewed = {
             secret: issued.secret,
-            lifetime: lifetimeOf(issued.expiresAt, yield* DateTime.now),
+            lifetime: lifetimeOf(issued.expiresAt, now),
             scopes: issued.scopes,
           };
           return renewed;
@@ -455,13 +467,14 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
         );
         const secretSet = secretOf(session);
         const at = yield* DateTime.now;
+
         const renewed: Renewed = {
           secret: {
             ...grant.secret,
             ...secretSet,
             account: grant.secret.account ?? {
               id: session.did,
-              server: pdsOf(session.didDoc, settings.entryway),
+              server: pdsOf(session, settings.entryway),
             },
           },
           lifetime: lifetimeOf(
@@ -513,6 +526,7 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
         if (found._tag === "Absent") return yield* ContentRefused.make({ code: "replyTargetGone" });
         if (found._tag === "Unknown" || found.stored.cid === undefined)
           return yield* Unavailable.make({ code: "replyTarget" });
+
         return { uri: found.stored.uri, cid: found.stored.cid };
       });
 
@@ -528,6 +542,7 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
           }).pipe(Effect.option);
           if (Option.isSome(resolved)) dids.set(handle, resolved.value.did);
         }
+
         return dids;
       });
 
@@ -549,6 +564,7 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
             failed._tag === "TokenRefused" ? failed : refusalOf(failed, "media"),
           ),
         );
+
         const { width, height } = file.metadata;
         return {
           alt: attached.altText,
@@ -560,9 +576,9 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
     /** A token the PDS signs for the video service to store the video on the PDS in the account's name. */
     const serviceToken = (secret: Secret, pds: string) =>
       Effect.gen(function* () {
+        const now = yield* DateTime.now;
         const exp = Math.floor(
-          DateTime.toEpochMillis(DateTime.addDuration(yield* DateTime.now, serviceTokenLifetime)) /
-            1000,
+          DateTime.toEpochMillis(DateTime.addDuration(now, serviceTokenLifetime)) / 1000,
         );
         const answer = yield* call(
           secret,
@@ -576,6 +592,7 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
             failed._tag === "TokenRefused" ? failed : refusalOf(failed, "media"),
           ),
         );
+
         return reveal(answer.token);
       });
 
@@ -662,6 +679,7 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
           yield* Effect.sleep(settings.videoPoll ?? videoPoll);
           status = yield* jobStatus(call_.grant.secret, status.jobId);
         }
+
         const { width, height } = file.metadata;
         return {
           $type: "app.bsky.embed.video",
@@ -697,13 +715,19 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
           ({ attached, file }) => uploadImage(call_, attached, file),
           { concurrency: 1 },
         );
+
         return { $type: "app.bsky.embed.images", images };
       });
 
     // --- Publishing -------------------------------------------------------
 
     /** Creates a record under a key chosen before the call: a second create with it is refused, never doubled. */
-    const create = (secret: Secret, collection: string, rkey: string, record: unknown) =>
+    const create = <T extends { readonly $type: string }>(
+      secret: Secret,
+      collection: string,
+      rkey: string,
+      record: T,
+    ) =>
       Effect.gen(function* () {
         const { did } = yield* accountOf(secret);
         return yield* call(secret, Repo.createRecord({ repo: did, collection, rkey, record })).pipe(
@@ -751,13 +775,13 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
             platformPostId: `at://${did}/${postCollection}/${rkey}`,
             permalink: permalinkOf(did, rkey),
           })),
-          Effect.catch((failed) =>
-            failed._tag === "TokenRefused"
-              ? Effect.fail(failed)
-              : failed._tag === "Answered" && failed.status === 403
-                ? Effect.fail(ContentRefused.make({ code: "optionRefused" }))
-                : writeFailed(failed),
-          ),
+          Effect.catch((failed) => {
+            if (failed._tag === "TokenRefused") return Effect.fail(failed);
+            if (failed._tag === "Answered" && failed.status === 403) {
+              return Effect.fail(ContentRefused.make({ code: "optionRefused" }));
+            }
+            return writeFailed(failed);
+          }),
         );
       });
 
@@ -773,7 +797,8 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
                 parent: yield* strongRefOf(secret, publishCall.replyTo.parent),
                 root: yield* strongRefOf(secret, publishCall.replyTo.root),
               };
-        const facets = facetsOf(publishCall.text, yield* mentionedDids(secret, publishCall.text));
+        const mentions = yield* mentionedDids(secret, publishCall.text);
+        const facets = facetsOf(publishCall.text, mentions);
         const options =
           publishCall.options?.platform === "bluesky" ? publishCall.options : undefined;
         const languages = options?.languages ?? [];
@@ -793,6 +818,7 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
         };
         const rkey = recordKeyOf(publishCall.startedAt, publishCall.idempotencyKey);
         const { did } = yield* accountOf(secret);
+
         const gates = gatesOf(
           options,
           publishCall.replyTo === null,
@@ -819,7 +845,7 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
         const found = yield* getRecord(publishCall.grant.secret, postCollection, rkey);
         if (found._tag === "Absent") return yield* publish(publishCall);
         if (found._tag === "Found") {
-          const value = postValueOf(found.stored.value);
+          const value = postValueOf(found.stored);
           if (
             value.createdAt === DateTime.formatIso(publishCall.startedAt) &&
             value.text === publishCall.text
@@ -833,6 +859,7 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
             return outcome;
           }
         }
+
         const unknown: Outcome = { _tag: "Unknown", reason: "noResponse" };
         return unknown;
       });
@@ -849,24 +876,22 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
           removeCall.grant.secret,
           Repo.deleteRecord({ repo: did, collection: postCollection, rkey }),
         ).pipe(
-          Effect.catch((failed) =>
-            failed._tag === "TokenRefused"
-              ? Effect.fail(failed)
-              : // A delete whose answer was lost is made again (a post gone says so): unavailable, never a defect.
-                failed._tag === "NoAnswer"
-                ? Effect.fail(unanswered(failed.noAnswer))
-                : failed._tag === "Unreadable"
-                  ? Effect.void
-                  : Effect.fail(refusalOf(failed)),
-          ),
+          Effect.catch((failed) => {
+            if (failed._tag === "TokenRefused") return Effect.fail(failed);
+            // A delete whose answer was lost is made again (a post gone says so): unavailable, never a defect.
+            if (failed._tag === "NoAnswer") return Effect.fail(unanswered(failed.noAnswer));
+            if (failed._tag === "Unreadable") return Effect.void;
+            return Effect.fail(refusalOf(failed));
+          }),
         );
+
         return { alreadyGone: false };
       });
 
     const profileCollection = "app.bsky.actor.profile";
     const threadgateCollection = "app.bsky.feed.threadgate";
 
-    const ProfileRecord = Schema.Record(Schema.String, Schema.Unknown);
+    const ProfileRecord = Schema.JsonObject;
 
     const setPinnedPost = (
       changeCall: { readonly grant: Grant; readonly platformPostId: string },
@@ -877,17 +902,18 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
           return yield* ContentRefused.make({ code: "invalidPlatformId" });
         const { did } = yield* accountOf(changeCall.grant.secret);
         const existing = yield* getRecord(changeCall.grant.secret, profileCollection, "self");
-        const baseRecord: Record<string, unknown> =
+        const baseRecord: Schema.JsonObject =
           existing._tag === "Found"
             ? Option.getOrElse(
                 Schema.decodeUnknownOption(ProfileRecord)(existing.stored.value),
                 () => ({}),
               )
             : {};
-        const nextRecord: Record<string, unknown> = {
-          ...Object.fromEntries(Object.entries(baseRecord).filter(([key]) => key !== "pinnedPost")),
-          $type: profileCollection,
-        };
+        const nextRecord: Record<string, Schema.Json> = {};
+        for (const [key, value] of Object.entries(baseRecord)) {
+          if (key !== "pinnedPost") nextRecord[key] = value;
+        }
+        nextRecord["$type"] = profileCollection;
         if (pinPost) {
           nextRecord["pinnedPost"] = yield* strongRefOf(
             changeCall.grant.secret,
@@ -904,15 +930,12 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
           }),
         ).pipe(
           Effect.asVoid,
-          Effect.catch((failed) =>
-            failed._tag === "TokenRefused"
-              ? Effect.fail(failed)
-              : failed._tag === "NoAnswer"
-                ? Effect.fail(unanswered(failed.noAnswer))
-                : failed._tag === "Unreadable"
-                  ? Effect.void
-                  : Effect.fail(refusalOf(failed)),
-          ),
+          Effect.catch((failed) => {
+            if (failed._tag === "TokenRefused") return Effect.fail(failed);
+            if (failed._tag === "NoAnswer") return Effect.fail(unanswered(failed.noAnswer));
+            if (failed._tag === "Unreadable") return Effect.void;
+            return Effect.fail(refusalOf(failed));
+          }),
         );
       });
 
@@ -934,28 +957,27 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
         const rkey = keyOf(changeCall.platformPostId);
         const op = changeCall.enabled
           ? Repo.deleteRecord({ repo: did, collection: threadgateCollection, rkey })
-          : Repo.putRecord({
-              repo: did,
-              collection: threadgateCollection,
-              rkey,
-              record: {
-                $type: threadgateCollection,
-                post: changeCall.platformPostId,
-                allow: [],
-                createdAt: DateTime.formatIso(yield* DateTime.now),
-              },
-            });
+          : yield* Effect.map(DateTime.now, (now) =>
+              Repo.putRecord({
+                repo: did,
+                collection: threadgateCollection,
+                rkey,
+                record: {
+                  $type: threadgateCollection,
+                  post: changeCall.platformPostId,
+                  allow: [],
+                  createdAt: DateTime.formatIso(now),
+                },
+              }),
+            );
         yield* call(changeCall.grant.secret, op).pipe(
           Effect.asVoid,
-          Effect.catch((failed) =>
-            failed._tag === "TokenRefused"
-              ? Effect.fail(failed)
-              : failed._tag === "NoAnswer"
-                ? Effect.fail(unanswered(failed.noAnswer))
-                : failed._tag === "Unreadable"
-                  ? Effect.void
-                  : Effect.fail(refusalOf(failed)),
-          ),
+          Effect.catch((failed) => {
+            if (failed._tag === "TokenRefused") return Effect.fail(failed);
+            if (failed._tag === "NoAnswer") return Effect.fail(unanswered(failed.noAnswer));
+            if (failed._tag === "Unreadable") return Effect.void;
+            return Effect.fail(refusalOf(failed));
+          }),
         );
       });
 
@@ -965,10 +987,9 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
       Effect.gen(function* () {
         const subject = yield* strongRefOf(replyCall.grant.secret, replyCall.platformPostId);
         const createdAt = DateTime.formatIso(replyCall.startedAt);
-        const facets = facetsOf(
-          replyCall.text ?? "",
-          yield* mentionedDids(replyCall.grant.secret, replyCall.text ?? ""),
-        );
+        const mentions = yield* mentionedDids(replyCall.grant.secret, replyCall.text ?? "");
+        const facets = facetsOf(replyCall.text ?? "", mentions);
+
         return replyCall.kind === "repost"
           ? {
               collection: repostCollection,
@@ -1005,7 +1026,7 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
         if (found._tag === "Absent") return yield* reply(replyCall);
         if (
           found._tag === "Found" &&
-          postValueOf(found.stored.value).createdAt === DateTime.formatIso(replyCall.startedAt)
+          postValueOf(found.stored).createdAt === DateTime.formatIso(replyCall.startedAt)
         ) {
           const { did } = yield* accountOf(replyCall.grant.secret);
           const outcome: Outcome = {
@@ -1015,6 +1036,7 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
           };
           return outcome;
         }
+
         const unknown: Outcome = { _tag: "Unknown", reason: "noResponse" };
         return unknown;
       });
@@ -1059,6 +1081,7 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
       Effect.gen(function* () {
         const { did } = yield* accountOf(grant.secret);
         const profile = yield* read(grant, Actor.getProfile({ actor: did }));
+
         const counts: AccountCounts = {
           followers: profile.followersCount ?? null,
           following: profile.followsCount ?? null,
@@ -1078,9 +1101,10 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
             filter: "posts_no_replies",
           }),
         );
+
         return answer.feed.flatMap((entry): ReadonlyArray<RecentPost> => {
           if (entry.reason !== undefined || entry.post.author.did !== did) return [];
-          const created = postValueOf(entry.post.record).createdAt ?? entry.post.indexedAt;
+          const created = postValueOf(entry.post).createdAt ?? entry.post.indexedAt;
           const publishedAt = DateTime.make(created);
           if (Option.isNone(publishedAt)) return [];
           return [
@@ -1120,6 +1144,7 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
             failure.code === "http400" ? Effect.succeedNone : Effect.fail(failure),
           ),
         );
+
         if (Option.isNone(answer) || !isPost(answer.value.thread))
           return { _tag: "Missing" as const };
         const found: Array<PlatformComment> = [];
@@ -1128,7 +1153,7 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
           for (const child of node.replies ?? []) {
             if (!isPost(child)) continue;
             const { post } = child;
-            const value = postValueOf(post.record);
+            const value = postValueOf(post);
             const own = post.author.did === did;
             // The account's own reply under a part of the post is the post's next part: what answers it answers the post.
             if (partOfPost && own) {
@@ -1170,6 +1195,7 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
         const { posts } = yield* readWith(secret, Feed.getPosts({ uris: [commentUri] }));
         const post = posts.find((each) => each.uri === commentUri);
         if (post === undefined) return yield* ContentRefused.make({ code: "commentGone" });
+
         const parent = { uri: post.uri, cid: post.cid };
         const root = Option.getOrElse(
           Option.map(
@@ -1186,7 +1212,8 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
       Effect.gen(function* () {
         const { secret } = answerCall;
         const reply = yield* answerTarget(secret, answerCall.commentUri);
-        const facets = facetsOf(answerCall.text, yield* mentionedDids(secret, answerCall.text));
+        const mentions = yield* mentionedDids(secret, answerCall.text);
+        const facets = facetsOf(answerCall.text, mentions);
         const record = {
           $type: postCollection,
           text: answerCall.text,
@@ -1210,7 +1237,7 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
         if (found._tag === "Absent") return yield* answer(answerCall);
         if (
           found._tag === "Found" &&
-          postValueOf(found.stored.value).createdAt === DateTime.formatIso(answerCall.startedAt)
+          postValueOf(found.stored).createdAt === DateTime.formatIso(answerCall.startedAt)
         ) {
           const { did } = yield* accountOf(answerCall.secret);
           const outcome: Outcome = {
@@ -1220,6 +1247,7 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
           };
           return outcome;
         }
+
         const unknown: Outcome = { _tag: "Unknown", reason: "noResponse" };
         return unknown;
       });
@@ -1298,8 +1326,9 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
             ...(query.cursor === null ? {} : { cursor: query.cursor }),
           }),
         );
+
         const items: ReadonlyArray<ExternalPost> = answer.feed.map(({ post }) => {
-          const record = postValueOf(post.record);
+          const record = postValueOf(post);
           const rkey = keyOf(post.uri);
           return {
             platformPostId: post.uri,

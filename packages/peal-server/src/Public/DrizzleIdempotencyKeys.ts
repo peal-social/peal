@@ -81,6 +81,7 @@ export const DrizzleIdempotencyKeys = <E, R>(url: Effect.Effect<Redacted.Redacte
               .where(eq(idempotencyKeys.scopeKey, input.scopeKey))
               .limit(1),
           );
+
           const row = existing[0];
           // Gone or expired between the two statements: claim again.
           if (row === undefined || row.expiresAt.getTime() <= input.now.getTime()) {
@@ -103,6 +104,7 @@ export const DrizzleIdempotencyKeys = <E, R>(url: Effect.Effect<Redacted.Redacte
               const result = yield* claimOnce(input);
               if (result !== undefined) return result;
             }
+
             // Five races lost in a row: answered as a request still running, which the caller sends again.
             return { _tag: "InFlight" } as const;
           }),
@@ -164,6 +166,7 @@ export const DrizzleIdempotencyKeys = <E, R>(url: Effect.Effect<Redacted.Redacte
                 .where(or(lte(idempotencyKeys.expiresAt, now), isNull(idempotencyKeys.workspaceId)))
                 .returning({ scopeKey: idempotencyKeys.scopeKey }),
             );
+
             return removed.length;
           }),
         removeWorkspace: (workspaceId) =>

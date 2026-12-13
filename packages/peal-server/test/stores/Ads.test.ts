@@ -116,7 +116,8 @@ for (const [name, store, available] of implementations) {
               assert.strictEqual((yield* index.ofWorkspace(other)).length, 1);
 
               yield* index.removeWorkspace(ws);
-              assert.deepStrictEqual(yield* index.ofWorkspace(ws), []);
+              const remaining = yield* index.ofWorkspace(ws);
+              assert.deepStrictEqual(remaining, []);
               assert.strictEqual((yield* index.ofWorkspace(other)).length, 1);
             }),
         );
@@ -234,10 +235,11 @@ for (const [name, store, available] of implementations) {
                 objectIds: ["ad-1"],
               });
               assert.deepStrictEqual(ofAd, [dayOf("ad-1", "2026-12-01", 5)]);
-              assert.deepStrictEqual(
-                yield* insights.days(account, range, { _tag: "Objects", objectIds: [] }),
-                [],
-              );
+              const ofEmpty = yield* insights.days(account, range, {
+                _tag: "Objects",
+                objectIds: [],
+              });
+              assert.deepStrictEqual(ofEmpty, []);
               yield* insights.forget(account);
             }),
         );
@@ -267,7 +269,8 @@ for (const [name, store, available] of implementations) {
               // A new account is due at once; scheduling it later moves nothing.
               yield* insights.schedule(ws, account, new Date("2026-11-30T10:00:00Z"));
               yield* insights.schedule(ws, account, new Date("2026-11-30T12:00:00Z"));
-              assert.include(yield* insights.due(new Date("2026-11-30T10:00:00Z"), 1_000), account);
+              const dueInitial = yield* insights.due(new Date("2026-11-30T10:00:00Z"), 1_000);
+              assert.include(dueInitial, account);
 
               yield* insights.save(
                 ws,
@@ -279,10 +282,8 @@ for (const [name, store, available] of implementations) {
                 },
                 far,
               );
-              assert.notInclude(
-                yield* insights.due(new Date("2026-11-30T10:00:00Z"), 1_000),
-                account,
-              );
+              const dueAfterSave = yield* insights.due(new Date("2026-11-30T10:00:00Z"), 1_000);
+              assert.notInclude(dueAfterSave, account);
               // A read cut short archives nothing, and changes what it read.
               yield* insights.save(
                 ws,
@@ -312,13 +313,15 @@ for (const [name, store, available] of implementations) {
               assert.deepStrictEqual(rest.entries, [{ ...campaign(2), status: "archived" }]);
 
               // Days before the retention's limit go; the others stay.
-              assert.isAtLeast(yield* insights.purge("2025-11-01"), 1);
+              const purged = yield* insights.purge("2025-11-01");
+              assert.isAtLeast(purged, 1);
               yield* insights.forget(account);
               assert.deepStrictEqual(
                 (yield* insights.campaigns(account, { after: null, take: 10 })).entries,
                 [],
               );
-              assert.notInclude(yield* insights.due(far, 1_000), account);
+              const dueAfterForget = yield* insights.due(far, 1_000);
+              assert.notInclude(dueAfterForget, account);
 
               // A late save or describe after forget must never resurrect the forgotten account.
               yield* insights.save(
@@ -332,19 +335,18 @@ for (const [name, store, available] of implementations) {
                 amountSpent: 500,
                 readAt: DateTime.makeUnsafe("2026-11-30T10:05:00Z"),
               });
-              assert.notInclude(yield* insights.due(far, 1_000), account);
+              const dueAfterLateSave = yield* insights.due(far, 1_000);
+              assert.notInclude(dueAfterLateSave, account);
               assert.deepStrictEqual(
                 (yield* insights.campaigns(account, { after: null, take: 10 })).entries,
                 [],
               );
-              assert.deepStrictEqual(
-                yield* insights.days(
-                  account,
-                  { since: "2026-11-01", until: "2026-12-01" },
-                  { _tag: "Objects", objectIds: ["ad-1"] },
-                ),
-                [],
+              const daysAfterLateSave = yield* insights.days(
+                account,
+                { since: "2026-11-01", until: "2026-12-01" },
+                { _tag: "Objects", objectIds: ["ad-1"] },
               );
+              assert.deepStrictEqual(daysAfterLateSave, []);
               assert.strictEqual((yield* insights.described([account])).size, 0);
             }),
         );

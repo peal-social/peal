@@ -35,6 +35,7 @@ export class Resumption extends Domain.Decision(StartResume, {
       return [];
     }
     const modes = yield* CurrentModes;
+
     const refused = refusalOf(s, ceiling.state, cmd.boostId, modes, now);
     if (refused !== null) return [boost.record(ResumeRefused.make({ reason: refused }))];
     const commitment = commitmentOf(ceiling.state, cmd.boostId);

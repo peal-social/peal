@@ -40,15 +40,15 @@ import { days, erasedWorkspaces, posts, reads, snapshots, socialAccounts } from 
 const decodePost = Schema.decodeUnknownEffect(PostRow);
 const decodeDay = Schema.decodeUnknownEffect(DayRow);
 const decodeDayRow = Schema.decodeUnknownEffect(SocialAccountDayRow);
-const decodeAccountId = (value: unknown) =>
-  Schema.decodeUnknownEffect(SocialAccountId)(value).pipe(Effect.orDie);
-const decodeWorkspaceId = (value: unknown) =>
-  Schema.decodeUnknownEffect(WorkspaceId)(value).pipe(Effect.orDie);
-const decodeTargetId = (value: unknown) =>
-  Schema.decodeUnknownEffect(PostTargetId)(value).pipe(Effect.orDie);
-const decodePlatform = (value: unknown) =>
+const decodeAccountId = (value: string) =>
+  Schema.decodeEffect(SocialAccountId)(value).pipe(Effect.orDie);
+const decodeWorkspaceId = (value: string) =>
+  Schema.decodeEffect(WorkspaceId)(value).pipe(Effect.orDie);
+const decodeTargetId = (value: string) =>
+  Schema.decodeEffect(PostTargetId)(value).pipe(Effect.orDie);
+const decodePlatform = (value: string) =>
   Schema.decodeUnknownEffect(Platform)(value).pipe(Effect.orDie);
-const decodeSource = (value: unknown) =>
+const decodeSource = (value: string) =>
   Schema.decodeUnknownEffect(PostSource)(value).pipe(Effect.orDie);
 
 const dayMillis = 24 * 60 * 60_000;
@@ -119,7 +119,7 @@ const sumGiven = (values: ReadonlyArray<number | null>): number | null =>
     : null;
 
 /** Totals summed in SQL, per social account: a sum Postgres gives as text, or null when no post gives it. */
-interface SummedRow {
+type SummedRow = {
   readonly socialAccountId: string;
   readonly posts: number;
   readonly likes: string | null;
@@ -131,7 +131,7 @@ interface SummedRow {
   readonly reach: string | null;
   readonly saves: string | null;
   readonly views: string | null;
-}
+};
 
 const numberOf = (value: string | null) => (value === null ? null : Number(value));
 
@@ -390,6 +390,7 @@ export const DrizzleSnapshots = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
                   ) RETURNING 1
                 ) SELECT count(*)::integer AS n FROM gone`);
             }
+
             return { posts: removedPosts, days: removedDays };
           }),
         postsOf: (socialAccountId) =>
@@ -479,6 +480,7 @@ export const DrizzleSnapshots = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
                 .orderBy(asc(snapshots.at)),
             );
             const kept = yield* postRowOf(row);
+
             const taken: Array<Snapshot> = [];
             for (const each of series) {
               const metrics = metricsOf(each);
@@ -514,6 +516,7 @@ export const DrizzleSnapshots = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
                 .orderBy(asc(snapshots.at)),
             );
             const kept = yield* postRowOf(row);
+
             const taken: Array<Snapshot> = [];
             for (const each of series) {
               const metrics = metricsOf(each);
@@ -583,6 +586,7 @@ export const DrizzleSnapshots = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
                 .limit(size + 1),
             );
             const page = yield* Effect.forEach(rows.slice(0, size), postRowOf, { concurrency: 1 });
+
             const last = page.at(-1);
             return {
               posts: page,
@@ -673,6 +677,7 @@ export const DrizzleSnapshots = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
                 }).pipe(Effect.orDie),
               { concurrency: 1 },
             );
+
             return Option.some({
               socialAccountId,
               workspaceId,
@@ -699,7 +704,7 @@ export const DrizzleSnapshots = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
                 )
                 .orderBy(asc(socialAccounts.socialAccountId)),
             );
-            const sums = yield* execute<SummedRow & Record<string, unknown>>(sql`
+            const sums = yield* execute<SummedRow>(sql`
               SELECT social_account_id AS "socialAccountId", count(*)::integer AS posts,
                 sum(likes)::text AS likes, sum(comments)::text AS comments, sum(shares)::text AS shares,
                 sum(quotes)::text AS quotes, sum(impressions)::text AS impressions, sum(clicks)::text AS clicks,
@@ -725,6 +730,7 @@ export const DrizzleSnapshots = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
                 ),
               { concurrency: 1 },
             );
+
             return { socialAccounts: lines, totals: addTotals(lines.map((line) => line.totals)) };
           }),
         delta: (workspaceId, { after, take, platform, socialAccountId }) =>
@@ -851,6 +857,7 @@ export const DrizzleSnapshots = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
                 .where(inArray(snapshots.targetId, ids))
                 .orderBy(asc(snapshots.targetId), asc(snapshots.at)),
             );
+
             const byTarget = new Map<string, Array<Snapshot>>();
             for (const snap of rawSnaps) {
               const metrics = metricsOf(snap);
@@ -874,6 +881,7 @@ export const DrizzleReadClaims = <E, R>(url: Effect.Effect<Redacted.Redacted<str
     ReadClaims,
     Effect.gen(function* () {
       const { db, run } = yield* sharedDrizzle(url);
+
       return ReadClaims.of({
         get: (claim) =>
           run(db.select().from(reads).where(eq(reads.claim, claim))).pipe(

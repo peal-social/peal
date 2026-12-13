@@ -12,7 +12,6 @@ import {
 } from "peal-domain-inbox/Conversation/ConversationStore";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
 import { receiveTelegramEvents, signedByTelegram } from "../../src/Inbox/PlatformEvents.ts";
 import { PlatformHttp } from "../../src/Platforms/PlatformHttp.ts";
 import {
@@ -20,13 +19,14 @@ import {
   telegramWebhookSecret,
 } from "../../src/Platforms/Telegram/TelegramInbox.ts";
 import type { Secret } from "../../src/SocialAccounts/TokenVault.ts";
+import { connectedAccess, mockSocialAccountsClient, stubView } from "../stubs.ts";
 
 // Synthetic IDs, tokens, and payloads only.
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
-const jsonResponse = (status: number, body: unknown) => ({
+const jsonResponse = <T>(status: number, body: T) => ({
   status,
   headers: { "content-type": "application/json" },
   body: encoder.encode(JSON.stringify(body)),
@@ -211,19 +211,11 @@ describe("Telegram Bot DMs inbox adapter and webhook ingestion", () => {
                 }),
             }),
           ),
-          Layer.succeed(SocialAccountsInternalApi.Client, {
-            Access: {
-              get: () =>
-                Effect.succeed({
-                  _tag: "Connected" as const,
-                  workspaceId: ws,
-                  platform: "telegram" as const,
-                  login: null,
-                  disabled: false,
-                  reconnectNeeded: false,
-                }),
-            },
-          } as unknown as typeof SocialAccountsInternalApi.Client.Service),
+          mockSocialAccountsClient({
+            Access: stubView(() =>
+              Effect.succeed(connectedAccess({ workspaceId: ws, platform: "telegram" })),
+            ),
+          }),
         );
 
         yield* Effect.gen(function* () {

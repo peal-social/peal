@@ -73,6 +73,7 @@ export const postgresFolderRecord = <E, R>(url: Effect.Effect<Redacted.Redacted<
     FolderRecord,
     Effect.gen(function* () {
       const { db, run } = yield* sharedDrizzle(url);
+
       const query = (statement: SQL) =>
         run(db.execute(statement)).pipe(Effect.map((result) => result.rows));
       const rows = Effect.flatMap(
@@ -90,6 +91,7 @@ export const postgresFolderRecord = <E, R>(url: Effect.Effect<Redacted.Redacted<
           sql`INSERT INTO media.folder (singleton, id, epoch, created_at) VALUES (true, ${yield* randomUuid}, 0, now()) ON CONFLICT (singleton) DO NOTHING`,
         );
         const found = (yield* rows)[0];
+
         return found ?? (yield* Effect.die(new Error("media.folder has no row")));
       }).pipe(Effect.orDie);
       return FolderRecord.of({
@@ -107,6 +109,7 @@ export const postgresFolderRecord = <E, R>(url: Effect.Effect<Redacted.Redacted<
           const moved = yield* query(
             sql`UPDATE media.folder SET epoch = epoch + 1 WHERE singleton RETURNING id, epoch::text AS epoch, claimed_at IS NOT NULL AS claimed`,
           ).pipe(Effect.flatMap(decodeRows));
+
           return moved[0]?.epoch ?? (yield* Effect.die(new Error("media.folder has no row")));
         }).pipe(Effect.orDie),
         markClaimed: query(

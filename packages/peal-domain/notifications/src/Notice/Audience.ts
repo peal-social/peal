@@ -111,14 +111,16 @@ export const isAboutPost = (kind: Kind): boolean => aboutPosts.includes(kind._ta
  * email goes: to read posts, for a post's; to read the inbox, for comments
  * and messages; to act, for the rest.
  */
-export const readerPermissionOf = (kind: Kind): string =>
-  kind._tag === "CommentsReceived" ||
-  kind._tag === "MessagesReceived" ||
-  kind._tag === "CommentRuleStopped"
-    ? readInbox
-    : isAboutPost(kind)
-      ? readPosts
-      : actorPermissionOf(kind);
+export const readerPermissionOf = (kind: Kind): string => {
+  if (
+    kind._tag === "CommentsReceived" ||
+    kind._tag === "MessagesReceived" ||
+    kind._tag === "CommentRuleStopped"
+  ) {
+    return readInbox;
+  }
+  return isAboutPost(kind) ? readPosts : actorPermissionOf(kind);
+};
 
 /**
  * A post that did not go out because its social account must be reconnected: the
@@ -172,5 +174,9 @@ export const recipientsOf = (
     if (author === null && audience.followers.length === 0) return c.mayAct;
     return follows(c) || (c.mayAct && c.followsEveryPost);
   };
-  return candidates.filter(hears).map((c) => c.userId);
+  return candidates
+    .values()
+    .filter(hears)
+    .map((c) => c.userId)
+    .toArray();
 };

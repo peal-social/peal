@@ -25,6 +25,7 @@ export class BanHolding extends Domain.Policy(
 export const BanHoldingLive = BanHolding.toLayer(
   Effect.gen(function* () {
     const holds = yield* BanHold;
+
     return Effect.fn(function* ({ source, event, envelope }) {
       if (event.result !== "success") return;
       const book = StaffBook.make(source.id);

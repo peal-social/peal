@@ -9,20 +9,17 @@ import * as Option from "effect/Option";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { MemoryGate } from "peal-domain-social-accounts/Gate";
+import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
 import { Generation } from "peal-domain-social-accounts/Token/Generation";
 import { Tokens } from "peal-domain-social-accounts/Tokens.external";
 import type { Grant, SiteAccountAdapter } from "../../src/Platforms/Adapter.ts";
 import { adaptersOf } from "../../src/Platforms/Registry.ts";
-import {
-  claimOf,
-  connectReached,
-  saveSignIn,
-  type SocialAccountsClient,
-} from "../../src/SocialAccounts/Connect.ts";
+import { claimOf, connectReached, saveSignIn } from "../../src/SocialAccounts/Connect.ts";
 import { tokenCipherOf } from "../../src/SocialAccounts/TokenCipher.ts";
 import { MemoryTokenRows } from "../../src/SocialAccounts/TokenRows.ts";
 import { TokensLive } from "../../src/SocialAccounts/TokensLive.ts";
 import { TokenVault, TokenVaultLive } from "../../src/SocialAccounts/TokenVault.ts";
+import { mockSocialAccountsClient, stubView } from "../stubs.ts";
 
 // The model's `Tokens` over the vault in memory, with a platform whose
 // renewal waits until the test lets it answer. Synthetic keys and tokens only.
@@ -36,6 +33,7 @@ const secret = (n: number) => ({
 const setUp = Effect.gen(function* () {
   const answer = yield* Deferred.make<void>();
   const asked = yield* Deferred.make<void>();
+
   const revoked: Array<string> = [];
   const adapter: SiteAccountAdapter = {
     platform: "devto",
@@ -79,7 +77,8 @@ describe("Tokens", () => {
           yield* Deferred.succeed(answer, undefined);
           yield* Fiber.join(renewal).pipe(Effect.ignore);
           yield* Fiber.join(discard);
-          assert.isTrue(Option.isNone(yield* vault.current(accountId)));
+          const afterDiscard = yield* vault.current(accountId);
+          assert.isTrue(Option.isNone(afterDiscard));
           // The set the platform holds now is the renewed one: it is the one taken back.
           assert.deepStrictEqual(revoked, [secret(2).accessToken]);
           // A renewal asked afterwards saves nothing.
@@ -87,7 +86,8 @@ describe("Tokens", () => {
             tokens.renew({ accountId, generation: Generation.make(1) }),
           );
           assert.strictEqual(late._tag, "PlatformUnavailable");
-          assert.isTrue(Option.isNone(yield* vault.current(accountId)));
+          const afterLateRenew = yield* vault.current(accountId);
+          assert.isTrue(Option.isNone(afterLateRenew));
         }).pipe(Effect.provide([layer, RuntimeContext.phantom]));
       }),
   );
@@ -115,8 +115,10 @@ describe("Tokens", () => {
           yield* Deferred.succeed(answer, undefined);
           yield* Fiber.join(renewal).pipe(Effect.ignore);
           yield* Fiber.join(rebind);
-          assert.isTrue(Option.isNone(yield* vault.current(from)));
-          const handed = Option.getOrUndefined(yield* vault.current(to));
+          const remainingFrom = yield* vault.current(from);
+          assert.isTrue(Option.isNone(remainingFrom));
+          const handedOption = yield* vault.current(to);
+          const handed = Option.getOrUndefined(handedOption);
           assert.strictEqual(handed?.generation, 2);
           assert.strictEqual(handed?.secret.accessToken, secret(2).accessToken);
         }).pipe(Effect.provide([layer, RuntimeContext.phantom]));
@@ -142,8 +144,10 @@ describe("Tokens", () => {
           yield* Effect.yieldNow;
           yield* Deferred.succeed(answer, undefined);
           yield* Fiber.join(renewal).pipe(Effect.ignore);
-          assert.strictEqual(yield* Fiber.join(signIn), 3);
-          assert.deepInclude(Option.getOrUndefined(yield* vault.current(accountId)), {
+          const signedInGeneration = yield* Fiber.join(signIn);
+          assert.strictEqual(signedInGeneration, 3);
+          const current = yield* vault.current(accountId);
+          assert.deepInclude(Option.getOrUndefined(current), {
             generation: 3,
             source: "signIn",
             secret: secret(9),
@@ -176,40 +180,44 @@ describe("Tokens", () => {
           let aggGen = 3;
           let accessReads = 0;
           const recorded: Array<number> = [];
-          const fakeClient = {
-            Access: {
-              get: (_id: SocialAccountId) =>
-                Effect.sync(() => {
-                  accessReads += 1;
-                  // First read simulates lagging Access view returning Unknown; second read (caught up) returns gen 3.
-                  if (accessReads === 1) return { _tag: "Unknown" as const };
-                  return {
-                    _tag: "Connected" as const,
-                    workspaceId,
-                    platform: "devto" as const,
-                    login: null,
-                    claim,
-                    generation: aggGen,
-                    scopes: [],
-                    disabled: false,
-                    reconnectNeeded: false,
-                  };
-                }),
-            },
-            ReconnectAccount: (input: { readonly generation: number }) =>
-              Effect.sync(() => {
-                recorded.push(input.generation);
-                if (input.generation > aggGen) {
-                  aggGen = input.generation;
-                }
-                return {
-                  reply: { status: "active" as const, reconnectNeeded: false },
-                  stream: `Account/${to}`,
-                  version: 1,
-                  commits: [{ stream: `Account/${to}`, version: 1 }],
-                };
+          const fakeClient = yield* SocialAccountsInternalApi.Client.pipe(
+            Effect.provide(
+              mockSocialAccountsClient({
+                Access: stubView(() =>
+                  Effect.sync(() => {
+                    accessReads += 1;
+                    // First read simulates lagging Access view returning Unknown; second read (caught up) returns gen 3.
+                    if (accessReads === 1) return { _tag: "Unknown" as const };
+                    return {
+                      _tag: "Connected" as const,
+                      workspaceId,
+                      platform: "devto" as const,
+                      login: null,
+                      claim,
+                      generation: aggGen,
+                      scopes: [],
+                      disabled: false,
+                      reconnectNeeded: false,
+                    };
+                  }),
+                ),
+                ReconnectAccount: (input) =>
+                  Effect.sync(() => {
+                    recorded.push(input.generation);
+                    if (input.generation > aggGen) {
+                      aggGen = input.generation;
+                    }
+                    return {
+                      reply: { status: "active" as const, reconnectNeeded: false },
+                      stream: `Account/${to}`,
+                      version: 1,
+                      events: [],
+                      commits: [{ stream: `Account/${to}`, version: 1 }],
+                    };
+                  }),
               }),
-          } as unknown as SocialAccountsClient;
+            ),
+          );
 
           yield* connectReached(
             fakeClient,
@@ -232,8 +240,10 @@ describe("Tokens", () => {
 
           // Delayed Departure.rebind(from, to) must remove `from` without overwriting `to`'s gen 4 sign-in.
           yield* tokens.rebind({ from, to });
-          assert.isTrue(Option.isNone(yield* vault.current(from)));
-          const current = Option.getOrUndefined(yield* vault.current(to));
+          const remainingFrom = yield* vault.current(from);
+          assert.isTrue(Option.isNone(remainingFrom));
+          const currentOption = yield* vault.current(to);
+          const current = Option.getOrUndefined(currentOption);
           assert.strictEqual(current?.generation, 4);
           assert.strictEqual(current?.secret.accessToken, secret(99).accessToken);
         }).pipe(Effect.provide([layer, RuntimeContext.phantom]));

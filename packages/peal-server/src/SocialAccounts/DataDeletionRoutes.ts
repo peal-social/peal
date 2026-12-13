@@ -83,6 +83,7 @@ const refused = HttpServerResponse.json({ _tag: "SignedRequestRefused" }, { stat
 const signedRequestOf = Effect.gen(function* () {
   const request = yield* HttpServerRequest;
   const text = yield* request.text.pipe(Effect.orElseSucceed(() => ""));
+
   const value = new URLSearchParams(text).get("signed_request");
   return value === null || value.length > 8192 ? Option.none<string>() : Option.some(value);
 });
@@ -91,13 +92,11 @@ export const DataDeletionRoutes = Layer.unwrap(
   Effect.gen(function* () {
     const settings = yield* metaSettings;
     const origin = yield* publicUrlConfig.pipe(Effect.orDie);
-    const secretOf = (app: MetaApp) =>
-      (app === "facebook"
-        ? settings.meta
-        : app === "instagram"
-          ? settings.instagram
-          : settings.threads
-      )?.appSecret ?? null;
+    const secretOf = (app: MetaApp) => {
+      if (app === "facebook") return settings.meta?.appSecret ?? null;
+      if (app === "instagram") return settings.instagram?.appSecret ?? null;
+      return settings.threads?.appSecret ?? null;
+    };
 
     /** The app named in the path, its secret, and the user its signed request names. */
     const signed = Effect.gen(function* () {
@@ -107,8 +106,11 @@ export const DataDeletionRoutes = Layer.unwrap(
       const secret = secretOf(app.value);
       if (secret === null) return Option.none();
       const form = yield* signedRequestOf;
+
       if (Option.isNone(form)) return Option.none();
-      return Option.map(yield* signedUser(form.value, secret), (user) => ({
+      const verified = yield* signedUser(form.value, secret);
+
+      return Option.map(verified, (user) => ({
         app: app.value,
         ...user,
       }));
@@ -123,6 +125,7 @@ export const DataDeletionRoutes = Layer.unwrap(
           (platform) => vault.holdersOf(platform, userId),
           { concurrency: 1 },
         );
+
         return found.flat();
       });
 
@@ -138,7 +141,8 @@ export const DataDeletionRoutes = Layer.unwrap(
           const code = yield* randomBase64Url(12);
           const internal = yield* SocialAccountsInternalApi.Client;
           // The ad connections the user signed in with on the main app are the ads model's.
-          const { accounts, connections } = splitHolders(yield* held(app, userId));
+          const holders = yield* held(app, userId);
+          const { accounts, connections } = splitHolders(holders);
           yield* eraseConnections(connections, code);
           for (const { accountId } of accounts) {
             yield* internal
@@ -169,7 +173,8 @@ export const DataDeletionRoutes = Layer.unwrap(
           if (Option.isNone(read)) return yield* refused;
           const { app, issuedAt, userId } = read.value;
           const internal = yield* SocialAccountsInternalApi.Client;
-          const { accounts, connections } = splitHolders(yield* held(app, userId));
+          const holders = yield* held(app, userId);
+          const { accounts, connections } = splitHolders(holders);
           yield* deauthorizeConnections(connections, issuedAt);
           for (const { accountId, generation } of accounts) {
             // The model ignores a deauthorization older than the account's last sign-in.
@@ -185,6 +190,7 @@ export const DataDeletionRoutes = Layer.unwrap(
               )
               .pipe(Effect.orDie);
           }
+
           return HttpServerResponse.empty({ status: 204 });
         }),
       ),

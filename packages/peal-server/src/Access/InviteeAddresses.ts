@@ -44,6 +44,7 @@ export const InviteeAddressesLive = (fallback: Redacted.Redacted<string>) =>
         Effect.flatMap((derived) => Mac.key(Mac.hmacSha256, derived)),
         Effect.orDie,
       );
+
       return InviteeAddresses.of({
         digestOf: (email) =>
           mac.sign(key, encoder.encode(`${purpose}${normalized(email)}`)).pipe(

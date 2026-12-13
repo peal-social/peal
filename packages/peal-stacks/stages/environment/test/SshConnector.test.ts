@@ -37,10 +37,11 @@ describe("SSH's own tunnel's connector", () => {
       const props = sshConnectorProps(production, token, digest);
       assert.strictEqual(props.name, `peal-production-ssh-connector-${digest}`);
       assert.match(digest, /^[0-9a-f]{8}$/u);
-      assert.notStrictEqual(
-        yield* sshConnectorDigest(`${sshConnectorImage}-next`, sshConnectorCommand),
-        digest,
+      const nextDigest = yield* sshConnectorDigest(
+        `${sshConnectorImage}-next`,
+        sshConnectorCommand,
       );
+      assert.notStrictEqual(nextDigest, digest);
     }),
   );
 

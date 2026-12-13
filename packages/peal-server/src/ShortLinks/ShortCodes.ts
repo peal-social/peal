@@ -1,4 +1,5 @@
 import * as Context from "effect/Context";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { codeLength, codeOf, type ShortCode } from "peal-domain-short-links/Link/Link.id";
@@ -10,7 +11,7 @@ export class ShortCodes extends Context.Service<
 >()("ShortLinks/ShortCodes") {}
 
 const drawFair: Effect.Effect<ShortCode> = Effect.suspend(() =>
-  codeOf(crypto.getRandomValues(new Uint8Array(codeLength * 2))).pipe(
+  codeOf(SecureRandom.randomBytesUnsafe(codeLength * 2)).pipe(
     Effect.fromOption,
     Effect.catch(() => drawFair),
   ),

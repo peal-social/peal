@@ -98,6 +98,7 @@ export const authorization = (options: {
       scope: options.scopes.join(" "),
       state: options.state,
     }).toString();
+
     return { url: url.href, kept: verifier };
   });
 
@@ -189,7 +190,8 @@ export const googleOAuth = (client: GoogleClient) =>
           request.client,
         ).pipe(Effect.mapError(unanswered));
         if (answer.status !== 200) {
-          const down = outage(answer, yield* Clock.currentTimeMillis);
+          const now = yield* Clock.currentTimeMillis;
+          const down = outage(answer, now);
           if (down !== null)
             return yield* Unavailable.make({
               code: down._tag === "Unavailable" ? down.code : "http429",
@@ -207,6 +209,7 @@ export const googleOAuth = (client: GoogleClient) =>
           return yield* SignInRefused.make({ reason: "denied" });
         }
         if (issued.refreshToken === null) return yield* SignInRefused.make({ reason: "failed" });
+
         return issued;
       });
 
@@ -242,6 +245,7 @@ export const googleOAuth = (client: GoogleClient) =>
         }
         const read = bodyAs(TokenAnswer)(answer);
         if (Option.isNone(read)) return yield* Unavailable.make({ code: "unreadableAnswer" });
+
         const issued = issuedOf(read.value, issuedAt, scopesBefore);
         // A refresh rarely answers a new refresh token: the old one still works otherwise.
         return { ...issued, refreshToken: issued.refreshToken ?? refreshToken };

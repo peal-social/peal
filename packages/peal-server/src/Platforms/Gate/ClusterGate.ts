@@ -57,13 +57,17 @@ export const makeClusterGate = <Name extends string, Id extends string, ENotTake
   readonly notTaken: () => ENotTaken;
   readonly lost: () => ELost;
 }) => {
-  const entity = Entity.make(config.name, [Hold]).annotate(
-    ClusterSchema.ShardGroup,
-    () =>
-      (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env[
-        "CLUSTER_SHARD_GROUPS"
-      ] ?? "default",
-  );
+  const shardGroup = () =>
+    (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env[
+      "CLUSTER_SHARD_GROUPS"
+    ] ?? "default";
+
+  const entity = Entity.make(config.name, [Hold]).annotate(ClusterSchema.ShardGroup, shardGroup);
+
+  const hostedEntity: HostedEntity["entity"] = Entity.make(
+    config.name as string,
+    [Hold] as ReadonlyArray<Rpc.Any>,
+  ).annotate(ClusterSchema.ShardGroup, shardGroup);
 
   const holding = entity.of({
     Hold: () =>
@@ -106,6 +110,7 @@ export const makeClusterGate = <Name extends string, Id extends string, ENotTake
             yield* Scope.close(scope, Exit.void);
             return yield* NoTurn.make();
           }
+
           return { holder, scope };
         });
         const held = yield* turn.pipe(
@@ -135,7 +140,7 @@ export const makeClusterGate = <Name extends string, Id extends string, ENotTake
         const joined = yield* Deferred.make<Sharding.Sharding["Service"]>();
         const hosted: HostedEntity = {
           kind: "entity",
-          entity: entity as unknown as HostedEntity["entity"],
+          entity: hostedEntity,
           instance: Effect.succeed(holding),
           context: Context.empty(),
           options: gateOptions,
@@ -144,10 +149,12 @@ export const makeClusterGate = <Name extends string, Id extends string, ENotTake
           hosted,
           Layer.effectDiscard(
             Effect.gen(function* () {
-              yield* Deferred.succeed(joined, yield* Sharding.Sharding);
+              const sharding = yield* Sharding.Sharding;
+              yield* Deferred.succeed(joined, sharding);
             }),
           ),
         );
+
         return entity.client.pipe(
           Effect.provideServiceEffect(Sharding.Sharding, Deferred.await(joined)),
           gateOver,

@@ -34,6 +34,7 @@ export const ReviewCheckLive = ReviewCheck.toLayer(
   Effect.gen(function* () {
     const reviews = yield* Review;
     const gate = yield* Gate;
+
     return Effect.fn(function* ({ reviewId, replyId }) {
       yield* DurableClock.sleep({
         name: "wait",
@@ -57,6 +58,7 @@ export const ReviewCheckLive = ReviewCheck.toLayer(
               startedAt: reply.writtenAt,
             })
             .pipe(Effect.catchDefect(() => Effect.succeed({ _tag: "Unknown" as const })));
+
           return answer._tag === "Unknown" ? null : { shown: answer._tag === "Shown", at };
         }),
       });

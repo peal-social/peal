@@ -35,6 +35,7 @@ export class ListEnrollments extends Domain.Query(
 export const ListEnrollmentsLive = ListEnrollments.toLayer(
   Effect.gen(function* () {
     const store = yield* SequenceStore;
+
     return Effect.fn(function* (input, page) {
       const actor = yield* memberWith(readAutomations);
       return yield* store.pageEnrollments({

@@ -24,6 +24,7 @@ export const EraseNoticesLive = EraseNotices.toLayer(
   Effect.gen(function* () {
     const index = yield* NoticeIndex;
     const notices = yield* Notice;
+
     return Effect.fn(function* ({ key }) {
       const ids = yield* Activity.make({
         name: "list",

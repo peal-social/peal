@@ -15,8 +15,10 @@ import { InMemoryService, State } from "alchemy/State";
 import type { ResourceState } from "alchemy/State/ResourceState";
 import { PlatformServices } from "alchemy/Util/PlatformServices";
 import * as Effect from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import { Providers } from "../src/Dedibox/Providers.ts";
 import type { ServerAttributes } from "../src/Dedibox/Server.ts";
@@ -30,7 +32,19 @@ export interface Recorded {
   readonly removalPolicy: string | undefined;
 }
 
-type Props = Readonly<Record<string, unknown>>;
+type PropValue =
+  | string
+  | number
+  | boolean
+  | null
+  | undefined
+  | Redacted.Redacted<string>
+  | ReadonlyArray<PropValue>
+  | Props;
+
+interface Props {
+  readonly [key: string]: PropValue;
+}
 
 /** The server a lookup finds: synthetic, at a documentation address. */
 export const syntheticServer = (hostname: string): ServerAttributes => ({
@@ -51,28 +65,37 @@ export const syntheticServer = (hostname: string): ServerAttributes => ({
  * exists before, every reconcile answers with its props, and a server
  * lookup finds the synthetic server of that name.
  */
-const recordingProvider = (type: string) => ({
+const recordingProvider = <R extends ResourceLike>(type: string): ProviderService<R> => ({
   list: () => Effect.succeed([]),
   read: () => Effect.undefined,
-  lookup: (props: Props) =>
-    Effect.succeed(
-      type === "Peal.Dedibox.Server" ? syntheticServer(String(props["hostname"])) : undefined,
-    ),
-  reconcile: ({ news }: { readonly news: Props }) =>
-    Effect.succeed(
-      type === "Hetzner.Server"
-        ? {
-            ...news,
-            id: 3003,
-            serverId: 3003,
-            ipv4: "192.0.2.20",
-            firewallIds: [],
-            labels: news["labels"],
-          }
-        : type === "Hetzner.Firewall" || type === "Hetzner.SshKey"
-          ? { ...news, id: type === "Hetzner.Firewall" ? 4004 : 5005 }
-          : news,
-    ),
+  lookup: (props) => {
+    const record = (props ?? {}) as Props;
+    const hostname = record["hostname"];
+    return Effect.succeed(
+      (type === "Peal.Dedibox.Server"
+        ? syntheticServer(Predicate.isString(hostname) ? hostname : "")
+        : undefined) as any,
+    );
+  },
+  reconcile: ({ news }) => {
+    const record = (news ?? {}) as Props;
+    let output: Props = record;
+    if (type === "Hetzner.Server") {
+      output = {
+        ...record,
+        id: 3003,
+        serverId: 3003,
+        ipv4: "192.0.2.20",
+        firewallIds: [],
+        labels: record["labels"],
+      };
+    } else if (type === "Hetzner.Firewall") {
+      output = { ...record, id: 4004 };
+    } else if (type === "Hetzner.SshKey") {
+      output = { ...record, id: 5005 };
+    }
+    return Effect.succeed(output as any);
+  },
   delete: () => Effect.void,
 });
 
@@ -81,8 +104,7 @@ const recordingCollection: ProviderCollectionService = {
   // SAFETY: the engine hands each provider its own resource's props and
   // stores what it answers; a recording provider answers with the props,
   // or the synthetic server for a lookup, which is all the stack reads.
-  get: <R extends ResourceLike>(type: string) =>
-    recordingProvider(type) as unknown as ProviderService<R>,
+  get: <R extends ResourceLike>(type: string) => recordingProvider<R>(type),
   providers: {},
 };
 
@@ -105,7 +127,11 @@ const toRecorded = (row: ResourceState): Recorded => ({
  * declared and what it output. Nothing leaves the process.
  */
 export const recordStack = <A, E>(
-  program: Effect.Effect<A, E, Layer.Success<typeof recordingProviders> | Stage>,
+  program: Effect.Effect<
+    A,
+    E,
+    Layer.Success<typeof recordingProviders> | FileSystem.FileSystem | Stage
+  >,
   options: { readonly stack: string; readonly stage: string },
 ) => {
   const rows: Record<string, Record<string, Record<string, ResourceState>>> = {};
@@ -119,6 +145,7 @@ export const recordStack = <A, E>(
       Effect.flatMap((plan) => Apply.apply(plan)),
       Effect.provide(compiled.services),
     );
+
     const recorded = Object.values(rows[options.stack]?.[options.stage] ?? {}).map(toRecorded);
     return { output, recorded };
   }).pipe(

@@ -42,31 +42,55 @@ export const RealPlatforms = Layer.effect(
   PlatformAdapters,
   Effect.gen(function* () {
     const { publicUrl } = yield* settings;
+    const bluesky = yield* blueskySettings;
     const adapters: Array<AnyAdapter> = [
-      yield* blueskyAdapter(yield* blueskySettings),
+      yield* blueskyAdapter(bluesky),
       yield* mastodonAdapter({ website: publicUrl }),
     ];
     // TikTok and Snapchat, where their apps are set (`TikTok/TikTokSettings.ts`, `Snapchat/SnapchatSettings.ts`).
     const tiktok = yield* tiktokSettings;
-    if (tiktok !== null) adapters.push(yield* tiktokAdapter(tiktok));
+    if (tiktok !== null) {
+      const adapter = yield* tiktokAdapter(tiktok);
+      adapters.push(adapter);
+    }
     const snapchat = yield* snapchatSettings;
-    if (snapchat !== null) adapters.push(yield* snapchatAdapter(snapchat));
+    if (snapchat !== null) {
+      const adapter = yield* snapchatAdapter(snapchat);
+      adapters.push(adapter);
+    }
     // Facebook Pages, Instagram and Threads, where Meta's apps are set (`Meta/MetaSettings.ts`).
-    adapters.push(...(yield* metaAdapters(yield* metaSettings)));
+    const meta = yield* metaSettings;
+    const metaEntries = yield* metaAdapters(meta);
+    adapters.push(...metaEntries);
     // WhatsApp Business Cloud API, where WhatsApp/Meta app settings are set.
     const whatsapp = yield* whatsappSettings;
-    if (whatsapp !== null) adapters.push(yield* whatsappAdapter(whatsapp));
+    if (whatsapp !== null) {
+      const adapter = yield* whatsappAdapter(whatsapp);
+      adapters.push(adapter);
+    }
     // YouTube and Google Business Profile, where their Google clients are set (`Google/GoogleSettings.ts`).
-    adapters.push(...(yield* googleAdapters));
+    const googleEntries = yield* googleAdapters;
+    adapters.push(...googleEntries);
     // X, LinkedIn and Pinterest, where their apps are set (`X/XSettings.ts`, `LinkedIn/LinkedInSettings.ts`, `Pinterest/PinterestSettings.ts`).
     const x = yield* xSettings;
-    if (x !== null) adapters.push(yield* xAdapter(x));
+    if (x !== null) {
+      const adapter = yield* xAdapter(x);
+      adapters.push(adapter);
+    }
     const linkedin = yield* linkedinSettings;
-    if (linkedin !== null) adapters.push(yield* linkedinAdapter(linkedin));
+    if (linkedin !== null) {
+      const adapter = yield* linkedinAdapter(linkedin);
+      adapters.push(adapter);
+    }
     const pinterest = yield* pinterestSettings;
-    if (pinterest !== null) adapters.push(yield* pinterestAdapter(pinterest));
+    if (pinterest !== null) {
+      const adapter = yield* pinterestAdapter(pinterest);
+      adapters.push(adapter);
+    }
     // Discord, Telegram and Slack, and the blog sites' accounts (`ChatAndSiteSettings.ts`).
-    adapters.push(...(yield* chatAndSiteAccounts));
+    const chatAndSiteEntries = yield* chatAndSiteAccounts;
+    adapters.push(...chatAndSiteEntries);
+
     return PlatformAdapters.of({
       of: (platform) => adapters.find((adapter) => adapter.platform === platform),
       platforms: adapters.map((adapter) => adapter.platform),

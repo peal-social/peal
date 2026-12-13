@@ -1,6 +1,9 @@
 import { createHash } from "node:crypto";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Match from "effect/Match";
+import * as Record from "effect/Record";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import {
   type NoAnswer,
@@ -22,7 +25,7 @@ export interface Incoming {
   readonly method: string;
   readonly path: string;
   readonly query: URLSearchParams;
-  readonly headers: Readonly<Record<string, string>>;
+  readonly headers: Readonly<globalThis.Record<string, string>>;
   readonly text: string;
   readonly json: unknown;
   readonly bytes: Uint8Array;
@@ -63,7 +66,7 @@ export interface Reply {
   readonly status: number;
   readonly body?: unknown;
   /** Headers besides the JSON content type (lower-case names): a created resource's id, an upload's ETag. */
-  readonly headers?: Readonly<Record<string, string>>;
+  readonly headers?: Readonly<globalThis.Record<string, string>>;
   /** A body sent as it is, not as JSON (a text answer). */
   readonly text?: string;
 }
@@ -83,7 +86,7 @@ const parse = (text: string): unknown => {
 export type Fate = "answer" | "loseAnswer" | "unreachable";
 
 /** The fakes, by origin, behind `PlatformHttp`; `fates` holds how the next requests to each go. */
-export const fakeHttp = (servers: Readonly<Record<string, Handler>>) => {
+export const fakeHttp = (servers: Readonly<globalThis.Record<string, Handler>>) => {
   const fates = new Map<
     string,
     Array<{ readonly match: (request: Incoming) => boolean; readonly fate: Fate }>
@@ -102,9 +105,7 @@ export const fakeHttp = (servers: Readonly<Record<string, Handler>>) => {
             method: request.method,
             path: request.url.pathname,
             query: request.url.searchParams,
-            headers: Object.fromEntries(
-              Object.entries(request.headers).map(([name, value]) => [name.toLowerCase(), value]),
-            ),
+            headers: Record.mapKeys(request.headers, (name) => name.toLowerCase()),
             text,
             json: parse(text),
             bytes,
@@ -141,17 +142,17 @@ export const fakeHttp = (servers: Readonly<Record<string, Handler>>) => {
   };
 };
 
-const base64url = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
+const base64url = <T>(value: T) => Buffer.from(JSON.stringify(value)).toString("base64url");
 
 /** A made-up JWT that says when it expires; no signature anyone checks. */
 export const syntheticJwt = (subject: string, expiresInSeconds: number, nonce: number) =>
   `${base64url({ alg: "none" })}.${base64url({ sub: subject, exp: Math.floor(Date.now() / 1000) + expiresInSeconds, n: nonce })}.synthetic`;
 
 /** A post as the AppView shows it (`app.bsky.feed.defs#postView`). */
-const postView = (
+const postView = <T>(
   uri: string,
   author: { readonly did: string; readonly handle: string },
-  record: unknown,
+  record: T,
 ) => ({
   $type: "app.bsky.feed.defs#postView",
   uri,
@@ -166,7 +167,7 @@ export interface BlueskyRecord {
   readonly collection: string;
   readonly rkey: string;
   readonly uri: string;
-  readonly value: Record<string, unknown>;
+  readonly value: Schema.JsonObject;
 }
 
 /**
@@ -240,20 +241,20 @@ export const fakeBluesky = (
       return { status: 200, body: issue() };
     }
     if (refusing || !authorized(request, access)) return expired;
-    switch (method) {
-      case "app.bsky.actor.getProfile":
-        return {
-          status: 200,
-          body: {
-            did: account.did,
-            handle: account.handle,
-            displayName: "Synthetic Sky",
-            followersCount: 12,
-            followsCount: 3,
-            postsCount: records.length,
-          },
-        };
-      case "com.atproto.repo.uploadBlob":
+    return Match.value(method).pipe(
+      Match.withReturnType<Reply>(),
+      Match.when("app.bsky.actor.getProfile", () => ({
+        status: 200,
+        body: {
+          did: account.did,
+          handle: account.handle,
+          displayName: "Synthetic Sky",
+          followersCount: 12,
+          followsCount: 3,
+          postsCount: records.length,
+        },
+      })),
+      Match.when("com.atproto.repo.uploadBlob", () => {
         blobs.push({
           size: request.bytes.byteLength,
           mimeType: request.headers["content-type"] ?? "",
@@ -269,11 +270,12 @@ export const fakeBluesky = (
             },
           },
         };
-      case "com.atproto.repo.createRecord": {
+      }),
+      Match.when("com.atproto.repo.createRecord", () => {
         const body = request.json as {
           collection: string;
           rkey: string;
-          record: Record<string, unknown>;
+          record: Schema.JsonObject;
         };
         if (
           records.some((each) => each.collection === body.collection && each.rkey === body.rkey)
@@ -286,8 +288,8 @@ export const fakeBluesky = (
         const uri = `at://${account.did}/${body.collection}/${body.rkey}`;
         records.push({ collection: body.collection, rkey: body.rkey, uri, value: body.record });
         return { status: 200, body: { uri, cid: `bafy-synthetic-cid-${records.length}` } };
-      }
-      case "com.atproto.repo.getRecord": {
+      }),
+      Match.when("com.atproto.repo.getRecord", () => {
         const found = records.find(
           (each) =>
             each.collection === request.query.get("collection") &&
@@ -299,16 +301,16 @@ export const fakeBluesky = (
               status: 200,
               body: { uri: found.uri, cid: `bafy-synthetic-cid-${found.rkey}`, value: found.value },
             };
-      }
-      case "com.atproto.repo.deleteRecord": {
+      }),
+      Match.when("com.atproto.repo.deleteRecord", () => {
         const body = request.json as { collection: string; rkey: string };
         const index = records.findIndex(
           (each) => each.collection === body.collection && each.rkey === body.rkey,
         );
         if (index !== -1) records.splice(index, 1);
         return { status: 200, body: {} };
-      }
-      case "app.bsky.feed.getPosts": {
+      }),
+      Match.when("app.bsky.feed.getPosts", () => {
         const uri = request.query.get("uris") ?? "";
         const found = records.find((each) => each.uri === uri);
         return {
@@ -328,10 +330,15 @@ export const fakeBluesky = (
                   ],
           },
         };
-      }
-      case "app.bsky.feed.getPostThread": {
+      }),
+      Match.when("app.bsky.feed.getPostThread", () => {
+        interface ThreadViewPost {
+          readonly $type: "app.bsky.feed.defs#threadViewPost";
+          readonly post: ReturnType<typeof postView>;
+          readonly replies: ReadonlyArray<ThreadViewPost>;
+        }
         const uri = request.query.get("uri") ?? "";
-        const node = (at: string): unknown => ({
+        const node = (at: string): ThreadViewPost => ({
           $type: "app.bsky.feed.defs#threadViewPost",
           post: postView(
             at,
@@ -339,8 +346,9 @@ export const fakeBluesky = (
             { $type: "app.bsky.feed.post", text: "", createdAt: new Date().toISOString() },
           ),
           replies: replies
+            .values()
             .filter((each) => each.parent === at)
-            .map((each) => ({
+            .map((each): ThreadViewPost => ({
               $type: "app.bsky.feed.defs#threadViewPost",
               post: postView(
                 each.uri,
@@ -352,15 +360,15 @@ export const fakeBluesky = (
                 },
               ),
               replies: [],
-            })),
+            }))
+            .toArray(),
         });
         return records.some((each) => each.uri === uri)
           ? { status: 200, body: { thread: node(uri) } }
           : { status: 400, body: { error: "NotFound", message: "synthetic: not found" } };
-      }
-      default:
-        return { status: 404, body: { error: "MethodNotImplemented" } };
-    }
+      }),
+      Match.orElse(() => ({ status: 404, body: { error: "MethodNotImplemented" } })),
+    );
   };
   return {
     origin,
@@ -413,16 +421,16 @@ export const fakeMastodon = (origin: string, options: { readonly processing?: bo
     readonly visibility?: string;
     spoiler?: string;
     sensitive?: boolean;
-    readonly poll?: unknown;
-    readonly sent?: Record<string, unknown>;
+    readonly poll?: Schema.Json;
+    readonly sent?: Schema.JsonObject;
   }
   const statuses: Array<FakeStatus> = [];
-  const accts: Readonly<Record<string, string>> = {
-    "109": "synthetic",
-    "77": "reader@elsewhere.example",
-  };
+  const accts = new Map<string, string>([
+    ["109", "synthetic"],
+    ["77", "reader@elsewhere.example"],
+  ]);
   const mentioned = (text: string) =>
-    Object.entries(accts)
+    Array.from(accts.entries())
       .filter(([, acct]) =>
         new RegExp(`(^|\\s)@${acct.replaceAll(".", "\\.")}(\\s|$)`, "u").test(text),
       )
@@ -518,13 +526,17 @@ export const fakeMastodon = (origin: string, options: { readonly processing?: bo
       reblogs_count: 1,
       replies_count: statuses.filter((each) => each.inReplyTo === status.id && !each.deleted)
         .length,
-      account: { id: status.account, acct: accts[status.account] ?? "someone", display_name: "" },
+      account: {
+        id: status.account,
+        acct: accts.get(status.account) ?? "someone",
+        display_name: "",
+      },
       media_attachments: status.mediaIds.map((id) => ({ id })),
       visibility: status.visibility ?? "public",
       spoiler_text: status.spoiler ?? "",
       sensitive: status.sensitive ?? false,
       poll: status.poll ?? null,
-      mentions: mentioned(status.text).map((id) => ({ id, acct: accts[id] ?? "" })),
+      mentions: mentioned(status.text).map((id) => ({ id, acct: accts.get(id) ?? "" })),
     });
     const live = () => statuses.filter((each) => !each.deleted);
     const descendantsOf = (id: string): Array<FakeStatus> =>
@@ -550,7 +562,7 @@ export const fakeMastodon = (origin: string, options: { readonly processing?: bo
             id: `conv-${key.replaceAll(",", "-")}`,
             accounts: key
               .split(",")
-              .map((id) => ({ id, acct: accts[id] ?? "someone", display_name: "" })),
+              .map((id) => ({ id, acct: accts.get(id) ?? "someone", display_name: "" })),
             last_status: last === undefined ? null : view(last),
             unread: false,
           };
@@ -569,8 +581,8 @@ export const fakeMastodon = (origin: string, options: { readonly processing?: bo
         visibility?: string;
         spoiler_text?: string;
         sensitive?: boolean;
-        poll?: unknown;
-      };
+        poll?: Schema.Json;
+      } & Schema.JsonObject;
       if (
         body.in_reply_to_id !== undefined &&
         !live().some((each) => each.id === body.in_reply_to_id)
@@ -626,7 +638,12 @@ export const fakeMastodon = (origin: string, options: { readonly processing?: bo
     origin,
     handler,
     apps: () => [...apps],
-    statuses: () => statuses.filter((each) => !each.deleted).map((each) => ({ ...each })),
+    statuses: () =>
+      statuses
+        .values()
+        .filter((each) => !each.deleted)
+        .map((each) => ({ ...each }))
+        .toArray(),
     media: () => [...media.entries()],
     /** The member approved Peal on the instance's page: the code the browser comes back with. */
     approve: (authorizeUrl: string) => {

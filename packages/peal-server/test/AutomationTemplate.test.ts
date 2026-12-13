@@ -122,7 +122,8 @@ describe("automated DM and reply send-time template interpolation", () => {
           .pipe(Effect.orDie);
 
         // Plant a comment written AFTER the automation started.
-        const afterStart = DateTime.add(yield* DateTime.now, { seconds: 2 });
+        const startedAt = yield* DateTime.now;
+        const afterStart = DateTime.add(startedAt, { seconds: 2 });
         yield* fake.change(
           plantComments("ig-media-tpl-1", [
             {

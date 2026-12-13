@@ -63,6 +63,7 @@ const digestOf = (...parts: ReadonlyArray<string>) => Hashes.sha256Hex(parts.joi
 /** A random secret a browser holds, and the digest the server keeps it under. */
 const drawn = Effect.gen(function* () {
   const value = yield* randomBase64Url(32);
+
   return { value, digest: yield* digestOf(value) };
 });
 
@@ -198,8 +199,10 @@ export const AdsSignInLive = Layer.effect(
     };
     const keep = (key: string, plain: string) =>
       Effect.gen(function* () {
-        const expiresAt = DateTime.addDuration(yield* DateTime.now, keptFor);
+        const now = yield* DateTime.now;
+        const expiresAt = DateTime.addDuration(now, keptFor);
         yield* store.put({ key, sealed: yield* cipher.seal(plain, key), expiresAt });
+
         return expiresAt;
       });
     const taken = <A>(key: string, schema: Schema.Codec<A, string>) =>
@@ -243,16 +246,15 @@ export const AdsSignInLive = Layer.effect(
           const signIn = yield* signInOf(network);
           const state = yield* drawn;
           const verifier = yield* randomBase64Url(32);
-          const expiresAt = yield* keep(
-            `ads-sign-in:${state.digest}`,
-            yield* Schema.encodeEffect(Started)({
-              workspaceId: who.workspaceId,
-              userId: who.userId,
-              network,
-              verifier,
-            }).pipe(Effect.orDie),
-          );
+          const startedPayload = yield* Schema.encodeEffect(Started)({
+            workspaceId: who.workspaceId,
+            userId: who.userId,
+            network,
+            verifier,
+          }).pipe(Effect.orDie);
+          const expiresAt = yield* keep(`ads-sign-in:${state.digest}`, startedPayload);
           const codeChallenge = yield* Hashes.sha256Base64Url(verifier);
+
           return {
             url: signIn.authorizationUrl({
               state: state.value,
@@ -275,7 +277,8 @@ export const AdsSignInLive = Layer.effect(
             codeVerifier: Redacted.make(kept.verifier),
             redirectUri: redirectUriOf(network),
           });
-          const connectionId = ConnectionId.make(yield* digestOf(who.workspaceId, network, person));
+          const connectionDigest = yield* digestOf(who.workspaceId, network, person);
+          const connectionId = ConnectionId.make(connectionDigest);
           // The person kept with the token: a network's deauthorize and data deletion callbacks name them.
           yield* tokens.save(connectionId, network, token, person);
           yield* internal.RecordSignIn({
@@ -284,12 +287,8 @@ export const AdsSignInLive = Layer.effect(
             network,
             userId: who.userId,
           });
-          const paced = yield* pace.take(
-            who.workspaceId,
-            connectionId,
-            network,
-            yield* DateTime.nowAsDate,
-          );
+          const now = yield* DateTime.nowAsDate;
+          const paced = yield* pace.take(who.workspaceId, connectionId, network, now);
           if (paced._tag === "Limited")
             return yield* ListingLimited.make({ until: paced.until.toISOString() });
           const listing = yield* signIn.accounts(token);
@@ -297,16 +296,15 @@ export const AdsSignInLive = Layer.effect(
             each.networkAccountId.startsWith(`${network}:`),
           );
           const selection = yield* drawn;
-          const expiresAt = yield* keep(
-            `ads-choice:${selection.digest}`,
-            yield* Schema.encodeEffect(Choosing)({
-              workspaceId: who.workspaceId,
-              userId: who.userId,
-              network,
-              connectionId,
-              accounts,
-            }).pipe(Effect.orDie),
-          );
+          const choosingPayload = yield* Schema.encodeEffect(Choosing)({
+            workspaceId: who.workspaceId,
+            userId: who.userId,
+            network,
+            connectionId,
+            accounts,
+          }).pipe(Effect.orDie);
+          const expiresAt = yield* keep(`ads-choice:${selection.digest}`, choosingPayload);
+
           return {
             selection: selection.value,
             expiresAt,
@@ -341,6 +339,7 @@ export const AdsSignInLive = Layer.effect(
             );
             adAccountIds.push(adAccountId);
           }
+
           return { adAccountIds };
         }),
       remove: (headers, connectionId) =>
@@ -360,6 +359,7 @@ export const AdsSignInLive = Layer.effect(
             reached.map((row) => row.networkAccountId),
             tokens.discard(connectionId),
           );
+
           return { adAccountIds: reached.map((row) => row.adAccountId) };
         }),
     });

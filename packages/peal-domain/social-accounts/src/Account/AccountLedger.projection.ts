@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import { Account } from "./Account.aggregate.ts";
 import { AccountIndex } from "./AccountIndex.ts";
 import { AccountConnected } from "./AdmitAccount.command.ts";
@@ -30,42 +31,38 @@ export class AccountLedger extends Domain.Projection(
 export const AccountLedgerLive = AccountLedger.toLayer(
   Effect.gen(function* () {
     const index = yield* AccountIndex;
+
     return {
       write: Effect.fn(function* (batch) {
         for (const { key, event } of batch) {
           const accountId = key.id;
-          switch (event._tag) {
-            case "AccountRequested":
-              yield* index.put({
+          yield* Match.valueTags(event, {
+            AccountRequested: (e) =>
+              index.put({
                 accountId,
-                workspaceId: event.workspaceId,
-                platform: event.platform,
+                workspaceId: e.workspaceId,
+                platform: e.platform,
                 held: "pending",
-                platformAccountId: event.platformAccountId,
-              });
-              break;
-            case "AccountConnected":
-              yield* index.put({
+                platformAccountId: e.platformAccountId,
+              }),
+            AccountConnected: (e) =>
+              index.put({
                 accountId,
-                workspaceId: event.workspaceId,
-                platform: event.platform,
+                workspaceId: e.workspaceId,
+                platform: e.platform,
                 held: "connected",
-              });
-              break;
-            case "AccountMovedIn":
-              yield* index.put({
+              }),
+            AccountMovedIn: (e) =>
+              index.put({
                 accountId,
-                workspaceId: event.workspaceId,
-                platform: event.platform,
+                workspaceId: e.workspaceId,
+                platform: e.platform,
                 held: "connected",
-                platformAccountId: event.platformAccountId,
-              });
-              break;
-            case "AccountRefused":
-            case "AccountDisconnected":
-              yield* index.remove(accountId);
-              break;
-          }
+                platformAccountId: e.platformAccountId,
+              }),
+            AccountRefused: () => index.remove(accountId),
+            AccountDisconnected: () => index.remove(accountId),
+          });
         }
       }),
       // `DropAccount` forgets an account a day after it left, by when its row is gone already.

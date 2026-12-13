@@ -27,6 +27,7 @@ const OnCluster = Layer.effect(
   Gate,
   Effect.gen(function* () {
     const sharding = yield* Sharding.Sharding;
+
     return gateOver(Effect.provideService(SocialAccountGate.client, Sharding.Sharding, sharding));
   }),
 ).pipe(Layer.provide(SocialAccountGateEntity), Layer.provideMerge(TestRunner.layer));
@@ -55,7 +56,8 @@ for (const [where, layer] of [
         const third = yield* Effect.forkChild(gate.serial(a, noted(log, "3", 10)));
         const answers = yield* Fiber.joinAll([first, second, third]);
         assert.deepStrictEqual(answers, ["1", "2", "3"]);
-        assert.deepStrictEqual(yield* Ref.get(log), [
+        const entries = yield* Ref.get(log);
+        assert.deepStrictEqual(entries, [
           "1:start",
           "1:end",
           "2:start",
@@ -73,7 +75,8 @@ for (const [where, layer] of [
         const slow = yield* Effect.forkChild(gate.serial(a, noted(log, "a", 300)));
         yield* Effect.sleep("30 millis");
         yield* gate.serial(b, noted(log, "b", 10));
-        assert.deepStrictEqual(yield* Ref.get(log), ["a:start", "b:start", "b:end"]);
+        const entries = yield* Ref.get(log);
+        assert.deepStrictEqual(entries, ["a:start", "b:start", "b:end"]);
         yield* Fiber.join(slow);
       }).pipe(Effect.provide(layer)),
     );
@@ -83,7 +86,8 @@ for (const [where, layer] of [
         const gate = yield* Gate;
         const failed = yield* gate.serial(a, Effect.fail("refused" as const)).pipe(Effect.flip);
         assert.strictEqual(failed, "refused");
-        assert.strictEqual(yield* gate.serial(a, Effect.succeed("next")), "next");
+        const next = yield* gate.serial(a, Effect.succeed("next"));
+        assert.strictEqual(next, "next");
       }).pipe(Effect.provide(layer)),
     );
   });
@@ -104,8 +108,10 @@ describe("the gate's two failures", () => {
       const gate = gateOver(Effect.succeed(refusing));
       const error = yield* gate.serial(a, Ref.set(ran, true)).pipe(Effect.flip);
       assert.strictEqual(error._tag, "NotTaken");
-      assert.strictEqual(yield* Ref.get(asked), 5);
-      assert.isFalse(yield* Ref.get(ran));
+      const attempts = yield* Ref.get(asked);
+      assert.strictEqual(attempts, 5);
+      const didRun = yield* Ref.get(ran);
+      assert.isFalse(didRun);
     }),
   );
 
@@ -124,7 +130,8 @@ describe("the gate's two failures", () => {
         .serial(a, Effect.sleep("500 millis").pipe(Effect.andThen(Ref.set(finished, true))))
         .pipe(Effect.flip);
       assert.strictEqual(error._tag, "Lost");
-      assert.isFalse(yield* Ref.get(finished));
+      const didFinish = yield* Ref.get(finished);
+      assert.isFalse(didFinish);
     }),
   );
 
@@ -138,8 +145,10 @@ describe("the gate's two failures", () => {
           ),
       });
       const gate = gateOver(Effect.succeed(holding));
-      assert.strictEqual(yield* gate.serial(a, Effect.succeed("done")), "done");
-      assert.isTrue(yield* Ref.get(released));
+      const answer = yield* gate.serial(a, Effect.succeed("done"));
+      assert.strictEqual(answer, "done");
+      const didRelease = yield* Ref.get(released);
+      assert.isTrue(didRelease);
     }),
   );
 });

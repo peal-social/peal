@@ -74,6 +74,7 @@ const refusedRead = (answer: PlatformAnswer) => {
 export const tiktokMetrics = (settings: TikTokSettings) =>
   Effect.gen(function* () {
     const http = yield* PlatformHttp;
+
     const reader: MetricsAdapter = {
       post: ({ secret, scopes, platformPostId }) =>
         Effect.gen(function* () {
@@ -89,6 +90,7 @@ export const tiktokMetrics = (settings: TikTokSettings) =>
             { query: { fields: "id,like_count,comment_count,share_count,view_count" } },
           ).pipe(Effect.mapError(() => PutOff.make()));
           if (!isOk(answer)) return yield* refusedRead(answer);
+
           const read = bodyAs(Videos)(answer);
           if (Option.isNone(read)) return { _tag: "Failed" } as const;
           const video = (read.value.data?.videos ?? []).find((each) => each.id === platformPostId);
@@ -131,6 +133,7 @@ export const tiktokMetrics = (settings: TikTokSettings) =>
             Option.fromUndefinedOr(data?.user),
           );
           if (Option.isNone(user)) return yield* PutOff.make();
+
           return {
             counters: {
               followers: user.value.follower_count ?? null,
@@ -158,6 +161,7 @@ export const tiktokMetrics = (settings: TikTokSettings) =>
           if (!isOk(answer)) return yield* refusedRead(answer);
           const read = bodyAs(Videos)(answer);
           if (Option.isNone(read)) return yield* PutOff.make();
+
           return (read.value.data?.videos ?? []).flatMap(
             (video): ReadonlyArray<ExternalPlatformPost> => {
               if (!videoId.test(video.id) || video.create_time === undefined) return [];

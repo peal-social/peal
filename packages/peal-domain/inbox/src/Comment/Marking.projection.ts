@@ -37,6 +37,7 @@ export const MarkingLive = Marking.toLayer(
   Effect.gen(function* () {
     const store = yield* CommentStore;
     const comments = yield* Comment;
+
     return {
       write: Effect.fn(function* (batch) {
         for (const { key } of batch) {

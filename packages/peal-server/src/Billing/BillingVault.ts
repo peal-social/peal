@@ -12,6 +12,7 @@ const keyWrap = Layer.unwrap(
     yield* Effect.logWarning(
       "PEAL_BILLING_ROOT_KEY is not set: the billing model's keys are stored unwrapped",
     );
+
     return Domain.NoKeyWrap;
   }),
 ).pipe(Layer.orDie);

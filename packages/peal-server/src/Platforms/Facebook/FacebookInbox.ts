@@ -22,6 +22,7 @@ import {
 import type { MetaBusinessOpContext } from "@distilled.cloud/meta-business/Protocol";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import {
   type CommentsRead,
@@ -247,6 +248,7 @@ export const facebookInbox = (settings: {
               refreshBy: null,
             } satisfies CommentsRead;
         }
+
         return { _tag: "Read", complete: false, comments, refreshBy: null } satisfies CommentsRead;
       }).pipe(
         Effect.catch((failed) => {
@@ -406,18 +408,15 @@ export const facebookInbox = (settings: {
                 : `${fbSyntheticReviewPrefix}${item.reviewer?.id === undefined ? "anon" : String(item.reviewer.id)}:${item.created_time}`;
             const rawRating = item.rating;
             const stars =
-              typeof rawRating === "number" &&
+              Predicate.isNumber(rawRating) &&
               Number.isInteger(rawRating) &&
               rawRating >= 1 &&
               rawRating <= 5
                 ? rawRating
                 : null;
-            const recommendationType =
-              item.recommendation_type === "positive"
-                ? ("positive" as const)
-                : item.recommendation_type === "negative"
-                  ? ("negative" as const)
-                  : null;
+            let recommendationType: "positive" | "negative" | null = null;
+            if (item.recommendation_type === "positive") recommendationType = "positive";
+            else if (item.recommendation_type === "negative") recommendationType = "negative";
             const pageReply = (item.open_graph_story?.comments?.data ?? []).find(
               (c) =>
                 c.from !== undefined && String(c.from.id) === pageId && c.message !== undefined,
@@ -437,6 +436,7 @@ export const facebookInbox = (settings: {
           if (after === null)
             return { _tag: "Read", complete: true, reviews } satisfies ReviewsRead;
         }
+
         return { _tag: "Read", complete: false, reviews } satisfies ReviewsRead;
       }).pipe(
         Effect.catch((failed) => {
@@ -574,6 +574,7 @@ export const facebookInbox = (settings: {
           if (after === null)
             return { _tag: "Read", complete: true, mentions } satisfies MentionsRead;
         }
+
         return { _tag: "Read", complete: false, mentions } satisfies MentionsRead;
       }).pipe(
         Effect.catch((failed) => {
@@ -635,6 +636,7 @@ export const facebookInbox = (settings: {
           after = nextCursor(listed.paging);
           if (after === null) break;
         }
+
         return labels;
       });
 
@@ -684,6 +686,7 @@ export const facebookInbox = (settings: {
           after = nextCursor(listed.paging);
           if (after === null) break;
         }
+
         return labels;
       });
 

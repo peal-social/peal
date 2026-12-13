@@ -27,7 +27,6 @@ import { hostScript, statusesOf } from "../src/Host/Script.ts";
 import { hostSteps } from "../src/Host/Steps.ts";
 import { servers } from "../src/Servers.ts";
 import { type HostSettings, serverSettings } from "../src/Settings.ts";
-import type { ServersOutputs } from "../src/Stack.ts";
 import { hostShims } from "./HostShims.ts";
 import { recordStack } from "./Recording.ts";
 
@@ -45,14 +44,8 @@ const host: HostSettings = production.host;
 describe("production's configuration, as the stack declares it", () => {
   it.effect("is applied over SSH through the SSH tunnel's host name, never the address", () =>
     Effect.gen(function* () {
-      // SAFETY: the program resolves to ServersOutputs once applied; its providers are the recording collection.
-      const program = servers(production) as unknown as Effect.Effect<
-        ServersOutputs,
-        unknown,
-        never
-      >;
       const { recorded } = yield* recordStack(
-        program.pipe(
+        servers(production).pipe(
           Effect.provideService(
             ConfigProvider.ConfigProvider,
             ConfigProvider.fromUnknown({ PEAL_ADMIN_SSH_PUBLIC_KEYS: syntheticKey }),

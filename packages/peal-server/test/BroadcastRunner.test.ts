@@ -6,7 +6,6 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalApi.api";
 import { BroadcastId } from "peal-domain-inbox/Broadcast/Broadcast.id";
 import { BroadcastStore, memoryBroadcastStore } from "peal-domain-inbox/Broadcast/BroadcastStore";
 import { ContactId } from "peal-domain-inbox/Contact/Contact.id";
@@ -19,6 +18,7 @@ import { executeBroadcast, sweepBroadcasts } from "../src/Inbox/BroadcastRunner.
 import { InboxGate } from "../src/Inbox/GateLive.ts";
 import type { InboxAdapter } from "../src/Inbox/InboxPlatforms.ts";
 import type { Secret } from "../src/SocialAccounts/TokenVault.ts";
+import { mockBillingClient, stubReceipt, stubView } from "./stubs.ts";
 
 // Regression tests for BroadcastRunner C-22:
 // - CancelledIsTerminal: concurrent cancel during delivery must never be overwritten.
@@ -38,13 +38,13 @@ const syntheticSecret: Secret = {
 };
 
 const makeBillingStub = () =>
-  Layer.succeed(BillingInternalApi.Client, {
-    Payer: {
-      get: (workspaceId: WorkspaceId) => Effect.succeed({ workspaceId, customerId: workspaceId }),
-    },
-    ClaimUsage: () => Effect.succeed({ events: [] }),
-    ReturnUsage: () => Effect.succeed({ events: [] }),
-  } as unknown as typeof BillingInternalApi.Client.Service);
+  mockBillingClient({
+    Payer: stubView((workspaceId: WorkspaceId) =>
+      Effect.succeed({ workspaceId, customerId: workspaceId }),
+    ),
+    ClaimUsage: () => Effect.succeed(stubReceipt("Billing:stub", { metered: false, used: 0 })),
+    ReturnUsage: () => Effect.succeed(stubReceipt("Billing:stub", undefined)),
+  });
 
 const makePartnersStub = () =>
   Layer.succeed(Partners, {
@@ -61,16 +61,18 @@ const makeGate = (
     through: (_socialAccountId, call) => {
       const adapter: InboxAdapter = {
         messages: {
-          send: (input: {
-            readonly platformConversationId: string;
-            readonly idempotencyKey: string;
-          }) =>
-            onSend({
-              platformConversationId: input.platformConversationId,
-              idempotencyKey: input.idempotencyKey,
-            }),
+          read: () => Effect.die(new Error("unused in BroadcastRunner test")),
+          send: (input) =>
+            Effect.map(
+              onSend({
+                platformConversationId: input.platformConversationId,
+                idempotencyKey: input.idempotencyKey,
+              }),
+              (sent) => ({ ...sent, permalink: null }),
+            ),
+          find: () => Effect.die(new Error("unused in BroadcastRunner test")),
         },
-      } as unknown as InboxAdapter;
+      };
       return call({
         adapter,
         secret: syntheticSecret,
@@ -136,6 +138,7 @@ describe("BroadcastRunner state-machine guarantees (C-22)", () => {
                 yield* Deferred.succeed(firstSendStarted, undefined);
                 yield* Deferred.await(allowFirstSendToFinish);
               }
+
               return { _tag: "Sent" as const, platformReplyId: `wamid-${sendCalls}` };
             }),
           ),
@@ -198,7 +201,8 @@ describe("BroadcastRunner state-machine guarantees (C-22)", () => {
           assert.isTrue(Option.isSome(result));
           assert.strictEqual(Option.getOrThrow(result).status, "cancelled");
 
-          const stored = Option.getOrThrow(yield* store.get(ws, bcId));
+          const storedOption = yield* store.get(ws, bcId);
+          const stored = Option.getOrThrow(storedOption);
           assert.strictEqual(stored.status, "cancelled");
           // Remaining recipients queued behind the cancelled broadcast must not all be delivered
           assert.isBelow(sentTo.length, contactIds.length);
@@ -268,7 +272,8 @@ describe("BroadcastRunner state-machine guarantees (C-22)", () => {
             t0,
           );
           // Simulate crash right after claiming c1
-          assert.strictEqual(yield* store.claimRecipient(bcPartial, c1, t0), true);
+          const claimedFirst = yield* store.claimRecipient(bcPartial, c1, t0);
+          assert.strictEqual(claimedFirst, true);
 
           // Broadcast 2: stranded in "sending" with ONLY c3 stuck in "sending" (no pending left)
           const bcOnlySending = BroadcastId.make("bcast-stranded-only-sending");
@@ -294,16 +299,16 @@ describe("BroadcastRunner state-machine guarantees (C-22)", () => {
             [{ contactId: c3, platformUserId: "wa-stale-3" }],
             t0,
           );
-          assert.strictEqual(yield* store.claimRecipient(bcOnlySending, c3, t0), true);
+          const claimedThird = yield* store.claimRecipient(bcOnlySending, c3, t0);
+          assert.strictEqual(claimedThird, true);
 
           // Before lease expires (2 min): active broadcasts must NOT be reaped
           const earlyCount = yield* sweepBroadcasts(DateTime.addDuration(t0, Duration.minutes(2)));
           assert.strictEqual(earlyCount, 0);
-          assert.strictEqual(Option.getOrThrow(yield* store.get(ws, bcPartial)).status, "sending");
-          assert.strictEqual(
-            Option.getOrThrow(yield* store.get(ws, bcOnlySending)).status,
-            "sending",
-          );
+          const partialBefore = yield* store.get(ws, bcPartial);
+          assert.strictEqual(Option.getOrThrow(partialBefore).status, "sending");
+          const onlySendingBefore = yield* store.get(ws, bcOnlySending);
+          assert.strictEqual(Option.getOrThrow(onlySendingBefore).status, "sending");
 
           // After lease expires (10 min): sweepBroadcasts recovers both stranded broadcasts
           const recoveredCount = yield* sweepBroadcasts(
@@ -312,7 +317,8 @@ describe("BroadcastRunner state-machine guarantees (C-22)", () => {
           assert.strictEqual(recoveredCount, 2);
 
           // Broadcast 1: c1 settled as failed ("interrupted") — never double-sent; c2 delivered; broadcast completed
-          const partialAfter = Option.getOrThrow(yield* store.get(ws, bcPartial));
+          const partialAfterOption = yield* store.get(ws, bcPartial);
+          const partialAfter = Option.getOrThrow(partialAfterOption);
           assert.strictEqual(partialAfter.status, "completed");
           assert.strictEqual(partialAfter.counts.sending, 0);
           assert.strictEqual(partialAfter.counts.pending, 0);
@@ -331,7 +337,8 @@ describe("BroadcastRunner state-machine guarantees (C-22)", () => {
           assert.strictEqual(failedPage.entries[0]?.failureReason, "interrupted");
 
           // Broadcast 2: c3 settled as failed ("interrupted") and broadcast finalized to "failed"
-          const onlySendingAfter = Option.getOrThrow(yield* store.get(ws, bcOnlySending));
+          const onlySendingAfterOption = yield* store.get(ws, bcOnlySending);
+          const onlySendingAfter = Option.getOrThrow(onlySendingAfterOption);
           assert.strictEqual(onlySendingAfter.status, "failed");
           assert.strictEqual(onlySendingAfter.counts.sending, 0);
           assert.strictEqual(onlySendingAfter.counts.failed, 1);
@@ -362,10 +369,12 @@ describe("BroadcastRunner state-machine guarantees (C-22)", () => {
             [{ contactId: c4, platformUserId: "wa-stale-4" }],
             t0,
           );
-          assert.strictEqual(yield* store.claimRecipient(bcCancelledOrphan, c4, t0), true);
+          const claimedFourth = yield* store.claimRecipient(bcCancelledOrphan, c4, t0);
+          assert.strictEqual(claimedFourth, true);
 
           yield* sweepBroadcasts(DateTime.addDuration(t0, Duration.minutes(10)));
-          const cancelledAfter = Option.getOrThrow(yield* store.get(ws, bcCancelledOrphan));
+          const cancelledAfterOption = yield* store.get(ws, bcCancelledOrphan);
+          const cancelledAfter = Option.getOrThrow(cancelledAfterOption);
           assert.strictEqual(cancelledAfter.status, "cancelled");
           assert.strictEqual(cancelledAfter.counts.sending, 0);
           assert.strictEqual(cancelledAfter.counts.failed, 1);
@@ -396,6 +405,7 @@ describe("BroadcastRunner state-machine guarantees (C-22)", () => {
               sentTo.push(input.platformConversationId);
               yield* Deferred.succeed(sendEntered, undefined);
               yield* Deferred.await(releaseSend);
+
               return { _tag: "Sent" as const, platformReplyId: `wamid-${sentTo.length}` };
             }),
           ),

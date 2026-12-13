@@ -4,6 +4,7 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
@@ -102,44 +103,35 @@ const listed = (platform: Platform, adapter: AnyAdapter) => ({
   },
 });
 
+const statusByTag: ReadonlyMap<string, number> = new Map([
+  ["Unauthorized", 401],
+  ["MissingPermission", 403],
+  ["NotConnectable", 404],
+  ["WorkspaceNotFound", 404],
+  ["AccountNotFound", 404],
+  ["LinkNotFound", 404],
+  ["AlreadyConnected", 409],
+  ["AccountIdTaken", 409],
+  ["ReconnectMismatch", 409],
+  ["ConnectLimited", 429],
+  ["Unavailable", 503],
+  ["RpcClientError", 503],
+  ["ConsistencyTimeout", 503],
+  ["InvalidConnectState", 400],
+  ["NotOffered", 400],
+  ["SchemaError", 400],
+  ["HttpServerError", 400],
+]);
+
 /** The status of each refusal: the platform's, the server's, the model's. */
-const statusOf = (tag: string): number => {
-  switch (tag) {
-    case "Unauthorized":
-      return 401;
-    case "MissingPermission":
-      return 403;
-    case "NotConnectable":
-    case "WorkspaceNotFound":
-    case "AccountNotFound":
-    case "LinkNotFound":
-      return 404;
-    case "AlreadyConnected":
-    case "AccountIdTaken":
-    case "ReconnectMismatch":
-      return 409;
-    case "ConnectLimited":
-      return 429;
-    case "Unavailable":
-    case "RpcClientError":
-    case "ConsistencyTimeout":
-      return 503;
-    case "InvalidConnectState":
-    case "NotOffered":
-    case "SchemaError":
-    case "HttpServerError":
-      return 400;
-    default:
-      return 422;
-  }
-};
+const statusOf = (tag: string): number => statusByTag.get(tag) ?? 422;
 
 /** A refusal as the browser reads it: its kind, and the reason the platform's refusals carry. */
 const refused = (failure: { readonly _tag: string }) =>
   HttpServerResponse.json(
     {
       _tag: failure._tag,
-      ...("reason" in failure && typeof failure.reason === "string"
+      ...("reason" in failure && Predicate.isString(failure.reason)
         ? { reason: failure.reason }
         : {}),
     },
@@ -167,7 +159,8 @@ const asMember = <A, R>(
     const request = yield* HttpServerRequest;
     const params = yield* HttpRouter.params;
     const platform = yield* platformOf(params);
-    const body = yield* Schema.decodeEffect(read)(yield* request.json);
+    const rawBody = yield* request.json;
+    const body = yield* Schema.decodeEffect(read)(rawBody);
     const client = yield* SocialAccountsInternalApi.Client;
     return yield* act(client, atSurface("api", request.headers), body, platform);
   }).pipe(Effect.catch((failure) => refused(failure)));
@@ -296,7 +289,8 @@ export const LinkRoutes = Layer.mergeAll(
       const token = request.headers[linkTokenHeader];
       if (token === undefined) return yield* refused({ _tag: "LinkNotFound" });
       const internal = yield* SocialAccountsInternalApi.Client;
-      const hosted = yield* internal.Hosted.get(ConnectLinkId.make(yield* sha256(token)), {
+      const tokenDigest = yield* sha256(token);
+      const hosted = yield* internal.Hosted.get(ConnectLinkId.make(tokenDigest), {
         atLeast: [],
       });
       if (hosted === null || hosted._tag === "Unknown")
@@ -350,8 +344,10 @@ export const LinkRoutes = Layer.mergeAll(
       const request = yield* HttpServerRequest;
       const token = request.headers[linkTokenHeader];
       if (token === undefined) return yield* refused({ _tag: "LinkNotFound" });
-      const linkId = ConnectLinkId.make(yield* sha256(token));
-      const body = yield* Schema.decodeUnknownEffect(LinkStart)(yield* request.json);
+      const tokenDigest = yield* sha256(token);
+      const linkId = ConnectLinkId.make(tokenDigest);
+      const rawBody = yield* request.json;
+      const body = yield* Schema.decodeUnknownEffect(LinkStart)(rawBody);
       const internal = yield* SocialAccountsInternalApi.Client;
       const hosted = yield* internal.Hosted.get(linkId, { atLeast: [] });
       if (hosted === null || hosted._tag !== "Open" || !hosted.waiting.includes(body.platform)) {
@@ -422,8 +418,10 @@ export const LinkRoutes = Layer.mergeAll(
       const request = yield* HttpServerRequest;
       const token = request.headers[linkTokenHeader];
       if (token === undefined) return yield* refused({ _tag: "LinkNotFound" });
-      const linkId = ConnectLinkId.make(yield* sha256(token));
-      const body = yield* Schema.decodeUnknownEffect(LinkSecret)(yield* request.json);
+      const tokenDigest = yield* sha256(token);
+      const linkId = ConnectLinkId.make(tokenDigest);
+      const rawBody = yield* request.json;
+      const body = yield* Schema.decodeUnknownEffect(LinkSecret)(rawBody);
       const internal = yield* SocialAccountsInternalApi.Client;
       const hosted = yield* internal.Hosted.get(linkId, { atLeast: [] });
       if (hosted === null || hosted._tag !== "Open" || !hosted.waiting.includes(body.platform)) {
@@ -469,7 +467,8 @@ export const LinkRoutes = Layer.mergeAll(
     "/api/connect/handoff",
     Effect.gen(function* () {
       const request = yield* HttpServerRequest;
-      const body = yield* Schema.decodeUnknownEffect(HandoffCallback)(yield* request.json);
+      const rawBody = yield* request.json;
+      const body = yield* Schema.decodeUnknownEffect(HandoffCallback)(rawBody);
       const flow = yield* ConnectFlow;
       const linkClients = yield* LinkClients;
       const outcome = yield* flow.handoffCallback(linkClients.asActor, {
@@ -501,7 +500,8 @@ export const LinkRoutes = Layer.mergeAll(
     "/api/connect/handoff/accounts",
     Effect.gen(function* () {
       const request = yield* HttpServerRequest;
-      const body = yield* Schema.decodeUnknownEffect(HandoffChoose)(yield* request.json);
+      const rawBody = yield* request.json;
+      const body = yield* Schema.decodeUnknownEffect(HandoffChoose)(rawBody);
       const flow = yield* ConnectFlow;
       const linkClients = yield* LinkClients;
       const outcome = yield* flow.handoffChoose(linkClients.asActor, {
@@ -534,8 +534,10 @@ function linkStep<A>(
     const token = request.headers[linkTokenHeader];
     const nonce = request.cookies[linkCookie];
     if (token === undefined || nonce === undefined) return yield* refused({ _tag: "LinkNotFound" });
-    const linkId = ConnectLinkId.make(yield* sha256(token));
-    const json = (yield* request.json) as Record<string, unknown>;
+    const tokenDigest = yield* sha256(token);
+    const linkId = ConnectLinkId.make(tokenDigest);
+    const rawBody = yield* request.json;
+    const json = yield* Schema.decodeUnknownEffect(Schema.JsonObject)(rawBody);
     const platform = yield* Schema.decodeUnknownEffect(SocialPlatform)(json["platform"]);
     const body = yield* Schema.decodeEffect(read)(json);
     const internal = yield* SocialAccountsInternalApi.Client;
@@ -550,7 +552,8 @@ function linkStep<A>(
       { consistency: "strong" },
     );
     const client = yield* (yield* LinkClients).as({ linkId, workspaceId: hosted.workspaceId });
-    const ended = yield* act(yield* ConnectFlow, client, body, platform);
+    const flow = yield* ConnectFlow;
+    const ended = yield* act(flow, client, body, platform);
     if (ended._tag === "Connected") {
       const [first, ...rest] = ended.socialAccountIds;
       if (first !== undefined) {

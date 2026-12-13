@@ -2,6 +2,7 @@ import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { DmRichPayload } from "peal-domain-inbox/Automation/Actions";
@@ -93,6 +94,7 @@ export const InboxGateLive = Layer.effect(
     const calls = yield* PlatformCalls;
     const adapters = yield* InboxPlatforms;
     const settings = yield* InboxSettings;
+
     return InboxGate.of({
       through: (socialAccountId, call) =>
         calls
@@ -119,17 +121,21 @@ export const InboxGateLive = Layer.effect(
             isTokenRefused,
           )
           .pipe(
-            Effect.catchTag("Unusable", ({ reason }) => {
-              switch (reason) {
-                case "reconnectNeeded":
-                  return Effect.fail(refused("reconnectNeeded"));
-                case "noAdapter":
-                case "noToken":
-                  return Effect.fail(refused("platformUnavailable"));
-                default:
-                  return Effect.fail(refused("socialAccountUnavailable"));
-              }
-            }),
+            Effect.catchTag("Unusable", ({ reason }) =>
+              Effect.fail(
+                refused(
+                  Match.value(reason).pipe(
+                    Match.withReturnType<FailureReason>(),
+                    Match.literals({
+                      reconnectNeeded: () => "reconnectNeeded",
+                      noAdapter: () => "platformUnavailable",
+                      noToken: () => "platformUnavailable",
+                    }),
+                    Match.orElse(() => "socialAccountUnavailable"),
+                  ),
+                ),
+              ),
+            ),
             // A renewal the platform did not answer, or a gate that did not take the call: nothing went out.
             Effect.catchTag(["Unavailable", "NotTaken"], () =>
               Effect.fail(refused("platformUnavailable")),
@@ -216,11 +222,9 @@ export const GateLive = Gate.toLayer(
           const text = item?.automated === true ? renderTemplate(rawText, fact.author) : rawText;
           if (!lookUp && text.trim() === "") return yield* refused("refused");
           const dmPayload =
-            item?.dmPayload === undefined
-              ? undefined
-              : item.automated === true
-                ? renderDmRichPayload(item.dmPayload, fact.author)
-                : item.dmPayload;
+            item?.dmPayload !== undefined && item.automated === true
+              ? renderDmRichPayload(item.dmPayload, fact.author)
+              : item?.dmPayload;
           return yield* run({
             secret,
             platformCommentId: fact.platformCommentId,
@@ -318,11 +322,9 @@ export const GateLive = Gate.toLayer(
             const rawText = item?.text ?? "";
             const text = item?.automated === true ? renderTemplate(rawText, participant) : rawText;
             const dmPayload =
-              item?.dmPayload === undefined
-                ? undefined
-                : item.automated === true
-                  ? renderDmRichPayload(item.dmPayload, participant)
-                  : item.dmPayload;
+              item?.dmPayload !== undefined && item.automated === true
+                ? renderDmRichPayload(item.dmPayload, participant)
+                : item?.dmPayload;
 
             let resolvedAttachments: ReadonlyArray<ResolvedOutgoingAttachment> | undefined;
             if (!lookUp && item?.attachments !== undefined && item.attachments.length > 0) {
@@ -445,6 +447,7 @@ export const GateLive = Gate.toLayer(
                 idempotencyKey: args.replyId,
                 startedAt: args.startedAt,
               });
+
               return answer._tag === "Sent" ? { _tag: "Sent" as const } : answer;
             }),
           ),
@@ -474,6 +477,7 @@ export const GateLive = Gate.toLayer(
                   : {}),
                 action: args.action,
               });
+
               return {};
             }),
           ),
@@ -492,6 +496,7 @@ export const GateLive = Gate.toLayer(
                 platformCommentId: fact.platformCommentId,
                 action: args.action,
               });
+
               return {};
             }),
           ),
@@ -510,6 +515,7 @@ export const GateLive = Gate.toLayer(
                 platformPostId: row.value.platformPostId,
                 action: args.action,
               });
+
               return {};
             }),
           ),
@@ -532,6 +538,7 @@ export const GateLive = Gate.toLayer(
                   : {}),
                 action: args.action,
               });
+
               return {};
             }),
           ),
@@ -545,6 +552,7 @@ export const GateLive = Gate.toLayer(
               const fact = yield* reviews.facts(args.reviewId);
               if (Option.isNone(fact)) return yield* refused("reviewGone");
               yield* deleteReply({ secret, platformReviewId: fact.value.platformReviewId });
+
               return {};
             }),
           ),
@@ -564,6 +572,7 @@ export const GateLive = Gate.toLayer(
                 if ((yield* reader.messagesSwitch(other))._tag === "On") return {};
               }
               yield* unfollow({ secret });
+
               return {};
             }),
           ),
@@ -585,6 +594,7 @@ export const GateLive = Gate.toLayer(
                 platformReviewId: fact.value.platformReviewId,
                 text: text.value,
               });
+
               return { _tag: found };
             }),
           )
@@ -602,6 +612,7 @@ export const GateLive = Gate.toLayer(
                 return { _tag: "Unknown" as const };
               }
               const follows = yield* adapter.checkFollower({ secret, platformUserId });
+
               return follows ? { _tag: "Following" as const } : { _tag: "NotFollowing" as const };
             }),
           )
@@ -621,6 +632,7 @@ export const GateLive = Gate.toLayer(
                 return { _tag: "Unknown" as const };
               }
               const follows = yield* adapter.checkFollower({ secret, platformUserId });
+
               return follows ? { _tag: "Following" as const } : { _tag: "NotFollowing" as const };
             }),
           )
@@ -665,6 +677,7 @@ export const GateLive = Gate.toLayer(
             row,
             now,
           );
+
           return {};
         }),
     };

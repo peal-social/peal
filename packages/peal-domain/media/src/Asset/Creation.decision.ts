@@ -56,6 +56,7 @@ export class Creation extends Domain.Decision(CreateUpload, {
     if (allowance.bytes !== null && used + cmd.byteSize > allowance.bytes) {
       return yield* StorageFull.make({ allowance: allowance.bytes, used, requested: cmd.byteSize });
     }
+
     return [
       asset.record(
         UploadCreated.make({

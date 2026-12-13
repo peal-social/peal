@@ -1,6 +1,7 @@
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { AdAccountId } from "peal-domain-ads/AdAccount/AdAccount.id";
@@ -78,12 +79,13 @@ export const AutomationsActionsLive = Layer.effect(
                   automationId: request.automationId,
                   runId: request.runId,
                 };
+          const bodyJson = yield* encodeJson(payload).pipe(Effect.mapError(invalidBody));
           const answer = yield* http
             .send({
               url,
               method: "POST",
               headers: { "content-type": "application/json" },
-              body: encoder.encode(yield* encodeJson(payload).pipe(Effect.mapError(invalidBody))),
+              body: encoder.encode(bodyJson),
               maxBytes: 64 * 1024,
               timeout: "10 seconds",
             })
@@ -101,11 +103,18 @@ export const AutomationsActionsLive = Layer.effect(
               retryable: answer.status >= 500 || answer.status === 429,
             });
           }
+
           return { delivered: true };
         }),
       callWebhook: (request) =>
         Effect.gen(function* () {
           const url = yield* parseHttpsUrl(request.url);
+          const bodyJson = yield* encodeJson(
+            request.body ?? {
+              automationId: request.automationId,
+              runId: request.runId,
+            },
+          ).pipe(Effect.mapError(invalidBody));
           const answer = yield* http
             .send({
               url,
@@ -114,14 +123,7 @@ export const AutomationsActionsLive = Layer.effect(
                 "content-type": "application/json",
                 ...request.headers,
               },
-              body: encoder.encode(
-                yield* encodeJson(
-                  request.body ?? {
-                    automationId: request.automationId,
-                    runId: request.runId,
-                  },
-                ).pipe(Effect.mapError(invalidBody)),
-              ),
+              body: encoder.encode(bodyJson),
               maxBytes: 128 * 1024,
               timeout: "10 seconds",
             })
@@ -139,6 +141,7 @@ export const AutomationsActionsLive = Layer.effect(
               retryable: answer.status >= 500 || answer.status === 429,
             });
           }
+
           return { status: answer.status };
         }),
       sendMessage: (request) =>
@@ -156,6 +159,7 @@ export const AutomationsActionsLive = Layer.effect(
             outputId: messageId,
             at: yield* DateTime.now,
           });
+
           return { messageId };
         }),
       replyToComment: (request) =>
@@ -166,6 +170,7 @@ export const AutomationsActionsLive = Layer.effect(
             outputId: replyId,
             at: yield* DateTime.now,
           });
+
           return { replyId };
         }),
       handoffConversation: () => Effect.succeed({ handedOff: true }),
@@ -261,6 +266,7 @@ export const AutomationsAdsActionsLive = Layer.effect(
               reason: "Boost budget must be positive",
             });
           }
+
           return {
             boostId: `boost:${adAccountId}:${postId}:${idempotencyKey}`.slice(0, 128),
             committed: budgetAmount,
@@ -276,6 +282,7 @@ export const AutomationsAdsActionsLive = Layer.effect(
           const since = DateTime.formatIsoDateUtc(DateTime.subtract(now, { days: lookbackDays }));
           const campaignPage = yield* insights.campaigns(account, { after: null, take: 100 });
           const days = yield* insights.days(account, { since, until }, { _tag: "Campaigns" });
+
           const totals = new Map<
             string,
             { spend: number; impressions: number; reach: number; clicks: number; results: number }
@@ -303,13 +310,15 @@ export const AutomationsAdsActionsLive = Layer.effect(
               clicks: 0,
               results: 0,
             };
+            let status: "active" | "paused" | "archived" = "archived";
+            if (c.status === "active") status = "active";
+            else if (c.status === "paused") status = "paused";
             return {
               adAccountId,
               objectId: c.campaignId,
               level,
               name: c.name,
-              status:
-                c.status === "active" ? "active" : c.status === "paused" ? "paused" : "archived",
+              status,
               budgetAmount: null,
               currency: "USD",
               spend: t.spend,
@@ -344,6 +353,7 @@ export const AutomationsAdsActionsLive = Layer.effect(
           const campaignPage = yield* insights.campaigns(account, { after: null, take: 100 });
           const names = new Map(campaignPage.entries.map((c) => [c.campaignId, c.name]));
           const rows = yield* insights.days(account, { since, until }, { _tag: "Campaigns" });
+
           return rows.map((row) => ({
             day: row.day,
             objectId: row.objectId,
@@ -370,13 +380,16 @@ export const AutomationsMeteringLive = Layer.effect(
   Effect.gen(function* () {
     const billing = yield* BillingInternalApi.Client;
     const context = yield* Effect.context<PayerClients>();
+
     return Metering.of({
       checkAllowance: (workspaceId) =>
         Effect.gen(function* () {
-          const month = monthOf(yield* DateTime.now);
+          const now = yield* DateTime.now;
+          const month = monthOf(now);
           const { paused } = yield* billing
             .Room({ workspaceId, meter: "automationRuns", month })
             .pipe(Effect.orDie);
+
           return paused === null
             ? { _tag: "Allowed" as const }
             : { _tag: "Paused" as const, reason: paused.reason, resetsAt: paused.resetsAt };
@@ -417,58 +430,58 @@ export const AutomationsAnnouncementsLive = Layer.effect(
   Announcements,
   Effect.gen(function* () {
     const context = yield* Effect.context<Publishing>();
+
     return Announcements.of({
-      announce: (fact) => {
-        switch (fact._tag) {
-          case "WorkflowRunStarted":
-            return publishEvent({
-              eventId: fact.eventId,
-              workspaceId: fact.workspaceId,
-              occurredAt: fact.occurredAt,
-              resourceId: fact.executionId,
+      announce: (fact) =>
+        Match.valueTags(fact, {
+          WorkflowRunStarted: (f) =>
+            publishEvent({
+              eventId: f.eventId,
+              workspaceId: f.workspaceId,
+              occurredAt: f.occurredAt,
+              resourceId: f.executionId,
               socialAccountIds: [],
               type: "workflow.run.started",
               data: {
-                workflowId: fact.workflowId,
-                executionId: fact.executionId,
-                triggerType: fact.triggerType,
-                startedAt: fact.occurredAt,
+                workflowId: f.workflowId,
+                executionId: f.executionId,
+                triggerType: f.triggerType,
+                startedAt: f.occurredAt,
               },
-            }).pipe(Effect.provide(context));
-          case "WorkflowRunCompleted":
-            return publishEvent({
-              eventId: fact.eventId,
-              workspaceId: fact.workspaceId,
-              occurredAt: fact.occurredAt,
-              resourceId: fact.executionId,
+            }).pipe(Effect.provide(context)),
+          WorkflowRunCompleted: (f) =>
+            publishEvent({
+              eventId: f.eventId,
+              workspaceId: f.workspaceId,
+              occurredAt: f.occurredAt,
+              resourceId: f.executionId,
               socialAccountIds: [],
               type: "workflow.run.completed",
               data: {
-                workflowId: fact.workflowId,
-                executionId: fact.executionId,
-                triggerType: fact.triggerType,
-                stepsExecuted: fact.stepsExecuted,
-                completedAt: fact.occurredAt,
+                workflowId: f.workflowId,
+                executionId: f.executionId,
+                triggerType: f.triggerType,
+                stepsExecuted: f.stepsExecuted,
+                completedAt: f.occurredAt,
               },
-            }).pipe(Effect.provide(context));
-          case "WorkflowRunFailed":
-            return publishEvent({
-              eventId: fact.eventId,
-              workspaceId: fact.workspaceId,
-              occurredAt: fact.occurredAt,
-              resourceId: fact.executionId,
+            }).pipe(Effect.provide(context)),
+          WorkflowRunFailed: (f) =>
+            publishEvent({
+              eventId: f.eventId,
+              workspaceId: f.workspaceId,
+              occurredAt: f.occurredAt,
+              resourceId: f.executionId,
               socialAccountIds: [],
               type: "workflow.run.failed",
               data: {
-                workflowId: fact.workflowId,
-                executionId: fact.executionId,
-                triggerType: fact.triggerType,
-                errorCode: fact.errorCode,
-                failedAt: fact.occurredAt,
+                workflowId: f.workflowId,
+                executionId: f.executionId,
+                triggerType: f.triggerType,
+                errorCode: f.errorCode,
+                failedAt: f.occurredAt,
               },
-            }).pipe(Effect.provide(context));
-        }
-      },
+            }).pipe(Effect.provide(context)),
+        }),
     });
   }),
 );

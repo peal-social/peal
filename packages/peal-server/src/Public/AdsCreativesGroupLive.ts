@@ -1,6 +1,7 @@
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import {
@@ -312,6 +313,7 @@ export const AdsCreativesGroupLive = HttpApiBuilder.group(PublicApi, "adsCreativ
       if (state === null || state._tag !== "Connected") {
         return yield* AdAccountNotFound.make({ adAccountId });
       }
+
       return state;
     });
 
@@ -361,6 +363,7 @@ export const AdsCreativesGroupLive = HttpApiBuilder.group(PublicApi, "adsCreativ
               timeIncrement: query.timeIncrement,
               currency: account.currency,
             }).pipe(Effect.mapError(mapNetworkError(adAccountId, "campaign", params.campaignId)));
+
             const totals = sumTreeMetrics(rows.map((row) => treeMetricsOf(row)));
             return {
               adAccountId,
@@ -400,6 +403,7 @@ export const AdsCreativesGroupLive = HttpApiBuilder.group(PublicApi, "adsCreativ
               timeIncrement: query.timeIncrement,
               currency: account.currency,
             }).pipe(Effect.mapError(mapNetworkError(adAccountId, "ad", params.adId)));
+
             const totals = sumTreeMetrics(rows.map((row) => treeMetricsOf(row)));
             return {
               adAccountId,
@@ -433,6 +437,7 @@ export const AdsCreativesGroupLive = HttpApiBuilder.group(PublicApi, "adsCreativ
               limit: query.limit ?? defaultCreativePageSize,
               ...(query.cursor === undefined ? {} : { cursor: query.cursor }),
             }).pipe(Effect.mapError(mapNetworkError(adAccountId)));
+
             return {
               items: page.items.map((row) => toCreative(adAccountId, row)),
               nextCursor: page.nextCursor,
@@ -458,6 +463,7 @@ export const AdsCreativesGroupLive = HttpApiBuilder.group(PublicApi, "adsCreativ
                 op({ ...reach, name: payload.name, creative: payload.creative }),
               )
               .pipe(Effect.mapError(mapNetworkError(adAccountId, "creative")));
+
             return toCreative(adAccountId, created);
           }),
         )
@@ -483,6 +489,7 @@ export const AdsCreativesGroupLive = HttpApiBuilder.group(PublicApi, "adsCreativ
                 objectId: params.creativeId,
               });
             }
+
             return toCreative(adAccountId, found);
           }),
         )
@@ -510,6 +517,7 @@ export const AdsCreativesGroupLive = HttpApiBuilder.group(PublicApi, "adsCreativ
                 }),
               )
               .pipe(Effect.mapError(mapNetworkError(adAccountId, "creative", params.creativeId)));
+
             return toCreative(adAccountId, updated);
           }),
         )
@@ -553,6 +561,7 @@ export const AdsCreativesGroupLive = HttpApiBuilder.group(PublicApi, "adsCreativ
               limit: query.limit ?? defaultCreativePageSize,
               ...(query.cursor === undefined ? {} : { cursor: query.cursor }),
             }).pipe(Effect.mapError(mapNetworkError(adAccountId)));
+
             return {
               items: page.items.map((row) => toImage(adAccountId, row)),
               nextCursor: page.nextCursor,
@@ -583,6 +592,7 @@ export const AdsCreativesGroupLive = HttpApiBuilder.group(PublicApi, "adsCreativ
                 }),
               )
               .pipe(Effect.mapError(mapNetworkError(adAccountId, "image")));
+
             return toImage(adAccountId, uploaded);
           }),
         )
@@ -604,6 +614,7 @@ export const AdsCreativesGroupLive = HttpApiBuilder.group(PublicApi, "adsCreativ
               limit: query.limit ?? defaultCreativePageSize,
               ...(query.cursor === undefined ? {} : { cursor: query.cursor }),
             }).pipe(Effect.mapError(mapNetworkError(adAccountId)));
+
             return {
               items: page.items.map((row) => toVideo(adAccountId, row)),
               nextCursor: page.nextCursor,
@@ -634,6 +645,7 @@ export const AdsCreativesGroupLive = HttpApiBuilder.group(PublicApi, "adsCreativ
                 }),
               )
               .pipe(Effect.mapError(mapNetworkError(adAccountId, "video")));
+
             return toVideo(adAccountId, uploaded);
           }),
         )
@@ -866,6 +878,7 @@ export const AdsCreativesGroupLive = HttpApiBuilder.group(PublicApi, "adsCreativ
               limit: query.limit,
               currency: account.currency,
             }).pipe(Effect.mapError(mapNetworkError(adAccountId)));
+
             return {
               adAccountId,
               level,
@@ -900,6 +913,7 @@ export const AdsCreativesGroupLive = HttpApiBuilder.group(PublicApi, "adsCreativ
               timeIncrement: payload.timeIncrement,
               currency: account.currency,
             }).pipe(Effect.mapError(mapNetworkError(adAccountId, "report")));
+
             return {
               reportId: report.reportId,
               adAccountId,
@@ -933,6 +947,7 @@ export const AdsCreativesGroupLive = HttpApiBuilder.group(PublicApi, "adsCreativ
                 objectId: params.reportId,
               });
             }
+
             return {
               reportId: report.reportId,
               adAccountId,
@@ -960,6 +975,7 @@ export const AdsCreativesGroupLive = HttpApiBuilder.group(PublicApi, "adsCreativ
               ...(adAccountId === undefined ? {} : { adAccountId }),
               ...(query.status === undefined ? {} : { status: query.status }),
             });
+
             return { items: rows.map(toStagedChange) };
           }),
         )
@@ -996,6 +1012,7 @@ export const AdsCreativesGroupLive = HttpApiBuilder.group(PublicApi, "adsCreativ
               confirmedAt: null,
             };
             yield* stagedStore.put(row);
+
             return toStagedChange(row);
           }),
         )
@@ -1015,6 +1032,7 @@ export const AdsCreativesGroupLive = HttpApiBuilder.group(PublicApi, "adsCreativ
                 objectId: params.changeId,
               });
             }
+
             return toStagedChange(found);
           }),
         )
@@ -1049,6 +1067,7 @@ export const AdsCreativesGroupLive = HttpApiBuilder.group(PublicApi, "adsCreativ
                 objectId: params.changeId,
               });
             }
+
             return toStagedChange(updated);
           }),
         )
@@ -1106,6 +1125,7 @@ export const AdsCreativesGroupLive = HttpApiBuilder.group(PublicApi, "adsCreativ
               confirmedAt: null,
             };
             yield* stagedStore.put(cloned);
+
             return toStagedChange(cloned);
           }),
         )
@@ -1157,8 +1177,8 @@ export const AdsCreativesGroupLive = HttpApiBuilder.group(PublicApi, "adsCreativ
               readonly specialAdCategory: SpecialAdCategory;
               readonly beneficiary: string | null;
               readonly payer: string | null;
-            }) => {
-              return Effect.flatMap(keys.idOf(`staged-${change.id}`), (id) => {
+            }) =>
+              Effect.flatMap(keys.idOf(`staged-${change.id}`), (id) => {
                 const commitmentId = BoostId.make(id);
                 return ads
                   .ReserveSpend(
@@ -1197,7 +1217,6 @@ export const AdsCreativesGroupLive = HttpApiBuilder.group(PublicApi, "adsCreativ
                     Effect.as(commitmentId),
                   );
               });
-            };
 
             const settleToConfirmed = (objectId: string, expected: string) => () =>
               settleActivationOutcome(adapter, reach, objectId).pipe(
@@ -1220,6 +1239,7 @@ export const AdsCreativesGroupLive = HttpApiBuilder.group(PublicApi, "adsCreativ
                   updatedAt: at,
                   confirmedAt: status === "confirmed" || status === "unconfirmed" ? at : null,
                 });
+
                 return toStagedChange(
                   updated ?? {
                     ...change,
@@ -1232,442 +1252,471 @@ export const AdsCreativesGroupLive = HttpApiBuilder.group(PublicApi, "adsCreativ
                 );
               });
 
-            switch (change.kind) {
-              case "createStandaloneAd": {
-                const parsed = yield* decodeWith(StagedStandalonePayloadSchema, [
-                  "body",
-                  "payload",
-                ])(change.payload);
-                const currency = yield* decodeWith(Currency, ["body", "currency"])(parsed.currency);
-                const targeting = yield* decodeWith(Targeting, ["body", "targeting"])(
-                  domainTargetingOf(parsed.targeting),
-                );
-                const specialAdCategory = yield* decodeWith(SpecialAdCategory, [
-                  "body",
-                  "specialAdCategory",
-                ])(parsed.specialAdCategory ?? "none");
-                const createCampaignOp = yield* requireManagementOp(adapter, "createCampaign");
-                const createAdSetOp = yield* requireManagementOp(adapter, "createAdSet");
-                const createAdOp = yield* requireManagementOp(adapter, "createAd");
-                const setAdStatusOp = yield* requireManagementOp(adapter, "setAdStatus");
-                const setAdSetStatusOp = yield* requireManagementOp(adapter, "setAdSetStatus");
-                const setCampaignStatusOp = yield* requireManagementOp(
-                  adapter,
-                  "setCampaignStatus",
-                );
-
-                const commitmentId = yield* reserveOnCeiling({
-                  budget: domainBudgetOf(parsed.budget),
-                  currency,
-                  startsAt: parsed.startsAt ?? null,
-                  endsAt: parsed.endsAt,
-                  targeting,
-                  specialAdCategory,
-                  beneficiary: parsed.beneficiary ?? null,
-                  payer: parsed.payer ?? null,
-                });
-
-                const effectiveStartsAt = startOf({ startsAt: parsed.startsAt ?? null }, now);
-                const created = yield* gate
-                  .serial(
-                    networkAccountId,
-                    Effect.gen(function* () {
-                      const campaign = yield* createCampaignOp({
-                        ...reach,
-                        name: parsed.name,
-                        objective: parsed.objective,
-                        specialAdCategory,
-                      });
-                      const adSet = yield* createAdSetOp({
-                        ...reach,
-                        campaignId: campaign.id,
-                        name: parsed.name,
-                        objective: parsed.objective,
-                        optimizationGoal: parsed.optimizationGoal,
-                        bidStrategy: parsed.bidStrategy,
-                        bidAmount: parsed.bidAmount,
-                        budget: parsed.budget,
-                        startsAt: effectiveStartsAt,
-                        endsAt: parsed.endsAt,
-                        targeting: parsed.targeting,
-                        beneficiary: parsed.beneficiary ?? null,
-                        payer: parsed.payer ?? null,
-                      });
-                      const ad = yield* createAdOp({
-                        ...reach,
-                        adSetId: adSet.id,
-                        name: parsed.name,
-                        creative: parsed.creative,
-                      });
-                      return { campaign, adSet, ad };
-                    }),
-                  )
-                  .pipe(
-                    Effect.tapError(() => releaseCommitment(adAccountId, commitmentId)),
-                    Effect.mapError(mapNetworkError(adAccountId, "ad")),
-                  );
-
-                let finalStatus: "confirmed" | "unconfirmed" = "confirmed";
-                if (parsed.activate === true) {
-                  // Innermost-out activation: ad -> adSet -> campaign.
-                  const activated = yield* gate
-                    .serial(
-                      networkAccountId,
-                      Effect.gen(function* () {
-                        yield* setAdStatusOp({ ...reach, adId: created.ad.id, status: "active" });
-                        yield* setAdSetStatusOp({
-                          ...reach,
-                          adSetId: created.adSet.id,
-                          status: "active",
-                        });
-                        yield* setCampaignStatusOp({
-                          ...reach,
-                          campaignId: created.campaign.id,
-                          status: "active",
-                        });
-                      }),
-                    )
-                    .pipe(
-                      Effect.as<"confirmed">("confirmed"),
-                      Effect.catchTags({
-                        OutcomeUnknown: settleToConfirmed(created.ad.id, "active"),
-                        Lost: settleToConfirmed(created.ad.id, "active"),
-                      }),
-                      Effect.mapError(mapNetworkError(adAccountId, "ad", created.ad.id)),
+            const execute = Match.value(change.kind).pipe(
+              Match.literalsExhaustive({
+                createStandaloneAd: () =>
+                  Effect.gen(function* () {
+                    const parsed = yield* decodeWith(StagedStandalonePayloadSchema, [
+                      "body",
+                      "payload",
+                    ])(change.payload);
+                    const currency = yield* decodeWith(Currency, ["body", "currency"])(
+                      parsed.currency,
                     );
-                  finalStatus = activated;
-                }
-                return yield* markOutcome(finalStatus, created.ad.id, null);
-              }
-
-              case "createCampaign": {
-                const parsed = yield* decodeWith(StagedCampaignPayloadSchema, ["body", "payload"])(
-                  change.payload,
-                );
-                const createCampaignOp = yield* requireManagementOp(adapter, "createCampaign");
-                const setCampaignStatusOp = yield* requireManagementOp(
-                  adapter,
-                  "setCampaignStatus",
-                );
-                const specialAdCategory = yield* decodeWith(SpecialAdCategory, [
-                  "body",
-                  "specialAdCategory",
-                ])(parsed.specialAdCategory ?? "none");
-
-                let commitmentId: BoostId | null = null;
-                if (parsed.budget !== undefined) {
-                  const currency = yield* decodeWith(Currency, ["body", "currency"])(
-                    parsed.currency ?? account.currency,
-                  );
-                  commitmentId = yield* reserveOnCeiling({
-                    budget: domainBudgetOf(parsed.budget),
-                    currency,
-                    startsAt: null,
-                    endsAt: parsed.endsAt ?? defaultEndDate(now),
-                    targeting: fallbackTargeting,
-                    specialAdCategory,
-                    beneficiary: null,
-                    payer: null,
-                  });
-                }
-
-                const created = yield* gate
-                  .serial(
-                    networkAccountId,
-                    createCampaignOp({
-                      ...reach,
-                      name: parsed.name,
-                      objective: parsed.objective,
-                      budget: parsed.budget,
-                      spendCap: parsed.spendCap,
-                      specialAdCategory,
-                    }),
-                  )
-                  .pipe(
-                    Effect.tapError(() =>
-                      commitmentId === null
-                        ? Effect.void
-                        : releaseCommitment(adAccountId, commitmentId),
-                    ),
-                    Effect.mapError(mapNetworkError(adAccountId, "campaign")),
-                  );
-
-                let finalStatus: "confirmed" | "unconfirmed" = "confirmed";
-                if (parsed.activate === true) {
-                  yield* verifyActivationAllowed({
-                    adAccountId,
-                    workspaceId,
-                    headers: request.headers,
-                    answers,
-                    managed,
-                  });
-                  finalStatus = yield* gate
-                    .serial(
-                      networkAccountId,
-                      setCampaignStatusOp({
-                        ...reach,
-                        campaignId: created.id,
-                        status: "active",
-                      }),
-                    )
-                    .pipe(
-                      Effect.as<"confirmed">("confirmed"),
-                      Effect.catchTags({
-                        OutcomeUnknown: settleToConfirmed(created.id, "active"),
-                        Lost: settleToConfirmed(created.id, "active"),
-                      }),
-                      Effect.mapError(mapNetworkError(adAccountId, "campaign", created.id)),
+                    const targeting = yield* decodeWith(Targeting, ["body", "targeting"])(
+                      domainTargetingOf(parsed.targeting),
                     );
-                }
-                return yield* markOutcome(finalStatus, created.id, null);
-              }
+                    const specialAdCategory = yield* decodeWith(SpecialAdCategory, [
+                      "body",
+                      "specialAdCategory",
+                    ])(parsed.specialAdCategory ?? "none");
+                    const createCampaignOp = yield* requireManagementOp(adapter, "createCampaign");
+                    const createAdSetOp = yield* requireManagementOp(adapter, "createAdSet");
+                    const createAdOp = yield* requireManagementOp(adapter, "createAd");
+                    const setAdStatusOp = yield* requireManagementOp(adapter, "setAdStatus");
+                    const setAdSetStatusOp = yield* requireManagementOp(adapter, "setAdSetStatus");
+                    const setCampaignStatusOp = yield* requireManagementOp(
+                      adapter,
+                      "setCampaignStatus",
+                    );
 
-              case "updateCampaign": {
-                const targetId = change.targetId;
-                if (targetId === null) {
-                  return yield* AdObjectNotFound.make({ objectKind: "campaign" });
-                }
-                const parsed = yield* decodeWith(StagedUpdateCampaignPayloadSchema, [
-                  "body",
-                  "payload",
-                ])(change.payload);
-                const op = yield* requireManagementOp(adapter, "updateCampaign");
-                const updated = yield* gate
-                  .serial(
-                    networkAccountId,
-                    op({
-                      ...reach,
-                      campaignId: targetId,
-                      name: parsed.name,
-                      budget: parsed.budget,
-                      spendCap: parsed.spendCap,
-                    }),
-                  )
-                  .pipe(Effect.mapError(mapNetworkError(adAccountId, "campaign", targetId)));
-                return yield* markOutcome("confirmed", updated.id, null);
-              }
-
-              case "setCampaignStatus": {
-                const targetId = change.targetId;
-                if (targetId === null) {
-                  return yield* AdObjectNotFound.make({ objectKind: "campaign" });
-                }
-                const parsed = yield* decodeWith(StagedStatusPayloadSchema, ["body", "payload"])(
-                  change.payload,
-                );
-                if (parsed.status === "active") {
-                  yield* verifyActivationAllowed({
-                    adAccountId,
-                    workspaceId,
-                    headers: request.headers,
-                    answers,
-                    managed,
-                  });
-                }
-                const op = yield* requireManagementOp(adapter, "setCampaignStatus");
-                const finalStatus = yield* gate
-                  .serial(
-                    networkAccountId,
-                    op({ ...reach, campaignId: targetId, status: parsed.status }),
-                  )
-                  .pipe(
-                    Effect.as<"confirmed">("confirmed"),
-                    Effect.catchTags({
-                      OutcomeUnknown: settleToConfirmed(targetId, parsed.status),
-                      Lost: settleToConfirmed(targetId, parsed.status),
-                    }),
-                    Effect.mapError(mapNetworkError(adAccountId, "campaign", targetId)),
-                  );
-                return yield* markOutcome(finalStatus, targetId, null);
-              }
-
-              case "createAdSet": {
-                const parsed = yield* decodeWith(StagedAdSetPayloadSchema, ["body", "payload"])(
-                  change.payload,
-                );
-                const currency = yield* decodeWith(Currency, ["body", "currency"])(parsed.currency);
-                const targeting = yield* decodeWith(Targeting, ["body", "targeting"])(
-                  domainTargetingOf(parsed.targeting),
-                );
-                const specialAdCategory = yield* decodeWith(SpecialAdCategory, [
-                  "body",
-                  "specialAdCategory",
-                ])(parsed.specialAdCategory ?? "none");
-                const createAdSetOp = yield* requireManagementOp(adapter, "createAdSet");
-                const setAdSetStatusOp = yield* requireManagementOp(adapter, "setAdSetStatus");
-
-                const commitmentId = yield* reserveOnCeiling({
-                  budget: domainBudgetOf(parsed.budget),
-                  currency,
-                  startsAt: parsed.startsAt ?? null,
-                  endsAt: parsed.endsAt,
-                  targeting,
-                  specialAdCategory,
-                  beneficiary: parsed.beneficiary ?? null,
-                  payer: parsed.payer ?? null,
-                });
-
-                const effectiveStartsAt = startOf({ startsAt: parsed.startsAt ?? null }, now);
-                const created = yield* gate
-                  .serial(
-                    networkAccountId,
-                    createAdSetOp({
-                      ...reach,
-                      campaignId: parsed.campaignId,
-                      name: parsed.name,
-                      objective: parsed.objective,
-                      optimizationGoal: parsed.optimizationGoal,
-                      bidStrategy: parsed.bidStrategy,
-                      bidAmount: parsed.bidAmount,
-                      budget: parsed.budget,
-                      startsAt: effectiveStartsAt,
+                    const commitmentId = yield* reserveOnCeiling({
+                      budget: domainBudgetOf(parsed.budget),
+                      currency,
+                      startsAt: parsed.startsAt ?? null,
                       endsAt: parsed.endsAt,
-                      targeting: parsed.targeting,
+                      targeting,
+                      specialAdCategory,
                       beneficiary: parsed.beneficiary ?? null,
                       payer: parsed.payer ?? null,
-                    }),
-                  )
-                  .pipe(
-                    Effect.tapError(() => releaseCommitment(adAccountId, commitmentId)),
-                    Effect.mapError(mapNetworkError(adAccountId, "adSet")),
-                  );
+                    });
 
-                let finalStatus: "confirmed" | "unconfirmed" = "confirmed";
-                if (parsed.activate === true) {
-                  finalStatus = yield* gate
-                    .serial(
-                      networkAccountId,
-                      setAdSetStatusOp({ ...reach, adSetId: created.id, status: "active" }),
-                    )
-                    .pipe(
-                      Effect.as<"confirmed">("confirmed"),
-                      Effect.catchTags({
-                        OutcomeUnknown: settleToConfirmed(created.id, "active"),
-                        Lost: settleToConfirmed(created.id, "active"),
-                      }),
-                      Effect.mapError(mapNetworkError(adAccountId, "adSet", created.id)),
+                    const effectiveStartsAt = startOf({ startsAt: parsed.startsAt ?? null }, now);
+                    const created = yield* gate
+                      .serial(
+                        networkAccountId,
+                        Effect.gen(function* () {
+                          const campaign = yield* createCampaignOp({
+                            ...reach,
+                            name: parsed.name,
+                            objective: parsed.objective,
+                            specialAdCategory,
+                          });
+                          const adSet = yield* createAdSetOp({
+                            ...reach,
+                            campaignId: campaign.id,
+                            name: parsed.name,
+                            objective: parsed.objective,
+                            optimizationGoal: parsed.optimizationGoal,
+                            bidStrategy: parsed.bidStrategy,
+                            bidAmount: parsed.bidAmount,
+                            budget: parsed.budget,
+                            startsAt: effectiveStartsAt,
+                            endsAt: parsed.endsAt,
+                            targeting: parsed.targeting,
+                            beneficiary: parsed.beneficiary ?? null,
+                            payer: parsed.payer ?? null,
+                          });
+                          const ad = yield* createAdOp({
+                            ...reach,
+                            adSetId: adSet.id,
+                            name: parsed.name,
+                            creative: parsed.creative,
+                          });
+
+                          return { campaign, adSet, ad };
+                        }),
+                      )
+                      .pipe(
+                        Effect.tapError(() => releaseCommitment(adAccountId, commitmentId)),
+                        Effect.mapError(mapNetworkError(adAccountId, "ad")),
+                      );
+
+                    let finalStatus: "confirmed" | "unconfirmed" = "confirmed";
+                    if (parsed.activate === true) {
+                      // Innermost-out activation: ad -> adSet -> campaign.
+                      const activated = yield* gate
+                        .serial(
+                          networkAccountId,
+                          Effect.gen(function* () {
+                            yield* setAdStatusOp({
+                              ...reach,
+                              adId: created.ad.id,
+                              status: "active",
+                            });
+                            yield* setAdSetStatusOp({
+                              ...reach,
+                              adSetId: created.adSet.id,
+                              status: "active",
+                            });
+                            yield* setCampaignStatusOp({
+                              ...reach,
+                              campaignId: created.campaign.id,
+                              status: "active",
+                            });
+                          }),
+                        )
+                        .pipe(
+                          Effect.as<"confirmed">("confirmed"),
+                          Effect.catchTags({
+                            OutcomeUnknown: settleToConfirmed(created.ad.id, "active"),
+                            Lost: settleToConfirmed(created.ad.id, "active"),
+                          }),
+                          Effect.mapError(mapNetworkError(adAccountId, "ad", created.ad.id)),
+                        );
+                      finalStatus = activated;
+                    }
+                    return yield* markOutcome(finalStatus, created.ad.id, null);
+                  }),
+
+                createCampaign: () =>
+                  Effect.gen(function* () {
+                    const parsed = yield* decodeWith(StagedCampaignPayloadSchema, [
+                      "body",
+                      "payload",
+                    ])(change.payload);
+                    const createCampaignOp = yield* requireManagementOp(adapter, "createCampaign");
+                    const setCampaignStatusOp = yield* requireManagementOp(
+                      adapter,
+                      "setCampaignStatus",
                     );
-                }
-                return yield* markOutcome(finalStatus, created.id, null);
-              }
+                    const specialAdCategory = yield* decodeWith(SpecialAdCategory, [
+                      "body",
+                      "specialAdCategory",
+                    ])(parsed.specialAdCategory ?? "none");
 
-              case "updateAdSet": {
-                const targetId = change.targetId;
-                if (targetId === null) {
-                  return yield* AdObjectNotFound.make({ objectKind: "adSet" });
-                }
-                const parsed = yield* decodeWith(StagedUpdateAdSetPayloadSchema, [
-                  "body",
-                  "payload",
-                ])(change.payload);
-                const op = yield* requireManagementOp(adapter, "updateAdSet");
-                const updated = yield* gate
-                  .serial(
-                    networkAccountId,
-                    op({
-                      ...reach,
-                      adSetId: targetId,
-                      name: parsed.name,
-                      budget: parsed.budget,
-                      bidAmount: parsed.bidAmount,
+                    let commitmentId: BoostId | null = null;
+                    if (parsed.budget !== undefined) {
+                      const currency = yield* decodeWith(Currency, ["body", "currency"])(
+                        parsed.currency ?? account.currency,
+                      );
+                      commitmentId = yield* reserveOnCeiling({
+                        budget: domainBudgetOf(parsed.budget),
+                        currency,
+                        startsAt: null,
+                        endsAt: parsed.endsAt ?? defaultEndDate(now),
+                        targeting: fallbackTargeting,
+                        specialAdCategory,
+                        beneficiary: null,
+                        payer: null,
+                      });
+                    }
+
+                    const created = yield* gate
+                      .serial(
+                        networkAccountId,
+                        createCampaignOp({
+                          ...reach,
+                          name: parsed.name,
+                          objective: parsed.objective,
+                          budget: parsed.budget,
+                          spendCap: parsed.spendCap,
+                          specialAdCategory,
+                        }),
+                      )
+                      .pipe(
+                        Effect.tapError(() =>
+                          commitmentId === null
+                            ? Effect.void
+                            : releaseCommitment(adAccountId, commitmentId),
+                        ),
+                        Effect.mapError(mapNetworkError(adAccountId, "campaign")),
+                      );
+
+                    let finalStatus: "confirmed" | "unconfirmed" = "confirmed";
+                    if (parsed.activate === true) {
+                      yield* verifyActivationAllowed({
+                        adAccountId,
+                        workspaceId,
+                        headers: request.headers,
+                        answers,
+                        managed,
+                      });
+                      finalStatus = yield* gate
+                        .serial(
+                          networkAccountId,
+                          setCampaignStatusOp({
+                            ...reach,
+                            campaignId: created.id,
+                            status: "active",
+                          }),
+                        )
+                        .pipe(
+                          Effect.as<"confirmed">("confirmed"),
+                          Effect.catchTags({
+                            OutcomeUnknown: settleToConfirmed(created.id, "active"),
+                            Lost: settleToConfirmed(created.id, "active"),
+                          }),
+                          Effect.mapError(mapNetworkError(adAccountId, "campaign", created.id)),
+                        );
+                    }
+                    return yield* markOutcome(finalStatus, created.id, null);
+                  }),
+
+                updateCampaign: () =>
+                  Effect.gen(function* () {
+                    const targetId = change.targetId;
+                    if (targetId === null) {
+                      return yield* AdObjectNotFound.make({ objectKind: "campaign" });
+                    }
+                    const parsed = yield* decodeWith(StagedUpdateCampaignPayloadSchema, [
+                      "body",
+                      "payload",
+                    ])(change.payload);
+                    const op = yield* requireManagementOp(adapter, "updateCampaign");
+                    const updated = yield* gate
+                      .serial(
+                        networkAccountId,
+                        op({
+                          ...reach,
+                          campaignId: targetId,
+                          name: parsed.name,
+                          budget: parsed.budget,
+                          spendCap: parsed.spendCap,
+                        }),
+                      )
+                      .pipe(Effect.mapError(mapNetworkError(adAccountId, "campaign", targetId)));
+                    return yield* markOutcome("confirmed", updated.id, null);
+                  }),
+
+                setCampaignStatus: () =>
+                  Effect.gen(function* () {
+                    const targetId = change.targetId;
+                    if (targetId === null) {
+                      return yield* AdObjectNotFound.make({ objectKind: "campaign" });
+                    }
+                    const parsed = yield* decodeWith(StagedStatusPayloadSchema, [
+                      "body",
+                      "payload",
+                    ])(change.payload);
+                    if (parsed.status === "active") {
+                      yield* verifyActivationAllowed({
+                        adAccountId,
+                        workspaceId,
+                        headers: request.headers,
+                        answers,
+                        managed,
+                      });
+                    }
+                    const op = yield* requireManagementOp(adapter, "setCampaignStatus");
+                    const finalStatus = yield* gate
+                      .serial(
+                        networkAccountId,
+                        op({ ...reach, campaignId: targetId, status: parsed.status }),
+                      )
+                      .pipe(
+                        Effect.as<"confirmed">("confirmed"),
+                        Effect.catchTags({
+                          OutcomeUnknown: settleToConfirmed(targetId, parsed.status),
+                          Lost: settleToConfirmed(targetId, parsed.status),
+                        }),
+                        Effect.mapError(mapNetworkError(adAccountId, "campaign", targetId)),
+                      );
+                    return yield* markOutcome(finalStatus, targetId, null);
+                  }),
+
+                createAdSet: () =>
+                  Effect.gen(function* () {
+                    const parsed = yield* decodeWith(StagedAdSetPayloadSchema, ["body", "payload"])(
+                      change.payload,
+                    );
+                    const currency = yield* decodeWith(Currency, ["body", "currency"])(
+                      parsed.currency,
+                    );
+                    const targeting = yield* decodeWith(Targeting, ["body", "targeting"])(
+                      domainTargetingOf(parsed.targeting),
+                    );
+                    const specialAdCategory = yield* decodeWith(SpecialAdCategory, [
+                      "body",
+                      "specialAdCategory",
+                    ])(parsed.specialAdCategory ?? "none");
+                    const createAdSetOp = yield* requireManagementOp(adapter, "createAdSet");
+                    const setAdSetStatusOp = yield* requireManagementOp(adapter, "setAdSetStatus");
+
+                    const commitmentId = yield* reserveOnCeiling({
+                      budget: domainBudgetOf(parsed.budget),
+                      currency,
+                      startsAt: parsed.startsAt ?? null,
                       endsAt: parsed.endsAt,
-                      targeting: parsed.targeting,
-                      beneficiary: parsed.beneficiary,
-                      payer: parsed.payer,
-                    }),
-                  )
-                  .pipe(Effect.mapError(mapNetworkError(adAccountId, "adSet", targetId)));
-                return yield* markOutcome("confirmed", updated.id, null);
-              }
+                      targeting,
+                      specialAdCategory,
+                      beneficiary: parsed.beneficiary ?? null,
+                      payer: parsed.payer ?? null,
+                    });
 
-              case "setAdSetStatus": {
-                const targetId = change.targetId;
-                if (targetId === null) {
-                  return yield* AdObjectNotFound.make({ objectKind: "adSet" });
-                }
-                const parsed = yield* decodeWith(StagedStatusPayloadSchema, ["body", "payload"])(
-                  change.payload,
-                );
-                if (parsed.status === "active") {
-                  yield* verifyActivationAllowed({
-                    adAccountId,
-                    workspaceId,
-                    headers: request.headers,
-                    answers,
-                    managed,
-                  });
-                }
-                const op = yield* requireManagementOp(adapter, "setAdSetStatus");
-                const finalStatus = yield* gate
-                  .serial(
-                    networkAccountId,
-                    op({ ...reach, adSetId: targetId, status: parsed.status }),
-                  )
-                  .pipe(
-                    Effect.as<"confirmed">("confirmed"),
-                    Effect.catchTags({
-                      OutcomeUnknown: settleToConfirmed(targetId, parsed.status),
-                      Lost: settleToConfirmed(targetId, parsed.status),
-                    }),
-                    Effect.mapError(mapNetworkError(adAccountId, "adSet", targetId)),
-                  );
-                return yield* markOutcome(finalStatus, targetId, null);
-              }
+                    const effectiveStartsAt = startOf({ startsAt: parsed.startsAt ?? null }, now);
+                    const created = yield* gate
+                      .serial(
+                        networkAccountId,
+                        createAdSetOp({
+                          ...reach,
+                          campaignId: parsed.campaignId,
+                          name: parsed.name,
+                          objective: parsed.objective,
+                          optimizationGoal: parsed.optimizationGoal,
+                          bidStrategy: parsed.bidStrategy,
+                          bidAmount: parsed.bidAmount,
+                          budget: parsed.budget,
+                          startsAt: effectiveStartsAt,
+                          endsAt: parsed.endsAt,
+                          targeting: parsed.targeting,
+                          beneficiary: parsed.beneficiary ?? null,
+                          payer: parsed.payer ?? null,
+                        }),
+                      )
+                      .pipe(
+                        Effect.tapError(() => releaseCommitment(adAccountId, commitmentId)),
+                        Effect.mapError(mapNetworkError(adAccountId, "adSet")),
+                      );
 
-              case "updateAd": {
-                const targetId = change.targetId;
-                if (targetId === null) {
-                  return yield* AdObjectNotFound.make({ objectKind: "ad" });
-                }
-                const parsed = yield* decodeWith(StagedUpdateAdPayloadSchema, ["body", "payload"])(
-                  change.payload,
-                );
-                const op = yield* requireManagementOp(adapter, "updateAd");
-                const updated = yield* gate
-                  .serial(
-                    networkAccountId,
-                    op({
-                      ...reach,
-                      adId: targetId,
-                      name: parsed.name,
-                      creative: parsed.creative,
-                    }),
-                  )
-                  .pipe(Effect.mapError(mapNetworkError(adAccountId, "ad", targetId)));
-                return yield* markOutcome("confirmed", updated.id, null);
-              }
+                    let finalStatus: "confirmed" | "unconfirmed" = "confirmed";
+                    if (parsed.activate === true) {
+                      finalStatus = yield* gate
+                        .serial(
+                          networkAccountId,
+                          setAdSetStatusOp({ ...reach, adSetId: created.id, status: "active" }),
+                        )
+                        .pipe(
+                          Effect.as<"confirmed">("confirmed"),
+                          Effect.catchTags({
+                            OutcomeUnknown: settleToConfirmed(created.id, "active"),
+                            Lost: settleToConfirmed(created.id, "active"),
+                          }),
+                          Effect.mapError(mapNetworkError(adAccountId, "adSet", created.id)),
+                        );
+                    }
+                    return yield* markOutcome(finalStatus, created.id, null);
+                  }),
 
-              case "setAdStatus": {
-                const targetId = change.targetId;
-                if (targetId === null) {
-                  return yield* AdObjectNotFound.make({ objectKind: "ad" });
-                }
-                const parsed = yield* decodeWith(StagedStatusPayloadSchema, ["body", "payload"])(
-                  change.payload,
-                );
-                if (parsed.status === "active") {
-                  yield* verifyActivationAllowed({
-                    adAccountId,
-                    workspaceId,
-                    headers: request.headers,
-                    answers,
-                    managed,
-                  });
-                }
-                const op = yield* requireManagementOp(adapter, "setAdStatus");
-                const finalStatus = yield* gate
-                  .serial(networkAccountId, op({ ...reach, adId: targetId, status: parsed.status }))
-                  .pipe(
-                    Effect.as<"confirmed">("confirmed"),
-                    Effect.catchTags({
-                      OutcomeUnknown: settleToConfirmed(targetId, parsed.status),
-                      Lost: settleToConfirmed(targetId, parsed.status),
-                    }),
-                    Effect.mapError(mapNetworkError(adAccountId, "ad", targetId)),
-                  );
-                return yield* markOutcome(finalStatus, targetId, null);
-              }
-            }
+                updateAdSet: () =>
+                  Effect.gen(function* () {
+                    const targetId = change.targetId;
+                    if (targetId === null) {
+                      return yield* AdObjectNotFound.make({ objectKind: "adSet" });
+                    }
+                    const parsed = yield* decodeWith(StagedUpdateAdSetPayloadSchema, [
+                      "body",
+                      "payload",
+                    ])(change.payload);
+                    const op = yield* requireManagementOp(adapter, "updateAdSet");
+                    const updated = yield* gate
+                      .serial(
+                        networkAccountId,
+                        op({
+                          ...reach,
+                          adSetId: targetId,
+                          name: parsed.name,
+                          budget: parsed.budget,
+                          bidAmount: parsed.bidAmount,
+                          endsAt: parsed.endsAt,
+                          targeting: parsed.targeting,
+                          beneficiary: parsed.beneficiary,
+                          payer: parsed.payer,
+                        }),
+                      )
+                      .pipe(Effect.mapError(mapNetworkError(adAccountId, "adSet", targetId)));
+                    return yield* markOutcome("confirmed", updated.id, null);
+                  }),
+
+                setAdSetStatus: () =>
+                  Effect.gen(function* () {
+                    const targetId = change.targetId;
+                    if (targetId === null) {
+                      return yield* AdObjectNotFound.make({ objectKind: "adSet" });
+                    }
+                    const parsed = yield* decodeWith(StagedStatusPayloadSchema, [
+                      "body",
+                      "payload",
+                    ])(change.payload);
+                    if (parsed.status === "active") {
+                      yield* verifyActivationAllowed({
+                        adAccountId,
+                        workspaceId,
+                        headers: request.headers,
+                        answers,
+                        managed,
+                      });
+                    }
+                    const op = yield* requireManagementOp(adapter, "setAdSetStatus");
+                    const finalStatus = yield* gate
+                      .serial(
+                        networkAccountId,
+                        op({ ...reach, adSetId: targetId, status: parsed.status }),
+                      )
+                      .pipe(
+                        Effect.as<"confirmed">("confirmed"),
+                        Effect.catchTags({
+                          OutcomeUnknown: settleToConfirmed(targetId, parsed.status),
+                          Lost: settleToConfirmed(targetId, parsed.status),
+                        }),
+                        Effect.mapError(mapNetworkError(adAccountId, "adSet", targetId)),
+                      );
+                    return yield* markOutcome(finalStatus, targetId, null);
+                  }),
+
+                updateAd: () =>
+                  Effect.gen(function* () {
+                    const targetId = change.targetId;
+                    if (targetId === null) {
+                      return yield* AdObjectNotFound.make({ objectKind: "ad" });
+                    }
+                    const parsed = yield* decodeWith(StagedUpdateAdPayloadSchema, [
+                      "body",
+                      "payload",
+                    ])(change.payload);
+                    const op = yield* requireManagementOp(adapter, "updateAd");
+                    const updated = yield* gate
+                      .serial(
+                        networkAccountId,
+                        op({
+                          ...reach,
+                          adId: targetId,
+                          name: parsed.name,
+                          creative: parsed.creative,
+                        }),
+                      )
+                      .pipe(Effect.mapError(mapNetworkError(adAccountId, "ad", targetId)));
+                    return yield* markOutcome("confirmed", updated.id, null);
+                  }),
+
+                setAdStatus: () =>
+                  Effect.gen(function* () {
+                    const targetId = change.targetId;
+                    if (targetId === null) {
+                      return yield* AdObjectNotFound.make({ objectKind: "ad" });
+                    }
+                    const parsed = yield* decodeWith(StagedStatusPayloadSchema, [
+                      "body",
+                      "payload",
+                    ])(change.payload);
+                    if (parsed.status === "active") {
+                      yield* verifyActivationAllowed({
+                        adAccountId,
+                        workspaceId,
+                        headers: request.headers,
+                        answers,
+                        managed,
+                      });
+                    }
+                    const op = yield* requireManagementOp(adapter, "setAdStatus");
+                    const finalStatus = yield* gate
+                      .serial(
+                        networkAccountId,
+                        op({ ...reach, adId: targetId, status: parsed.status }),
+                      )
+                      .pipe(
+                        Effect.as<"confirmed">("confirmed"),
+                        Effect.catchTags({
+                          OutcomeUnknown: settleToConfirmed(targetId, parsed.status),
+                          Lost: settleToConfirmed(targetId, parsed.status),
+                        }),
+                        Effect.mapError(mapNetworkError(adAccountId, "ad", targetId)),
+                      );
+                    return yield* markOutcome(finalStatus, targetId, null);
+                  }),
+              }),
+            );
+            return yield* execute;
           }),
         )
     );

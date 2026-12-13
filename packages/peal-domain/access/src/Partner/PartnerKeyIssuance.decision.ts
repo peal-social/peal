@@ -51,6 +51,7 @@ export class PartnerKeyIssuance extends Domain.Decision(CreatePartnerKey, {
       return yield* InvalidExpiry.make({ maxDays: maxKeyDays });
     }
     if (key.state._tag !== "Absent" || digest.state._tag !== "Free") return yield* KeyTaken.make();
+
     return [
       key.record(
         PartnerKeyCreated.make({

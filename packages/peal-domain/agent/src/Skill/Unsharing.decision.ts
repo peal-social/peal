@@ -26,6 +26,7 @@ export class Unsharing extends Domain.Decision(UnshareSkill, {
     if (!reader.configures)
       return yield* MissingPermission.make({ permission: configureAssistant });
     if (skill.authorId !== reader.userId) return yield* SkillNotFound.make();
+
     return [
       catalogue.record(SkillRemoved.make({ skillId: cmd.skillId })),
       shelf.record(SkillAdded.make(skill)),

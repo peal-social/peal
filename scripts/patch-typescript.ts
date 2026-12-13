@@ -1,10 +1,9 @@
-// Patches the workspace's TypeScript and Oxlint with Effect's language
-// service (effect-tsgo patch), so tsc and the editor report Effect's
-// diagnostics, and Oxlint runs the `effecttsgo` rules of
-// oxlint.effect.config.ts.
+// Patches the workspace's TypeScript, tsrs and Oxlint with Effect's language
+// service (effect-tsgo patch), so tsrs, tsc and the editor report Effect's
+// diagnostics, and Oxlint runs the `effecttsgo` rules of oxlint.config.ts.
 //
-// @effect/tsgo ships a build for each TypeScript, Oxlint and tsgolint version
-// it supports, and refuses any other. On install (the root package's
+// @effect/tsgo ships a build for each TypeScript, tsrs, Oxlint and tsgolint
+// version it supports, and refuses any other. On install (the root package's
 // prepare) a refusal is a warning, so `bun install` still works; with
 // --strict (bun run typecheck, bun run check) it fails, so no check passes
 // without the diagnostics.
@@ -21,7 +20,7 @@ const patcher = path.join(
 );
 
 const { exitCode } = Bun.spawnSync(
-  [patcher, "patch", "--typescript", "--oxlint"],
+  [patcher, "patch", "--typescript", "--tsrs", "--oxlint"],
   {
     stderr: "inherit",
     stdout: "inherit",
@@ -30,11 +29,11 @@ const { exitCode } = Bun.spawnSync(
 
 if (exitCode !== 0) {
   const message = [
-    "Effect's language service could not patch TypeScript or Oxlint: the installed @effect/tsgo has no build for this TypeScript, oxlint or oxlint-tsgolint version.",
-    "Move typescript, oxlint, oxlint-tsgolint and @effect/tsgo together, to versions @effect/tsgo's README lists as supported (Dependabot's typescript group does), then run bun install.",
+    "Effect's language service could not patch TypeScript, tsrs or Oxlint: the installed @effect/tsgo has no build for this TypeScript, tsrs, oxlint or oxlint-tsgolint version.",
+    "Move typescript, tsrs, oxlint, oxlint-tsgolint and @effect/tsgo together, to versions @effect/tsgo's README lists as supported (Dependabot's typescript group does), then run bun install.",
     strict
       ? "bun run typecheck and bun run check fail until then."
-      : "Until then tsc and the editor run without Effect's diagnostics, and bun run typecheck and bun run check fail.",
+      : "Until then tsrs, tsc and the editor run without Effect's diagnostics, and bun run typecheck and bun run check fail.",
   ].join("\n");
 
   process.stderr.write(`\n${strict ? "error" : "warning"}: ${message}\n\n`);

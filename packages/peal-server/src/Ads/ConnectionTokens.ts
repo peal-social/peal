@@ -71,6 +71,7 @@ export const ConnectionTokensLive = Layer.effect(
   ConnectionTokens,
   Effect.gen(function* () {
     const vault = yield* TokenVault;
+
     return ConnectionTokens.of({
       save: (connectionId, network, token, grant) =>
         vault

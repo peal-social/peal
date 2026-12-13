@@ -65,6 +65,12 @@ export interface StreamedPart<E> {
   readonly upload: Upload<E>;
 }
 
+/** A streamed multipart form: its `Content-Type` header and its streamed body. */
+export interface StreamedForm<E> {
+  readonly upload: Upload<E>;
+  readonly contentType: string;
+}
+
 /**
  * A form of text fields then files, streamed: each file's chunks as they
  * are read, between the headers and boundaries written here, its whole
@@ -75,7 +81,7 @@ export interface StreamedPart<E> {
 export const streamedForm = <E>(
   fields: ReadonlyArray<TextPart>,
   files: ReadonlyArray<StreamedPart<E>>,
-): { readonly upload: Upload<E>; readonly contentType: string } => {
+): StreamedForm<E> => {
   const head = multipart(fields, []);
   const boundary = head.contentType.slice(
     head.contentType.indexOf("boundary=") + "boundary=".length,

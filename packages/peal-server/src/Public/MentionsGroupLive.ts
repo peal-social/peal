@@ -93,6 +93,7 @@ const requireInboxPermission = Effect.fn(function* (
   ) {
     return yield* Forbidden.make({ reason: "missingPermission", permission });
   }
+
   return { actor, workspaceId };
 });
 
@@ -236,6 +237,7 @@ export const MentionsGroupLive = HttpApiBuilder.group(PublicApi, "mentions", (ha
             },
             { after, take: query.limit ?? defaultMentionPageSize },
           );
+
           return {
             items: page.entries.map(mentionOf),
             nextCursor: page.cursor,

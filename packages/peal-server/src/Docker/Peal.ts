@@ -41,17 +41,25 @@ export const Pool = Layer.unwrap(
       return ClusterDocker.SwarmPool("runners", options);
     }
     const engine = yield* Engine;
+    let contextName: string | undefined;
+    if (engine.context !== undefined) {
+      const stack = yield* Stack;
+      contextName = contextNameOf(stack);
+    }
+    const memoryBudget = yield* MemoryBudget;
+    const dockerfile = yield* runnerDockerfile(memoryBudget);
+
     return ClusterDocker.SwarmPool("runners", {
       ...options,
       // The pool takes the context by its name, which `Engine` fixes
       // (`peal-<stage>`); nothing orders the runners' build after the
       // context, made in the first seconds of a deploy.
-      ...(engine.context === undefined ? {} : { context: contextNameOf(yield* Stack) }),
+      ...(contextName === undefined ? {} : { context: contextName }),
       // The pool takes no failure: a missing `PEAL_DOCKER_HOST` has
       // already stopped the deploy at the swarm.
       network: Network.pipe(Effect.orDie),
       // With each runner's heap, its share of the server (`Memory.ts`).
-      dockerfile: yield* runnerDockerfile(yield* MemoryBudget),
+      dockerfile,
     });
   }),
 ).pipe(

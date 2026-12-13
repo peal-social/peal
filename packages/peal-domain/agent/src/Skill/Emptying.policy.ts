@@ -23,6 +23,7 @@ export class Emptying extends Domain.Policy(
 export const EmptyingLive = Emptying.toLayer(
   Effect.gen(function* () {
     const catalogues = yield* Catalogue;
+
     return Effect.fn(function* ({ source, event, envelope }) {
       const rewriteId = `${event._tag}:${source.id}:${envelope.seq}`;
       if (event._tag === "CatalogueErased") {

@@ -50,9 +50,8 @@ export const globalRerunInputs = [
   "tsconfig.json",
   "tsconfig.base.json",
   "oxlint.config.ts",
-  "oxlint.effect.config.ts",
+  "oxlint/**",
   "oxfmt.config.ts",
-  "oxfmt.effect.config.ts",
   "bunfig.toml",
   ".bun-version",
   ".bun-canary-version",
@@ -70,8 +69,7 @@ export interface SelectionPlan {
   readonly e2e: boolean;
   readonly full: boolean;
   readonly installers: boolean;
-  readonly lint_effect: boolean;
-  readonly lint_ultracite: boolean;
+  readonly lint: boolean;
   readonly n8n: boolean;
   readonly test_docs: boolean;
   readonly test_prove: boolean;
@@ -156,27 +154,12 @@ const appBuildProjects = new Set([
   "peal-web",
 ]);
 
-const otherAlchemyProjects = new Set([
-  "peal-ai",
-  "peal-cli",
-  "peal-contract",
-  "peal-mcp",
-]);
-
 const noUnitTestProjects = new Set([
   "peal-docs",
   "peal-e2e",
   "peal-load",
   "peal-server",
 ]);
-
-const isAlchemyProject = (name: string): boolean =>
-  name === "peal-server" ||
-  name === "peal-ui" ||
-  name === "peal-web" ||
-  name.startsWith("peal-domain-") ||
-  name.startsWith("peal-stacks-") ||
-  otherAlchemyProjects.has(name);
 
 interface CrossPackageRule {
   readonly matches: (file: string) => boolean;
@@ -282,8 +265,7 @@ export const fullSelection: SelectionPlan = {
   e2e: true,
   full: true,
   installers: true,
-  lint_effect: true,
-  lint_ultracite: true,
+  lint: true,
   n8n: true,
   test_docs: true,
   test_prove: true,
@@ -326,8 +308,7 @@ export const selectionFor = (change: Change): SelectionPlan => {
     e2e: longJobs.e2e,
     full: false,
     installers: affected.includes("peal-cli"),
-    lint_effect: has(isAlchemyProject),
-    lint_ultracite: has((name) => !isAlchemyProject(name)),
+    lint: affected.length > 0,
     n8n: longJobs.n8n,
     test_docs: affected.includes("peal-docs"),
     test_prove: has((name) => proveProjects.has(name)),
@@ -848,8 +829,7 @@ const main = async (): Promise<void> => {
     `typecheck_packages=${selection.typecheck_packages}`,
     `build_docs=${selection.build_docs}`,
     `build_apps=${selection.build_apps}`,
-    `lint_ultracite=${selection.lint_ultracite}`,
-    `lint_effect=${selection.lint_effect}`,
+    `lint=${selection.lint}`,
     `installers=${selection.installers}`,
   ];
 

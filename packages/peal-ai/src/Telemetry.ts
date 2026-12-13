@@ -5,6 +5,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Metric from "effect/Metric";
+import * as Predicate from "effect/Predicate";
 import * as Stream from "effect/Stream";
 
 /** Bounded AI task label for GenAI metrics and spans (never prompts or completions). */
@@ -45,13 +46,8 @@ const boundModel = (model: string): string => model.trim().slice(0, 64) || "unkn
 
 const errorTagOf = (cause: Cause.Cause<unknown>): string => {
   const error = Cause.squash(cause);
-  if (
-    typeof error === "object" &&
-    error !== null &&
-    "_tag" in error &&
-    typeof (error as { readonly _tag?: unknown })._tag === "string"
-  ) {
-    return (error as { readonly _tag: string })._tag.slice(0, 64);
+  if (Predicate.hasProperty(error, "_tag") && Predicate.isString(error._tag)) {
+    return error._tag.slice(0, 64);
   }
   if (error instanceof Error && error.name !== "") {
     return error.name.slice(0, 64);
@@ -59,32 +55,32 @@ const errorTagOf = (cause: Cause.Cause<unknown>): string => {
   return "UnknownError";
 };
 
-const extractUsage = (
-  value: unknown,
-): { readonly inputTokens: number; readonly outputTokens: number } => {
-  if (typeof value !== "object" || value === null || !("usage" in value)) {
+interface TokenUsage {
+  readonly inputTokens: number;
+  readonly outputTokens: number;
+}
+
+interface TokenCount {
+  readonly total?: number | undefined;
+}
+
+interface UsagePayload {
+  readonly inputTokens?: number | TokenCount | undefined;
+  readonly outputTokens?: number | TokenCount | undefined;
+}
+
+const extractUsage = (usage: UsagePayload | undefined): TokenUsage => {
+  if (!Predicate.isObjectKeyword(usage)) {
     return { inputTokens: 0, outputTokens: 0 };
   }
-  const usage = (value as { readonly usage?: unknown }).usage;
-  if (typeof usage !== "object" || usage === null) {
-    return { inputTokens: 0, outputTokens: 0 };
-  }
-  const record = usage as {
-    readonly inputTokens?: number | { readonly total?: number };
-    readonly outputTokens?: number | { readonly total?: number };
-  };
-  const input =
-    typeof record.inputTokens === "number"
-      ? record.inputTokens
-      : typeof record.inputTokens?.total === "number"
-        ? record.inputTokens.total
-        : 0;
-  const output =
-    typeof record.outputTokens === "number"
-      ? record.outputTokens
-      : typeof record.outputTokens?.total === "number"
-        ? record.outputTokens.total
-        : 0;
+  const inputTotal = Predicate.isNumber(usage.inputTokens)
+    ? usage.inputTokens
+    : usage.inputTokens?.total;
+  const input = Predicate.isNumber(inputTotal) ? inputTotal : 0;
+  const outputTotal = Predicate.isNumber(usage.outputTokens)
+    ? usage.outputTokens
+    : usage.outputTokens?.total;
+  const output = Predicate.isNumber(outputTotal) ? outputTotal : 0;
   return {
     inputTokens: Number.isFinite(input) && input > 0 ? input : 0,
     outputTokens: Number.isFinite(output) && output > 0 ? output : 0,
@@ -150,7 +146,7 @@ export const instrumentLanguageModel = (
   model: LanguageModel.LanguageModel,
   info: { readonly system: string; readonly model: string },
 ): LanguageModel.LanguageModel => {
-  const observeEffect = <A, E, R>(
+  const observeEffect = <A extends { readonly usage?: UsagePayload | undefined }, E, R>(
     operation: "generate_text" | "generate_object",
     effect: Effect.Effect<A, E, R>,
   ): Effect.Effect<A, E, R> =>
@@ -161,7 +157,11 @@ export const instrumentLanguageModel = (
       const ended = yield* Clock.currentTimeMillis;
       const durationMs = Math.max(0, ended - started);
       if (Exit.isSuccess(exit)) {
-        const usage = extractUsage(exit.value);
+        const usage = extractUsage(
+          Predicate.isObjectKeyword(exit.value) && "usage" in exit.value
+            ? exit.value.usage
+            : undefined,
+        );
         yield* Effect.annotateCurrentSpan({
           "gen_ai.system": info.system,
           "gen_ai.request.model": boundModel(info.model),
@@ -198,16 +198,13 @@ export const instrumentLanguageModel = (
       return yield* exit;
     }).pipe(Effect.withSpan(`gen_ai.${operation}`));
 
-  const generateText = ((options: never) =>
-    observeEffect(
-      "generate_text",
-      model.generateText(options),
-    )) as unknown as LanguageModel.LanguageModel["generateText"];
+  const generateText: LanguageModel.LanguageModel["generateText"] = (options: any) =>
+    observeEffect("generate_text", model.generateText(options));
 
   const generateObject: LanguageModel.LanguageModel["generateObject"] = (options) =>
     observeEffect("generate_object", model.generateObject(options));
 
-  const streamText = ((options: never) =>
+  const streamText: LanguageModel.LanguageModel["streamText"] = (options: any) =>
     Stream.unwrap(
       Effect.gen(function* () {
         const task = yield* CurrentAiTask;
@@ -220,9 +217,12 @@ export const instrumentLanguageModel = (
           "gen_ai.operation.name": "stream_text",
           "peal.ai.task": task,
         });
+
         return model.streamText(options).pipe(
           Stream.tap((part) => {
-            const usage = extractUsage(part);
+            const usage = extractUsage(
+              Predicate.isObjectKeyword(part) && "usage" in part ? part.usage : undefined,
+            );
             if (usage.inputTokens > 0) inputTokens = usage.inputTokens;
             if (usage.outputTokens > 0) outputTokens = usage.outputTokens;
             return Effect.void;
@@ -249,9 +249,7 @@ export const instrumentLanguageModel = (
           ),
         );
       }),
-    ).pipe(
-      Stream.withSpan("gen_ai.stream_text"),
-    )) as unknown as LanguageModel.LanguageModel["streamText"];
+    ).pipe(Stream.withSpan("gen_ai.stream_text"));
 
   return {
     ...model,

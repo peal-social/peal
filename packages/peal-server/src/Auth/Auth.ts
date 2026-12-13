@@ -113,22 +113,24 @@ export const AuthLive = <E>(
         mail: (message) => void Effect.runForkWith(context)(send(message)),
         invited: (email, invitationId) => run(memberships.invited(email, invitationId)),
         isMember: (userId, workspaceId) => run(memberships.isMember(userId, workspaceId)),
-        created: (userId) =>
-          Option.match(newAccounts, {
-            onNone: () => undefined,
-            onSome: (hook) => void Effect.runForkWith(context)(hook.created(userId)),
-          }),
+        created: (userId) => {
+          if (Option.isSome(newAccounts)) {
+            Effect.runForkWith(context)(newAccounts.value.created(userId));
+          }
+        },
       };
       const auth = { ...(yield* makeAuth(settings, hooks, secret)), settings, send };
       // Not while a deploy evaluates the service on the operator's machine
       // (a stack in context, outside the runtime): Better Auth's secret is
       // then a deploy output not resolved yet, and there is no database to
       // write the client to. A running server, a test or `bun run dev` does.
-      const deploying =
-        !globalThis.__ALCHEMY_RUNTIME__ && Option.isSome(yield* Effect.serviceOption(Stack));
+      const deploying = globalThis.__ALCHEMY_RUNTIME__
+        ? false
+        : yield* Effect.serviceOption(Stack).pipe(Effect.map(Option.isSome));
       if (!deploying) yield* registerCliClient(auth);
       const handle = yield* Effect.serviceOption(AuthHandle);
       if (handle._tag === "Some") yield* handle.value.complete(auth);
+
       return auth;
     }),
   ).pipe(

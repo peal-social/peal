@@ -1,3 +1,6 @@
+import * as Match from "effect/Match";
+import * as Predicate from "effect/Predicate";
+import * as Schema from "effect/Schema";
 import type { Incoming, Reply } from "./fakeServers.ts";
 import { textOf } from "./fakeText.ts";
 
@@ -157,18 +160,26 @@ export const fakeWordPress = (origin: string, options: { readonly com?: boolean 
       };
     }
     if (route === "/posts" && request.method === "POST") {
-      const body = request.json as Record<string, unknown>;
+      const body = request.json as {
+        readonly title?: string;
+        readonly content?: string;
+        readonly status?: string;
+        readonly featured_media?: number | string;
+        readonly tags?: ReadonlyArray<number>;
+        readonly categories?: ReadonlyArray<number>;
+        readonly date_gmt?: string;
+      };
       next += 1;
       const post: SitePost = {
         id: next,
         author: 7,
-        title: String(body["title"]),
-        content: String(body["content"]),
-        status: textOf(body["status"], "draft"),
-        featured: dropCover ? 0 : Number(body["featured_media"] ?? 0),
-        tags: (body["tags"] as ReadonlyArray<number> | undefined) ?? [],
-        categories: (body["categories"] as ReadonlyArray<number> | undefined) ?? [1],
-        dateGmt: typeof body["date_gmt"] === "string" ? body["date_gmt"] : nowGmt(),
+        title: String(body.title),
+        content: String(body.content),
+        status: textOf(body.status, "draft"),
+        featured: dropCover ? 0 : Number(body.featured_media ?? 0),
+        tags: body.tags ?? [],
+        categories: body.categories ?? [1],
+        dateGmt: Predicate.isString(body.date_gmt) ? body.date_gmt : nowGmt(),
         modifiedGmt: nowGmt(),
         trashed: false,
       };
@@ -185,10 +196,14 @@ export const fakeWordPress = (origin: string, options: { readonly com?: boolean 
       return { status: 200, body: { id: post.id } };
     }
     if (post !== undefined && request.method === "POST") {
-      const body = request.json as Record<string, unknown>;
-      if (typeof body["title"] === "string") post.title = body["title"];
-      if (typeof body["content"] === "string") post.content = body["content"];
-      if (body["featured_media"] !== undefined) post.featured = Number(body["featured_media"]);
+      const body = request.json as {
+        readonly title?: string;
+        readonly content?: string;
+        readonly featured_media?: number | string;
+      };
+      if (Predicate.isString(body.title)) post.title = body.title;
+      if (Predicate.isString(body.content)) post.content = body.content;
+      if (body.featured_media !== undefined) post.featured = Number(body.featured_media);
       post.modifiedGmt = nowGmt();
       return { status: 200, body: postBody(post) };
     }
@@ -271,6 +286,14 @@ export interface DevArticle {
   mainImage: string | null;
 }
 
+interface DevArticleInput {
+  readonly title?: string;
+  readonly body_markdown?: string;
+  readonly published?: boolean;
+  readonly published_at?: string;
+  readonly main_image?: string | null;
+}
+
 /** Forem's API v1 for the member `synthetic` (id 31): images, articles, their listings. */
 export const fakeDevTo = () => {
   const articles: Array<DevArticle> = [];
@@ -308,19 +331,19 @@ export const fakeDevTo = () => {
       return { status: 201, body: { url: `https://media.dev.test/${images.length}.png` } };
     }
     if (request.path === "/api/articles" && request.method === "POST") {
-      const { article } = request.json as { readonly article: Record<string, unknown> };
+      const { article } = request.json as { readonly article: DevArticleInput };
       next += 1;
       const made: DevArticle = {
         id: next,
         user: 31,
-        title: String(article["title"]),
-        body: String(article["body_markdown"]),
-        published: article["published"] === true,
+        title: String(article.title),
+        body: String(article.body_markdown),
+        published: article.published === true,
         publishedAt:
-          article["published"] === true
-            ? textOf(article["published_at"], new Date().toISOString())
+          article.published === true
+            ? textOf(article.published_at, new Date().toISOString())
             : null,
-        mainImage: (article["main_image"] as string | null | undefined) ?? null,
+        mainImage: article.main_image ?? null,
       };
       articles.push(made);
       return { status: 201, body: { id: made.id, url: `https://dev.to/synthetic/${made.id}` } };
@@ -339,10 +362,10 @@ export const fakeDevTo = () => {
     const article = articles.find((each) => String(each.id) === id);
     if (request.method === "PUT") {
       if (article === undefined) return error(404);
-      const { article: fields } = request.json as { readonly article: Record<string, unknown> };
-      if (typeof fields["title"] === "string") article.title = fields["title"];
-      if (typeof fields["body_markdown"] === "string") article.body = fields["body_markdown"];
-      if (fields["published"] === false) article.published = false;
+      const { article: fields } = request.json as { readonly article: DevArticleInput };
+      if (Predicate.isString(fields.title)) article.title = fields.title;
+      if (Predicate.isString(fields.body_markdown)) article.body = fields.body_markdown;
+      if (fields.published === false) article.published = false;
       return { status: 200, body: listed(article) };
     }
     return error(404);
@@ -381,6 +404,16 @@ export interface HashnodePost {
   removed: boolean;
 }
 
+type HashnodeInput = {
+  readonly key?: string;
+  readonly title?: string;
+  readonly contentMarkdown?: string;
+  readonly coverImageOptions?: { readonly coverImageURL?: string };
+  readonly coverImage?: string | null;
+  readonly id?: string;
+  readonly draftId?: string;
+};
+
 /**
  * Hashnode's GraphQL API: the member `synthetic` with one publication
  * (`synthetic.hashnode.test`, on the Pro plan), image uploads to `cdn`,
@@ -389,11 +422,10 @@ export interface HashnodePost {
 export const fakeHashnode = (cdn: string) => {
   const posts: Array<HashnodePost> = [];
   const uploads: Array<string> = [];
-  const requests: Array<{ readonly name: string; readonly variables: Record<string, unknown> }> =
-    [];
+  const requests: Array<{ readonly name: string; readonly variables: Schema.JsonObject }> = [];
   let next = 1;
   let noPlan = false;
-  const data = (value: unknown): Reply => ({ status: 200, body: { data: value } });
+  const data = <T>(value: T): Reply => ({ status: 200, body: { data: value } });
   const refused = (code: string, message = "a synthetic refusal"): Reply => ({
     status: 200,
     body: { data: null, errors: [{ message, extensions: { code } }] },
@@ -409,15 +441,16 @@ export const fakeHashnode = (cdn: string) => {
   const api = (request: Incoming): Reply => {
     const { operationName: name, variables = {} } = request.json as {
       readonly operationName: string;
-      readonly variables?: Record<string, unknown>;
+      readonly variables?: Schema.JsonObject;
     };
     requests.push({ name, variables });
     if (request.headers["authorization"] !== hashnodeToken) return refused("UNAUTHENTICATED");
     if (noPlan) return refused("FORBIDDEN", "This API needs the Pro plan on the publication");
-    const input = (variables["input"] ?? {}) as Record<string, unknown>;
-    switch (name) {
-      case "PealMember":
-        return data({
+    const input = (variables["input"] ?? {}) as HashnodeInput;
+    return Match.value(name).pipe(
+      Match.withReturnType<Reply>(),
+      Match.when("PealMember", () =>
+        data({
           me: {
             id: "user-synthetic",
             username: "synthetic",
@@ -435,35 +468,33 @@ export const fakeHashnode = (cdn: string) => {
               ],
             },
           },
-        });
-      case "PealImageUpload": {
+        }),
+      ),
+      Match.when("PealImageUpload", () => {
         const key = `key-${next++}`;
         return data({
           createImageUploadURL: {
             presignedPut: { url: `${cdn}/put/${key}`, cdnUrl: `${cdn}/img/${key}`, key },
           },
         });
-      }
-      case "PealConfirmImage":
-        return data({
+      }),
+      Match.when("PealConfirmImage", () =>
+        data({
           confirmImageUpload: {
-            ok: uploads.includes(String(input["key"])),
-            cdnUrl: `${cdn}/img/${String(input["key"])}`,
+            ok: uploads.includes(String(input.key)),
+            cdnUrl: `${cdn}/img/${String(input.key)}`,
           },
-        });
-      case "PealPublishPost":
-      case "PealCreateDraft": {
+        }),
+      ),
+      Match.whenOr("PealPublishPost", "PealCreateDraft", () => {
         const draft = name === "PealCreateDraft";
         const post: HashnodePost = {
           id: `post-${next++}`,
           draft,
-          title: String(input["title"]),
-          markdown: String(input["contentMarkdown"]),
+          title: String(input.title),
+          markdown: String(input.contentMarkdown),
           cover:
-            (draft
-              ? ((input["coverImageOptions"] as { readonly coverImageURL?: string } | undefined)
-                  ?.coverImageURL ?? null)
-              : (input["coverImage"] as string | null)) ?? null,
+            (draft ? (input.coverImageOptions?.coverImageURL ?? null) : input.coverImage) ?? null,
           removed: false,
         };
         posts.push(post);
@@ -474,35 +505,33 @@ export const fakeHashnode = (cdn: string) => {
                 post: { id: post.id, url: `https://synthetic.hashnode.test/${post.id}` },
               },
             });
-      }
-      case "PealRecentPosts":
-      case "PealDrafts": {
+      }),
+      Match.whenOr("PealRecentPosts", "PealDrafts", () => {
         const draft = name === "PealDrafts";
         const edges = posts
+          .values()
           .filter((post) => post.draft === draft && !post.removed)
-          .map((post) => ({ node: node(post) }));
+          .map((post) => ({ node: node(post) }))
+          .toArray();
         return data({ publication: draft ? { drafts: { edges } } : { posts: { edges } } });
-      }
-      case "PealUpdatePost":
-      case "PealUpdateDraft": {
-        const id = String(input["id"] ?? input["draftId"]);
+      }),
+      Match.whenOr("PealUpdatePost", "PealUpdateDraft", () => {
+        const id = String(input.id ?? input.draftId);
         const post = posts.find((each) => each.id === id && !each.removed);
         if (post === undefined) return refused("NOT_FOUND");
-        post.title = String(input["title"]);
-        post.markdown = String(input["contentMarkdown"]);
+        post.title = String(input.title);
+        post.markdown = String(input.contentMarkdown);
         return data({ ok: true });
-      }
-      case "PealRemovePost":
-      case "PealDeleteDraft": {
-        const id = String(input["id"] ?? input["draftId"]);
+      }),
+      Match.whenOr("PealRemovePost", "PealDeleteDraft", () => {
+        const id = String(input.id ?? input.draftId);
         const post = posts.find((each) => each.id === id && !each.removed);
         if (post === undefined) return refused("NOT_FOUND");
         post.removed = true;
         return data({ ok: true });
-      }
-      default:
-        return refused("BAD_USER_INPUT");
-    }
+      }),
+      Match.orElse(() => refused("BAD_USER_INPUT")),
+    );
   };
   const cdnHost = (request: Incoming): Reply => {
     const key = /^\/put\/(?<key>.+)$/u.exec(request.path)?.groups?.["key"];

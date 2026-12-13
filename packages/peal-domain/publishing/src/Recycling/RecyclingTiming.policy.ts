@@ -31,6 +31,7 @@ export class RecyclingTiming extends Domain.Policy(
 export const RecyclingTimingLive = RecyclingTiming.toLayer(
   Effect.gen(function* () {
     const rules = yield* RecyclingRule;
+
     const disarm = (ruleId: RecyclingRuleId) =>
       rules
         .unschedule(ruleId, deadlineOf(ruleId))

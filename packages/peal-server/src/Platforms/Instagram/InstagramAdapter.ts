@@ -17,6 +17,7 @@ import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import type { Login } from "peal-domain-social-accounts/Platform";
@@ -247,15 +248,18 @@ const errorCodeOf = (status: string | undefined) => {
   return code === undefined ? "processingFailed" : `ig${code}`;
 };
 
-const permissionsOf = (value: string | ReadonlyArray<string> | undefined): ReadonlyArray<string> =>
-  value === undefined
-    ? []
-    : typeof value === "string"
-      ? value
-          .split(",")
-          .map((each) => each.trim())
-          .filter((each) => each !== "")
-      : value;
+const permissionsOf = (
+  value: string | ReadonlyArray<string> | undefined,
+): ReadonlyArray<string> => {
+  if (value === undefined) return [];
+  if (Predicate.isString(value)) {
+    return value
+      .split(",")
+      .map((each) => each.trim())
+      .filter((each) => each !== "");
+  }
+  return value;
+};
 
 /** A long-lived Instagram Login token: renewed with itself a week before its sixty days run out. */
 const lifetimeOf = (expiresIn: number | undefined, now: DateTime.Utc) => {
@@ -380,6 +384,7 @@ export const instagramAdapter = (settings: InstagramSettings) =>
             }
             // `user_id` is the professional account's id the other APIs name it by; `id` the app-scoped user's.
             const accountId = idText(profile.user_id ?? profile.id);
+            const now = yield* DateTime.now;
             const reached: Reached = {
               platformAccountId: accountId,
               handle: `@${profile.username}`,
@@ -393,9 +398,10 @@ export const instagramAdapter = (settings: InstagramSettings) =>
                 account: { id: accountId, server: "instagramLogin" },
                 grant: idText(profile.id),
               },
-              lifetime: lifetimeOf(long.expires_in, yield* DateTime.now),
+              lifetime: lifetimeOf(long.expires_in, now),
               scopes: granted,
             };
+
             return [reached];
           }).pipe(
             Effect.mapError((failure) =>
@@ -546,6 +552,7 @@ export const instagramAdapter = (settings: InstagramSettings) =>
             after = nextCursor(listed.paging);
             if (after === null) break;
           }
+
           return reached;
         }).pipe(
           Effect.mapError((failure) =>
@@ -597,11 +604,13 @@ export const instagramAdapter = (settings: InstagramSettings) =>
           { grant_type: "ig_refresh_token", access_token: grant.secret.accessToken },
           LongLived,
         ).pipe(Effect.provideService(PlatformHttp, http), Effect.mapError(renewalRefusal));
+        const now = yield* DateTime.now;
         const answer: Renewed = {
           secret: { ...grant.secret, accessToken: reveal(renewed.access_token) },
-          lifetime: lifetimeOf(renewed.expires_in, yield* DateTime.now),
+          lifetime: lifetimeOf(renewed.expires_in, now),
           scopes: grant.secret.scopes ?? [],
         };
+
         return answer;
       });
 
@@ -615,6 +624,7 @@ export const instagramAdapter = (settings: InstagramSettings) =>
         const file = yield* files.deliver({ workspaceId: publishCall.workspaceId, assetId });
         if (!formats.has(file.contentType))
           return yield* MediaRefused.make({ code: "unsupportedType" });
+
         return file;
       });
 
@@ -738,17 +748,19 @@ export const instagramAdapter = (settings: InstagramSettings) =>
             options?.coverMediaId === undefined
               ? undefined
               : (yield* fileOf(publishCall, options.coverMediaId)).download.url;
+          const coverField = cover !== undefined ? { cover_url: cover } : {};
+          const thumbField =
+            cover === undefined && options?.thumbOffsetMs !== undefined
+              ? { thumb_offset: String(options.thumbOffsetMs) }
+              : {};
           const id = yield* container(secret, accountId, {
             media_type: "REELS",
             video_url: file.download.url,
             ...caption,
             ...collaborators,
             ...(options?.shareToFeed === undefined ? {} : { share_to_feed: options.shareToFeed }),
-            ...(cover !== undefined
-              ? { cover_url: cover }
-              : options?.thumbOffsetMs === undefined
-                ? {}
-                : { thumb_offset: String(options.thumbOffsetMs) }),
+            ...coverField,
+            ...thumbField,
             ...(options?.audioName === undefined ? {} : { audio_name: options.audioName }),
             ...(options?.trialReel === undefined
               ? {}
@@ -761,19 +773,18 @@ export const instagramAdapter = (settings: InstagramSettings) =>
         const items: Array<string> = [];
         for (const attached of publishCall.media) {
           const file = yield* fileOf(publishCall, attached.assetId);
-          items.push(
-            yield* container(
-              secret,
-              accountId,
-              file.kind === "image"
-                ? {
-                    image_url: file.download.url,
-                    is_carousel_item: true,
-                    ...(attached.altText.trim() === "" ? {} : { alt_text: attached.altText }),
-                  }
-                : { media_type: "VIDEO", video_url: file.download.url, is_carousel_item: true },
-            ),
+          const itemId = yield* container(
+            secret,
+            accountId,
+            file.kind === "image"
+              ? {
+                  image_url: file.download.url,
+                  is_carousel_item: true,
+                  ...(attached.altText.trim() === "" ? {} : { alt_text: attached.altText }),
+                }
+              : { media_type: "VIDEO", video_url: file.download.url, is_carousel_item: true },
           );
+          items.push(itemId);
         }
         yield* processed(secret, items);
         const id = yield* container(secret, accountId, {
@@ -783,6 +794,7 @@ export const instagramAdapter = (settings: InstagramSettings) =>
           ...collaborators,
         });
         yield* processed(secret, [id]);
+
         return id;
       });
 
@@ -879,6 +891,7 @@ export const instagramAdapter = (settings: InstagramSettings) =>
         }
         if (status.value.status_code === "FINISHED" && again)
           return yield* publishContainer(publishCall, accountId, containerId);
+
         return unknown;
       });
 
@@ -887,11 +900,13 @@ export const instagramAdapter = (settings: InstagramSettings) =>
         const accountId = yield* accountOf(publishCall.grant.secret);
         yield* quotaCheck(publishCall.grant.secret, accountId);
         const containerId = yield* prepared(publishCall, accountId);
-        yield* notes.note(
-          publishCall.idempotencyKey,
-          yield* Schema.encodeEffect(Note)({ step: "publish", containerId }).pipe(Effect.orDie),
-        );
+        const encodedNote = yield* Schema.encodeEffect(Note)({
+          step: "publish",
+          containerId,
+        }).pipe(Effect.orDie);
+        yield* notes.note(publishCall.idempotencyKey, encodedNote);
         const outcome = yield* publishContainer(publishCall, accountId, containerId);
+
         // No answer: the container says whether it went, and is published again only when it did not.
         return outcome._tag === "Unknown" && outcome.reason === "noResponse"
           ? yield* settle(publishCall, accountId, containerId, true)
@@ -912,13 +927,15 @@ export const instagramAdapter = (settings: InstagramSettings) =>
     const remove = (changeCall: ChangeCall) =>
       call(changeCall.grant.secret, deleteIGMedia({ ig_media_id: changeCall.platformPostId })).pipe(
         Effect.as({ alreadyGone: false }),
-        Effect.catch((failed) =>
-          failed._tag === "Answered" && refusalOf(failed)._tag === "gone"
-            ? Effect.succeed({ alreadyGone: true })
-            : failed._tag === "NoAnswer" && failed.noAnswer.sent === "lost"
-              ? Effect.die(failed.noAnswer)
-              : Effect.fail(callRefusal(failed)),
-        ),
+        Effect.catch((failed) => {
+          if (failed._tag === "Answered" && refusalOf(failed)._tag === "gone") {
+            return Effect.succeed({ alreadyGone: true });
+          }
+          if (failed._tag === "NoAnswer" && failed.noAnswer.sent === "lost") {
+            return Effect.die(failed.noAnswer);
+          }
+          return Effect.fail(callRefusal(failed));
+        }),
       );
 
     const setCommentsEnabled = (changeCall: ChangeCall & { readonly enabled: boolean }) =>
@@ -967,8 +984,8 @@ export const instagramAdapter = (settings: InstagramSettings) =>
       Effect.gen(function* () {
         if (replyCall.kind === "repost")
           return yield* ContentRefused.make({ code: "repostNotSupported" });
-        if (Option.isNone(yield* notes.read(replyCall.idempotencyKey)))
-          return yield* reply(replyCall);
+        const kept = yield* notes.read(replyCall.idempotencyKey);
+        if (Option.isNone(kept)) return yield* reply(replyCall);
         const accountId = yield* accountOf(replyCall.grant.secret);
         return yield* call(
           replyCall.grant.secret,
@@ -1044,20 +1061,20 @@ export const instagramAdapter = (settings: InstagramSettings) =>
             ...(query.cursor === null ? {} : { after: query.cursor }),
           }),
         ).pipe(Effect.flatMap(decoded(ExternalMediaPage)), Effect.mapError(readRefusal));
+
+        const mediaTypeOf = (mediaType: string | undefined): ExternalPost["mediaType"] => {
+          if (mediaType === "CAROUSEL_ALBUM") return "carousel";
+          if (mediaType === "VIDEO") return "video";
+          if (mediaType === "IMAGE") return "image";
+          return "unknown";
+        };
         const items: ReadonlyArray<ExternalPost> = listed.data.map((media) => ({
           platformPostId: media.id,
           permalink: media.permalink ?? null,
           text: media.caption ?? "",
           publishedAt:
             media.timestamp === undefined ? null : Option.getOrNull(DateTime.make(media.timestamp)),
-          mediaType:
-            media.media_type === "CAROUSEL_ALBUM"
-              ? "carousel"
-              : media.media_type === "VIDEO"
-                ? "video"
-                : media.media_type === "IMAGE"
-                  ? "image"
-                  : "unknown",
+          mediaType: mediaTypeOf(media.media_type),
           likes: media.like_count ?? null,
           comments: media.comments_count ?? null,
           shares: null,

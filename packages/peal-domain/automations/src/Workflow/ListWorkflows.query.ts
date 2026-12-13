@@ -34,6 +34,7 @@ export class ListWorkflows extends Domain.Query(
 export const ListWorkflowsLive = ListWorkflows.toLayer(
   Effect.gen(function* () {
     const store = yield* WorkflowStore;
+
     return Effect.fn(function* (input, page) {
       const actor = yield* memberWith(readAutomations);
       return yield* store.pageWorkflows({

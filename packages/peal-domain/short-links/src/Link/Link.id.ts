@@ -30,11 +30,13 @@ const sixBits = 0b11_1111;
  * name no character; none when too few did.
  */
 export const codeOf = (bytes: Uint8Array): Option.Option<ShortCode> => {
-  const characters = [...bytes]
+  const characters = bytes
+    .values()
     .map((byte) => byte & sixBits)
     .filter((index) => index < codeAlphabet.length)
-    .slice(0, codeLength)
-    .map((index) => codeAlphabet.charAt(index));
+    .take(codeLength)
+    .map((index) => codeAlphabet.charAt(index))
+    .toArray();
 
   return characters.length === codeLength
     ? Option.some(ShortCode.make(characters.join("")))

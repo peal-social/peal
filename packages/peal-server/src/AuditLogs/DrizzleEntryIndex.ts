@@ -66,20 +66,17 @@ export const DrizzleEntryIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<str
                 .where(
                   and(
                     eq(logs.workspaceId, workspaceId),
-                    ...Option.match(filter.action, {
-                      onNone: () => [],
-                      onSome: (action) => [eq(logs.action, action)],
-                    }),
-                    ...Option.match(filter.actorId, {
-                      onNone: () => [],
-                      onSome: (id) => [eq(logs.actorId, id)],
-                    }),
-                    ...Option.match(page.after, {
-                      onNone: () => [],
-                      onSome: (end) => [
-                        sql`(${logs.occurredAt}, ${logs.id}) < (${DateTime.formatIso(DateTime.makeUnsafe(end.occurredAt))}::timestamptz, ${end.id})`,
-                      ],
-                    }),
+                    ...Option.toArray(
+                      Option.map(filter.action, (action) => eq(logs.action, action)),
+                    ),
+                    ...Option.toArray(Option.map(filter.actorId, (id) => eq(logs.actorId, id))),
+                    ...Option.toArray(
+                      Option.map(
+                        page.after,
+                        (end) =>
+                          sql`(${logs.occurredAt}, ${logs.id}) < (${DateTime.formatIso(DateTime.makeUnsafe(end.occurredAt))}::timestamptz, ${end.id})`,
+                      ),
+                    ),
                   ),
                 )
                 .orderBy(desc(logs.occurredAt), desc(logs.id))
@@ -95,6 +92,7 @@ export const DrizzleEntryIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<str
                 }).pipe(Effect.orDie),
               { concurrency: 1 },
             );
+
             const last = entries.at(-1);
             return {
               entries,

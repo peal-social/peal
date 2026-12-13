@@ -1,4 +1,5 @@
 import * as Context from "effect/Context";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -154,8 +155,9 @@ export const WebhookVaultLive = Layer.effect(
     return WebhookVault.of({
       issueSecret: (endpointId) =>
         Effect.gen(function* () {
-          const secret = `${secretPrefix}${Buffer.from(crypto.getRandomValues(new Uint8Array(secretBytes))).toString("base64")}`;
-          const secretId = SecretId.make(yield* randomUuid);
+          const secret = `${secretPrefix}${Buffer.from(SecureRandom.randomBytesUnsafe(secretBytes)).toString("base64")}`;
+          const rawSecretId = yield* randomUuid;
+          const secretId = SecretId.make(rawSecretId);
           yield* rows.putSecret({
             secretId,
             endpointId,
@@ -165,6 +167,7 @@ export const WebhookVaultLive = Layer.effect(
             version: null,
             createdAt: yield* DateTime.nowAsDate,
           });
+
           return { secretId, secret: Redacted.make(secret) };
         }),
       sealHeaders: (endpointId, origin, headers, from) =>
@@ -173,7 +176,8 @@ export const WebhookVaultLive = Layer.effect(
           const current = (from === null ? [] : yield* rows.headers(from)).filter(
             (row) => row.endpointId === endpointId,
           );
-          const setId = HeaderSetId.make(yield* randomUuid);
+          const rawSetId = yield* randomUuid;
+          const setId = HeaderSetId.make(rawSetId);
           const createdAt = yield* DateTime.nowAsDate;
           const copied = (name: string) =>
             Option.match(
@@ -224,6 +228,7 @@ export const WebhookVaultLive = Layer.effect(
             { concurrency: 1 },
           );
           yield* rows.putHeaders(sealed);
+
           return {
             setId,
             missing: values.filter(({ value }) => Option.isNone(value)).map(({ name }) => name),

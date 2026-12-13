@@ -17,6 +17,7 @@ export const RuleTellingLive = RuleTelling.toLayer(
   Effect.gen(function* () {
     const automations = yield* Automation;
     const announcements = yield* Announcements;
+
     return Effect.fn(function* ({ source, event, envelope }) {
       if (event.reason === "stopped") return;
       const automation = yield* automations.get(source);

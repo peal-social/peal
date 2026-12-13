@@ -104,19 +104,32 @@ const threadOf = (row: ThreadRow): PublicThread => ({
   adId: row.adId,
 });
 
+const actionStatusOf = (
+  entry: { readonly action: string; readonly status: { readonly _tag: string } } | null | undefined,
+  action: string,
+): "pending" | "done" | "failed" => {
+  if (entry?.action !== action) return "pending";
+  if (entry.status._tag === "Done") return "done";
+  if (entry.status._tag === "Failed") return "failed";
+  return "pending";
+};
+
 const outgoingOf = (reply: Reply): PublicOutgoingReply => {
   const { status } = reply;
+  let publicStatus: PublicOutgoingReply["status"];
+  if (status._tag === "Pending") {
+    publicStatus = "pending";
+  } else if (status._tag === "Sent") {
+    publicStatus = "sent";
+  } else if (status._tag === "Failed") {
+    publicStatus = "failed";
+  } else {
+    publicStatus = "unconfirmed";
+  }
   return {
     id: reply.replyId,
     text: reply.text,
-    status:
-      status._tag === "Pending"
-        ? "pending"
-        : status._tag === "Sent"
-          ? "sent"
-          : status._tag === "Failed"
-            ? "failed"
-            : "unconfirmed",
+    status: publicStatus,
     writtenAt: reply.writtenAt,
     settledAt: status._tag === "Pending" ? null : status.at,
     platformReplyId: status._tag === "Sent" ? status.platformReplyId : null,
@@ -184,7 +197,10 @@ const buildCommentItem = (
 
 const nestComments = (built: ReadonlyArray<PublicReply>): ReadonlyArray<PublicComment> => {
   const topIds = new Set(
-    built.filter((item) => item.parentId === null).map((item) => item.platformCommentId),
+    built
+      .values()
+      .filter((item) => item.parentId === null)
+      .map((item) => item.platformCommentId),
   );
   const childrenByParent = new Map<string, Array<PublicReply>>();
   const roots: Array<PublicReply> = [];
@@ -203,20 +219,18 @@ const nestComments = (built: ReadonlyArray<PublicReply>): ReadonlyArray<PublicCo
   }));
 };
 
-const commandOptionsOf = Effect.fn("commandOptionsOf")(function* (
+const commandOptionsOf = <T>(
   workspaceId: string,
   operation: string,
   key: string | undefined,
   requestHeaders: Headers.Headers,
-  body: unknown,
-) {
-  const { commandId } = yield* idempotency(workspaceId, operation, key, body);
-  return {
+  body: T,
+) =>
+  Effect.map(idempotency(workspaceId, operation, key, body), ({ commandId }) => ({
     headers: atSurface("api", requestHeaders),
     consistency: "strong" as const,
     ...(commandId === undefined ? {} : { commandId }),
-  };
-});
+  })).pipe(Effect.withSpan("commandOptionsOf"));
 
 type InboxClient = Effect.Success<typeof InboxApi.Client>;
 
@@ -281,16 +295,16 @@ const resolveThreadIdForWriteWith = Effect.fn(function* (
   return yield* ThreadNotFound.make({ postId });
 });
 
-const youtubeActionOf = (status: "published" | "heldForReview" | "rejected") => {
-  switch (status) {
-    case "published":
-      return "publish" as const;
-    case "heldForReview":
-      return "holdForReview" as const;
-    case "rejected":
-      return "reject" as const;
-  }
+const youtubeActionByStatus: Readonly<
+  Record<"published" | "heldForReview" | "rejected", "publish" | "holdForReview" | "reject">
+> = {
+  published: "publish",
+  heldForReview: "holdForReview",
+  rejected: "reject",
 };
+
+const youtubeActionOf = (status: "published" | "heldForReview" | "rejected") =>
+  youtubeActionByStatus[status];
 
 /**
  * The comments group (`/api/v1/inbox/comments`), over the inbox Api in process.
@@ -302,20 +316,18 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
     const inbox = yield* InboxApi.Client;
     const socialAccountsInternal = yield* SocialAccountsInternalApi.Client;
 
-    const commandOptions = Effect.fn("commandOptions")(function* (
+    const commandOptions = <T>(
       workspaceId: string,
       operation: string,
       key: string | undefined,
       requestHeaders: Headers.Headers,
-      body: unknown,
-    ) {
-      const { commandId } = yield* idempotency(workspaceId, operation, key, body);
-      return {
+      body: T,
+    ) =>
+      Effect.map(idempotency(workspaceId, operation, key, body), ({ commandId }) => ({
         headers: atSurface("api", requestHeaders),
         consistency: "strong" as const,
         ...(commandId === undefined ? {} : { commandId }),
-      };
-    });
+      })).pipe(Effect.withSpan("commandOptions"));
 
     const resolveThread = Effect.fn(function* (
       workspaceId: WorkspaceId,
@@ -430,6 +442,7 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
           }),
         { concurrency: 8 },
       );
+
       return loaded.flat();
     }, Effect.orDie);
 
@@ -472,40 +485,30 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
           request.headers,
         );
         const commentId = resolveCommentId(threadId, params.commentId);
-        yield* inbox
-          .ModerateComment(
-            { commentId, action },
-            yield* commandOptions(
-              workspaceId,
-              operation,
-              headers["idempotency-key"],
-              request.headers,
-              {
-                threadId,
-                commentId,
-                action,
-              },
-            ),
-          )
-          .pipe(
-            answer({
-              CommentNotFound,
-              CommentGone,
-              ModerationUnavailable,
-              ModerationPending,
-              CommandIdReused: () => IdempotencyKeyReused.make({}),
-            }),
-          );
+        const options = yield* commandOptions(
+          workspaceId,
+          operation,
+          headers["idempotency-key"],
+          request.headers,
+          {
+            threadId,
+            commentId,
+            action,
+          },
+        );
+        yield* inbox.ModerateComment({ commentId, action }, options).pipe(
+          answer({
+            CommentNotFound,
+            CommentGone,
+            ModerationUnavailable,
+            ModerationPending,
+            CommandIdReused: () => IdempotencyKeyReused.make({}),
+          }),
+        );
         const state = yield* handlingOf(commentId, atSurface("api", request.headers));
+
         const mod = state._tag === "Known" ? state.moderation : undefined;
-        const status: "pending" | "done" | "failed" =
-          mod?.action === action
-            ? mod.status._tag === "Done"
-              ? "done"
-              : mod.status._tag === "Failed"
-                ? "failed"
-                : "pending"
-            : "pending";
+        const status = actionStatusOf(mod, action);
         return {
           commentId: encodePublicCommentId(commentId),
           threadId,
@@ -545,40 +548,30 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
           request.headers,
         );
         const commentId = resolveCommentId(threadId, params.commentId);
-        yield* inbox
-          .ReactToComment(
-            { commentId, action },
-            yield* commandOptions(
-              workspaceId,
-              operation,
-              headers["idempotency-key"],
-              request.headers,
-              {
-                threadId,
-                commentId,
-                action,
-              },
-            ),
-          )
-          .pipe(
-            answer({
-              CommentNotFound,
-              CommentGone,
-              ReactionUnavailable,
-              ReactionPending,
-              CommandIdReused: () => IdempotencyKeyReused.make({}),
-            }),
-          );
+        const options = yield* commandOptions(
+          workspaceId,
+          operation,
+          headers["idempotency-key"],
+          request.headers,
+          {
+            threadId,
+            commentId,
+            action,
+          },
+        );
+        yield* inbox.ReactToComment({ commentId, action }, options).pipe(
+          answer({
+            CommentNotFound,
+            CommentGone,
+            ReactionUnavailable,
+            ReactionPending,
+            CommandIdReused: () => IdempotencyKeyReused.make({}),
+          }),
+        );
         const state = yield* handlingOf(commentId, atSurface("api", request.headers));
+
         const react = state._tag === "Known" ? state.reaction : undefined;
-        const status: "pending" | "done" | "failed" =
-          react?.action === action
-            ? react.status._tag === "Done"
-              ? "done"
-              : react.status._tag === "Failed"
-                ? "failed"
-                : "pending"
-            : "pending";
+        const status = actionStatusOf(react, action);
         return {
           commentId: encodePublicCommentId(commentId),
           threadId,
@@ -618,40 +611,30 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
           request.headers,
         );
         const commentId = resolveCommentId(threadId, params.commentId);
-        yield* inbox
-          .PinComment(
-            { commentId, action },
-            yield* commandOptions(
-              workspaceId,
-              operation,
-              headers["idempotency-key"],
-              request.headers,
-              {
-                threadId,
-                commentId,
-                action,
-              },
-            ),
-          )
-          .pipe(
-            answer({
-              CommentNotFound,
-              CommentGone,
-              PinUnavailable,
-              PinPending,
-              CommandIdReused: () => IdempotencyKeyReused.make({}),
-            }),
-          );
+        const options = yield* commandOptions(
+          workspaceId,
+          operation,
+          headers["idempotency-key"],
+          request.headers,
+          {
+            threadId,
+            commentId,
+            action,
+          },
+        );
+        yield* inbox.PinComment({ commentId, action }, options).pipe(
+          answer({
+            CommentNotFound,
+            CommentGone,
+            PinUnavailable,
+            PinPending,
+            CommandIdReused: () => IdempotencyKeyReused.make({}),
+          }),
+        );
         const state = yield* handlingOf(commentId, atSurface("api", request.headers));
+
         const pin = state._tag === "Known" ? state.pin : undefined;
-        const status: "pending" | "done" | "failed" =
-          pin?.action === action
-            ? pin.status._tag === "Done"
-              ? "done"
-              : pin.status._tag === "Failed"
-                ? "failed"
-                : "pending"
-            : "pending";
+        const status = actionStatusOf(pin, action);
         return {
           commentId: encodePublicCommentId(commentId),
           threadId,
@@ -696,6 +679,7 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
               : { socialAccountId: query.socialAccountId }),
             ...(query.platform === undefined ? {} : { platform: query.platform }),
           });
+
           return {
             items: page.entries.map(threadOf),
             nextCursor: page.cursor,
@@ -742,6 +726,7 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
             (row) => handlingOf(row.commentId, apiHeaders),
             { concurrency: 8 },
           );
+
           const built = commentsPage.entries.map((row, index) =>
             buildCommentItem(row, handlings[index] ?? { _tag: "Absent" }, abilities, now),
           );
@@ -768,6 +753,13 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
           const apiHeaders = atSurface("api", request.headers);
           if (payload.commentId !== undefined) {
             const commentId = resolveCommentId(threadId, payload.commentId);
+            const options = yield* commandOptions(
+              workspaceId,
+              "comments.reply",
+              headers["idempotency-key"],
+              request.headers,
+              { threadId, commentId, text: payload.text, attachmentUrl: payload.attachmentUrl },
+            );
             const { reply } = yield* inbox
               .ReplyToComment(
                 {
@@ -777,13 +769,7 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
                     ? {}
                     : { attachmentUrl: payload.attachmentUrl }),
                 },
-                yield* commandOptions(
-                  workspaceId,
-                  "comments.reply",
-                  headers["idempotency-key"],
-                  request.headers,
-                  { threadId, commentId, text: payload.text, attachmentUrl: payload.attachmentUrl },
-                ),
+                options,
               )
               .pipe(
                 answer({
@@ -809,6 +795,13 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
               ...replyStatusOf(found),
             };
           }
+          const options = yield* commandOptions(
+            workspaceId,
+            "comments.commentOnPost",
+            headers["idempotency-key"],
+            request.headers,
+            { threadId, text: payload.text, attachmentUrl: payload.attachmentUrl },
+          );
           const { reply } = yield* inbox
             .CommentOnPost(
               {
@@ -818,13 +811,7 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
                   ? {}
                   : { attachmentUrl: payload.attachmentUrl }),
               },
-              yield* commandOptions(
-                workspaceId,
-                "comments.commentOnPost",
-                headers["idempotency-key"],
-                request.headers,
-                { threadId, text: payload.text, attachmentUrl: payload.attachmentUrl },
-              ),
+              options,
             )
             .pipe(
               answer({
@@ -840,6 +827,7 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
           const threadState = yield* inbox.ThreadHandling.get(threadId, {
             headers: apiHeaders,
           }).pipe(Effect.orElseSucceed(() => null));
+
           const found =
             threadState?._tag === "Known"
               ? threadState.comments.find((each) => each.replyId === reply.replyId)
@@ -872,36 +860,26 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
           );
           const commentId = resolveCommentId(threadId, params.commentId);
           const action = youtubeActionOf(payload.status);
-          yield* inbox
-            .ModerateComment(
-              { commentId, action },
-              yield* commandOptions(
-                workspaceId,
-                "comments.setModerationStatus",
-                headers["idempotency-key"],
-                request.headers,
-                { threadId, commentId, status: payload.status },
-              ),
-            )
-            .pipe(
-              answer({
-                CommentNotFound,
-                CommentGone,
-                ModerationUnavailable,
-                ModerationPending,
-                CommandIdReused: () => IdempotencyKeyReused.make({}),
-              }),
-            );
+          const options = yield* commandOptions(
+            workspaceId,
+            "comments.setModerationStatus",
+            headers["idempotency-key"],
+            request.headers,
+            { threadId, commentId, status: payload.status },
+          );
+          yield* inbox.ModerateComment({ commentId, action }, options).pipe(
+            answer({
+              CommentNotFound,
+              CommentGone,
+              ModerationUnavailable,
+              ModerationPending,
+              CommandIdReused: () => IdempotencyKeyReused.make({}),
+            }),
+          );
           const state = yield* handlingOf(commentId, atSurface("api", request.headers));
+
           const mod = state._tag === "Known" ? state.moderation : undefined;
-          const status: "pending" | "done" | "failed" =
-            mod?.action === action
-              ? mod.status._tag === "Done"
-                ? "done"
-                : mod.status._tag === "Failed"
-                  ? "failed"
-                  : "pending"
-              : "pending";
+          const status = actionStatusOf(mod, action);
           return {
             commentId: encodePublicCommentId(commentId),
             threadId,
@@ -922,17 +900,15 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
             request.headers,
           );
           const commentId = resolveCommentId(threadId, params.commentId);
+          const options = yield* commandOptions(
+            workspaceId,
+            "comments.privateReply",
+            headers["idempotency-key"],
+            request.headers,
+            { threadId, commentId, text: payload.text },
+          );
           const { reply } = yield* inbox
-            .ReplyPrivately(
-              { commentId, text: payload.text },
-              yield* commandOptions(
-                workspaceId,
-                "comments.privateReply",
-                headers["idempotency-key"],
-                request.headers,
-                { threadId, commentId, text: payload.text },
-              ),
-            )
+            .ReplyPrivately({ commentId, text: payload.text }, options)
             .pipe(
               answer({
                 ConsentNeeded,
@@ -946,6 +922,7 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
                 CommandIdReused: () => IdempotencyKeyReused.make({}),
               }),
             );
+
           return {
             replyId: reply.replyId,
             commentId: encodePublicCommentId(commentId),
@@ -966,23 +943,20 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
             request.headers,
           );
           const commentId = resolveCommentId(threadId, params.commentId);
-          yield* inbox
-            .ArchiveComment(
-              { commentId },
-              yield* commandOptions(
-                workspaceId,
-                "comments.archive",
-                headers["idempotency-key"],
-                request.headers,
-                { threadId, commentId },
-              ),
-            )
-            .pipe(
-              answer({
-                CommentNotFound,
-                CommandIdReused: () => IdempotencyKeyReused.make({}),
-              }),
-            );
+          const options = yield* commandOptions(
+            workspaceId,
+            "comments.archive",
+            headers["idempotency-key"],
+            request.headers,
+            { threadId, commentId },
+          );
+          yield* inbox.ArchiveComment({ commentId }, options).pipe(
+            answer({
+              CommentNotFound,
+              CommandIdReused: () => IdempotencyKeyReused.make({}),
+            }),
+          );
+
           return {
             commentId: encodePublicCommentId(commentId),
             threadId,
@@ -1002,23 +976,20 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
             request.headers,
           );
           const commentId = resolveCommentId(threadId, params.commentId);
-          yield* inbox
-            .OpenComment(
-              { commentId },
-              yield* commandOptions(
-                workspaceId,
-                "comments.reopen",
-                headers["idempotency-key"],
-                request.headers,
-                { threadId, commentId },
-              ),
-            )
-            .pipe(
-              answer({
-                CommentNotFound,
-                CommandIdReused: () => IdempotencyKeyReused.make({}),
-              }),
-            );
+          const options = yield* commandOptions(
+            workspaceId,
+            "comments.reopen",
+            headers["idempotency-key"],
+            request.headers,
+            { threadId, commentId },
+          );
+          yield* inbox.OpenComment({ commentId }, options).pipe(
+            answer({
+              CommentNotFound,
+              CommandIdReused: () => IdempotencyKeyReused.make({}),
+            }),
+          );
+
           return {
             commentId: encodePublicCommentId(commentId),
             threadId,
@@ -1039,17 +1010,15 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
           );
           const replyId = ReplyId.make(payload.replyId);
           if (params.commentId === "post" && payload.private !== true) {
+            const options = yield* commandOptions(
+              workspaceId,
+              "comments.confirmPostComment",
+              headers["idempotency-key"],
+              request.headers,
+              { threadId, replyId, found: payload.found },
+            );
             yield* inbox
-              .ConfirmPostComment(
-                { threadId, replyId, found: payload.found },
-                yield* commandOptions(
-                  workspaceId,
-                  "comments.confirmPostComment",
-                  headers["idempotency-key"],
-                  request.headers,
-                  { threadId, replyId, found: payload.found },
-                ),
-              )
+              .ConfirmPostComment({ threadId, replyId, found: payload.found }, options)
               .pipe(
                 answer({
                   ThreadNotFound,
@@ -1067,17 +1036,15 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
           }
           const commentId = resolveCommentId(threadId, params.commentId);
           if (payload.private === true) {
+            const options = yield* commandOptions(
+              workspaceId,
+              "comments.confirmPrivateReply",
+              headers["idempotency-key"],
+              request.headers,
+              { threadId, commentId, replyId, found: payload.found },
+            );
             yield* inbox
-              .ConfirmPrivateReply(
-                { commentId, replyId, found: payload.found },
-                yield* commandOptions(
-                  workspaceId,
-                  "comments.confirmPrivateReply",
-                  headers["idempotency-key"],
-                  request.headers,
-                  { threadId, commentId, replyId, found: payload.found },
-                ),
-              )
+              .ConfirmPrivateReply({ commentId, replyId, found: payload.found }, options)
               .pipe(
                 answer({
                   ConsentNeeded,
@@ -1088,26 +1055,23 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
                 }),
               );
           } else {
-            yield* inbox
-              .ConfirmReply(
-                { commentId, replyId, found: payload.found },
-                yield* commandOptions(
-                  workspaceId,
-                  "comments.confirmReply",
-                  headers["idempotency-key"],
-                  request.headers,
-                  { threadId, commentId, replyId, found: payload.found },
-                ),
-              )
-              .pipe(
-                answer({
-                  CommentNotFound,
-                  ReplyNotFound,
-                  NotUnconfirmed,
-                  CommandIdReused: () => IdempotencyKeyReused.make({}),
-                }),
-              );
+            const options = yield* commandOptions(
+              workspaceId,
+              "comments.confirmReply",
+              headers["idempotency-key"],
+              request.headers,
+              { threadId, commentId, replyId, found: payload.found },
+            );
+            yield* inbox.ConfirmReply({ commentId, replyId, found: payload.found }, options).pipe(
+              answer({
+                CommentNotFound,
+                ReplyNotFound,
+                NotUnconfirmed,
+                CommandIdReused: () => IdempotencyKeyReused.make({}),
+              }),
+            );
           }
+
           return {
             commentId: encodePublicCommentId(commentId),
             threadId,
@@ -1182,6 +1146,7 @@ export const AdCommentsGroupLive = HttpApiBuilder.group(PublicApi, "adComments",
             (row) => handlingOf(row.commentId, apiHeaders),
             { concurrency: 8 },
           );
+
           const built = commentsPage.entries.map((row, index) =>
             buildCommentItem(row, handlings[index] ?? { _tag: "Absent" }, abilities, now),
           );
@@ -1209,6 +1174,19 @@ export const AdCommentsGroupLive = HttpApiBuilder.group(PublicApi, "adComments",
           if (threadId === null) return yield* ThreadNotFound.make({ postId: params.adId });
           if (payload.commentId !== undefined) {
             const commentId = resolveCommentId(threadId, payload.commentId);
+            const options = yield* commandOptionsOf(
+              workspaceId,
+              "adComments.reply",
+              headers["idempotency-key"],
+              request.headers,
+              {
+                adId: params.adId,
+                threadId,
+                commentId,
+                text: payload.text,
+                attachmentUrl: payload.attachmentUrl,
+              },
+            );
             const { reply } = yield* inbox
               .ReplyToComment(
                 {
@@ -1218,19 +1196,7 @@ export const AdCommentsGroupLive = HttpApiBuilder.group(PublicApi, "adComments",
                     ? {}
                     : { attachmentUrl: payload.attachmentUrl }),
                 },
-                yield* commandOptionsOf(
-                  workspaceId,
-                  "adComments.reply",
-                  headers["idempotency-key"],
-                  request.headers,
-                  {
-                    adId: params.adId,
-                    threadId,
-                    commentId,
-                    text: payload.text,
-                    attachmentUrl: payload.attachmentUrl,
-                  },
-                ),
+                options,
               )
               .pipe(
                 answer({
@@ -1256,6 +1222,18 @@ export const AdCommentsGroupLive = HttpApiBuilder.group(PublicApi, "adComments",
               ...replyStatusOf(found),
             };
           }
+          const options = yield* commandOptionsOf(
+            workspaceId,
+            "adComments.commentOnAd",
+            headers["idempotency-key"],
+            request.headers,
+            {
+              adId: params.adId,
+              threadId,
+              text: payload.text,
+              attachmentUrl: payload.attachmentUrl,
+            },
+          );
           const { reply } = yield* inbox
             .CommentOnPost(
               {
@@ -1265,18 +1243,7 @@ export const AdCommentsGroupLive = HttpApiBuilder.group(PublicApi, "adComments",
                   ? {}
                   : { attachmentUrl: payload.attachmentUrl }),
               },
-              yield* commandOptionsOf(
-                workspaceId,
-                "adComments.commentOnAd",
-                headers["idempotency-key"],
-                request.headers,
-                {
-                  adId: params.adId,
-                  threadId,
-                  text: payload.text,
-                  attachmentUrl: payload.attachmentUrl,
-                },
-              ),
+              options,
             )
             .pipe(
               answer({
@@ -1292,6 +1259,7 @@ export const AdCommentsGroupLive = HttpApiBuilder.group(PublicApi, "adComments",
           const threadState = yield* inbox.ThreadHandling.get(threadId, {
             headers: apiHeaders,
           }).pipe(Effect.orElseSucceed(() => null));
+
           const found =
             threadState?._tag === "Known"
               ? threadState.comments.find((each) => each.replyId === reply.replyId)
@@ -1317,36 +1285,26 @@ export const AdCommentsGroupLive = HttpApiBuilder.group(PublicApi, "adComments",
           );
           if (threadId === null) return yield* ThreadNotFound.make({ postId: params.adId });
           const commentId = resolveCommentId(threadId, params.commentId);
-          yield* inbox
-            .ModerateComment(
-              { commentId, action: "delete" },
-              yield* commandOptionsOf(
-                workspaceId,
-                "adComments.delete",
-                headers["idempotency-key"],
-                request.headers,
-                { adId: params.adId, threadId, commentId, action: "delete" },
-              ),
-            )
-            .pipe(
-              answer({
-                CommentNotFound,
-                CommentGone,
-                ModerationUnavailable,
-                ModerationPending,
-                CommandIdReused: () => IdempotencyKeyReused.make({}),
-              }),
-            );
+          const options = yield* commandOptionsOf(
+            workspaceId,
+            "adComments.delete",
+            headers["idempotency-key"],
+            request.headers,
+            { adId: params.adId, threadId, commentId, action: "delete" },
+          );
+          yield* inbox.ModerateComment({ commentId, action: "delete" }, options).pipe(
+            answer({
+              CommentNotFound,
+              CommentGone,
+              ModerationUnavailable,
+              ModerationPending,
+              CommandIdReused: () => IdempotencyKeyReused.make({}),
+            }),
+          );
           const state = yield* handlingOf(commentId, atSurface("api", request.headers));
+
           const mod = state._tag === "Known" ? state.moderation : undefined;
-          const status: "pending" | "done" | "failed" =
-            mod?.action === "delete"
-              ? mod.status._tag === "Done"
-                ? "done"
-                : mod.status._tag === "Failed"
-                  ? "failed"
-                  : "pending"
-              : "pending";
+          const status = actionStatusOf(mod, "delete");
           return {
             commentId: encodePublicCommentId(commentId),
             threadId,
@@ -1397,40 +1355,30 @@ export const InboxPostsGroupLive = HttpApiBuilder.group(PublicApi, "inboxPosts",
           query.platformPostId,
           request.headers,
         );
-        yield* inbox
-          .ReactToPost(
-            { threadId, action },
-            yield* commandOptionsOf(
-              workspaceId,
-              operation,
-              headers["idempotency-key"],
-              request.headers,
-              {
-                threadId,
-                action,
-              },
-            ),
-          )
-          .pipe(
-            answer({
-              ThreadNotFound,
-              ReactionUnavailable,
-              ReactionPending,
-              CommandIdReused: () => IdempotencyKeyReused.make({}),
-            }),
-          );
+        const options = yield* commandOptionsOf(
+          workspaceId,
+          operation,
+          headers["idempotency-key"],
+          request.headers,
+          {
+            threadId,
+            action,
+          },
+        );
+        yield* inbox.ReactToPost({ threadId, action }, options).pipe(
+          answer({
+            ThreadNotFound,
+            ReactionUnavailable,
+            ReactionPending,
+            CommandIdReused: () => IdempotencyKeyReused.make({}),
+          }),
+        );
         const threadState = yield* inbox.ThreadHandling.get(threadId, {
           headers: atSurface("api", request.headers),
         }).pipe(Effect.orElseSucceed(() => null));
+
         const react = threadState?._tag === "Known" ? threadState.reaction : undefined;
-        const status: "pending" | "done" | "failed" =
-          react?.action === action
-            ? react.status._tag === "Done"
-              ? "done"
-              : react.status._tag === "Failed"
-                ? "failed"
-                : "pending"
-            : "pending";
+        const status = actionStatusOf(react, action);
         return {
           threadId,
           action,

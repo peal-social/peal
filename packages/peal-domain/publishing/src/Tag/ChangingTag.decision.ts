@@ -20,6 +20,7 @@ export class ChangingTag extends Domain.Decision(ChangeTag, {
     if (kept === undefined) return yield* TagNotFound.make({ tagId: cmd.tagId });
     yield* memberWith(updatePosts, cmd.workspaceId);
     if (!isFreeFor(name.state, cmd.tagId)) return yield* NameInUse.make({ name: cmd.name });
+
     const before = nameKeyOf(cmd.workspaceId, "tag", kept.name);
     const after = nameKeyOf(cmd.workspaceId, "tag", cmd.name);
     return [

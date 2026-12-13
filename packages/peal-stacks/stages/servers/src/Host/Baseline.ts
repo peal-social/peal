@@ -216,7 +216,7 @@ export const journaldSize = rootFile(
 export const swappiness = rootFile("/etc/sysctl.d/60-swap.conf", "644", "vm.swappiness = 10\n");
 
 /** Docker Engine and its plugins, at these versions, held there by an apt pin; the suffix names the system's release. */
-export const dockerPackages: Readonly<Record<string, string>> = {
+export const dockerPackages = {
   "containerd.io": "2.4.2-3",
   "docker-buildx-plugin": "0.38.1-1",
   "docker-ce": "5:29.9.3-1",
@@ -224,7 +224,7 @@ export const dockerPackages: Readonly<Record<string, string>> = {
   // docker-ce recommends it, so apt installs it: pinned with the engine.
   "docker-ce-rootless-extras": "5:29.9.3-1",
   "docker-compose-plugin": "5.7.0-1",
-};
+} as const satisfies Readonly<Record<string, string>>;
 
 /** The packages to install, each at its pinned version (`name=version@DOCKER_SUFFIX@`). */
 export const dockerPackageSpecs = (suffix = "@DOCKER_SUFFIX@"): ReadonlyArray<string> =>

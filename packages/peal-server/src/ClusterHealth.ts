@@ -89,6 +89,7 @@ export const PostgresClusterHealth = <E, R>(url: Effect.Effect<Redacted.Redacted
     ClusterHealth,
     Effect.gen(function* () {
       const { db, scope } = yield* sharedDrizzle(url);
+
       const run = <A>(query: ReturnType<typeof sql>, schema: Schema.Decoder<A>) =>
         db.execute(query).pipe(
           Scope.provide(scope),
@@ -115,6 +116,7 @@ export const PostgresClusterHealth = <E, R>(url: Effect.Effect<Redacted.Redacted
                 limit ${waitingListed}`,
             Work,
           );
+
           return {
             clustered: true,
             runners: Option.match(runners, {

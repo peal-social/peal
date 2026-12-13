@@ -147,6 +147,7 @@ export const journaling =
     Layer.unwrap(
       Effect.gen(function* () {
         if (!(yield* legalRetention)) return audited;
+
         return Layer.effect(
           Audited,
           Effect.gen(function* () {
@@ -154,6 +155,7 @@ export const journaling =
             const journal = yield* Journal;
             const days = yield* JournalDays;
             const { settings } = yield* Auth;
+
             const protocol = new URL(settings.publicUrl).protocol === "https:" ? "https" : "http";
             const content = contentRpcs(contentApis);
             const keep = (actor: Actor, headers: Headers.Headers) =>
@@ -180,7 +182,10 @@ export const journaling =
               content.has(options.rpc)
                 ? Effect.gen(function* () {
                     const exit = yield* Effect.exit(inner(effect, options));
-                    if (Exit.isSuccess(exit)) yield* keep(yield* CurrentActor, options.headers);
+                    if (Exit.isSuccess(exit)) {
+                      const actor = yield* CurrentActor;
+                      yield* keep(actor, options.headers);
+                    }
                     return yield* exit;
                   })
                 : inner(effect, options);

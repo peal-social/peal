@@ -25,6 +25,7 @@ export const StandingLive = Layer.effect(
   Standing,
   Effect.gen(function* () {
     const billing = yield* BillingInternalApi.Client;
+
     return (effect, { payload }) =>
       Option.match(namedOf(payload), {
         onNone: () =>
@@ -58,6 +59,7 @@ export const AllowanceLive = Allowance.toLayer(
   Effect.gen(function* () {
     const billing = yield* BillingInternalApi.Client;
     const context = yield* Effect.context<PayerClients>();
+
     const book = (args: {
       readonly workspaceId: WorkspaceId;
       readonly meter: "assistantRequests" | "assistantImages";
@@ -65,10 +67,12 @@ export const AllowanceLive = Allowance.toLayer(
     }) =>
       Effect.gen(function* () {
         const customerId = yield* payerOf(args.workspaceId);
+        const now = yield* DateTime.now;
+
         return {
           workspaceId: args.workspaceId,
           customerId,
-          month: monthOf(yield* DateTime.now),
+          month: monthOf(now),
           meter: args.meter,
           units: args.units,
         };

@@ -74,7 +74,11 @@ const connect = (owner: Person, workspaceId: string) =>
         }),
       ),
     );
-    return (yield* Schema.decodeUnknownEffect(Connected)(yield* response.json)).socialAccountId;
+
+    const body = yield* response.json;
+    const connected = yield* Schema.decodeUnknownEffect(Connected)(body);
+
+    return connected.socialAccountId;
   }).pipe(Effect.orDie);
 
 /** A draft by `author` in `workspaceId`, on `socialAccountId`. */
@@ -96,6 +100,7 @@ const draft = (
       },
       { headers: browser(author, workspaceId), consistency: "strong" },
     );
+
     return postId;
   }).pipe(Effect.orDie);
 
@@ -125,6 +130,7 @@ const settledCopy = (person: Person) =>
         r.status !== 200 ||
         (r.body.auditLogs.entries.length > 0 && r.body.publishing.posts.length > 0),
     );
+
     return { ...copy, copies: yield* Ref.get(taken) };
   });
 

@@ -43,6 +43,7 @@ export const DepartureLive = Departure.toLayer(
     const contactStore = yield* ContactStore;
     const broadcastStore = yield* BroadcastStore;
     const conversationStore = yield* ConversationStore;
+
     return Effect.fn(function* ({ source, event }) {
       for (const threadId of event.threads) {
         yield* threads.send(EndThread.make({ threadId, reason: "disconnected" }));

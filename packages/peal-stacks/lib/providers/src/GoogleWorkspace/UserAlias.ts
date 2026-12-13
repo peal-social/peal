@@ -102,6 +102,7 @@ export const UserAliasProvider = () =>
       const userKey = output?.userKey ?? olds.userKey;
       const alias = output?.alias ?? olds.alias;
       const found = yield* findAlias(userKey, alias);
+
       if (found === undefined) return undefined;
       const attrs = toAttributes(userKey, found.alias, found.primaryEmail);
       return output === undefined ? Unowned(attrs) : attrs;
@@ -120,6 +121,7 @@ export const UserAliasProvider = () =>
       // GET /aliases returns it; read back so state matches subsequent drift checks.
       const observed =
         created.primaryEmail === undefined ? yield* findAlias(news.userKey, news.alias) : undefined;
+
       return toAttributes(
         news.userKey,
         observed?.alias ?? created.alias ?? news.alias,

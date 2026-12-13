@@ -32,6 +32,7 @@ const clientOf = (prefix: string) =>
         new Error(`${prefix}_CLIENT_ID and ${prefix}_CLIENT_SECRET go together`),
       );
     }
+
     const client: GoogleClient = { clientId: clientId.value, clientSecret: clientSecret.value };
     return client;
   });
@@ -57,6 +58,7 @@ const inboxReads = (platform: string) =>
  */
 export const youtubeSettings = Effect.gen(function* () {
   const client = yield* clientOf("YOUTUBE");
+
   if (client === null) return null;
   return {
     client,
@@ -85,12 +87,11 @@ export const googleAdsSettings = Effect.gen(function* () {
   const client = yield* clientOf("GOOGLE_ADS");
   if (client === null) return null;
   const developerToken = yield* nonBlankRedacted("GOOGLE_ADS_DEVELOPER_TOKEN");
-  const writeRaw = Option.getOrElse(
-    yield* Config.option(Config.String("PEAL_ADS_GOOGLE_WRITE")),
-    () => "",
-  )
+  const writeSetting = yield* Config.option(Config.String("PEAL_ADS_GOOGLE_WRITE"));
+  const writeRaw = Option.getOrElse(writeSetting, () => "")
     .trim()
     .toLowerCase();
+
   return {
     client,
     developerToken: Option.getOrNull(developerToken),

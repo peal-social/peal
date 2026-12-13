@@ -98,18 +98,21 @@ const readingOf = (
   if (comment.id === undefined || snippet === undefined || writtenAt._tag === "None") return [];
   const authorId = snippet.authorChannelId?.value ?? "";
   const name = snippet.authorDisplayName?.trim() ?? "";
+  // A name YouTube gives as a handle (`@name`) is that handle; any other is a name.
+  let author: ReadComment["author"] = null;
+  if (authorId !== "") {
+    if (name.startsWith("@")) {
+      author = { platformId: authorId, handle: name.slice(1), displayName: null };
+    } else {
+      author = { platformId: authorId, handle: "", displayName: name === "" ? null : name };
+    }
+  }
   return [
     {
       platformCommentId: comment.id,
       parentId:
         snippet.parentId !== undefined && snippet.parentId !== "" ? snippet.parentId : parent,
-      // A name YouTube gives as a handle (`@name`) is that handle; any other is a name.
-      author:
-        authorId === ""
-          ? null
-          : name.startsWith("@")
-            ? { platformId: authorId, handle: name.slice(1), displayName: null }
-            : { platformId: authorId, handle: "", displayName: name === "" ? null : name },
+      author,
       fromSocialAccount: authorId !== "" && authorId === ownChannel,
       text: snippet.textDisplay ?? snippet.textOriginal ?? "",
       permalink: permalinkOf(videoId, comment.id),
@@ -155,14 +158,15 @@ export const youtubeInbox = (settings: YouTubeInboxSettings) =>
           (failed.reason !== null && rateReasons.has(failed.reason))
         ) {
           const after = failed.retryAfterMillis;
+          if (after === null) return { _tag: "Wait", until: null } satisfies Stop;
+          const now = yield* DateTime.now;
+
           return {
             _tag: "Wait",
-            until:
-              after === null
-                ? null
-                : DateTime.addDuration(yield* DateTime.now, Duration.millis(after)),
+            until: DateTime.addDuration(now, Duration.millis(after)),
           } satisfies Stop;
         }
+
         // Comments turned off on the video: nothing shown now, and nothing kept taken for deleted.
         if (failed.reason === "commentsDisabled") return { _tag: "Off" } satisfies Stop;
         // Only the reasons the method documents say the video or the comment is gone.
@@ -178,21 +182,24 @@ export const youtubeInbox = (settings: YouTubeInboxSettings) =>
         const own = secret.account?.id;
         const comments: Array<ReadComment> = [];
         const short: Array<string> = [];
-        const refreshBy = DateTime.addDuration(yield* DateTime.now, youtubeRefreshWithin);
+        const now = yield* DateTime.now;
+        const refreshBy = DateTime.addDuration(now, youtubeRefreshWithin);
         const partial = () => ({ _tag: "Read", complete: false, comments, refreshBy }) as const;
-        const halted = (stop: Stop) =>
-          stop._tag === "Token"
-            ? Effect.fail(InboxRefused.make({ reason: "reconnectNeeded" }))
-            : Effect.succeed(
-                stop._tag === "Gone" && comments.length === 0
-                  ? ({ _tag: "Missing" } as const)
-                  : comments.length > 0 || stop._tag === "Off"
-                    ? partial()
-                    : ({
-                        _tag: "PutOff",
-                        until: stop._tag === "Wait" ? stop.until : null,
-                      } as const),
-              );
+        const halted = (stop: Stop) => {
+          if (stop._tag === "Token") {
+            return Effect.fail(InboxRefused.make({ reason: "reconnectNeeded" }));
+          }
+          if (stop._tag === "Gone" && comments.length === 0) {
+            return Effect.succeed({ _tag: "Missing" } as const);
+          }
+          if (comments.length > 0 || stop._tag === "Off") {
+            return Effect.succeed(partial());
+          }
+          return Effect.succeed({
+            _tag: "PutOff",
+            until: stop._tag === "Wait" ? stop.until : null,
+          } as const);
+        };
 
         let pageToken: string | undefined;
         let whole = false;
@@ -206,8 +213,11 @@ export const youtubeInbox = (settings: YouTubeInboxSettings) =>
             textFormat: "plainText",
             ...(pageToken === undefined ? {} : { pageToken }),
           }).pipe(sdk(secret), Effect.result);
-          if (listed._tag === "Failure")
-            return yield* halted(yield* stopOf(listed.failure, threadsGone));
+          if (listed._tag === "Failure") {
+            const stop = yield* stopOf(listed.failure, threadsGone);
+
+            return yield* halted(stop);
+          }
           for (const thread of listed.success.items) {
             const top = thread.snippet?.topLevelComment;
             if (top === undefined) continue;
@@ -257,6 +267,7 @@ export const youtubeInbox = (settings: YouTubeInboxSettings) =>
             after = listed.success.nextPageToken === "" ? undefined : listed.success.nextPageToken;
           } while (after !== undefined);
         }
+
         return { _tag: "Read", complete: whole, comments, refreshBy } as const;
       });
 
@@ -294,6 +305,7 @@ export const youtubeInbox = (settings: YouTubeInboxSettings) =>
           snippet: { parentId, textOriginal: text },
         }).pipe(sdk(secret), Effect.result);
         if (made._tag === "Failure") return yield* sendFailed(made.failure);
+
         const id = made.success.id;
         if (id === undefined) return { _tag: "Unconfirmed", reason: "noResponse" } as const;
         const videoId = made.success.snippet?.videoId;
@@ -344,6 +356,7 @@ export const youtubeInbox = (settings: YouTubeInboxSettings) =>
           after = listed.success.nextPageToken === "" ? undefined : listed.success.nextPageToken;
           if (after === undefined) break;
         }
+
         const [only] = matching;
         return matching.length === 1 && only?.id !== undefined
           ? ({ _tag: "Sent", platformReplyId: only.id, permalink: null } as const)
@@ -363,18 +376,18 @@ export const youtubeInbox = (settings: YouTubeInboxSettings) =>
       platformCommentId,
       action,
     }) => {
+      let moderationStatus: "rejected" | "heldForReview" | "published";
+      if (action === "hide" || action === "reject") {
+        moderationStatus = "rejected";
+      } else if (action === "holdForReview") {
+        moderationStatus = "heldForReview";
+      } else {
+        moderationStatus = "published";
+      }
       const request =
         action === "delete"
           ? deleteComments({ id: platformCommentId })
-          : setModerationStatusComments({
-              id: [platformCommentId],
-              moderationStatus:
-                action === "hide" || action === "reject"
-                  ? "rejected"
-                  : action === "holdForReview"
-                    ? "heldForReview"
-                    : "published",
-            });
+          : setModerationStatusComments({ id: [platformCommentId], moderationStatus });
       return request.pipe(
         sdk(secret),
         Effect.asVoid,
@@ -414,6 +427,7 @@ export const youtubeInbox = (settings: YouTubeInboxSettings) =>
           },
         }).pipe(sdk(secret), Effect.result);
         if (made._tag === "Failure") return yield* sendFailed(made.failure);
+
         const id = made.success.snippet?.topLevelComment?.id ?? made.success.id;
         if (id === undefined) return { _tag: "Unconfirmed", reason: "noResponse" } as const;
         return {
@@ -445,6 +459,7 @@ export const youtubeInbox = (settings: YouTubeInboxSettings) =>
             return yield* InboxRefused.make({ reason: "reconnectNeeded" });
           return { _tag: "Unconfirmed", reason: "interrupted" } as const;
         }
+
         const matching = listed.success.items
           .map((item) => item.snippet?.topLevelComment)
           .filter((comment): comment is Comment => {

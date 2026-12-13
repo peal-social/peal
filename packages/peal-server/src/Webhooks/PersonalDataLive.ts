@@ -16,6 +16,7 @@ export const WebhooksPersonalDataLive = Layer.effect(
   Effect.gen(function* () {
     const client = yield* WebhooksApi.Client;
     const person = yield* AsPerson;
+
     return PersonalData.of({
       of: (subject) =>
         Effect.forEach(

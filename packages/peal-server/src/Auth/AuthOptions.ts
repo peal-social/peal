@@ -3,7 +3,7 @@ import {
   oauthDeviceAuthorization,
   oauthProvider,
 } from "@better-auth/oauth-provider";
-import type { BetterAuthOptions, GenericEndpointContext } from "better-auth";
+import type { BetterAuthOptions, GenericEndpointContext, User } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { lastLoginMethod } from "better-auth/plugins";
 import { admin } from "better-auth/plugins/admin";
@@ -14,7 +14,9 @@ import { jwt } from "better-auth/plugins/jwt";
 import { twoFactor } from "better-auth/plugins/two-factor";
 import * as Encoding from "effect/encoding/Base64Url";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 import type { AuthMessage, Locale } from "./AuthMail.ts";
 import type { AuthSettings, OidcClient, ProviderClient } from "./AuthSettings.ts";
 import { trustedOriginsOf } from "./AuthSettings.ts";
@@ -140,42 +142,41 @@ export const disabledPaths = [
   "/token",
 ];
 
+export interface LocalizedUser {
+  readonly locale?: string | null | undefined;
+}
+
 /** The language a user's emails are in: theirs, else English. */
-export const localeOf = (user: object): Locale =>
+export const localeOf = (user: User | LocalizedUser): Locale =>
   "locale" in user && user.locale === "fr" ? "fr" : "en";
 
 /** The web app's page a link in an email opens, with its token. */
 const pageLink = (publicUrl: string, locale: Locale, page: string, token: string) =>
   `${publicUrl}${locale === "en" ? "" : `/${locale}`}${page}?token=${encodeURIComponent(token)}`;
 
+interface WorkspaceSession {
+  readonly id: string;
+  readonly activeWorkspaceId?: unknown;
+}
+
 /** The workspace the person picked for an MCP client, in their session. */
-const pickedWorkspace = (session: Record<string, unknown>): string | undefined =>
-  typeof session["activeWorkspaceId"] === "string" && session["activeWorkspaceId"] !== ""
-    ? session["activeWorkspaceId"]
+const pickedWorkspace = (session: WorkspaceSession): string | undefined =>
+  Predicate.isString(session.activeWorkspaceId) && session.activeWorkspaceId !== ""
+    ? session.activeWorkspaceId
     : undefined;
 
-const decodeEmail = (body: unknown): string | undefined =>
-  typeof body === "object" &&
-  body !== null &&
-  typeof (body as { email?: unknown }).email === "string"
-    ? (body as { email: string }).email
-    : undefined;
+const decodeEmail = Schema.decodeUnknownOption(Schema.Struct({ email: Schema.String }));
 
-const decodeRefreshGrantToken = (body: unknown): string | undefined =>
-  typeof body === "object" &&
-  body !== null &&
-  (body as { grant_type?: unknown }).grant_type === "refresh_token" &&
-  typeof (body as { refresh_token?: unknown }).refresh_token === "string"
-    ? (body as { refresh_token: string }).refresh_token
-    : undefined;
+const decodeRefreshGrantToken = Schema.decodeUnknownOption(
+  Schema.Struct({
+    grant_type: Schema.Literal("refresh_token"),
+    refresh_token: Schema.String,
+  }),
+);
 
-const decodeReturnedRefreshToken = (returned: unknown): string | undefined =>
-  typeof returned === "object" &&
-  returned !== null &&
-  !(returned instanceof Error) &&
-  typeof (returned as { refresh_token?: unknown }).refresh_token === "string"
-    ? (returned as { refresh_token: string }).refresh_token
-    : undefined;
+const decodeReturnedRefreshToken = Schema.decodeUnknownOption(
+  Schema.Struct({ refresh_token: Schema.String }),
+);
 
 const hashOAuthToken = async (token: string): Promise<string> => {
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
@@ -201,13 +202,23 @@ const deleteGrantTokens = async (
   });
 };
 
+interface OAuthConsentRow {
+  readonly id?: string;
+}
+
+interface OAuthRefreshTokenRow {
+  readonly clientId?: unknown;
+  readonly userId?: unknown;
+  readonly referenceId?: unknown;
+}
+
 const consentExists = async (
   adapter: GenericEndpointContext["context"]["adapter"],
   userId: string,
   clientId: string,
   referenceId: string | null,
 ): Promise<boolean> => {
-  const consent = await adapter.findOne<Record<string, unknown>>({
+  const consent = await adapter.findOne<OAuthConsentRow>({
     model: "oauthConsent",
     where: grantWhereOf(userId, clientId, referenceId),
   });
@@ -228,15 +239,15 @@ const grantRevokedError = () =>
 const refuseRevokedRefreshToken = async (ctx: GenericEndpointContext): Promise<void> => {
   if (ctx.path !== "/oauth2/token") return;
   const presented = decodeRefreshGrantToken(ctx.body);
-  if (presented === undefined) return;
-  const row = await ctx.context.adapter.findOne<Record<string, unknown>>({
+  if (Option.isNone(presented)) return;
+  const row = await ctx.context.adapter.findOne<OAuthRefreshTokenRow>({
     model: "oauthRefreshToken",
-    where: [{ field: "token", value: await hashOAuthToken(presented) }],
+    where: [{ field: "token", value: await hashOAuthToken(presented.value.refresh_token) }],
   });
   if (row === null) return;
-  const clientId = typeof row["clientId"] === "string" ? row["clientId"] : "";
-  const userId = typeof row["userId"] === "string" ? row["userId"] : "";
-  const referenceId = typeof row["referenceId"] === "string" ? row["referenceId"] : null;
+  const clientId = Predicate.isString(row.clientId) ? row.clientId : "";
+  const userId = Predicate.isString(row.userId) ? row.userId : "";
+  const referenceId = Predicate.isString(row.referenceId) ? row.referenceId : null;
   if (clientId === "" || userId === "" || clientId === cliClientId) return;
   if (await consentExists(ctx.context.adapter, userId, clientId, referenceId)) return;
   await deleteGrantTokens(ctx.context.adapter, userId, clientId, referenceId);
@@ -250,18 +261,18 @@ const refuseRevokedRefreshToken = async (ctx: GenericEndpointContext): Promise<v
  */
 const enforceConsentAfterRefresh = async (ctx: GenericEndpointContext): Promise<void> => {
   if (ctx.path !== "/oauth2/token") return;
-  if (decodeRefreshGrantToken(ctx.body) === undefined) return;
+  if (Option.isNone(decodeRefreshGrantToken(ctx.body))) return;
   const returned = "returned" in ctx.context ? ctx.context.returned : undefined;
-  const minted = decodeReturnedRefreshToken(returned);
-  if (minted === undefined) return;
-  const row = await ctx.context.adapter.findOne<Record<string, unknown>>({
+  const minted = returned instanceof Error ? Option.none() : decodeReturnedRefreshToken(returned);
+  if (Option.isNone(minted)) return;
+  const row = await ctx.context.adapter.findOne<OAuthRefreshTokenRow>({
     model: "oauthRefreshToken",
-    where: [{ field: "token", value: await hashOAuthToken(minted) }],
+    where: [{ field: "token", value: await hashOAuthToken(minted.value.refresh_token) }],
   });
   if (row === null) throw grantRevokedError();
-  const clientId = typeof row["clientId"] === "string" ? row["clientId"] : "";
-  const userId = typeof row["userId"] === "string" ? row["userId"] : "";
-  const referenceId = typeof row["referenceId"] === "string" ? row["referenceId"] : null;
+  const clientId = Predicate.isString(row.clientId) ? row.clientId : "";
+  const userId = Predicate.isString(row.userId) ? row.userId : "";
+  const referenceId = Predicate.isString(row.referenceId) ? row.referenceId : null;
   if (clientId === "" || userId === "" || clientId === cliClientId) return;
   if (await consentExists(ctx.context.adapter, userId, clientId, referenceId)) return;
   await deleteGrantTokens(ctx.context.adapter, userId, clientId, referenceId);
@@ -279,16 +290,25 @@ const refuseUnadmittedSignUps = async (
   hooks: AuthHooks,
 ) => {
   if (ctx.path !== "/sign-up/email") return;
-  const email = decodeEmail(ctx.body);
-  if (email === undefined) return;
+  const body = decodeEmail(ctx.body);
+  if (Option.isNone(body)) return;
   const invitationId = ctx.headers?.get(signUpInvitationHeader) ?? undefined;
-  if (await admitsSignUp(ctx, settings.signUp, hooks, email, invitationId)) return;
+  if (await admitsSignUp(ctx, settings.signUp, hooks, body.value.email, invitationId)) return;
   throw APIError.from("FORBIDDEN", {
     code: signUpByInvitationCode,
     message:
       "Accounts on this server are made by invitation: open the link of the invitation, and sign up with the address it went to.",
   });
 };
+
+const IdTokenClaims = Schema.Struct({
+  sub: Schema.String,
+  email: Schema.optional(Schema.Unknown),
+  email_verified: Schema.optional(Schema.Unknown),
+  name: Schema.optional(Schema.Unknown),
+  hd: Schema.optional(Schema.Unknown),
+});
+const decodeIdTokenClaims = Schema.decodeUnknownOption(Schema.fromJsonString(IdTokenClaims));
 
 /**
  * The provider's profile is the verified ID token's claims and nothing else:
@@ -300,23 +320,17 @@ const profileFromIdToken: NonNullable<GenericOAuthConfig["getUserInfo"]> = async
   if (idToken === undefined) return null;
   const [, payload] = idToken.split(".");
   if (payload === undefined) return null;
-  try {
-    const claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as Record<
-      string,
-      unknown
-    >;
-    if (typeof claims["sub"] !== "string") return null;
-    return {
-      id: claims["sub"],
-      sub: claims["sub"],
-      email: typeof claims["email"] === "string" ? claims["email"].trim() : undefined,
-      emailVerified: claims["email_verified"] === true || claims["email_verified"] === "true",
-      name: typeof claims["name"] === "string" ? claims["name"].slice(0, 100) : undefined,
-      hd: typeof claims["hd"] === "string" ? claims["hd"] : undefined,
-    };
-  } catch {
-    return null;
-  }
+  const decoded = decodeIdTokenClaims(Buffer.from(payload, "base64url").toString("utf8"));
+  if (Option.isNone(decoded)) return null;
+  const claims = decoded.value;
+  return {
+    id: claims.sub,
+    sub: claims.sub,
+    email: Predicate.isString(claims.email) ? claims.email.trim() : undefined,
+    emailVerified: claims.email_verified === true || claims.email_verified === "true",
+    name: Predicate.isString(claims.name) ? claims.name.slice(0, 100) : undefined,
+    hd: Predicate.isString(claims.hd) ? claims.hd : undefined,
+  };
 };
 
 /**
@@ -369,11 +383,8 @@ const oidcProvider = (client: OidcClient): GenericOAuthConfig => ({
 export const providersOf = (
   settings: Pick<AuthSettings, "google" | "oidc">,
 ): ReadonlyArray<GenericOAuthConfig> => [
-  ...Option.match(settings.google, {
-    onNone: () => [],
-    onSome: (client) => [googleProvider(client)],
-  }),
-  ...Option.match(settings.oidc, { onNone: () => [], onSome: (client) => [oidcProvider(client)] }),
+  ...Option.toArray(Option.map(settings.google, googleProvider)),
+  ...Option.toArray(Option.map(settings.oidc, oidcProvider)),
 ];
 
 /**
@@ -399,7 +410,7 @@ const oauthServer = (settings: AuthSettings, hooks: AuthHooks) =>
     resourceSeedMode: "merge",
     cachedTrustedClients: new Set([cliClientId]),
     customAccessTokenClaims: ({ referenceId }) =>
-      typeof referenceId === "string" && referenceId !== ""
+      Predicate.isString(referenceId) && referenceId !== ""
         ? { [workspaceClaim]: referenceId }
         : {},
     // The workspace picker: an authorization asks which workspace the
@@ -593,11 +604,10 @@ export const authOptions = (settings: AuthSettings, hooks: AuthHooks) => {
       // The way this browser last signed in, set beside the session cookie.
       lastLoginMethod({
         cookieName: lastSignInCookie,
-        customResolveMethod: (ctx) =>
-          signInMethodOf(
-            ctx.path ?? "",
-            typeof ctx.params?.["id"] === "string" ? ctx.params["id"] : undefined,
-          ),
+        customResolveMethod: (ctx) => {
+          const id = ctx.params?.["id"];
+          return signInMethodOf(ctx.path ?? "", Predicate.isString(id) ? id : undefined);
+        },
       }),
       ...(providers.length === 0 ? [] : [genericOAuth({ config: [...providers] })]),
       oauthServer(settings, hooks),
@@ -608,9 +618,8 @@ export const authOptions = (settings: AuthSettings, hooks: AuthHooks) => {
         interval: "5s",
         verificationUri: oauthPages.device,
       }),
-      ...Option.match(settings.captcha, {
-        onNone: () => [],
-        onSome: (keys) => [
+      ...Option.toArray(
+        Option.map(settings.captcha, (keys) =>
           captcha({
             provider: "cloudflare-turnstile",
             secretKey: Redacted.value(keys.secretKey),
@@ -620,8 +629,8 @@ export const authOptions = (settings: AuthSettings, hooks: AuthHooks) => {
               onSome: (url) => ({ siteVerifyURLOverride: url }),
             }),
           }),
-        ],
-      }),
+        ),
+      ),
     ],
   } satisfies BetterAuthOptions;
 };

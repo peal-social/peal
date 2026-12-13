@@ -21,6 +21,7 @@ export const ReviewTellingLive = ReviewTelling.toLayer(
     const threads = yield* Thread;
     const posts = yield* Post;
     const announcements = yield* Announcements;
+
     return Effect.fn(function* ({ source, event, envelope }) {
       const thread = yield* threads.get(source);
       if (thread._tag === "Absent") return;

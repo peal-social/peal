@@ -504,7 +504,8 @@ export const memoryConversationStore = () => {
           }
           return false;
         };
-        const all = [...rows.conversations.values()]
+        const all = rows.conversations
+          .values()
           .filter(
             (fact) =>
               fact.workspaceId === workspaceId &&
@@ -526,6 +527,7 @@ export const memoryConversationStore = () => {
           )
           .map((fact) => ({ at: fact.lastMessageAt, id: fact.conversationId, row: rowOf(fact) }))
           .filter((entry) => filter.unread === undefined || entry.row.unread === filter.unread)
+          .toArray()
           .sort(newestFirst)
           .filter((entry) =>
             Option.match(page.after, { onNone: () => true, onSome: (end) => afterEnd(end)(entry) }),
@@ -576,7 +578,8 @@ export const memoryConversationStore = () => {
       }),
     messages: (conversationId, page) =>
       Effect.sync(() => {
-        const all = [...rows.messages.values()]
+        const all = rows.messages
+          .values()
           .filter((message) => message.conversationId === conversationId)
           .map((message) => ({
             at: message.sentAt,
@@ -591,6 +594,7 @@ export const memoryConversationStore = () => {
               ...(message.attachments === undefined ? {} : { attachments: message.attachments }),
             },
           }))
+          .toArray()
           .sort(newestFirst)
           .filter((entry) =>
             Option.match(page.after, { onNone: () => true, onSome: (end) => afterEnd(end)(entry) }),

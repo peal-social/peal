@@ -53,20 +53,20 @@ export type Failed =
   | { readonly _tag: "Unreadable" };
 
 // The status of each of core's classes for a failed response.
-const statusOfClass: Readonly<Record<string, number>> = {
-  BadRequest: 400,
-  Unauthorized: 401,
-  Forbidden: 403,
-  NotFound: 404,
-  Conflict: 409,
-  UnprocessableEntity: 422,
-  Locked: 423,
-  TooManyRequests: 429,
-  InternalServerError: 500,
-  BadGateway: 502,
-  ServiceUnavailable: 503,
-  GatewayTimeout: 504,
-};
+const statusOfClass: ReadonlyMap<string, number> = new Map([
+  ["BadRequest", 400],
+  ["Unauthorized", 401],
+  ["Forbidden", 403],
+  ["NotFound", 404],
+  ["Conflict", 409],
+  ["UnprocessableEntity", 422],
+  ["Locked", 423],
+  ["TooManyRequests", 429],
+  ["InternalServerError", 500],
+  ["BadGateway", 502],
+  ["ServiceUnavailable", 503],
+  ["GatewayTimeout", 504],
+]);
 
 // `optional`, not `optionalKey`: the SDK sets a field it has no value for to `undefined`.
 const Fields = Schema.Struct({
@@ -75,8 +75,7 @@ const Fields = Schema.Struct({
   headers: Schema.optional(Schema.Record(Schema.String, Schema.String)),
 });
 
-const problemIn = (body: unknown): XProblem =>
-  Option.getOrElse(Schema.decodeUnknownOption(XProblem)(body), () => ({}));
+const decodeProblem = Schema.decodeUnknownOption(XProblem);
 
 /** Reads what an SDK call failed with. */
 export const failedOf = (error: { readonly _tag: string }): Failed => {
@@ -100,7 +99,7 @@ export const failedOf = (error: { readonly _tag: string }): Failed => {
     (): typeof Fields.Type => ({}),
   );
   const status =
-    statusOfClass[error._tag] ?? (error._tag === "UnknownXError" ? fields.status : undefined);
+    statusOfClass.get(error._tag) ?? (error._tag === "UnknownXError" ? fields.status : undefined);
   if (status === undefined) {
     // The SDK could not make the request (its input, its configuration): nothing left.
     return { _tag: "NoAnswer", noAnswer: { _tag: "NoAnswer", sent: "unsent", reason: null } };
@@ -114,7 +113,8 @@ export const failedOf = (error: { readonly _tag: string }): Failed => {
   ) {
     headers["retry-after"] = String(Math.ceil(Duration.toMillis(error.retryAfter) / 1000));
   }
-  return { _tag: "Answered", status, problem: problemIn(fields.body), headers };
+  const problem = Option.getOrElse(decodeProblem(fields.body), (): XProblem => ({}));
+  return { _tag: "Answered", status, problem, headers };
 };
 
 /** The last part of the problem's type (`usage-capped`, `resource-not-found`), or none. */
@@ -150,9 +150,11 @@ export const xRetryAfter = (
       : Math.max(0, Number(value) * 1000 - now);
   };
   const spent = windows
+    .values()
     .filter((window) => headers[`${window}-remaining`]?.trim() === "0")
     .map(resetOf)
-    .filter((wait): wait is number => wait !== null);
+    .filter((wait): wait is number => wait !== null)
+    .toArray();
   if (spent.length > 0) return Math.max(...spent);
   const endpoint = resetOf("x-rate-limit");
   if (endpoint !== null) return endpoint;

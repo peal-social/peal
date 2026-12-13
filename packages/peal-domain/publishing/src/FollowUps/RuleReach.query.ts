@@ -49,6 +49,7 @@ export const RuleReachLive = RuleReach.toLayer(
     const rules = yield* FollowUpRule;
     const posts = yield* Post;
     const directory = yield* Directory;
+
     return Effect.fn(function* ({ ruleId }) {
       const actor = yield* memberWith(readPosts);
       const rule = yield* rules.get(FollowUpRule.ref(ruleId));
@@ -65,6 +66,7 @@ export const RuleReachLive = RuleReach.toLayer(
         socialAccountIds,
         assetIds: [],
       });
+
       return {
         accounts: facts.socialAccounts.map((account) => ({
           socialAccountId: account.socialAccountId,

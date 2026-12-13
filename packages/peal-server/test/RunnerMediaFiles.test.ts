@@ -61,7 +61,8 @@ describe("runner-only PealLive models (without clients)", () => {
       const { runnerProcess } = makeRunnerHost();
       return Effect.gen(function* () {
         const slot = yield* MediaClientSlot;
-        assert.isTrue(yield* Deferred.isDone(slot));
+        const slotFilled = yield* Deferred.isDone(slot);
+        assert.isTrue(slotFilled);
 
         const files = yield* MediaFiles;
         const result = yield* files

@@ -53,6 +53,7 @@ export const OversightLive = Oversight.toLayer(
   Effect.gen(function* () {
     const workspaces = yield* Workspace;
     const claims = yield* SlugClaim;
+
     return Effect.fn(function* (input) {
       yield* staffOnly();
       const bySlug =
@@ -65,6 +66,7 @@ export const OversightLive = Oversight.toLayer(
       if (workspaceId === undefined) return yield* WorkspaceNotFound.make();
       const state = yield* workspaces.get(Workspace.ref(workspaceId));
       if (state._tag === "Absent") return yield* WorkspaceNotFound.make();
+
       if (state._tag === "Deleted") return { _tag: "Deleted" as const, workspaceId };
       return {
         _tag: "Active" as const,

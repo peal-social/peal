@@ -116,7 +116,7 @@ export const classifyStaffFailure = (
 
   return {
     key,
-    tag: failure instanceof StaffRefused ? failure.tag : null,
+    tag: Schema.is(StaffRefused)(failure) ? failure.tag : null,
   };
 };
 

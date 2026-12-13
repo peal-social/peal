@@ -23,6 +23,7 @@ export const AuthHandleLive = Layer.effect(
   AuthHandle,
   Effect.gen(function* () {
     const deferred = yield* Deferred.make<Context.Service.Shape<typeof Auth>>();
+
     return {
       auth: Deferred.await(deferred),
       complete: (auth) => Deferred.succeed(deferred, auth).pipe(Effect.asVoid),

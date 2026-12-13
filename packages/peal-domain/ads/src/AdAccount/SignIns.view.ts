@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { memberWith } from "peal-domain-shared/Permission";
@@ -66,9 +67,7 @@ export class SignIns extends Domain.View(
             };
       },
       SignInRemoved: (v, _, { source }) => ({
-        signIns: Object.fromEntries(
-          Object.entries(v.signIns).filter(([connectionId]) => connectionId !== source.id),
-        ),
+        signIns: Record.remove(v.signIns, source.id),
       }),
     },
   },

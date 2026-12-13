@@ -24,6 +24,7 @@ export class PostSnapshot extends Domain.Query(
 export const PostSnapshotLive = PostSnapshot.toLayer(
   Effect.gen(function* () {
     const posts = yield* Post;
+
     return Effect.fn(function* ({ postId }) {
       return yield* posts.get(Post.ref(postId));
     });

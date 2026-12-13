@@ -180,12 +180,12 @@ export const processingFailure = (reason: string | undefined) => {
 };
 
 /** A JSON POST to TikTok's API with the account's token. */
-export const postJson = (
+export const postJson = <T>(
   http: typeof PlatformHttp.Service,
   settings: TikTokSettings,
   secret: Secret,
   path: string,
-  body: unknown,
+  body: T,
   options: { readonly query?: Readonly<Record<string, string>>; readonly maxBytes?: number } = {},
 ): Effect.Effect<PlatformAnswer, NoAnswer> => {
   const url = new URL(path, settings.api);

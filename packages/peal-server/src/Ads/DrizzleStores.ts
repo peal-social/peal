@@ -55,6 +55,7 @@ export const DrizzleAccountIndex = <E, R>(url: Url<E, R>) =>
     AccountIndex,
     Effect.gen(function* () {
       const { db, run } = yield* sharedDrizzle(url);
+
       const decodeAll = (rows: ReadonlyArray<unknown>) =>
         Effect.forEach(rows, (row) => decodeAccount(row).pipe(Effect.orDie), { concurrency: 1 });
       return AccountIndex.of({
@@ -106,6 +107,7 @@ export const DrizzleAccountIndex = <E, R>(url: Url<E, R>) =>
                 .limit(page.take + 1),
             );
             const entries = yield* decodeAll(rows.slice(0, page.take));
+
             return {
               entries,
               cursor: rows.length > page.take ? (entries.at(-1)?.adAccountId ?? null) : null,
@@ -148,6 +150,7 @@ export const DrizzleBoostIndex = <E, R>(url: Url<E, R>) =>
     BoostIndex,
     Effect.gen(function* () {
       const { db, run } = yield* sharedDrizzle(url);
+
       return BoostIndex.of({
         insert: (row) =>
           run(
@@ -180,20 +183,15 @@ export const DrizzleBoostIndex = <E, R>(url: Url<E, R>) =>
                 .where(
                   and(
                     eq(boosts.workspaceId, workspaceId),
-                    ...Option.match(adAccountId, {
-                      onNone: () => [],
-                      onSome: (id) => [eq(boosts.adAccountId, id)],
-                    }),
-                    ...Option.match(postId, {
-                      onNone: () => [],
-                      onSome: (id) => [eq(boosts.postId, id)],
-                    }),
-                    ...Option.match(page.after, {
-                      onNone: () => [],
-                      onSome: (end) => [
-                        sql`(${boosts.requestedAt}, ${boosts.boostId}) < (${DateTime.formatIso(DateTime.makeUnsafe(end.requestedAt))}::timestamptz, ${end.id})`,
-                      ],
-                    }),
+                    ...Option.toArray(Option.map(adAccountId, (id) => eq(boosts.adAccountId, id))),
+                    ...Option.toArray(Option.map(postId, (id) => eq(boosts.postId, id))),
+                    ...Option.toArray(
+                      Option.map(
+                        page.after,
+                        (end) =>
+                          sql`(${boosts.requestedAt}, ${boosts.boostId}) < (${DateTime.formatIso(DateTime.makeUnsafe(end.requestedAt))}::timestamptz, ${end.id})`,
+                      ),
+                    ),
                   ),
                 )
                 .orderBy(desc(boosts.requestedAt), desc(boosts.boostId))
@@ -210,6 +208,7 @@ export const DrizzleBoostIndex = <E, R>(url: Url<E, R>) =>
                 }).pipe(Effect.orDie),
               { concurrency: 1 },
             );
+
             const last = entries.at(-1);
             return {
               entries,
@@ -231,6 +230,7 @@ export const DrizzleInsights = <E, R>(url: Url<E, R>) =>
     Insights,
     Effect.gen(function* () {
       const { db, run } = yield* sharedDrizzle(url);
+
       return Insights.of({
         save: (_workspaceId, adAccountId, snapshot, nextAt) =>
           run(
@@ -278,6 +278,7 @@ export const DrizzleInsights = <E, R>(url: Url<E, R>) =>
                       },
                     });
                 }
+
                 return true;
               }),
             ),
@@ -330,6 +331,7 @@ export const DrizzleInsights = <E, R>(url: Url<E, R>) =>
               }).pipe(Effect.orDie);
               found.set(id, kept);
             }
+
             return found;
           }),
         schedule: (workspaceId, adAccountId, at) =>
@@ -382,6 +384,7 @@ export const DrizzleInsights = <E, R>(url: Url<E, R>) =>
               (row) => decodeCampaign(row).pipe(Effect.orDie),
               { concurrency: 1 },
             );
+
             return {
               entries,
               cursor: rows.length > page.take ? (entries.at(-1)?.campaignId ?? null) : null,
@@ -468,6 +471,7 @@ export const DrizzleListingPace = <E, R>(url: Url<E, R>) =>
     ListingPace,
     Effect.gen(function* () {
       const { db, run } = yield* sharedDrizzle(url);
+
       return ListingPace.of({
         take: (workspaceId, connectionId, network, now) =>
           Effect.gen(function* () {
@@ -528,6 +532,7 @@ export const DrizzleListingPace = <E, R>(url: Url<E, R>) =>
             yield* run(
               db.insert(listings).values({ workspaceId, connectionId, network, takenAt: now }),
             );
+
             return { _tag: "Taken" as const };
           }),
       });
@@ -540,6 +545,7 @@ export const DrizzleAlertDismissals = <E, R>(url: Url<E, R>) =>
     AlertDismissals,
     Effect.gen(function* () {
       const { db, run } = yield* sharedDrizzle(url);
+
       return AlertDismissals.of({
         list: (workspaceId) =>
           run(
@@ -565,6 +571,7 @@ export const DrizzleStagedChanges = <E, R>(url: Url<E, R>) =>
     StagedChanges,
     Effect.gen(function* () {
       const { db, run } = yield* sharedDrizzle(url);
+
       const toRow = (raw: typeof stagedChanges.$inferSelect): StagedChangeRow => ({
         id: raw.id,
         workspaceId: raw.workspaceId as StagedChangeRow["workspaceId"],
@@ -649,16 +656,16 @@ export const DrizzleStagedChanges = <E, R>(url: Url<E, R>) =>
           ).pipe(Effect.map((rows) => rows.map(toRow))),
         update: (workspaceId, changeId, patch) =>
           Effect.gen(function* () {
-            const set: Record<string, unknown> = {};
-            if (patch.summary !== undefined) set["summary"] = patch.summary;
-            if (patch.payload !== undefined) set["payload"] = { ...patch.payload };
-            if (patch.estimatedSpend !== undefined) set["estimatedSpend"] = patch.estimatedSpend;
-            if (patch.status !== undefined) set["status"] = patch.status;
-            if (patch.resultObjectId !== undefined) set["resultObjectId"] = patch.resultObjectId;
-            if (patch.failureCode !== undefined) set["failureCode"] = patch.failureCode;
-            if (patch.updatedAt !== undefined) set["updatedAt"] = toDate(patch.updatedAt);
+            const set: Partial<typeof stagedChanges.$inferInsert> = {};
+            if (patch.summary !== undefined) set.summary = patch.summary;
+            if (patch.payload !== undefined) set.payload = { ...patch.payload };
+            if (patch.estimatedSpend !== undefined) set.estimatedSpend = patch.estimatedSpend;
+            if (patch.status !== undefined) set.status = patch.status;
+            if (patch.resultObjectId !== undefined) set.resultObjectId = patch.resultObjectId;
+            if (patch.failureCode !== undefined) set.failureCode = patch.failureCode;
+            if (patch.updatedAt !== undefined) set.updatedAt = toDate(patch.updatedAt);
             if (patch.confirmedAt !== undefined)
-              set["confirmedAt"] = patch.confirmedAt === null ? null : toDate(patch.confirmedAt);
+              set.confirmedAt = patch.confirmedAt === null ? null : toDate(patch.confirmedAt);
             const updated = yield* run(
               db
                 .update(stagedChanges)
@@ -668,6 +675,7 @@ export const DrizzleStagedChanges = <E, R>(url: Url<E, R>) =>
                 )
                 .returning(),
             );
+
             return updated[0] === undefined ? null : toRow(updated[0]);
           }),
         remove: (workspaceId, changeId) =>
@@ -688,6 +696,7 @@ export const DrizzleLeadMetadata = <E, R>(url: Url<E, R>) =>
     LeadMetadata,
     Effect.gen(function* () {
       const { db, run } = yield* sharedDrizzle(url);
+
       const toRow = (row: typeof leadMetadata.$inferSelect): LeadMetadataRow => ({
         workspaceId: row.workspaceId as WorkspaceId,
         leadId: row.leadId,
@@ -721,6 +730,7 @@ export const DrizzleLeadMetadata = <E, R>(url: Url<E, R>) =>
                   ),
                 ),
             );
+
             return new Map(rows.map((r) => [r.leadId, toRow(r)]));
           }),
         upsert: (row) =>
@@ -763,6 +773,7 @@ export const DrizzleConversionDedup = <E, R>(url: Url<E, R>) =>
     ConversionDedup,
     Effect.gen(function* () {
       const { db, run } = yield* sharedDrizzle(url);
+
       return ConversionDedup.of({
         claimNewEvents: ({ workspaceId, adAccountId, tagId, eventIds, recordedAt }) =>
           Effect.gen(function* () {
@@ -783,6 +794,7 @@ export const DrizzleConversionDedup = <E, R>(url: Url<E, R>) =>
                 .onConflictDoNothing()
                 .returning({ eventId: conversionDedup.eventId }),
             );
+
             return new Set(inserted.map((r) => r.eventId));
           }),
         releaseEvents: ({ workspaceId, adAccountId, tagId, eventIds }) =>

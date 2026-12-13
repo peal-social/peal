@@ -46,7 +46,7 @@ const served = () => {
   );
 };
 
-const post = (path: string, body: unknown, headers: Record<string, string>) =>
+const post = <T>(path: string, body: T, headers: Record<string, string>) =>
   HttpClient.execute(
     HttpClientRequest.post(path).pipe(
       HttpClientRequest.setHeaders({ ...headers, "content-type": "application/json" }),
@@ -265,11 +265,13 @@ describe("assistant provider key AEAD address normalization", () => {
           "sk-synthetic-slash-2",
         );
         // Old generation cannot be opened under the new address.
-        assert.isTrue(
-          Option.isNone(
-            yield* keys.open(workspaceId, "openai", "https://rotated.example.test/v1", gen1),
-          ),
+        const openedOldGen = yield* keys.open(
+          workspaceId,
+          "openai",
+          "https://rotated.example.test/v1",
+          gen1,
         );
+        assert.isTrue(Option.isNone(openedOldGen));
 
         const image2 = yield* post(
           "/api/assistant/images",
@@ -297,7 +299,8 @@ describe("assistant provider key AEAD address normalization", () => {
         status: 400,
         body: { _tag: "AddressRejected", problem: "missing" },
       });
-      assert.isTrue(Option.isNone(yield* rows.latest(workspaceId, "openai-compatible")));
+      const missingRow = yield* rows.latest(workspaceId, "openai-compatible");
+      assert.isTrue(Option.isNone(missingRow));
 
       const port = yield* post(
         "/api/assistant/provider-keys",
@@ -333,7 +336,8 @@ describe("assistant provider key AEAD address normalization", () => {
         body: { _tag: "AddressRefused", reason: "unknownHost" },
       });
 
-      assert.isTrue(Option.isNone(yield* rows.latest(workspaceId, "openai")));
+      const openaiRow = yield* rows.latest(workspaceId, "openai");
+      assert.isTrue(Option.isNone(openaiRow));
     }).pipe(Effect.provide(served())),
   );
 });

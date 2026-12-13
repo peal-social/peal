@@ -7,6 +7,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { Week } from "peal-domain-notifications/Digest/Week";
+import type { Kind } from "peal-domain-notifications/Notice/Kind";
 import type { NoticeId } from "peal-domain-notifications/Notice/Notice.id";
 import { Deferred } from "peal-domain-notifications/Systems/Deferred.rejection";
 import { Mailer as NotificationsMailer } from "peal-domain-notifications/Systems/Mailer.external";
@@ -69,6 +70,7 @@ export const AccountNamesLive = Layer.effect(
   Effect.gen(function* () {
     const socialAccounts = yield* SocialAccountsInternalApi.Client;
     const context = yield* Effect.context<Domain.Api.ClientKey<"social-accounts-internal">>();
+
     return AccountNames.of({
       names: (ids) =>
         Effect.gen(function* () {
@@ -78,6 +80,7 @@ export const AccountNamesLive = Layer.effect(
             if (access !== null && access._tag !== "Unknown")
               found.set(id, { platform: access.platform, handle: access.platform });
           }
+
           const nameOf: NameOf = (id) => Option.fromUndefinedOr(found.get(id));
           return nameOf;
         }).pipe(Effect.provide(context)),
@@ -88,8 +91,8 @@ export const AccountNamesLive = Layer.effect(
 const decodeNamed = Schema.decodeUnknownOption(Schema.Struct({ socialAccountId: SocialAccountId }));
 
 /** The social account a notice names, if any. */
-const accountsOf = (kind: unknown): ReadonlyArray<SocialAccountId> =>
-  Option.match(decodeNamed(kind), { onNone: () => [], onSome: (named) => [named.socialAccountId] });
+const accountsOf = (kind: Kind): ReadonlyArray<SocialAccountId> =>
+  Option.toArray(Option.map(decodeNamed(kind), (named) => named.socialAccountId));
 
 /** A transport's failure, as the model's mailer answers it. */
 const answerOf = (failure: MailDeliveryFailed) =>
@@ -176,10 +179,8 @@ export const NotificationsMailerLive = NotificationsMailer.toLayer(
           for (const [place, told] of notices.entries()) {
             const event = eventOf(told.kind, nameOf);
             if (Option.isSome(event)) {
-              const workspaceName = Option.getOrElse(
-                yield* workforce.name(told.workspaceId),
-                () => "",
-              );
+              const foundName = yield* workforce.name(told.workspaceId);
+              const workspaceName = Option.getOrElse(foundName, () => "");
               const rendered = yield* render(() =>
                 renderNoticeEmail(
                   {
@@ -199,6 +200,7 @@ export const NotificationsMailerLive = NotificationsMailer.toLayer(
             }
             sent.push(told.noticeId);
           }
+
           return {};
         }).pipe(
           Effect.withSpan("NotificationsMailer.notices", {
@@ -233,9 +235,10 @@ export const NotificationsMailerLive = NotificationsMailer.toLayer(
           const engagement = acting.value.permissions.includes("analytics:read")
             ? yield* sources.engagementOf(workspaceId, range)
             : Option.none();
+          const foundName = yield* workforce.name(workspaceId);
           workspaces.push({
             workspaceId,
-            name: Option.getOrElse(yield* workforce.name(workspaceId), () => ""),
+            name: Option.getOrElse(foundName, () => ""),
             counts,
             engagement,
             wentOut: figures.wentOut,
@@ -263,6 +266,7 @@ export const NotificationsMailerLive = NotificationsMailer.toLayer(
             "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
           },
         });
+
         return "Sent" as const;
       }),
 
@@ -287,6 +291,7 @@ export const NotificationsMailerLive = NotificationsMailer.toLayer(
           idempotencyKey,
           welcomeFrom === undefined ? undefined : { from: welcomeFrom },
         );
+
         return {};
       }),
     };

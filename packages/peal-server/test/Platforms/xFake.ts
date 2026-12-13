@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import * as Schema from "effect/Schema";
 import type { Handler, Incoming, Reply } from "./fakeServers.ts";
 
 // X's API for one account, as its OpenAPI document and its OAuth 2 guide
@@ -18,7 +19,7 @@ export interface FakeXPost {
   readonly replyTo: string | null;
   readonly conversationId: string;
   readonly createdAt: string;
-  readonly fields: Readonly<Record<string, unknown>>;
+  readonly fields: Schema.JsonObject;
 }
 
 const problem = (status: number, kind: string, detail = "synthetic problem"): Reply => ({
@@ -104,7 +105,7 @@ export const fakeX = (
     authorId: string,
     mediaIds: ReadonlyArray<string>,
     replyTo: string | null,
-    fields: Record<string, unknown>,
+    fields: Schema.JsonObject,
   ) => {
     nextPost += 1;
     const parent =
@@ -257,7 +258,7 @@ export const fakeX = (
         text?: string;
         media?: { media_ids: Array<string> };
         reply?: { in_reply_to_tweet_id: string };
-      } & Record<string, unknown>;
+      } & Schema.JsonObject;
       const text = body.text ?? "";
       if (refusingDuplicates && posts.some((post) => post.text === text)) {
         return {

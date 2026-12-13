@@ -38,6 +38,7 @@ export class Moving extends Domain.Decision(MovePost, {
       if (claim._tag === "Refused")
         return yield* PlanLimitReached.make({ month: claim.month, reason: claim.reason });
     }
+
     const schedule = { at: cmd.to, timeZone: cmd.timeZone };
     const slot = slotIdOf(cmd.queueId, cmd.to);
     const freed = { slot: oldSlot, month: month === status.month ? null : status.month };

@@ -4,6 +4,7 @@ import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
 import type { Role } from "peal-domain-shared/Role";
 import { UserId } from "peal-domain-shared/User.id";
@@ -110,6 +111,7 @@ const makeHarness = (options: HarnessOptions = {}) => {
     Memberships,
     Effect.gen(function* () {
       const real = yield* Memberships;
+
       return {
         ...real,
         get: (key, opts) => {
@@ -124,15 +126,17 @@ const makeHarness = (options: HarnessOptions = {}) => {
     Workspace,
     Effect.gen(function* () {
       const real = yield* Workspace;
+
       return {
         ...real,
         get: (ref) =>
           Effect.gen(function* () {
             const state = yield* real.get(ref);
-            const workspaceId = typeof ref === "string" ? ref : ref.id;
+            const workspaceId = Predicate.isString(ref) ? ref : ref.id;
             if (options.onWorkspaceRead !== undefined) {
               yield* options.onWorkspaceRead(workspaceId, real);
             }
+
             return state;
           }),
       };
@@ -229,7 +233,8 @@ describe("ForgetAccount role check and legal hold ordering", () => {
         const accountState = yield* accounts.get(Account.ref(editor));
         assert.deepStrictEqual(accountState, { _tag: "Open" });
 
-        const closureView = Option.getOrUndefined(yield* closure.get(Account.ref(editor)));
+        const closureOption = yield* closure.get(Account.ref(editor));
+        const closureView = Option.getOrUndefined(closureOption);
         assert.strictEqual(closureView?._tag, "Refused");
         if (closureView?._tag === "Refused") {
           assert.strictEqual(closureView.reason, "lastOwner");
@@ -299,7 +304,8 @@ describe("ForgetAccount role check and legal hold ordering", () => {
         const accountAfterRefusal = yield* accounts.get(Account.ref(owner));
         assert.deepStrictEqual(accountAfterRefusal, { _tag: "Open" });
 
-        const closureAfterRefusal = Option.getOrUndefined(yield* closure.get(Account.ref(owner)));
+        const closureOptionAfterRefusal = yield* closure.get(Account.ref(owner));
+        const closureAfterRefusal = Option.getOrUndefined(closureOptionAfterRefusal);
         assert.strictEqual(closureAfterRefusal?._tag, "Refused");
         if (closureAfterRefusal?._tag === "Refused") {
           assert.strictEqual(closureAfterRefusal.reason, "lastOwner");
@@ -323,7 +329,8 @@ describe("ForgetAccount role check and legal hold ordering", () => {
         const accountAfterRetry = yield* accounts.get(Account.ref(owner));
         assert.deepStrictEqual(accountAfterRetry, { _tag: "Closed" });
 
-        const closureAfterRetry = Option.getOrUndefined(yield* closure.get(Account.ref(owner)));
+        const closureOptionAfterRetry = yield* closure.get(Account.ref(owner));
+        const closureAfterRetry = Option.getOrUndefined(closureOptionAfterRetry);
         assert.strictEqual(closureAfterRetry?._tag, "Closed");
 
         const wsAfterRetry = yield* workspaces.get(ws);

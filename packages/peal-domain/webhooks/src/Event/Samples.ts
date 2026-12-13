@@ -58,7 +58,7 @@ const boost =
       },
     }) as Of<T>;
 
-const samples: { readonly [T in SubscribableType]: (at: DateTime.Utc) => Of<T> } = {
+const samples = {
   "post.scheduled": (at) => ({
     type: "post.scheduled",
     data: { postId, scheduledAt: at, timeZone: "Europe/Paris", targets: [target] },
@@ -254,7 +254,7 @@ const samples: { readonly [T in SubscribableType]: (at: DateTime.Utc) => Of<T> }
       failedAt: at,
     },
   }),
-};
+} satisfies { readonly [T in SubscribableType]: (at: DateTime.Utc) => Of<T> };
 
 /** A made-up event of the type, happening at `at`. */
 export const sampleOf = (type: SubscribableType, at: DateTime.Utc): Payload => samples[type](at);

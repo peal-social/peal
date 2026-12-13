@@ -13,24 +13,23 @@ import { partLinksId } from "./PartLinks.id.ts";
 export class Creation extends Domain.Decision(CreateLink, {
   reads: { link: Link, part: PartLinks },
   keyOf: (cmd) => ({ link: cmd.code, part: partLinksId(cmd.targetId, cmd.part) }),
-  decide: ({ link, part }, cmd) =>
-    part.state.codes[cmd.destination] !== undefined
-      ? []
-      : link.state._tag === "Created"
-        ? CodeTaken.make({ code: cmd.code })
-        : [
-            link.record(
-              LinkCreated.make({
-                workspaceId: cmd.workspaceId,
-                socialAccountId: cmd.socialAccountId,
-                postId: cmd.postId,
-                targetId: cmd.targetId,
-                part: cmd.part,
-                destination: cmd.destination,
-              }),
-            ),
-            part.record(LinkClaimed.make({ destination: cmd.destination, code: cmd.code })),
-          ],
+  decide: ({ link, part }, cmd) => {
+    if (part.state.codes[cmd.destination] !== undefined) return [];
+    if (link.state._tag === "Created") return CodeTaken.make({ code: cmd.code });
+    return [
+      link.record(
+        LinkCreated.make({
+          workspaceId: cmd.workspaceId,
+          socialAccountId: cmd.socialAccountId,
+          postId: cmd.postId,
+          targetId: cmd.targetId,
+          part: cmd.part,
+          destination: cmd.destination,
+        }),
+      ),
+      part.record(LinkClaimed.make({ destination: cmd.destination, code: cmd.code })),
+    ];
+  },
   reply: ({ part }) => ({ codes: part.codes }),
   transitions: {
     /** A part's code for a destination never changes once claimed. */

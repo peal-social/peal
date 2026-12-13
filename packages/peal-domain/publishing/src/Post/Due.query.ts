@@ -63,6 +63,7 @@ export class Due extends Domain.Query(
 export const DueLive = Due.toLayer(
   Effect.gen(function* () {
     const index = yield* PostIndex;
+
     return Effect.fn(function* () {
       yield* staffOnly();
       const now = yield* DateTime.now;
@@ -84,6 +85,7 @@ export const DueLive = Due.toLayer(
         dueListed,
       );
       const overdue = yield* index.waiting({ from: Option.none(), to: late }, dueListed);
+
       return { checkedAt: now, soon: listed(soon), overdue: listed(overdue) };
     });
   }),

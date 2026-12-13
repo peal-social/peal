@@ -272,6 +272,7 @@ const publish = (n: number) =>
       },
       { commandId: `webhook:${eventId}`, consistency: "strong" },
     );
+
     return eventId;
   });
 
@@ -371,22 +372,14 @@ describe("the webhooks model, hosted", () => {
       run(
         Effect.gen(function* () {
           const rows = yield* SecretRows;
-          assert.strictEqual(
-            tagOf(yield* Effect.exit(create("https://inside.example/hooks"))),
-            "UrlNotDeliverable",
-          );
-          assert.strictEqual(
-            tagOf(yield* Effect.exit(create("https://nowhere.example/hooks"))),
-            "UrlNotDeliverable",
-          );
-          assert.strictEqual(
-            tagOf(yield* Effect.exit(create("https://app.peal.test/api/hooks"))),
-            "UrlNotDeliverable",
-          );
-          assert.strictEqual(
-            tagOf(yield* Effect.exit(create("http://receiver.example/hooks"))),
-            "InvalidUrl",
-          );
+          const insideExit = yield* Effect.exit(create("https://inside.example/hooks"));
+          assert.strictEqual(tagOf(insideExit), "UrlNotDeliverable");
+          const unknownExit = yield* Effect.exit(create("https://nowhere.example/hooks"));
+          assert.strictEqual(tagOf(unknownExit), "UrlNotDeliverable");
+          const ownOriginExit = yield* Effect.exit(create("https://app.peal.test/api/hooks"));
+          assert.strictEqual(tagOf(ownOriginExit), "UrlNotDeliverable");
+          const plainHttpExit = yield* Effect.exit(create("http://receiver.example/hooks"));
+          assert.strictEqual(tagOf(plainHttpExit), "InvalidUrl");
           // A reader may not create one: refused by the model, and nothing kept.
           const byReader = yield* Effect.exit(
             createEndpoint(
@@ -404,7 +397,8 @@ describe("the webhooks model, hosted", () => {
           );
           assert.strictEqual(tagOf(byReader), "MissingPermission");
           // Every secret drawn for a refused command was abandoned at once: nothing waits to be settled.
-          assert.deepStrictEqual(yield* rows.unsettled(new Date(Date.now() + 3_600_000), 100), []);
+          const unsettled = yield* rows.unsettled(new Date(Date.now() + 3_600_000), 100);
+          assert.deepStrictEqual(unsettled, []);
           const members = yield* membersAs(reader);
           assert.deepStrictEqual((yield* members.Endpoints.get(ws))?.endpoints ?? {}, {});
         }),
@@ -595,7 +589,8 @@ describe("the webhooks model, hosted", () => {
           // The first secret goes missing from the vault.
           const rows = yield* SecretRows;
           yield* rows.record(endpointId, { secretIds: [] }, 1_000_000);
-          assert.deepStrictEqual(yield* rows.secretsOf(endpointId), []);
+          const clearedSecrets = yield* rows.secretsOf(endpointId);
+          assert.deepStrictEqual(clearedSecrets, []);
           const rotated = yield* rotateSecret({ workspaceId: ws, endpointId }, Headers.empty).pipe(
             Effect.provide(asMember(manager)),
           );
@@ -667,7 +662,8 @@ describe("the webhooks model, hosted", () => {
           // The model holds the new set: settled with it at once, the set it replaced deleted.
           const secondSet = (yield* holdingsOf(endpointId)).holdings.setId ?? "";
           assert.notStrictEqual(secondSet, firstSet);
-          assert.deepStrictEqual(yield* rows.headers(firstSet), []);
+          const replacedHeaders = yield* rows.headers(firstSet);
+          assert.deepStrictEqual(replacedHeaders, []);
           assert.deepStrictEqual(
             (yield* rows.headers(secondSet)).map((row) => row.recorded),
             [true],
@@ -746,7 +742,8 @@ describe("the webhooks model, hosted", () => {
         );
         assert.strictEqual(tagOf(kept), "HeaderValuesRequired");
         // What it sealed was abandoned with the refusal.
-        assert.deepStrictEqual(yield* rows.unsettled(new Date(Date.now() + 3_600_000), 100), []);
+        const unsettled = yield* rows.unsettled(new Date(Date.now() + 3_600_000), 100);
+        assert.deepStrictEqual(unsettled, []);
       }),
     ),
   );
@@ -763,7 +760,8 @@ describe("the webhooks model, hosted", () => {
           const endpointId = EndpointId.make(created.endpoint?.endpointId ?? "");
           const aged = (secretId: SecretId) =>
             Effect.gen(function* () {
-              const row = Option.getOrUndefined(yield* rows.secret(secretId));
+              const rowOption = yield* rows.secret(secretId);
+              const row = Option.getOrUndefined(rowOption);
               if (row === undefined) return yield* Effect.die("not drawn");
               yield* rows.putSecret({ ...row, createdAt: new Date(Date.now() - 20 * 60_000) });
             });
@@ -803,14 +801,17 @@ describe("the webhooks model, hosted", () => {
             ).pipe(Effect.provide(asMember(stranger))),
           );
           assert.strictEqual(tagOf(foreignHeaders), "EndpointNotFound");
-          assert.deepStrictEqual(yield* rows.unsettled(new Date(Date.now() + 3_600_000), 100), []);
+          const unsettled = yield* rows.unsettled(new Date(Date.now() + 3_600_000), 100);
+          assert.deepStrictEqual(unsettled, []);
           const secrets = yield* rows.secretsOf(endpointId);
           // The first secret and the lost one, both recorded; the stray one dropped.
           assert.strictEqual(secrets.length, 2);
           assert.isTrue(secrets.every((row) => row.recorded && row.version !== null));
           assert.isTrue(secrets.some((row) => row.secretId === lost.secretId));
-          assert.isTrue(Option.isNone(yield* rows.secret(stray.secretId)));
-          assert.isTrue(Option.isNone(yield* rows.secret(orphan.secretId)));
+          const straySecret = yield* rows.secret(stray.secretId);
+          assert.isTrue(Option.isNone(straySecret));
+          const orphanSecret = yield* rows.secret(orphan.secretId);
+          assert.isTrue(Option.isNone(orphanSecret));
           yield* publish(16);
           yield* eventually(
             Effect.sync(() => receiver.sent.length),
@@ -834,7 +835,8 @@ describe("the webhooks model, hosted", () => {
           const endpointId = EndpointId.make(created.endpoint?.endpointId ?? "");
           const aged = (secretId: SecretId) =>
             Effect.gen(function* () {
-              const row = Option.getOrUndefined(yield* rows.secret(secretId));
+              const rowOption = yield* rows.secret(secretId);
+              const row = Option.getOrUndefined(rowOption);
               if (row === undefined) return yield* Effect.die("not drawn");
               yield* rows.putSecret({ ...row, createdAt: new Date(Date.now() - 20 * 60_000) });
             });
@@ -855,26 +857,27 @@ describe("the webhooks model, hosted", () => {
                   EndpointId.make(`ep-never-created-synthetic-${n}`),
                 );
                 yield* aged(drawn.secretId);
+
                 return drawn.secretId;
               }),
             { concurrency: 1 },
           );
 
-          const outcome = yield* jobs.webhooksSettle.run(yield* DateTime.now);
+          const now = yield* DateTime.now;
+          const outcome = yield* jobs.webhooksSettle.run(now);
           assert.deepStrictEqual(outcome, {
             settled: settledPerRound + 6,
             failed: 0,
             stopped: false,
           });
-          assert.deepStrictEqual(
-            yield* rows.unsettled(new Date(Date.now() + 3_600_000), 1_000),
-            [],
-          );
+          const unsettled = yield* rows.unsettled(new Date(Date.now() + 3_600_000), 1_000);
+          assert.deepStrictEqual(unsettled, []);
           const secrets = yield* rows.secretsOf(endpointId);
           assert.strictEqual(secrets.length, 2);
           assert.isTrue(secrets.every((row) => row.recorded && row.version !== null));
           for (const secretId of orphans) {
-            assert.isTrue(Option.isNone(yield* rows.secret(secretId)));
+            const orphanSecret = yield* rows.secret(secretId);
+            assert.isTrue(Option.isNone(orphanSecret));
           }
         }),
       ),
@@ -918,10 +921,10 @@ describe("the webhooks model, hosted", () => {
               Headers.empty,
             ).pipe(Effect.provide(asMember(actor)));
           // A header kept without a value that the endpoint does not have: the model refuses it, as headers it cannot carry.
-          assert.strictEqual(
-            tagOf(yield* Effect.exit(update(manager, [{ name: "X-Other", value: null }]))),
-            "HeadersRefused",
+          const missingHeaderExit = yield* Effect.exit(
+            update(manager, [{ name: "X-Other", value: null }]),
           );
+          assert.strictEqual(tagOf(missingHeaderExit), "HeadersRefused");
           // A member who may manage webhooks but not read them adds a header, keeping the other.
           yield* update(managerOnly, [
             { name: "X-Token", value: null },
@@ -940,14 +943,16 @@ describe("the webhooks model, hosted", () => {
           // A reader changes nothing, and nothing it drew is kept.
           const rows = yield* SecretRows;
           const before = (yield* holdingsOf(endpointId)).holdings.setId;
-          assert.strictEqual(
-            tagOf(yield* Effect.exit(update(reader, [{ name: "X-Token", value: "synthetic-x" }]))),
-            "MissingPermission",
+          const readerUpdateExit = yield* Effect.exit(
+            update(reader, [{ name: "X-Token", value: "synthetic-x" }]),
           );
+          assert.strictEqual(tagOf(readerUpdateExit), "MissingPermission");
           assert.strictEqual((yield* holdingsOf(endpointId)).holdings.setId, before);
-          assert.deepStrictEqual(yield* rows.unsettled(new Date(Date.now() + 3_600_000), 100), []);
+          const unsettled = yield* rows.unsettled(new Date(Date.now() + 3_600_000), 100);
+          assert.deepStrictEqual(unsettled, []);
           // The set the change replaced went at once; the one the endpoint holds stays.
-          assert.deepStrictEqual(yield* rows.headers(firstSet ?? ""), []);
+          const replacedHeaders = yield* rows.headers(firstSet ?? "");
+          assert.deepStrictEqual(replacedHeaders, []);
           assert.strictEqual((yield* rows.headers(before ?? "")).length, 2);
         }),
       ),
@@ -1008,7 +1013,8 @@ describe("the webhooks model, hosted", () => {
         yield* members.DeleteEndpoint({ workspaceId: ws, endpointId }, { consistency: "strong" });
         const rows = yield* SecretRows;
         yield* eventually(rows.secretsOf(endpointId), (secrets) => secrets.length === 0);
-        assert.deepStrictEqual(yield* rows.headers(lastSet), []);
+        const remainingHeaders = yield* rows.headers(lastSet);
+        assert.deepStrictEqual(remainingHeaders, []);
       }),
     ),
   );
@@ -1027,12 +1033,14 @@ describe("the webhooks model, hosted", () => {
               eventId: EventId.make(`test-${n}`),
             }),
           );
-        assert.strictEqual(
-          tagOf(yield* test(0, EndpointId.make("ep-missing"))),
-          "EndpointNotFound",
-        );
-        for (let n = 1; n <= 30; n++) assert.strictEqual(tagOf(yield* test(n)), "success");
-        assert.strictEqual(tagOf(yield* test(31)), "TooManySends");
+        const missingExit = yield* test(0, EndpointId.make("ep-missing"));
+        assert.strictEqual(tagOf(missingExit), "EndpointNotFound");
+        for (let n = 1; n <= 30; n++) {
+          const sentExit = yield* test(n);
+          assert.strictEqual(tagOf(sentExit), "success");
+        }
+        const overLimitExit = yield* test(31);
+        assert.strictEqual(tagOf(overLimitExit), "TooManySends");
       }),
     ),
   );
@@ -1104,14 +1112,10 @@ describe("the webhooks model, hosted", () => {
           excerpt: null,
         });
         const asMemberOfStaff = yield* staffAs(manager);
-        assert.strictEqual(
-          tagOf(yield* Effect.exit(asMemberOfStaff.Oversight.get(ws))),
-          "StaffOnly",
-        );
-        assert.strictEqual(
-          tagOf(yield* Effect.exit(asMemberOfStaff.Deliveries({ workspaceId: ws }))),
-          "StaffOnly",
-        );
+        const oversightExit = yield* Effect.exit(asMemberOfStaff.Oversight.get(ws));
+        assert.strictEqual(tagOf(oversightExit), "StaffOnly");
+        const deliveriesExit = yield* Effect.exit(asMemberOfStaff.Deliveries({ workspaceId: ws }));
+        assert.strictEqual(tagOf(deliveriesExit), "StaffOnly");
       }),
     ),
   );
@@ -1125,13 +1129,15 @@ describe("the webhooks model, hosted", () => {
             Exit.isFailure(exit)
               ? Option.flatMap(Exit.findErrorOption(exit), refusalOf)
               : Option.none();
-          const invalid = answerOf(yield* Effect.exit(create("http://receiver.example/hooks")));
+          const invalidExit = yield* Effect.exit(create("http://receiver.example/hooks"));
+          const invalid = answerOf(invalidExit);
           assert.strictEqual(Option.getOrUndefined(invalid)?.status, 422);
           assert.deepInclude(Option.getOrUndefined(invalid)?.body, {
             _tag: "InvalidUrl",
             problem: "notHttps",
           });
-          const inside = answerOf(yield* Effect.exit(create("https://inside.example/hooks")));
+          const insideExit = yield* Effect.exit(create("https://inside.example/hooks"));
+          const inside = answerOf(insideExit);
           assert.strictEqual(Option.getOrUndefined(inside)?.status, 422);
           assert.deepInclude(Option.getOrUndefined(inside)?.body, {
             _tag: "UrlNotDeliverable",
@@ -1187,10 +1193,8 @@ describe("the webhooks model, hosted", () => {
           const stranger = yield* membersAs(
             member(WorkspaceId.make("ws-other-synthetic"), ["webhooks:read"]),
           );
-          assert.strictEqual(
-            tagOf(yield* Effect.exit(stranger.Standing.get(endpointId))),
-            "MissingPermission",
-          );
+          const standingExit = yield* Effect.exit(stranger.Standing.get(endpointId));
+          assert.strictEqual(tagOf(standingExit), "MissingPermission");
         }),
       ),
   );
@@ -1220,7 +1224,8 @@ describe("the daily settling, when the model does not answer", () => {
               const drawn = yield* vault.issueSecret(
                 EndpointId.make(`ep-unanswered-synthetic-${n}`),
               );
-              const row = Option.getOrUndefined(yield* rows.secret(drawn.secretId));
+              const rowOption = yield* rows.secret(drawn.secretId);
+              const row = Option.getOrUndefined(rowOption);
               if (row === undefined) return yield* Effect.die("not drawn");
               yield* rows.putSecret({
                 ...row,

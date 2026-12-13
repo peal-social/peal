@@ -56,6 +56,7 @@ export class StartingFollowUpRule extends Domain.Decision(StartFollowUpRule, {
       return yield* AlreadyFollowedUp.make({ ruleId: followed.state.ruleId });
     if (count.state.rules.length >= maxRulesPerWorkspace)
       return yield* TooManyRules.make({ maximum: maxRulesPerWorkspace });
+
     return [
       rule.record(
         FollowUpRuleStarted.make({

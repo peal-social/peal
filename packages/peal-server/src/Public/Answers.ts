@@ -11,6 +11,10 @@ import * as HttpServerError from "effect/http/HttpServerError";
 import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Metric from "effect/Metric";
+import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
+import * as Record from "effect/Record";
+import * as Schema from "effect/Schema";
 import { Deprecation, type DeprecationNotice } from "peal-contract/Deprecation";
 import { errorsByTag, generalErrorOf } from "peal-contract/ErrorCatalogue";
 import { errorCodeOf } from "peal-contract/ErrorCodes";
@@ -55,7 +59,8 @@ const versions = Metric.counter("peal.api.versions", {
 
 const versionSent = (headers: Headers.Headers): string => {
   const sent = headers[apiVersionHeader];
-  return sent === undefined ? "none" : apiVersions.includes(sent) ? sent : "unknown";
+  if (sent === undefined) return "none";
+  return apiVersions.includes(sent) ? sent : "unknown";
 };
 
 /** The deprecated endpoints, by method and path pattern, read from the contract's annotations. */
@@ -88,27 +93,25 @@ const deprecations = (): ReadonlyArray<{
 const httpDate = (iso: string) => DateTime.toDateUtc(DateTime.makeUnsafe(iso)).toUTCString();
 
 /** The headers of a deprecated endpoint: `Deprecation` (RFC 9745), `Sunset` (RFC 8594) and its `Link`. */
-const deprecationHeaders = (notice: DeprecationNotice): Record<string, string> => ({
-  deprecation: `@${Math.floor(DateTime.toEpochMillis(DateTime.makeUnsafe(notice.since)) / 1000)}`,
-  ...(notice.sunset === undefined ? {} : { sunset: httpDate(notice.sunset) }),
-  ...(notice.link === undefined ? {} : { link: `<${notice.link}>; rel="deprecation"` }),
-});
+const deprecationHeaders = (notice: DeprecationNotice) => {
+  const headers: globalThis.Record<string, string> = {};
+  headers["deprecation"] =
+    `@${Math.floor(DateTime.toEpochMillis(DateTime.makeUnsafe(notice.since)) / 1000)}`;
+  if (notice.sunset !== undefined) headers["sunset"] = httpDate(notice.sunset);
+  if (notice.link !== undefined) headers["link"] = `<${notice.link}>; rel="deprecation"`;
+  return headers;
+};
 
 const decoder = new TextDecoder();
+
+const decodeJsonObject = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.JsonObject));
 
 /** A JSON object body of an answer, when it has one. */
 const jsonBodyOf = (
   response: HttpServerResponse.HttpServerResponse,
-): Record<string, unknown> | undefined => {
+): Readonly<globalThis.Record<string, Schema.Json>> | undefined => {
   if (response.body._tag !== "Uint8Array") return undefined;
-  try {
-    const parsed: unknown = JSON.parse(decoder.decode(response.body.body));
-    return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : undefined;
-  } catch {
-    return undefined;
-  }
+  return Option.getOrUndefined(decodeJsonObject(decoder.decode(response.body.body)));
 };
 
 /**
@@ -125,13 +128,12 @@ export const enveloped = (
 ): HttpServerResponse.HttpServerResponse => {
   const read = jsonBodyOf(response);
   // An error built without a message is encoded with an empty one: the catalogue's is given instead.
-  const body =
-    read !== undefined && read["message"] === ""
-      ? Object.fromEntries(Object.entries(read).filter(([key]) => key !== "message"))
-      : read;
-  const tag = typeof body?.["_tag"] === "string" ? body["_tag"] : undefined;
+  const body = read !== undefined && read["message"] === "" ? Record.remove(read, "message") : read;
+  const rawTag = body?.["_tag"];
+  const tag = Predicate.isString(rawTag) ? rawTag : undefined;
   const known = tag === undefined ? undefined : catalogue.get(tag);
   const entry = known ?? (tag === undefined ? generalErrorOf(response.status) : undefined);
+  const rawMessage = body?.["message"];
   const envelope =
     entry === undefined
       ? {
@@ -146,9 +148,7 @@ export const enveloped = (
           _tag: entry.tag,
           code: entry.code,
           message:
-            typeof body?.["message"] === "string" && known !== undefined
-              ? body["message"]
-              : entry.message,
+            Predicate.isString(rawMessage) && known !== undefined ? rawMessage : entry.message,
           requestId,
         };
   return HttpServerResponse.jsonUnsafe(envelope, {
@@ -158,11 +158,10 @@ export const enveloped = (
 };
 
 /** The router's failure for an address no route answers. */
-const isRouteNotFound = (error: unknown): boolean =>
-  typeof error === "object" &&
-  error !== null &&
-  (error as { readonly _tag?: unknown })._tag === "HttpServerError" &&
-  (error as { readonly reason?: { readonly _tag?: unknown } }).reason?._tag === "RouteNotFound";
+const isRouteNotFound = (cause: unknown): boolean =>
+  Predicate.isTagged(cause, "HttpServerError") &&
+  Predicate.hasProperty(cause, "reason") &&
+  Predicate.isTagged(cause.reason, "RouteNotFound");
 
 /** What the answers read of the contract, worked out on the first request. */
 let read:
@@ -274,18 +273,17 @@ export const AnswersLive = HttpRouter.middleware(
             (request.method === "GET" || request.method === "HEAD") &&
             path === "/api/v1/openapi.json" &&
             answered.status === 200;
-          const headers: Record<string, string> = {
-            "x-request-id": requestId,
-            [apiVersionHeader]: apiVersion,
-            ...(notice === undefined ? {} : deprecationHeaders(notice.notice)),
-            ...(answered.headers["cache-control"] === undefined
-              ? {
-                  "cache-control": isOpenApiDoc
-                    ? "public, max-age=300, stale-while-revalidate=3600"
-                    : "private, no-store",
-                }
-              : {}),
-          };
+          const headers: globalThis.Record<string, string> = {};
+          headers["x-request-id"] = requestId;
+          headers[apiVersionHeader] = apiVersion;
+          if (notice !== undefined) {
+            Object.assign(headers, deprecationHeaders(notice.notice));
+          }
+          if (answered.headers["cache-control"] === undefined) {
+            headers["cache-control"] = isOpenApiDoc
+              ? "public, max-age=300, stale-while-revalidate=3600"
+              : "private, no-store";
+          }
           return HttpServerResponse.setHeaders(answered, headers);
         };
         return annotated(

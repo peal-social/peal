@@ -59,6 +59,7 @@ const HeldPostsLive = Layer.effect(HeldPosts, Ref.make({ holds: 0, releases: 0 }
 const FakePosts = Posts.toLayer(
   Effect.gen(function* () {
     const held = yield* HeldPosts;
+
     return {
       hold: () =>
         Ref.update(held, (n) => ({ ...n, holds: n.holds + 1 })).pipe(
@@ -190,6 +191,7 @@ export const connected = (ceiling: number) =>
     yield* waitFor(insights.due(new Date(Date.now() + 60_000), 1_000), (due) =>
       due.includes(adAccountId),
     );
+
     return {
       workspaceId,
       adAccountId,
@@ -268,11 +270,9 @@ export const registerHostedAdsTests = (where: keyof typeof stores) => {
             assert.isDefined(refused);
             assert.include(
               String(
-                refused === undefined
-                  ? ""
-                  : Exit.isFailure(refused)
-                    ? JSON.stringify(refused.cause)
-                    : "",
+                refused !== undefined && Exit.isFailure(refused)
+                  ? JSON.stringify(refused.cause)
+                  : "",
               ),
               "CeilingExceeded",
             );
@@ -289,14 +289,17 @@ export const registerHostedAdsTests = (where: keyof typeof stores) => {
                 [placed, "campaign", true],
               ],
             );
-            assert.strictEqual(yield* spendingCalls, 1);
+            const calls = yield* spendingCalls;
+            assert.strictEqual(calls, 1);
             // The refused boost was never recorded, nor sent.
             const listed = yield* owner.Boosts({});
             assert.deepStrictEqual(
               listed.entries.map((row) => row.boostId),
               [placed],
             );
-            assert.strictEqual((yield* Ref.get(yield* HeldPosts)).holds, 1);
+            const heldPosts = yield* HeldPosts;
+            const heldCounts = yield* Ref.get(heldPosts);
+            assert.strictEqual(heldCounts.holds, 1);
           }).pipe(Effect.scoped, Effect.provide(world(where))),
         60_000,
       );
@@ -311,15 +314,18 @@ export const registerHostedAdsTests = (where: keyof typeof stores) => {
               reason: "paymentMethodRequired",
               resetsAt: DateTime.makeUnsafe("2027-01-01T00:00:00Z"),
             };
-            const exit = yield* Effect.exit(
-              owner.RequestBoost(yield* boostOf(adAccountId, boostId, 2_000)),
-            ).pipe(Effect.ensuring(Effect.sync(() => (meter.paused = null))));
+            const pausedBoost = yield* boostOf(adAccountId, boostId, 2_000);
+            const exit = yield* Effect.exit(owner.RequestBoost(pausedBoost)).pipe(
+              Effect.ensuring(Effect.sync(() => (meter.paused = null))),
+            );
             assert.isTrue(
               Exit.isFailure(exit) && JSON.stringify(exit.cause).includes("LimitReached"),
             );
-            assert.isUndefined(yield* statusOf(owner, boostId));
+            const statusWhilePaused = yield* statusOf(owner, boostId);
+            assert.isUndefined(statusWhilePaused);
             // Room again: the same boost goes through.
-            yield* owner.RequestBoost(yield* boostOf(adAccountId, boostId, 2_000));
+            const resumedBoost = yield* boostOf(adAccountId, boostId, 2_000);
+            yield* owner.RequestBoost(resumedBoost);
             yield* waitFor(statusOf(owner, boostId), (status) => status === "Active");
           }).pipe(Effect.scoped, Effect.provide(world(where))),
         60_000,
@@ -338,22 +344,27 @@ export const registerHostedAdsTests = (where: keyof typeof stores) => {
             yield* fake.next({ op: "isRunning", object: "campaign" }, { _tag: "unknown" }, 10);
             const { adAccountId, owner, token } = yield* connected(3_000);
             const boostId = BoostId.make(`boost-lost-${runs}`);
-            yield* owner.RequestBoost(yield* boostOf(adAccountId, boostId, 2_000));
+            const lostBoost = yield* boostOf(adAccountId, boostId, 2_000);
+            yield* owner.RequestBoost(lostBoost);
             yield* waitFor(statusOf(owner, boostId), (status) => status === "Unconfirmed");
-            assert.strictEqual(yield* spendingCalls, 1);
+            const callsBefore = yield* spendingCalls;
+            assert.strictEqual(callsBefore, 1);
             // Still counted: a boost that fits only if it were not is refused.
-            const exit = yield* Effect.exit(
-              owner.RequestBoost(
-                yield* boostOf(adAccountId, BoostId.make(`boost-more-${runs}`), 1_500),
-              ),
+            const extraBoost = yield* boostOf(
+              adAccountId,
+              BoostId.make(`boost-more-${runs}`),
+              1_500,
             );
+            const exit = yield* Effect.exit(owner.RequestBoost(extraBoost));
             assert.isTrue(
               Exit.isFailure(exit) && JSON.stringify(exit.cause).includes("CeilingExceeded"),
             );
             // Some time on, Peal has still not touched it.
             yield* Effect.sleep("300 millis");
-            assert.strictEqual(yield* spendingCalls, 1);
-            assert.strictEqual(yield* statusOf(owner, boostId), "Unconfirmed");
+            const callsAfter = yield* spendingCalls;
+            assert.strictEqual(callsAfter, 1);
+            const statusAfter = yield* statusOf(owner, boostId);
+            assert.strictEqual(statusAfter, "Unconfirmed");
             const details = yield* owner.Details.get(boostId);
             assert.strictEqual(
               details?._tag === "Asked" ? details.status._tag : null,
@@ -362,7 +373,9 @@ export const registerHostedAdsTests = (where: keyof typeof stores) => {
             // Every call carried the connection's own token.
             assert.isTrue((yield* fake.tokens).every((each) => each === token));
             // The post stays held while the boost may spend.
-            assert.strictEqual((yield* Ref.get(yield* HeldPosts)).releases, 0);
+            const heldPosts = yield* HeldPosts;
+            const heldCounts = yield* Ref.get(heldPosts);
+            assert.strictEqual(heldCounts.releases, 0);
           }).pipe(Effect.scoped, Effect.provide(world(where))),
         60_000,
       );
@@ -454,7 +467,8 @@ export const registerHostedAdsTests = (where: keyof typeof stores) => {
               ).length,
               1,
             );
-            assert.isAtLeast(yield* purge(later), 0);
+            const purged = yield* purge(later);
+            assert.isAtLeast(purged, 0);
           }).pipe(Effect.scoped, Effect.provide(world(where))),
         60_000,
       );
@@ -465,7 +479,8 @@ export const registerHostedAdsTests = (where: keyof typeof stores) => {
           Effect.gen(function* () {
             const { workspaceId, adAccountId, connectionId, owner } = yield* connected(3_000);
             const boostId = BoostId.make(`boost-erase-${runs}`);
-            yield* owner.RequestBoost(yield* boostOf(adAccountId, boostId, 2_000));
+            const boost = yield* boostOf(adAccountId, boostId, 2_000);
+            yield* owner.RequestBoost(boost);
             yield* waitFor(statusOf(owner, boostId), (status) => status === "Active");
             const refused = yield* Effect.exit(eraseWorkspace(workspaceId));
             assert.isTrue(Exit.isFailure(refused));
@@ -476,7 +491,8 @@ export const registerHostedAdsTests = (where: keyof typeof stores) => {
             const tokens = yield* ConnectionTokens;
             assert.isTrue((yield* tokens.current(connectionId))._tag === "None");
             // The boost stays, a record of money spent.
-            assert.strictEqual(yield* statusOf(owner, boostId), "Stopped");
+            const boostStatus = yield* statusOf(owner, boostId);
+            assert.strictEqual(boostStatus, "Stopped");
           }).pipe(Effect.scoped, Effect.provide(world(where))),
         60_000,
       );

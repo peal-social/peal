@@ -24,6 +24,7 @@ packages/peal-site/changelog.json
 __pycache__/
 .e2e/
 .cache/
+.tear-failures/
 # Claude Code's local state and worktrees; the workspace skill symlinks are
 # committed
 /.claude/*

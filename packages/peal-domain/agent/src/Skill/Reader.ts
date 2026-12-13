@@ -19,6 +19,7 @@ export const readerOf = Effect.fn(function* (cmd: {
 }) {
   const actor = yield* memberInPerson(useAssistant, cmd.workspaceId);
   if (actor.userId !== cmd.userId) return yield* PersonRequired.make();
+
   return { userId: actor.userId, configures: actor.permissions.includes(configureAssistant) };
 });
 

@@ -57,6 +57,7 @@ export const lineItems = (settings: StripeSettings) =>
   Effect.gen(function* () {
     const keys = Object.values(settings.lookupKeys);
     const listed = yield* GetPrices({ active: true, limit: 100, lookup_keys: keys });
+
     const byKey = new Map(
       listed.data.flatMap((price) =>
         price.lookup_key === null ? [] : [[price.lookup_key, price.id] as const],
@@ -94,6 +95,7 @@ const providerCustomerOf = (customerId: WorkspaceId, kept: string | null) =>
         }),
       ],
     );
+
     return recorded.reply.providerCustomerId;
   });
 
@@ -184,6 +186,7 @@ export const openCheckout = (
         },
       ),
     ]);
+
     return { url: session.url };
   }).pipe(
     Effect.provide(stripeClient(settings)),
@@ -247,6 +250,7 @@ export const openPortal = (
         },
       ),
     ]);
+
     return { url: session.url };
   }).pipe(
     Effect.provide(stripeClient(settings)),

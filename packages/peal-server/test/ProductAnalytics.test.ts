@@ -10,6 +10,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schedule from "effect/Schedule";
+import * as Schema from "effect/Schema";
 import { PostHogProductAnalytics } from "../src/ProductAnalytics/PostHogProductAnalytics.ts";
 import { ProductAnalytics } from "../src/ProductAnalytics/ProductAnalytics.ts";
 import { ProductAnalyticsSettings } from "../src/ProductAnalytics/ProductAnalyticsSettings.ts";
@@ -74,12 +75,17 @@ const settingsAt = (url: string, erasure: boolean) => ({
     : Option.none(),
 });
 
+interface CapturedEvent {
+  readonly event?: string;
+  readonly distinct_id?: string;
+  readonly uuid?: string;
+  readonly properties?: Schema.JsonObject;
+}
+
 const capturedEvents = (received: ReadonlyArray<Received>) =>
   received
     .filter((request) => request.path === "/i/v1/analytics/events")
-    .flatMap(
-      (request) => (request.body as { batch: ReadonlyArray<Record<string, unknown>> }).batch,
-    );
+    .flatMap((request) => (request.body as { batch: ReadonlyArray<CapturedEvent> }).batch);
 
 const run = <A, E>(url: string, erasure: boolean, use: Effect.Effect<A, E, ProductAnalytics>) =>
   use.pipe(
@@ -212,6 +218,7 @@ describe("PostHogProductAnalytics", () => {
               name: "post_scheduled",
               properties: { target_count: 3 },
             });
+
             return forgotten;
           }),
         );
@@ -225,9 +232,7 @@ describe("PostHogProductAnalytics", () => {
         });
         // The first event may have left before the erasure; the one after it never does.
         assert.isFalse(
-          capturedEvents(api.received).some(
-            (event) => (event["properties"] as Record<string, unknown>)["target_count"] === 3,
-          ),
+          capturedEvents(api.received).some((event) => event.properties?.["target_count"] === 3),
         );
       }).pipe(Effect.scoped),
   );
@@ -299,9 +304,7 @@ describe("PostHogProductAnalytics", () => {
           }),
         );
         assert.strictEqual(outcome, "deleted");
-        const markers = capturedEvents(api.received).map(
-          (event) => (event["properties"] as Record<string, unknown>)["marker"],
-        );
+        const markers = capturedEvents(api.received).map((event) => event.properties?.["marker"]);
         assert.include(markers, "seed");
         assert.include(markers, "kept");
         assert.notInclude(markers, "ws_service");
@@ -345,13 +348,12 @@ describe("PostHogProductAnalytics", () => {
               properties: { marker: "grouped_after" },
               groups: { workspace: workspaceId },
             });
+
             return result;
           }),
         );
         assert.strictEqual(outcome, "deleted");
-        const markers = capturedEvents(api.received).map(
-          (event) => (event["properties"] as Record<string, unknown>)["marker"],
-        );
+        const markers = capturedEvents(api.received).map((event) => event.properties?.["marker"]);
         assert.include(markers, "seed");
         assert.notInclude(markers, "grouped_before");
         assert.notInclude(markers, "grouped_after");
@@ -362,7 +364,7 @@ describe("PostHogProductAnalytics", () => {
     "drops workspace-grouped events even when capture() races forget() while a prior post() is in flight",
     () =>
       Effect.gen(function* () {
-        const sentBatches: Array<ReadonlyArray<Record<string, unknown>>> = [];
+        const sentBatches: Array<ReadonlyArray<CapturedEvent>> = [];
         const deletedIds: Array<ReadonlyArray<string>> = [];
         const firstBatchStarted = yield* Deferred.make<void>();
         const releaseFirstBatch = yield* Deferred.make<void>();
@@ -372,10 +374,13 @@ describe("PostHogProductAnalytics", () => {
           Effect.gen(function* () {
             const url = new URL(request.url);
             const raw = request.body._tag === "Uint8Array" ? request.body.body : new Uint8Array();
-            const parsed = JSON.parse(new TextDecoder().decode(raw)) as Record<string, unknown>;
+            const parsed = JSON.parse(new TextDecoder().decode(raw)) as {
+              readonly batch?: ReadonlyArray<CapturedEvent>;
+              readonly distinct_ids?: ReadonlyArray<string>;
+            };
             if (url.pathname === "/i/v1/analytics/events") {
               captureCalls += 1;
-              const batch = parsed["batch"] as ReadonlyArray<Record<string, unknown>>;
+              const batch = parsed.batch ?? [];
               if (captureCalls === 1) {
                 yield* Deferred.succeed(firstBatchStarted, undefined);
                 yield* Deferred.await(releaseFirstBatch);
@@ -386,15 +391,16 @@ describe("PostHogProductAnalytics", () => {
                 new Response(
                   JSON.stringify({
                     results: Object.fromEntries(
-                      batch.map((item) => [String(item["uuid"]), { result: "ok" }]),
+                      batch.map((item) => [String(item.uuid), { result: "ok" }]),
                     ),
                   }),
                   { status: 200, headers: { "content-type": "application/json" } },
                 ),
               );
             }
+
             if (url.pathname === "/api/projects/4242/persons/bulk_delete/") {
-              deletedIds.push(parsed["distinct_ids"] as ReadonlyArray<string>);
+              deletedIds.push(parsed.distinct_ids ?? []);
               return HttpClientResponse.fromWeb(
                 request,
                 new Response(
@@ -462,18 +468,16 @@ describe("PostHogProductAnalytics", () => {
         );
 
         const allSent = sentBatches.flat();
-        const markers = allSent.map(
-          (event) => (event["properties"] as Record<string, unknown>)["marker"],
-        );
+        const markers = allSent.map((event) => event.properties?.["marker"]);
         assert.include(markers, "in_flight_seed");
         assert.include(markers, "race_kept");
         assert.isFalse(
           allSent.some((event) => {
-            const props = event["properties"] as Record<string, unknown>;
-            const groups = props["$groups"] as { readonly workspace?: string } | undefined;
+            const props = event.properties;
+            const groups = props?.["$groups"] as { readonly workspace?: string } | undefined;
             return (
-              event["distinct_id"] === workspaceSubject(workspaceId) ||
-              event["distinct_id"] === workspaceId ||
+              event.distinct_id === workspaceSubject(workspaceId) ||
+              event.distinct_id === workspaceId ||
               groups?.workspace === workspaceId
             );
           }),
@@ -492,7 +496,8 @@ describe("ProductAnalyticsSettings", () => {
 
   it.effect("is off without a key, and on PostHog's EU Cloud with one", () =>
     Effect.gen(function* () {
-      assert.isTrue(Option.isNone(yield* read({})));
+      const off = yield* read({});
+      assert.isTrue(Option.isNone(off));
       const on = yield* read({
         PEAL_POSTHOG_KEY: "phc_synthetic",
         PEAL_POSTHOG_EXCLUDED_IDS: `${userId}, ${workspaceId}`,

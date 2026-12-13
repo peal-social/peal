@@ -1,8 +1,10 @@
+import * as Schema from "effect/Schema";
 import type { Handler, Incoming, Reply } from "./fakeServers.ts";
 import { textOf } from "./fakeText.ts";
 import {
   app,
   graphError,
+  type MetaParams,
   metaAppSecret,
   paramsOf,
   proofOf,
@@ -27,7 +29,7 @@ export interface FakeObject {
   readonly account: string;
   readonly name: string;
   status: string;
-  readonly params: Record<string, unknown>;
+  readonly params: MetaParams;
 }
 
 const kindOfEdge = { campaigns: "campaign", adsets: "adSet", ads: "ad" } as const;
@@ -54,7 +56,7 @@ export const fakeMarketing = (options: { readonly declined?: ReadonlyArray<strin
     "pages_read_engagement",
     "pages_manage_ads",
   ].filter((each) => !(options.declined ?? []).includes(each));
-  const insights: Array<Record<string, unknown>> = [];
+  const insights: Array<Schema.JsonObject> = [];
 
   const withUsage = (reply: Reply): Reply =>
     usagePercent === null
@@ -187,8 +189,12 @@ export const fakeMarketing = (options: { readonly declined?: ReadonlyArray<strin
         if (params["status"] !== "PAUSED") return graphError(400, 100);
         if (kind === "campaign" && params["special_ad_categories"] === undefined)
           return graphError(400, 100);
-        const parent =
-          kind === "adSet" ? params["campaign_id"] : kind === "ad" ? params["adset_id"] : null;
+        let parent: MetaParams[string] | null = null;
+        if (kind === "adSet") {
+          parent = params["campaign_id"];
+        } else if (kind === "ad") {
+          parent = params["adset_id"];
+        }
         if (parent !== null && !objects.some((each) => each.id === textOf(parent)))
           return graphError(400, 100, 1_487_390);
         counter += 1n;
@@ -200,8 +206,10 @@ export const fakeMarketing = (options: { readonly declined?: ReadonlyArray<strin
         paged(
           request,
           objects
+            .values()
             .filter((each) => each.kind === kind)
-            .map((each) => ({ id: each.id, name: each.name })),
+            .map((each) => ({ id: each.id, name: each.name }))
+            .toArray(),
         ),
       );
     }

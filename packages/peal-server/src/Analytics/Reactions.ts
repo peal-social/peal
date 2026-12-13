@@ -41,6 +41,7 @@ export const leaveCauseOf = (cause: DisconnectCause): LeaveCause =>
 const sending = Effect.gen(function* () {
   const analytics = yield* AnalyticsInternalApi.Client;
   const context = yield* Effect.context<Domain.Api.ClientKey<"analytics-internal">>();
+
   return { analytics, context };
 });
 

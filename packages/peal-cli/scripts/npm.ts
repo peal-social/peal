@@ -30,6 +30,7 @@ export const nodeFloor = ">=22.19.0";
 /** The package's folder, packages/peal-cli, and the `Path` service to join under it. */
 const located = Effect.gen(function* () {
   const path = yield* Path.Path;
+
   return { path, root: path.join(import.meta.dirname, "..") };
 });
 
@@ -41,7 +42,9 @@ const decodeManifest = Schema.decodeUnknownEffect(
 export const workspaceVersion = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const { path, root } = yield* located;
-  const manifest = yield* decodeManifest(yield* fs.readFileString(path.join(root, "package.json")));
+  const rawManifest = yield* fs.readFileString(path.join(root, "package.json"));
+  const manifest = yield* decodeManifest(rawManifest);
+
   return manifest.version;
 });
 
@@ -138,10 +141,11 @@ export const writePackage = (out: string, version: string) =>
       return yield* ScriptFailed.make({ message: `bun build exited with ${built}` });
     }
     yield* fs.chmod(bin, 0o755);
-    const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
+    const json = (value: ReturnType<typeof mainManifest>) => `${JSON.stringify(value, null, 2)}\n`;
     yield* fs.writeFileString(path.join(folder, "package.json"), json(mainManifest(version)));
     yield* fs.writeFileString(path.join(folder, "README.md"), readme(version));
     yield* fs.copyFile(path.join(root, "..", "..", "LICENSE.md"), path.join(folder, "LICENSE.md"));
+
     return folder;
   });
 

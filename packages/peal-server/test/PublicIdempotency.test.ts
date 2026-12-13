@@ -11,6 +11,7 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
+import * as Record from "effect/Record";
 import * as Schedule from "effect/Schedule";
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
 import type { Actor } from "peal-domain-shared/Actor";
@@ -55,20 +56,21 @@ const served = () => {
 interface Answer {
   readonly status: number;
   readonly body: any;
-  readonly headers: Readonly<Record<string, string>>;
+  readonly headers: Readonly<globalThis.Record<string, string>>;
 }
 
-const call = (
+const call = <T = undefined>(
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
   path: string,
-  headers: Record<string, string>,
-  body?: unknown,
+  headers: globalThis.Record<string, string>,
+  body?: T,
 ) =>
   Effect.gen(function* () {
     const base = HttpClientRequest.make(method)(path).pipe(HttpClientRequest.setHeaders(headers));
     const request = body === undefined ? base : HttpClientRequest.bodyJsonUnsafe(base, body);
     const response = yield* HttpClient.execute(request);
     const text = yield* response.text;
+
     return {
       status: response.status,
       body: text === "" ? undefined : JSON.parse(text),
@@ -107,10 +109,11 @@ const opened = (name: string) =>
       )
       .pipe(Effect.orDie);
     const key = yield* secretOf(owner, workspaceId, permissions);
+
     return { workspaceId, key: { authorization: `Bearer ${key}` } };
   });
 
-const connected = (name: string, workspaceId: string, key: Record<string, string>) =>
+const connected = (name: string, workspaceId: string, key: globalThis.Record<string, string>) =>
   Effect.gen(function* () {
     const answer = yield* call(
       "POST",
@@ -129,6 +132,7 @@ const connected = (name: string, workspaceId: string, key: Record<string, string
       call("GET", `/api/v1/social-accounts/${id}`, key),
       (read) => read.body?.status === "active",
     );
+
     return id;
   });
 
@@ -170,31 +174,35 @@ describe("public API Idempotency-Key conflict detection", () => {
         const key = "shared-entity-key-1";
         const wfTestA = yield* idempotency("ws-1", "workflows.test", key, {}, "wf_a");
         const wfTestB = yield* idempotency("ws-1", "workflows.test", key, {}, "wf_b");
-        assert.notStrictEqual(yield* wfTestA.idOf("execution"), yield* wfTestB.idOf("execution"));
+        const wfTestIdA = yield* wfTestA.idOf("execution");
+        const wfTestIdB = yield* wfTestB.idOf("execution");
+        assert.notStrictEqual(wfTestIdA, wfTestIdB);
 
         const wfTrigA = yield* idempotency("ws-1", "workflows.trigger", key, {}, "wf_a");
         const wfTrigB = yield* idempotency("ws-1", "workflows.trigger", key, {}, "wf_b");
-        assert.notStrictEqual(yield* wfTrigA.idOf("execution"), yield* wfTrigB.idOf("execution"));
+        const wfTrigIdA = yield* wfTrigA.idOf("execution");
+        const wfTrigIdB = yield* wfTrigB.idOf("execution");
+        assert.notStrictEqual(wfTrigIdA, wfTrigIdB);
 
         const wfDupA = yield* idempotency("ws-1", "workflows.duplicate", key, {}, "wf_a");
         const wfDupB = yield* idempotency("ws-1", "workflows.duplicate", key, {}, "wf_b");
-        assert.notStrictEqual(yield* wfDupA.idOf("workflow"), yield* wfDupB.idOf("workflow"));
+        const wfDupIdA = yield* wfDupA.idOf("workflow");
+        const wfDupIdB = yield* wfDupB.idOf("workflow");
+        assert.notStrictEqual(wfDupIdA, wfDupIdB);
         assert.notStrictEqual(wfDupA.commandId, wfDupB.commandId);
 
         const campA = yield* idempotency("ws-1", "ads.updateCampaign", key, {}, "cmp_a");
         const campB = yield* idempotency("ws-1", "ads.updateCampaign", key, {}, "cmp_b");
-        assert.notStrictEqual(
-          yield* campA.idOf("campaign-update"),
-          yield* campB.idOf("campaign-update"),
-        );
+        const campUpdateIdA = yield* campA.idOf("campaign-update");
+        const campUpdateIdB = yield* campB.idOf("campaign-update");
+        assert.notStrictEqual(campUpdateIdA, campUpdateIdB);
         assert.notStrictEqual(campA.commandId, campB.commandId);
 
         const adSetA = yield* idempotency("ws-1", "ads.updateAdSet", key, {}, "as_a");
         const adSetB = yield* idempotency("ws-1", "ads.updateAdSet", key, {}, "as_b");
-        assert.notStrictEqual(
-          yield* adSetA.idOf("adset-update"),
-          yield* adSetB.idOf("adset-update"),
-        );
+        const adSetUpdateIdA = yield* adSetA.idOf("adset-update");
+        const adSetUpdateIdB = yield* adSetB.idOf("adset-update");
+        assert.notStrictEqual(adSetUpdateIdA, adSetUpdateIdB);
         assert.notStrictEqual(adSetA.commandId, adSetB.commandId);
 
         const tplA = yield* idempotency(
@@ -211,7 +219,9 @@ describe("public API Idempotency-Key conflict detection", () => {
           {},
           "tpl_b",
         );
-        assert.notStrictEqual(yield* tplA.idOf("t0"), yield* tplB.idOf("t0"));
+        const tplIdA = yield* tplA.idOf("t0");
+        const tplIdB = yield* tplB.idOf("t0");
+        assert.notStrictEqual(tplIdA, tplIdB);
         assert.notStrictEqual(tplA.commandId, tplB.commandId);
       }),
   );
@@ -234,7 +244,7 @@ describe("public API Idempotency-Key conflict detection", () => {
           params: {},
           rule: undefined,
         } as const;
-        const makeReq = (body: unknown) =>
+        const makeReq = <T>(body: T) =>
           HttpServerRequest.fromWeb(
             new Request("http://localhost/api/v1/posts", {
               method: "POST",
@@ -266,6 +276,7 @@ describe("public API Idempotency-Key conflict detection", () => {
               runs += 1;
               yield* Deferred.succeed(reqAClaimed, undefined);
               yield* Deferred.await(releaseReqA);
+
               return HttpServerResponse.jsonUnsafe({ error: "transient" }, { status: 500 });
             }),
           ),
@@ -611,14 +622,15 @@ describe("public API Idempotency-Key conflict detection", () => {
         assert.strictEqual(respelled.headers["peal-idempotent-replay"], "true");
 
         // A browser session's write needs a trusted origin, replayed or not.
-        const session = { ...browser(owner, workspaceId), "idempotency-key": "spelling-session" };
+        const session: globalThis.Record<string, string> = {
+          ...browser(owner, workspaceId),
+          "idempotency-key": "spelling-session",
+        };
         const byBrowser = yield* call("PATCH", `/api/v1/webhooks/${webhookId}`, session, {
           description: "From the browser",
         });
         assert.strictEqual(byBrowser.status, 200, JSON.stringify(byBrowser.body));
-        const noOrigin = Object.fromEntries(
-          Object.entries(session).filter(([name]) => name !== "origin"),
-        );
+        const noOrigin = Record.remove(session, "origin");
         const withoutOrigin = yield* call("PATCH", `/api/v1/webhooks/${webhookId}`, noOrigin, {
           description: "From the browser",
         });

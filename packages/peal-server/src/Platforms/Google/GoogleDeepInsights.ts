@@ -4,6 +4,9 @@ import {
 } from "@distilled.cloud/gcp/businessprofileperformance_v1";
 import { queryReports } from "@distilled.cloud/gcp/youtubeAnalytics_v2";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
+import * as Schema from "effect/Schema";
 import { maxCount } from "peal-domain-analytics/Metrics";
 import type { Range } from "peal-domain-analytics/Range";
 import { CalendarDay } from "peal-domain-shared/CalendarDay";
@@ -44,17 +47,24 @@ const mapGcpFailure = (failed: Failed): LiveReadError => {
   return { _tag: "LiveUnavailable" };
 };
 
-const intOf = (value: unknown): number | null =>
-  typeof value === "number" && Number.isFinite(value)
-    ? Math.min(Math.max(0, Math.round(value)), maxCount)
-    : typeof value === "string" && /^\d{1,12}$/u.test(value)
-      ? Math.min(Number(value), maxCount)
-      : null;
+const CellValueSchema = Schema.Union([Schema.String, Schema.Finite]);
+type CellValue = typeof CellValueSchema.Type | undefined;
+const decodeCellValue = Schema.decodeUnknownOption(CellValueSchema);
 
-const numOf = (value: unknown): number | null =>
-  typeof value === "number" && Number.isFinite(value) ? Math.round(value * 10_000) / 10_000 : null;
+const intOf = (value: CellValue): number | null => {
+  if (Predicate.isNumber(value) && Number.isFinite(value)) {
+    return Math.min(Math.max(0, Math.round(value)), maxCount);
+  }
+  if (Predicate.isString(value) && /^\d{1,12}$/u.test(value)) {
+    return Math.min(Number(value), maxCount);
+  }
+  return null;
+};
 
-const strOf = (value: unknown): string | null => (typeof value === "string" ? value : null);
+const numOf = (value: CellValue): number | null =>
+  Predicate.isNumber(value) && Number.isFinite(value) ? Math.round(value * 10_000) / 10_000 : null;
+
+const strOf = (value: CellValue): string | null => (Predicate.isString(value) ? value : null);
 
 const sumGiven = (values: ReadonlyArray<number | null>): number | null =>
   values.some((each) => each !== null)
@@ -184,11 +194,11 @@ export const googleDeepInsights: Effect.Effect<GoogleDeepInsightsReader, never, 
     const rowMap = (
       headers: ReadonlyArray<{ readonly name?: string | undefined }>,
       row: ReadonlyArray<unknown>,
-    ): Readonly<Record<string, unknown>> => {
-      const out: Record<string, unknown> = {};
+    ) => {
+      const out: Record<string, CellValue> = {};
       for (let i = 0; i < headers.length; i += 1) {
         const name = headers[i]?.name;
-        if (name !== undefined) out[name] = row[i];
+        if (name !== undefined) out[name] = Option.getOrUndefined(decodeCellValue(row[i]));
       }
       return out;
     };
@@ -398,21 +408,23 @@ export const googleDeepInsights: Effect.Effect<GoogleDeepInsightsReader, never, 
             conversations: number | null;
           };
           const byDay = new Map<string, MutableDay>();
-          const fieldByMetric: Readonly<Record<string, keyof MutableDay>> = {
-            BUSINESS_IMPRESSIONS_DESKTOP_MAPS: "desktopMapsImpressions",
-            BUSINESS_IMPRESSIONS_DESKTOP_SEARCH: "desktopSearchImpressions",
-            BUSINESS_IMPRESSIONS_MOBILE_MAPS: "mobileMapsImpressions",
-            BUSINESS_IMPRESSIONS_MOBILE_SEARCH: "mobileSearchImpressions",
-            CALL_CLICKS: "callClicks",
-            WEBSITE_CLICKS: "websiteClicks",
-            BUSINESS_DIRECTION_REQUESTS: "directionRequests",
-            BUSINESS_CONVERSATIONS: "conversations",
-          };
+          const fieldByMetric: ReadonlyMap<string, keyof MutableDay> = new Map([
+            ["BUSINESS_IMPRESSIONS_DESKTOP_MAPS", "desktopMapsImpressions"],
+            ["BUSINESS_IMPRESSIONS_DESKTOP_SEARCH", "desktopSearchImpressions"],
+            ["BUSINESS_IMPRESSIONS_MOBILE_MAPS", "mobileMapsImpressions"],
+            ["BUSINESS_IMPRESSIONS_MOBILE_SEARCH", "mobileSearchImpressions"],
+            ["CALL_CLICKS", "callClicks"],
+            ["WEBSITE_CLICKS", "websiteClicks"],
+            ["BUSINESS_DIRECTION_REQUESTS", "directionRequests"],
+            ["BUSINESS_CONVERSATIONS", "conversations"],
+          ]);
 
           for (const multi of answer.multiDailyMetricTimeSeries ?? []) {
             for (const series of multi.dailyMetricTimeSeries ?? []) {
               const field =
-                series.dailyMetric === undefined ? undefined : fieldByMetric[series.dailyMetric];
+                series.dailyMetric === undefined
+                  ? undefined
+                  : fieldByMetric.get(series.dailyMetric);
               if (field === undefined) continue;
               for (const dated of series.timeSeries?.datedValues ?? []) {
                 const { year, month, day } = dated.date ?? {};
@@ -483,6 +495,7 @@ export const googleDeepInsights: Effect.Effect<GoogleDeepInsightsReader, never, 
               pageSize: Math.min(Math.max(1, limit), 100),
             }),
           );
+
           return (answer.searchKeywordsCounts ?? []).flatMap(
             (entry): ReadonlyArray<GoogleBusinessSearchKeyword> => {
               const keyword = entry.searchKeyword;

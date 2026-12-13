@@ -52,11 +52,12 @@ export const InboxMeterLive = Layer.effect(
   Effect.gen(function* () {
     const billing = yield* BillingInternalApi.Client;
     const context = yield* Effect.context<PayerClients>();
+
     const book = (workspaceId: WorkspaceId, meter: "xApi") =>
       Effect.gen(function* () {
-        const month = CalendarMonth.make(
-          DateTime.formatIsoDateUtc(yield* DateTime.now).slice(0, 7),
-        );
+        const now = yield* DateTime.now;
+        const month = CalendarMonth.make(DateTime.formatIsoDateUtc(now).slice(0, 7));
+
         return { workspaceId, customerId: yield* payerOf(workspaceId), month, meter, units: 1 };
       });
     return InboxMeter.of({
@@ -64,21 +65,22 @@ export const InboxMeterLive = Layer.effect(
         const meter = metered[platform];
         if (meter === undefined) return Effect.succeed({ metered: false });
         return Effect.gen(function* () {
-          return yield* billing
-            .ClaimUsage(yield* book(workspaceId, meter), { commandId: `${meter}:inbox:${readId}` })
-            .pipe(
-              Effect.map(({ reply }): Claimed | "refused" => ({ metered: reply.metered })),
-              Effect.catchTag("LimitReached", () => Effect.succeed("refused" as const)),
-              Effect.orDie,
-            );
+          const entry = yield* book(workspaceId, meter);
+
+          return yield* billing.ClaimUsage(entry, { commandId: `${meter}:inbox:${readId}` }).pipe(
+            Effect.map(({ reply }): Claimed | "refused" => ({ metered: reply.metered })),
+            Effect.catchTag("LimitReached", () => Effect.succeed("refused" as const)),
+            Effect.orDie,
+          );
         }).pipe(Effect.provide(context));
       },
       giveBack: ({ workspaceId, platform, readId }, claimed) => {
         const meter = metered[platform];
         if (meter === undefined || !claimed.metered) return Effect.void;
         return Effect.gen(function* () {
+          const entry = yield* book(workspaceId, meter);
           yield* billing
-            .ReturnUsage(yield* book(workspaceId, meter), {
+            .ReturnUsage(entry, {
               commandId: `${meter}:inbox:${readId}:return`,
             })
             .pipe(Effect.orDie);

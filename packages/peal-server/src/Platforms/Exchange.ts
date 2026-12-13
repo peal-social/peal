@@ -16,7 +16,7 @@ const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
 /** A JSON body, with its content type. */
-export const json = (value: unknown) => ({
+export const json = <T>(value: T) => ({
   body: encoder.encode(JSON.stringify(value)),
   headers: { "content-type": "application/json", accept: "application/json" },
 });
@@ -65,9 +65,12 @@ export const retryAfterMillis = (answer: PlatformAnswer, now: number): number | 
 };
 
 /** A 429 as a rate limit, a 5xx as the platform being down: the two answers no platform means as a refusal. */
-export const outage = (answer: PlatformAnswer, now: number): RateLimited | Unavailable | null =>
-  answer.status === 429
-    ? RateLimited.make({ code: null, retryAfterMillis: retryAfterMillis(answer, now) })
-    : answer.status >= 500
-      ? Unavailable.make({ code: `http${answer.status}` })
-      : null;
+export const outage = (answer: PlatformAnswer, now: number): RateLimited | Unavailable | null => {
+  if (answer.status === 429) {
+    return RateLimited.make({ code: null, retryAfterMillis: retryAfterMillis(answer, now) });
+  }
+  if (answer.status >= 500) {
+    return Unavailable.make({ code: `http${answer.status}` });
+  }
+  return null;
+};

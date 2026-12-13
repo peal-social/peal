@@ -25,6 +25,7 @@ export class EventRetention extends Domain.Policy(
 export const EventRetentionLive = EventRetention.toLayer(
   Effect.gen(function* () {
     const events = yield* Event;
+
     return Effect.fn(function* ({ source, envelope }) {
       const event = yield* events.get(source);
       if (event._tag !== "Published" || event.expired) return;

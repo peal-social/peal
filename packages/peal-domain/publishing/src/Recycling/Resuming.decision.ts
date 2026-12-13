@@ -79,6 +79,7 @@ export class Resuming extends Domain.Decision(ResumeRecycling, {
         : nextDueAfter(s.interval, s.anchorAt, s.timeZone, later(s.lastDueAt, now));
     if (!isWithinEnding(s.ending, s.timeZone, s.made + 1, next))
       return yield* RecyclingEndsTooSoon.make({ firstDueAt: next });
+
     return [
       rule.record(RecyclingResumed.make({ nextDueAt: next, variants })),
       ...(source.state._tag === "Free"

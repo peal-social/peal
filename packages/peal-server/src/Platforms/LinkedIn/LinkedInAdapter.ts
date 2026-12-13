@@ -17,6 +17,7 @@ import {
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { LinkedInOptions } from "peal-domain-publishing/Rules/TargetOptions";
@@ -200,39 +201,34 @@ const permalinkOf = (urn: string) =>
 const altTextOf = (altText: string) => (altText.trim() === "" ? {} : { altText });
 
 /** The `content` field of a post, from what it shows. */
-const contentOf = (content: Content) => {
-  switch (content._tag) {
-    case "Text":
-      return {};
-    case "Article":
-      return {
-        content: {
-          article: {
-            source: content.source,
-            title: content.title,
-            ...(content.description === null ? {} : { description: content.description }),
-            ...(content.thumbnail === null ? {} : { thumbnail: content.thumbnail }),
-          },
+const contentOf = (content: Content) =>
+  Match.valueTags(content, {
+    Text: () => ({}),
+    Article: ({ source, title, description, thumbnail }) => ({
+      content: {
+        article: {
+          source,
+          title,
+          ...(description === null ? {} : { description }),
+          ...(thumbnail === null ? {} : { thumbnail }),
         },
-      };
-    case "Images": {
-      const [only, ...others] = content.images;
+      },
+    }),
+    Images: ({ images }) => {
+      const [only, ...others] = images;
       return only !== undefined && others.length === 0
         ? { content: { media: { id: only.id, ...altTextOf(only.altText) } } }
         : {
             content: {
               multiImage: {
-                images: content.images.map(({ id, altText }) => ({ id, ...altTextOf(altText) })),
+                images: images.map(({ id, altText }) => ({ id, ...altTextOf(altText) })),
               },
             },
           };
-    }
-    case "Document":
-      return { content: { media: { id: content.document, title: content.title } } };
-    case "Video":
-      return { content: { media: { id: content.video } } };
-  }
-};
+    },
+    Document: ({ document, title }) => ({ content: { media: { id: document, title } } }),
+    Video: ({ video }) => ({ content: { media: { id: video } } }),
+  });
 
 /** The parts of a video upload in order, covering the file, each starting where the last ended; none otherwise. */
 const partsOf = (
@@ -296,12 +292,10 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
       return null;
     };
 
-    const askedOf = (kind: "profiles" | "pages"): ReadonlyArray<string> =>
-      kind === "profiles"
-        ? profileScopes
-        : settings.inbox
-          ? [...pageScopes, ...commentScopes]
-          : pageScopes;
+    const askedOf = (kind: "profiles" | "pages"): ReadonlyArray<string> => {
+      if (kind === "profiles") return profileScopes;
+      return settings.inbox ? [...pageScopes, ...commentScopes] : pageScopes;
+    };
 
     const start = ({
       state,
@@ -316,6 +310,7 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
       Effect.gen(function* () {
         const app = appOf(login ?? null);
         if (app === null) return yield* SignInRefused.make({ reason: "failed" });
+
         const url = new URL(settings.authorization);
         url.search = new URLSearchParams({
           client_id: app.client.clientId,
@@ -384,6 +379,7 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
           on(token.access_token),
           Effect.mapError(signInRefusal),
         );
+
         const sub = user.sub;
         const name = (
           user.name ??
@@ -425,6 +421,7 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
           )
             break;
         }
+
         return roles;
       });
 
@@ -484,6 +481,7 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
             scopes,
           });
         }
+
         return reached;
       });
 
@@ -500,6 +498,7 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
         const app = appOf(kept === "pages" ? "linkedinPage" : "linkedinProfile");
         if (app === null || app.kind !== kept)
           return yield* SignInRefused.make({ reason: "failed" });
+
         return app.kind === "pages"
           ? yield* pages(app.client, code, redirectUri)
           : yield* member(app.client, code, redirectUri);
@@ -545,6 +544,7 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
           }),
         );
         if (Option.isNone(answer)) return yield* Unavailable.make({ code: "unreadableAnswer" });
+
         const token = answer.value;
         const renewed: Renewed = {
           secret: {
@@ -591,10 +591,12 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
         const image = value?.image ?? "";
         if (image === "") return yield* unreadable();
         const url = yield* uploadUrlOf(value?.uploadUrl, settings.api);
-        yield* put(http, secret.accessToken, url, yield* files.bytes(file)).pipe(
+        const imageBytes = yield* files.bytes(file);
+        yield* put(http, secret.accessToken, url, imageBytes).pipe(
           Effect.mapError(unanswered),
           Effect.flatMap(stored),
         );
+
         return { id: image, altText: attached.altText };
       });
 
@@ -688,6 +690,7 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
             },
           }).pipe(on(secret.accessToken), Effect.mapError(asMedia));
           yield* processed(secret, { _tag: "Video", urn: video });
+
           return video;
         }),
       );
@@ -716,6 +719,7 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
           Effect.flatMap(stored),
         );
         yield* processed(secret, { _tag: "Document", urn: document });
+
         return document;
       });
 
@@ -775,6 +779,7 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
           ({ attached }) => uploadImage(secret, owner, call.workspaceId, attached),
           { concurrency: 1 },
         );
+
         return { _tag: "Images", images } satisfies Content;
       });
 
@@ -821,6 +826,7 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
             return { _tag: "Unknown", reason: "noResponse" } satisfies Outcome;
           return yield* refusalOf(failed, "post", now());
         }
+
         const urn = made.success.xRestliId?.trim() ?? "";
         if (urn === "") return { _tag: "Unknown", reason: "unreadableResponse" } satisfies Outcome;
         return { _tag: "Live", platformPostId: urn, permalink: permalinkOf(urn) } satisfies Outcome;
@@ -837,7 +843,8 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
       Effect.gen(function* () {
         const unknown: Outcome = { _tag: "Unknown", reason: "noResponse" };
         // No note: the call stopped before the post was sent, which is safe to send now.
-        if (Option.isNone(yield* notes.read(call.idempotencyKey))) return yield* publish(call);
+        const note = yield* notes.read(call.idempotencyKey);
+        if (Option.isNone(note)) return yield* publish(call);
         const account = yield* accountOf(call.grant.secret);
         const sent = commentaryOf(call);
         if (!isOrganization(account) || sent.trim() === "") return unknown;
@@ -848,6 +855,7 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
         }).pipe(answerAs(AuthorPosts), on(call.grant.secret.accessToken), Effect.result);
         if (listed._tag === "Failure")
           return tokenRefused(listed.failure) ? yield* TokenRefused.make() : unknown;
+
         const since = DateTime.toEpochMillis(DateTime.subtractDuration(call.startedAt, clockSkew));
         const found = (listed.success.elements ?? []).filter(
           (post) =>
@@ -865,12 +873,12 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
       });
 
     /** A change that may have gone through is made again by its run: deleting and editing twice are safe. */
-    const changed = (failed: Failed, refused: (failed: Failed) => CallRefusal) =>
-      failed._tag === "NoAnswer"
-        ? failed.noAnswer.sent === "unsent"
-          ? Effect.fail(unanswered(failed.noAnswer))
-          : Effect.die(failed.noAnswer)
-        : Effect.fail(refused(failed));
+    const changed = (failed: Failed, refused: (failed: Failed) => CallRefusal) => {
+      if (failed._tag !== "NoAnswer") return Effect.fail(refused(failed));
+      return failed.noAnswer.sent === "unsent"
+        ? Effect.fail(unanswered(failed.noAnswer))
+        : Effect.die(failed.noAnswer);
+    };
 
     const remove = (change: { readonly grant: Grant; readonly platformPostId: string }) =>
       Effect.gen(function* () {
@@ -942,15 +950,15 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
             return yield* ContentRefused.make({ code: failed.error.code ?? "permissionDenied" });
           return yield* refusalOf(failed, "post", now());
         }
+
         const given = made.success.commentUrn?.trim() || null;
         const header = made.success.xRestliId?.trim() ?? "";
-        const urn =
-          given ??
-          (header === ""
-            ? null
-            : header.startsWith("urn:")
-              ? header
-              : `urn:li:comment:(${call.platformPostId},${header})`);
+        let urn = given;
+        if (urn === null && header !== "") {
+          urn = header.startsWith("urn:")
+            ? header
+            : `urn:li:comment:(${call.platformPostId},${header})`;
+        }
         if (urn === null)
           return { _tag: "Unknown", reason: "unreadableResponse" } satisfies Outcome;
         return { _tag: "Live", platformPostId: urn, permalink: null } satisfies Outcome;
@@ -962,7 +970,8 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
         const unknown: Outcome = { _tag: "Unknown", reason: "noResponse" };
         const account = yield* accountOf(call.grant.secret);
         if (call.kind === "repost" || !isOrganization(account)) return unknown;
-        if (Option.isNone(yield* notes.read(call.idempotencyKey))) return yield* reply(call);
+        const note = yield* notes.read(call.idempotencyKey);
+        if (Option.isNone(note)) return yield* reply(call);
         const page = yield* listComments(
           http,
           settings,
@@ -970,6 +979,7 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
           call.platformPostId,
           { start: 0, count: 100 },
         ).pipe(Effect.option);
+
         if (Option.isNone(page)) return unknown;
         const since = DateTime.toEpochMillis(DateTime.subtractDuration(call.startedAt, clockSkew));
         const found = (page.value.elements ?? []).filter(
@@ -1008,5 +1018,6 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
       reply,
       findReply,
     };
+
     return adapter;
   });

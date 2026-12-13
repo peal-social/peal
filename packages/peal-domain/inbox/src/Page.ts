@@ -20,9 +20,13 @@ export const parseCursor = Schema.decodeUnknownOption(PageCursor.codec);
 export const newestFirst = (
   a: { readonly at: DateTime.Utc; readonly id: string },
   b: { readonly at: DateTime.Utc; readonly id: string },
-) =>
-  DateTime.toEpochMillis(b.at) - DateTime.toEpochMillis(a.at) ||
-  (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
+) => {
+  const delta = DateTime.toEpochMillis(b.at) - DateTime.toEpochMillis(a.at);
+  if (delta !== 0) return delta;
+  if (a.id < b.id) return 1;
+  if (a.id > b.id) return -1;
+  return 0;
+};
 
 /** Whether a row comes after the page's end. */
 export const afterEnd =

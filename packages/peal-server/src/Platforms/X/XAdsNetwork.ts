@@ -27,6 +27,8 @@ import {
   parseIso,
   rawAccountId,
   strOf,
+  type WireRecord,
+  type WireValue,
 } from "../../Ads/AdapterHelpers.ts";
 import type { HashedAudienceUser, HashedConversionEvent } from "../../Ads/AudienceHashing.ts";
 import type {
@@ -63,35 +65,36 @@ const xAdsScopes = ["tweet.read", "users.read", "offline.access"];
 export const xAdsSettings: Effect.Effect<XAdsSettings | null> = Effect.gen(function* () {
   const dedicated = yield* oauthClientOf("X_ADS");
   const client = dedicated ?? (yield* oauthClientOf("X"));
+
   return client === null ? null : { client };
 }).pipe(Effect.orElseSucceed(() => null));
 
 const toXStatus = (status: AdWritableStatus): "ACTIVE" | "PAUSED" =>
   status === "active" ? "ACTIVE" : "PAUSED";
 
-const fromXStatus = (status: unknown): AdEntityStatus => {
+const fromXStatus = (status: WireValue): AdEntityStatus => {
   const upper = strOf(status, "PAUSED").toUpperCase();
   if (upper === "ACTIVE") return "active";
   if (upper === "DELETED") return "deleted";
   return "paused";
 };
 
-const toXObjective = (objective: AdObjective | undefined): string => {
-  switch (objective) {
-    case "awareness":
-      return "REACH";
-    case "sales":
-      return "WEBSITE_CONVERSIONS";
-    case "appPromotion":
-      return "APP_INSTALLS";
-    case "engagement":
-      return "ENGAGEMENTS";
-    default:
-      return "WEBSITE_CLICKS";
-  }
+const xObjectives: Readonly<Record<AdObjective, string>> = {
+  awareness: "REACH",
+  traffic: "WEBSITE_CLICKS",
+  engagement: "ENGAGEMENTS",
+  leads: "WEBSITE_CLICKS",
+  appPromotion: "APP_INSTALLS",
+  sales: "WEBSITE_CONVERSIONS",
+  videoViews: "WEBSITE_CLICKS",
+  messages: "WEBSITE_CLICKS",
+  calls: "WEBSITE_CLICKS",
 };
 
-const toManagedCampaign = (row: Record<string, unknown>, fallbackId = ""): ManagedCampaign => ({
+const toXObjective = (objective: AdObjective | undefined): string =>
+  objective === undefined ? "WEBSITE_CLICKS" : xObjectives[objective];
+
+const toManagedCampaign = (row: WireRecord, fallbackId = ""): ManagedCampaign => ({
   id: strOf(row["id"], fallbackId),
   name: strOf(row["name"], "X Campaign"),
   status: fromXStatus(row["entity_status"]),
@@ -112,7 +115,7 @@ const toManagedCampaign = (row: Record<string, unknown>, fallbackId = ""): Manag
   updatedAt: parseIso(row["updated_at"]),
 });
 
-const toManagedAdSet = (row: Record<string, unknown>, fallbackId = ""): ManagedAdSet => ({
+const toManagedAdSet = (row: WireRecord, fallbackId = ""): ManagedAdSet => ({
   id: strOf(row["id"], fallbackId),
   campaignId: strOf(row["campaign_id"]),
   name: strOf(row["name"], "X Line Item"),
@@ -135,7 +138,7 @@ const toManagedAdSet = (row: Record<string, unknown>, fallbackId = ""): ManagedA
   targeting: null,
 });
 
-const toManagedAd = (row: Record<string, unknown>, fallbackId = ""): ManagedAd => ({
+const toManagedAd = (row: WireRecord, fallbackId = ""): ManagedAd => ({
   id: strOf(row["id"], fallbackId),
   campaignId: null,
   adSetId: strOf(row["line_item_id"]),
@@ -145,6 +148,31 @@ const toManagedAd = (row: Record<string, unknown>, fallbackId = ""): ManagedAd =
   effectiveStatus: strOf(row["approval_status"] ?? row["entity_status"]) || null,
   createdAt: parseIso(row["created_at"]),
 });
+
+const xAccountStatusOf = (approval: string): AccountStatus => {
+  if (approval === "ACCEPTED") return "active";
+  if (approval === "UNDER_REVIEW") return "pendingReview";
+  return "disabled";
+};
+
+const xEntityOf = (level: string): "PROMOTED_TWEET" | "LINE_ITEM" | "CAMPAIGN" => {
+  if (level === "ad") return "PROMOTED_TWEET";
+  if (level === "adSet") return "LINE_ITEM";
+  return "CAMPAIGN";
+};
+
+const xReportStatusOf = (st: string): ManagedReport["status"] => {
+  if (st === "SUCCESS") return "completed";
+  if (st === "FAILED") return "failed";
+  if (st === "PROCESSING") return "running";
+  return "pending";
+};
+
+const xReportPercentOf = (status: ManagedReport["status"]): number => {
+  if (status === "completed") return 100;
+  if (status === "running") return 50;
+  return 0;
+};
 
 /** Builds the X Ads API v12 `NetworkAdapter` over `PlatformHttp`. */
 export const makeXAdsAdapter = (
@@ -156,15 +184,14 @@ export const makeXAdsAdapter = (
     path: string,
     token: Redacted.Redacted<string>,
     onLost: () => E,
-    body?: Record<string, unknown>,
-  ): Effect.Effect<Record<string, unknown>, ManagementReads | E> =>
+    body?: WireRecord,
+  ): Effect.Effect<WireRecord, ManagementReads | E> =>
     Effect.gen(function* () {
       const encoded = body !== undefined ? json(body) : null;
-      const headers: Record<string, string> = {
-        accept: "application/json",
-        authorization: `Bearer ${Redacted.value(token)}`,
-        ...(encoded !== null ? encoded.headers : {}),
-      };
+      const headers: Record<string, string> = {};
+      headers["accept"] = "application/json";
+      headers["authorization"] = `Bearer ${Redacted.value(token)}`;
+      if (encoded !== null) Object.assign(headers, encoded.headers);
       const res = yield* http
         .send({
           url: new URL(`${X_ADS_BASE}${path}`),
@@ -198,14 +225,15 @@ export const makeXAdsAdapter = (
           code: `http${res.status}`,
         });
       }
+
       if (res.body.length === 0) return {};
-      return asRecord(
-        yield* Schema.decodeEffect(jsonText)(new TextDecoder().decode(res.body)).pipe(
-          Effect.mapError(() =>
-            NetworkUnavailable.make({ code: "bad_json", retryAfterMillis: null }),
-          ),
+      const decoded = yield* Schema.decodeEffect(jsonText)(new TextDecoder().decode(res.body)).pipe(
+        Effect.mapError(() =>
+          NetworkUnavailable.make({ code: "bad_json", retryAfterMillis: null }),
         ),
       );
+
+      return asRecord(decoded);
     });
 
   const callRead = (path: string, token: Redacted.Redacted<string>) =>
@@ -217,8 +245,8 @@ export const makeXAdsAdapter = (
     method: "POST" | "PUT" | "DELETE",
     path: string,
     token: Redacted.Redacted<string>,
-    body?: Record<string, unknown>,
-  ): Effect.Effect<Record<string, unknown>, ManagementWrites> =>
+    body?: WireRecord,
+  ): Effect.Effect<WireRecord, ManagementWrites> =>
     sendX(method, path, token, () => OutcomeUnknown.make({}), body);
 
   const signIn: NetworkSignIn = {
@@ -275,13 +303,13 @@ export const makeXAdsAdapter = (
         if (res.status < 200 || res.status >= 300) {
           return yield* SignInFailed.make({ reason: "codeRejected" });
         }
-        const parsed = asRecord(
-          yield* Schema.decodeEffect(jsonText)(new TextDecoder().decode(res.body)).pipe(
-            Effect.mapError(() => SignInFailed.make({ reason: "codeRejected" })),
-          ),
-        );
+        const decoded = yield* Schema.decodeEffect(jsonText)(
+          new TextDecoder().decode(res.body),
+        ).pipe(Effect.mapError(() => SignInFailed.make({ reason: "codeRejected" })));
+        const parsed = asRecord(decoded);
         const accessToken = strOf(parsed["access_token"]);
         if (!accessToken) return yield* SignInFailed.make({ reason: "codeRejected" });
+
         return { person: "x-ads-user", token: Redacted.make(accessToken) };
       }),
 
@@ -291,12 +319,7 @@ export const makeXAdsAdapter = (
           const accounts: Array<ListedAccount> = asArray(res["data"]).map((acc) => {
             const id = strOf(acc["id"]);
             const approval = strOf(acc["approval_status"], "ACCEPTED").toUpperCase();
-            const status: AccountStatus =
-              approval === "ACCEPTED"
-                ? "active"
-                : approval === "UNDER_REVIEW"
-                  ? "pendingReview"
-                  : "disabled";
+            const status = xAccountStatusOf(approval);
             const tz = Option.getOrNull(decodeTimeZone(strOf(acc["timezone"], "UTC")));
             return {
               networkAccountId: NetworkAccountId.make(`x:${id}`),
@@ -554,8 +577,7 @@ export const makeXAdsAdapter = (
 
     queryInsights: ({ token, networkAccountId, level, objectId, since, until }) => {
       const id = encodeURIComponent(rawAccountId(networkAccountId));
-      const entity =
-        level === "ad" ? "PROMOTED_TWEET" : level === "adSet" ? "LINE_ITEM" : "CAMPAIGN";
+      const entity = xEntityOf(level);
       const params = new URLSearchParams({
         entity,
         start_time: `${since}T00:00:00Z`,
@@ -572,8 +594,8 @@ export const makeXAdsAdapter = (
             const metrics = asRecord(firstSeg["metrics"]);
             const billing = asRecord(metrics["billing"]);
             const engagement = asRecord(metrics["engagement"]);
-            const sumArr = (val: unknown): number =>
-              Array.isArray(val) ? val.reduce((acc, v) => acc + numOf(v), 0) : numOf(val);
+            const sumArr = (val: WireValue): number =>
+              Array.isArray(val) ? val.reduce<number>((acc, v) => acc + numOf(v), 0) : numOf(val);
             const spend = minorFromMicros(sumArr(billing["billed_charge_local_micro"]));
             const impressions = Math.round(sumArr(engagement["impressions"]));
             const clicks = Math.round(sumArr(engagement["url_clicks"] ?? engagement["clicks"]));
@@ -598,8 +620,7 @@ export const makeXAdsAdapter = (
 
     createReport: ({ token, networkAccountId, level, objectId, since, until }) => {
       const id = encodeURIComponent(rawAccountId(networkAccountId));
-      const entity =
-        level === "ad" ? "PROMOTED_TWEET" : level === "adSet" ? "LINE_ITEM" : "CAMPAIGN";
+      const entity = xEntityOf(level);
       return callWrite("POST", `/stats/jobs/accounts/${id}`, token, {
         entity,
         entity_ids: objectId ? [objectId] : [],
@@ -626,18 +647,11 @@ export const makeXAdsAdapter = (
         Effect.map((res): ManagedReport => {
           const row = asArray(res["data"])[0] ?? {};
           const st = strOf(row["status"], "QUEUED").toUpperCase();
-          const status: ManagedReport["status"] =
-            st === "SUCCESS"
-              ? "completed"
-              : st === "FAILED"
-                ? "failed"
-                : st === "PROCESSING"
-                  ? "running"
-                  : "pending";
+          const status = xReportStatusOf(st);
           return {
             reportId,
             status,
-            percentComplete: status === "completed" ? 100 : status === "running" ? 50 : 0,
+            percentComplete: xReportPercentOf(status),
             rows: [],
           };
         }),
@@ -859,12 +873,7 @@ export const makeXAdsAdapter = (
         Effect.map((res) => {
           const data = asRecord(res["data"]);
           const approval = strOf(data["approval_status"], "ACCEPTED").toUpperCase();
-          const status: AccountStatus =
-            approval === "ACCEPTED"
-              ? "active"
-              : approval === "UNDER_REVIEW"
-                ? "pendingReview"
-                : "disabled";
+          const status = xAccountStatusOf(approval);
           return {
             currency: Option.getOrElse(
               decodeCurrency(strOf(data["currency"], "USD").toUpperCase()),
@@ -912,6 +921,7 @@ export const makeXAdsAdapter = (
           name: `${boostLabel} — Promoted Post`,
           creative: {},
         });
+
         return { objectId: a.id };
       }),
 
@@ -925,11 +935,12 @@ export const makeXAdsAdapter = (
 export const xNetworks: Effect.Effect<{ x?: NetworkAdapter }, never, PlatformHttp> = Effect.gen(
   function* () {
     const settings = yield* xAdsSettings;
-    const entries: { x?: NetworkAdapter } = {};
+    const entries: Partial<Record<"x", NetworkAdapter>> = {};
     if (settings !== null) {
       const http = yield* PlatformHttp;
       entries.x = makeXAdsAdapter(settings, http);
     }
+
     return entries;
   },
 );

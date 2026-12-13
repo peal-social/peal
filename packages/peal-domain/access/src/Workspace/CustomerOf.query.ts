@@ -21,8 +21,10 @@ export class CustomerOf extends Domain.Query(
 export const CustomerOfLive = CustomerOf.toLayer(
   Effect.gen(function* () {
     const workspaces = yield* Workspace;
+
     return Effect.fn(function* ({ workspaceId }) {
       const state = yield* workspaces.get(Workspace.ref(workspaceId));
+
       return state._tag === "Active" ? (state.partnerId ?? null) : null;
     });
   }),

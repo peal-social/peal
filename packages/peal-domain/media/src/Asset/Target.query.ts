@@ -69,6 +69,7 @@ export const TargetLive = Target.toLayer(
   Effect.gen(function* () {
     const assets = yield* Asset;
     const signer = yield* Signer;
+
     return Effect.fn(function* ({ assetId }) {
       const actor = yield* memberWith("media:upload");
       const s = yield* assets.get(assetId);
@@ -113,6 +114,7 @@ export const TargetLive = Target.toLayer(
             .pipe(Effect.map((request) => ({ ...part, request }))),
         { concurrency: 1 },
       );
+
       return { _tag: "Multipart" as const, partSize: s.plan.partSize, parts };
     });
   }),

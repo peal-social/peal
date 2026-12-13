@@ -44,6 +44,7 @@ export const CampaignInsightsLive = CampaignInsights.toLayer(
   Effect.gen(function* () {
     const insights = yield* Insights;
     const accounts = yield* AdAccount;
+
     return Effect.fn(function* ({ adAccountId, since, until }) {
       const account = yield* accounts.get(adAccountId);
       if (account._tag !== "Connected") return yield* AdAccountNotFound.make({ adAccountId });
@@ -58,6 +59,7 @@ export const CampaignInsightsLive = CampaignInsights.toLayer(
         for (const each of page.entries) named.set(each.campaignId, each);
         after = page.cursor;
       } while (after !== null);
+
       const ofCampaign = new Map<string, Array<(typeof days)[number]>>();
       for (const day of days)
         ofCampaign.set(day.objectId, [...(ofCampaign.get(day.objectId) ?? []), day]);

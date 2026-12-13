@@ -70,14 +70,14 @@ export class Change extends Domain.Decision(UpdateEndpoint, {
     }
 
     const was = current.listing.status;
-    const status: Status =
-      cmd.enabled === undefined
-        ? was
-        : cmd.enabled
-          ? { _tag: "Enabled" }
-          : was._tag === "Disabled"
-            ? was
-            : { _tag: "Disabled", reason: "manual", at: now };
+    let status: Status = was;
+    if (cmd.enabled !== undefined) {
+      if (cmd.enabled) {
+        status = { _tag: "Enabled" };
+      } else if (was._tag !== "Disabled") {
+        status = { _tag: "Disabled", reason: "manual", at: now };
+      }
+    }
     const listing: Listing = {
       ...current.listing,
       url,

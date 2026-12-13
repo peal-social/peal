@@ -59,6 +59,7 @@ export const ExportToCollector = (name: string): Layer.Layer<never> =>
   Layer.unwrap(
     Effect.gen(function* () {
       const runs = yield* CollectorRuns;
+
       return runs
         ? Alchemy.Telemetry.layerOtlp({ url: collectorUrl, serviceName: name })
         : Layer.empty;
@@ -108,7 +109,7 @@ const exportOrphanSpans = Layer.effectDiscard(
 const answeredLine = "Sent HTTP response";
 
 /** Whether a root line is the gateway's answer to a call: one per command, which its span and the Api's `answered` line carry. */
-const isGatewayAnswer = (message: unknown): boolean =>
+const isGatewayAnswer = <T>(message: T): boolean =>
   (Array.isArray(message) && message.length === 1 ? message[0] : message) === answeredLine;
 
 /**
@@ -133,6 +134,7 @@ export const exportingRootLines = (telemetry: Layer.Layer<never>): Layer.Layer<n
     Effect.gen(function* () {
       const root = yield* Logger.CurrentLoggers;
       const built = yield* Layer.build(telemetry);
+
       const exporting = Context.get(built, Logger.CurrentLoggers);
       // A telemetry that sets no loggers leaves the Reference's default, which is no exporter.
       const unset = Context.get(Context.empty(), Logger.CurrentLoggers);

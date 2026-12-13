@@ -1,3 +1,4 @@
+import type * as Schema from "effect/Schema";
 import type { Handler, Incoming, Reply } from "./fakeServers.ts";
 
 // Pinterest's API v5 for one account, as its API description gives it:
@@ -11,7 +12,7 @@ import type { Handler, Incoming, Reply } from "./fakeServers.ts";
 
 export interface FakePin {
   readonly id: string;
-  readonly body: Record<string, unknown>;
+  readonly body: Schema.JsonObject;
   readonly createdAt: string;
 }
 
@@ -116,16 +117,13 @@ export const fakePinterest = (app: { readonly id: string; readonly secret: strin
       const found = media.get(status[1] ?? "");
       if (found === undefined) return error(404, 3);
       found.polls += 1;
-      const state =
-        found.uploaded === 0
-          ? "registered"
-          : found.polls > processingPolls
-            ? "succeeded"
-            : "processing";
+      let state = "processing";
+      if (found.uploaded === 0) state = "registered";
+      else if (found.polls > processingPolls) state = "succeeded";
       return { status: 200, body: { media_id: status[1], media_type: "video", status: state } };
     }
     if (method === "POST" && path === "/v5/pins") {
-      const body = request.json as Record<string, unknown> & {
+      const body = request.json as Schema.JsonObject & {
         board_id: string;
         media_source: { source_type: string; media_id?: string };
       };
@@ -158,12 +156,9 @@ export const fakePinterest = (app: { readonly id: string; readonly secret: strin
         .toReversed()
         .map((pin) => {
           const source = pin.body["media_source"] as { source_type: string };
-          const mediaType =
-            source.source_type === "video_id"
-              ? "video"
-              : source.source_type === "multiple_image_urls"
-                ? "multiple_images"
-                : "image";
+          let mediaType = "image";
+          if (source.source_type === "video_id") mediaType = "video";
+          else if (source.source_type === "multiple_image_urls") mediaType = "multiple_images";
           return {
             id: pin.id,
             created_at: pin.createdAt,
@@ -201,23 +196,25 @@ export const fakePinterest = (app: { readonly id: string; readonly secret: strin
     }
     if (method === "GET" && path === "/v5/boards") {
       const bookmark = request.query.get("bookmark");
-      return bookmark === null
-        ? {
-            status: 200,
-            body: {
-              items: [{ id: "1001", name: "Synthetic board", privacy: "PUBLIC" }],
-              bookmark: "synthetic-next",
-            },
-          }
-        : bookmark === "synthetic-next"
-          ? {
-              status: 200,
-              body: {
-                items: [{ id: "1002", name: "Secret board", privacy: "SECRET" }],
-                bookmark: null,
-              },
-            }
-          : error(400, 1);
+      if (bookmark === null) {
+        return {
+          status: 200,
+          body: {
+            items: [{ id: "1001", name: "Synthetic board", privacy: "PUBLIC" }],
+            bookmark: "synthetic-next",
+          },
+        };
+      }
+      if (bookmark === "synthetic-next") {
+        return {
+          status: 200,
+          body: {
+            items: [{ id: "1002", name: "Secret board", privacy: "SECRET" }],
+            bookmark: null,
+          },
+        };
+      }
+      return error(400, 1);
     }
     if (method === "GET" && path === "/v5/boards/1001/sections") {
       return {

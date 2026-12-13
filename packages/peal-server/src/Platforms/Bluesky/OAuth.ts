@@ -3,6 +3,7 @@ import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import type { Secret } from "../../SocialAccounts/TokenVault.ts";
 import { bodyAs, form } from "../Exchange.ts";
@@ -214,12 +215,13 @@ export const oauthClient = (
     http.send({ url, method: "GET", headers: { accept: "application/json" }, body: null });
 
   /** No answer while signing in: a server Peal may not call is the member's to fix; anything else is down. */
-  const unreachable = (noAnswer: NoAnswer) =>
-    noAnswer.reason === "unknownHost"
-      ? SignInRefused.make({ reason: "invalidServer" })
-      : noAnswer.sent === "unsent" && noAnswer.reason !== "lookupFailed"
-        ? SignInRefused.make({ reason: "serverNotAllowed" })
-        : Unavailable.make({ code: noAnswer.reason ?? "noAnswer" });
+  const unreachable = (noAnswer: NoAnswer) => {
+    if (noAnswer.reason === "unknownHost") return SignInRefused.make({ reason: "invalidServer" });
+    if (noAnswer.sent === "unsent" && noAnswer.reason !== "lookupFailed") {
+      return SignInRefused.make({ reason: "serverNotAllowed" });
+    }
+    return Unavailable.make({ code: noAnswer.reason ?? "noAnswer" });
+  };
 
   /** An answer that is not the one wanted: down when the server failed or slowed us, else unusable. */
   const downOr = (answer: PlatformAnswer) =>
@@ -242,7 +244,9 @@ export const oauthClient = (
         const did = decoder.decode(answer.value.body).trim();
         if (didPattern.test(did)) return Option.some(did);
       }
-      const dids = [...new Set(yield* dnsDidsOf(handle))];
+      const dnsDids = yield* dnsDidsOf(handle);
+      const dids = [...new Set(dnsDids)];
+
       return dids.length === 1 && dids[0] !== undefined && didPattern.test(dids[0])
         ? Option.some(dids[0])
         : Option.none<string>();
@@ -263,10 +267,11 @@ export const oauthClient = (
       const pds = document.service?.find(
         (service) => service.id === "#atproto_pds" || service.id === `${did}#atproto_pds`,
       );
-      const endpoint =
-        typeof pds?.serviceEndpoint === "string" ? URL.parse(pds.serviceEndpoint) : null;
+      const serviceEndpoint = pds?.serviceEndpoint;
+      const endpoint = Predicate.isString(serviceEndpoint) ? URL.parse(serviceEndpoint) : null;
       if (endpoint === null || endpoint.protocol !== "https:")
         return yield* SignInRefused.make({ reason: "failed" });
+
       const named =
         document.alsoKnownAs?.find((alias) => alias.startsWith("at://"))?.slice("at://".length) ??
         null;
@@ -277,12 +282,14 @@ export const oauthClient = (
   const identityOf = (did: string) =>
     Effect.gen(function* () {
       const document = yield* documentOf(did);
-      const handle =
-        document.named === null
-          ? null
-          : Option.exists(yield* didOfHandle(document.named), (resolved) => resolved === did)
-            ? document.named
-            : null;
+      let handle: string | null = null;
+      if (document.named !== null) {
+        const resolvedDid = yield* didOfHandle(document.named);
+        if (Option.exists(resolvedDid, (resolved) => resolved === did)) {
+          handle = document.named;
+        }
+      }
+
       const identity: Identity = { did, pds: document.pds, handle };
       return identity;
     });
@@ -316,6 +323,7 @@ export const oauthClient = (
       ) {
         return yield* SignInRefused.make({ reason: "failed" });
       }
+
       return metadata;
     });
 
@@ -333,26 +341,26 @@ export const oauthClient = (
         settings.mode.keys[0]);
 
   /** The client's authentication at a server: a signed assertion for a confidential client, its id alone otherwise. */
-  const clientAuth = (issuer: string, kid?: string): Record<string, string> => {
+  const clientAuth = (issuer: string, kid?: string) => {
+    const auth: Record<string, string> = {};
+    auth["client_id"] = clientId;
     const first = signingKey(kid);
-    if (first === undefined) return { client_id: clientId };
+    if (first === undefined) return auth;
     const now = Math.floor(DateTime.toEpochMillis(DateTime.nowUnsafe()) / 1000);
-    return {
-      client_id: clientId,
-      client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
-      client_assertion: signedJwt(
-        first.key,
-        { kid: first.kid, typ: "JWT" },
-        {
-          iss: clientId,
-          sub: clientId,
-          aud: issuer,
-          jti: randomToken(16),
-          iat: now,
-          exp: now + 60,
-        },
-      ),
-    };
+    auth["client_assertion_type"] = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
+    auth["client_assertion"] = signedJwt(
+      first.key,
+      { kid: first.kid, typ: "JWT" },
+      {
+        iss: clientId,
+        sub: clientId,
+        aud: issuer,
+        jti: randomToken(16),
+        iat: now,
+        exp: now + 60,
+      },
+    );
+    return auth;
   };
 
   /** A form posted to the authorization server with a proof under the session's key. */
@@ -451,6 +459,7 @@ export const oauthClient = (
         tokenEndpoint: metadata.token_endpoint,
         did,
       }).pipe(Effect.orDie);
+
       return { url: url.href, kept, server: null };
     });
 
@@ -495,7 +504,10 @@ export const oauthClient = (
         return yield* SignInRefused.make({ reason: "failed" });
       if (!(token.scope ?? "").split(" ").includes("atproto"))
         return yield* SignInRefused.make({ reason: "denied" });
-      return issuedOf(token, key.value, metadata, identity, yield* DateTime.now);
+
+      const now = yield* DateTime.now;
+
+      return issuedOf(token, key.value, metadata, identity, now);
     });
 
   /**
@@ -540,6 +552,7 @@ export const oauthClient = (
       );
       if (token.sub !== secret.account.id) return yield* TokenRefused.make();
       const at = yield* DateTime.now;
+
       const renewed: Issued = {
         secret: {
           ...secret,

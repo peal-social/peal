@@ -17,8 +17,10 @@ import { FolderRecordFromConfig, s3Settings } from "./S3Bucket.ts";
 export const folderClaim = Effect.gen(function* () {
   const record = yield* FolderRecord;
   const markers = yield* MarkerStore;
+  const existing = yield* markers.read;
+
   return {
-    current: Option.flatMap(yield* markers.read, (read) => read.marker),
+    current: Option.flatMap(existing, (read) => read.marker),
     self: yield* record.peek,
     cluster: yield* record.cluster,
   };
@@ -35,9 +37,9 @@ export const folderClaim = Effect.gen(function* () {
  *     bun src/Media/ClaimFolder.ts          # what it would do
  *     bun src/Media/ClaimFolder.ts --yes    # do it
  */
-const show = (value: unknown) =>
+const show = <T>(value: T) =>
   Schema.encodeUnknownEffect(Schema.fromJsonString(Schema.Json))(value).pipe(Effect.orDie);
-const showIndented = (value: unknown) =>
+const showIndented = <T>(value: T) =>
   Schema.encodeUnknownEffect(Schema.fromJsonString(Schema.Json, { space: 2 }))(value).pipe(
     Effect.orDie,
   );
@@ -51,13 +53,12 @@ const main = Effect.gen(function* () {
   );
   yield* Effect.gen(function* () {
     const before = yield* folderClaim;
-    yield* Console.log(
-      yield* showIndented({
-        marker: Option.getOrNull(before.current),
-        database: Option.getOrNull(before.self),
-        cluster: before.cluster,
-      }),
-    );
+    const summary = yield* showIndented({
+      marker: Option.getOrNull(before.current),
+      database: Option.getOrNull(before.self),
+      cluster: before.cluster,
+    });
+    yield* Console.log(summary);
     if (!process.argv.includes("--yes"))
       return yield* Console.log(
         "Read only. Run again with --yes to write a marker naming this database.",

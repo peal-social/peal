@@ -170,26 +170,18 @@ const mapPixel = (row: typeof PixelDetail.Type): ManagedTrackingTag => ({
   createdAt: parseUtc(row.creation_time),
 });
 
-const toMetaActionSource = (source: string): string => {
-  switch (source) {
-    case "app":
-      return "app";
-    case "email":
-      return "email";
-    case "phoneCall":
-      return "phone_call";
-    case "chat":
-      return "chat";
-    case "physicalStore":
-      return "physical_store";
-    case "other":
-      return "other";
-    default:
-      return "website";
-  }
-};
+const metaActionSources: ReadonlyMap<string, string> = new Map([
+  ["app", "app"],
+  ["email", "email"],
+  ["phoneCall", "phone_call"],
+  ["chat", "chat"],
+  ["physicalStore", "physical_store"],
+  ["other", "other"],
+]);
 
-const toMetaConversionPayload = (event: HashedConversionEvent): Record<string, unknown> => ({
+const toMetaActionSource = (source: string): string => metaActionSources.get(source) ?? "website";
+
+const toMetaConversionPayload = (event: HashedConversionEvent) => ({
   event_id: event.eventId,
   event_name: event.eventName,
   event_time: Math.floor(DateTime.toEpochMillis(event.eventTime) / 1000),
@@ -358,26 +350,20 @@ export const makeMetaAdsLeadsAndPixels = (
     ).pipe(Effect.asVoid, Effect.mapError(writeFailure)),
 
   listLeads: (reach) => {
-    const call =
-      reach.formId !== undefined
-        ? on(
-            reach.token,
-            listLeadgenFormLeads({
-              leadgen_form_id: reach.formId,
-              limit: reach.limit ?? 50,
-              ...(reach.cursor === undefined ? {} : { after: reach.cursor }),
-            }),
-          )
-        : reach.adId !== undefined
-          ? on(
-              reach.token,
-              listAdLeads({
-                ad_id: reach.adId,
-                limit: reach.limit ?? 50,
-                ...(reach.cursor === undefined ? {} : { after: reach.cursor }),
-              }),
-            )
-          : null;
+    const paging = {
+      limit: reach.limit ?? 50,
+      ...(reach.cursor === undefined ? {} : { after: reach.cursor }),
+    };
+    const fetchLeads = () => {
+      if (reach.formId !== undefined) {
+        return on(reach.token, listLeadgenFormLeads({ leadgen_form_id: reach.formId, ...paging }));
+      }
+      if (reach.adId !== undefined) {
+        return on(reach.token, listAdLeads({ ad_id: reach.adId, ...paging }));
+      }
+      return null;
+    };
+    const call = fetchLeads();
     if (call === null) {
       return Effect.fail(NetworkRefused.make({ kind: "other", code: "formOrAdIdRequired" }));
     }

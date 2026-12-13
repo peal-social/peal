@@ -129,7 +129,8 @@ describe.skipIf(!hasOpenssl)("the transport over TLS, by address", () => {
 
   it.live("connects to the checked address, naming the URL's host to TLS and in Host", () =>
     Effect.gen(function* () {
-      assert.strictEqual(yield* send(ports["receiver"]!, true), "received");
+      const body = yield* send(ports["receiver"]!, true);
+      assert.strictEqual(body, "received");
       assert.deepStrictEqual(seen.at(-1), {
         servername: "receiver.peal.test",
         host: "receiver.peal.test",
@@ -139,14 +140,16 @@ describe.skipIf(!hasOpenssl)("the transport over TLS, by address", () => {
 
   it.live("refuses a certificate from an authority it does not trust", () =>
     Effect.gen(function* () {
-      assert.strictEqual(yield* send(ports["receiver"]!, false), "TransportFailed");
+      const result = yield* send(ports["receiver"]!, false);
+      assert.strictEqual(result, "TransportFailed");
     }),
   );
 
   it.live("refuses a trusted certificate for another name at that address, sending nothing", () =>
     Effect.gen(function* () {
       const before = seen.length;
-      assert.strictEqual(yield* send(ports["other"]!, true), "TransportFailed");
+      const result = yield* send(ports["other"]!, true);
+      assert.strictEqual(result, "TransportFailed");
       assert.strictEqual(seen.length, before);
     }),
   );

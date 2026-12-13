@@ -169,6 +169,7 @@ export const MemorySecretRows = Layer.sync(SecretRows, () => {
         [
           ...new Set(
             [...secrets, ...values]
+              .values()
               .filter((row) => row.version === null && row.createdAt < before)
               .map((row) => row.endpointId),
           ),

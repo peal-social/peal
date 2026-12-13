@@ -131,8 +131,11 @@ export const DomainProvider = () =>
       // No state: a domain of that name may be ours from a run cut short,
       // or anyone's; Resend cannot tell, so the engine asks for --adopt.
       const found = yield* findByName(olds.name);
+
       if (found === undefined) return undefined;
-      return Unowned(toAttributes(yield* Resend.getDomain({ domain_id: found.id })));
+      const domain = yield* Resend.getDomain({ domain_id: found.id });
+
+      return Unowned(toAttributes(domain));
     }),
 
     reconcile: Effect.fn(function* ({ news, olds, output }) {
@@ -186,6 +189,7 @@ export const DomainProvider = () =>
       if (synced.status !== "verified") {
         yield* Resend.verifyDomain({ domain_id: synced.id });
       }
+
       return toAttributes(synced);
     }),
 

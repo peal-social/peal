@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import { LinkCreated } from "../Link/CreateLink.command.ts";
 import { LinkDisabled } from "../Link/DisableLink.command.ts";
 import { LinkEnabled } from "../Link/EnableLink.command.ts";
@@ -28,34 +29,29 @@ export class LinkLedger extends Domain.Projection(
 export const LinkLedgerLive = LinkLedger.toLayer(
   Effect.gen(function* () {
     const index = yield* LinkIndex;
+
     return Effect.fn(function* (batch) {
       for (const { key, source, event, envelope } of batch) {
-        switch (event._tag) {
-          case "LinkCreated":
-            yield* index.putLink({
+        yield* Match.valueTags(event, {
+          LinkCreated: (e) =>
+            index.putLink({
               code: key.id,
-              workspaceId: event.workspaceId,
-              socialAccountId: event.socialAccountId,
-              postId: event.postId,
-              targetId: event.targetId,
-              part: event.part,
-              destination: event.destination,
+              workspaceId: e.workspaceId,
+              socialAccountId: e.socialAccountId,
+              postId: e.postId,
+              targetId: e.targetId,
+              part: e.part,
+              destination: e.destination,
               createdAt: envelope.at,
               disabled: false,
-            });
-            break;
-          case "LinkDisabled":
-            yield* index.setDisabled(key.id, true);
-            break;
-          case "LinkEnabled":
-            yield* index.setDisabled(key.id, false);
-            break;
-          case "LinkClicked": {
+            }),
+          LinkDisabled: () => index.setDisabled(key.id, true),
+          LinkEnabled: () => index.setDisabled(key.id, false),
+          LinkClicked: (e) => {
             const { code, day } = splitClickDayId(source.id);
-            yield* index.putDay(code, day, event.dayClicks);
-            break;
-          }
-        }
+            return index.putDay(code, day, e.dayClicks);
+          },
+        });
       }
     });
   }),

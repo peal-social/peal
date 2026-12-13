@@ -13,6 +13,7 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
@@ -104,19 +105,17 @@ const exhaustionPattern =
  */
 export const shouldRotateToFallback = (error: unknown): error is AiError.AiError => {
   if (!AiError.isAiError(error)) return false;
-  switch (error.reason._tag) {
-    case "RateLimitError":
-    case "QuotaExhaustedError":
-    case "InternalProviderError":
-      return true;
-    case "NetworkError":
-      return error.reason.isRetryable;
-    case "InvalidRequestError":
-    case "UnknownError":
-      return exhaustionPattern.test(error.message);
-    default:
-      return false;
-  }
+  return Match.value(error.reason).pipe(
+    Match.tags({
+      RateLimitError: () => true,
+      QuotaExhaustedError: () => true,
+      InternalProviderError: () => true,
+      NetworkError: (reason) => reason.isRetryable,
+      InvalidRequestError: () => exhaustionPattern.test(error.message),
+      UnknownError: () => exhaustionPattern.test(error.message),
+    }),
+    Match.orElse(() => false),
+  );
 };
 
 /**
@@ -129,36 +128,30 @@ export const withFallbackLanguageModel = (
   primary: LanguageModel.LanguageModel,
   fallback: LanguageModel.LanguageModel,
 ): LanguageModel.LanguageModel => {
-  const generateText = ((options: never) =>
-    (primary.generateText(options) as Effect.Effect<unknown, AiError.AiError>).pipe(
-      Effect.catchIf(shouldRotateToFallback, (error) =>
-        Effect.logWarning("Primary AI writer unavailable; rotating to fallback writer", {
-          reason: error.reason._tag,
-        }).pipe(Effect.andThen(() => fallback.generateText(options))),
+  const rotate = <A, E, R>(
+    run: (model: LanguageModel.LanguageModel) => Effect.Effect<A, E, R>,
+  ): Effect.Effect<A, E, R> =>
+    run(primary).pipe(
+      Effect.catchIf(
+        (error): error is E & AiError.AiError => shouldRotateToFallback(error),
+        (error) =>
+          Effect.logWarning("Primary AI writer unavailable; rotating to fallback writer", {
+            reason: error.reason._tag,
+          }).pipe(Effect.flatMap(() => run(fallback))),
       ),
-    )) as unknown as LanguageModel.LanguageModel["generateText"];
+    );
 
-  const callGenerateObject = (
-    model: LanguageModel.LanguageModel,
-  ): ((options: unknown) => Effect.Effect<unknown, AiError.AiError>) =>
-    model.generateObject as unknown as (
-      options: unknown,
-    ) => Effect.Effect<unknown, AiError.AiError>;
+  const generateText: LanguageModel.LanguageModel["generateText"] = (options: any) =>
+    rotate((model) => model.generateText(options));
 
-  const generateObject = ((options: unknown) =>
-    callGenerateObject(primary)(options).pipe(
-      Effect.catchIf(shouldRotateToFallback, (error) =>
-        Effect.logWarning("Primary AI writer unavailable; rotating to fallback writer", {
-          reason: error.reason._tag,
-        }).pipe(Effect.andThen(() => callGenerateObject(fallback)(options))),
-      ),
-    )) as unknown as LanguageModel.LanguageModel["generateObject"];
+  const generateObject: LanguageModel.LanguageModel["generateObject"] = (options) =>
+    rotate((model) => model.generateObject(options));
 
-  const streamText = ((options: never) =>
+  const streamText: LanguageModel.LanguageModel["streamText"] = (options: any) =>
     Stream.unwrap(
       Effect.sync(() => {
         let emitted = false;
-        return (primary.streamText(options) as Stream.Stream<unknown, AiError.AiError>).pipe(
+        return primary.streamText(options).pipe(
           Stream.tap(() =>
             Effect.sync(() => {
               emitted = true;
@@ -175,7 +168,7 @@ export const withFallbackLanguageModel = (
           ),
         );
       }),
-    )) as unknown as LanguageModel.LanguageModel["streamText"];
+    );
 
   return {
     ...primary,
@@ -228,6 +221,7 @@ const serverEndpoint = (
         effort = decoded.value;
       }
     }
+
     return Option.some<Endpoint>({
       provider: provider.value,
       address,
@@ -290,6 +284,7 @@ export const illustratorOf = (endpoint: Endpoint): Layer.Layer<Illustrator> =>
           ),
         ),
       );
+
       const images = OpenAiImages.make(http);
       return {
         draw: Effect.fn("gen_ai.generate_image")(function* (prompt, { size }) {

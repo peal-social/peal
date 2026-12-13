@@ -9,6 +9,7 @@ import {
 import type { MetaBusinessOpContext } from "@distilled.cloud/meta-business/Protocol";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { maxCount } from "peal-domain-analytics/Metrics";
 import type { Range } from "peal-domain-analytics/Range";
@@ -35,7 +36,7 @@ import {
 
 const BreakdownResult = Schema.Struct({
   dimension_values: Schema.String.pipe(Schema.Array, Schema.optional),
-  value: Schema.optional(Schema.Unknown),
+  value: Schema.optional(Schema.Json),
 });
 
 const Breakdown = Schema.Struct({
@@ -48,12 +49,12 @@ const DeepInsights = Schema.Struct({
     Schema.Struct({
       name: Schema.String,
       values: Schema.Struct({
-        value: Schema.optional(Schema.Unknown),
+        value: Schema.optional(Schema.Json),
         end_time: Schema.optional(Schema.String),
       }).pipe(Schema.Array, Schema.optional),
       total_value: Schema.optional(
         Schema.Struct({
-          value: Schema.optional(Schema.Unknown),
+          value: Schema.optional(Schema.Json),
           breakdowns: Breakdown.pipe(Schema.Array, Schema.optional),
         }),
       ),
@@ -73,8 +74,8 @@ const FacebookPage = Schema.Struct({
   fan_count: Schema.optional(Schema.Finite),
 });
 
-const countOf = (value: unknown): number | null =>
-  typeof value === "number" && Number.isFinite(value) && value >= 0
+const countOf = (value: Schema.Json | undefined): number | null =>
+  Predicate.isNumber(value) && Number.isFinite(value) && value >= 0
     ? Math.min(Math.round(value), maxCount)
     : null;
 
@@ -83,10 +84,11 @@ const sumGiven = (values: ReadonlyArray<number | null>): number | null =>
     ? values.reduce<number>((sum, each) => sum + (each ?? 0), 0)
     : null;
 
-const recordOf = (value: unknown): Readonly<Record<string, number>> => {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return {};
+const recordOf = (value: Schema.Json | undefined) => {
   const result: Record<string, number> = {};
+  if (!Predicate.isReadonlyObject(value)) return result;
   for (const [key, raw] of Object.entries(value)) {
+    if (!Predicate.isNumber(raw)) continue;
     const parsed = countOf(raw);
     if (parsed !== null) result[key] = parsed;
   }
@@ -571,19 +573,19 @@ export const metaDeepInsights = (settings: {
             videoViews: number | null;
           }
           const byDay = new Map<string, PageDay>();
-          const fieldByMetric: Readonly<Record<string, keyof PageDay>> = {
-            page_impressions: "impressions",
-            page_impressions_unique: "reach",
-            page_post_engagements: "postEngagements",
-            page_views_total: "pageViews",
-            page_fans: "fans",
-            page_fan_adds: "fanAdds",
-            page_fan_removes: "fanRemoves",
-            page_video_views: "videoViews",
-          };
+          const fieldByMetric: ReadonlyMap<string, keyof PageDay> = new Map([
+            ["page_impressions", "impressions"],
+            ["page_impressions_unique", "reach"],
+            ["page_post_engagements", "postEngagements"],
+            ["page_views_total", "pageViews"],
+            ["page_fans", "fans"],
+            ["page_fan_adds", "fanAdds"],
+            ["page_fan_removes", "fanRemoves"],
+            ["page_video_views", "videoViews"],
+          ]);
 
           for (const metric of raw?.data ?? []) {
-            const field = fieldByMetric[metric.name];
+            const field = fieldByMetric.get(metric.name);
             if (field === undefined) continue;
             for (const entry of metric.values ?? []) {
               const date = dayKeyOf(entry.end_time);
@@ -663,7 +665,7 @@ export const metaDeepInsights = (settings: {
 
           const entry = raw.data.find((each) => each.name === "post_reactions_by_type_total");
           const value = entry?.values?.at(-1)?.value;
-          if (typeof value !== "object" || value === null || Array.isArray(value)) {
+          if (!Predicate.isReadonlyObject(value)) {
             return {
               total: null,
               reactions: {

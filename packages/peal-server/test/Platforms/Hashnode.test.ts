@@ -30,6 +30,7 @@ const setUp = (cacheLife = Duration.zero) =>
     if (account.signIn._tag !== "Secret")
       return yield* Effect.die("Hashnode connects with a token");
     const reached = yield* account.signIn.connect({ identifier: "", secret: hashnodeToken });
+
     const { files } = takenFiles();
     return {
       hashnode,
@@ -58,41 +59,41 @@ describe("Hashnode", () => {
           secret: hashnodeToken,
         });
         assert.strictEqual(named.platformAccountId, "pub-synthetic");
-        assert.strictEqual(
-          reasonOf(
-            yield* signIn.connect({ identifier: "", secret: "synthetic-wrong" }).pipe(Effect.flip),
-          ),
-          "credentialsRefused",
-        );
+        const wrongCredentialsFailure = yield* signIn
+          .connect({ identifier: "", secret: "synthetic-wrong" })
+          .pipe(Effect.flip);
+        assert.strictEqual(reasonOf(wrongCredentialsFailure), "credentialsRefused");
         hashnode.withoutPlan();
-        assert.strictEqual(
-          reasonOf(
-            yield* signIn.connect({ identifier: "", secret: hashnodeToken }).pipe(Effect.flip),
-          ),
-          "planRequired",
-        );
+        const missingPlanFailure = yield* signIn
+          .connect({ identifier: "", secret: hashnodeToken })
+          .pipe(Effect.flip);
+        assert.strictEqual(reasonOf(missingPlanFailure), "planRequired");
       }),
   );
 
   it.live("makes the post once, its image uploaded and confirmed once, its cover the post's", () =>
     Effect.gen(function* () {
       const { adapter, secret, files, hashnode } = yield* setUp();
-      const live = yield* adapter.publish(
-        yield* siteCallOf("hashnode", secret, files, contentOf("Hello Hashnode"), "key-publish"),
+      const publishCall = yield* siteCallOf(
+        "hashnode",
+        secret,
+        files,
+        contentOf("Hello Hashnode"),
+        "key-publish",
       );
+      const live = yield* adapter.publish(publishCall);
       assert.isTrue(live._tag === "Live" && !live.found);
       assert.strictEqual(hashnode.uploads().length, 1);
       assert.strictEqual(hashnode.posts()[0]?.cover, `${cdn}/img/${hashnode.uploads()[0]}`);
       assert.include(hashnode.posts()[0]?.markdown ?? "", `${cdn}/img/`);
-      yield* adapter.publish(
-        yield* siteCallOf(
-          "hashnode",
-          secret,
-          files,
-          contentOf("A draft", { siteStatus: "draft" }),
-          "key-draft",
-        ),
+      const draftCall = yield* siteCallOf(
+        "hashnode",
+        secret,
+        files,
+        contentOf("A draft", { siteStatus: "draft" }),
+        "key-draft",
       );
+      yield* adapter.publish(draftCall);
       assert.isTrue(hashnode.posts()[1]?.draft);
       assert.strictEqual(hashnode.uploads().length, 1);
     }),
@@ -121,17 +122,14 @@ describe("Hashnode", () => {
         assert.isTrue(found._tag === "Live" && found.found);
         assert.strictEqual(hashnode.posts().length, 1);
         const cached = yield* setUp(Duration.minutes(1));
-        const waiting = yield* cached.adapter
-          .find(
-            yield* siteCallOf(
-              "hashnode",
-              cached.secret,
-              cached.files,
-              contentOf("Too soon"),
-              "key-soon",
-            ),
-          )
-          .pipe(Effect.flip);
+        const findCall = yield* siteCallOf(
+          "hashnode",
+          cached.secret,
+          cached.files,
+          contentOf("Too soon"),
+          "key-soon",
+        );
+        const waiting = yield* cached.adapter.find(findCall).pipe(Effect.flip);
         assert.strictEqual(
           waiting._tag === "PlatformUnavailable" ? waiting.code : waiting._tag,
           "readCache",
@@ -144,30 +142,24 @@ describe("Hashnode", () => {
     () =>
       Effect.gen(function* () {
         const { adapter, secret, files, hashnode } = yield* setUp();
-        const expired = yield* adapter
-          .publish(
-            yield* siteCallOf(
-              "hashnode",
-              { ...secret, accessToken: "synthetic-revoked" },
-              files,
-              contentOf("No"),
-              "key-t",
-            ),
-          )
-          .pipe(Effect.flip);
+        const revokedCall = yield* siteCallOf(
+          "hashnode",
+          { ...secret, accessToken: "synthetic-revoked" },
+          files,
+          contentOf("No"),
+          "key-t",
+        );
+        const expired = yield* adapter.publish(revokedCall).pipe(Effect.flip);
         assert.strictEqual(expired._tag, "TokenExpired");
         hashnode.withoutPlan();
-        const refused = yield* adapter
-          .publish(
-            yield* siteCallOf(
-              "hashnode",
-              secret,
-              files,
-              contentOf("No plan", { coverId: null, body: { type: "doc", content: [] } }),
-              "key-plan",
-            ),
-          )
-          .pipe(Effect.flip);
+        const noPlanCall = yield* siteCallOf(
+          "hashnode",
+          secret,
+          files,
+          contentOf("No plan", { coverId: null, body: { type: "doc", content: [] } }),
+          "key-plan",
+        );
+        const refused = yield* adapter.publish(noPlanCall).pipe(Effect.flip);
         assert.strictEqual(
           refused._tag === "BadRequest" ? refused.code : refused._tag,
           "sitePlanRequired",
@@ -178,18 +170,22 @@ describe("Hashnode", () => {
   it.live("updates and removes a post and a draft; one gone already is done", () =>
     Effect.gen(function* () {
       const { adapter, secret, files, hashnode } = yield* setUp();
-      const post = yield* adapter.publish(
-        yield* siteCallOf("hashnode", secret, files, contentOf("Before"), "key-post"),
+      const postCall = yield* siteCallOf(
+        "hashnode",
+        secret,
+        files,
+        contentOf("Before"),
+        "key-post",
       );
-      const draft = yield* adapter.publish(
-        yield* siteCallOf(
-          "hashnode",
-          secret,
-          files,
-          contentOf("Draft before", { siteStatus: "draft" }),
-          "key-d",
-        ),
+      const post = yield* adapter.publish(postCall);
+      const draftCall = yield* siteCallOf(
+        "hashnode",
+        secret,
+        files,
+        contentOf("Draft before", { siteStatus: "draft" }),
+        "key-d",
       );
+      const draft = yield* adapter.publish(draftCall);
       const postId = post._tag === "Live" ? post.platformPostId : "";
       const draftId = draft._tag === "Live" ? draft.platformPostId : "";
       assert.isTrue(draftId.startsWith("draft:"));

@@ -1,3 +1,4 @@
+import * as Schema from "effect/Schema";
 import type { Handler, Incoming, Reply } from "./fakeServers.ts";
 import { textOf } from "./fakeText.ts";
 import { type FakeGoogleOAuth, googleError, googleOrigins } from "./googleFake.ts";
@@ -7,7 +8,7 @@ import { type FakeGoogleOAuth, googleError, googleOrigins } from "./googleFake.t
 
 interface FakeLocalPost {
   readonly name: string;
-  readonly body: Record<string, unknown>;
+  readonly body: Readonly<Record<string, Schema.Json>>;
   summary: string;
   state: string;
   readonly createTime: string;
@@ -61,12 +62,13 @@ export const fakeGoogleBusiness = (
       ? {}
       : { reviewReply: { comment: review.reply, updateTime: review.updateTime } }),
   });
-  const guard = (request: Incoming): Reply | null =>
-    !oauth.accepts(request.headers["authorization"])
-      ? googleError(401, "UNAUTHENTICATED")
-      : quotaZero
-        ? googleError(429, "RESOURCE_EXHAUSTED")
-        : null;
+  const guard = (request: Incoming): Reply | null => {
+    if (!oauth.accepts(request.headers["authorization"])) {
+      return googleError(401, "UNAUTHENTICATED");
+    }
+    if (quotaZero) return googleError(429, "RESOURCE_EXHAUSTED");
+    return null;
+  };
 
   const accounts: Handler = (request) =>
     guard(request) ?? {
@@ -99,7 +101,7 @@ export const fakeGoogleBusiness = (
     const path = request.path.replace(/^\/v4\//u, "");
     if (path === `${location}/localPosts` && request.method === "POST") {
       next += 1;
-      const body = request.json as Record<string, unknown>;
+      const body = request.json as Readonly<Record<string, Schema.Json>>;
       const post: FakeLocalPost = {
         name: `${location}/localPosts/${next}`,
         body,
@@ -124,7 +126,7 @@ export const fakeGoogleBusiness = (
         posts.splice(posts.indexOf(post), 1);
         return { status: 200, body: {} };
       }
-      post.summary = textOf((request.json as Record<string, unknown>)["summary"]);
+      post.summary = textOf((request.json as Schema.JsonObject)["summary"]);
       return { status: 200, body: postJson(post) };
     }
     if (path === `${location}/reviews`) {
@@ -144,7 +146,7 @@ export const fakeGoogleBusiness = (
       return { status: 200, body: {} };
     }
     if (path.endsWith("/reply") && request.method === "PUT") {
-      review.reply = textOf((request.json as Record<string, unknown>)["comment"]);
+      review.reply = textOf((request.json as Schema.JsonObject)["comment"]);
       return { status: 200, body: { comment: review.reply, updateTime: new Date().toISOString() } };
     }
     return { status: 200, body: reviewJson(review) };
@@ -238,7 +240,7 @@ export const fakeGoogleAds = (oauth: FakeGoogleOAuth) => {
     }
     const customer =
       /^\/v26\/customers\/(?<id>\d+)\/googleAds:search$/u.exec(request.path)?.groups?.["id"] ?? "";
-    const body = request.json as Record<string, unknown>;
+    const body = request.json as Schema.JsonObject;
     const query = textOf(body["query"]);
     queries.push({ customer, query, developerToken: request.headers["developer-token"] });
     if (query.includes("FROM customer")) {

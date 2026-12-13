@@ -1,6 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as Schema from "effect/Schema";
 import { memberInPerson } from "peal-domain-shared/Permission";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
@@ -80,6 +81,7 @@ const ownAccount = Effect.fn(function* (socialAccountId: SocialAccountId) {
     return yield* SocialAccountNotFound.make({ socialAccountId });
   }
   yield* memberInPerson(manageMessages, facts.workspaceId);
+
   return facts;
 });
 
@@ -131,39 +133,36 @@ export class SocialAccount extends Domain.Aggregate(
         s.threads.includes(cmd.threadId) ? [ThreadReleased.make({ threadId: cmd.threadId })] : [],
       TurnOffMessages: Effect.fn(function* (s, cmd) {
         const facts = yield* ownAccount(cmd.socialAccountId);
+
         return messagesOnIn(s, facts.workspaceId)
           ? [MessagesTurnedOff.make({ reason: "member" })]
           : [];
       }),
       RecordMessagesRead: (s, cmd, { now }) => {
         if (s.status === "gone" || s.messages._tag !== "On") return [];
-        const result = cmd.result;
-        switch (result._tag) {
-          case "Ungranted":
-            return [MessagesTurnedOff.make({ reason: "ungranted" })];
-          case "PutOff": {
+        return Match.valueTags(cmd.result, {
+          Ungranted: () => [MessagesTurnedOff.make({ reason: "ungranted" })],
+          PutOff: (putOff) => {
             const until = later(
               DateTime.addDuration(now, messagesPutOffFor),
-              result.until ?? DateTime.addDuration(now, messagesPutOffFor),
+              putOff.until ?? DateTime.addDuration(now, messagesPutOffFor),
             );
             return [MessagesReadPutOff.make({ nextReadAt: until, notBefore: until })];
-          }
-          case "Refused":
-            return [
-              MessagesReadPutOff.make({
-                nextReadAt: DateTime.addDuration(now, messagesPutOffFor),
-                notBefore: now,
-              }),
-            ];
-          case "Read":
-            return [
-              MessagesRead.make({
-                received: result.received,
-                lastMessageAt: result.lastMessageAt,
-                nextReadAt: DateTime.addDuration(now, mailboxIntervalOf(result.lastMessageAt, now)),
-              }),
-            ];
-        }
+          },
+          Refused: () => [
+            MessagesReadPutOff.make({
+              nextReadAt: DateTime.addDuration(now, messagesPutOffFor),
+              notBefore: now,
+            }),
+          ],
+          Read: (read) => [
+            MessagesRead.make({
+              received: read.received,
+              lastMessageAt: read.lastMessageAt,
+              nextReadAt: DateTime.addDuration(now, mailboxIntervalOf(read.lastMessageAt, now)),
+            }),
+          ],
+        });
       },
       NudgeMessages: (s, _, { now }) => {
         if (s.status === "gone" || s.messages._tag !== "On") return [];

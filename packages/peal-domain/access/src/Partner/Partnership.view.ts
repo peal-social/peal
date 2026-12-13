@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { memberWith } from "peal-domain-shared/Permission";
@@ -78,9 +79,7 @@ export class Partnership extends Domain.View(
       CustomerOffboarded: (v, e) =>
         whileOpen(v, (p) => ({
           ...p,
-          customers: Object.fromEntries(
-            Object.entries(p.customers).filter(([id]) => id !== e.workspaceId),
-          ),
+          customers: Record.remove(p.customers, e.workspaceId),
         })),
     },
   },

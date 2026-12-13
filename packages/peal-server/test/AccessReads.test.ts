@@ -127,14 +127,9 @@ const urlOf = (path: string) =>
     const { address } = yield* HttpServer.HttpServer;
     if (!("port" in address))
       return yield* Effect.die(new Error("the test server listens on no port"));
+
     return `http://127.0.0.1:${address.port}${path}`;
   });
-
-/** Node's WebSocket, which takes headers as a server-side client does; a browser sends its cookies itself. */
-const NodeWebSocket = globalThis.WebSocket as unknown as new (
-  url: string,
-  init: { readonly headers: Record<string, string> },
-) => WebSocket;
 
 /** The access Api over the WebSocket protocol, at `path` on the served server, as `person`'s browser. */
 const overWebSocket = (person: Person, path: string) =>
@@ -142,8 +137,11 @@ const overWebSocket = (person: Person, path: string) =>
     const url = yield* urlOf(path);
     const sockets = Layer.succeed(
       Socket.WebSocketConstructor,
+      // Node's WebSocket takes `{ headers }` as its second argument; browsers send cookies automatically.
       (socketUrl: string) =>
-        new NodeWebSocket(socketUrl, { headers: { cookie: person.cookie, origin } }),
+        new globalThis.WebSocket(socketUrl, {
+          headers: { cookie: person.cookie, origin },
+        } as never),
     );
     return yield* AccessApi.clientWebSocket(url).pipe(
       Effect.provide([FetchHttpClient.layer, sockets]),
@@ -203,11 +201,12 @@ describe("a person's workspaces", () => {
 
       const found = yield* access.BySlug({ slug: slugOf(second) }, { headers: browser(editor) });
       assert.strictEqual(found.workspaceId, second);
-      assert.strictEqual(
-        yield* tagOf(access.BySlug({ slug: slugOf(second) }, { headers: browser(owner) })),
-        "WorkspaceNotFound",
+      const bySlugError = yield* tagOf(
+        access.BySlug({ slug: slugOf(second) }, { headers: browser(owner) }),
       );
-      assert.strictEqual(yield* tagOf(access.Workspaces({}, { headers: {} })), "Unauthorized");
+      assert.strictEqual(bySlugError, "WorkspaceNotFound");
+      const anonError = yield* tagOf(access.Workspaces({}, { headers: {} }));
+      assert.strictEqual(anonError, "Unauthorized");
 
       // A key acts in its own workspace: it lists that one only.
       const key = yield* keyOf(editor, first, ["member:read"]);
@@ -224,7 +223,8 @@ describe("a person's workspaces", () => {
       const first = `ws-${unique()}`;
       const owner = yield* openWorkspace(first);
       const sources = yield* DigestSources;
-      assert.deepStrictEqual(yield* sources.workspacesOf(owner.userId), [WorkspaceId.make(first)]);
+      const workspaces = yield* sources.workspacesOf(owner.userId);
+      assert.deepStrictEqual(workspaces, [WorkspaceId.make(first)]);
     }).pipe(Effect.provide(DigestSourcesLive.pipe(Layer.provideMerge(served())))),
   );
 });
@@ -283,10 +283,8 @@ describe("a workspace named by the path", () => {
         assert.deepStrictEqual(roster?.members, { [owner.userId]: "owner" });
         // Without the path or the header, the session sees a person, whom the view refuses.
         const bare = yield* overHttp(owner, rpcPath);
-        assert.strictEqual(
-          yield* tagOf(bare.Members.get(WorkspaceId.make(ws))),
-          "MissingPermission",
-        );
+        const bareError = yield* tagOf(bare.Members.get(WorkspaceId.make(ws)));
+        assert.strictEqual(bareError, "MissingPermission");
         const mismatch = yield* call(HttpClientRequest.post(`${rpcPath}/w/${ws}`), {
           ...browser(owner, `ws-${unique()}`),
         });
@@ -309,20 +307,16 @@ describe("a workspace named by the path", () => {
 
       // The same read without the path is a person's, which the view refuses.
       const bare = yield* overWebSocket(owner, rpcPath);
-      assert.strictEqual(
-        yield* tagOf(
-          bare.Members.watch(WorkspaceId.make(ws)).pipe(Stream.take(1), Stream.runCollect),
-        ),
-        "MissingPermission",
+      const bareError = yield* tagOf(
+        bare.Members.watch(WorkspaceId.make(ws)).pipe(Stream.take(1), Stream.runCollect),
       );
+      assert.strictEqual(bareError, "MissingPermission");
       // Someone not in the workspace is refused by the session, as a call through the path is. (Over a
       // WebSocket, a refusal by the session drops the socket on this platform instead of delivering it:
       // see the report; the read is still never served.)
       const outsider = yield* overHttp(stranger, `${rpcPath}/w/${ws}`);
-      assert.strictEqual(
-        yield* tagOf(outsider.Members.get(WorkspaceId.make(ws))),
-        "WorkspaceNotFound",
-      );
+      const outsiderError = yield* tagOf(outsider.Members.get(WorkspaceId.make(ws)));
+      assert.strictEqual(outsiderError, "WorkspaceNotFound");
     }).pipe(Effect.scoped, Effect.provide(served())),
   );
 });

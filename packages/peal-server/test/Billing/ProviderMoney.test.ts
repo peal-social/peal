@@ -7,6 +7,7 @@ import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
 import { Contracts } from "peal-domain-billing/Contract/Contracts.external";
 import { Payments } from "peal-domain-billing/Payments.external";
 import { outcomeOf } from "../../src/Billing/ProviderOutcome.ts";
@@ -45,21 +46,23 @@ const standIn = async (routes: Record<string, Answer | ((taken: Taken) => Answer
       taken.push(one);
       const key = `${one.method} ${path}`;
       const route = Object.hasOwn(routes, key) ? routes[key] : undefined;
-      const answer: Answer =
-        route === undefined
-          ? {
-              status: 404,
-              body: {
-                error: {
-                  type: "invalid_request_error",
-                  code: "resource_missing",
-                  message: "synthetic",
-                },
-              },
-            }
-          : typeof route === "function"
-            ? route(one)
-            : route;
+      let answer: Answer;
+      if (route === undefined) {
+        answer = {
+          status: 404,
+          body: {
+            error: {
+              type: "invalid_request_error",
+              code: "resource_missing",
+              message: "synthetic",
+            },
+          },
+        };
+      } else if (Predicate.isFunction(route)) {
+        answer = route(one);
+      } else {
+        answer = route;
+      }
       response.statusCode = answer.status ?? 200;
       response.setHeader("content-type", "application/json");
       response.end(JSON.stringify(answer.body));
@@ -264,6 +267,7 @@ const ending = Effect.gen(function* () {
     subscriptionId: "sub_synthetic_1",
     idempotencyKey: "close-sub_synthetic_1",
   });
+
   return [ended, endedAgain];
 });
 

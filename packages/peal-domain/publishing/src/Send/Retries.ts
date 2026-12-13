@@ -1,4 +1,5 @@
 import * as Duration from "effect/Duration";
+import * as Match from "effect/Match";
 import type { FailureReason, Outcome, Refused, UnconfirmedReason } from "../Post/Target.ts";
 import {
   isDailyLimit,
@@ -71,42 +72,27 @@ const failed = (reason: FailureReason, code: string | null): Next => ({
   code,
 });
 
-const badRequestReason = (code: string | null): FailureReason => {
-  switch (code) {
-    case ownRefusalCodes.socialAccountDisconnected:
-      return "socialAccountDisconnected";
-    case ownRefusalCodes.socialAccountDisabled:
-      return "socialAccountDisabled";
-    case ownRefusalCodes.planLimit:
-      return "planLimit";
-    case ownRefusalCodes.paymentMethodRequired:
-      return "paymentMethodRequired";
-    case ownRefusalCodes.xCeilingReached:
-      return "xCeilingReached";
-    case ownRefusalCodes.paymentFailed:
-      return "paymentFailed";
-    case ownRefusalCodes.perSocialAccountPricingRequired:
-      return "perSocialAccountPricingRequired";
-    case ownRefusalCodes.xThreadCut:
-      return "xThreadCut";
-    case platformRefusalCodes.appNotAudited:
-      return "appNotAudited";
-    case platformRefusalCodes.repliesNotAllowed:
-      return "repliesNotAllowed";
-    case platformRefusalCodes.forumThreadNameRequired:
-      return "forumThreadNameRequired";
-    case platformRefusalCodes.chatMigrated:
-      return "chatMigrated";
-    case platformRefusalCodes.cannotPost:
-      return "cannotPost";
-    case ownRefusalCodes.partsNotSupported:
-    case ownRefusalCodes.replyTargetUnknown:
-    case platformRefusalCodes.replyTargetGone:
-      return "partsNotSent";
-    default:
-      return "contentRejected";
-  }
-};
+const badRequestReasons: ReadonlyMap<string, FailureReason> = new Map([
+  [ownRefusalCodes.socialAccountDisconnected, "socialAccountDisconnected"],
+  [ownRefusalCodes.socialAccountDisabled, "socialAccountDisabled"],
+  [ownRefusalCodes.planLimit, "planLimit"],
+  [ownRefusalCodes.paymentMethodRequired, "paymentMethodRequired"],
+  [ownRefusalCodes.xCeilingReached, "xCeilingReached"],
+  [ownRefusalCodes.paymentFailed, "paymentFailed"],
+  [ownRefusalCodes.perSocialAccountPricingRequired, "perSocialAccountPricingRequired"],
+  [ownRefusalCodes.xThreadCut, "xThreadCut"],
+  [platformRefusalCodes.appNotAudited, "appNotAudited"],
+  [platformRefusalCodes.repliesNotAllowed, "repliesNotAllowed"],
+  [platformRefusalCodes.forumThreadNameRequired, "forumThreadNameRequired"],
+  [platformRefusalCodes.chatMigrated, "chatMigrated"],
+  [platformRefusalCodes.cannotPost, "cannotPost"],
+  [ownRefusalCodes.partsNotSupported, "partsNotSent"],
+  [ownRefusalCodes.replyTargetUnknown, "partsNotSent"],
+  [platformRefusalCodes.replyTargetGone, "partsNotSent"],
+]);
+
+const badRequestReason = (code: string | null): FailureReason =>
+  (code === null ? undefined : badRequestReasons.get(code)) ?? "contentRejected";
 
 /** How soon a call that never left is tried again. */
 export const notSentDelay = Duration.seconds(1);
@@ -141,30 +127,29 @@ const afterRateLimit = (refused: Refused, context: Context): Next => {
 };
 
 /** What follows a call that ended with `outcome` (see the table above). */
-export const nextAfter = (outcome: Outcome, context: Context): Next => {
-  switch (outcome._tag) {
-    case "Live":
-      return { _tag: "Live" };
-    case "Unknown":
-      return { _tag: "Unconfirmed", reason: outcome.reason };
-    case "Refused":
-      switch (outcome.refusal) {
-        case "PlatformUnavailable":
-          return afterUnavailable(outcome, context);
-        case "RateLimited":
-          return afterRateLimit(outcome, context);
-        case "TokenExpired":
-          return failed("tokenExpired", outcome.code);
-        case "MediaRejected":
-          return failed(
-            outcome.code === ownRefusalCodes.mediaRemoved ? "mediaRemoved" : "mediaRejected",
-            outcome.code,
-          );
-        case "BadRequest":
-          return failed(badRequestReason(outcome.code), outcome.code);
-      }
-  }
-};
+export const nextAfter = (outcome: Outcome, context: Context): Next =>
+  Match.value(outcome).pipe(
+    Match.withReturnType<Next>(),
+    Match.tagsExhaustive({
+      Live: () => ({ _tag: "Live" }),
+      Unknown: (unknown) => ({ _tag: "Unconfirmed", reason: unknown.reason }),
+      Refused: (refused) =>
+        Match.value(refused.refusal).pipe(
+          Match.withReturnType<Next>(),
+          Match.literalsExhaustive({
+            PlatformUnavailable: () => afterUnavailable(refused, context),
+            RateLimited: () => afterRateLimit(refused, context),
+            TokenExpired: () => failed("tokenExpired", refused.code),
+            MediaRejected: () =>
+              failed(
+                refused.code === ownRefusalCodes.mediaRemoved ? "mediaRemoved" : "mediaRejected",
+                refused.code,
+              ),
+            BadRequest: () => failed(badRequestReason(refused.code), refused.code),
+          }),
+        ),
+    }),
+  );
 
 /** Whether a refused call counts as an outage's attempt (not the operator's). */
 export const countsAsUnavailable = (outcome: Outcome | null): boolean =>

@@ -32,7 +32,7 @@ import { atSurface } from "../Public/Domain.ts";
 // conversation's session. Nothing of a draft, a key or an answer reaches a
 // log or a span.
 
-const answer = (status: number, body: unknown) => HttpServerResponse.jsonUnsafe(body, { status });
+const answer = <T>(status: number, body: T) => HttpServerResponse.jsonUnsafe(body, { status });
 
 /** A request id of the caller's: one suggestion per id, so a retry is answered once. */
 const RequestId = Schema.String.check(Schema.isPattern(/^[\w.:-]{8,128}$/u));
@@ -71,13 +71,13 @@ const services = Effect.context<
   | Domain.Api.ClientKey<"agent">
 >();
 
-const refusalStatus: Readonly<Record<string, number>> = {
-  Unauthorized: 401,
-  WorkspaceNotFound: 404,
-  SecondStepRequired: 403,
-  MissingPermission: 403,
-  ImpersonationRefused: 403,
-};
+const refusalStatus = new Map<string, number>([
+  ["Unauthorized", 401],
+  ["WorkspaceNotFound", 404],
+  ["SecondStepRequired", 403],
+  ["MissingPermission", 403],
+  ["ImpersonationRefused", 403],
+]);
 
 /**
  * `POST /api/assistant/suggestions` with `Peal-Workspace`: a suggestion on
@@ -88,14 +88,15 @@ const refusalStatus: Readonly<Record<string, number>> = {
  */
 const suggestion = Effect.gen(function* () {
   const request = yield* HttpServerRequest;
-  const body = decodeSuggestion(yield* request.text.pipe(Effect.orElseSucceed(() => "")));
+  const rawBody = yield* request.text.pipe(Effect.orElseSucceed(() => ""));
+  const body = decodeSuggestion(rawBody);
   if (Option.isNone(body)) return answer(400, { _tag: "BadRequest" });
   const authenticator = yield* Authenticator;
   const actor = yield* authenticator
     .authenticate(request.headers, { write: true })
     .pipe(Effect.result);
   if (actor._tag === "Failure")
-    return answer(refusalStatus[actor.failure._tag] ?? 403, { _tag: actor.failure._tag });
+    return answer(refusalStatus.get(actor.failure._tag) ?? 403, { _tag: actor.failure._tag });
   return yield* suggestAs(
     actor.success,
     body.value.requestId,
@@ -103,18 +104,15 @@ const suggestion = Effect.gen(function* () {
     body.value.text,
   ).pipe(
     Effect.map((suggested) => answer(200, suggested)),
-    Effect.catchTag("SuggestionRefused", ({ refusal }) =>
-      Effect.succeed(
-        answer(
-          refusal._tag === "MissingPermission" || refusal._tag === "ImpersonationRefused"
-            ? 403
-            : refusal._tag.includes("Quota") || refusal._tag.includes("Limit")
-              ? 429
-              : 503,
-          { _tag: refusal._tag },
-        ),
-      ),
-    ),
+    Effect.catchTag("SuggestionRefused", ({ refusal }) => {
+      let status = 503;
+      if (refusal._tag === "MissingPermission" || refusal._tag === "ImpersonationRefused") {
+        status = 403;
+      } else if (refusal._tag.includes("Quota") || refusal._tag.includes("Limit")) {
+        status = 429;
+      }
+      return Effect.succeed(answer(status, { _tag: refusal._tag }));
+    }),
     // An answer that broke the task's rules, or a model that could not be reached: nothing to offer.
     Effect.orElseSucceed(() => answer(502, { _tag: "NoSuggestion" })),
   );
@@ -158,7 +156,8 @@ const addressRefusal = (address: string | null): "notPublic" | "unknownHost" | n
  */
 const sealProviderKey = Effect.gen(function* () {
   const request = yield* HttpServerRequest;
-  const body = decodeProvider(yield* request.text.pipe(Effect.orElseSucceed(() => "")));
+  const rawBody = yield* request.text.pipe(Effect.orElseSucceed(() => ""));
+  const body = decodeProvider(rawBody);
   const named = request.headers["peal-workspace"];
   if (Option.isNone(body) || named === undefined) return answer(400, { _tag: "BadRequest" });
   const authenticator = yield* Authenticator;
@@ -166,7 +165,7 @@ const sealProviderKey = Effect.gen(function* () {
     .authenticate(request.headers, { write: true })
     .pipe(Effect.result);
   if (actor._tag === "Failure")
-    return answer(refusalStatus[actor.failure._tag] ?? 403, { _tag: actor.failure._tag });
+    return answer(refusalStatus.get(actor.failure._tag) ?? 403, { _tag: actor.failure._tag });
   const caller = actor.success;
   const impersonated =
     caller._tag === "Member" &&
@@ -195,6 +194,7 @@ const sealProviderKey = Effect.gen(function* () {
     checked.address,
     Redacted.make(body.value.key),
   );
+
   return answer(200, { keyGeneration });
 });
 
@@ -222,7 +222,7 @@ const transcript = Effect.gen(function* () {
   }).pipe(Effect.result);
   if (judged._tag === "Failure") {
     const tag = "_tag" in judged.failure ? String(judged.failure._tag) : "ConversationNotFound";
-    return answer(refusalStatus[tag] ?? 404, { _tag: tag });
+    return answer(refusalStatus.get(tag) ?? 404, { _tag: tag });
   }
   if (judged.success === null || judged.success.userId === null)
     return answer(404, { _tag: "ConversationNotFound" });
@@ -246,12 +246,13 @@ const transcript = Effect.gen(function* () {
           item,
         }): ReadonlyArray<
           { role: "person"; seq: number } | { role: "agent"; text: string; seq: number }
-        > =>
-          item.type === "user"
-            ? [{ role: "person" as const, seq }]
-            : item.type === "assistant" && item.text.trim() !== ""
-              ? [{ role: "agent" as const, text: item.text, seq }]
-              : [],
+        > => {
+          if (item.type === "user") return [{ role: "person" as const, seq }];
+          if (item.type === "assistant" && item.text.trim() !== "") {
+            return [{ role: "agent" as const, text: item.text, seq }];
+          }
+          return [];
+        },
       );
       if (messages.length === 0 && page.items.length === 0 && after <= 0)
         return answer(404, { _tag: "NothingWritten" });

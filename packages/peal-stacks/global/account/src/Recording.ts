@@ -17,6 +17,7 @@ import { PlatformServices } from "alchemy/Util/PlatformServices";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import * as Resend from "peal-stacks-providers/Resend/Providers";
 
@@ -38,13 +39,40 @@ export const syntheticAccountId = "account-synthetic";
 
 const synthetic = (id: string, value: string) => Redacted.make(`${id}-${value}-synthetic`);
 
-type Props = Readonly<Record<string, unknown>>;
+type RecordedValue =
+  | string
+  | number
+  | boolean
+  | null
+  | undefined
+  | Redacted.Redacted<string>
+  | ReadonlyArray<RecordedValue>
+  | RecordedProps;
+
+interface RecordedProps {
+  readonly [key: string]: RecordedValue;
+}
+
+const isRecordedProps = (value: RecordedValue): value is RecordedProps =>
+  typeof value === "object" &&
+  value !== null &&
+  !Array.isArray(value) &&
+  !Redacted.isRedacted(value);
+
+const labelOf = (value: RecordedValue): string =>
+  Predicate.isString(value) || Predicate.isNumber(value) || Predicate.isBoolean(value)
+    ? String(value)
+    : "undefined";
+
+interface IdentifierRegistry {
+  readonly [type: string]: (id: string, props: RecordedProps) => RecordedProps;
+}
 
 /**
  * The identifiers a recorded resource answers with, by type: what the
  * stacks read of each Cloudflare resource, named after its logical id.
  */
-const identifiers: Readonly<Record<string, (id: string, props: Props) => Props>> = {
+const identifiers: IdentifierRegistry = {
   "Cloudflare.Zone.Zone": (id, props) => ({
     zoneId: `${id}-zone-id`,
     name: props["name"],
@@ -54,8 +82,7 @@ const identifiers: Readonly<Record<string, (id: string, props: Props) => Props>>
     const zone = props["zone"];
     return {
       routingId: `${id}-id`,
-      zoneId:
-        typeof zone === "object" && zone !== null && "zoneId" in zone ? zone.zoneId : undefined,
+      zoneId: isRecordedProps(zone) ? zone["zoneId"] : undefined,
     };
   },
   "Cloudflare.Access.Policy": (id) => ({ policyId: `${id}-id` }),
@@ -134,7 +161,7 @@ const identifiers: Readonly<Record<string, (id: string, props: Props) => Props>>
 };
 
 /** What a recorded resource answers with: its props and its identifiers. */
-const attributesOf = (type: string, id: string, props: Props): Props => ({
+const attributesOf = (type: string, id: string, props: RecordedProps): RecordedProps => ({
   ...props,
   ...identifiers[type]?.(id, props),
 });
@@ -144,15 +171,21 @@ const attributesOf = (type: string, id: string, props: Props): Props => ({
  * before (no adoption), every reconcile answers with the identifiers above,
  * and a lookup finds what it is asked for.
  */
-const recordingProvider = (type: string) => ({
+const recordingProvider = <R extends ResourceLike>(type: string): ProviderService<R> => ({
   list: () => Effect.succeed([]),
   read: () => Effect.undefined,
-  lookup: (props: Props) =>
-    Effect.succeed(
-      attributesOf(type, `lookup-${type.split(".").at(-1)}-${String(props["name"])}`, props),
-    ),
-  reconcile: ({ id, news }: { readonly id: string; readonly news: Props }) =>
-    Effect.succeed(attributesOf(type, id, news)),
+  lookup: (props) => {
+    const record = (props ?? {}) as RecordedProps;
+    return Effect.succeed(
+      attributesOf(
+        type,
+        `lookup-${type.split(".").at(-1)}-${labelOf(record["name"])}`,
+        record,
+      ) as any,
+    );
+  },
+  reconcile: ({ id, news }) =>
+    Effect.succeed(attributesOf(type, id, (news ?? {}) as RecordedProps) as any),
   delete: () => Effect.void,
 });
 
@@ -162,8 +195,7 @@ const recordingCollection: ProviderCollectionService = {
   // reads back attributes it only stores and resolves outputs from; a
   // recording provider answers every type with its props and identifiers,
   // which is all the stacks read, and the tests pin what they read.
-  get: <R extends ResourceLike>(type: string) =>
-    recordingProvider(type) as unknown as ProviderService<R>,
+  get: <R extends ResourceLike>(type: string) => recordingProvider<R>(type),
   providers: {},
 };
 

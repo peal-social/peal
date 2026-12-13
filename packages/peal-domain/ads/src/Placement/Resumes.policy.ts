@@ -17,6 +17,7 @@ export class Resumes extends Domain.Policy(
 export const ResumesLive = Resumes.toLayer(
   Effect.gen(function* () {
     const resuming = yield* Resuming;
+
     return Effect.fn(function* ({ source, envelope }) {
       yield* resuming.start(ResumeId.make(`${source.id}@${envelope.seq}`), { boostId: source.id });
     });

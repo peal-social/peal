@@ -152,28 +152,27 @@ export const SendTargetLive = SendTarget.toLayer(
       // A call begun by an earlier run: its outcome if it ended; never
       // dispatched, it sent nothing and ends as such (tried again as a new
       // attempt, or cancelled); dispatched, look it up.
-      const found = (target: Target, existing: Call, part: number, attempt: number) =>
-        existing.outcome !== null && existing.after !== null
-          ? Effect.succeed<Called>({ _tag: "Ended", after: existing.after })
-          : !existing.dispatched
-            ? Effect.succeed<Called>({ _tag: "Called", outcome: notSent })
-            : target.status._tag === "Publishing" && target.status.cancelRequested
-              ? // A resume may send the post: once cancelled, what went counts, nothing more.
-                Effect.succeed<Called>({
-                  _tag: "Called",
-                  outcome: { _tag: "Unknown", reason: "interrupted" },
-                })
-              : ask(
-                  part,
-                  attempt,
-                  existing,
-                  idempotencyKeyOf(targetId, round, part, attempt),
-                  true,
-                );
+      const found = (target: Target, existing: Call, part: number, attempt: number) => {
+        if (existing.outcome !== null && existing.after !== null) {
+          return Effect.succeed<Called>({ _tag: "Ended", after: existing.after });
+        }
+        if (!existing.dispatched) {
+          return Effect.succeed<Called>({ _tag: "Called", outcome: notSent });
+        }
+        if (target.status._tag === "Publishing" && target.status.cancelRequested) {
+          // A resume may send the post: once cancelled, what went counts, nothing more.
+          return Effect.succeed<Called>({
+            _tag: "Called",
+            outcome: { _tag: "Unknown", reason: "interrupted" },
+          });
+        }
+        return ask(part, attempt, existing, idempotencyKeyOf(targetId, round, part, attempt), true);
+      };
 
       const call = (part: number, attempt: number) =>
         Effect.gen(function* () {
-          const before = targetOf(yield* posts.get(postId), targetId);
+          const beforePost = yield* posts.get(postId);
+          const before = targetOf(beforePost, targetId);
           if (before === undefined) return { _tag: "Stopped" } as Called;
           const existing = callOf(before, round, part, attempt);
           if (existing !== undefined) return yield* found(before, existing, part, attempt);
@@ -184,7 +183,9 @@ export const SendTargetLive = SendTarget.toLayer(
             return yield* ask(part, attempt, reply.call, reply.call.idempotencyKey, false);
           }
           // Refused to start: unless a run started this very call meanwhile, nothing goes.
-          const after = targetOf(yield* posts.get(postId), targetId);
+          const afterPost = yield* posts.get(postId);
+          const after = targetOf(afterPost, targetId);
+
           const started = after === undefined ? undefined : callOf(after, round, part, attempt);
           return after !== undefined && started !== undefined
             ? yield* found(after, started, part, attempt)

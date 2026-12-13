@@ -11,7 +11,7 @@ import { metaHosts } from "../../src/Platforms/Meta/Graph.ts";
 import type { Secret } from "../../src/SocialAccounts/TokenVault.ts";
 import { fakeHttp } from "./fakeServers.ts";
 
-const json = (body: unknown, status = 200) => ({ status, body });
+const json = <T>(body: T, status = 200) => ({ status, body });
 
 const fbGraphOrigin = "https://graph.facebook.test";
 const igGraphOrigin = "https://graph.instagram.test";

@@ -105,6 +105,7 @@ const requireMessagePermission = Effect.fn(function* (
   ) {
     return yield* Forbidden.make({ reason: "missingPermission", permission });
   }
+
   return { actor, workspaceId };
 });
 
@@ -147,6 +148,7 @@ export const BroadcastsGroupLive = HttpApiBuilder.group(PublicApi, "broadcasts",
             },
             { after, take: query.limit ?? defaultBroadcastPageSize },
           );
+
           return {
             items: page.entries.map(broadcastOf),
             nextCursor: page.cursor,
@@ -214,6 +216,7 @@ export const BroadcastsGroupLive = HttpApiBuilder.group(PublicApi, "broadcasts",
             createdAt: now,
             updatedAt: now,
           });
+
           return broadcastOf(created);
         }),
       )
@@ -230,6 +233,7 @@ export const BroadcastsGroupLive = HttpApiBuilder.group(PublicApi, "broadcasts",
           if (Option.isNone(found)) {
             return yield* BroadcastNotFound.make({ broadcastId: params.broadcastId });
           }
+
           return broadcastOf(found.value);
         }),
       )
@@ -275,6 +279,7 @@ export const BroadcastsGroupLive = HttpApiBuilder.group(PublicApi, "broadcasts",
           if (Option.isNone(updated)) {
             return yield* BroadcastNotFound.make({ broadcastId: params.broadcastId });
           }
+
           return broadcastOf(updated.value);
         }),
       )
@@ -375,6 +380,7 @@ export const BroadcastsGroupLive = HttpApiBuilder.group(PublicApi, "broadcasts",
 
           const now = yield* DateTime.now;
           const result = yield* store.addRecipients(workspaceId, broadcastId, toAdd, now);
+
           return {
             added: result.added,
             totalRecipients: result.total,
@@ -410,6 +416,7 @@ export const BroadcastsGroupLive = HttpApiBuilder.group(PublicApi, "broadcasts",
             query.status === undefined ? {} : { status: query.status },
             { after, take: query.limit ?? defaultBroadcastPageSize },
           );
+
           return {
             items: page.entries.map(recipientOf),
             nextCursor: page.cursor,
@@ -447,6 +454,7 @@ export const BroadcastsGroupLive = HttpApiBuilder.group(PublicApi, "broadcasts",
           if (result.value.status === "cancelled") {
             return yield* BroadcastNotSendable.make({ reason: "cancelled" });
           }
+
           return broadcastOf(result.value);
         }),
       )
@@ -480,6 +488,7 @@ export const BroadcastsGroupLive = HttpApiBuilder.group(PublicApi, "broadcasts",
             }
             return yield* BroadcastNotSendable.make({ reason: latest.value.status });
           }
+
           return broadcastOf(updated.value);
         }),
       )
@@ -513,6 +522,7 @@ export const BroadcastsGroupLive = HttpApiBuilder.group(PublicApi, "broadcasts",
             }
             return yield* BroadcastNotCancellable.make({ status: latest.value.status });
           }
+
           return broadcastOf(updated.value);
         }),
       );

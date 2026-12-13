@@ -104,6 +104,7 @@ export class SocialAccountSet extends Domain.Aggregate(
       RemoveSocialAccountSet: Effect.fn(function* (s, cmd) {
         if (s._tag !== "Kept") return yield* SocialAccountSetNotFound.make({ setId: cmd.setId });
         yield* memberWith(updatePosts, s.workspaceId);
+
         return [
           SocialAccountSetRemoved.make({ freedName: nameKeyOf(s.workspaceId, "set", s.name) }),
         ];

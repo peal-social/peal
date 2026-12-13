@@ -156,6 +156,7 @@ export const BackupSettings = Effect.gen(function* () {
           RemovalPolicy.retain(settings.keepData),
         )
       : undefined;
+
   const repository =
     bucket === undefined
       ? { PGBACKREST_REPO1_TYPE: "posix", PGBACKREST_REPO1_PATH: localRepositoryPath }
@@ -266,6 +267,7 @@ export const Postgres = Effect.gen(function* () {
     // A clean shutdown spares the next start a crash recovery.
     stopGracePeriod: "60s",
   });
+
   // Ordered after the service: whoever is given it connects once it exists.
   const url = Output.all(service.name, password).pipe(
     Output.map(([, text]) =>
@@ -286,22 +288,23 @@ export const Postgres = Effect.gen(function* () {
 });
 
 /**
- * Postgres as the cluster's database (`Cluster.Database.fromUrl`). The
+ * Postgres as the cluster's database (`Cluster.Database.Database`). The
  * runners are given its URL as `CLUSTER_DATABASE_URL`, and join its network
  * (the pool's `network`).
  *
- * `fromUrl` is typed for a URL known before the deploy (a `Redacted` or a
- * `Config`); this one is an Output of the deploy, which the database shape
- * it provides takes (`url: Input<Redacted>`), and which `fromUrl` passes on
- * unchanged.
+ * `Cluster.Database.fromUrl` expects a pre-deploy `Redacted` or `Config`; here
+ * the URL is an Alchemy `Output<Redacted<string>>`, which `Cluster.Database`'s
+ * `DatabaseShape` accepts directly (`url: Input<Redacted<string>>`).
  */
-export const Database = Layer.unwrap(
+export const Database = Layer.effect(
+  Cluster.Database.Database,
   Effect.gen(function* () {
     if (globalThis.__ALCHEMY_RUNTIME__) {
       // Runners read their database from their own environment.
-      return Cluster.Database.fromUrl({ url: Redacted.make("") });
+      return { url: Redacted.make(""), shardGroups: undefined as never };
     }
     const { url } = yield* Postgres;
-    return Cluster.Database.fromUrl({ url: url as unknown as Redacted.Redacted<string> });
+
+    return { url, shardGroups: yield* Cluster.Database.clusterShardGroups("Database") };
   }),
 );

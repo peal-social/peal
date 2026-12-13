@@ -76,6 +76,7 @@ export const CohortProvider = () =>
         project_id: String(olds.projectId),
         id: output.id,
       }).pipe(Effect.catchTag("NotFound", () => Effect.undefined));
+
       if (found === undefined || found.deleted === true) return undefined;
       return toAttributes(olds.projectId, found, olds);
     }),
@@ -119,6 +120,7 @@ export const CohortProvider = () =>
         description: desired.description,
         filters: desired.filters,
       });
+
       return toAttributes(news.projectId, updated, news);
     }),
 

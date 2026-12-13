@@ -86,6 +86,7 @@ const allPostsInRange = (
       collected.push(...page.posts);
       after = page.cursor;
     } while (after !== null);
+
     return collected;
   });
 
@@ -112,6 +113,7 @@ const postIdsForTags = (
       if (Option.isNone(parsed)) break;
       after = parsed;
     }
+
     return ids;
   });
 
@@ -138,6 +140,7 @@ const Group = HttpApiBuilder.group(PublicApi, "analytics", (handlers) =>
           const read = yield* Stream.runCollect(
             exportLines(kind, format, { from, to }, atSurface("api", request.headers)),
           ).pipe(answer({ InvalidRange: invalidRange }));
+
           return HttpServerResponse.text(read.join(""), {
             contentType: contentTypes[format],
             headers: {
@@ -242,6 +245,7 @@ const Group = HttpApiBuilder.group(PublicApi, "analytics", (handlers) =>
                 PostNotFound: () => PostNotFound.make({ postId: params.postId }),
               }),
             );
+
           return toPublicTimeline(history);
         }),
       )
@@ -352,6 +356,7 @@ const Group = HttpApiBuilder.group(PublicApi, "analytics", (handlers) =>
               { headers: apiHeaders },
             )
             .pipe(answer({ SocialAccountNotFound }));
+
           return {
             socialAccountId: query.socialAccountId,
             days,
@@ -416,6 +421,7 @@ const Group = HttpApiBuilder.group(PublicApi, "analytics", (handlers) =>
                 ),
             { concurrency: 8 },
           );
+
           const histories = fetched.filter(
             (history): history is SocialAccountHistory => history !== null,
           );
@@ -448,6 +454,7 @@ const Group = HttpApiBuilder.group(PublicApi, "analytics", (handlers) =>
               ? undefined
               : SocialAccountId.make(query.socialAccountId),
           );
+
           const filtered = rows
             .filter(
               (row) =>
@@ -498,6 +505,7 @@ const Group = HttpApiBuilder.group(PublicApi, "analytics", (handlers) =>
               { headers: apiHeaders },
             )
             .pipe(answer({ InvalidDeltaCursor: () => InvalidCursor.make({}) }));
+
           return {
             posts: page.posts.map((row) => toPublicPost(row)),
             socialAccounts: page.socialAccounts.map((account) => ({
@@ -536,6 +544,7 @@ const Group = HttpApiBuilder.group(PublicApi, "analytics", (handlers) =>
               { headers: apiHeaders },
             )
             .pipe(answer({ InvalidRange: invalidRange }));
+
           return {
             period: range,
             totalPosts: report.totalPosts,
@@ -566,6 +575,7 @@ const Group = HttpApiBuilder.group(PublicApi, "analytics", (handlers) =>
               { headers: apiHeaders },
             )
             .pipe(answer({ InvalidRange: invalidRange }));
+
           return {
             period: range,
             totalWeeks: report.totalWeeks,
@@ -591,6 +601,7 @@ const Group = HttpApiBuilder.group(PublicApi, "analytics", (handlers) =>
             socialAccountId: SocialAccountId.make(params.socialAccountId),
             range,
           });
+
           return {
             socialAccountId: params.socialAccountId,
             period: range,
@@ -610,6 +621,7 @@ const Group = HttpApiBuilder.group(PublicApi, "analytics", (handlers) =>
             metric: query.metric ?? "follower_demographics",
             timeframe: query.timeframe ?? "last_30_days",
           });
+
           return {
             socialAccountId: params.socialAccountId,
             platform: "instagram" as const,
@@ -631,6 +643,7 @@ const Group = HttpApiBuilder.group(PublicApi, "analytics", (handlers) =>
             socialAccountId: SocialAccountId.make(params.socialAccountId),
             range,
           });
+
           return {
             socialAccountId: params.socialAccountId,
             period: range,
@@ -648,6 +661,7 @@ const Group = HttpApiBuilder.group(PublicApi, "analytics", (handlers) =>
             workspaceId,
             socialAccountId: SocialAccountId.make(params.socialAccountId),
           });
+
           return {
             socialAccountId: params.socialAccountId,
             ...data,
@@ -668,6 +682,7 @@ const Group = HttpApiBuilder.group(PublicApi, "analytics", (handlers) =>
             socialAccountId: SocialAccountId.make(params.socialAccountId),
             range,
           });
+
           return {
             socialAccountId: params.socialAccountId,
             period: range,
@@ -685,6 +700,7 @@ const Group = HttpApiBuilder.group(PublicApi, "analytics", (handlers) =>
             workspaceId,
             socialAccountId: SocialAccountId.make(params.socialAccountId),
           });
+
           return {
             socialAccountId: params.socialAccountId,
             platform: "facebook" as const,
@@ -703,6 +719,7 @@ const Group = HttpApiBuilder.group(PublicApi, "analytics", (handlers) =>
             socialAccountId: SocialAccountId.make(params.socialAccountId),
             postId: params.postId,
           });
+
           return {
             socialAccountId: params.socialAccountId,
             ...data,
@@ -723,6 +740,7 @@ const Group = HttpApiBuilder.group(PublicApi, "analytics", (handlers) =>
             socialAccountId: SocialAccountId.make(params.socialAccountId),
             range,
           });
+
           return {
             socialAccountId: params.socialAccountId,
             period: range,
@@ -744,6 +762,7 @@ const Group = HttpApiBuilder.group(PublicApi, "analytics", (handlers) =>
             socialAccountId: SocialAccountId.make(params.socialAccountId),
             range,
           });
+
           return {
             socialAccountId: params.socialAccountId,
             period: range,
@@ -766,6 +785,7 @@ const Group = HttpApiBuilder.group(PublicApi, "analytics", (handlers) =>
             videoId: params.videoId,
             range,
           });
+
           return {
             socialAccountId: params.socialAccountId,
             period: range,
@@ -787,6 +807,7 @@ const Group = HttpApiBuilder.group(PublicApi, "analytics", (handlers) =>
             socialAccountId: SocialAccountId.make(params.socialAccountId),
             range,
           });
+
           return {
             socialAccountId: params.socialAccountId,
             period: range,
@@ -808,6 +829,7 @@ const Group = HttpApiBuilder.group(PublicApi, "analytics", (handlers) =>
             socialAccountId: SocialAccountId.make(params.socialAccountId),
             range,
           });
+
           return {
             socialAccountId: params.socialAccountId,
             period: range,
@@ -830,6 +852,7 @@ const Group = HttpApiBuilder.group(PublicApi, "analytics", (handlers) =>
             range,
             limit: query.limit ?? 50,
           });
+
           return {
             socialAccountId: params.socialAccountId,
             period: range,
@@ -851,6 +874,7 @@ const Group = HttpApiBuilder.group(PublicApi, "analytics", (handlers) =>
             socialAccountId: SocialAccountId.make(params.socialAccountId),
             range,
           });
+
           return {
             socialAccountId: params.socialAccountId,
             period: range,
@@ -868,6 +892,7 @@ const Group = HttpApiBuilder.group(PublicApi, "analytics", (handlers) =>
             workspaceId,
             socialAccountId: SocialAccountId.make(params.socialAccountId),
           });
+
           return {
             socialAccountId: params.socialAccountId,
             ...data,
@@ -888,6 +913,7 @@ const Group = HttpApiBuilder.group(PublicApi, "analytics", (handlers) =>
             socialAccountId: SocialAccountId.make(params.socialAccountId),
             range,
           });
+
           return {
             socialAccountId: params.socialAccountId,
             period: range,
@@ -905,6 +931,7 @@ const Group = HttpApiBuilder.group(PublicApi, "analytics", (handlers) =>
             workspaceId,
             socialAccountId: SocialAccountId.make(params.socialAccountId),
           });
+
           return {
             socialAccountId: params.socialAccountId,
             ...data,
@@ -922,6 +949,7 @@ const Group = HttpApiBuilder.group(PublicApi, "analytics", (handlers) =>
             socialAccountId: SocialAccountId.make(params.socialAccountId),
             postId: params.postId,
           });
+
           return {
             socialAccountId: params.socialAccountId,
             ...data,

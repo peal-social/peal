@@ -44,6 +44,7 @@ const setUp = (options: { readonly processing?: boolean } = {}) =>
       server: started.server,
     });
     if (reached === undefined) return yield* Effect.die("one account reached");
+
     return { instance, http, adapter, signIn, started, state, reached };
   });
 
@@ -94,7 +95,8 @@ describe("Mastodon", () => {
   it.live("a post goes out with its image, once processed, and its description", () =>
     Effect.gen(function* () {
       const { instance, adapter, reached } = yield* setUp({ processing: true });
-      const outcome = yield* adapter.publish(yield* callOf(reached.secret, "key-1"));
+      const call = yield* callOf(reached.secret, "key-1");
+      const outcome = yield* adapter.publish(call);
       assert.strictEqual(outcome._tag, "Live");
       const [status] = instance.statuses();
       assert.deepStrictEqual(status?.mediaIds, ["1"]);
@@ -109,7 +111,8 @@ describe("Mastodon", () => {
         const { instance, http, adapter, reached } = yield* setUp();
         const call = yield* callOf(reached.secret, "key-lost", { media: [] });
         yield* http.next(origin, (request) => request.path === "/api/v1/statuses", "loseAnswer");
-        assert.deepStrictEqual(yield* adapter.publish(call), {
+        const published = yield* adapter.publish(call);
+        assert.deepStrictEqual(published, {
           _tag: "Unknown",
           reason: "noResponse",
         });
@@ -128,7 +131,8 @@ describe("Mastodon", () => {
       Effect.gen(function* () {
         const { instance, adapter, reached } = yield* setUp({ processing: true });
         // The call began a second short of the key's window when resumed; its file processed (a poll of two seconds), it is past.
-        const startedAt = DateTime.subtract(yield* DateTime.now, { minutes: 49, seconds: 59 });
+        const now = yield* DateTime.now;
+        const startedAt = DateTime.subtract(now, { minutes: 49, seconds: 59 });
         const call = yield* callOf(reached.secret, "key-late", { startedAt });
         const resumed = yield* Effect.forkChild(adapter.resume(call));
         yield* TestClock.adjust("2 minutes");
@@ -144,9 +148,8 @@ describe("Mastodon", () => {
       Effect.gen(function* () {
         const { http, adapter, reached } = yield* setUp();
         const grant = { socialAccountId, secret: reached.secret };
-        const live = yield* adapter.publish(
-          yield* callOf(reached.secret, "key-lost-change", { media: [] }),
-        );
+        const call = yield* callOf(reached.secret, "key-lost-change", { media: [] });
+        const live = yield* adapter.publish(call);
         const platformPostId = live._tag === "Live" ? live.platformPostId : "";
         yield* http.next(origin, (request) => request.method === "PUT", "loseAnswer");
         const edited = yield* adapter.edit!({
@@ -167,13 +170,12 @@ describe("Mastodon", () => {
   it.effect("a refused token is refused as the token's", () =>
     Effect.gen(function* () {
       const { adapter, reached } = yield* setUp();
-      const refused = yield* adapter
-        .publish(
-          yield* callOf({ ...reached.secret, accessToken: "revoked" }, "key-revoked", {
-            media: [],
-          }),
-        )
-        .pipe(Effect.flip);
+      const revokedCall = yield* callOf(
+        { ...reached.secret, accessToken: "revoked" },
+        "key-revoked",
+        { media: [] },
+      );
+      const refused = yield* adapter.publish(revokedCall).pipe(Effect.flip);
       assert.strictEqual(refused._tag, "TokenRefused");
     }),
   );
@@ -182,7 +184,8 @@ describe("Mastodon", () => {
     Effect.gen(function* () {
       const { instance, adapter, reached } = yield* setUp();
       const grant = { socialAccountId, secret: reached.secret };
-      const live = yield* adapter.publish(yield* callOf(reached.secret, "key-change"));
+      const call = yield* callOf(reached.secret, "key-change");
+      const live = yield* adapter.publish(call);
       const platformPostId = live._tag === "Live" ? live.platformPostId : "";
       yield* adapter.edit!({
         grant,
@@ -197,7 +200,8 @@ describe("Mastodon", () => {
       );
       assert.strictEqual(removed._tag, "Success");
       assert.strictEqual(instance.statuses().length, 0);
-      assert.deepStrictEqual(yield* adapter.remove!({ grant, platformPostId, resumed: true }), {
+      const removedAgain = yield* adapter.remove!({ grant, platformPostId, resumed: true });
+      assert.deepStrictEqual(removedAgain, {
         alreadyGone: true,
       });
     }),
@@ -207,9 +211,8 @@ describe("Mastodon", () => {
     Effect.gen(function* () {
       const { instance, adapter, reached } = yield* setUp();
       const grant = { socialAccountId, secret: reached.secret };
-      const live = yield* adapter.publish(
-        yield* callOf(reached.secret, "key-parent", { media: [] }),
-      );
+      const parentCall = yield* callOf(reached.secret, "key-parent", { media: [] });
+      const live = yield* adapter.publish(parentCall);
       const platformPostId = live._tag === "Live" ? live.platformPostId : "";
       const startedAt = (yield* callOf(reached.secret, "x")).startedAt;
       const call = {
@@ -233,15 +236,19 @@ describe("Mastodon", () => {
     Effect.gen(function* () {
       const { instance, adapter, reached } = yield* setUp();
       const grant = { socialAccountId, secret: reached.secret };
-      const live = yield* adapter.publish(yield* callOf(reached.secret, "key-read", { media: [] }));
+      const call = yield* callOf(reached.secret, "key-read", { media: [] });
+      const live = yield* adapter.publish(call);
       const platformPostId = live._tag === "Live" ? live.platformPostId : "";
       instance.replyTo(platformPostId, "A synthetic reply &amp; more");
-      assert.deepStrictEqual(yield* adapter.postCounts!(grant, platformPostId), {
+      const postCounts = yield* adapter.postCounts!(grant, platformPostId);
+      assert.deepStrictEqual(postCounts, {
         _tag: "Counted",
         counts: { likes: 4, comments: 1, shares: 1, quotes: null, impressions: null },
       });
-      assert.deepStrictEqual(yield* adapter.postCounts!(grant, "999999"), { _tag: "Missing" });
-      assert.deepStrictEqual(yield* adapter.accountCounts!(grant), {
+      const missingCounts = yield* adapter.postCounts!(grant, "999999");
+      assert.deepStrictEqual(missingCounts, { _tag: "Missing" });
+      const accountCounts = yield* adapter.accountCounts!(grant);
+      assert.deepStrictEqual(accountCounts, {
         followers: 40,
         following: 5,
         posts: 2,
@@ -259,6 +266,7 @@ const inboxOf = Effect.gen(function* () {
   const inbox = yield* mastodonInbox({ website: "https://app.peal.test" }).pipe(
     Effect.provide([set.http.layer, OnePng, MemoryMastodonApps]),
   );
+
   return { ...set, inbox };
 });
 
@@ -271,7 +279,8 @@ describe("Mastodon's options", () => {
         durationMinutes: 60,
         multipleChoice: true,
       } as PublishCall["poll"];
-      yield* adapter.publish(yield* callOf(reached.secret, "key-poll", { poll }));
+      const call = yield* callOf(reached.secret, "key-poll", { poll });
+      yield* adapter.publish(call);
       const [status] = instance.statuses();
       assert.deepStrictEqual(status?.sent?.["poll"], {
         options: ["Yes", "No"],
@@ -293,7 +302,8 @@ describe("Mastodon's options", () => {
         sensitive: true,
         language: "fr",
       } as PublishCall["options"];
-      yield* adapter.publish(yield* callOf(reached.secret, "key-cw", { media: [], options }));
+      const call = yield* callOf(reached.secret, "key-cw", { media: [], options });
+      yield* adapter.publish(call);
       const sent = instance.statuses()[0]?.sent;
       assert.strictEqual(sent?.["spoiler_text"], "Synthetic spoilers");
       assert.strictEqual(sent?.["visibility"], "unlisted");
@@ -313,9 +323,8 @@ describe("Mastodon's options", () => {
           contentWarning: "Synthetic warning",
           sensitive: true,
         } as PublishCall["options"];
-        const warned = yield* adapter.publish(
-          yield* callOf(reached.secret, "key-edit-cw", { media: [], options }),
-        );
+        const warnedCall = yield* callOf(reached.secret, "key-edit-cw", { media: [], options });
+        const warned = yield* adapter.publish(warnedCall);
         const platformPostId = warned._tag === "Live" ? warned.platformPostId : "";
         yield* adapter.edit!({
           grant,
@@ -331,9 +340,8 @@ describe("Mastodon's options", () => {
           durationMinutes: 5,
           multipleChoice: false,
         } as PublishCall["poll"];
-        const polled = yield* adapter.publish(
-          yield* callOf(reached.secret, "key-edit-poll", { poll }),
-        );
+        const polledCall = yield* callOf(reached.secret, "key-edit-poll", { poll });
+        const polled = yield* adapter.publish(polledCall);
         const refused = yield* adapter.edit!({
           grant,
           platformPostId: polled._tag === "Live" ? polled.platformPostId : "",
@@ -354,16 +362,14 @@ describe("Mastodon's inbox", () => {
     () =>
       Effect.gen(function* () {
         const { instance, adapter, inbox, reached } = yield* inboxOf;
-        const first = yield* adapter.publish(
-          yield* callOf(reached.secret, "key-thread-a", { media: [] }),
-        );
+        const firstCall = yield* callOf(reached.secret, "key-thread-a", { media: [] });
+        const first = yield* adapter.publish(firstCall);
         const postId = first._tag === "Live" ? first.platformPostId : "";
-        const second = yield* adapter.publish(
-          yield* callOf(reached.secret, "key-thread-b", {
-            media: [],
-            replyTo: { parent: postId, root: postId },
-          }),
-        );
+        const secondCall = yield* callOf(reached.secret, "key-thread-b", {
+          media: [],
+          replyTo: { parent: postId, root: postId },
+        });
+        const second = yield* adapter.publish(secondCall);
         const partId = second._tag === "Live" ? second.platformPostId : "";
         const comment = instance.replyTo(partId, "A synthetic reply to the second part");
         instance.replyTo(comment, "A synthetic reply to the reply");
@@ -379,10 +385,11 @@ describe("Mastodon's inbox", () => {
         );
         assert.isTrue(read.complete);
         assert.strictEqual(read.comments[0]?.author?.handle, "@reader@elsewhere.example");
-        assert.deepStrictEqual(
-          yield* inbox.comments.read({ secret: reached.secret, platformPostId: "999999" }),
-          { _tag: "Missing" },
-        );
+        const missing = yield* inbox.comments.read({
+          secret: reached.secret,
+          platformPostId: "999999",
+        });
+        assert.deepStrictEqual(missing, { _tag: "Missing" });
       }),
   );
 
@@ -391,9 +398,8 @@ describe("Mastodon's inbox", () => {
     () =>
       Effect.gen(function* () {
         const { instance, http, adapter, inbox, reached } = yield* inboxOf;
-        const live = yield* adapter.publish(
-          yield* callOf(reached.secret, "key-inbox", { media: [] }),
-        );
+        const publishCall = yield* callOf(reached.secret, "key-inbox", { media: [] });
+        const live = yield* adapter.publish(publishCall);
         const comment = instance.replyTo(
           live._tag === "Live" ? live.platformPostId : "",
           "A synthetic question",
@@ -410,7 +416,8 @@ describe("Mastodon's inbox", () => {
           (request) => request.path === "/api/v1/statuses" && request.method === "POST",
           "loseAnswer",
         );
-        assert.deepStrictEqual(yield* inbox.comments.reply(call), {
+        const replyOutcome = yield* inbox.comments.reply(call);
+        assert.deepStrictEqual(replyOutcome, {
           _tag: "Unconfirmed",
           reason: "noResponse",
         });
@@ -429,12 +436,14 @@ describe("Mastodon's inbox", () => {
   it.effect("past the key's hour a resumed reply is left to a person, nothing sent", () =>
     Effect.gen(function* () {
       const { instance, adapter, inbox, reached } = yield* inboxOf;
-      const live = yield* adapter.publish(yield* callOf(reached.secret, "key-old", { media: [] }));
+      const call = yield* callOf(reached.secret, "key-old", { media: [] });
+      const live = yield* adapter.publish(call);
       const comment = instance.replyTo(
         live._tag === "Live" ? live.platformPostId : "",
         "A synthetic question",
       );
-      const startedAt = DateTime.subtract(yield* DateTime.now, { hours: 2 });
+      const now = yield* DateTime.now;
+      const startedAt = DateTime.subtract(now, { hours: 2 });
       const found = yield* inbox.comments.findReply({
         secret: reached.secret,
         platformCommentId: comment,
@@ -519,36 +528,35 @@ describe("Mastodon's metrics", () => {
     () =>
       Effect.gen(function* () {
         const { adapter, reached } = yield* setUp();
-        const live = yield* adapter.publish(
-          yield* callOf(reached.secret, "key-metrics", { media: [] }),
-        );
+        const publishCall = yield* callOf(reached.secret, "key-metrics", { media: [] });
+        const live = yield* adapter.publish(publishCall);
         const reader = metricsOf(adapter);
         if (reader === undefined) return assert.fail("Mastodon reads metrics");
         const call = { socialAccountId, secret: reached.secret, scopes: [] };
-        assert.deepStrictEqual(
-          yield* reader.post({
-            ...call,
-            platformPostId: live._tag === "Live" ? live.platformPostId : "",
-          }),
-          {
-            _tag: "Counted",
-            metrics: {
-              likes: 4,
-              comments: 0,
-              shares: 1,
-              quotes: null,
-              impressions: null,
-              clicks: null,
-              reach: null,
-              saves: null,
-              views: null,
-            },
+        const postMetrics = yield* reader.post({
+          ...call,
+          platformPostId: live._tag === "Live" ? live.platformPostId : "",
+        });
+        assert.deepStrictEqual(postMetrics, {
+          _tag: "Counted",
+          metrics: {
+            likes: 4,
+            comments: 0,
+            shares: 1,
+            quotes: null,
+            impressions: null,
+            clicks: null,
+            reach: null,
+            saves: null,
+            views: null,
           },
-        );
-        assert.deepStrictEqual(yield* reader.post({ ...call, platformPostId: "999999" }), {
+        });
+        const missingMetrics = yield* reader.post({ ...call, platformPostId: "999999" });
+        assert.deepStrictEqual(missingMetrics, {
           _tag: "Missing",
         });
-        assert.deepStrictEqual(yield* reader.socialAccount(call), {
+        const accountMetrics = yield* reader.socialAccount(call);
+        assert.deepStrictEqual(accountMetrics, {
           counters: { followers: 40, following: 5, posts: 1 },
           days: [],
         });

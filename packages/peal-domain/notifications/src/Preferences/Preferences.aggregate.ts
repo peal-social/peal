@@ -47,6 +47,7 @@ export class Preferences extends Domain.Aggregate("Preferences", {
   decide: {
     ChoosePreferences: Effect.fn(function* (s, cmd) {
       yield* owner(cmd.userId, true);
+
       const email = cmd.email === undefined ? s.email : changed(s.email, cmd.email);
       const everyPost = cmd.everyPost ?? s.everyPost;
       const same =
@@ -55,13 +56,14 @@ export class Preferences extends Domain.Aggregate("Preferences", {
           (category) => email[category] === s.email[category],
         );
       if (same) return [];
-      const digest =
-        email.weeklyDigest && !s.email.weeklyDigest
-          ? [DigestTurnedOn.make({ generation: s.generation + 1 })]
-          : !email.weeklyDigest && s.email.weeklyDigest
-            ? [DigestTurnedOff.make()]
-            : [];
-      return [PreferencesChosen.make({ email, everyPost }), ...digest];
+      const chosen = PreferencesChosen.make({ email, everyPost });
+      if (email.weeklyDigest && !s.email.weeklyDigest) {
+        return [chosen, DigestTurnedOn.make({ generation: s.generation + 1 })];
+      }
+      if (!email.weeklyDigest && s.email.weeklyDigest) {
+        return [chosen, DigestTurnedOff.make()];
+      }
+      return [chosen];
     }),
     StopDigest: (s, cmd) =>
       s.email.weeklyDigest && cmd.generation === s.generation ? [DigestTurnedOff.make()] : [],
@@ -72,11 +74,11 @@ export class Preferences extends Domain.Aggregate("Preferences", {
     RecordDigest: (s, cmd) => {
       if (cmd.week !== s.opened || cmd.week === s.recorded) return [];
       const outcome = cmd.outcome;
-      return outcome._tag === "Sent"
-        ? [DigestSent.make({ week: cmd.week })]
-        : outcome._tag === "Skipped"
-          ? [DigestSkipped.make({ week: cmd.week, reason: outcome.reason })]
-          : [DigestFailed.make({ week: cmd.week, reason: outcome.reason })];
+      if (outcome._tag === "Sent") return [DigestSent.make({ week: cmd.week })];
+      if (outcome._tag === "Skipped") {
+        return [DigestSkipped.make({ week: cmd.week, reason: outcome.reason })];
+      }
+      return [DigestFailed.make({ week: cmd.week, reason: outcome.reason })];
     },
   },
   evolve: {

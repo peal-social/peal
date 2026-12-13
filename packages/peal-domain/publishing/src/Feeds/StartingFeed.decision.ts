@@ -34,6 +34,7 @@ export class StartingFeed extends Domain.Decision(CreateFeed, {
     if (follows.state.feeds.length >= maxFeeds)
       return yield* TooManyFeeds.make({ allowed: maxFeeds });
     yield* checkReads(follows.state, now);
+
     return [
       feed.record(
         FeedStarted.make({

@@ -56,6 +56,7 @@ export const RoomLive = Room.toLayer(
     const workspaces = yield* Workspace;
     const customers = yield* Customer;
     const periods = yield* Period;
+
     return Effect.fn(function* ({ workspaceId, meter, month }) {
       const terms = yield* CurrentTerms;
       if (terms._tag === "Unmetered") return { paused: null };
@@ -66,6 +67,7 @@ export const RoomLive = Room.toLayer(
         customerId === null
           ? initialPeriod
           : yield* periods.get(Period.ref(periodId(customerId, month)));
+
       const standing = standingOf(customer);
       const bound = boundOf(terms.card, meter, standing, customer, period);
       const used = period.meters[meter].used;

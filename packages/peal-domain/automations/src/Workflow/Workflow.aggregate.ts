@@ -134,6 +134,7 @@ export class Workflow extends Domain.Aggregate(
         if (violations.length > 0) {
           return yield* InvalidWorkflowGraph.make({ violations: [...violations] });
         }
+
         return [
           WorkflowCreated.make({
             workspaceId: cmd.workspaceId,
@@ -161,6 +162,7 @@ export class Workflow extends Domain.Aggregate(
         if (violations.length > 0) {
           return yield* InvalidWorkflowGraph.make({ violations: [...violations] });
         }
+
         return [
           WorkflowUpdated.make({
             spec: cmd.spec,
@@ -178,6 +180,7 @@ export class Workflow extends Domain.Aggregate(
         if (violations.length > 0) {
           return yield* InvalidWorkflowGraph.make({ violations: [...violations] });
         }
+
         return [WorkflowActivated.make({ version: s.version })];
       }),
       PauseWorkflow: Effect.fn(function* (s, cmd) {
@@ -185,6 +188,7 @@ export class Workflow extends Domain.Aggregate(
         if (s._tag !== "Present" || s.workspaceId !== cmd.workspaceId) {
           return yield* WorkflowNotFound.make({ workflowId: cmd.workflowId });
         }
+
         if (s.status === "paused") return [];
         return [WorkflowPaused.make({ version: s.version })];
       }),
@@ -203,6 +207,7 @@ export class Workflow extends Domain.Aggregate(
             version: cmd.targetVersion,
           });
         }
+
         return [
           WorkflowVersionRestored.make({
             restoredFromVersion: cmd.targetVersion,
@@ -216,6 +221,7 @@ export class Workflow extends Domain.Aggregate(
         if (s._tag !== "Present" || s.workspaceId !== cmd.workspaceId) {
           return yield* WorkflowNotFound.make({ workflowId: cmd.workflowId });
         }
+
         return [WorkflowDeleted.make()];
       }),
       EraseWorkflow: (s, cmd) =>

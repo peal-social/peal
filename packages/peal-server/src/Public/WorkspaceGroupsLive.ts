@@ -15,6 +15,7 @@ import { answer, atSurface, workspaceOf } from "./Domain.ts";
 export const WorkspaceGroupLive = HttpApiBuilder.group(PublicApi, "workspace", (handlers) =>
   Effect.gen(function* () {
     const access = yield* AccessApi.Client;
+
     const roster = Effect.fn(function* (
       headers: { readonly "peal-workspace"?: string },
       request: { readonly headers: Parameters<typeof atSurface>[1] },
@@ -24,6 +25,7 @@ export const WorkspaceGroupLive = HttpApiBuilder.group(PublicApi, "workspace", (
         headers: atSurface("api", request.headers),
       }).pipe(answer({}));
       if (members === null) return yield* WorkspaceNotFound.make({});
+
       return { workspaceId, members };
     });
     return handlers
@@ -31,6 +33,7 @@ export const WorkspaceGroupLive = HttpApiBuilder.group(PublicApi, "workspace", (
         "get",
         Effect.fn(function* ({ headers, request }) {
           const { workspaceId, members } = yield* roster(headers, request);
+
           return {
             id: workspaceId,
             name: members.name,
@@ -43,9 +46,14 @@ export const WorkspaceGroupLive = HttpApiBuilder.group(PublicApi, "workspace", (
         "members",
         Effect.fn(function* ({ headers, request }) {
           const { members } = yield* roster(headers, request);
+
           return {
             items: Object.entries(members.members)
-              .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+              .toSorted(([a], [b]) => {
+                if (a < b) return -1;
+                if (a > b) return 1;
+                return 0;
+              })
               .map(([userId, role]) => ({ userId, role })),
           };
         }),
@@ -68,16 +76,20 @@ export const UsageGroupLive = HttpApiBuilder.group(PublicApi, "usage", (handlers
     const billingInternal = yield* BillingInternalApi.Client;
     const media = yield* MediaApi.Client;
     const socialAccounts = yield* SocialAccountsApi.Client;
+
     return handlers.handle(
       "get",
       Effect.fn(function* ({ headers, query, request }) {
         const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
         const asCaller = { headers: atSurface("api", request.headers) };
         // The contract's pattern is the model's: any month it lets through is one.
-        const month =
-          query.month === undefined
-            ? monthOf(yield* DateTime.now)
-            : CalendarMonth.make(query.month);
+        let month: CalendarMonth;
+        if (query.month === undefined) {
+          const now = yield* DateTime.now;
+          month = monthOf(now);
+        } else {
+          month = CalendarMonth.make(query.month);
+        }
         const payer = yield* billingInternal.Payer.get(workspaceId).pipe(Effect.orDie);
         const customerId = payer?.customerId ?? workspaceId;
         // The caller's permission is checked here, before anything is read for them.
@@ -90,6 +102,7 @@ export const UsageGroupLive = HttpApiBuilder.group(PublicApi, "usage", (handlers
         const limits = yield* billingInternal
           .Limits({ workspaceId, socialAccounts: Object.keys(roster?.accounts ?? {}).length })
           .pipe(Effect.orDie);
+
         const meters = usage?.meters;
         const meter = (
           count:

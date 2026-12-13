@@ -222,7 +222,8 @@ export const memoryReviewStore = (rows: ReviewRows = { reviews: new Map(), doubt
       }),
     page: (workspaceId, filter, page) =>
       Effect.sync(() => {
-        const all = [...rows.reviews.values()]
+        const all = rows.reviews
+          .values()
           .filter((review) => {
             if (review.workspaceId !== workspaceId) return false;
             if (
@@ -250,6 +251,7 @@ export const memoryReviewStore = (rows: ReviewRows = { reviews: new Map(), doubt
             return true;
           })
           .map((review) => ({ at: review.updatedAt, id: review.reviewId, review }))
+          .toArray()
           .sort(newestFirst)
           .filter((entry) =>
             Option.match(page.after, { onNone: () => true, onSome: (end) => afterEnd(end)(entry) }),

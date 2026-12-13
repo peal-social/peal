@@ -7,6 +7,7 @@ import * as HttpApi from "effect/http-api/HttpApi";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 import { PublicApi } from "peal-contract/PublicApi";
 import { type Actor, member, staff } from "peal-domain-shared/Actor";
@@ -27,10 +28,10 @@ const apiKey = { _tag: "ApiKey", keyId: "key-synthetic-replay" } as const;
 const author = member("ws-synthetic-replay", ["post:create"], "user-synthetic-replay", apiKey);
 
 /** A request to `path`, under `key`, with a JSON body. */
-const requestOf = (
+const requestOf = <T>(
   method: "POST" | "PUT" | "PATCH" | "DELETE" | "GET",
   path: string,
-  body: unknown,
+  body: T,
   headers: Record<string, string> = {},
 ) =>
   HttpServerRequest.fromWeb(
@@ -49,7 +50,7 @@ const textOf = (response: HttpServerResponse.HttpServerResponse): string =>
   response.body._tag === "Uint8Array" ? new TextDecoder().decode(response.body.body) : "";
 
 /** A handler that counts its runs, and answers `status` with its run number in the body. */
-const counting = (status = 201, extra: Record<string, unknown> = {}) => {
+const counting = (status = 201, extra: Readonly<Record<string, Schema.Json>> = {}) => {
   let runs = 0;
   return {
     runs: () => runs,
@@ -195,6 +196,7 @@ describe("public API Idempotency-Key replay", () => {
           runs += 1;
           yield* Deferred.succeed(started, undefined);
           yield* Deferred.await(finish);
+
           return HttpServerResponse.jsonUnsafe({ id: "post-synthetic-1", run: runs });
         });
         const request = () => requestOf("PATCH", "/api/v1/webhooks/wh1", { description: "x" });
@@ -237,6 +239,7 @@ describe("public API Idempotency-Key replay", () => {
       const handler = Effect.gen(function* () {
         runs += 1;
         yield* Deferred.await(gate);
+
         return HttpServerResponse.jsonUnsafe({ run: runs });
       });
       // The endpoint answers once the four others were refused.
@@ -269,6 +272,7 @@ describe("public API Idempotency-Key replay", () => {
         runs += 1;
         yield* Deferred.succeed(started, undefined);
         yield* Deferred.await(finish);
+
         return HttpServerResponse.jsonUnsafe({ run: runs });
       });
       const request = () => requestOf("POST", "/api/v1/posts", { text: "slow" });
@@ -657,9 +661,13 @@ describe("public API Idempotency-Key replay", () => {
         const endpoint = counting(200);
         const request = () => requestOf("POST", "/api/v1/posts", { text: "purge" });
         yield* guarded(author, request(), endpoint.handler);
-        assert.strictEqual(yield* store.purge(dateAt(yield* Clock.currentTimeMillis)), 0);
+        const initialMillis = yield* Clock.currentTimeMillis;
+        const initialPurged = yield* store.purge(dateAt(initialMillis));
+        assert.strictEqual(initialPurged, 0);
         yield* TestClock.adjust("25 hours");
-        assert.strictEqual(yield* store.purge(dateAt(yield* Clock.currentTimeMillis)), 0);
+        const afterOneDayMillis = yield* Clock.currentTimeMillis;
+        const afterOneDayPurged = yield* store.purge(dateAt(afterOneDayMillis));
+        assert.strictEqual(afterOneDayPurged, 0);
         const after = yield* guarded(author, request(), endpoint.handler);
         assert.isUndefined(after.headers[replayHeader]);
         assert.strictEqual(endpoint.runs(), 2);
@@ -672,7 +680,9 @@ describe("public API Idempotency-Key replay", () => {
         assert.strictEqual(JSON.parse(textOf(other))._tag, "IdempotencyKeyReused");
 
         yield* TestClock.adjust("30 days");
-        assert.strictEqual(yield* store.purge(dateAt(yield* Clock.currentTimeMillis)), 1);
+        const afterThirtyDaysMillis = yield* Clock.currentTimeMillis;
+        const afterThirtyDaysPurged = yield* store.purge(dateAt(afterThirtyDaysMillis));
+        assert.strictEqual(afterThirtyDaysPurged, 1);
         yield* guarded(author, request(), endpoint.handler);
         assert.strictEqual(endpoint.runs(), 3);
 

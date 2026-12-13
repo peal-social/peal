@@ -31,9 +31,11 @@ export class Networks extends Domain.Query(
 export const NetworksLive = Networks.toLayer(
   Effect.gen(function* () {
     const settings = yield* Settings;
+
     return Effect.fn(function* () {
       yield* memberWith(readAds);
       const modes = yield* settings.modes;
+
       return Network.literals.map((network) => ({
         network,
         mode: modes[network],

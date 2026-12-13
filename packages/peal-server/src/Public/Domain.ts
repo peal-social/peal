@@ -1,6 +1,9 @@
 import * as Effect from "effect/Effect";
 import * as Headers from "effect/http/Headers";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
+import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import * as SchemaIssue from "effect/SchemaIssue";
 import {
@@ -24,25 +27,22 @@ import { randomUuid } from "../RandomIds.ts";
 /** The errors the session and the permission guards answer, as the contract writes them. */
 export type CommonError = Unauthenticated | Forbidden | WorkspaceHeaderRequired | WorkspaceNotFound;
 
-const common = (error: {
-  readonly _tag: string;
-}): Effect.Effect<never, CommonError> | undefined => {
-  switch (error._tag) {
-    case "Unauthorized":
-    case "NotSignedIn":
-      return Effect.fail(Unauthenticated.make({}));
-    case "WorkspaceNotFound":
-      return Effect.fail(WorkspaceNotFound.make({}));
-    case "SecondStepRequired":
-      return Effect.fail(
+const common = (error: { readonly _tag: string }): Effect.Effect<never, CommonError> | undefined =>
+  Match.value(error._tag).pipe(
+    Match.withReturnType<Effect.Effect<never, CommonError> | undefined>(),
+    Match.whenOr("Unauthorized", "NotSignedIn", () => Effect.fail(Unauthenticated.make({}))),
+    Match.when("WorkspaceNotFound", () => Effect.fail(WorkspaceNotFound.make({}))),
+    Match.when("SecondStepRequired", () =>
+      Effect.fail(
         Forbidden.make({
           reason: "secondStepRequired",
           message:
             "This workspace requires two-step verification: turn it on for your account, then sign in again.",
         }),
-      );
-    case "MissingPermission":
-      return Effect.fail(
+      ),
+    ),
+    Match.when("MissingPermission", () =>
+      Effect.fail(
         Forbidden.make({
           reason: "missingPermission",
           permission:
@@ -52,22 +52,22 @@ const common = (error: {
               }
             ).permission ?? "",
         }),
-      );
-    case "PersonRequired":
-      return Effect.fail(
+      ),
+    ),
+    Match.when("PersonRequired", () =>
+      Effect.fail(
         Forbidden.make({
           reason: "personRequired",
           message:
             "Only a person in their own session may do this: not an API key, an application, or staff acting as them.",
         }),
-      );
-    default:
-      return undefined;
-  }
-};
+      ),
+    ),
+    Match.orElse(() => undefined),
+  );
 
 type ErrorClass = (new (props: any) => { readonly _tag: string }) & {
-  readonly fields: Record<string, unknown>;
+  readonly fields: Schema.Struct.Fields;
 };
 type Mapping = ErrorClass | ((rejection: any) => { readonly _tag: string });
 type Produced<M> = M extends new (props: never) => infer I
@@ -85,24 +85,23 @@ type Produced<M> = M extends new (props: never) => infer I
  * fault: a defect, answered 500 and recorded.
  */
 export const answer =
-  <const Map extends Record<string, Mapping>>(map: Map) =>
+  <const Map extends globalThis.Record<string, Mapping>>(map: Map) =>
   <A, E, R>(
     self: Effect.Effect<A, E, R>,
   ): Effect.Effect<A, Produced<Map[keyof Map]> | CommonError, R> =>
     Effect.catch(self, (error): Effect.Effect<never, Produced<Map[keyof Map]> | CommonError> => {
       const tagged = error as { readonly _tag?: unknown };
-      if (typeof tagged._tag !== "string") return Effect.die(error);
+      if (!Predicate.isString(tagged._tag)) return Effect.die(error);
       const mapping = map[tagged._tag];
       if (mapping !== undefined) {
         if ("fields" in mapping) {
-          const props = Object.fromEntries(
-            Object.keys(mapping.fields)
-              .filter((key) => key !== "_tag" && key in (error as object))
-              .map((key) => [key, (error as Record<string, unknown>)[key]]),
-          );
+          const fieldNames = new Set(Object.keys(mapping.fields));
+          const props = Predicate.isObject(error)
+            ? Record.filter(error, (_, key) => key !== "_tag" && fieldNames.has(key))
+            : {};
           return Effect.fail(new mapping(props) as Produced<Map[keyof Map]>);
         }
-        return Effect.fail((mapping as (rejection: unknown) => Produced<Map[keyof Map]>)(error));
+        return Effect.fail((mapping as (rejection: E) => Produced<Map[keyof Map]>)(error));
       }
       return common(tagged as { readonly _tag: string }) ?? Effect.die(error);
     });
@@ -141,6 +140,7 @@ export const callerOf = Effect.fn(function* (
   if (Option.isNone(workspaceId)) {
     return yield* WorkspaceHeaderRequired.make({});
   }
+
   return { actor, workspaceId: WorkspaceId.make(workspaceId.value) };
 });
 
@@ -159,10 +159,10 @@ const digest = (...parts: ReadonlyArray<string>): Effect.Effect<string> =>
   Hashes.sha256Hex(parts.join("\u0000"));
 
 /** A JSON text of a value with its keys sorted, so two equal requests read the same. */
-export const canonical = (value: unknown): string =>
-  JSON.stringify(value, (_, inner: unknown) =>
-    inner !== null && typeof inner === "object" && !Array.isArray(inner)
-      ? Object.fromEntries(Object.entries(inner).toSorted(([a], [b]) => a.localeCompare(b)))
+export const canonical = <T>(value: T): string =>
+  JSON.stringify(value, (_, inner) =>
+    Predicate.isObject(inner)
+      ? Record.fromEntries(Record.toEntries(inner).toSorted(([a], [b]) => a.localeCompare(b)))
       : inner,
   );
 
@@ -186,35 +186,37 @@ export const canonical = (value: unknown): string =>
  * whose run of `SendTarget`, keyed by its id, would go once for one of
  * them only.
  */
-export const idempotency = (
+export const idempotency = <T>(
   workspaceId: string,
   operation: string,
   key: string | undefined,
-  _request: unknown,
+  _request: T,
   within?: string,
 ): Effect.Effect<{
   readonly commandId: string | undefined;
   readonly idOf: (kind: string) => Effect.Effect<string>;
-}> =>
-  Effect.map(
-    key === undefined
-      ? Effect.undefined
-      : within === undefined
-        ? digest(workspaceId, operation, key)
-        : digest(workspaceId, operation, within, key),
-    (commandDigest) => ({
-      commandId: commandDigest === undefined ? undefined : `api-${commandDigest}`,
-      idOf: (kind) =>
-        key === undefined
-          ? randomUuid
-          : Effect.map(
-              within === undefined
-                ? digest(workspaceId, operation, kind, key)
-                : digest(workspaceId, operation, within, kind, key),
-              uuidOf,
-            ),
-    }),
-  );
+}> => {
+  let digestEffect: Effect.Effect<string | undefined>;
+  if (key === undefined) {
+    digestEffect = Effect.undefined;
+  } else if (within === undefined) {
+    digestEffect = digest(workspaceId, operation, key);
+  } else {
+    digestEffect = digest(workspaceId, operation, within, key);
+  }
+  return Effect.map(digestEffect, (commandDigest) => ({
+    commandId: commandDigest === undefined ? undefined : `api-${commandDigest}`,
+    idOf: (kind) =>
+      key === undefined
+        ? randomUuid
+        : Effect.map(
+            within === undefined
+              ? digest(workspaceId, operation, kind, key)
+              : digest(workspaceId, operation, within, kind, key),
+            uuidOf,
+          ),
+  }));
+};
 
 /** A UUID-shaped id from a digest's first 32 hex digits. */
 const uuidOf = (hex: string): string =>
@@ -229,7 +231,7 @@ const uuidOf = (hex: string): string =>
  */
 export const decodeWith =
   <S extends Schema.Top>(schema: S, path: ReadonlyArray<string | number> = ["body"]) =>
-  (value: unknown): Effect.Effect<S["Type"], InvalidRequest, S["DecodingServices"]> =>
+  <T>(value: T): Effect.Effect<S["Type"], InvalidRequest, S["DecodingServices"]> =>
     Schema.decodeUnknownEffect(schema)(value).pipe(
       Effect.mapError((error) => {
         const issues = issuesOf(error, path);
@@ -253,10 +255,8 @@ export const issuesOf = (error: Schema.SchemaError, path: ReadonlyArray<string |
         ...path,
         ...(issue.path ?? []).map((segment) => {
           const key: PropertyKey =
-            typeof segment === "object" && segment !== null && "key" in segment
-              ? segment.key
-              : segment;
-          return typeof key === "number" ? key : String(key);
+            Predicate.isObjectKeyword(segment) && "key" in segment ? segment.key : segment;
+          return Predicate.isNumber(key) ? key : String(key);
         }),
       ],
     }));

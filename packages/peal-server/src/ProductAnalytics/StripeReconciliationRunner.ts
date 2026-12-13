@@ -15,6 +15,7 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Metric from "effect/Metric";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalApi.api";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
@@ -79,6 +80,7 @@ const paginateStripe = <T extends { readonly id?: string | undefined }, E>(
       cursor = res.data[res.data.length - 1]?.id;
       if (cursor === undefined) break;
     }
+
     return items;
   });
 
@@ -108,11 +110,13 @@ export const posthogStripeBillingAccountsQuery = (sinceSql: string, untilSql: st
     "LIMIT 10000",
   ].join("\n");
 
+const decodeHogqlRow = Schema.decodeUnknownOption(Schema.Array(Schema.Json));
+
 const hogqlRows = (
   projectId: string,
   sql: string,
 ): Effect.Effect<
-  ReadonlyArray<ReadonlyArray<unknown>>,
+  ReadonlyArray<ReadonlyArray<Schema.Json>>,
   ReconciliationCollectionError,
   Effect.Services<ReturnType<typeof PosthogQuery.createQuery>>
 > =>
@@ -128,23 +132,23 @@ const hogqlRows = (
     Effect.mapBoth({
       onFailure: (cause) => new ReconciliationCollectionError({ source: "posthog", cause }),
       onSuccess: (response) => {
-        if (typeof response !== "object" || response === null || !("results" in response)) {
-          return [] as ReadonlyArray<ReadonlyArray<unknown>>;
+        if (!Predicate.hasProperty(response, "results")) {
+          return [] as ReadonlyArray<ReadonlyArray<Schema.Json>>;
         }
-        const results = (response as { readonly results?: unknown }).results;
+        const results = response.results;
         return Array.isArray(results)
-          ? results.filter((row): row is ReadonlyArray<unknown> => Array.isArray(row))
+          ? results.flatMap((row) => Option.toArray(decodeHogqlRow(row)))
           : [];
       },
     }),
   );
 
-const asString = (value: unknown): string | null =>
-  typeof value === "string" && value.trim() !== "" ? value.trim() : null;
+const asString = (value: Schema.Json | undefined): string | null =>
+  Predicate.isString(value) && value.trim() !== "" ? value.trim() : null;
 
-const asNumber = (value: unknown): number => {
-  if (typeof value === "number" && Number.isFinite(value)) return value;
-  if (typeof value === "string") {
+const asNumber = (value: Schema.Json | undefined): number => {
+  if (Predicate.isNumber(value) && Number.isFinite(value)) return value;
+  if (Predicate.isString(value)) {
     const parsed = Number(value);
     return Number.isFinite(parsed) ? parsed : 0;
   }
@@ -199,7 +203,7 @@ export const liveReconciliationSources = (
         const stripeCustomers: Array<StripeCustomerRecord> = rawCustomers.map((customer) => {
           const rawKey = customer.metadata?.[customerKey];
           const pealCustomerId =
-            typeof rawKey === "string" && rawKey.trim() !== "" ? rawKey.trim() : null;
+            Predicate.isString(rawKey) && rawKey.trim() !== "" ? rawKey.trim() : null;
           return { stripeCustomerId: customer.id, pealCustomerId };
         });
 
@@ -223,7 +227,7 @@ export const liveReconciliationSources = (
 
         const stripePaidInvoices: Array<PaidInvoiceRecord> = [];
         for (const invoice of rawInvoices) {
-          if (typeof invoice.id !== "string" || invoice.customer === null) continue;
+          if (!Predicate.isString(invoice.id) || invoice.customer === null) continue;
           const stripeCustomerId = idOf(invoice.customer);
           const billingAccountId =
             stripeCustomerId === null ? undefined : pealByStripeCustomer.get(stripeCustomerId);
@@ -249,12 +253,12 @@ export const liveReconciliationSources = (
         for (const sub of rawSubscriptions) {
           const fromSubMeta = sub.metadata?.[customerKey];
           const stripeCustomerId = idOf(sub.customer);
-          const billingAccountId =
-            typeof fromSubMeta === "string" && fromSubMeta.trim() !== ""
-              ? fromSubMeta.trim()
-              : stripeCustomerId === null
-                ? undefined
-                : pealByStripeCustomer.get(stripeCustomerId);
+          let billingAccountId: string | undefined;
+          if (Predicate.isString(fromSubMeta) && fromSubMeta.trim() !== "") {
+            billingAccountId = fromSubMeta.trim();
+          } else if (stripeCustomerId !== null) {
+            billingAccountId = pealByStripeCustomer.get(stripeCustomerId);
+          }
           if (billingAccountId === undefined) continue;
           stripeActiveSubscriptions.push({
             subscriptionId: sub.id,
@@ -467,6 +471,7 @@ export const runReconciliationWith = (
         orphanedBillingAccounts: report.orphanedBillingAccounts.length,
       }),
     );
+
     return report;
   }).pipe(
     Effect.catchCause((cause) =>

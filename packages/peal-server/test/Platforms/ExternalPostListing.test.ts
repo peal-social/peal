@@ -23,7 +23,7 @@ import { socialAccountId } from "./support.ts";
 // all 10 platforms: Facebook, Instagram, Threads, LinkedIn Pages, TikTok,
 // YouTube, X, Pinterest, Bluesky, and Mastodon.
 
-const okJson = (body: unknown): PlatformAnswer => ({
+const okJson = <T>(body: T): PlatformAnswer => ({
   status: 200,
   headers: { "content-type": "application/json" },
   body: new TextEncoder().encode(JSON.stringify(body)),

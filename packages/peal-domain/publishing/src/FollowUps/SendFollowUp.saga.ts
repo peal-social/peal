@@ -115,6 +115,7 @@ export const SendFollowUpLive = SendFollowUp.toLayer(
           if (counted._tag === "NotCounted" || counted.likes < rule.trigger.likes)
             return yield* putOff("belowThreshold");
         }
+
         return { _tag: "Go" } as Checked;
       });
 
@@ -194,6 +195,7 @@ export const SendFollowUpLive = SendFollowUp.toLayer(
         }
         // Refused to start: unless a run started this very call meanwhile, nothing goes.
         const after = yield* followUps.get(ref);
+
         const again = after._tag === "Kept" ? found(after) : undefined;
         return again === undefined ? ({ _tag: "Stopped" } as Called) : yield* again;
       });

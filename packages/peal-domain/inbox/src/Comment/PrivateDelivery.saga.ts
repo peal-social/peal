@@ -144,6 +144,7 @@ export const PrivateDeliveryLive = PrivateDelivery.toLayer(
           const { reply: started } = yield* comments.send(
             StartPrivateReply.make({ commentId, replyId }),
           );
+
           return started.call._tag === "Send"
             ? yield* ask(false, started.call.socialAccountId, started.call.startedAt, true)
             : ({ _tag: "Stopped" } as Called);

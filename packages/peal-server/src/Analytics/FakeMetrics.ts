@@ -1,6 +1,7 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Match from "effect/Match";
 import * as Ref from "effect/Ref";
 import type { PostMetrics, SocialAccountMetrics } from "peal-domain-analytics/Metrics";
 import { Platform } from "peal-domain-analytics/Platform";
@@ -63,17 +64,15 @@ export const fakeMetrics = (registered: boolean) =>
       const counts = yield* Ref.make({ posts: 0, socialAccounts: 0 });
       const refused: Effect.Effect<void, PutOff | Unreadable> = Effect.flatMap(
         Ref.get(mode),
-        (now): Effect.Effect<void, PutOff | Unreadable> => {
-          switch (now) {
-            case "putOff":
-              return Effect.fail(PutOff.make());
-            case "paused":
-            case "unsupported":
-              return Effect.fail(Unreadable.make({ reason: now }));
-            default:
-              return Effect.void;
-          }
-        },
+        (now): Effect.Effect<void, PutOff | Unreadable> =>
+          Match.value(now).pipe(
+            Match.when("putOff", () => Effect.fail(PutOff.make())),
+            Match.whenOr("paused", "unsupported", (reason) =>
+              Effect.fail(Unreadable.make({ reason })),
+            ),
+            Match.when("answer", () => Effect.void),
+            Match.exhaustive,
+          ),
       );
       const adapter: MetricsAdapter = {
         post: ({ platformPostId }) =>
@@ -81,6 +80,7 @@ export const fakeMetrics = (registered: boolean) =>
             yield* Ref.update(counts, (c) => ({ ...c, posts: c.posts + 1 }));
             yield* refused;
             const held = (yield* Ref.get(postMetrics)).get(platformPostId);
+
             const found: PostFound =
               held === undefined ? { _tag: "Missing" } : { _tag: "Counted", metrics: held };
             return found;
@@ -89,11 +89,13 @@ export const fakeMetrics = (registered: boolean) =>
           Effect.gen(function* () {
             yield* Ref.update(counts, (c) => ({ ...c, socialAccounts: c.socialAccounts + 1 }));
             yield* refused;
+
             return (yield* Ref.get(accountMetrics)).get(socialAccountId) ?? nothing;
           }),
         listPosts: ({ socialAccountId, limit }) =>
           Effect.gen(function* () {
             yield* refused;
+
             return ((yield* Ref.get(externalPosts)).get(socialAccountId) ?? []).slice(0, limit);
           }),
       };
@@ -114,6 +116,7 @@ export const fakeMetrics = (registered: boolean) =>
             ),
           )
         : yield* Layer.build(NoMetrics);
+
       return Context.add(registry, FakeMetrics, controls);
     }),
   );

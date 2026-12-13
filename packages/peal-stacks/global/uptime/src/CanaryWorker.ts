@@ -66,6 +66,9 @@ export const probeTarget = async (
   }
 };
 
+const isNonEmptyString = (value: string | undefined): value is string =>
+  typeof value === "string" && value.trim() !== "";
+
 export const runCanary = async (
   env: CanaryEnv,
   options: { readonly fetchFn?: typeof fetch; readonly retryDelayMs?: number } = {},
@@ -73,7 +76,7 @@ export const runCanary = async (
   const fetchFn = options.fetchFn ?? fetch;
   const retryDelayMs = options.retryDelayMs ?? 5000;
   let targets: ReadonlyArray<CanaryTarget> = [];
-  if (typeof env.CANARY_TARGETS_JSON === "string" && env.CANARY_TARGETS_JSON.trim() !== "") {
+  if (isNonEmptyString(env.CANARY_TARGETS_JSON)) {
     try {
       const parsed: unknown = JSON.parse(env.CANARY_TARGETS_JSON);
       if (Array.isArray(parsed)) targets = parsed as ReadonlyArray<CanaryTarget>;
@@ -102,7 +105,7 @@ export const runCanary = async (
     const summary = failed.map((entry) => `${entry.id} (${entry.status})`).join(", ");
     const message = `Peal external canary ALERT: failed probes: ${summary}.`;
     const deliveries: Array<Promise<unknown>> = [];
-    if (typeof env.SLACK_WEBHOOK_URL === "string" && env.SLACK_WEBHOOK_URL.trim() !== "") {
+    if (isNonEmptyString(env.SLACK_WEBHOOK_URL)) {
       deliveries.push(
         fetchFn(env.SLACK_WEBHOOK_URL, {
           method: "POST",
@@ -111,12 +114,7 @@ export const runCanary = async (
         }).catch(() => null),
       );
     }
-    if (
-      typeof env.TELEGRAM_BOT_TOKEN === "string" &&
-      env.TELEGRAM_BOT_TOKEN.trim() !== "" &&
-      typeof env.TELEGRAM_CHAT_ID === "string" &&
-      env.TELEGRAM_CHAT_ID.trim() !== ""
-    ) {
+    if (isNonEmptyString(env.TELEGRAM_BOT_TOKEN) && isNonEmptyString(env.TELEGRAM_CHAT_ID)) {
       deliveries.push(
         fetchFn(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
           method: "POST",
@@ -131,8 +129,13 @@ export const runCanary = async (
   return results;
 };
 
+export interface ScheduledController {
+  readonly scheduledTime?: number;
+  readonly cron?: string;
+}
+
 export default {
-  async scheduled(_controller: unknown, env: CanaryEnv): Promise<void> {
+  async scheduled(_controller: ScheduledController, env: CanaryEnv): Promise<void> {
     await runCanary(env);
   },
   fetch(): Response {

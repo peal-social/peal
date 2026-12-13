@@ -15,6 +15,7 @@ export const PublishingPersonalDataLive = Layer.effect(
   Effect.gen(function* () {
     const client = yield* PublishingApi.Client;
     const person = yield* AsPerson;
+
     const postsIn = (workspaceId: string) => {
       const headers = person.headers(workspaceId);
       return client.List.entries({}, { headers }).pipe(

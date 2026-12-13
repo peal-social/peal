@@ -64,6 +64,7 @@ export class Maker extends Domain.View(
 export const MakerLive = Maker.toLayer(
   Effect.gen(function* () {
     const posts = yield* Post;
+
     return Effect.fn(function* (request) {
       const post = yield* posts.get(Post.ref(request.key));
       if (post._tag !== "Created") return yield* PostNotFound.make({ postId: request.key });

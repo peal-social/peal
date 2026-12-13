@@ -1,11 +1,9 @@
 import * as Domain from "@alchemy.run/domain";
+import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import { Role } from "peal-domain-shared/Role";
 import { UserId } from "peal-domain-shared/User.id";
 import { Workspace } from "./Workspace.aggregate.ts";
-
-const without = <A>(record: Readonly<Record<string, A>>, key: string): Record<string, A> =>
-  Object.fromEntries(Object.entries(record).filter(([id]) => id !== key));
 
 /**
  * One person's workspaces, each with their role, by workspace id: what the
@@ -34,7 +32,7 @@ export class Memberships extends Domain.View(
       }),
       MemberAdded: (v, e, { source }) => ({ workspaces: { ...v.workspaces, [source.id]: e.role } }),
       RoleChanged: (v, e, { source }) => ({ workspaces: { ...v.workspaces, [source.id]: e.role } }),
-      MemberRemoved: (v, _, { source }) => ({ workspaces: without(v.workspaces, source.id) }),
+      MemberRemoved: (v, _, { source }) => ({ workspaces: Record.remove(v.workspaces, source.id) }),
       InvitationAccepted: (v, e, { source }) => ({
         workspaces: { ...v.workspaces, [source.id]: e.role },
       }),

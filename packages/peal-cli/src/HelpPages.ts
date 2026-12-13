@@ -46,5 +46,6 @@ export const helpPages = Effect.gen(function* () {
       Effect.ignore,
     );
   }
+
   return `${pages.join("\n\n")}\n`;
 });

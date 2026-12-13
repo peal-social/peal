@@ -28,12 +28,14 @@ const setUp = Effect.gen(function* () {
   const signIn = adapter.signIn;
   if (signIn._tag !== "Secret")
     return yield* Effect.die("Discord connects with a webhook's address");
+
   return { discord, http, adapter, signIn };
 });
 
 const connected = Effect.gen(function* () {
   const set = yield* setUp;
   const reached = yield* set.signIn.connect({ identifier: "", secret: address });
+
   return { ...set, reached, secret: reached.secret as Secret };
 });
 
@@ -76,23 +78,25 @@ describe("Discord", () => {
         const { signIn, discord } = yield* setUp;
         const refused = (secret: string) =>
           signIn.connect({ identifier: "", secret }).pipe(Effect.flip, Effect.map(reasonOf));
-        assert.strictEqual(yield* refused("https://example.com/hook"), "notAWebhook");
+        const notAWebhook = yield* refused("https://example.com/hook");
+        assert.strictEqual(notAWebhook, "notAWebhook");
         assert.strictEqual(discord.requests().length, 0);
-        assert.strictEqual(
-          yield* refused(`https://discord.com/api/webhooks/${webhookId}/synthetic-other-token`),
-          "webhookNotFound",
+        const missingWebhook = yield* refused(
+          `https://discord.com/api/webhooks/${webhookId}/synthetic-other-token`,
         );
-        assert.strictEqual(
-          yield* refused(`https://discord.com/api/webhooks/223344556677/${webhookToken}`),
-          "webhookKindNotSupported",
+        assert.strictEqual(missingWebhook, "webhookNotFound");
+        const unsupportedKind = yield* refused(
+          `https://discord.com/api/webhooks/223344556677/${webhookToken}`,
         );
+        assert.strictEqual(unsupportedKind, "webhookKindNotSupported");
       }),
   );
 
   it.effect("a text goes out once, waited for, notifying nobody, linked to its message", () =>
     Effect.gen(function* () {
       const { adapter, secret, discord } = yield* connected;
-      const outcome = yield* adapter.publish(yield* callOf(secret, "key-text", { media: [] }));
+      const call = yield* callOf(secret, "key-text", { media: [] });
+      const outcome = yield* adapter.publish(call);
       const [message] = discord.messages();
       assert.deepStrictEqual(outcome, {
         _tag: "Live",
@@ -111,11 +115,10 @@ describe("Discord", () => {
     () =>
       Effect.gen(function* () {
         const { adapter, secret, discord } = yield* connected;
-        yield* adapter.publish(
-          yield* callOf(secret, "key-file", {
-            options: { platform: "discord", silent: true, suppressEmbeds: true, mentions: true },
-          }),
-        );
+        const call = yield* callOf(secret, "key-file", {
+          options: { platform: "discord", silent: true, suppressEmbeds: true, mentions: true },
+        });
+        yield* adapter.publish(call);
         const [message] = discord.messages();
         assert.strictEqual(message?.files[0]?.name, "files[0]");
         assert.deepStrictEqual(message?.payload["attachments"], [
@@ -131,21 +134,19 @@ describe("Discord", () => {
   it.effect("the first part opens a forum post by its name; the next goes into its thread", () =>
     Effect.gen(function* () {
       const { adapter, secret, discord } = yield* connected;
-      const first = yield* adapter.publish(
-        yield* callOf(secret, "key-forum", {
-          media: [],
-          options: { platform: "discord", threadName: "A synthetic thread" },
-        }),
-      );
+      const openingCall = yield* callOf(secret, "key-forum", {
+        media: [],
+        options: { platform: "discord", threadName: "A synthetic thread" },
+      });
+      const first = yield* adapter.publish(openingCall);
       const root = first._tag === "Live" ? first.platformPostId : "";
       assert.isTrue(root.endsWith("/thread"));
-      yield* adapter.publish(
-        yield* callOf(secret, "key-forum-next", {
-          media: [],
-          replyTo: { parent: root, root },
-          options: { platform: "discord", threadName: "A synthetic thread" },
-        }),
-      );
+      const nextCall = yield* callOf(secret, "key-forum-next", {
+        media: [],
+        replyTo: { parent: root, root },
+        options: { platform: "discord", threadName: "A synthetic thread" },
+      });
+      yield* adapter.publish(nextCall);
       const [opening, next] = discord.messages();
       assert.strictEqual(opening?.payload["thread_name"], "A synthetic thread");
       assert.isUndefined(next?.payload["thread_name"]);
@@ -158,16 +159,20 @@ describe("Discord", () => {
       const { adapter, secret, discord, http } = yield* connected;
       const call = yield* callOf(secret, "key-lost", { media: [] });
       yield* http.next(origin, (request) => request.method === "POST", "loseAnswer");
-      assert.deepStrictEqual(yield* adapter.publish(call), {
+      const lostPublish = yield* adapter.publish(call);
+      assert.deepStrictEqual(lostPublish, {
         _tag: "Unknown",
         reason: "noResponse",
       });
-      assert.deepStrictEqual(yield* adapter.resume(call), {
+      const lostResume = yield* adapter.resume(call);
+      assert.deepStrictEqual(lostResume, {
         _tag: "Unknown",
         reason: "noResponse",
       });
       yield* http.next(origin, (request) => request.method === "POST", "loseAnswer");
-      assert.deepStrictEqual(yield* adapter.publish(yield* callOf(secret, "key-lost-file")), {
+      const fileCall = yield* callOf(secret, "key-lost-file");
+      const lostFilePublish = yield* adapter.publish(fileCall);
+      assert.deepStrictEqual(lostFilePublish, {
         _tag: "Unknown",
         reason: "noResponse",
       });
@@ -186,17 +191,15 @@ describe("Discord", () => {
       Effect.gen(function* () {
         const { adapter, secret, discord, http, reached } = yield* connected;
         discord.deleteWebhook();
-        const refused = yield* adapter
-          .publish(yield* callOf(secret, "key-gone", { media: [] }))
-          .pipe(Effect.flip);
+        const goneCall = yield* callOf(secret, "key-gone", { media: [] });
+        const refused = yield* adapter.publish(goneCall).pipe(Effect.flip);
         assert.strictEqual(refused._tag, "TokenRefused");
         assert.notInclude(JSON.stringify(refused), webhookToken);
         const elsewhere = yield* discordAdapter({ api: "https://nowhere.test/api/v10" }).pipe(
           Effect.provide([http.layer, OnePng, MemoryCallNotes]),
         );
-        const unsent = yield* elsewhere
-          .publish(yield* callOf(reached.secret, "key-unsent", { media: [] }))
-          .pipe(Effect.flip);
+        const unsentCall = yield* callOf(reached.secret, "key-unsent", { media: [] });
+        const unsent = yield* elsewhere.publish(unsentCall).pipe(Effect.flip);
         assert.strictEqual(unsent._tag, "Unavailable");
         assert.notInclude(JSON.stringify(unsent), webhookToken);
       }),
@@ -208,23 +211,22 @@ describe("Discord", () => {
       Effect.gen(function* () {
         const { adapter, secret, discord } = yield* connected;
         const grant = { socialAccountId, secret };
-        const live = yield* adapter.publish(yield* callOf(secret, "key-change", { media: [] }));
+        const changeCall = yield* callOf(secret, "key-change", { media: [] });
+        const live = yield* adapter.publish(changeCall);
         const platformPostId = live._tag === "Live" ? live.platformPostId : "";
         yield* (
           adapter.edit?.({ grant, platformPostId, resumed: false, text: "Edited, synthetic" }) ??
             Effect.void
         );
         assert.strictEqual(discord.messages()[0]?.content, "Edited, synthetic");
-        assert.deepStrictEqual(
-          yield* (
-            adapter.remove?.({ grant, platformPostId, resumed: false }) ?? Effect.succeed(null)
-          ),
-          { alreadyGone: false },
+        const firstRemoval = yield* (
+          adapter.remove?.({ grant, platformPostId, resumed: false }) ?? Effect.succeed(null)
         );
-        assert.deepStrictEqual(
-          yield* adapter.remove?.({ grant, platformPostId, resumed: true }) ?? Effect.succeed(null),
-          { alreadyGone: true },
+        assert.deepStrictEqual(firstRemoval, { alreadyGone: false });
+        const repeatRemoval = yield* (
+          adapter.remove?.({ grant, platformPostId, resumed: true }) ?? Effect.succeed(null)
         );
+        assert.deepStrictEqual(repeatRemoval, { alreadyGone: true });
         const gone = yield* (
           adapter.edit?.({ grant, platformPostId, resumed: false, text: "Too late" }) ?? Effect.void
         ).pipe(Effect.flip);

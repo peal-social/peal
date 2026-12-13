@@ -75,6 +75,7 @@ export const ReshufflingLive = Reshuffling.toLayer(
     const moving = yield* Moving;
     const puttingBack = yield* PuttingBack;
     const allowance = yield* Allowance;
+
     return Effect.fn(function* ({ source, event, envelope }) {
       const queue = yield* queues.get(source);
       if (queue._tag !== "Kept") return;

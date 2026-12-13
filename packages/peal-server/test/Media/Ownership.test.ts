@@ -33,10 +33,8 @@ describe("the media folder's owner marker", () => {
         const verdict = yield* one.run(check);
         assert.strictEqual(verdict._tag, "Owned");
         const me = yield* one.run(self);
-        assert.deepStrictEqual(
-          yield* marker.peek,
-          Option.some({ id: me.id, epoch: 1, ...cluster }),
-        );
+        const current = yield* marker.peek;
+        assert.deepStrictEqual(current, Option.some({ id: me.id, epoch: 1, ...cluster }));
         assert.isTrue(me.claimed);
         // Checked again, it stays where it is: a delete never moves the epoch.
         assert.strictEqual((yield* one.run(check))._tag, "Owned");
@@ -51,9 +49,12 @@ describe("the media folder's owner marker", () => {
       const other = database(marker);
       yield* one.run(check);
       const written = yield* marker.peek;
-      assert.deepStrictEqual(yield* other.run(check), { _tag: "Refused", reason: "foreign" });
-      assert.deepStrictEqual(yield* other.run(hold), { _tag: "Refused", reason: "foreign" });
-      assert.deepStrictEqual(yield* marker.peek, written);
+      const checkOther = yield* other.run(check);
+      assert.deepStrictEqual(checkOther, { _tag: "Refused", reason: "foreign" });
+      const holdOther = yield* other.run(hold);
+      assert.deepStrictEqual(holdOther, { _tag: "Refused", reason: "foreign" });
+      const after = yield* marker.peek;
+      assert.deepStrictEqual(after, written);
     }),
   );
 
@@ -65,9 +66,11 @@ describe("the media folder's owner marker", () => {
         const one = database(marker);
         yield* one.run(check);
         yield* one.record.rewrite({ cluster: { ...cluster, timeline: 2 } });
-        assert.deepStrictEqual(yield* one.run(check), { _tag: "Refused", reason: "restored" });
+        const afterTimeline = yield* one.run(check);
+        assert.deepStrictEqual(afterTimeline, { _tag: "Refused", reason: "restored" });
         yield* one.record.rewrite({ cluster: { system: "7300000000000000002", timeline: 1 } });
-        assert.deepStrictEqual(yield* one.run(check), { _tag: "Refused", reason: "restored" });
+        const afterSystem = yield* one.run(check);
+        assert.deepStrictEqual(afterSystem, { _tag: "Refused", reason: "restored" });
       }),
   );
 
@@ -77,10 +80,12 @@ describe("the media folder's owner marker", () => {
       const one = database(marker);
       yield* one.run(hold);
       yield* one.run(hold);
-      assert.strictEqual(Option.getOrThrow(yield* marker.peek).epoch, 2);
+      const current = yield* marker.peek;
+      assert.strictEqual(Option.getOrThrow(current).epoch, 2);
       // Restored to a backup taken before the second run, on the same timeline.
       yield* one.record.rewrite({ epoch: 1 });
-      assert.deepStrictEqual(yield* one.run(check), { _tag: "Refused", reason: "rewound" });
+      const rewound = yield* one.run(check);
+      assert.deepStrictEqual(rewound, { _tag: "Refused", reason: "rewound" });
     }),
   );
 
@@ -92,10 +97,13 @@ describe("the media folder's owner marker", () => {
         const one = database(marker);
         yield* one.run(check);
         yield* marker.remove;
-        assert.deepStrictEqual(yield* one.run(check), { _tag: "Refused", reason: "unmarked" });
-        assert.isTrue(Option.isNone(yield* marker.peek));
+        const unmarked = yield* one.run(check);
+        assert.deepStrictEqual(unmarked, { _tag: "Refused", reason: "unmarked" });
+        const peeked = yield* marker.peek;
+        assert.isTrue(Option.isNone(peeked));
         yield* marker.put("not a marker");
-        assert.deepStrictEqual(yield* one.run(check), { _tag: "Refused", reason: "foreign" });
+        const unreadable = yield* one.run(check);
+        assert.deepStrictEqual(unreadable, { _tag: "Refused", reason: "foreign" });
       }),
   );
 
@@ -116,11 +124,10 @@ describe("the media folder's owner marker", () => {
         const second = yield* one.run(hold);
         assert.strictEqual(second._tag === "Owned" ? second.marker.epoch : 0, 2);
         assert.strictEqual((yield* one.run(self)).epoch, 2);
-        assert.isFalse(
-          yield* one.run(
-            Effect.flatMap(Ownership, (ownership) => ownership.stillHeld(first.marker)),
-          ),
+        const stillHeld = yield* one.run(
+          Effect.flatMap(Ownership, (ownership) => ownership.stillHeld(first.marker)),
         );
+        assert.isFalse(stillHeld);
       }),
   );
 
@@ -153,7 +160,8 @@ describe("the media folder's owner marker", () => {
       const other = database(marker);
       // Both read no marker; the first writes it; the second's create-only write fails and reads it.
       yield* one.run(check);
-      assert.deepStrictEqual(yield* other.run(check), { _tag: "Refused", reason: "foreign" });
+      const otherVerdict = yield* other.run(check);
+      assert.deepStrictEqual(otherVerdict, { _tag: "Refused", reason: "foreign" });
       assert.isFalse((yield* other.run(self)).claimed);
     }),
   );
@@ -168,7 +176,8 @@ describe("the media folder's owner marker", () => {
       const me = yield* other.run(self);
       assert.deepStrictEqual(claimed, { id: me.id, epoch: 1, ...cluster });
       assert.strictEqual((yield* other.run(check))._tag, "Owned");
-      assert.deepStrictEqual(yield* one.run(check), { _tag: "Refused", reason: "foreign" });
+      const oneVerdict = yield* one.run(check);
+      assert.deepStrictEqual(oneVerdict, { _tag: "Refused", reason: "foreign" });
     }),
   );
 });
@@ -195,13 +204,15 @@ describe("a stage's claim of the folder (PEAL_MEDIA_FOLDER_CLAIM)", () => {
       const recreated = claiming(marker, "2026-12-01");
       assert.strictEqual((yield* recreated.run(check))._tag, "Owned");
       const me = yield* recreated.run(self);
+      const peeked = yield* marker.peek;
       assert.deepStrictEqual(
-        yield* marker.peek,
+        peeked,
         Option.some({ id: me.id, epoch: 1, ...cluster, claim: "2026-12-01" }),
       );
       assert.strictEqual((yield* recreated.run(hold))._tag, "Owned");
       // Another database given the same word finds it used already: refused.
-      assert.deepStrictEqual(yield* claiming(marker, "2026-12-01").run(check), {
+      const reused = yield* claiming(marker, "2026-12-01").run(check);
+      assert.deepStrictEqual(reused, {
         _tag: "Refused",
         reason: "foreign",
       });
@@ -212,7 +223,8 @@ describe("a stage's claim of the folder (PEAL_MEDIA_FOLDER_CLAIM)", () => {
     Effect.gen(function* () {
       const marker = memoryMarkerStore();
       yield* database(marker).run(check);
-      assert.deepStrictEqual(yield* database(marker).run(hold), {
+      const unclaimed = yield* database(marker).run(hold);
+      assert.deepStrictEqual(unclaimed, {
         _tag: "Refused",
         reason: "foreign",
       });

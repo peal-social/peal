@@ -78,9 +78,11 @@ export const makeXUsage = Effect.gen(function* () {
         if (Option.isSome(row) && row.value.held) return { fresh: false };
         const round = Option.match(row, { onNone: () => 1, onSome: (held) => held.round + 1 });
         const day = dayOfClaim(claim);
-        const month = DateTime.formatIsoDateUtc(yield* DateTime.now).slice(0, 7);
+        const now = yield* DateTime.now;
+        const month = DateTime.formatIsoDateUtc(now).slice(0, 7);
+        const claimInput = yield* book(workspaceId, month);
         const answer = yield* billing
-          .ClaimUsage(yield* book(workspaceId, month), { commandId: `xApi:${claim}#${round}` })
+          .ClaimUsage(claimInput, { commandId: `xApi:${claim}#${round}` })
           .pipe(
             Effect.map(({ reply }) =>
               reply.metered ? ("metered" as const) : ("unmetered" as const),
@@ -104,6 +106,7 @@ export const makeXUsage = Effect.gen(function* () {
           held: true,
           metered: answer === "metered",
         });
+
         return { fresh: true };
       }).pipe(Effect.provide(context)),
     giveBack: ({
@@ -116,12 +119,14 @@ export const makeXUsage = Effect.gen(function* () {
       Effect.gen(function* () {
         const row = yield* ledger.get(claim);
         if (Option.isNone(row) || !row.value.held || !row.value.metered) return {};
+        const returnInput = yield* book(workspaceId, row.value.month);
         yield* billing
-          .ReturnUsage(yield* book(workspaceId, row.value.month), {
+          .ReturnUsage(returnInput, {
             commandId: `xApi:${claim}#${row.value.round}:return`,
           })
           .pipe(Effect.orDie);
         yield* ledger.put({ ...row.value, held: false });
+
         return {};
       }).pipe(Effect.provide(context)),
   };

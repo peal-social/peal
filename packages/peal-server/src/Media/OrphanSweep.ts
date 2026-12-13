@@ -71,6 +71,7 @@ export const sweepSettings = Effect.gen(function* () {
   const age = yield* Config.Duration("PEAL_MEDIA_SWEEP_ORPHANS_AFTER").pipe(
     Config.withDefault(Duration.days(1)),
   );
+
   return {
     enabled: (yield* Config.String("PEAL_MEDIA_SWEEPS").pipe(Config.withDefault("off"))) === "on",
     orphansAfter: Duration.isGreaterThanOrEqualTo(age, minimumOrphanAge) ? age : minimumOrphanAge,
@@ -136,12 +137,10 @@ export const orphanSweep = (settings: SweepSettings) =>
       const unheld = (objects: ReadonlyArray<Listed>) =>
         Effect.gen(function* () {
           const named = objects.flatMap((object) =>
-            Option.match(assetOfKey(object.key), {
-              onNone: () => [],
-              onSome: (assetId) => [{ object, assetId }],
-            }),
+            Option.toArray(Option.map(assetOfKey(object.key), (assetId) => ({ object, assetId }))),
           );
           const statuses = yield* index.statuses(named.map(({ assetId }) => assetId));
+
           return named.filter(({ assetId }) => {
             const status = statuses.get(assetId);
             return status === undefined || status === "rejected";
@@ -158,7 +157,8 @@ export const orphanSweep = (settings: SweepSettings) =>
           ).pipe(Effect.annotateLogs({ reason: verdict.reason }));
           return { ...nothing, stopped: Option.some(verdict.reason) };
         }
-        const before = DateTime.subtractDuration(yield* DateTime.now, settings.orphansAfter);
+        const startedAt = yield* DateTime.now;
+        const before = DateTime.subtractDuration(startedAt, settings.orphansAfter);
         let after = yield* record.orphanCursor;
         let swept = 0;
         let bytes = 0;
@@ -196,6 +196,7 @@ export const orphanSweep = (settings: SweepSettings) =>
           if (Option.isNone(after)) break;
         }
         yield* record.saveOrphanCursor(after);
+
         return { swept, bytes, stopped: Option.none() };
       }).pipe(Effect.withSpan("Media.OrphanSweep.run"));
 
@@ -209,6 +210,7 @@ export const s3FolderListing = (settings: S3Settings) =>
     FolderListing,
     Effect.gen(function* () {
       const services = yield* Effect.context<S3Services>();
+
       const Bucket = settings.bucket;
       const run = <A, E, R>(call: Effect.Effect<A, E, R>) =>
         call.pipe(Effect.provide(services), Effect.orDie);

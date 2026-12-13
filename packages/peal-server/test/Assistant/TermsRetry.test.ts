@@ -5,7 +5,6 @@ import { AiError, LanguageModel } from "effect/ai";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
-import * as Headers from "effect/http/Headers";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
@@ -32,6 +31,7 @@ import { MemoryNotices } from "../../src/Assistant/MemoryNotices.ts";
 import { ProviderKeys } from "../../src/Assistant/ProviderKeys.ts";
 import {
   AssistantHost,
+  type AssistantHostServices,
   Owners,
   OwnersLive,
   RoundsLive,
@@ -45,6 +45,7 @@ import { MemoryPayments } from "../../src/Billing/MemoryPayments.ts";
 import { Partners } from "../../src/Billing/Partners.ts";
 import { pricingWith } from "../../src/Billing/PricingLive.ts";
 import { metered } from "../Billing/support.ts";
+import { rpcMiddlewareOptions } from "../stubs.ts";
 import { actingAs } from "../support.ts";
 
 // Metered assistant requests whose first `OpenRequest` is rejected (e.g.
@@ -125,6 +126,7 @@ const world = (
           Internals,
           Effect.gen(function* () {
             const internals = yield* Internals;
+
             return {
               ...internals,
               applied: (receipt, opts) =>
@@ -149,7 +151,7 @@ const world = (
     ),
   );
   const assistantClient = AssistantInternalApi.layerClientInProcess.pipe(Layer.provide(assistant));
-  const assistantHost = Layer.effect(AssistantHost, Effect.context<never>()).pipe(
+  const assistantHost = Layer.effect(AssistantHost, Effect.context<AssistantHostServices>()).pipe(
     Layer.provide(assistant),
   );
   const accessStub = Layer.succeed(AccessInternalApi.Client, {} as never);
@@ -180,22 +182,21 @@ const world = (
   );
 };
 
-const fakeWriter = (succeeds: boolean): LanguageModel.LanguageModel =>
-  ({
-    [LanguageModel.TypeId]: LanguageModel.TypeId,
-    generateText: () =>
-      succeeds
-        ? Effect.succeed({ text: "ok" } as never)
-        : Effect.fail(
-            AiError.make({
-              module: "Peal",
-              method: "test",
-              reason: AiError.UnknownError.make({ description: "provider failed" }),
-            }),
-          ),
-    generateObject: () => Effect.die(new Error("unused")),
-    streamText: () => Effect.die(new Error("unused")),
-  }) as unknown as LanguageModel.LanguageModel;
+const fakeWriter = (succeeds: boolean): LanguageModel.LanguageModel => ({
+  [LanguageModel.TypeId]: LanguageModel.TypeId,
+  generateText: (): Effect.Effect<any, AiError.AiError> =>
+    succeeds
+      ? Effect.succeed({ text: "ok" })
+      : Effect.fail(
+          AiError.make({
+            module: "Peal",
+            method: "test",
+            reason: AiError.UnknownError.make({ description: "provider failed" }),
+          }),
+        ),
+  generateObject: () => Effect.die(new Error("unused")),
+  streamText: () => Effect.die(new Error("unused")) as never,
+});
 
 /** Enrols `workspaceId` under `partnerId` and seeds 1 unrelated prior billed unit. */
 const seedPriorUnit = () =>
@@ -235,6 +236,7 @@ const seedPriorUnit = () =>
         { commandId: "prior-unrelated-request", consistency: "strong" },
       )
       .pipe(Effect.orDie);
+
     return { now, month, today: calendarDayOf(now) };
   });
 
@@ -242,6 +244,7 @@ const readUsed = (month: ReturnType<typeof monthOf>) =>
   Effect.gen(function* () {
     const billingMember = yield* BillingMemberApi.Client;
     const usage = yield* billingMember.Usage.get(periodId(partnerId, month)).pipe(Effect.orDie);
+
     return usage?.meters.assistantRequests.used ?? 0;
   });
 
@@ -249,6 +252,7 @@ const readForgiven = (month: ReturnType<typeof monthOf>) =>
   Effect.gen(function* () {
     const billingMember = yield* BillingMemberApi.Client;
     const usage = yield* billingMember.Usage.get(periodId(partnerId, month)).pipe(Effect.orDie);
+
     return usage?.meters.assistantRequests.forgiven ?? 0;
   });
 
@@ -358,7 +362,8 @@ describe("metered assistant Terms retries", () => {
             { consistency: "strong" },
           )
           .pipe(Effect.orDie);
-        assert.strictEqual(yield* readUsed(month), 2);
+        const usedAfterOpen = yield* readUsed(month);
+        assert.strictEqual(usedAfterOpen, 2);
 
         yield* assistant
           .CloseRequest(
@@ -387,7 +392,8 @@ describe("metered assistant Terms retries", () => {
             { consistency: "strong" },
           )
           .pipe(Effect.orDie);
-        assert.strictEqual(yield* readUsed(month), 2);
+        const usedAfterFirst = yield* readUsed(month);
+        assert.strictEqual(usedAfterFirst, 2);
 
         const duplicate = yield* assistant
           .OpenRequest(
@@ -400,7 +406,8 @@ describe("metered assistant Terms retries", () => {
           assert.strictEqual(duplicate.failure._tag, "RequestExists");
         }
 
-        assert.strictEqual(yield* readUsed(month), 2);
+        const usedAfterDuplicate = yield* readUsed(month);
+        assert.strictEqual(usedAfterDuplicate, 2);
       }).pipe(Effect.scoped, Effect.provide(world(fakeWriter(true)))),
     30_000,
   );
@@ -419,7 +426,8 @@ describe("metered assistant Terms retries", () => {
           .generateText({ prompt: JSON.stringify({ requestId: reqKey }) })
           .pipe(Effect.orDie);
 
-        assert.strictEqual(yield* readUsed(month), 2);
+        const used = yield* readUsed(month);
+        assert.strictEqual(used, 2);
       }).pipe(Effect.scoped, Effect.provide(world(fakeWriter(true)))),
     30_000,
   );
@@ -441,7 +449,8 @@ describe("metered assistant Terms retries", () => {
 
         const forgiven = yield* eventually(readForgiven(month), (n) => n === 1);
         assert.strictEqual(forgiven, 1);
-        assert.strictEqual(yield* readUsed(month), 1);
+        const used = yield* readUsed(month);
+        assert.strictEqual(used, 1);
       }).pipe(Effect.scoped, Effect.provide(world(fakeWriter(false)))),
     30_000,
   );
@@ -485,7 +494,8 @@ describe("metered assistant Terms retries", () => {
 
         const forgiven = yield* eventually(readForgiven(month), (n) => n === 1);
         assert.strictEqual(forgiven, 1);
-        assert.strictEqual(yield* readUsed(month), 1);
+        const usedAfterClose = yield* readUsed(month);
+        assert.strictEqual(usedAfterClose, 1);
       }).pipe(
         Effect.scoped,
         Effect.provide(world(fakeWriter(true), { shouldTimeoutApplied: () => timeoutOpen })),
@@ -505,10 +515,9 @@ describe("metered assistant Terms retries", () => {
 
         // 1. Pre-commit interruption on an Unopened request: TermsLive returns the unused claim uninterruptibly.
         const preId = RequestId.make("req-pre-commit-interrupt");
-        const preOpts = {
-          payload: { input: { requestId: preId, workspaceId, use: "text" } },
-          headers: Headers.empty,
-        } as unknown as Parameters<typeof terms>[1];
+        const preOpts = rpcMiddlewareOptions({
+          input: { requestId: preId, workspaceId, use: "text" },
+        });
         const preExit = yield* terms(Effect.interrupt as never, preOpts).pipe(
           Effect.provideService(CurrentActor, requester),
           Effect.scoped,
@@ -521,10 +530,9 @@ describe("metered assistant Terms retries", () => {
 
         // 2. Post-commit defect/interruption after Request opened: TermsLive checks Request and keeps the unit.
         const postId = RequestId.make("req-post-commit-defect");
-        const postOpts = {
-          payload: { input: { requestId: postId, workspaceId, use: "text" } },
-          headers: Headers.empty,
-        } as unknown as Parameters<typeof terms>[1];
+        const postOpts = rpcMiddlewareOptions({
+          input: { requestId: postId, workspaceId, use: "text" },
+        });
         const postExit = yield* terms(
           Effect.gen(function* () {
             // Commit RequestOpened directly on the assistant model, then die post-commit.

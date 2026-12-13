@@ -29,10 +29,13 @@ export const SettlingLive = Settling.toLayer(
   Effect.gen(function* () {
     const posts = yield* Post;
     const snapshots = yield* Snapshots;
+
     return Effect.fn(function* ({ source }) {
-      if (!isSettled(yield* posts.get(source))) return;
+      const beforeThinning = yield* posts.get(source);
+      if (!isSettled(beforeThinning)) return;
       yield* snapshots.thinPost(source.id);
-      if (!isSettled(yield* posts.get(source))) return;
+      const beforeDrop = yield* posts.get(source);
+      if (!isSettled(beforeDrop)) return;
       yield* posts
         .rewrite(source, DropPost.make(), { rewriteId: `drop:${source.id}` })
         .pipe(Effect.orDie);

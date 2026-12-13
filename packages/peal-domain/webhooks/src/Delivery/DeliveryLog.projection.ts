@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import { DeliveryCreated } from "./CreateDelivery.command.ts";
 import { Delivery } from "./Delivery.aggregate.ts";
 import { DeliveryIndex } from "./DeliveryIndex.ts";
@@ -25,19 +26,20 @@ export class DeliveryLog extends Domain.Projection(
 export const DeliveryLogLive = DeliveryLog.toLayer(
   Effect.gen(function* () {
     const index = yield* DeliveryIndex;
+
     return {
       write: Effect.fn(function* (batch) {
         for (const { key, event, envelope } of batch) {
-          switch (event._tag) {
-            case "DeliveryCreated":
-              yield* index.create(
+          yield* Match.valueTags(event, {
+            DeliveryCreated: (e) =>
+              index.create(
                 {
                   deliveryId: key.id,
-                  workspaceId: event.workspaceId,
-                  endpointId: event.endpointId,
-                  eventId: event.eventId,
-                  type: event.type,
-                  resourceId: event.resourceId,
+                  workspaceId: e.workspaceId,
+                  endpointId: e.endpointId,
+                  eventId: e.eventId,
+                  type: e.type,
+                  resourceId: e.resourceId,
                   createdAt: envelope.at,
                   run: 1,
                   status: "pending",
@@ -46,26 +48,22 @@ export const DeliveryLogLive = DeliveryLog.toLayer(
                   attempts: [],
                 },
                 envelope.seq,
-              );
-              break;
-            case "AttemptRecorded":
-              yield* index.apply(key.id, envelope.seq, {
+              ),
+            AttemptRecorded: (e) =>
+              index.apply(key.id, envelope.seq, {
                 _tag: "Attempted",
-                attempt: event.attempt,
-                status: event.status,
-              });
-              break;
-            case "DeliveryAbandoned":
-              yield* index.apply(key.id, envelope.seq, {
+                attempt: e.attempt,
+                status: e.status,
+              }),
+            DeliveryAbandoned: (e) =>
+              index.apply(key.id, envelope.seq, {
                 _tag: "Abandoned",
-                at: event.at,
-                reason: event.reason,
-              });
-              break;
-            case "DeliveryResent":
-              yield* index.apply(key.id, envelope.seq, { _tag: "Resent", run: event.run });
-              break;
-          }
+                at: e.at,
+                reason: e.reason,
+              }),
+            DeliveryResent: (e) =>
+              index.apply(key.id, envelope.seq, { _tag: "Resent", run: e.run }),
+          });
         }
       }),
       rewrite: Effect.fn(function* (batch) {

@@ -22,6 +22,7 @@ export const SwitchTellingLive = SwitchTelling.toLayer(
   Effect.gen(function* () {
     const accounts = yield* SocialAccount;
     const announcements = yield* Announcements;
+
     return Effect.fn(function* ({ source, event, envelope }) {
       if (event.reason === "member") return;
       const account = yield* accounts.get(source);

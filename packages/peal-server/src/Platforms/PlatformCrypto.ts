@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Base64Url from "effect/encoding/Base64Url";
 import * as Hex from "effect/encoding/Hex";
 import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
 
 // The hashing, signing and randomness the platform code needs, on
 // `effect/crypto` over `globalThis.crypto`. Each gives the same bytes the
@@ -13,7 +14,7 @@ import * as Layer from "effect/Layer";
 const encoder = new TextEncoder();
 
 const bytesOf = (data: string | Uint8Array): Uint8Array =>
-  typeof data === "string" ? encoder.encode(data) : data;
+  Predicate.isString(data) ? encoder.encode(data) : data;
 
 /** `size` secure random bytes, drawn now, for code that stays synchronous. */
 export const randomBytesNow = (size: number): Uint8Array => SecureRandom.randomBytesUnsafe(size);

@@ -100,6 +100,7 @@ export const pinterestMetrics = (settings: PinterestSettings) =>
           if (answer.status === 429 || answer.status >= 500) return yield* PutOff.make();
           return { _tag: notFound(failed) ? "Missing" : "Failed" } satisfies PostFound;
         }
+
         const splits = bodyAs(Analytics)(answer);
         if (Option.isNone(splits)) return { _tag: "Failed" } satisfies PostFound;
         const metrics = splits.value["all"] ?? Object.values(splits.value)[0];
@@ -131,6 +132,7 @@ export const pinterestMetrics = (settings: PinterestSettings) =>
           Effect.mapError(putOff),
           Effect.provideService(PlatformHttp, http),
         );
+
         const given = (value: number | null | undefined) =>
           value === undefined || value === null || value < 0
             ? null
@@ -176,5 +178,6 @@ export const pinterestMetrics = (settings: PinterestSettings) =>
 /** The metrics registry's entry: Pinterest's reader where the operator registered an app. */
 export const pinterestMetricsEntry = Effect.gen(function* () {
   const settings = yield* pinterestSettings;
+
   return settings === null ? {} : { pinterest: yield* pinterestMetrics(settings) };
 }).pipe(Effect.orDie);

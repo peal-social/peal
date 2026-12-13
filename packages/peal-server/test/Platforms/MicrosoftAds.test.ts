@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import { makeMicrosoftAdsAdapter } from "../../src/Platforms/MicrosoftAds/MicrosoftAdsNetwork.ts";
 import { PlatformHttp } from "../../src/Platforms/PlatformHttp.ts";
@@ -32,13 +33,13 @@ describe("Phase D8 — Microsoft Ads network adapter & 9-network capability matr
         assert.strictEqual(url.searchParams.get("client_id"), "ms-ads-client-id");
         assert.isTrue((url.searchParams.get("scope") ?? "").includes("msads.manage"));
         assert.strictEqual(adapter.network, "microsoft");
-        assert.strictEqual(typeof adapter.management?.createCampaign, "function");
-        assert.strictEqual(typeof adapter.management?.createAdSet, "function");
-        assert.strictEqual(typeof adapter.management?.createAd, "function");
-        assert.strictEqual(typeof adapter.management?.createReport, "function");
-        assert.strictEqual(typeof adapter.management?.addAudienceUsers, "function");
-        assert.strictEqual(typeof adapter.management?.listTrackingTags, "function");
-        assert.strictEqual(typeof adapter.management?.sendConversionEvents, "function");
+        assert.isTrue(Predicate.isFunction(adapter.management?.createCampaign));
+        assert.isTrue(Predicate.isFunction(adapter.management?.createAdSet));
+        assert.isTrue(Predicate.isFunction(adapter.management?.createAd));
+        assert.isTrue(Predicate.isFunction(adapter.management?.createReport));
+        assert.isTrue(Predicate.isFunction(adapter.management?.addAudienceUsers));
+        assert.isTrue(Predicate.isFunction(adapter.management?.listTrackingTags));
+        assert.isTrue(Predicate.isFunction(adapter.management?.sendConversionEvents));
       }),
   );
 });

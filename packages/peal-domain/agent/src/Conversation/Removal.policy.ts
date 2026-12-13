@@ -22,6 +22,7 @@ export const RemovalLive = Removal.toLayer(
   Effect.gen(function* () {
     const conversations = yield* Conversation;
     const sessions = yield* Sessions;
+
     return Effect.fn(function* ({ source }) {
       yield* sessions.end({ conversationId: source.id });
       yield* conversations

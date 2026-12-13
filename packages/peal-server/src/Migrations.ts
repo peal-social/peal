@@ -24,6 +24,7 @@ export const migrationsFolder = Effect.gen(function* () {
     yield* fs.makeDirectory(join(folder, name));
     yield* fs.writeFileString(join(folder, name, "migration.sql"), sql);
   }
+
   return folder;
 }).pipe(Effect.orDie, Effect.provide([NodeFileSystem.layer, NodePath.layer]));
 

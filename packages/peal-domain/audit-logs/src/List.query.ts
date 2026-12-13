@@ -52,6 +52,7 @@ export class List extends Domain.Query(
 export const ListLive = List.toLayer(
   Effect.gen(function* () {
     const index = yield* EntryIndex;
+
     return Effect.fn(function* (input, page) {
       const actor = yield* memberWith("audit-logs:read");
       const after = page.after === undefined ? Option.none() : parseCursor(page.after);

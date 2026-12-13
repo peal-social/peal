@@ -74,7 +74,8 @@ export const EraseWorkspaceLive = EraseWorkspace.toLayer(
         success: Found,
         execute: Effect.gen(function* () {
           const workspace = yield* workspaces.get(key);
-          const kept = Option.getOrUndefined(yield* listed.get(key).pipe(Effect.orDie));
+          const maybeKept = yield* listed.get(key).pipe(Effect.orDie);
+          const kept = Option.getOrUndefined(maybeKept);
           const ids = Object.keys(kept?.keys ?? {}).map((id) => KeyId.make(id));
           const withDigests = yield* Effect.forEach(
             ids,
@@ -85,6 +86,7 @@ export const EraseWorkspaceLive = EraseWorkspace.toLayer(
               })),
             { concurrency: 1 },
           );
+
           const known = workspace._tag === "Active" || workspace._tag === "Deleted";
           return {
             slug: known ? workspace.slug : null,

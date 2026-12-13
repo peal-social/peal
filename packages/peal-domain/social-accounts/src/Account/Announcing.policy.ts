@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import { Announcements, type Fact } from "../Announcements.ts";
 import { TokenExpired } from "../Token/ExpireToken.command.ts";
 import { TokenRejected } from "../Token/RejectToken.command.ts";
@@ -44,6 +45,7 @@ export class Announcing extends Domain.Policy(
 export const AnnouncingLive = Announcing.toLayer(
   Effect.gen(function* () {
     const announcements = yield* Announcements;
+
     return Effect.fn(function* ({ source, event, envelope }) {
       const told = {
         eventId: `${envelope.stream}:${envelope.seq}`,
@@ -52,27 +54,41 @@ export const AnnouncingLive = Announcing.toLayer(
         socialAccountId: source.id,
         platform: event.platform,
       };
-      const fact = ((): Fact => {
-        switch (event._tag) {
-          case "AccountConnected":
-          case "AccountMovedIn":
-            return { ...told, _tag: "Connected", reconnected: false, claim: event.claim };
-          case "AccountReconnected":
-            return { ...told, _tag: "Connected", reconnected: true, claim: event.claim };
-          case "AccountDisconnected":
-            return { ...told, _tag: "Disconnected", cause: event.cause };
-          case "AccountDisabled":
-            return { ...told, _tag: "Disabled" };
-          case "AccountEnabled":
-            return { ...told, _tag: "Enabled" };
-          case "TokenRejected":
-            return { ...told, _tag: "ReconnectNeeded", cause: event.cause };
-          case "TokenExpired":
-            return { ...told, _tag: "ReconnectNeeded", cause: "expired" };
-          case "ExpiryApproaching":
-            return { ...told, _tag: "Expiring", expiresAt: event.expiresAt };
-        }
-      })();
+      const fact = Match.value(event).pipe(
+        Match.withReturnType<Fact>(),
+        Match.tag("AccountConnected", "AccountMovedIn", (connected) => ({
+          ...told,
+          _tag: "Connected",
+          reconnected: false,
+          claim: connected.claim,
+        })),
+        Match.tagsExhaustive({
+          AccountReconnected: (reconnected) => ({
+            ...told,
+            _tag: "Connected",
+            reconnected: true,
+            claim: reconnected.claim,
+          }),
+          AccountDisconnected: (disconnected) => ({
+            ...told,
+            _tag: "Disconnected",
+            cause: disconnected.cause,
+          }),
+          AccountDisabled: () => ({ ...told, _tag: "Disabled" }),
+          AccountEnabled: () => ({ ...told, _tag: "Enabled" }),
+          TokenRejected: (rejected) => ({
+            ...told,
+            _tag: "ReconnectNeeded",
+            cause: rejected.cause,
+          }),
+          TokenExpired: () => ({ ...told, _tag: "ReconnectNeeded", cause: "expired" }),
+          ExpiryApproaching: (approaching) => ({
+            ...told,
+            _tag: "Expiring",
+            expiresAt: approaching.expiresAt,
+          }),
+        }),
+      );
       yield* announcements.announce(fact);
     });
   }),

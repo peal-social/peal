@@ -26,7 +26,8 @@ const root = new URL("..", import.meta.url).pathname;
 const sourcesIn = (folder: string): ReadonlyArray<string> =>
   readdirSync(folder).flatMap((name) => {
     const path = join(folder, name);
-    return statSync(path).isDirectory() ? sourcesIn(path) : path.endsWith(".ts") ? [path] : [];
+    if (statSync(path).isDirectory()) return sourcesIn(path);
+    return path.endsWith(".ts") ? [path] : [];
   });
 
 /** The settings a source names: `Config.<kind>("NAME")`, `optional("NAME")`, `platformsOf("NAME")`. */
@@ -90,10 +91,13 @@ describe("the inbox's digest key", () => {
 
   it.effect("falls back to the public synthetic key only on this machine", () =>
     Effect.gen(function* () {
-      assert.isTrue(Exit.isSuccess(yield* keyWith({})));
-      assert.isTrue(Exit.isSuccess(yield* keyWith({ PUBLIC_URL: "http://localhost:21234" })));
+      const defaultKey = yield* keyWith({});
+      assert.isTrue(Exit.isSuccess(defaultKey));
+      const localKey = yield* keyWith({ PUBLIC_URL: "http://localhost:21234" });
+      assert.isTrue(Exit.isSuccess(localKey));
       // A server answering at a public name refuses to start without one.
-      assert.isTrue(Exit.hasDies(yield* keyWith({ PUBLIC_URL: "https://sandbox.peal.test" })));
+      const publicKey = yield* keyWith({ PUBLIC_URL: "https://sandbox.peal.test" });
+      assert.isTrue(Exit.hasDies(publicKey));
     }),
   );
 });
@@ -118,10 +122,8 @@ describe("each process's share of the server's memory", () => {
   it.effect("bounds Node's heap on the Api and in the runners' image", () =>
     Effect.gen(function* () {
       assert.isBelow(nodeHeapMiB(sandbox, "runner"), sandbox.processes.runner);
-      assert.include(
-        yield* runnerDockerfile(sandbox),
-        `ENV NODE_OPTIONS=${nodeMemoryOptions(sandbox, "runner")}`,
-      );
+      const dockerfile = yield* runnerDockerfile(sandbox);
+      assert.include(dockerfile, `ENV NODE_OPTIONS=${nodeMemoryOptions(sandbox, "runner")}`);
       assert.include(
         readFileSync(join(root, "src/Docker/PealApi.ts"), "utf8"),
         'NODE_OPTIONS: nodeMemoryOptions(budget, "api")',

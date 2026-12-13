@@ -60,7 +60,7 @@ describe("HTTP RED metrics", () => {
         "peal.surface": "domain",
       } as const;
       const before = (yield* Metric.value(Metric.withAttributes(httpRequests, attrs))).count;
-      const logged: Array<Readonly<Record<string, unknown>>> = [];
+      const logged: Array<Effect.Success<typeof References.CurrentLogAnnotations>> = [];
       const collector = Logger.make(({ message, fiber }) => {
         if (JSON.stringify(message).includes("answered")) {
           logged.push(fiber.getRef(References.CurrentLogAnnotations));
@@ -99,7 +99,7 @@ describe("HTTP RED metrics", () => {
       const attrs500 = { ...attrs404, "http.response.status_code": "500" } as const;
       const before404 = (yield* Metric.value(Metric.withAttributes(httpRequests, attrs404))).count;
       const before500 = (yield* Metric.value(Metric.withAttributes(httpRequests, attrs500))).count;
-      const logged: Array<Readonly<Record<string, unknown>>> = [];
+      const logged: Array<Effect.Success<typeof References.CurrentLogAnnotations>> = [];
       const collector = Logger.make(({ message, fiber }) => {
         if (JSON.stringify(message).includes("answered")) {
           logged.push(fiber.getRef(References.CurrentLogAnnotations));
@@ -136,7 +136,7 @@ describe("HTTP RED metrics", () => {
       const attrs500 = { ...attrs499, "http.response.status_code": "500" } as const;
       const before499 = (yield* Metric.value(Metric.withAttributes(httpRequests, attrs499))).count;
       const before500 = (yield* Metric.value(Metric.withAttributes(httpRequests, attrs500))).count;
-      const logged: Array<Readonly<Record<string, unknown>>> = [];
+      const logged: Array<Effect.Success<typeof References.CurrentLogAnnotations>> = [];
       const collector = Logger.make(({ message, fiber }) => {
         if (JSON.stringify(message).includes("answered")) {
           logged.push(fiber.getRef(References.CurrentLogAnnotations));

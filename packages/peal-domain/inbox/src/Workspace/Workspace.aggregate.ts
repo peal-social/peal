@@ -57,12 +57,14 @@ export class Workspace extends Domain.Aggregate(
           : [WorkspaceErased.make({ socialAccounts: s.socialAccounts, automations: s.started })],
       AllowApplication: Effect.fn(function* (s, cmd) {
         yield* managing(cmd.workspaceId);
+
         return s.erased || s.applications.includes(cmd.clientId)
           ? []
           : [ApplicationAllowed.make({ clientId: cmd.clientId })];
       }),
       DisallowApplication: Effect.fn(function* (s, cmd) {
         yield* managing(cmd.workspaceId);
+
         return s.applications.includes(cmd.clientId)
           ? [ApplicationDisallowed.make({ clientId: cmd.clientId })]
           : [];

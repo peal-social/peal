@@ -3,6 +3,7 @@ import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { pageCursor } from "peal-domain-shared/PageCursor";
@@ -72,29 +73,40 @@ export const cursorOf = (row: Row): string =>
 export const parseCursor = Schema.decodeUnknownOption(PageCursor.codec);
 
 /** Each change applied in order: a change at or before `seq` was applied already. */
-export const applyChange = (row: Row, change: Change): Row => {
-  switch (change._tag) {
-    case "Attempted": {
-      const { status } = change;
+export const applyChange = (row: Row, change: Change): Row =>
+  Match.valueTags(change, {
+    Attempted: (attempted): Row => {
+      const { status } = attempted;
+      let nextStatus: Row["status"];
+      if (status._tag === "Pending") {
+        nextStatus = "pending";
+      } else if (status._tag === "Succeeded") {
+        nextStatus = "succeeded";
+      } else {
+        nextStatus = "failed";
+      }
       return {
         ...row,
-        attempts: [...row.attempts, change.attempt],
-        status:
-          status._tag === "Pending"
-            ? "pending"
-            : status._tag === "Succeeded"
-              ? "succeeded"
-              : "failed",
+        attempts: [...row.attempts, attempted.attempt],
+        status: nextStatus,
         reason: status._tag === "Failed" ? status.reason : null,
         nextAttemptAt: status._tag === "Pending" ? status.nextAttemptAt : null,
       };
-    }
-    case "Abandoned":
-      return { ...row, status: "failed", reason: change.reason, nextAttemptAt: null };
-    case "Resent":
-      return { ...row, run: change.run, status: "pending", reason: null, nextAttemptAt: null };
-  }
-};
+    },
+    Abandoned: (abandoned): Row => ({
+      ...row,
+      status: "failed",
+      reason: abandoned.reason,
+      nextAttemptAt: null,
+    }),
+    Resent: (resent): Row => ({
+      ...row,
+      run: resent.run,
+      status: "pending",
+      reason: null,
+      nextAttemptAt: null,
+    }),
+  });
 
 /**
  * The delivery log outside the model: the `DeliveryLog` projection writes
@@ -126,9 +138,13 @@ export class DeliveryIndex extends Context.Service<
   }
 >()("Peal/Webhooks/DeliveryIndex") {}
 
-const newestFirst = (a: Row, b: Row): number =>
-  DateTime.toEpochMillis(b.createdAt) - DateTime.toEpochMillis(a.createdAt) ||
-  (a.deliveryId < b.deliveryId ? 1 : a.deliveryId > b.deliveryId ? -1 : 0);
+const newestFirst = (a: Row, b: Row): number => {
+  const delta = DateTime.toEpochMillis(b.createdAt) - DateTime.toEpochMillis(a.createdAt);
+  if (delta !== 0) return delta;
+  if (a.deliveryId < b.deliveryId) return 1;
+  if (a.deliveryId > b.deliveryId) return -1;
+  return 0;
+};
 
 const after =
   (end: PageEnd) =>
@@ -160,7 +176,8 @@ export const memoryDeliveryIndex = () => {
       }),
     page: (workspaceId, filter, page) =>
       Effect.sync(() => {
-        const found = [...rows.values()]
+        const found = rows
+          .values()
           .map(({ row }) => row)
           .filter(
             (row) =>
@@ -170,6 +187,7 @@ export const memoryDeliveryIndex = () => {
               matches(filter.status, row.status) &&
               matches(filter.resourceId, row.resourceId),
           )
+          .toArray()
           .sort(newestFirst)
           .filter(Option.match(page.after, { onNone: () => () => true, onSome: after }));
         const entries = found.slice(0, page.take);
@@ -181,9 +199,11 @@ export const memoryDeliveryIndex = () => {
       }),
     ofWorkspace: (workspaceId) =>
       Effect.sync(() =>
-        [...rows.values()]
+        rows
+          .values()
           .filter(({ row }) => row.workspaceId === workspaceId)
-          .map(({ row }) => ({ deliveryId: row.deliveryId, eventId: row.eventId })),
+          .map(({ row }) => ({ deliveryId: row.deliveryId, eventId: row.eventId }))
+          .toArray(),
       ),
   });
 };

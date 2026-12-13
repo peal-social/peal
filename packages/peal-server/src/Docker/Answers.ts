@@ -16,19 +16,16 @@ import {
 import { type HttpSurface, normalizeHttpRoute, surfaceOfPath } from "../Route.ts";
 import { isUntraced } from "../Telemetry.ts";
 
-const productSurfaceForHttp = (surface: HttpSurface): ProductSurface => {
-  switch (surface) {
-    case "public_api":
-      return "api";
-    case "mcp":
-      return "mcp";
-    case "domain":
-    case "auth":
-      return "web";
-    case "internal":
-      return "internal";
-  }
+const productSurfaceByHttp: Readonly<Record<HttpSurface, ProductSurface>> = {
+  public_api: "api",
+  mcp: "mcp",
+  domain: "web",
+  auth: "web",
+  internal: "internal",
 };
+
+const productSurfaceForHttp = (surface: HttpSurface): ProductSurface =>
+  productSurfaceByHttp[surface];
 
 /**
  * One log line per answer, inside the request's span, so it carries the

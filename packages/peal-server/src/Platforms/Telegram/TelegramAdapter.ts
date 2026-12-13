@@ -2,6 +2,7 @@ import * as ResponseValidation from "@distilled.cloud/core/response-validation";
 import * as Telegram from "@distilled.cloud/telegram/telegram";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import type {
   Attached,
@@ -166,17 +167,18 @@ export const telegramAdapter = (settings: TelegramSettings) =>
     // --- Connecting -----------------------------------------------------
 
     /** A step of the sign-in Telegram answered: its refusal of the token or the chat, or unavailable. */
-    const signInFailure = (failure: SdkFailure, refused: (status: number) => SignInRefused) =>
-      failure._tag === "Answered" && failure.status < 500 && failure.status !== 429
-        ? refused(failure.status)
-        : Unavailable.make({
-            code:
-              failure._tag === "Answered"
-                ? `http${failure.status}`
-                : failure._tag === "NoAnswer"
-                  ? (failure.noAnswer.reason ?? "noAnswer")
-                  : "unreadableAnswer",
-          });
+    const signInFailure = (failure: SdkFailure, refused: (status: number) => SignInRefused) => {
+      if (failure._tag === "Answered" && failure.status < 500 && failure.status !== 429) {
+        return refused(failure.status);
+      }
+      if (failure._tag === "Answered") {
+        return Unavailable.make({ code: `http${failure.status}` });
+      }
+      if (failure._tag === "NoAnswer") {
+        return Unavailable.make({ code: failure.noAnswer.reason ?? "noAnswer" });
+      }
+      return Unavailable.make({ code: "unreadableAnswer" });
+    };
 
     const connect = ({
       identifier,
@@ -218,6 +220,7 @@ export const telegramAdapter = (settings: TelegramSettings) =>
           ),
         );
         if (!mayPost(chat.type, member)) return yield* SignInRefused.make({ reason: "cannotPost" });
+
         const title = chat.title === undefined || chat.title.trim() === "" ? null : chat.title;
         const reached: Reached = {
           platformAccountId: String(chat.id),
@@ -319,14 +322,14 @@ export const telegramAdapter = (settings: TelegramSettings) =>
     const sendStreamed = (
       call: PublishCall,
       method: "sendVideo" | "sendAnimation" | "sendMediaGroup",
-      fields: Readonly<Record<string, unknown>>,
+      fields: Readonly<Record<string, Schema.Json | undefined>>,
       parts: ReadonlyArray<{ readonly name: string; readonly file: File }>,
     ) =>
       Effect.gen(function* () {
         const form = streamedForm(
           Object.entries(fields).map(([name, value]) => ({
             name,
-            value: typeof value === "string" ? value : JSON.stringify(value),
+            value: Predicate.isString(value) ? value : JSON.stringify(value),
           })),
           parts.map(({ name, file }) => ({
             name,
@@ -369,6 +372,7 @@ export const telegramAdapter = (settings: TelegramSettings) =>
                     : refused.value.parameters.retry_after * 1000,
               },
         );
+
         return { _tag: "Ended" as const, outcome };
       });
 
@@ -389,6 +393,7 @@ export const telegramAdapter = (settings: TelegramSettings) =>
           },
           [{ name: method, file }],
         );
+
         if (sent._tag === "Ended") return sent.outcome;
         const message = bodyAs(OneAnswer)(sent.answer);
         if (Option.isNone(message))
@@ -424,6 +429,7 @@ export const telegramAdapter = (settings: TelegramSettings) =>
           },
           held.map(({ file }, index) => ({ name: `file${index}`, file })),
         );
+
         if (sent._tag === "Ended") return sent.outcome;
         const album = bodyAs(AlbumAnswer)(sent.answer);
         if (Option.isNone(album))
@@ -443,6 +449,7 @@ export const telegramAdapter = (settings: TelegramSettings) =>
         });
         if (!kinds.has(file.contentType))
           return yield* MediaRefused.make({ code: "unsupportedType" });
+
         return { file };
       });
 
@@ -503,6 +510,7 @@ export const telegramAdapter = (settings: TelegramSettings) =>
         const chatId = yield* chatOf(call);
         const sent = sentOf(call.platformPostId);
         if (Option.isNone(sent)) return yield* ContentRefused.make({ code: "invalidPlatformId" });
+
         return { chatId, sent: sent.value };
       });
 
@@ -519,6 +527,7 @@ export const telegramAdapter = (settings: TelegramSettings) =>
           onBot(http, api, call.grant.secret.accessToken),
           Effect.mapError(plainFailure),
         );
+
         return { alreadyGone: false };
       });
 

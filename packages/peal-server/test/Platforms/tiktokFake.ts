@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import type * as Schema from "effect/Schema";
 import { type PlatformAnswer, PlatformHttp } from "../../src/Platforms/PlatformHttp.ts";
 import type { Handler, Incoming, Reply } from "./fakeServers.ts";
 
@@ -20,13 +21,13 @@ const failed = (status: number, code: string): Reply => ({
   status,
   body: { error: { code, message: "synthetic message, never read", log_id: "synthetic-log" } },
 });
-const answered = (data: unknown): Reply => ({ status: 200, body: { data, error: ok } });
+const answered = <T>(data: T): Reply => ({ status: 200, body: { data, error: ok } });
 
 /** A FILE_UPLOAD or PULL_FROM_URL post the fake holds. */
 export interface TikTokPost {
   readonly publishId: string;
   readonly source: "FILE_UPLOAD" | "PULL_FROM_URL" | "PHOTO";
-  readonly body: Record<string, unknown>;
+  readonly body: Schema.JsonObject;
   readonly received: Array<{
     readonly first: number;
     readonly last: number;
@@ -129,15 +130,16 @@ export const fakeTikTok = (options: TikTokFakeOptions = {}) => {
     ) {
       const body = request.json as Record<string, { readonly source?: string } | undefined>;
       const publishId = `v_pub_synthetic~${posts.length + 1}`;
-      const source = request.path.includes("content")
-        ? "PHOTO"
-        : body["source_info"]?.source === "PULL_FROM_URL"
-          ? "PULL_FROM_URL"
-          : "FILE_UPLOAD";
+      let source: "PHOTO" | "PULL_FROM_URL" | "FILE_UPLOAD" = "FILE_UPLOAD";
+      if (request.path.includes("content")) {
+        source = "PHOTO";
+      } else if (body["source_info"]?.source === "PULL_FROM_URL") {
+        source = "PULL_FROM_URL";
+      }
       posts.push({
         publishId,
         source,
-        body: request.json as Record<string, unknown>,
+        body: request.json as Schema.JsonObject,
         received: [],
         done: source !== "FILE_UPLOAD",
         polls: 0,

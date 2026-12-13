@@ -1,14 +1,19 @@
 import core from "ultracite/oxlint/core";
 
-// Generated files and the reference clones in .local stay as their tools wrote
-// them.
+// Generated files, vendored upstream sources, and reference clones in .local
+// stay exactly as their upstream tools or repositories wrote them.
 export const generated = [
   "packages/peal-site/changelog.json",
   "packages/peal-blog/emdash-env.d.ts",
   ".local/**",
-  // Vendored upstream reference repositories (git subtrees).
+  // Vendored upstream reference repositories (git subtrees), MIT skills, and
+  // upstream effect-traits markdown & oxlint plugin files.
   ".repos",
   ".repos/**",
+  ".agents/skills/effect/**",
+  ".agents/skills/tear/**",
+  ".agents/traits/**",
+  "oxlint/**",
   // The GNU Affero General Public License's text, word for word and laid
   // out as the Free Software Foundation publishes it, so GitHub recognises
   // it.
@@ -23,13 +28,13 @@ export const generated = [
   // The n8n node's ESLint config, the file n8n's CLI writes, which its lint
   // compares with its own in strict mode (packages/peal-n8n/AGENTS.md).
   "packages/peal-n8n/eslint.config.mjs",
+  // Written by server generators and compared byte-for-byte with their output.
+  "packages/peal-server/src/Migrations.generated.ts",
+  "packages/peal-server/src/Auth/AuthSchema.ts",
 ];
 
-// The domain models and the packages over them, written to Alchemy's and
-// Effect's conventions, not Peal's: outside Ultracite's lint and format
-// rules, and under Alchemy's (oxlint.effect.config.ts and
-// oxfmt.effect.config.ts, run by scripts/lint-effect.ts).
-export const alchemyPackages = [
+// Packages built on Effect, Effect UI, and Alchemy.
+export const effectPackages = [
   "packages/peal-domain/**",
   "packages/peal-ai/**",
   "packages/peal-contract/**",
@@ -41,13 +46,20 @@ export const alchemyPackages = [
   "packages/peal-stacks/**",
 ];
 
-// The package that needs the old server, parked until it is ported to
-// the new one: tagged `parked` in its project.json too, which the root
-// scripts and CI leave out.
+// Parked until ported to the new server (tagged `parked` in its project.json).
 export const parked = ["packages/peal-load/**"];
 
-// Ultracite's formatting options inlined directly so `bun fmt` formats natively
-// without depending on the `oxfmt` package (ultracite/oxfmt imports `oxfmt`).
+// Non-TS files inside Effect packages keep their own tools' layouts
+// (contract's `out/openapi.json`, servers' cloud-init YAML templates, etc.).
+const effectNonCodeIgnores = effectPackages.flatMap((pattern) => {
+  const base = pattern.replace(/\/\*\*$/u, "");
+
+  return [
+    `${base}/**/*.{json,jsonc,yaml,yml,md,mdx,html,css}`,
+    `${base}/*.{json,jsonc,yaml,yml,md,mdx,html,css}`,
+  ];
+});
+
 export default {
   arrowParens: "always",
   bracketSameLine: false,
@@ -56,8 +68,9 @@ export default {
   ignorePatterns: [
     ...(core.ignorePatterns ?? []),
     ...generated,
-    ...alchemyPackages,
     ...parked,
+    "**/drizzle/**",
+    ...effectNonCodeIgnores,
   ],
   jsxSingleQuote: false,
   overrides: [
@@ -65,6 +78,17 @@ export default {
       // Compose and Nx files keep a wider layout.
       files: ["**/*.{yml,yaml,json}"],
       options: { printWidth: 100 },
+    },
+    {
+      // Effect & Alchemy packages keep Alchemy's 100-col / trailing-comma-all /
+      // compact import formatting.
+      files: effectPackages,
+      options: {
+        printWidth: 100,
+        sortImports: { newlinesBetween: false },
+        ternaries: true,
+        trailingComma: "all",
+      },
     },
   ],
   printWidth: 80,

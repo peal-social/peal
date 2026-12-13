@@ -1,3 +1,4 @@
+import type * as Schema from "effect/Schema";
 import type { Handler, Incoming, Reply } from "./fakeServers.ts";
 
 // LinkedIn for one member who administers one company page, as its
@@ -14,7 +15,7 @@ import type { Handler, Incoming, Reply } from "./fakeServers.ts";
 
 export interface FakeLinkedInPost {
   readonly urn: string;
-  readonly body: Record<string, unknown>;
+  readonly body: Schema.MutableJsonObject;
   readonly createdAt: number;
 }
 
@@ -98,12 +99,9 @@ export const fakeLinkedIn = (
 
   const tokenHandler: Handler = (request) => {
     const fields = new URLSearchParams(request.text);
-    const app =
-      fields.get("client_id") === apps.pages.id
-        ? "pages"
-        : fields.get("client_id") === apps.profiles.id
-          ? "profiles"
-          : null;
+    let app: "pages" | "profiles" | null = null;
+    if (fields.get("client_id") === apps.pages.id) app = "pages";
+    else if (fields.get("client_id") === apps.profiles.id) app = "profiles";
     const secret = app === null ? null : apps[app].secret;
     if (app === null || fields.get("client_secret") !== secret)
       return { status: 401, body: { error: "invalid_client" } };
@@ -263,7 +261,7 @@ export const fakeLinkedIn = (
       };
     }
     if (method === "POST" && path === "/rest/posts") {
-      const body = request.json as Record<string, unknown>;
+      const body = request.json as Schema.MutableJsonObject;
       const author = body["author"];
       if (app === "pages" ? author !== page : author !== person) return error(403, "ACCESS_DENIED");
       nextPost += 1;
@@ -294,7 +292,7 @@ export const fakeLinkedIn = (
       }
       if (method === "POST" && request.headers["x-restli-method"] === "PARTIAL_UPDATE") {
         if (found === undefined) return error(404, "NOT_FOUND");
-        const patch = request.json as { patch: { $set: Record<string, unknown> } };
+        const patch = request.json as { patch: { $set: Schema.MutableJsonObject } };
         Object.assign(found.body, patch.patch.$set);
         return { status: 204 };
       }

@@ -166,7 +166,8 @@ for (const [name, stores, available] of implementations) {
             yield* store.forgetSocialAccount(id.account, true);
             assert.strictEqual((yield* store.facts([id.comment("a")]))[0]?.text, "");
             yield* store.removeThread(id.thread);
-            assert.deepStrictEqual(yield* store.facts([id.comment("a")]), []);
+            const remaining = yield* store.facts([id.comment("a")]);
+            assert.deepStrictEqual(remaining, []);
           }),
         );
 
@@ -211,18 +212,21 @@ for (const [name, stores, available] of implementations) {
                 index
                   .page(id.ws, filter, first(10))
                   .pipe(Effect.map((each) => each.entries.map((row) => row.threadId)));
-              assert.deepStrictEqual(yield* listedBy({ socialAccountId: id.account }), [id.thread]);
-              assert.deepStrictEqual(
-                yield* listedBy({ socialAccountId: SocialAccountId.make(`other-${unique()}`) }),
-                [],
-              );
-              assert.deepStrictEqual(yield* listedBy({ threadId: id.thread, waiting: true }), [
-                id.thread,
-              ]);
-              assert.deepStrictEqual(yield* listedBy({ waiting: false }), []);
+              const byAccount = yield* listedBy({ socialAccountId: id.account });
+              assert.deepStrictEqual(byAccount, [id.thread]);
+              const byOtherAccount = yield* listedBy({
+                socialAccountId: SocialAccountId.make(`other-${unique()}`),
+              });
+              assert.deepStrictEqual(byOtherAccount, []);
+              const waitingThread = yield* listedBy({ threadId: id.thread, waiting: true });
+              assert.deepStrictEqual(waitingThread, [id.thread]);
+              const notWaitingBefore = yield* listedBy({ waiting: false });
+              assert.deepStrictEqual(notWaitingBefore, []);
               yield* store.mark(id.comment("b"), { answered: false, archived: true });
-              assert.deepStrictEqual(yield* listedBy({ waiting: true }), []);
-              assert.deepStrictEqual(yield* listedBy({ waiting: false }), [id.thread]);
+              const waitingAfter = yield* listedBy({ waiting: true });
+              assert.deepStrictEqual(waitingAfter, []);
+              const notWaitingAfter = yield* listedBy({ waiting: false });
+              assert.deepStrictEqual(notWaitingAfter, [id.thread]);
               const listed = yield* store.page(id.thread, first(10));
               assert.deepStrictEqual(
                 listed.entries.map((row) => [row.commentId, row.answered]).sort(byText),
@@ -242,7 +246,8 @@ for (const [name, stores, available] of implementations) {
                 0,
               );
               yield* index.remove(id.thread);
-              assert.isTrue(Option.isNone(yield* index.get(id.thread)));
+              const removed = yield* index.get(id.thread);
+              assert.isTrue(Option.isNone(removed));
             }),
         );
 
@@ -303,13 +308,15 @@ for (const [name, stores, available] of implementations) {
               ]);
               assert.deepStrictEqual(again.received, []);
               yield* read(3, [conversation("one", ["hi"])]);
-              assert.isTrue(Option.isSome(yield* store.facts(two)));
+              const keptTwo = yield* store.facts(two);
+              assert.isTrue(Option.isSome(keptTwo));
               assert.deepStrictEqual(
                 (yield* store.messages(one, first(10))).entries.map((m) => m.text),
                 ["hi"],
               );
               yield* read(4, [conversation("one", ["hi"])]);
-              assert.isTrue(Option.isNone(yield* store.facts(two)));
+              const droppedTwo = yield* store.facts(two);
+              assert.isTrue(Option.isNone(droppedTwo));
               yield* store.takeBack(id.account, ["one-hi"]);
               assert.deepStrictEqual((yield* store.messages(one, first(10))).entries, []);
               const listed = yield* store.page(id.ws, {}, first(10));
@@ -336,7 +343,8 @@ for (const [name, stores, available] of implementations) {
                 [false],
               );
               yield* store.purge(at("2027-01-30T00:00:00Z"));
-              assert.isTrue(Option.isNone(yield* store.facts(one)));
+              const purgedOne = yield* store.facts(one);
+              assert.isTrue(Option.isNone(purgedOne));
             }),
         );
 
@@ -367,7 +375,8 @@ for (const [name, stores, available] of implementations) {
                   review("old", "2026-10-01T12:00:00Z"),
                 ],
               });
-              assert.isTrue(Option.isNone(yield* store.facts(ReviewId.make(`${id.account}/old`))));
+              const expiredReview = yield* store.facts(ReviewId.make(`${id.account}/old`));
+              assert.isTrue(Option.isNone(expiredReview));
               yield* store.doubt({
                 reviewId: ReviewId.make(`${id.account}/a`),
                 replyId: ReplyId.make("r#1"),
@@ -507,7 +516,8 @@ for (const [name, stores, available] of implementations) {
                 complete: true,
                 reviews: [],
               });
-              assert.isTrue(Option.isNone(yield* store.facts(ReviewId.make(`${id.account}/a`))));
+              const removedReview = yield* store.facts(ReviewId.make(`${id.account}/a`));
+              assert.isTrue(Option.isNone(removedReview));
             }),
         );
 
@@ -601,15 +611,16 @@ for (const [name, stores, available] of implementations) {
                 kind: "story_reply",
                 at: at("2026-11-30T12:32:00Z"),
               });
-              assert.strictEqual(
-                yield* matches.messageTrigger(id.account, "mid-story-1"),
-                "story_reply",
-              );
-              assert.strictEqual(yield* matches.messageTrigger(id.account, "mid-unknown"), null);
+              const triggerKind = yield* matches.messageTrigger(id.account, "mid-story-1");
+              assert.strictEqual(triggerKind, "story_reply");
+              const unknownTrigger = yield* matches.messageTrigger(id.account, "mid-unknown");
+              assert.strictEqual(unknownTrigger, null);
 
               yield* matches.remove(automationId);
-              assert.deepStrictEqual(yield* matches.latest(automationId, 10), []);
-              assert.deepStrictEqual(yield* matches.misses(automationId, 10), []);
+              const latestAfterRemove = yield* matches.latest(automationId, 10);
+              assert.deepStrictEqual(latestAfterRemove, []);
+              const missesAfterRemove = yield* matches.misses(automationId, 10);
+              assert.deepStrictEqual(missesAfterRemove, []);
               yield* locations.follow(id.account, id.ws, at("1990-01-01T00:00:00Z"));
               assert.isTrue(
                 (yield* locations.due(at("1990-01-01T00:00:00Z"), 1000)).some(
@@ -792,7 +803,8 @@ for (const [name, stores, available] of implementations) {
                 participants: [{ platformId: "ig-p1", handle: "@claire", displayName: "Claire" }],
                 interactedAt: at("2026-12-05T10:30:00Z"),
               });
-              const reloaded = Option.getOrThrow(yield* store.get(id.ws, linkedId));
+              const reloadedOption = yield* store.get(id.ws, linkedId);
+              const reloaded = Option.getOrThrow(reloadedOption);
               assert.strictEqual(reloaded.isSubscribed, false);
               assert.strictEqual(
                 DateTime.toEpochMillis(reloaded.lastInteractionAt!),
@@ -800,15 +812,14 @@ for (const [name, stores, available] of implementations) {
               );
 
               // Custom field set + delete + cascade delete on definition removal
-              const withField = Option.getOrThrow(
-                yield* store.setFieldValue(
-                  id.ws,
-                  linkedId,
-                  "plan_tier",
-                  "pro",
-                  at("2026-12-05T10:35:00Z"),
-                ),
+              const withFieldOption = yield* store.setFieldValue(
+                id.ws,
+                linkedId,
+                "plan_tier",
+                "pro",
+                at("2026-12-05T10:35:00Z"),
               );
+              const withField = Option.getOrThrow(withFieldOption);
               assert.deepStrictEqual(withField.fields, { plan_tier: "pro" });
 
               // participantKeysWithTags + ConversationStore participantKeys filter
@@ -869,14 +880,16 @@ for (const [name, stores, available] of implementations) {
                 Option.getOrThrow(def).fieldId,
               );
               assert.isTrue(fieldDeleted);
-              const afterDefDelete = Option.getOrThrow(yield* store.get(id.ws, linkedId));
+              const afterDefDeleteOption = yield* store.get(id.ws, linkedId);
+              const afterDefDelete = Option.getOrThrow(afterDefDeleteOption);
               assert.deepStrictEqual(afterDefDelete.fields, {});
 
               // Workspace erasure wipes all contacts & fields
               yield* store.removeWorkspace(id.ws);
               const afterErase = yield* store.page(id.ws, {}, first(10));
               assert.deepStrictEqual(afterErase.entries, []);
-              assert.deepStrictEqual(yield* store.listCustomFields(id.ws), []);
+              const remainingFields = yield* store.listCustomFields(id.ws);
+              assert.deepStrictEqual(remainingFields, []);
             }),
         );
 
@@ -911,14 +924,13 @@ for (const [name, stores, available] of implementations) {
               assert.strictEqual(created.counts.total, 0);
 
               // Update draft
-              const updated = Option.getOrThrow(
-                yield* store.update(
-                  id.ws,
-                  bcId,
-                  { name: "Product Launch v2" },
-                  at("2026-12-05T10:05:00Z"),
-                ),
+              const updatedOption = yield* store.update(
+                id.ws,
+                bcId,
+                { name: "Product Launch v2" },
+                at("2026-12-05T10:05:00Z"),
               );
+              const updated = Option.getOrThrow(updatedOption);
               assert.strictEqual(updated.name, "Product Launch v2");
 
               // Add recipients with deduplication
@@ -967,7 +979,8 @@ for (const [name, stores, available] of implementations) {
                 at: at("2026-12-05T10:10:04Z"),
               });
 
-              const fetched = Option.getOrThrow(yield* store.get(id.ws, bcId));
+              const fetchedOption = yield* store.get(id.ws, bcId);
+              const fetched = Option.getOrThrow(fetchedOption);
               assert.deepStrictEqual(fetched.counts, {
                 total: 2,
                 pending: 0,
@@ -1020,16 +1033,19 @@ for (const [name, stores, available] of implementations) {
               assert.isTrue(Option.isSome(claimed));
               assert.strictEqual(Option.getOrThrow(claimed).status, "sending");
               // Second claim on already-sending broadcast fails atomically
-              assert.isTrue(
-                Option.isNone(
-                  yield* store.claimBroadcast(id.ws, otherBcId, at("2026-12-05T11:01:01Z")),
-                ),
+              const secondClaimAttempt = yield* store.claimBroadcast(
+                id.ws,
+                otherBcId,
+                at("2026-12-05T11:01:01Z"),
               );
+              assert.isTrue(Option.isNone(secondClaimAttempt));
               // Heartbeat advances updatedAt while sending
-              assert.strictEqual(
-                yield* store.heartbeatSending(id.ws, otherBcId, at("2026-12-05T11:03:00Z")),
-                true,
+              const heartbeated = yield* store.heartbeatSending(
+                id.ws,
+                otherBcId,
+                at("2026-12-05T11:03:00Z"),
               );
+              assert.strictEqual(heartbeated, true);
               // Not stale at 11:05 when cutoff is 11:00
               const staleEarly = yield* store.staleSending(at("2026-12-05T11:00:00Z"), 10);
               assert.isFalse(staleEarly.some((b) => b.broadcastId === otherBcId));
@@ -1060,10 +1076,12 @@ for (const [name, stores, available] of implementations) {
                 [{ contactId: contactC, platformUserId: "tg-c" }],
                 at("2026-12-05T11:01:00Z"),
               );
-              assert.strictEqual(
-                yield* store.claimRecipient(otherBcId, contactC, at("2026-12-05T11:02:00Z")),
-                true,
+              const claimedRecipientC = yield* store.claimRecipient(
+                otherBcId,
+                contactC,
+                at("2026-12-05T11:02:00Z"),
               );
+              assert.strictEqual(claimedRecipientC, true);
               const failedCount = yield* store.failStaleRecipients(
                 at("2026-12-05T11:04:00Z"),
                 "interrupted",
@@ -1076,7 +1094,8 @@ for (const [name, stores, available] of implementations) {
                 platformMessageId: "late-zombie-msg",
                 at: at("2026-12-05T11:10:00Z"),
               });
-              const afterZombie = Option.getOrThrow(yield* store.get(id.ws, otherBcId));
+              const afterZombieOption = yield* store.get(id.ws, otherBcId);
+              const afterZombie = Option.getOrThrow(afterZombieOption);
               assert.strictEqual(afterZombie.counts.failed, 1);
               assert.strictEqual(afterZombie.counts.sent, 0);
 
@@ -1085,26 +1104,27 @@ for (const [name, stores, available] of implementations) {
                 scheduledAt: null,
                 at: at("2026-12-05T11:11:00Z"),
               });
-              assert.strictEqual(
-                yield* store.heartbeatSending(id.ws, otherBcId, at("2026-12-05T11:11:01Z")),
-                false,
+              const heartbeatCancelled = yield* store.heartbeatSending(
+                id.ws,
+                otherBcId,
+                at("2026-12-05T11:11:01Z"),
               );
+              assert.strictEqual(heartbeatCancelled, false);
               const blockedOverwrite = yield* store.setStatus(id.ws, otherBcId, "completed", {
                 expectedStatuses: ["sending"],
                 completedAt: at("2026-12-05T11:11:02Z"),
                 at: at("2026-12-05T11:11:02Z"),
               });
               assert.isTrue(Option.isNone(blockedOverwrite));
-              assert.strictEqual(
-                Option.getOrThrow(yield* store.get(id.ws, otherBcId)).status,
-                "cancelled",
-              );
+              const cancelledBroadcast = yield* store.get(id.ws, otherBcId);
+              assert.strictEqual(Option.getOrThrow(cancelledBroadcast).status, "cancelled");
 
               // Workspace erasure wipes all broadcasts and recipients
               yield* store.removeWorkspace(id.ws);
               const afterErase = yield* store.page(id.ws, {}, first(10));
               assert.deepStrictEqual(afterErase.entries, []);
-              assert.strictEqual(Option.isNone(yield* store.get(id.ws, bcId)), true);
+              const erasedBroadcast = yield* store.get(id.ws, bcId);
+              assert.strictEqual(Option.isNone(erasedBroadcast), true);
             }),
         );
 
@@ -1248,7 +1268,8 @@ for (const [name, stores, available] of implementations) {
               assert.strictEqual(rt.medianFirstResponseSeconds, 120);
               assert.strictEqual(rt.medianResolutionSeconds, 120);
 
-              const single = Option.getOrThrow(yield* analytics.conversation(id.ws, convId));
+              const singleOption = yield* analytics.conversation(id.ws, convId);
+              const single = Option.getOrThrow(singleOption);
               assert.strictEqual(single.messages.length, 2);
               const otherWorkspaceView = yield* analytics.conversation(
                 WorkspaceId.make(`ws-other-${unique()}`),

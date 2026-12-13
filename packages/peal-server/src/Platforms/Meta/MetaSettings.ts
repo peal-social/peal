@@ -38,6 +38,7 @@ const appOf = (prefix: string) =>
       return yield* Effect.die(new Error(`${prefix}_APP_ID and ${prefix}_APP_SECRET go together`));
     if (!appIdPattern.test(id))
       return yield* Effect.die(new Error(`${prefix}_APP_ID is not an app id`));
+
     const app: MetaApp = { appId: id, appSecret: Redacted.make(secret) };
     return app;
   });
@@ -102,13 +103,11 @@ export const metaSettings = Effect.gen(function* () {
     comments: yield* listed("PEAL_INBOX_PLATFORMS"),
     messages: yield* listed("PEAL_INBOX_MESSAGES"),
     humanAgent: yield* humanAgentConfig,
-    instagramConfigId: yield* Effect.flatMap(configIdConfig, (value) =>
-      value === ""
-        ? Effect.succeed(null)
-        : /^\d{1,32}$/u.test(value)
-          ? Effect.succeed(value)
-          : Effect.die(new Error("META_INSTAGRAM_CONFIG_ID is not a configuration id")),
-    ),
+    instagramConfigId: yield* Effect.flatMap(configIdConfig, (value) => {
+      if (value === "") return Effect.succeed(null);
+      if (/^\d{1,32}$/u.test(value)) return Effect.succeed(value);
+      return Effect.die(new Error("META_INSTAGRAM_CONFIG_ID is not a configuration id"));
+    }),
   };
   // Unified login runs on the main app's Facebook Login for Business.
   if (settings.instagramConfigId !== null && settings.meta === null) {
@@ -116,5 +115,6 @@ export const metaSettings = Effect.gen(function* () {
       new Error("META_INSTAGRAM_CONFIG_ID needs META_APP_ID and META_APP_SECRET"),
     );
   }
+
   return settings;
 }).pipe(Effect.orDie);

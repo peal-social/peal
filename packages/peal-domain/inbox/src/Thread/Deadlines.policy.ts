@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import { removalOf } from "./Cadence.ts";
 import { CloseThread } from "./CloseThread.command.ts";
 import { ExpireComments } from "./ExpireComments.command.ts";
@@ -26,36 +27,40 @@ export class Deadlines extends Domain.Policy(
 export const DeadlinesLive = Deadlines.toLayer(
   Effect.gen(function* () {
     const threads = yield* Thread;
+
     return Effect.fn(function* ({ source, event, envelope }) {
-      switch (event._tag) {
-        case "ThreadFollowed":
-          yield* threads.schedule(CloseThread.make({ threadId: source.id }), {
-            at: event.windowEndsAt,
+      yield* Match.valueTags(event, {
+        ThreadFollowed: (followed) =>
+          threads.schedule(CloseThread.make({ threadId: source.id }), {
+            at: followed.windowEndsAt,
             commandId: `close:${source.id}`,
-          });
-          return;
-        case "ThreadRead":
-          if (event.refreshBy === null) return;
-          yield* threads.schedule(ExpireComments.make({ threadId: source.id }), {
-            at: event.refreshBy,
-            commandId: `refresh:${source.id}`,
-          });
-          return;
-        case "ThreadEnded":
-          yield* threads.schedule(RemoveThread.make({ threadId: source.id }), {
-            at: removalOf(envelope.at),
-            commandId: `remove:${source.id}`,
-          });
-          yield* threads
-            .unschedule(source, `close:${source.id}`)
+          }),
+        ThreadRead: (read) =>
+          read.refreshBy === null
+            ? Effect.void
+            : threads.schedule(ExpireComments.make({ threadId: source.id }), {
+                at: read.refreshBy,
+                commandId: `refresh:${source.id}`,
+              }),
+        ThreadEnded: () =>
+          threads
+            .schedule(RemoveThread.make({ threadId: source.id }), {
+              at: removalOf(envelope.at),
+              commandId: `remove:${source.id}`,
+            })
             .pipe(
-              Effect.catchTag(
-                ["AlreadyExecuted", "AlreadyCancelled", "NotScheduled"],
-                () => Effect.void,
+              Effect.flatMap(() =>
+                threads
+                  .unschedule(source, `close:${source.id}`)
+                  .pipe(
+                    Effect.catchTag(
+                      ["AlreadyExecuted", "AlreadyCancelled", "NotScheduled"],
+                      () => Effect.void,
+                    ),
+                  ),
               ),
-            );
-          return;
-      }
+            ),
+      });
     });
   }),
 );

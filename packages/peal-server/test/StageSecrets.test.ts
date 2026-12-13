@@ -88,12 +88,10 @@ describe("a server's stage's own secrets", () => {
 
   it.effect("are refused unset on a public address, outside a deploy's evaluation", () =>
     Effect.gen(function* () {
-      assert.isTrue(
-        Exit.isFailure(yield* digestKeyOf.pipe(Effect.provide(publicAddress), Effect.exit)),
-      );
-      assert.isTrue(
-        Exit.isFailure(yield* linkSecret.pipe(Effect.provide(publicAddress), Effect.exit)),
-      );
+      const digestExit = yield* digestKeyOf.pipe(Effect.provide(publicAddress), Effect.exit);
+      assert.isTrue(Exit.isFailure(digestExit));
+      const linkExit = yield* linkSecret.pipe(Effect.provide(publicAddress), Effect.exit);
+      assert.isTrue(Exit.isFailure(linkExit));
     }),
   );
 

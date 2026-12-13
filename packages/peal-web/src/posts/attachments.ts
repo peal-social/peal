@@ -1,4 +1,4 @@
-import { Array as Arr } from "effect";
+import { Array } from "effect";
 import { maxMediaPerPost } from "peal-domain-publishing/Rules/PostText";
 import type { Media, MediaAttachment } from "#posts/shapes.ts";
 
@@ -20,7 +20,7 @@ export const attach = (
 ): readonly MediaAttachment[] => {
   const attached = new Set(attachments.map(({ mediaId }) => mediaId));
 
-  const fresh = Arr.dedupeWith(
+  const fresh = Array.dedupeWith(
     added.filter(({ id }) => !attached.has(id)),
     (left, right) => left.id === right.id,
   );

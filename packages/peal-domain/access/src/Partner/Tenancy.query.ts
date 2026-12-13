@@ -40,8 +40,10 @@ export class Tenancy extends Domain.Query(
 export const TenancyLive = Tenancy.toLayer(
   Effect.gen(function* () {
     const partners = yield* Partner;
+
     return Effect.fn(function* (input) {
       const state = yield* partners.get(Partner.ref(input.partnerId));
+
       return state._tag === "Open"
         ? {
             _tag: "Open" as const,

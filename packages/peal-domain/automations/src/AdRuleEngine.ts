@@ -20,11 +20,17 @@ import { parseDurationMs, scheduleIntervalMs } from "./RuleSpec.ts";
 import { RunId } from "./Run/Run.id.ts";
 import { RunStore } from "./Run/RunStore.ts";
 
+export interface ComputedBudget {
+  readonly newBudget: number;
+  readonly raiseAmount: number;
+  readonly raisePercent: number;
+}
+
 /** Compute the target budget for a `rebudget` action given the current budget in minor units. */
 export const computeNewBudget = (
   currentBudget: number,
   action: AdRuleSpec["action"],
-): { readonly newBudget: number; readonly raiseAmount: number; readonly raisePercent: number } => {
+): ComputedBudget => {
   const mode = action.mode ?? "percent";
   const delta = action.delta ?? 0;
   let target =
@@ -42,7 +48,7 @@ export const computeNewBudget = (
   return { newBudget: target, raiseAmount, raisePercent };
 };
 
-const adFactsOf = (obj: AdObjectMetrics): Readonly<Record<string, unknown>> => ({
+const adFactsOf = (obj: AdObjectMetrics) => ({
   ad: {
     id: obj.objectId,
     adAccountId: obj.adAccountId,
@@ -445,6 +451,7 @@ export const undoAdRuleActivity = (args: {
       undoneAt: args.now,
     };
     yield* adRuleStore.putActivity(updated);
+
     return updated;
   });
 

@@ -28,8 +28,10 @@ export const BelongingsLive = Belongings.toLayer(
   Effect.gen(function* () {
     const memberships = yield* Memberships;
     const workspaces = yield* Workspace;
+
     return Effect.fn(function* ({ userId }) {
       yield* staffOnly();
+
       return { workspaces: yield* belongingsOf(memberships, workspaces, userId) };
     });
   }),

@@ -49,6 +49,7 @@ export const PendingInvitationsLive = PendingInvitations.toLayer(
   Effect.gen(function* () {
     const workspaces = yield* Workspace;
     const vault = yield* Domain.Vault;
+
     return Effect.fn(function* ({ workspaceId }) {
       yield* memberWith(inviteMembers, workspaceId);
       const state = yield* workspaces.get(Workspace.ref(workspaceId));
@@ -72,6 +73,7 @@ export const PendingInvitationsLive = PendingInvitations.toLayer(
           })),
         { concurrency: 1 },
       );
+
       return { invitations };
     });
   }),

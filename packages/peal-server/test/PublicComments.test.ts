@@ -102,6 +102,7 @@ const connectAccount = (
       accounts.Access.get(socialAccountId, { atLeast: [] }).pipe(Effect.orDie),
       (access) => access?._tag === "Connected",
     );
+
     return socialAccountId;
   });
 
@@ -122,7 +123,8 @@ describe("the public comments API (/api/v1/inbox/comments)", () => {
           "messages:send",
         ]);
         const readOnlyKey = yield* keyOf(ownerSession, ws, ["inbox:read"]);
-        const viewerHeaders = browser(yield* join(ws, "viewer", "viewer"), ws);
+        const viewerSession = yield* join(ws, "viewer", "viewer");
+        const viewerHeaders = browser(viewerSession, ws);
 
         const fbAccount = yield* connectAccount(ws, "facebook", "fb-page", ownerHeaders);
         const brokenAccount = yield* connectAccount(ws, "x", "x-broken", ownerHeaders);
@@ -442,7 +444,8 @@ describe("the public comments API (/api/v1/inbox/comments)", () => {
         assert.strictEqual(viewerRead.status, 200);
 
         yield* openWorkspace(otherWs);
-        const outsider = browser(yield* join(otherWs, "admin", "outsider"), otherWs);
+        const outsiderSession = yield* join(otherWs, "admin", "outsider");
+        const outsider = browser(outsiderSession, otherWs);
         const stranger = yield* call(
           HttpClientRequest.get(`/api/v1/inbox/comments/${postId}`),
           outsider,

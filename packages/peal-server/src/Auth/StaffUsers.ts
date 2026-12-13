@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
+import * as Predicate from "effect/Predicate";
 import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
 import { UserId } from "peal-domain-shared/User.id";
 import { Auth } from "./Auth.ts";
@@ -14,7 +15,7 @@ import { Authenticator } from "./Authenticator.ts";
 // these are routes of the server's own, beside each model's staff Api,
 // and read only: no action on an account is offered here.
 
-const answer = (status: number, body: unknown) =>
+const answer = <T>(status: number, body: T) =>
   HttpServerResponse.jsonUnsafe(body, { status, headers: { "cache-control": "no-store" } });
 
 const inAuth = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
@@ -44,18 +45,33 @@ const staffOnly = <E, R>(read: Effect.Effect<HttpServerResponse.HttpServerRespon
     return yield* read;
   });
 
-const isoOf = (value: unknown): string | null =>
-  value instanceof Date ? value.toISOString() : typeof value === "string" ? value : null;
+interface StaffUserRow {
+  readonly id?: string | null | undefined;
+  readonly name?: string | null | undefined;
+  readonly email?: string | null | undefined;
+  readonly emailVerified?: boolean | null | undefined;
+  readonly role?: string | null | undefined;
+  readonly banned?: boolean | null | undefined;
+  readonly twoFactorEnabled?: boolean | null | undefined;
+  readonly banReason?: string | null | undefined;
+  readonly createdAt?: Date | string | null | undefined;
+  readonly banExpires?: Date | string | null | undefined;
+}
+
+const isoOf = (value: Date | string | null | undefined): string | null => {
+  if (value instanceof Date) return value.toISOString();
+  return Predicate.isString(value) ? value : null;
+};
 
 /** One account as the search lists it. */
-const summaryOf = (row: Record<string, unknown>) => ({
-  userId: String(row["id"]),
-  name: typeof row["name"] === "string" ? row["name"] : null,
-  email: typeof row["email"] === "string" ? row["email"] : null,
-  emailVerified: row["emailVerified"] === true,
-  role: typeof row["role"] === "string" ? row["role"] : null,
-  banned: row["banned"] === true,
-  createdAt: isoOf(row["createdAt"]),
+const summaryOf = (row: StaffUserRow) => ({
+  userId: String(row.id),
+  name: Predicate.isString(row.name) ? row.name : null,
+  email: Predicate.isString(row.email) ? row.email : null,
+  emailVerified: row.emailVerified === true,
+  role: Predicate.isString(row.role) ? row.role : null,
+  banned: row.banned === true,
+  createdAt: isoOf(row.createdAt),
 });
 
 /**
@@ -75,7 +91,7 @@ const users = staffOnly(
     const rows =
       query === ""
         ? yield* Effect.promise(() =>
-            adapter.findMany<Record<string, unknown>>({
+            adapter.findMany<StaffUserRow>({
               model: "user",
               where: [],
               sortBy: { field: "createdAt", direction: "desc" },
@@ -86,7 +102,7 @@ const users = staffOnly(
             ["email", "name"] as const,
             (field) =>
               Effect.promise(() =>
-                adapter.findMany<Record<string, unknown>>({
+                adapter.findMany<StaffUserRow>({
                   model: "user",
                   where: [
                     {
@@ -101,6 +117,7 @@ const users = staffOnly(
               ),
             { concurrency: 2 },
           ).pipe(Effect.map(([byEmail, byName]) => [...(byEmail ?? []), ...(byName ?? [])]));
+
     const seen = new Set<string>();
     const found = (rows ?? [])
       .filter((row) => (seen.has(String(row["id"])) ? false : (seen.add(String(row["id"])), true)))
@@ -129,7 +146,7 @@ const user = staffOnly(
     const instance = yield* inAuth(auth.auth);
     const context = yield* Effect.promise(() => instance.$context);
     const row = yield* Effect.promise(() =>
-      context.adapter.findOne<Record<string, unknown>>({
+      context.adapter.findOne<StaffUserRow>({
         model: "user",
         where: [{ field: "id", value: userId }],
       }),
@@ -141,15 +158,17 @@ const user = staffOnly(
         context.internalAdapter.listSessions(userId),
       ]),
     );
-    const now = DateTime.toEpochMillis(yield* DateTime.now);
+    const nowUtc = yield* DateTime.now;
+    const now = DateTime.toEpochMillis(nowUtc);
     const access = yield* AccessInternalApi.Client;
     const { workspaces } = yield* access
       .WorkspacesOf({ userId: UserId.make(userId) })
       .pipe(Effect.orDie);
+
     return answer(200, {
       ...summaryOf(row),
       twoStepEnabled: row["twoFactorEnabled"] === true,
-      banReason: typeof row["banReason"] === "string" ? row["banReason"] : null,
+      banReason: Predicate.isString(row["banReason"]) ? row["banReason"] : null,
       banExpiresAt: isoOf(row["banExpires"]),
       signInMethods: accounts.map((account) =>
         account.providerId === "credential" ? "password" : account.providerId,

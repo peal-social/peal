@@ -16,6 +16,7 @@ import { ProductAnalyticsSettings } from "./ProductAnalyticsSettings.ts";
 export const ProductAnalyticsLive = Layer.unwrap(
   Effect.gen(function* () {
     const settings = yield* ProductAnalyticsSettings;
+
     return Option.match(settings, {
       onNone: () => ProductAnalytics.none,
       onSome: (on) =>

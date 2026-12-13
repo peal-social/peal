@@ -52,10 +52,23 @@ const lookupPartnerLink = Effect.fn("Webhooks.lookupPartnerLink")(function* (
       workspaceExternalId = tenancy.customers[workspaceId] ?? null;
     }
   }
+
   if (cache.size >= maxPartnerLookupCache) cache.clear();
   cache.set(workspaceId, { partnerId, workspaceExternalId, until: now + partnerLookupTtlMs });
   return { partnerId, workspaceExternalId };
 });
+
+export type TellingValue =
+  | string
+  | number
+  | boolean
+  | null
+  | undefined
+  | DateTime.Utc
+  | ReadonlyArray<TellingValue>
+  | { readonly [key: string]: TellingValue };
+
+export type TellingData = Readonly<Record<string, TellingValue>>;
 
 /** What another model tells the workspace's endpoints: the catalogue's `type` and `data`, before they are checked. */
 export interface Telling {
@@ -66,7 +79,7 @@ export interface Telling {
   readonly resourceId: string;
   readonly socialAccountIds: ReadonlyArray<SocialAccountId> | null;
   readonly type: string;
-  readonly data: Record<string, unknown>;
+  readonly data: TellingData;
 }
 
 const decodeTold = Schema.decodeUnknownEffect(Told);

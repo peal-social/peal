@@ -63,6 +63,7 @@ export class Enrollment extends Domain.Aggregate(
     decide: {
       EnrollContact: Effect.fn(function* (s, cmd) {
         yield* memberWith(manageAutomations, cmd.workspaceId);
+
         if (s._tag === "Present" && s.status === "active") return [];
         const cycle = s._tag === "Present" ? cycleOf(s) + 1 : 1;
         return [
@@ -104,6 +105,7 @@ export class Enrollment extends Domain.Aggregate(
             contactId: cmd.contactId,
           });
         }
+
         return [EnrollmentStopped.make({ reason: "manual_unenroll", cycle: cycleOf(s) })];
       }),
       AdvanceEnrollment: (s, cmd) =>

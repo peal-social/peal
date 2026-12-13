@@ -26,20 +26,20 @@ export type SdkFailure =
   | { readonly _tag: "Unreadable" };
 
 // The status of each of core's classes for a failed response.
-const statusOfClass: Readonly<Record<string, number>> = {
-  BadRequest: 400,
-  Unauthorized: 401,
-  Forbidden: 403,
-  NotFound: 404,
-  Conflict: 409,
-  UnprocessableEntity: 422,
-  Locked: 423,
-  TooManyRequests: 429,
-  InternalServerError: 500,
-  BadGateway: 502,
-  ServiceUnavailable: 503,
-  GatewayTimeout: 504,
-};
+const statusOfClass: ReadonlyMap<string, number> = new Map([
+  ["BadRequest", 400],
+  ["Unauthorized", 401],
+  ["Forbidden", 403],
+  ["NotFound", 404],
+  ["Conflict", 409],
+  ["UnprocessableEntity", 422],
+  ["Locked", 423],
+  ["TooManyRequests", 429],
+  ["InternalServerError", 500],
+  ["BadGateway", 502],
+  ["ServiceUnavailable", 503],
+  ["GatewayTimeout", 504],
+]);
 
 // `optional`: the SDKs set a field they have no value for to `undefined`.
 const Fields = Schema.Struct({
@@ -48,7 +48,10 @@ const Fields = Schema.Struct({
   body: Schema.optional(Schema.Unknown),
 });
 
-const retryAfterOf = (error: object): number | null =>
+const retryAfterOf = (error: {
+  readonly _tag: unknown;
+  readonly retryAfter?: unknown;
+}): number | null =>
   Predicate.hasProperty(error, "retryAfter") && Duration.isDuration(error.retryAfter)
     ? Duration.toMillis(error.retryAfter)
     : null;
@@ -59,10 +62,10 @@ const unsent: SdkFailure = {
 };
 
 /** Reads what an SDK call failed with. Anything the SDK raised before a request left is `unsent`. */
-export const sdkFailureOf = (error: unknown): SdkFailure => {
-  if (error instanceof HttpClientError.HttpClientError) {
+export const sdkFailureOf = (cause: unknown): SdkFailure => {
+  if (cause instanceof HttpClientError.HttpClientError) {
     // A redirect, never followed: answered with its status.
-    const redirect = redirectOf(error);
+    const redirect = redirectOf(cause);
     if (redirect !== undefined)
       return {
         _tag: "Answered",
@@ -72,17 +75,17 @@ export const sdkFailureOf = (error: unknown): SdkFailure => {
         retryAfterMillis: null,
       };
     // Anything but the transport's own `NoAnswer` failed before a request was made: nothing left.
-    const noAnswer = noAnswerOf(error);
+    const noAnswer = noAnswerOf(cause);
     return noAnswer === undefined ? unsent : { _tag: "NoAnswer", noAnswer };
   }
-  if (!Predicate.hasProperty(error, "_tag") || typeof error._tag !== "string") return unsent;
-  const tag = error._tag;
+  if (!Predicate.hasProperty(cause, "_tag") || !Predicate.isString(cause._tag)) return unsent;
+  const tag = cause._tag;
   if (tag.endsWith("ParseError")) return { _tag: "Unreadable" };
   const fields = Option.getOrElse(
-    Schema.decodeUnknownOption(Fields)(error),
+    Schema.decodeUnknownOption(Fields)(cause),
     (): typeof Fields.Type => ({}),
   );
-  const classStatus = statusOfClass[tag];
+  const classStatus = statusOfClass.get(tag);
   const code = fields.code === undefined ? null : String(fields.code);
   if (classStatus !== undefined) {
     return {
@@ -90,7 +93,7 @@ export const sdkFailureOf = (error: unknown): SdkFailure => {
       status: classStatus,
       code,
       body: fields.body,
-      retryAfterMillis: retryAfterOf(error),
+      retryAfterMillis: retryAfterOf(cause),
     };
   }
   if (fields.status !== undefined) {
@@ -99,7 +102,7 @@ export const sdkFailureOf = (error: unknown): SdkFailure => {
       status: fields.status,
       code,
       body: fields.body,
-      retryAfterMillis: retryAfterOf(error),
+      retryAfterMillis: retryAfterOf(cause),
     };
   }
   // The SDK's own typed error with a code but no status (Slack's `SlackError`): an answer of 200.
@@ -109,7 +112,7 @@ export const sdkFailureOf = (error: unknown): SdkFailure => {
       status: 200,
       code,
       body: fields.body,
-      retryAfterMillis: retryAfterOf(error),
+      retryAfterMillis: retryAfterOf(cause),
     };
   return unsent;
 };

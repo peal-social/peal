@@ -60,6 +60,7 @@ export const PublicHttpOver = Layer.effect(
   Effect.gen(function* () {
     const guard = yield* OutboundGuard;
     const transport = yield* Transport;
+
     return PublicHttp.of({
       send: ({ url, method, headers, body, stream, maxBytes, timeout }) =>
         guard.check(url).pipe(

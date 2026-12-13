@@ -3,6 +3,8 @@ import { deepEqual, isResolved } from "alchemy/Diff";
 import * as Provider from "alchemy/Provider";
 import { Resource } from "alchemy/Resource";
 import * as Effect from "effect/Effect";
+import * as Predicate from "effect/Predicate";
+import * as Record from "effect/Record";
 import type { Providers } from "./Providers.ts";
 
 /**
@@ -147,6 +149,7 @@ export const ProjectSettingsProvider = () =>
         organization_id: olds.organizationId,
         id: olds.projectId,
       }).pipe(Effect.catchTag("NotFound", () => Effect.undefined));
+
       if (project === undefined) return undefined;
       return toAttributes(
         olds,
@@ -178,14 +181,18 @@ export const ProjectSettingsProvider = () =>
         ...ids,
         ...drifted,
       });
+
       return toAttributes(news, updated, initial);
     }),
 
     delete: Effect.fn(function* ({ output }) {
       // Puts back what Alchemy found; a project deleted meanwhile has nothing to restore.
-      const restore = Object.fromEntries(
-        Object.entries(output.initial).filter(([, value]) => value !== null),
-      );
+      const restore = Record.fromEntries(
+        keysOf(output.initial).flatMap((key) => {
+          const value = output.initial[key];
+          return Predicate.isNotNull(value) ? [[key, value] as const] : [];
+        }),
+      ) as Pick<Organizations.UpdateOrganizationsProjectsPartialRequest, Key>;
       if (Object.keys(restore).length === 0) return;
       yield* Organizations.updateOrganizationsProjectsPartial({
         organization_id: output.organizationId,

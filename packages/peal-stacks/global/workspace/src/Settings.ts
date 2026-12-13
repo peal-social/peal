@@ -62,5 +62,6 @@ export interface WorkspaceSecrets {
 
 export const readWorkspaceSecrets = Effect.gen(function* () {
   const ownerEmail = yield* Config.NonEmptyString("PEAL_OWNER_EMAIL");
+
   return { ownerEmail } satisfies WorkspaceSecrets;
 });

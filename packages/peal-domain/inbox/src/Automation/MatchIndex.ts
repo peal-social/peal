@@ -65,6 +65,11 @@ export const executionStatusOf = (row: MatchRow): ExecutionStatus => {
   return row.outcome._tag === "Skipped" ? "skipped" : "pending";
 };
 
+export interface MatchStatus {
+  readonly status: ExecutionStatus;
+  readonly failureCode: string | null;
+}
+
 /** Recomputes overall execution status and failure code from DM and public reply delivery states. */
 export const computeMatchStatus = (row: {
   readonly outcome: MatchRow["outcome"];
@@ -74,7 +79,7 @@ export const computeMatchStatus = (row: {
   readonly publicReplyStatus: DeliveryStatus | null;
   readonly dmFailureCode: string | null;
   readonly publicFailureCode: string | null;
-}): { readonly status: ExecutionStatus; readonly failureCode: string | null } => {
+}): MatchStatus => {
   if (row.outcome._tag === "Skipped") {
     const reason: string = row.outcome.reason;
     return {
@@ -258,22 +263,26 @@ export const memoryMatchIndexOf = (
           const publicReplyStatus = matchesPublic
             ? deliveryStatus
             : (existing.publicReplyStatus ?? null);
+          let dmFailureCode: string | null = null;
+          if (matchesDm) {
+            dmFailureCode = failureCode;
+          } else if (dmStatus === "failed") {
+            dmFailureCode = existing.failureCode ?? null;
+          }
+          let publicFailureCode: string | null = null;
+          if (matchesPublic) {
+            publicFailureCode = failureCode;
+          } else if (publicReplyStatus === "failed") {
+            publicFailureCode = existing.failureCode ?? null;
+          }
           const computed = computeMatchStatus({
             outcome: existing.outcome,
             dmReplyId,
             publicReplyId,
             dmStatus,
             publicReplyStatus,
-            dmFailureCode: matchesDm
-              ? failureCode
-              : dmStatus === "failed"
-                ? (existing.failureCode ?? null)
-                : null,
-            publicFailureCode: matchesPublic
-              ? failureCode
-              : publicReplyStatus === "failed"
-                ? (existing.failureCode ?? null)
-                : null,
+            dmFailureCode,
+            publicFailureCode,
           });
           rows.set(key, {
             ...existing,

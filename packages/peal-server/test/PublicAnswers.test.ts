@@ -42,6 +42,7 @@ const answerOf = (
     assert.isTrue(Exit.isFailure(exit));
     if (Exit.isSuccess(exit)) return yield* Effect.die("answered without failing");
     const [response, remaining] = yield* HttpServerError.causeResponse(exit.cause);
+
     return { cause: exit.cause, response, remaining };
   }).pipe(Effect.scoped);
 
@@ -91,7 +92,7 @@ describe("the public API's answer to a failure", () => {
 
   it.effect("ties a defect to the request's id, on its span and on a log line", () =>
     Effect.gen(function* () {
-      const lines: Array<Readonly<Record<string, unknown>>> = [];
+      const lines: Array<Effect.Success<typeof References.CurrentLogAnnotations>> = [];
       const collector = Logger.make(({ fiber }) => {
         lines.push(fiber.getRef(References.CurrentLogAnnotations));
       });

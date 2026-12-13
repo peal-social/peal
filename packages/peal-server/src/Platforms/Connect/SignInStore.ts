@@ -41,6 +41,7 @@ export const MemorySignInStore = Layer.sync(SignInStore, () => {
     take: (key) =>
       Effect.gen(function* () {
         const now = yield* DateTime.now;
+
         const found = kept.get(key);
         kept.delete(key);
         return found === undefined || DateTime.isLessThanOrEqualTo(found.expiresAt, now)

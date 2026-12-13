@@ -35,6 +35,7 @@ export class ListAutomations extends Domain.Query(
 export const ListAutomationsLive = ListAutomations.toLayer(
   Effect.gen(function* () {
     const index = yield* AutomationIndex;
+
     return Effect.fn(function* (input, page) {
       const actor = yield* memberWith(readAutomations);
       return yield* index.page({

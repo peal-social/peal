@@ -12,9 +12,26 @@ const organizationId = "00000000-0000-4000-8000-000000000001";
 const projectId = 4242;
 const path = `/api/organizations/${organizationId}/projects/${projectId}/`;
 
+interface FakePostHogProject {
+  id: number;
+  organization: string;
+  name: string;
+  is_ai_data_processing_approved: boolean | null;
+  realtime_cohorts: { access: string; cohorts_used: number | null; max_cohorts: number | null };
+  available_error_tracking_ai_features: ReadonlyArray<string>;
+  flag_calls_only_in_flag_evaluations: boolean;
+  api_host: string;
+  anonymize_ips: boolean;
+  autocapture_opt_out: boolean;
+  session_recording_opt_in: boolean;
+  session_recording_sample_rate: string | null;
+  recording_domains: ReadonlyArray<string>;
+  heatmaps_opt_in?: boolean;
+}
+
 /** A PostHog project as its API answers it, with the settings a project starts with. */
 const fakePostHog = () => {
-  const project: Record<string, unknown> = {
+  const project: FakePostHogProject = {
     id: projectId,
     organization: organizationId,
     name: "Peal synthetic",
@@ -53,6 +70,7 @@ const privacy: ManagedSettings = {
 const setup = Effect.gen(function* () {
   const posthog = fakePostHog();
   const api = yield* fakeApi(posthog.handle);
+
   const key = credentials({ apiKey: Redacted.make("phx_synthetic_deployer"), apiBaseUrl: api.url });
   const stack = engine(providers().pipe(Layer.provide(key)), { stack: "Analytics", stage: "test" });
   const program = (settings: ManagedSettings) =>

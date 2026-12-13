@@ -4,6 +4,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Order from "effect/Order";
 import * as Schema from "effect/Schema";
 import { pageCursor } from "peal-domain-shared/PageCursor";
 import { PostId } from "peal-domain-shared/Post.id";
@@ -220,7 +221,7 @@ export const ordered =
   (a: PostRow, b: PostRow): number => {
     const sign = isAscending(sort) ? 1 : -1;
     const byAt = instantOf(a, sort) - instantOf(b, sort);
-    return sign * (byAt !== 0 ? byAt : a.postId < b.postId ? -1 : a.postId > b.postId ? 1 : 0);
+    return sign * (byAt !== 0 ? byAt : Order.String(a.postId, b.postId));
   };
 
 /** Whether a row comes after where a page ended, in that page's order. */
@@ -323,7 +324,7 @@ export const memoryPostIndex = (written: ReadonlyArray<PostRow> = []) => {
             (a, b) =>
               DateTime.toEpochMillis(a.scheduledAt ?? a.createdAt) -
                 DateTime.toEpochMillis(b.scheduledAt ?? b.createdAt) ||
-              (a.postId < b.postId ? -1 : a.postId > b.postId ? 1 : 0),
+              Order.String(a.postId, b.postId),
           );
         return { total: found.length, entries: found.slice(0, take) };
       }),

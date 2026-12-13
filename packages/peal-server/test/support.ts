@@ -150,6 +150,9 @@ export const apart = <A, E, R>(layer: Layer.Layer<A, E, R>) =>
     Effect.gen(function* () {
       const memo = yield* Layer.makeMemoMap;
       const scope = yield* Effect.scope;
-      return Layer.succeedContext(yield* Layer.buildWithMemoMap(layer, memo, scope));
+
+      const context = yield* Layer.buildWithMemoMap(layer, memo, scope);
+
+      return Layer.succeedContext(context);
     }),
   );

@@ -42,20 +42,21 @@ export const RequestTellingLive = RequestTelling.toLayer(
     const announcements = yield* Announcements;
     const recipients = yield* Recipient;
     const vault = yield* Domain.Vault;
+
     return Effect.fn(function* ({ source, event, envelope }) {
       const request = yield* requests.get(ContractRequest.ref(source.id));
       const { kind, receivedAt, sender } = request;
       if (request.channel === "form" && sender !== null && kind !== null && receivedAt !== null) {
-        const outcome: Acknowledged =
-          event._tag === "ConfirmationAwaited"
-            ? "confirm"
-            : event._tag === "RequestLeftToStaff"
-              ? "review"
-              : event._tag === "RequestRefused"
-                ? event.refusal
-                : kind === "cancellation"
-                  ? "cancelled"
-                  : "withdrawn";
+        let outcome: Acknowledged;
+        if (event._tag === "ConfirmationAwaited") {
+          outcome = "confirm";
+        } else if (event._tag === "RequestLeftToStaff") {
+          outcome = "review";
+        } else if (event._tag === "RequestRefused") {
+          outcome = event.refusal;
+        } else {
+          outcome = kind === "cancellation" ? "cancelled" : "withdrawn";
+        }
         // What the sender wrote, unless forgotten already: then nobody is written to.
         const identity = yield* vault.open(SealedIdentity, sender.identity).pipe(Effect.orDie);
         // At most five acknowledgements a day to one address: past them, nothing is sent, and a

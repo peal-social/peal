@@ -198,17 +198,22 @@ export const isOver = (status: Status): boolean =>
   status._tag === "Completed" || status._tag === "Stopped" || status._tag === "Failed";
 
 /** The standing the ceiling keeps for a boost: `open` while running, unconfirmed, or with a resume call in flight. */
-export const standingOf = (s: Asked): "open" | "paused" | "closed" =>
-  isOver(s.status)
-    ? "closed"
-    : s.status._tag === "Paused" && callInFlight(s)?.step !== "resume"
-      ? "paused"
-      : "open";
+export const standingOf = (s: Asked): "open" | "paused" | "closed" => {
+  if (isOver(s.status)) return "closed";
+  if (s.status._tag === "Paused" && callInFlight(s)?.step !== "resume") return "paused";
+  return "open";
+};
 
 /** The object a step makes, or turns on. */
-export const objectOf = (objects: Objects, step: Step): string | null =>
-  step === "createCampaign" || step === "activateCampaign" || step === "pause" || step === "resume"
-    ? objects.campaignId
-    : step === "createAdSet" || step === "activateAdSet"
-      ? objects.adSetId
-      : objects.adId;
+export const objectOf = (objects: Objects, step: Step): string | null => {
+  if (
+    step === "createCampaign" ||
+    step === "activateCampaign" ||
+    step === "pause" ||
+    step === "resume"
+  ) {
+    return objects.campaignId;
+  }
+  if (step === "createAdSet" || step === "activateAdSet") return objects.adSetId;
+  return objects.adId;
+};

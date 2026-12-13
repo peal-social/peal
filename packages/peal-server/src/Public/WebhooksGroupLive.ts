@@ -1,6 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import type * as Headers from "effect/http/Headers";
+import * as Order from "effect/Order";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import {
@@ -129,6 +130,7 @@ export const WebhooksGroupLive = HttpApiBuilder.group(PublicApi, "webhooks", (ha
       if (reply !== null) return webhookOf(reply);
       const listing = (yield* endpointsOf(workspaceId, headers))[endpointId];
       if (listing === undefined) return yield* WebhookNotFound.make({ webhookId: endpointId });
+
       return webhookOf(listing);
     });
 
@@ -137,6 +139,7 @@ export const WebhooksGroupLive = HttpApiBuilder.group(PublicApi, "webhooks", (ha
         "eventTypes",
         Effect.fn(function* ({ headers, request }) {
           yield* workspaceOf(request.headers, headers["peal-workspace"]);
+
           return {
             items: webhookEventTypes.map(({ type, description }) => ({ type, description })),
           };
@@ -151,9 +154,10 @@ export const WebhooksGroupLive = HttpApiBuilder.group(PublicApi, "webhooks", (ha
             return yield* InvalidCursor.make({});
           const after = decoded?._tag === "Some" ? decoded.value : undefined;
           const endpoints = yield* endpointsOf(workspaceId, request.headers);
+
           const take = query.limit ?? defaultWebhookPageSize;
           const all = Object.entries(endpoints)
-            .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+            .toSorted(([a], [b]) => Order.String(a, b))
             .filter(([id]) => after === undefined || id > after);
           const page = all.slice(0, take);
           const last = page.at(-1);
@@ -176,9 +180,9 @@ export const WebhooksGroupLive = HttpApiBuilder.group(PublicApi, "webhooks", (ha
             "socialAccountIds",
           ])(payload.socialAccountIds ?? []);
           const key = headers["idempotency-key"];
-          const endpointId = EndpointId.make(
-            yield* (yield* idempotency(workspaceId, "webhooks.create", key, null)).idOf("webhook"),
-          );
+          const keys = yield* idempotency(workspaceId, "webhooks.create", key, null);
+          const rawEndpointId = yield* keys.idOf("webhook");
+          const endpointId = EndpointId.make(rawEndpointId);
           const created = yield* createEndpoint(
             {
               ...(key === undefined ? {} : { endpointId }),
@@ -215,6 +219,7 @@ export const WebhooksGroupLive = HttpApiBuilder.group(PublicApi, "webhooks", (ha
             created.endpointId,
             request.headers,
           ).pipe(Effect.catchTag("WebhookNotFound", Effect.die));
+
           return { webhook, secret: Redacted.value(created.secret) };
         }),
       )
@@ -226,6 +231,7 @@ export const WebhooksGroupLive = HttpApiBuilder.group(PublicApi, "webhooks", (ha
           const listing = (yield* endpointsOf(workspaceId, request.headers))[endpointId];
           if (listing === undefined)
             return yield* WebhookNotFound.make({ webhookId: params.webhookId });
+
           return webhookOf(listing);
         }),
       )
@@ -326,7 +332,8 @@ export const WebhooksGroupLive = HttpApiBuilder.group(PublicApi, "webhooks", (ha
             { params, query },
             endpointId,
           );
-          const eventId = EventId.make(yield* keys.idOf("event"));
+          const rawEventId = yield* keys.idOf("event");
+          const eventId = EventId.make(rawEventId);
           yield* webhooks
             .SendTest(
               { endpointId, workspaceId, eventId, ...(type === undefined ? {} : { type }) },
@@ -346,6 +353,7 @@ export const WebhooksGroupLive = HttpApiBuilder.group(PublicApi, "webhooks", (ha
                 CommandIdReused: IdempotencyKeyReused,
               }),
             );
+
           return { eventId };
         }),
       )
@@ -364,6 +372,7 @@ export const WebhooksGroupLive = HttpApiBuilder.group(PublicApi, "webhooks", (ha
             endpointId,
             request.headers,
           ).pipe(Effect.catchTag("WebhookNotFound", Effect.die));
+
           return { webhook, secret: Redacted.value(rotated.secret) };
         }),
       );

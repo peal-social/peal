@@ -104,9 +104,12 @@ export const platformHttpDuration = Metric.histogram("peal.platform.http.duratio
   boundaries: [0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 20, 60],
 });
 
-export const classifyPlatformStatus = (
-  status: number,
-): { readonly statusClass: PlatformHttpStatusClass; readonly outcome: PlatformHttpOutcome } => {
+export interface PlatformHttpStatusClassification {
+  readonly statusClass: PlatformHttpStatusClass;
+  readonly outcome: PlatformHttpOutcome;
+}
+
+export const classifyPlatformStatus = (status: number): PlatformHttpStatusClassification => {
   if (status === 429) return { statusClass: "429", outcome: "rate_limited" };
   if (status === 401 || status === 403) return { statusClass: "4xx", outcome: "token_refused" };
   if (status >= 200 && status < 300) return { statusClass: "2xx", outcome: "ok" };

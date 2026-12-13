@@ -73,16 +73,18 @@ export const linkedinMetrics = (settings: LinkedInSettings) =>
         if (!isOrganization(page)) return yield* Unreadable.make({ reason: "unsupported" });
         if (!call.scopes.includes(statisticsScope))
           return yield* Unreadable.make({ reason: "paused" });
+
         return page;
       });
 
     /** A read's refusal: LinkedIn's own 401 the token's, a 403 the member's role (unsupported), anything else put off. */
-    const refused = (failed: Failed): Effect.Effect<never, TokenRefused | Unreadable | PutOff> =>
-      tokenRefused(failed)
-        ? Effect.fail(TokenRefused.make())
-        : failed._tag === "Answered" && failed.status === 403
-          ? Effect.fail(Unreadable.make({ reason: "unsupported" }))
-          : Effect.fail(PutOff.make());
+    const refused = (failed: Failed): Effect.Effect<never, TokenRefused | Unreadable | PutOff> => {
+      if (tokenRefused(failed)) return Effect.fail(TokenRefused.make());
+      if (failed._tag === "Answered" && failed.status === 403) {
+        return Effect.fail(Unreadable.make({ reason: "unsupported" }));
+      }
+      return Effect.fail(PutOff.make());
+    };
 
     /** A post's statistics (share or `ugcPost`) through `@distilled.cloud/linkedin`. */
     const statisticsOf = (call: ReadCall, page: string, urn: string, list: "shares" | "ugcPosts") =>
@@ -99,9 +101,15 @@ export const linkedinMetrics = (settings: LinkedInSettings) =>
       Effect.gen(function* () {
         const page = yield* pageOf(call);
         const urn = call.platformPostId;
-        const list = share.test(urn) ? "shares" : ugcPost.test(urn) ? "ugcPosts" : null;
+        let list: "shares" | "ugcPosts" | null = null;
+        if (share.test(urn)) {
+          list = "shares";
+        } else if (ugcPost.test(urn)) {
+          list = "ugcPosts";
+        }
         if (list === null) return { _tag: "Missing" } satisfies PostFound;
         const found = yield* statisticsOf(call, page, urn, list);
+
         const element = (found.elements ?? []).find((each) => (each.share ?? each.ugcPost) === urn);
         // "Shares that are not returned can be assumed to have counts of 0 for all statistics."
         const statistics = element?.totalShareStatistics ?? {};
@@ -135,6 +143,7 @@ export const linkedinMetrics = (settings: LinkedInSettings) =>
           edgeType: "COMPANY_FOLLOWED_BY_MEMBER",
         }).pipe(onLinkedIn(http, settings, call.secret.accessToken), Effect.catch(refused));
         if (firstDegreeSize === undefined) return yield* PutOff.make();
+
         return {
           counters: { followers: given(firstDegreeSize), following: null, posts: null },
           days: [],
@@ -153,6 +162,7 @@ export const linkedinMetrics = (settings: LinkedInSettings) =>
           onLinkedIn(http, settings, call.secret.accessToken),
           Effect.catch(refused),
         );
+
         return (found.elements ?? []).flatMap((item): ReadonlyArray<ExternalPlatformPost> => {
           const millis = item.publishedAt ?? item.createdAt;
           if (millis === undefined || !Number.isFinite(millis)) return [];
@@ -174,5 +184,6 @@ export const linkedinMetrics = (settings: LinkedInSettings) =>
 /** The metrics registry's entry: LinkedIn's reader where the operator registered an app. */
 export const linkedinMetricsEntry = Effect.gen(function* () {
   const settings = yield* linkedinSettings;
+
   return settings === null ? {} : { linkedin: yield* linkedinMetrics(settings) };
 }).pipe(Effect.orDie);

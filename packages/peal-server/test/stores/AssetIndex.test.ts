@@ -89,9 +89,12 @@ for (const [name, store, available] of implementations) {
             yield* index.insert(
               rowOf(b, "2026-11-20T10:00:00Z", { byteSize: 7, status: "rejected" }),
             );
-            assert.strictEqual(yield* index.bytes([a, b]), 5_000_000_300);
-            assert.strictEqual(yield* index.bytes([b]), 300);
-            assert.strictEqual(yield* index.bytes([]), 0);
+            const bothBytes = yield* index.bytes([a, b]);
+            assert.strictEqual(bothBytes, 5_000_000_300);
+            const bBytes = yield* index.bytes([b]);
+            assert.strictEqual(bBytes, 300);
+            const emptyBytes = yield* index.bytes([]);
+            assert.strictEqual(emptyBytes, 0);
           }),
         );
 

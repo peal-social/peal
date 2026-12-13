@@ -981,10 +981,10 @@ describe("peal-ui Effect UI primitives, overlays & widgets (HtmlPlay, Story.from
 
   const ChartDemo = Html.component({
     message: Schema.Never,
-    model: Schema.Struct({}),
+    model: Schema.Null,
     name: "ChartDemo",
   }).make({
-    init: () => ({}),
+    init: () => null,
     update: {},
     view: (h) =>
       h.div.children(
@@ -1041,10 +1041,10 @@ describe("peal-ui Effect UI primitives, overlays & widgets (HtmlPlay, Story.from
 
   const ToastDemo = Html.component({
     message: ToastMsg,
-    model: Schema.Struct({}),
+    model: Schema.Null,
     name: "ToastDemo",
   }).make({
-    init: () => ({}),
+    init: () => null,
     update: {
       Fail: ($) => $.run(PushToastCmd.make({ type: "error" }).pipe(Command.asNoop)),
       Trigger: ($) => $.run(PushToastCmd.make({ type: "success" }).pipe(Command.asNoop)),
@@ -1096,10 +1096,10 @@ describe("peal-ui Effect UI primitives, overlays & widgets (HtmlPlay, Story.from
     Effect.gen(function* () {
       const CustomToastDemo = Html.component({
         message: ToastMsg,
-        model: Schema.Struct({}),
+        model: Schema.Null,
         name: "CustomToastDemo",
       }).make({
-        init: () => ({}),
+        init: () => null,
         update: {
           Fail: ($) => $.model,
           Trigger: ($) => $.model,

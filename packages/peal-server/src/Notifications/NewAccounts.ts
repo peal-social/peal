@@ -53,6 +53,7 @@ export const NewAccountsSlot = Layer.effect(
   Effect.gen(function* () {
     const client = yield* Deferred.make<Internal>();
     const analytics = yield* Effect.serviceOption(ProductAnalytics);
+
     return NewAccounts.of({
       created: (userId) =>
         Deferred.await(client).pipe(
@@ -77,6 +78,7 @@ export const NewAccountsSlot = Layer.effect(
 export const fillNewAccounts = Layer.effectDiscard(
   Effect.gen(function* () {
     const hook = yield* NewAccounts;
-    yield* hook.fill(yield* NotificationsInternalApi.Client);
+    const notifications = yield* NotificationsInternalApi.Client;
+    yield* hook.fill(notifications);
   }),
 );

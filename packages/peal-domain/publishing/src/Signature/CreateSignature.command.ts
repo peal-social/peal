@@ -37,12 +37,11 @@ export const Scope = Schema.Union([
 export type Scope = typeof Scope.Type;
 
 /** What a scope is compared by: a scope has one default signature at most. */
-export const scopeKeyOf = (scope: Scope): string =>
-  scope._tag === "platform"
-    ? `platform:${scope.platform}`
-    : scope._tag === "socialAccount"
-      ? `social-account:${scope.socialAccountId}`
-      : "workspace";
+export const scopeKeyOf = (scope: Scope): string => {
+  if (scope._tag === "platform") return `platform:${scope.platform}`;
+  if (scope._tag === "socialAccount") return `social-account:${scope.socialAccountId}`;
+  return "workspace";
+};
 
 /** What a member writes of a signature. */
 export const SignatureDetails = {

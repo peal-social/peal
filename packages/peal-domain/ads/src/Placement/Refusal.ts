@@ -24,16 +24,13 @@ export type RefusalKind = typeof RefusalKind.Type;
 /** Whether a refusal is for now: the next attempt tries again. */
 export const isForNow = (kind: string): boolean => kind === "unavailable";
 
+const failureByKind: ReadonlyMap<string, FailureReason> = new Map([
+  ["tokenRejected", "reconnectNeeded"],
+  ["accountUnusable", "accountUnusable"],
+  ["budgetTooLow", "budgetTooLow"],
+  ["permission", "permissionMissing"],
+  ["postNotPromotable", "postNotPromotable"],
+]);
+
 /** Why a boost fails on a refusal that is not for now. */
-export const failureOf = (kind: string): FailureReason =>
-  kind === "tokenRejected"
-    ? "reconnectNeeded"
-    : kind === "accountUnusable"
-      ? "accountUnusable"
-      : kind === "budgetTooLow"
-        ? "budgetTooLow"
-        : kind === "permission"
-          ? "permissionMissing"
-          : kind === "postNotPromotable"
-            ? "postNotPromotable"
-            : "refused";
+export const failureOf = (kind: string): FailureReason => failureByKind.get(kind) ?? "refused";

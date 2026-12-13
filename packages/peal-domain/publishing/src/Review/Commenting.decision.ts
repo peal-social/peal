@@ -34,6 +34,7 @@ export class Commenting extends Domain.Decision(AddComment, {
         userId: actor.userId,
       },
     );
+
     return [thread.record(event)];
   }),
   reply: ({ thread }) => ({ comments: commentsIn(thread) }),

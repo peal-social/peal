@@ -68,9 +68,13 @@ export class EntryIndex extends Context.Service<
   }
 >()("Peal/EntryIndex") {}
 
-const newestFirst = (a: EntryRow, b: EntryRow): number =>
-  DateTime.toEpochMillis(b.occurredAt) - DateTime.toEpochMillis(a.occurredAt) ||
-  (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
+const newestFirst = (a: EntryRow, b: EntryRow): number => {
+  const byTime = DateTime.toEpochMillis(b.occurredAt) - DateTime.toEpochMillis(a.occurredAt);
+  if (byTime !== 0) return byTime;
+  if (a.id < b.id) return 1;
+  if (a.id > b.id) return -1;
+  return 0;
+};
 
 const after =
   (end: PageEnd) =>

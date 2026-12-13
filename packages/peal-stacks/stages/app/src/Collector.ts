@@ -84,6 +84,7 @@ export const telemetryDestinations = Effect.gen(function* () {
   const headersText = yield* Config.option(Config.Redacted("PEAL_TELEMETRY_OTLP_HEADERS")).pipe(
     Effect.orDie,
   );
+
   const values = headersText.pipe(
     Option.map(Redacted.value),
     Option.getOrUndefined,
@@ -185,9 +186,8 @@ export const Collector = (destinations: TelemetryDestinations) =>
     const secrets: Record<
       string,
       Output.Output<Redacted.Redacted<string>> | Redacted.Redacted<string>
-    > = {
-      [postgresMetricsPasswordVariable]: postgres.metricsRole.password,
-    };
+    > = {};
+    secrets[postgresMetricsPasswordVariable] = postgres.metricsRole.password;
     if (axiom !== undefined) secrets[axiomTokenVariable] = axiom.token;
     if (operator !== undefined) {
       operatorHeaders.forEach((header, index) => {

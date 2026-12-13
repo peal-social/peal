@@ -23,6 +23,7 @@ export class ChargeCarry extends Domain.Policy(
 export const ChargeCarryLive = ChargeCarry.toLayer(
   Effect.gen(function* () {
     const customers = yield* Customer;
+
     return Effect.fn(function* ({ source, event }) {
       if (event.charge <= 0) return;
       const { customerId, month } = periodOf(source.id);

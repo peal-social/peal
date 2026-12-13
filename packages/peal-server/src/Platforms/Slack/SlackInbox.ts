@@ -119,10 +119,13 @@ const SlackUserInfoAnswer = Schema.Struct({
   ),
 });
 
+export interface SlackTarget {
+  readonly channel: string;
+  readonly threadTs: string | undefined;
+}
+
 /** Splits `"C123:1700000000.000100"` into `{ channel, threadTs }`, or `{ channel, threadTs: undefined }`. */
-export const parseSlackTarget = (
-  platformConversationId: string,
-): { readonly channel: string; readonly threadTs: string | undefined } => {
+export const parseSlackTarget = (platformConversationId: string): SlackTarget => {
   const idx = platformConversationId.indexOf(":");
   if (idx === -1) return { channel: platformConversationId.trim(), threadTs: undefined };
   const channel = platformConversationId.slice(0, idx).trim();
@@ -324,6 +327,7 @@ export const slackInbox = (options?: { readonly api?: string; readonly uploads?:
               deleted: [],
             });
           }
+
           return {
             _tag: "Read",
             listedWhole: true,
@@ -442,6 +446,7 @@ export const slackInbox = (options?: { readonly api?: string; readonly uploads?:
             }
             return unconfirmed;
           }
+
           const normalized = text.trim();
           const matches = (answer.success.messages ?? []).filter(
             (msg) =>
@@ -486,6 +491,7 @@ export const slackInbox = (options?: { readonly api?: string; readonly uploads?:
             return yield* InboxRefused.make({ reason: "platformUnavailable" });
           }
           const participant = yield* lookupUser(secret, userId);
+
           return { platformConversationId: channelId, participant };
         }),
       react: ({ secret, platformConversationId, platformMessageId, action, emoji }) => {
@@ -532,6 +538,7 @@ export const slackInbox = (options?: { readonly api?: string; readonly uploads?:
 /** Slack's entry in the real inbox registry (registered when `SLACK_CLIENT_ID` & `SLACK_CLIENT_SECRET` are set). */
 export const slackInboxEntry = Effect.gen(function* () {
   const settings: SlackSettings | null = yield* slackSettings;
+
   return settings === null
     ? {}
     : { slack: yield* slackInbox({ api: settings.api, uploads: settings.uploads }) };

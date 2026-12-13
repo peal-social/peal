@@ -41,6 +41,7 @@ export const ResumingLive = Resuming.toLayer(
     const network = yield* Network;
     const gate = yield* Gate;
     const settings = yield* Settings;
+
     return Effect.fn(function* ({ key, boostId }) {
       const { ids, settlePending, sent } = callsOf(boostId, `Resuming/${key}`, {
         boosts,

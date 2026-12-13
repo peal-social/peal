@@ -34,6 +34,7 @@ export const SendBudgetLive = Layer.effect(
   SendBudget,
   Effect.gen(function* () {
     const counts = yield* SendCounts;
+
     return (effect, { payload, rpc }) =>
       Option.match(decodePayload(payload), {
         // Not one of the model's counted commands: nothing to count.

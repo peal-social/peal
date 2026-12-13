@@ -39,6 +39,7 @@ export const LookupLive = Lookup.toLayer(
   Effect.gen(function* () {
     const directory = yield* Directory;
     const lookups = yield* Lookups;
+
     return Effect.fn(function* ({ socialAccountId, ask }) {
       const actor = yield* memberWith(createPosts);
       const facts = yield* directory.lookUp({

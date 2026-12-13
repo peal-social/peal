@@ -28,6 +28,7 @@ export class ListChecks extends Domain.Query(
 export const ListChecksLive = ListChecks.toLayer(
   Effect.gen(function* () {
     const store = yield* RunStore;
+
     return Effect.fn(function* (input, page) {
       const actor = yield* memberWith(readAutomations);
       return yield* store.pageChecks({

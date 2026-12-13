@@ -73,7 +73,7 @@ const call = <A>(
     return yield* Schema.decodeUnknownEffect(Schema.toCodecJson(success))(body);
   }).pipe(
     Effect.catchIf(
-      (failure) => !(failure instanceof StaffRefused),
+      (failure) => !Schema.is(StaffRefused)(failure),
       (cause) => Effect.fail(new StaffUnreachable({ cause })),
     ),
     Effect.provide(FetchHttpClient.layer),

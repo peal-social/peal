@@ -49,7 +49,8 @@ const check = Effect.gen(function* () {
     ContentType: "text/plain",
   });
   const read = yield* S3.getObject({ Bucket, Key });
-  const chunks = read.Body === undefined ? [] : Array.from(yield* Stream.runCollect(read.Body));
+  const collected = read.Body === undefined ? [] : yield* Stream.runCollect(read.Body);
+  const chunks = Array.from(collected);
   const text = chunks.map((chunk) => new TextDecoder().decode(chunk)).join("");
   yield* S3.deleteObject({ Bucket, Key });
   if (text === body) {

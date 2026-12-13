@@ -12,6 +12,7 @@ import { snapchatHosts, type SnapchatSettings } from "./SnapchatApi.ts";
 export const snapchatSettings: Effect.Effect<SnapchatSettings | null, Config.ConfigError> =
   Effect.gen(function* () {
     const client = yield* oauthClientOf("SNAPCHAT");
+
     if (client === null) return null;
     return {
       clientId: client.clientId,

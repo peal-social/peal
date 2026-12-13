@@ -1,3 +1,5 @@
+import * as Match from "effect/Match";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { parseDurationMs } from "../RuleSpec.ts";
 
@@ -182,125 +184,131 @@ export const validateWorkflowGraph = (spec: WorkflowSpec): ReadonlyArray<string>
   const platforms = graph.trigger.platforms ?? [];
   for (const node of graph.nodes) {
     const cfg = node.config ?? {};
-    switch (node.type) {
-      case "send_message": {
-        const tag = cfg["tag"];
-        if (typeof tag === "string" && tag.toUpperCase() === "HUMAN_AGENT") {
-          violations.push(
-            `Node '${node.id}': HUMAN_AGENT message tag is strictly forbidden for automated sends.`,
-          );
-        }
-        const hasContent =
-          (typeof cfg["text"] === "string" && cfg["text"].trim().length > 0) ||
-          cfg["template"] !== undefined ||
-          (Array.isArray(cfg["cards"]) && cfg["cards"].length > 0) ||
-          (Array.isArray(cfg["mediaUrls"]) && cfg["mediaUrls"].length > 0);
-        if (!hasContent) {
-          violations.push(
-            `Node '${node.id}': send_message requires text, mediaUrls, cards, or a WhatsApp template.`,
-          );
-        }
-        if (
-          cfg["template"] !== undefined &&
-          platforms.length > 0 &&
-          !platforms.includes("whatsapp")
-        ) {
-          violations.push(
-            `Node '${node.id}': WhatsApp template payload is only valid on whatsapp workflows.`,
-          );
-        }
-        if (
-          Array.isArray(cfg["cards"]) &&
-          cfg["cards"].length > 0 &&
-          platforms.length > 0 &&
-          platforms.every((p) => p === "whatsapp" || p === "telegram")
-        ) {
-          violations.push(
-            `Node '${node.id}': carousel cards are not supported on platforms [${platforms.join(", ")}].`,
-          );
-        }
-        break;
-      }
-      case "reply_to_comment": {
-        if (platforms.length > 0 && !platforms.some((p) => commentPlatforms.has(p))) {
-          violations.push(
-            `Node '${node.id}': reply_to_comment is not supported on platforms [${platforms.join(", ")}].`,
-          );
-        }
-        if (typeof cfg["text"] !== "string" || cfg["text"].trim().length === 0) {
-          violations.push(`Node '${node.id}': reply_to_comment requires non-empty text.`);
-        }
-        break;
-      }
-      case "delay": {
-        const dur = cfg["duration"];
-        if (typeof dur !== "string" || parseDurationMs(dur) === null) {
-          violations.push(
-            `Node '${node.id}': delay requires a valid duration (e.g. '5m', '1h', '1d').`,
-          );
-        }
-        break;
-      }
-      case "wait_for_reply": {
-        const timeout = cfg["timeout"];
-        if (
-          timeout !== undefined &&
-          (typeof timeout !== "string" || parseDurationMs(timeout) === null)
-        ) {
-          violations.push(`Node '${node.id}': wait_for_reply timeout must be a valid duration.`);
-        }
-        break;
-      }
-      case "a_b_split": {
-        const pct = cfg["percentA"];
-        if (typeof pct !== "number" || pct < 0 || pct > 100) {
-          violations.push(`Node '${node.id}': a_b_split requires percentA between 0 and 100.`);
-        }
-        break;
-      }
-      case "webhook": {
-        const url = cfg["url"];
-        if (typeof url !== "string" || !url.startsWith("https://")) {
-          violations.push(`Node '${node.id}': webhook node requires an HTTPS url.`);
-        }
-        break;
-      }
-      case "ai": {
-        if (
-          typeof cfg["provider"] !== "string" ||
-          typeof cfg["model"] !== "string" ||
-          typeof cfg["prompt"] !== "string"
-        ) {
-          violations.push(`Node '${node.id}': ai node requires provider, model, and prompt.`);
-        }
-        break;
-      }
-      case "enroll_sequence": {
-        if (typeof cfg["sequenceId"] !== "string" || cfg["sequenceId"].length === 0) {
-          violations.push(`Node '${node.id}': enroll_sequence requires sequenceId.`);
-        }
-        break;
-      }
-      case "set_variable":
-      case "set_field": {
-        const key = node.type === "set_variable" ? cfg["variable"] : cfg["field"];
-        if (typeof key !== "string" || key.length === 0) {
-          violations.push(
-            `Node '${node.id}': ${node.type} requires a non-empty ${node.type === "set_variable" ? "variable" : "field"} name.`,
-          );
-        }
-        break;
-      }
-      case "add_tag":
-      case "remove_tag": {
-        if (typeof cfg["tag"] !== "string" || cfg["tag"].length === 0) {
-          violations.push(`Node '${node.id}': ${node.type} requires a non-empty tag.`);
-        }
-        break;
-      }
-      default:
-        break;
-    }
+    Match.value(node.type).pipe(
+      Match.literalsExhaustive({
+        send_message: () => {
+          const tag = cfg["tag"];
+          if (Predicate.isString(tag) && tag.toUpperCase() === "HUMAN_AGENT") {
+            violations.push(
+              `Node '${node.id}': HUMAN_AGENT message tag is strictly forbidden for automated sends.`,
+            );
+          }
+          const text = cfg["text"];
+          const hasContent =
+            (Predicate.isString(text) && text.trim().length > 0) ||
+            cfg["template"] !== undefined ||
+            (Array.isArray(cfg["cards"]) && cfg["cards"].length > 0) ||
+            (Array.isArray(cfg["mediaUrls"]) && cfg["mediaUrls"].length > 0);
+          if (!hasContent) {
+            violations.push(
+              `Node '${node.id}': send_message requires text, mediaUrls, cards, or a WhatsApp template.`,
+            );
+          }
+          if (
+            cfg["template"] !== undefined &&
+            platforms.length > 0 &&
+            !platforms.includes("whatsapp")
+          ) {
+            violations.push(
+              `Node '${node.id}': WhatsApp template payload is only valid on whatsapp workflows.`,
+            );
+          }
+          if (
+            Array.isArray(cfg["cards"]) &&
+            cfg["cards"].length > 0 &&
+            platforms.length > 0 &&
+            platforms.every((p) => p === "whatsapp" || p === "telegram")
+          ) {
+            violations.push(
+              `Node '${node.id}': carousel cards are not supported on platforms [${platforms.join(", ")}].`,
+            );
+          }
+        },
+        reply_to_comment: () => {
+          if (platforms.length > 0 && !platforms.some((p) => commentPlatforms.has(p))) {
+            violations.push(
+              `Node '${node.id}': reply_to_comment is not supported on platforms [${platforms.join(", ")}].`,
+            );
+          }
+          const text = cfg["text"];
+          if (!Predicate.isString(text) || text.trim().length === 0) {
+            violations.push(`Node '${node.id}': reply_to_comment requires non-empty text.`);
+          }
+        },
+        delay: () => {
+          const dur = cfg["duration"];
+          if (!Predicate.isString(dur) || parseDurationMs(dur) === null) {
+            violations.push(
+              `Node '${node.id}': delay requires a valid duration (e.g. '5m', '1h', '1d').`,
+            );
+          }
+        },
+        wait_for_reply: () => {
+          const timeout = cfg["timeout"];
+          if (
+            timeout !== undefined &&
+            (!Predicate.isString(timeout) || parseDurationMs(timeout) === null)
+          ) {
+            violations.push(`Node '${node.id}': wait_for_reply timeout must be a valid duration.`);
+          }
+        },
+        a_b_split: () => {
+          const pct = cfg["percentA"];
+          if (!Predicate.isNumber(pct) || pct < 0 || pct > 100) {
+            violations.push(`Node '${node.id}': a_b_split requires percentA between 0 and 100.`);
+          }
+        },
+        webhook: () => {
+          const url = cfg["url"];
+          if (!Predicate.isString(url) || !url.startsWith("https://")) {
+            violations.push(`Node '${node.id}': webhook node requires an HTTPS url.`);
+          }
+        },
+        ai: () => {
+          if (
+            !Predicate.isString(cfg["provider"]) ||
+            !Predicate.isString(cfg["model"]) ||
+            !Predicate.isString(cfg["prompt"])
+          ) {
+            violations.push(`Node '${node.id}': ai node requires provider, model, and prompt.`);
+          }
+        },
+        enroll_sequence: () => {
+          const sequenceId = cfg["sequenceId"];
+          if (!Predicate.isString(sequenceId) || sequenceId.length === 0) {
+            violations.push(`Node '${node.id}': enroll_sequence requires sequenceId.`);
+          }
+        },
+        set_variable: () => {
+          const key = cfg["variable"];
+          if (!Predicate.isString(key) || key.length === 0) {
+            violations.push(`Node '${node.id}': set_variable requires a non-empty variable name.`);
+          }
+        },
+        set_field: () => {
+          const key = cfg["field"];
+          if (!Predicate.isString(key) || key.length === 0) {
+            violations.push(`Node '${node.id}': set_field requires a non-empty field name.`);
+          }
+        },
+        add_tag: () => {
+          const tag = cfg["tag"];
+          if (!Predicate.isString(tag) || tag.length === 0) {
+            violations.push(`Node '${node.id}': add_tag requires a non-empty tag.`);
+          }
+        },
+        remove_tag: () => {
+          const tag = cfg["tag"];
+          if (!Predicate.isString(tag) || tag.length === 0) {
+            violations.push(`Node '${node.id}': remove_tag requires a non-empty tag.`);
+          }
+        },
+        trigger: () => undefined,
+        condition: () => undefined,
+        handoff: () => undefined,
+        end: () => undefined,
+      }),
+    );
   }
 
   return violations;

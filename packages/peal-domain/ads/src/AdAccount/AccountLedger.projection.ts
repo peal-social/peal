@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import { AccountIndex } from "./AccountIndex.ts";
 import { AdAccount } from "./AdAccount.aggregate.ts";
 import { networkAccountOf } from "./AdAccount.id.ts";
@@ -28,29 +29,25 @@ export class AccountLedger extends Domain.Projection(
 export const AccountLedgerLive = AccountLedger.toLayer(
   Effect.gen(function* () {
     const index = yield* AccountIndex;
+
     return Effect.fn(function* (batch) {
       for (const { key, event } of batch) {
-        switch (event._tag) {
-          case "AdAccountConnected":
-            yield* index.put({
+        yield* Match.valueTags(event, {
+          AdAccountConnected: (e) =>
+            index.put({
               adAccountId: key.id,
-              workspaceId: event.workspaceId,
+              workspaceId: e.workspaceId,
               networkAccountId: networkAccountOf(key.id),
-              connectionId: event.connectionId,
-              name: event.name,
-              currency: event.currency,
-              timeZone: event.timeZone,
-              status: event.status,
+              connectionId: e.connectionId,
+              name: e.name,
+              currency: e.currency,
+              timeZone: e.timeZone,
+              status: e.status,
               connected: true,
-            });
-            break;
-          case "AccountFactsRecorded":
-            yield* index.update(key.id, { name: event.name, status: event.status });
-            break;
-          case "AdAccountDisconnected":
-            yield* index.update(key.id, { connected: false });
-            break;
-        }
+            }),
+          AccountFactsRecorded: (e) => index.update(key.id, { name: e.name, status: e.status }),
+          AdAccountDisconnected: () => index.update(key.id, { connected: false }),
+        });
       }
     });
   }),

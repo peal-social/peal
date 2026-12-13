@@ -4,7 +4,9 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Headers from "effect/http/Headers";
 import * as Layer from "effect/Layer";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
@@ -439,14 +441,19 @@ const ConnectFlowOverLedger = Layer.effect(
         (app) => app.platform === platform,
       );
       if (customerMatch !== undefined) {
-        return Option.getOrNull(yield* oauthApps.credentials(workspaceId, customerMatch.id));
+        return yield* oauthApps
+          .credentials(workspaceId, customerMatch.id)
+          .pipe(Effect.map(Option.getOrNull));
       }
       const partnerMatch = (yield* oauthApps.list(partnerId)).find(
         (app) => app.platform === platform,
       );
       if (partnerMatch !== undefined) {
-        return Option.getOrNull(yield* oauthApps.credentials(partnerId, partnerMatch.id));
+        return yield* oauthApps
+          .credentials(partnerId, partnerMatch.id)
+          .pipe(Effect.map(Option.getOrNull));
       }
+
       return null;
     });
 
@@ -454,6 +461,7 @@ const ConnectFlowOverLedger = Layer.effect(
       const own = yield* oauthApps.credentials(workspaceId, oauthAppId);
       if (Option.isSome(own)) return own;
       const partnerId = yield* ownerPartnerOf(workspaceId);
+
       return partnerId === null
         ? Option.none()
         : yield* oauthApps.credentials(partnerId, oauthAppId);
@@ -482,7 +490,13 @@ const ConnectFlowOverLedger = Layer.effect(
 
     const keep = (key: string, plain: string, until?: DateTime.Utc) =>
       Effect.gen(function* () {
-        const expiresAt = until ?? DateTime.addDuration(yield* DateTime.now, keptFor);
+        let expiresAt: DateTime.Utc;
+        if (until === undefined) {
+          const now = yield* DateTime.now;
+          expiresAt = DateTime.addDuration(now, keptFor);
+        } else {
+          expiresAt = until;
+        }
         yield* store.put({ key, sealed: yield* cipher.seal(plain, key), expiresAt });
       });
     const taken = (key: string) =>
@@ -522,18 +536,15 @@ const ConnectFlowOverLedger = Layer.effect(
         if (rest.length === 0) return endedWith([yield* connect(only)]);
         const selection = yield* drawn;
         const choiceId = ChoiceId.make(selection.digest);
-        yield* keep(
-          `choice:${choiceId}`,
-          yield* Schema.encodeEffect(ChoiceKept)({
-            workspaceId: destination.workspaceId,
-            login: destination.login,
-          }).pipe(Effect.orDie),
-        );
+        const encodedChoice = yield* Schema.encodeEffect(ChoiceKept)({
+          workspaceId: destination.workspaceId,
+          login: destination.login,
+        }).pipe(Effect.orDie);
+        yield* keep(`choice:${choiceId}`, encodedChoice);
         for (const each of reached) {
-          yield* keep(
-            `choice:${choiceId}:${yield* digestOf(each.platformAccountId)}`,
-            yield* Schema.encodeEffect(KeptReached)(each).pipe(Effect.orDie),
-          );
+          const accountDigest = yield* digestOf(each.platformAccountId);
+          const encodedReached = yield* Schema.encodeEffect(KeptReached)(each).pipe(Effect.orDie);
+          yield* keep(`choice:${choiceId}:${accountDigest}`, encodedReached);
         }
         const offered = yield* client.OfferChoice(
           {
@@ -577,16 +588,14 @@ const ConnectFlowOverLedger = Layer.effect(
           handle: each.handle,
           displayName: each.displayName,
         }));
-        yield* keep(
-          `choice-preview:${choiceId}`,
-          yield* Schema.encodeEffect(ChoicePreviewKept)({
-            workspaceId: destination.workspaceId,
-            platform: destination.platform,
-            expiresAt: offered.reply.expiresAt,
-            options,
-          }).pipe(Effect.orDie),
-          offered.reply.expiresAt,
-        );
+        const encodedPreview = yield* Schema.encodeEffect(ChoicePreviewKept)({
+          workspaceId: destination.workspaceId,
+          platform: destination.platform,
+          expiresAt: offered.reply.expiresAt,
+          options,
+        }).pipe(Effect.orDie);
+        yield* keep(`choice-preview:${choiceId}`, encodedPreview, offered.reply.expiresAt);
+
         return {
           _tag: "Choose" as const,
           selection: selection.value,
@@ -614,7 +623,8 @@ const ConnectFlowOverLedger = Layer.effect(
     ): Effect.Effect<Ended, ConnectFailure> =>
       Effect.gen(function* () {
         const signIn = yield* redirectOf(platform);
-        const attemptId = AttemptId.make(yield* digestOf(state));
+        const stateDigest = yield* digestOf(state);
+        const attemptId = AttemptId.make(stateDigest);
         const attempt = yield* client.CompleteAttempt(
           { attemptId, platform },
           { headers, consistency: "strong" },
@@ -633,7 +643,9 @@ const ConnectFlowOverLedger = Layer.effect(
         const byo =
           oauthAppId === undefined || oauthAppId === null
             ? null
-            : Option.getOrUndefined(yield* loadByoById(reply.workspaceId, oauthAppId));
+            : yield* loadByoById(reply.workspaceId, oauthAppId).pipe(
+                Effect.map(Option.getOrUndefined),
+              );
         if (oauthAppId !== undefined && oauthAppId !== null && byo === undefined) {
           return yield* SignInRefused.make({ reason: "failed" });
         }
@@ -682,7 +694,8 @@ const ConnectFlowOverLedger = Layer.effect(
       },
     ): Effect.Effect<Ended, ConnectFailure> =>
       Effect.gen(function* () {
-        const choiceId = ChoiceId.make(yield* digestOf(selection));
+        const selectionDigest = yield* digestOf(selection);
+        const choiceId = ChoiceId.make(selectionDigest);
         const [first, ...others] = picked;
         if (first === undefined) return yield* SignInRefused.make({ reason: "denied" });
         const made = yield* client.MakeChoice(
@@ -718,25 +731,22 @@ const ConnectFlowOverLedger = Layer.effect(
           ).pipe(Effect.provideService(TokenVault, vault));
           accounts.push(connectedOf(id, each));
         }
+
         return endedWith(accounts);
       });
 
     const failureReasonOf = (failure: ConnectFailure): string => {
-      if ("reason" in failure && typeof failure.reason === "string") return failure.reason;
-      switch (failure._tag) {
-        case "AlreadyConnected":
-          return "alreadyConnected";
-        case "ReconnectMismatch":
-          return "reconnectMismatch";
-        case "InvalidConnectState":
-          return "invalidState";
-        case "NotOffered":
-          return "notOffered";
-        case "Unavailable":
-          return "platformUnreachable";
-        default:
-          return "failed";
-      }
+      if ("reason" in failure && Predicate.isString(failure.reason)) return failure.reason;
+      return Match.value(failure).pipe(
+        Match.tags({
+          AlreadyConnected: () => "alreadyConnected",
+          ReconnectMismatch: () => "reconnectMismatch",
+          InvalidConnectState: () => "invalidState",
+          NotOffered: () => "notOffered",
+          Unavailable: () => "platformUnreachable",
+        }),
+        Match.orElse(() => "failed"),
+      );
     };
 
     return ConnectFlow.of({
@@ -764,12 +774,12 @@ const ConnectFlowOverLedger = Layer.effect(
             useServerCallback === true || (handoff !== undefined && handoff !== null)
               ? redirectUriOf(platform)
               : (redirectUrl ?? byo?.redirectUri ?? redirectUriOf(platform));
-          const resolvedScopes =
-            scopes !== undefined && scopes !== null && scopes.length > 0
-              ? scopes
-              : byo !== null && byo !== undefined && byo.scopes.length > 0
-                ? byo.scopes
-                : null;
+          let resolvedScopes: ReadonlyArray<string> | null = null;
+          if (scopes !== undefined && scopes !== null && scopes.length > 0) {
+            resolvedScopes = scopes;
+          } else if (byo !== null && byo !== undefined && byo.scopes.length > 0) {
+            resolvedScopes = byo.scopes;
+          }
           const state = yield* drawn;
           const attemptId = AttemptId.make(state.digest);
           const started = yield* client.StartAttempt(
@@ -786,28 +796,24 @@ const ConnectFlowOverLedger = Layer.effect(
               ? {}
               : { client: { clientId: byo.clientId, clientSecret: byo.clientSecret } }),
           });
-          yield* keep(
-            `attempt:${attemptId}`,
-            yield* Schema.encodeEffect(AttemptKept)({
-              kept: answer.kept,
-              server: answer.server,
-              redirectUri: resolvedRedirectUri,
-              oauthAppId: byo?.id ?? null,
-            }).pipe(Effect.orDie),
-          );
+          const encodedAttempt = yield* Schema.encodeEffect(AttemptKept)({
+            kept: answer.kept,
+            server: answer.server,
+            redirectUri: resolvedRedirectUri,
+            oauthAppId: byo?.id ?? null,
+          }).pipe(Effect.orDie);
+          yield* keep(`attempt:${attemptId}`, encodedAttempt);
           if (handoff !== undefined && handoff !== null) {
-            yield* keep(
-              `handoff-attempt:${attemptId}`,
-              yield* Schema.encodeEffect(HandoffAttemptKept)({
-                workspaceId,
-                starterUserId: handoff.starterUserId,
-                returnUrl: handoff.returnUrl,
-                headless: handoff.headless,
-                partner: handoff.partner,
-              }).pipe(Effect.orDie),
-              started.reply.expiresAt,
-            );
+            const encodedHandoff = yield* Schema.encodeEffect(HandoffAttemptKept)({
+              workspaceId,
+              starterUserId: handoff.starterUserId,
+              returnUrl: handoff.returnUrl,
+              headless: handoff.headless,
+              partner: handoff.partner,
+            }).pipe(Effect.orDie);
+            yield* keep(`handoff-attempt:${attemptId}`, encodedHandoff, started.reply.expiresAt);
           }
+
           return {
             url: answer.url,
             expiresAt: started.reply.expiresAt,
@@ -818,7 +824,8 @@ const ConnectFlowOverLedger = Layer.effect(
       choose: runChoose,
       getSelection: ({ workspaceId, platform, selection }) =>
         Effect.gen(function* () {
-          const choiceId = ChoiceId.make(yield* digestOf(selection));
+          const selectionDigest = yield* digestOf(selection);
+          const choiceId = ChoiceId.make(selectionDigest);
           const key = `choice-preview:${choiceId}`;
           const kept = yield* taken(key);
           if (Option.isNone(kept)) return yield* InvalidConnectState.make();
@@ -831,6 +838,7 @@ const ConnectFlowOverLedger = Layer.effect(
           if (preview.workspaceId !== workspaceId || preview.platform !== platform) {
             return yield* InvalidConnectState.make();
           }
+
           return {
             selection,
             platform: preview.platform,
@@ -840,7 +848,8 @@ const ConnectFlowOverLedger = Layer.effect(
         }),
       handoffCallback: (asActor, { platform, state, code, error, issuer }) =>
         Effect.gen(function* () {
-          const attemptId = AttemptId.make(yield* digestOf(state));
+          const stateDigest = yield* digestOf(state);
+          const attemptId = AttemptId.make(stateDigest);
           const kept = yield* taken(`handoff-attempt:${attemptId}`);
           if (Option.isNone(kept)) return yield* InvalidConnectState.make();
           const meta = yield* Schema.decodeEffect(HandoffAttemptKept)(kept.value).pipe(
@@ -888,17 +897,16 @@ const ConnectFlowOverLedger = Layer.effect(
               }),
             };
           }
-          const choiceId = ChoiceId.make(yield* digestOf(result.selection));
-          yield* keep(
-            `handoff-choice:${choiceId}`,
-            yield* Schema.encodeEffect(HandoffChoiceKept)({
-              workspaceId: meta.workspaceId,
-              starterUserId: meta.starterUserId,
-              returnUrl: meta.returnUrl,
-              partner: meta.partner,
-            }).pipe(Effect.orDie),
-            result.expiresAt,
-          );
+          const selectionDigest = yield* digestOf(result.selection);
+          const choiceId = ChoiceId.make(selectionDigest);
+          const encodedHandoffChoice = yield* Schema.encodeEffect(HandoffChoiceKept)({
+            workspaceId: meta.workspaceId,
+            starterUserId: meta.starterUserId,
+            returnUrl: meta.returnUrl,
+            partner: meta.partner,
+          }).pipe(Effect.orDie);
+          yield* keep(`handoff-choice:${choiceId}`, encodedHandoffChoice, result.expiresAt);
+
           return {
             _tag: "Choose" as const,
             selection: result.selection,
@@ -910,7 +918,8 @@ const ConnectFlowOverLedger = Layer.effect(
         }),
       handoffChoose: (asActor, { platform, selection, picked }) =>
         Effect.gen(function* () {
-          const choiceId = ChoiceId.make(yield* digestOf(selection));
+          const selectionDigest = yield* digestOf(selection);
+          const choiceId = ChoiceId.make(selectionDigest);
           const kept = yield* taken(`handoff-choice:${choiceId}`);
           if (Option.isNone(kept)) return yield* InvalidConnectState.make();
           const meta = yield* Schema.decodeEffect(HandoffChoiceKept)(kept.value).pipe(Effect.orDie);
@@ -923,6 +932,7 @@ const ConnectFlowOverLedger = Layer.effect(
             selection,
             picked,
           }).pipe(Effect.result);
+
           if (outcome._tag === "Failure") {
             return {
               _tag: "Redirect" as const,
@@ -965,9 +975,10 @@ const ConnectFlowOverLedger = Layer.effect(
             { headers, consistency: "strong" },
           );
           // One try of the workspace's hour, counted where every runner counts alike, before the platform sees the secret.
+          const now = yield* DateTime.now;
           const tried = yield* ledger.spend({
             bucket: `connect.secret:${attempt.reply.workspaceId}`,
-            day: hourOf(yield* DateTime.now),
+            day: hourOf(now),
             units: 1,
             allowance: secretTriesPerHour,
           });

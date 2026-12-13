@@ -1,6 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import { memberWith } from "peal-domain-shared/Permission";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { createPosts, schedulePosts } from "../Permissions.ts";
@@ -36,6 +37,7 @@ import { templateProblem } from "./Template.ts";
 export const mayRun = Effect.fn(function* (workspaceId: WorkspaceId, mode: Mode) {
   const actor = yield* memberWith(createPosts, workspaceId);
   if (mode._tag === "Queue") yield* memberWith(schedulePosts, workspaceId);
+
   return actor;
 });
 
@@ -79,6 +81,7 @@ export class Feed extends Domain.Aggregate(
         yield* mayRun(feed.workspaceId, cmd.mode);
         const invalid = templateRejection(cmd.template);
         if (invalid !== undefined) return yield* invalid;
+
         return [
           FeedChanged.make({
             mode: cmd.mode,
@@ -91,12 +94,14 @@ export class Feed extends Domain.Aggregate(
         const feed = followed(s, cmd.feedId);
         if (feed._tag !== "Following") return yield* feed;
         yield* memberWith(createPosts, feed.workspaceId);
+
         return feed.status._tag === "Active" ? [FeedPaused.make()] : [];
       }),
       RemoveFeed: Effect.fn(function* (s, cmd) {
         const feed = followed(s, cmd.feedId);
         if (feed._tag !== "Following") return yield* feed;
         yield* memberWith(createPosts, feed.workspaceId);
+
         return [FeedRemoved.make()];
       }),
       ReadFeed: (s, _, { now }) =>
@@ -110,16 +115,15 @@ export class Feed extends Domain.Aggregate(
       RecordRead: (s, cmd, { now }) => {
         if (s._tag !== "Following" || s.pendingRead === null || s.pendingRead !== cmd.read)
           return [];
-        const answer = cmd.answer;
-        switch (answer._tag) {
-          case "Failed": {
+        return Match.valueTags(cmd.answer, {
+          Failed: (failed) => {
             const failingSince = s.failingSince ?? now;
-            const after = afterFailure(failingSince, answer.failure, answer.retryAfterMillis, now);
+            const after = afterFailure(failingSince, failed.failure, failed.retryAfterMillis, now);
             return after._tag === "Stop"
               ? [
                   FeedFailed.make({
                     read: cmd.read,
-                    failure: answer.failure,
+                    failure: failed.failure,
                     failingSince,
                     nextReadAt: null,
                   }),
@@ -128,38 +132,37 @@ export class Feed extends Domain.Aggregate(
               : [
                   FeedFailed.make({
                     read: cmd.read,
-                    failure: answer.failure,
+                    failure: failed.failure,
                     failingSince,
                     nextReadAt: after.until,
                   }),
                 ];
-          }
-          case "NotModified":
-            return [
-              FeedRead.make({
-                read: cmd.read,
-                title: null,
-                validators: null,
-                nextReadAt: nextReadAfter(cmd.feedId, now),
-              }),
-            ];
-          case "Read": {
+          },
+          NotModified: () => [
+            FeedRead.make({
+              read: cmd.read,
+              title: null,
+              validators: null,
+              nextReadAt: nextReadAfter(cmd.feedId, now),
+            }),
+          ],
+          Read: (readAnswer) => {
             const read = FeedRead.make({
               read: cmd.read,
-              title: answer.title,
-              validators: { etag: answer.etag, lastModified: answer.lastModified },
+              title: readAnswer.title,
+              validators: { etag: readAnswer.etag, lastModified: readAnswer.lastModified },
               nextReadAt: nextReadAfter(cmd.feedId, now),
             });
             const madeToday = s.today.day === dayOf(now) ? s.today.made : 0;
             const found = s.baseline
               ? {
                   make: [],
-                  skipped: distinctDigests(answer.items)
+                  skipped: distinctDigests(readAnswer.items)
                     .filter((digest) => !s.seen.includes(digest))
                     .map((digest) => ({ digest, reason: "existing" as const })),
                 }
               : (() => {
-                  const items = newItems(answer.items, s.seen, s.since, madeToday);
+                  const items = newItems(readAnswer.items, s.seen, s.since, madeToday);
                   return {
                     make: items.make,
                     skipped: items.tooMany.map((item) => ({
@@ -171,8 +174,8 @@ export class Feed extends Domain.Aggregate(
             return found.make.length === 0 && found.skipped.length === 0
               ? [read]
               : [read, ItemsFound.make(found)];
-          }
-        }
+          },
+        });
       },
       StopFeed: (s, cmd) =>
         s._tag === "Following" && s.status._tag !== "Stopped"

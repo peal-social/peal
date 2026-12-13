@@ -55,17 +55,18 @@ interface Answer {
   readonly body: any;
 }
 
-const call = (
+const call = <T = undefined>(
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
   path: string,
   headers: Record<string, string>,
-  body?: unknown,
+  body?: T,
 ) =>
   Effect.gen(function* () {
     const base = HttpClientRequest.make(method)(path).pipe(HttpClientRequest.setHeaders(headers));
     const request = body === undefined ? base : HttpClientRequest.bodyJsonUnsafe(base, body);
     const response = yield* HttpClient.execute(request);
     const text = yield* response.text;
+
     return {
       status: response.status,
       body: text === "" ? undefined : JSON.parse(text),
@@ -131,6 +132,7 @@ const setup = (tag: string, platforms: ReadonlyArray<string> = ["mastodon", "blu
       );
       accountIds.push(accountId);
     }
+
     return { owner, workspaceId, auth, accountIds };
   });
 
@@ -268,7 +270,8 @@ describe("public API staggered scheduling & PUT schedule ergonomics", () => {
         );
 
         // 2. Detach from the queue via `queueId: null` and add a staggered wall-clock target override!
-        const futureAt = DateTime.formatIso(DateTime.add(yield* DateTime.now, { days: 5 }));
+        const now = yield* DateTime.now;
+        const futureAt = DateTime.formatIso(DateTime.add(now, { days: 5 }));
         const detached = yield* call("PUT", `/api/v1/posts/${postId}`, auth, {
           content: { parts: [{ text: "Detached with staggered DST wallClock target" }] },
           targets: [

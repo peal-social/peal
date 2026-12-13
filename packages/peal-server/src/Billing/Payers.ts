@@ -79,6 +79,7 @@ export const poolOf = Effect.fn("Peal.poolOf")(function* (workspaceId: Workspace
   const billing = yield* BillingInternalApi.Client;
   const customerId = yield* payerOf(workspaceId);
   const pool = yield* billing.Pool.get(customerId).pipe(Effect.orDie);
+
   const workspaces = pool?.workspaces ?? [];
   return {
     customerId,

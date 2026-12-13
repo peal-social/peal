@@ -1,11 +1,19 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "@effect/vitest";
 import * as OpenApi from "effect/http-api/OpenApi";
+import type * as JsonSchema from "effect/JsonSchema";
+import * as Predicate from "effect/Predicate";
+import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import type { SubscribableType } from "peal-domain-shared/WebhookEvents";
 import { errorCatalogue, generalErrorOf } from "../src/ErrorCatalogue.ts";
 import { errorCodeOf, generalErrors } from "../src/ErrorCodes.ts";
-import { foldAnnotationMembers, plainNonEmptyArrays } from "../src/OpenApiShape.ts";
+import {
+  foldAnnotationMembers,
+  type OpenApiNode,
+  type OpenApiValue,
+  plainNonEmptyArrays,
+} from "../src/OpenApiShape.ts";
 import { isRefusedPath } from "../src/PathSpelling.ts";
 import { PublicApi } from "../src/PublicApi.ts";
 import { replayExtension, resendExtension } from "../src/Replay.ts";
@@ -17,7 +25,10 @@ import { type WebhookEventNameSchema, webhookEventTypes } from "../src/WebhooksG
 
 const document = OpenApi.fromApi(PublicApi);
 const methods = ["get", "put", "post", "patch", "delete"] as const;
-type Operation = NonNullable<(typeof document.paths)[string]["get"]>;
+type Operation = NonNullable<(typeof document.paths)[string]["get"]> & {
+  readonly [replayExtension]?: string;
+  readonly [resendExtension]?: string;
+};
 const operations: ReadonlyArray<{
   readonly path: string;
   readonly method: string;
@@ -105,9 +116,11 @@ describe("the OpenAPI document", () => {
     for (const { where, schema } of limits) {
       expect(schema, where).toMatchObject({ type: "integer" });
       const bounded = schema as { readonly minimum?: unknown; readonly maximum?: unknown };
-      expect(typeof bounded.minimum === "number" && bounded.minimum >= 1, where).toBe(true);
+      expect(Predicate.isNumber(bounded.minimum) && bounded.minimum >= 1, where).toBe(true);
       expect(
-        typeof bounded.maximum === "number" && bounded.maximum >= (bounded.minimum as number),
+        Predicate.isNumber(bounded.minimum) &&
+          Predicate.isNumber(bounded.maximum) &&
+          bounded.maximum >= bounded.minimum,
         where,
       ).toBe(true);
     }
@@ -115,13 +128,12 @@ describe("the OpenAPI document", () => {
 });
 
 /** A schema of the document, read as plain JSON. */
-type Json = Readonly<Record<string, unknown>>;
-const isJson = (value: unknown): value is Json =>
+type Json = Readonly<OpenApiNode>;
+const isJson = (value: OpenApiValue | JsonSchema.JsonSchema | OpenApi.OpenAPISpec): value is Json =>
   typeof value === "object" && value !== null && !Array.isArray(value);
-const schemas: Readonly<Record<string, Json>> = Object.fromEntries(
-  Object.entries(document.components.schemas).flatMap(([name, schema]) =>
-    isJson(schema) ? [[name, schema]] : [],
-  ),
+const schemas: Readonly<globalThis.Record<string, Json>> = Record.filter(
+  document.components.schemas,
+  isJson,
 );
 const propertyOf = (schema: Json | undefined, name: string): Json | undefined => {
   const properties = schema?.["properties"];
@@ -131,23 +143,20 @@ const propertyOf = (schema: Json | undefined, name: string): Json | undefined =>
 /** The tag of an error schema: its `_tag`'s single value. */
 const tagOf = (schema: Json): string | undefined => {
   const values = propertyOf(schema, "_tag")?.["enum"];
-  return Array.isArray(values) && values.length === 1 && typeof values[0] === "string"
-    ? values[0]
-    : undefined;
+  if (!Array.isArray(values) || values.length !== 1) return undefined;
+  const [first] = values;
+  return Predicate.isString(first) ? first : undefined;
 };
 /** The schemas an answer of a status may carry, by name. */
 const answeredWith = (operation: Operation, status: string): ReadonlyArray<string> => {
-  const response: unknown = (operation.responses as Record<string, unknown>)[status];
-  const content = isJson(response) ? response["content"] : undefined;
-  const json = isJson(content) ? content["application/json"] : undefined;
-  const schema = isJson(json) ? json["schema"] : undefined;
-  const members: ReadonlyArray<unknown> =
+  const response = operation.responses?.[Number(status)];
+  const schema = response?.content?.["application/json"]?.schema;
+  const members: ReadonlyArray<OpenApiValue | JsonSchema.JsonSchema> =
     isJson(schema) && Array.isArray(schema["anyOf"]) ? schema["anyOf"] : [schema];
-  return members.flatMap((member) =>
-    isJson(member) && typeof member["$ref"] === "string"
-      ? [member["$ref"].replace("#/components/schemas/", "")]
-      : [],
-  );
+  return members.flatMap((member) => {
+    const ref = isJson(member) ? member["$ref"] : undefined;
+    return Predicate.isString(ref) ? [ref.replace("#/components/schemas/", "")] : [];
+  });
 };
 /** The general errors the document states every operation may answer. */
 const answeredEverywhere = generalErrors.filter(({ status }) => [400, 500, 503].includes(status));
@@ -158,25 +167,31 @@ const unenveloped = new Set(["ServiceUnavailable"]);
 
 /** Every property name a schema holds, through references, unions and arrays. */
 const propertyNames = (
-  schema: unknown,
-  seen = new Set<unknown>(),
+  schema: JsonSchema.JsonSchema | OpenApiValue,
+  seen = new Set<JsonSchema.JsonSchema | OpenApiValue>(),
   found = new Set<string>(),
 ): Set<string> => {
-  if (schema === null || typeof schema !== "object" || seen.has(schema)) return found;
+  if (!isJson(schema) || seen.has(schema)) return found;
   seen.add(schema);
-  const node = schema as Record<string, unknown>;
-  if (typeof node["$ref"] === "string") {
-    const name = node["$ref"].split("/").at(-1) ?? "";
+  const ref = schema["$ref"];
+  if (Predicate.isString(ref)) {
+    const name = ref.split("/").at(-1) ?? "";
     return propertyNames(document.components.schemas[name], seen, found);
   }
-  for (const [name, property] of Object.entries((node["properties"] ?? {}) as object)) {
-    found.add(name);
-    propertyNames(property, seen, found);
+  const properties = schema["properties"];
+  if (isJson(properties)) {
+    for (const [name, property] of Object.entries(properties)) {
+      found.add(name);
+      propertyNames(property, seen, found);
+    }
   }
-  for (const key of ["items", "additionalProperties"]) propertyNames(node[key], seen, found);
+  for (const key of ["items", "additionalProperties"]) propertyNames(schema[key], seen, found);
   for (const key of ["anyOf", "oneOf", "allOf", "prefixItems"]) {
-    for (const member of (node[key] ?? []) as ReadonlyArray<unknown>) {
-      propertyNames(member, seen, found);
+    const members = schema[key];
+    if (Array.isArray(members)) {
+      for (const member of members) {
+        propertyNames(member, seen, found);
+      }
     }
   }
   return found;
@@ -192,14 +207,14 @@ describe("the document's idempotent replays", () => {
       const held = Object.entries(operation.responses ?? {})
         .filter(([status]) => status.startsWith("2"))
         .flatMap(([, response]) =>
-          Object.values((response as { content?: object }).content ?? {}).flatMap((content) => [
-            ...propertyNames((content as { schema?: unknown }).schema),
+          Object.values(response.content ?? {}).flatMap((content) => [
+            ...propertyNames(content.schema),
           ]),
         )
         .filter(secretLike);
       if (held.length === 0) continue;
       expect(
-        Reflect.get(operation, replayExtension),
+        operation[replayExtension],
         `${method.toUpperCase()} ${path} answers ${held.join(", ")}`,
       ).toBeDefined();
     }
@@ -207,10 +222,10 @@ describe("the document's idempotent replays", () => {
 
   it("names each operation that gives no answer back, and says why in its description", () => {
     const marked = changing.flatMap(({ path, method, operation }) => {
-      const rule = Reflect.get(operation, replayExtension);
+      const rule = operation[replayExtension];
       if (rule === undefined) return [];
       expect(operation.description, `${method} ${path}`).toContain("Idempotency-Key");
-      return [`${method.toUpperCase()} ${path} ${String(rule)}`];
+      return [`${method.toUpperCase()} ${path} ${rule}`];
     });
     expect(marked.toSorted()).toStrictEqual(
       [
@@ -241,14 +256,14 @@ describe("the document's writes a client does not send again", () => {
   it("marks every write that may answer AdNetworkUnavailable", () => {
     for (const { path, method, operation } of writes) {
       if (!JSON.stringify(operation.responses).includes("/AdNetworkUnavailable")) continue;
-      expect(Reflect.get(operation, resendExtension), where(method, path)).toBe("never");
+      expect(operation[resendExtension], where(method, path)).toBe("never");
     }
   });
 
   it("marks every POST, PUT and PATCH of the ads groups", () => {
     for (const { path, method, operation } of writes) {
       if (!(operation.tags ?? []).some((tag) => adsGroups.has(tag))) continue;
-      expect(Reflect.get(operation, resendExtension), where(method, path)).toBe("never");
+      expect(operation[resendExtension], where(method, path)).toBe("never");
     }
   });
 
@@ -267,7 +282,7 @@ describe("the document's writes a client does not send again", () => {
       "/MessagesUnavailable",
       "/LabelUnavailable",
     ];
-    const safeToSendAgain: Readonly<Record<string, string>> = {
+    const safeToSendAgain = {
       "PUT /api/v1/social-accounts/{socialAccountId}/messages":
         "a command id from the key, and it sets the same on or off state again",
       "POST /api/v1/inbox/conversations":
@@ -278,14 +293,13 @@ describe("the document's writes a client does not send again", () => {
         "the message goes through a command id from the key",
       "POST /api/v1/inbox/conversations/{conversationId}/labels":
         "it assigns the same label to the conversation again",
-    };
+    } as const satisfies Readonly<globalThis.Record<string, string>>;
     const seen = new Set<string>();
     for (const { path, method, operation } of writes) {
       const responses = JSON.stringify(operation.responses);
       if (!platformFailures.some((failure) => responses.includes(failure))) continue;
       const marked =
-        Reflect.get(operation, resendExtension) === "never" ||
-        Reflect.get(operation, replayExtension) !== undefined;
+        operation[resendExtension] === "never" || operation[replayExtension] !== undefined;
       expect(marked !== where(method, path) in safeToSendAgain, where(method, path)).toBe(true);
       seen.add(where(method, path));
     }
@@ -296,7 +310,7 @@ describe("the document's writes a client does not send again", () => {
     // The ads groups are marked whole, so a write of theirs that answers no
     // AdNetworkUnavailable (a boost, a staged change) is marked too.
     const others = writes.flatMap(({ path, method, operation }) =>
-      Reflect.get(operation, resendExtension) === "never" &&
+      operation[resendExtension] === "never" &&
       !JSON.stringify(operation.responses).includes("/AdNetworkUnavailable") &&
       !(operation.tags ?? []).some((tag) => adsGroups.has(tag))
         ? [where(method, path)]
@@ -319,7 +333,7 @@ describe("the document's writes a client does not send again", () => {
 
   it("says in each marked description that the SDK does not send it again by itself", () => {
     for (const { path, method, operation } of operations) {
-      const mark = Reflect.get(operation, resendExtension);
+      const mark = operation[resendExtension];
       expect(mark === undefined || mark === "never", where(method, path)).toBe(true);
       if (mark === undefined) continue;
       expect(operation.description, where(method, path)).toContain(
@@ -327,7 +341,7 @@ describe("the document's writes a client does not send again", () => {
       );
       // One that runs again has given its own reason, such as a preview's,
       // which changes nothing: the group's would contradict it.
-      if (Reflect.get(operation, replayExtension) !== undefined) {
+      if (operation[replayExtension] !== undefined) {
         expect(operation.description, where(method, path)).not.toContain("act twice");
       }
     }
@@ -340,7 +354,7 @@ describe("the document's 409 for a key in use", () => {
 
   it("is declared on each write that holds the key, and on no read or write that keeps nothing for it", () => {
     for (const { path, method, operation } of operations) {
-      const holdsKey = method !== "get" && Reflect.get(operation, replayExtension) !== "unguarded";
+      const holdsKey = method !== "get" && operation[replayExtension] !== "unguarded";
       expect(inUse(operation), `${method.toUpperCase()} ${path}`).toBe(holdsKey);
     }
   });
@@ -400,15 +414,21 @@ describe("the document's errors", () => {
 });
 
 /** Every object of the document, at any depth, with where it is. */
-const objectsOf = (value: unknown, at: string): ReadonlyArray<{ at: string; node: Json }> =>
-  Array.isArray(value)
-    ? value.flatMap((item, index) => objectsOf(item, `${at}/${String(index)}`))
-    : isJson(value)
-      ? [
-          { at, node: value },
-          ...Object.entries(value).flatMap(([key, child]) => objectsOf(child, `${at}/${key}`)),
-        ]
-      : [];
+const objectsOf = (
+  value: OpenApiValue | OpenApi.OpenAPISpec,
+  at: string,
+): ReadonlyArray<{ at: string; node: Json }> => {
+  if (Array.isArray(value)) {
+    return value.flatMap((item, index) => objectsOf(item, `${at}/${String(index)}`));
+  }
+  if (isJson(value)) {
+    return [
+      { at, node: value },
+      ...Object.entries(value).flatMap(([key, child]) => objectsOf(child, `${at}/${key}`)),
+    ];
+  }
+  return [];
+};
 const annotationKeywords = new Set([
   "title",
   "description",
@@ -453,7 +473,7 @@ describe("the document's schemas", () => {
     expect(Array.isArray(members)).toBe(true);
     const platforms = (Array.isArray(members) ? members : []).map((member) => {
       const reference = isJson(member) ? member["$ref"] : undefined;
-      const name = typeof reference === "string" ? reference.split("/").at(-1) : undefined;
+      const name = Predicate.isString(reference) ? reference.split("/").at(-1) : undefined;
       const option = name === undefined ? undefined : schemas[name];
       expect(option?.["required"], name).toContain("platform");
       const values = propertyOf(option, "platform")?.["enum"];

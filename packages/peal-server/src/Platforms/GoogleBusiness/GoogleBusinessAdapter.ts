@@ -147,12 +147,15 @@ export const refusalOf = (failed: Extract<Failed, { readonly _tag: "Answered" }>
 };
 
 /** A call that changes nothing (a read, a delete looked at again) refused: the outages and the token as they are, the rest by code. */
-const readRefusalOf = (failed: Failed): CallRefusal =>
-  failed._tag === "NoAnswer"
-    ? Unavailable.make({ code: failed.noAnswer.reason ?? "noAnswer" })
-    : failed._tag === "Unreadable"
-      ? Unavailable.make({ code: "unreadableAnswer" })
-      : refusalOf(failed);
+const readRefusalOf = (failed: Failed): CallRefusal => {
+  if (failed._tag === "NoAnswer") {
+    return Unavailable.make({ code: failed.noAnswer.reason ?? "noAnswer" });
+  }
+  if (failed._tag === "Unreadable") {
+    return Unavailable.make({ code: "unreadableAnswer" });
+  }
+  return refusalOf(failed);
+};
 
 const topicTypes = { standard: "STANDARD", event: "EVENT", offer: "OFFER" } as const;
 const actionTypes = {
@@ -274,6 +277,7 @@ export const googleBusinessAdapter = (settings: GoogleBusinessSettings) =>
           );
           pageToken = nonBlank(page.nextPageToken) ?? undefined;
         } while (pageToken !== undefined && names.length < googleBusinessReach.accounts);
+
         return names.slice(0, googleBusinessReach.accounts);
       });
 
@@ -326,6 +330,7 @@ export const googleBusinessAdapter = (settings: GoogleBusinessSettings) =>
           }
           pageToken = nonBlank(page.nextPageToken) ?? undefined;
         } while (pageToken !== undefined && found.length < room);
+
         return found.slice(0, room);
       });
 
@@ -337,6 +342,7 @@ export const googleBusinessAdapter = (settings: GoogleBusinessSettings) =>
           if (room <= 0) break;
           reached.push(...(yield* locationsOf(issued, account, room)));
         }
+
         return reached;
       }).pipe(
         // Quota 0 (no access yet) or the APIs off: the operator's to fix; connecting is unavailable.
@@ -372,6 +378,7 @@ export const googleBusinessAdapter = (settings: GoogleBusinessSettings) =>
           });
           const reached = yield* reachedOf(issued);
           if (reached.length === 0) return yield* SignInRefused.make({ reason: "denied" });
+
           return reached;
         }),
     };
@@ -426,6 +433,7 @@ export const googleBusinessAdapter = (settings: GoogleBusinessSettings) =>
         }
         if (current.state === "REJECTED")
           return yield* ContentRefused.make({ code: googleBusinessRefusalCodes.postRejected });
+
         return {
           _tag: "Live",
           platformPostId: created.name ?? "",
@@ -507,6 +515,7 @@ export const googleBusinessAdapter = (settings: GoogleBusinessSettings) =>
           pageToken = nonBlank(listed.value.nextPageToken) ?? undefined;
           if (pageToken === undefined) break;
         }
+
         const [only] = matches;
         return matches.length === 1 && only?.name !== undefined && postPath.test(only.name)
           ? liveOf(only)

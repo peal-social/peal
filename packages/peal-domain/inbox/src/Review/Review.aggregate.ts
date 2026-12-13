@@ -1,6 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as Schema from "effect/Schema";
 import { memberInPerson } from "peal-domain-shared/Permission";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
@@ -95,10 +96,14 @@ export const nextReplyNumber = (s: ReviewState, version: number): number => {
   return version + 1;
 };
 
+interface CarriedNextReply {
+  readonly nextReply?: number;
+}
+
 const carriedNextReply = (
   s: Extract<ReviewState, { readonly _tag: "Absent" }>,
   seq?: number,
-): { readonly nextReply?: number } => {
+): CarriedNextReply => {
   if (s.nextReply !== undefined) return { nextReply: s.nextReply };
   return seq !== undefined && seq > 1 ? { nextReply: seq } : {};
 };
@@ -152,10 +157,15 @@ export const markFold = {
 const ownReview = Effect.fn(function* (s: ReviewState, reviewId: ReviewId) {
   const facts = yield* ReviewFacts;
   const actor = yield* memberActing(replyInInbox);
-  const where = s._tag === "Known" ? s : facts._tag === "Known" ? facts : undefined;
-  if (where === undefined || actor._tag !== "Member" || actor.workspaceId !== where.workspaceId) {
+  const where = s._tag === "Known" ? s : facts;
+  if (
+    where._tag !== "Known" ||
+    actor._tag !== "Member" ||
+    actor.workspaceId !== where.workspaceId
+  ) {
     return yield* ReviewNotFound.make({ reviewId });
   }
+
   return where;
 });
 
@@ -211,6 +221,7 @@ export class Review extends Domain.Aggregate(
         if (s._tag === "Known" && s.withdrawal?._tag === "Pending") {
           return yield* ReviewWithdrawalPending.make({ reviewId: cmd.reviewId });
         }
+
         return [
           ReviewReplyWritten.make({
             replyId: replyIdOf(cmd.reviewId, nextReplyNumber(s, version)),
@@ -223,6 +234,7 @@ export class Review extends Domain.Aggregate(
       }),
       ArchiveReview: Effect.fn(function* (s, cmd) {
         const where = yield* ownReview(s, cmd.reviewId);
+
         if (s._tag === "Known" && s.archived === true) return [];
         return [
           ReviewArchived.make({
@@ -233,6 +245,7 @@ export class Review extends Domain.Aggregate(
       }),
       OpenReview: Effect.fn(function* (s, cmd) {
         yield* ownReview(s, cmd.reviewId);
+
         return s._tag === "Known" && s.archived === true ? [ReviewOpened.make()] : [];
       }),
       WithdrawReviewReply: Effect.fn(function* (s, cmd) {
@@ -246,6 +259,7 @@ export class Review extends Domain.Aggregate(
         const waiting = s._tag === "Known" ? s.replies.find(blocks) : undefined;
         if (waiting !== undefined)
           return yield* ReviewReplyPending.make({ replyId: waiting.replyId });
+
         if (s._tag === "Known" && s.withdrawal?._tag === "Pending") return [];
         return [
           WithdrawalRequested.make({
@@ -268,15 +282,15 @@ export class Review extends Domain.Aggregate(
       },
       EndReviewReply: (s, cmd) => {
         if (reviewReplyOf(s, cmd.replyId)?.status._tag !== "Pending") return [];
-        const outcome = cmd.outcome;
-        switch (outcome._tag) {
-          case "Sent":
-            return [ReviewReplySent.make({ replyId: cmd.replyId })];
-          case "Failed":
-            return [ReviewReplyFailed.make({ replyId: cmd.replyId, reason: outcome.reason })];
-          case "Unconfirmed":
-            return [ReviewReplyUnconfirmed.make({ replyId: cmd.replyId, reason: outcome.reason })];
-        }
+        return Match.valueTags(cmd.outcome, {
+          Sent: () => [ReviewReplySent.make({ replyId: cmd.replyId })],
+          Failed: (outcome) => [
+            ReviewReplyFailed.make({ replyId: cmd.replyId, reason: outcome.reason }),
+          ],
+          Unconfirmed: (outcome) => [
+            ReviewReplyUnconfirmed.make({ replyId: cmd.replyId, reason: outcome.reason }),
+          ],
+        });
       },
       ExpireReview: (s) =>
         s._tag === "Known" && !s.replies.some(blocks) && s.withdrawal?._tag !== "Pending"

@@ -14,15 +14,17 @@ import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import { flow } from "effect/Function";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientError from "effect/http/HttpClientError";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import type { Outcome } from "../Adapter.ts";
-import { form, retryAfterMillis, unanswered } from "../Exchange.ts";
+import { bodyAs, form, retryAfterMillis, unanswered } from "../Exchange.ts";
 import { hmacSha256Hex } from "../PlatformCrypto.ts";
 import { type NoAnswer, type PlatformAnswer, PlatformHttp } from "../PlatformHttp.ts";
 import { ContentRefused } from "../Refusal/ContentRefused.ts";
@@ -149,9 +151,11 @@ const ErrorBody = Schema.Union([
 ]);
 const decodeErrorBody = Schema.decodeUnknownOption(ErrorBody);
 
-const errorOf = (body: unknown) =>
-  Option.match(decodeErrorBody(body), {
-    onNone: () => ({ code: null, subcode: null, transient: false }),
+const noMetaError = { code: null, subcode: null, transient: false } as const;
+
+const errorOf = (parsed: Option.Option<typeof ErrorBody.Type>) =>
+  Option.match(parsed, {
+    onNone: () => noMetaError,
     onSome: (decoded) =>
       "error" in decoded
         ? {
@@ -163,27 +167,30 @@ const errorOf = (body: unknown) =>
   });
 
 // The status of each of core's classes for a failed response.
-const statusOfClass: Readonly<Record<string, number>> = {
-  BadRequest: 400,
-  Unauthorized: 401,
-  Forbidden: 403,
-  NotFound: 404,
-  Conflict: 409,
-  UnprocessableEntity: 422,
-  Locked: 423,
-  TooManyRequests: 429,
-  InternalServerError: 500,
-  BadGateway: 502,
-  ServiceUnavailable: 503,
-  GatewayTimeout: 504,
-};
+const statusOfClass: ReadonlyMap<string, number> = new Map([
+  ["BadRequest", 400],
+  ["Unauthorized", 401],
+  ["Forbidden", 403],
+  ["NotFound", 404],
+  ["Conflict", 409],
+  ["UnprocessableEntity", 422],
+  ["Locked", 423],
+  ["TooManyRequests", 429],
+  ["InternalServerError", 500],
+  ["BadGateway", 502],
+  ["ServiceUnavailable", 503],
+  ["GatewayTimeout", 504],
+]);
 
 const Fields = Schema.Struct({
   status: Schema.optional(Schema.Finite),
   body: Schema.optional(Schema.Unknown),
 });
 
-const retryAfterOf = (error: object): number | null =>
+const retryAfterOf = (error: {
+  readonly _tag: unknown;
+  readonly retryAfter?: unknown;
+}): number | null =>
   Predicate.hasProperty(error, "retryAfter") && Duration.isDuration(error.retryAfter)
     ? Duration.toMillis(error.retryAfter)
     : null;
@@ -197,7 +204,7 @@ export const failedOf = (error: { readonly _tag: string }): Failed => {
       return {
         _tag: "Answered",
         status: redirect.status,
-        ...errorOf(undefined),
+        ...noMetaError,
         retryAfterMillis: null,
       };
     const noAnswer: NoAnswer = noAnswerOf(error) ?? {
@@ -213,7 +220,7 @@ export const failedOf = (error: { readonly _tag: string }): Failed => {
     Schema.decodeUnknownOption(Fields)(error),
     (): typeof Fields.Type => ({}),
   );
-  const status = statusOfClass[error._tag] ?? fields.status;
+  const status = statusOfClass.get(error._tag) ?? fields.status;
   if (status === undefined) {
     // The SDK could not make the request (its input, its configuration): nothing left.
     return { _tag: "NoAnswer", noAnswer: { _tag: "NoAnswer", sent: "unsent", reason: null } };
@@ -221,26 +228,18 @@ export const failedOf = (error: { readonly _tag: string }): Failed => {
   return {
     _tag: "Answered",
     status,
-    ...errorOf(fields.body),
+    ...errorOf(decodeErrorBody(fields.body)),
     retryAfterMillis: retryAfterOf(error),
   };
 };
 
 /** Reads a hand-written call's answer that is not a success. */
-export const failedAnswer = (answer: PlatformAnswer, now: number): Failed => {
-  let body: unknown;
-  try {
-    body = JSON.parse(new TextDecoder().decode(answer.body));
-  } catch {
-    body = undefined;
-  }
-  return {
-    _tag: "Answered",
-    status: answer.status,
-    ...errorOf(body),
-    retryAfterMillis: retryAfterMillis(answer, now),
-  };
-};
+export const failedAnswer = (answer: PlatformAnswer, now: number): Failed => ({
+  _tag: "Answered",
+  status: answer.status,
+  ...errorOf(bodyAs(ErrorBody)(answer)),
+  retryAfterMillis: retryAfterMillis(answer, now),
+});
 
 /**
  * Why Meta refused a call, sorted for the code that acts on it, from the
@@ -277,12 +276,11 @@ const isRateLimitCode = (code: number) =>
   (code >= 80_001 && code <= 80_014);
 
 /** Meta's code as kept for support: `graph<code>[.<subcode>]`, else the status. */
-export const codeName = (failed: Extract<Failed, { _tag: "Answered" }>): string =>
-  failed.code === null
-    ? `http${failed.status}`
-    : failed.subcode === null
-      ? `graph${failed.code}`
-      : `graph${failed.code}.${failed.subcode}`;
+export const codeName = (failed: Extract<Failed, { _tag: "Answered" }>): string => {
+  if (failed.code === null) return `http${failed.status}`;
+  if (failed.subcode === null) return `graph${failed.code}`;
+  return `graph${failed.code}.${failed.subcode}`;
+};
 
 /** What an answered failure means, by its status, code and subcode. */
 export const refusalOf = (failed: Extract<Failed, { _tag: "Answered" }>): Refusal => {
@@ -311,24 +309,26 @@ export const callRefusal = (
 ): Unavailable | RateLimited | TokenRefused | ContentRefused | MediaRefused => {
   if (failed._tag === "NoAnswer") return unanswered(failed.noAnswer);
   if (failed._tag === "Unreadable") return Unavailable.make({ code: "unreadableAnswer" });
-  const refusal = refusalOf(failed);
-  switch (refusal._tag) {
-    case "token":
-      // A permission the token lacks is refused again with any token the same sign-in gives:
-      // the call fails, and the account, which works for every other call, stays connected.
-      return refusal.permission ? ContentRefused.make({ code: refusal.code }) : TokenRefused.make();
-    case "rateLimited":
-      return RateLimited.make({ code: null, retryAfterMillis: refusal.retryAfterMillis });
-    case "unavailable":
-      return Unavailable.make({ code: refusal.code });
-    case "duplicate":
-      return ContentRefused.make({ code: "duplicate" });
-    case "gone":
-    case "refused":
-      return as === "media"
+  return Match.value(refusalOf(failed)).pipe(
+    Match.withReturnType<
+      Unavailable | RateLimited | TokenRefused | ContentRefused | MediaRefused
+    >(),
+    Match.tag("gone", "refused", (refusal) =>
+      as === "media"
         ? MediaRefused.make({ code: refusal.code })
-        : ContentRefused.make({ code: refusal.code });
-  }
+        : ContentRefused.make({ code: refusal.code }),
+    ),
+    Match.tagsExhaustive({
+      token: (refusal) =>
+        // A permission the token lacks is refused again with any token the same sign-in gives:
+        // the call fails, and the account, which works for every other call, stays connected.
+        refusal.permission ? ContentRefused.make({ code: refusal.code }) : TokenRefused.make(),
+      rateLimited: (refusal) =>
+        RateLimited.make({ code: null, retryAfterMillis: refusal.retryAfterMillis }),
+      unavailable: (refusal) => Unavailable.make({ code: refusal.code }),
+      duplicate: () => ContentRefused.make({ code: "duplicate" }),
+    }),
+  );
 };
 
 /**
@@ -422,10 +422,11 @@ export const usageOf = (
 ): GraphUsage | null => {
   const header = (name: string) => headers[name] ?? headers[name.toLowerCase()];
   const app = Option.getOrUndefined(decodeAppUsage(header("x-app-usage") ?? ""));
-  const business = Option.match(decodeBusinessUsage(header("x-business-use-case-usage") ?? ""), {
-    onNone: () => undefined,
-    onSome: (objects) => Object.values(objects).flat(),
-  });
+  const business = Option.getOrUndefined(
+    Option.map(decodeBusinessUsage(header("x-business-use-case-usage") ?? ""), (objects) =>
+      Object.values(objects).flat(),
+    ),
+  );
   const account = Option.getOrUndefined(decodeAccountUsage(header("x-ad-account-usage") ?? ""));
   if (app === undefined && business === undefined && account === undefined) return null;
   const waits = [
@@ -577,8 +578,10 @@ export const exchange = <A>(
         ...(timeout === undefined ? {} : { timeout }),
       })
       .pipe(Effect.mapError((noAnswer): Failed => ({ _tag: "NoAnswer", noAnswer })));
-    if (answer.status < 200 || answer.status >= 300)
-      return yield* Effect.fail(failedAnswer(answer, yield* Clock.currentTimeMillis));
+    if (answer.status < 200 || answer.status >= 300) {
+      const nowMillis = yield* Clock.currentTimeMillis;
+      return yield* Effect.fail(failedAnswer(answer, nowMillis));
+    }
     return yield* Schema.decodeEffect(Schema.fromJsonString(schema))(
       new TextDecoder().decode(answer.body),
     ).pipe(Effect.mapError((): Failed => ({ _tag: "Unreadable" })));
@@ -654,13 +657,14 @@ export const nextCursor = (paging: typeof Paging.Type): string | null =>
     : paging.cursors.after;
 
 /** An open answer read as `schema`, or `Unreadable`. */
-export const decoded =
-  <A>(schema: Schema.Codec<A, unknown>) =>
-  (value: unknown): Effect.Effect<A, Failed> =>
-    Option.match(Schema.decodeUnknownOption(schema)(value), {
-      onNone: () => Effect.fail<Failed>({ _tag: "Unreadable" }),
-      onSome: (found) => Effect.succeed(found),
-    });
+export const decoded = <A>(schema: Schema.Codec<A, unknown>) =>
+  flow(
+    Schema.decodeUnknownOption(schema),
+    Option.match({
+      onNone: (): Effect.Effect<A, Failed> => Effect.fail({ _tag: "Unreadable" }),
+      onSome: (found): Effect.Effect<A, Failed> => Effect.succeed(found),
+    }),
+  );
 
 /** Meta's ids, which its pages write as text or as numbers. */
 export const IdText = Schema.Union([Schema.String, Schema.Finite]);
@@ -709,4 +713,4 @@ export const TokenText = Schema.Union([
 
 /** A token's text, whichever way the SDK gave it. */
 export const reveal = (value: string | Redacted.Redacted<string>): string =>
-  typeof value === "string" ? value : Redacted.value(value);
+  Predicate.isString(value) ? value : Redacted.value(value);

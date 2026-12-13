@@ -18,6 +18,7 @@ export class Window extends Domain.Policy(
 export const WindowLive = Window.toLayer(
   Effect.gen(function* () {
     const outboxes = yield* Outbox;
+
     return Effect.fn(function* ({ source, event }) {
       if (!event.opened) return;
       yield* outboxes.schedule(CloseEmail.make({ userId: source.id, emailId: event.emailId }), {

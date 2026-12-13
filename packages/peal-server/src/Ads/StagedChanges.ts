@@ -2,7 +2,11 @@ import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import type { StagedChangeKind, StagedChangeStatus } from "peal-contract/AdsSchemasB2";
+import type {
+  StagedChange,
+  StagedChangeKind,
+  StagedChangeStatus,
+} from "peal-contract/AdsSchemasB2";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 
 export interface StagedChangeRow {
@@ -12,7 +16,7 @@ export interface StagedChangeRow {
   readonly kind: StagedChangeKind;
   readonly targetId: string | null;
   readonly summary: string;
-  readonly payload: Readonly<Record<string, unknown>>;
+  readonly payload: StagedChange["payload"];
   readonly estimatedSpend: number | null;
   readonly currency: string | null;
   readonly status: StagedChangeStatus;

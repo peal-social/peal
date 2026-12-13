@@ -127,6 +127,7 @@ const useCases = Effect.context<
 const RedirectLive = HttpApiBuilder.group(ServerApi, "redirect", (handlers) =>
   Effect.gen(function* () {
     const services = yield* useCases;
+
     const answer = (
       code: string,
       request: { readonly method: string; readonly headers: Headers.Headers },
@@ -136,14 +137,15 @@ const RedirectLive = HttpApiBuilder.group(ServerApi, "redirect", (handlers) =>
         purpose: header(request.headers, "sec-purpose") ?? header(request.headers, "purpose"),
         userAgent: header(request.headers, "user-agent"),
       }).pipe(
-        Effect.map((followed) =>
-          followed._tag === "found"
-            ? HttpServerResponse.redirect(followed.destination, { status: 302 })
-            : // The answer's code, as the uptime monitor's check reads it; nothing of the link.
-              followed._tag === "disabled"
-              ? HttpServerResponse.jsonUnsafe({ code: "gone" }, { status: 410 })
-              : HttpServerResponse.jsonUnsafe({ code: "not_found" }, { status: 404 }),
-        ),
+        Effect.map((followed) => {
+          if (followed._tag === "found") {
+            return HttpServerResponse.redirect(followed.destination, { status: 302 });
+          }
+          // The answer's code, as the uptime monitor's check reads it; nothing of the link.
+          return followed._tag === "disabled"
+            ? HttpServerResponse.jsonUnsafe({ code: "gone" }, { status: 410 })
+            : HttpServerResponse.jsonUnsafe({ code: "not_found" }, { status: 404 });
+        }),
         Effect.provide(services),
       );
     return handlers
@@ -156,6 +158,7 @@ const TestLive = HttpApiBuilder.group(ServerApi, "test", (handlers) =>
   Effect.gen(function* () {
     const services = yield* useCases;
     const on = yield* Config.String("SHORT_LINKS_TEST_ROUTES").pipe(Config.withDefault("off"));
+
     return handlers.handle("create", ({ payload }) =>
       on === "on"
         ? create(payload).pipe(

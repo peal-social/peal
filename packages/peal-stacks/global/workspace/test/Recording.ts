@@ -25,9 +25,24 @@ export interface Recorded {
   readonly removalPolicy: string | undefined;
 }
 
-type Props = Readonly<Record<string, unknown>>;
+type RecordedValue =
+  | string
+  | number
+  | boolean
+  | null
+  | undefined
+  | ReadonlyArray<RecordedValue>
+  | RecordedProps;
 
-const identifiers: Readonly<Record<string, (id: string, props: Props) => Props>> = {
+interface RecordedProps {
+  readonly [key: string]: RecordedValue;
+}
+
+interface IdentifierRegistry {
+  readonly [type: string]: (id: string, props: RecordedProps) => RecordedProps;
+}
+
+const identifiers: IdentifierRegistry = {
   "GoogleWorkspace.GmailForwarding": () => ({
     verificationStatus: "accepted",
     enabled: true,
@@ -40,16 +55,16 @@ const identifiers: Readonly<Record<string, (id: string, props: Props) => Props>>
   }),
 };
 
-const attributesOf = (type: string, id: string, props: Props): Props => ({
+const attributesOf = (type: string, id: string, props: RecordedProps): RecordedProps => ({
   ...props,
   ...identifiers[type]?.(id, props),
 });
 
-const recordingProvider = (type: string) => ({
+const recordingProvider = <R extends ResourceLike>(type: string): ProviderService<R> => ({
   list: () => Effect.succeed([]),
   read: () => Effect.undefined,
-  reconcile: ({ id, news }: { readonly id: string; readonly news: Props }) =>
-    Effect.succeed(attributesOf(type, id, news)),
+  reconcile: ({ id, news }) =>
+    Effect.succeed(attributesOf(type, id, (news ?? {}) as RecordedProps) as any),
   delete: () => Effect.void,
 });
 
@@ -58,8 +73,7 @@ const recordingCollection: ProviderCollectionService = {
   // SAFETY: the engine hands each provider its own resource's props and
   // stores what it answers; a recording provider answers with the props
   // and the outputs the program reads, which the tests pin.
-  get: <R extends ResourceLike>(type: string) =>
-    recordingProvider(type) as unknown as ProviderService<R>,
+  get: <R extends ResourceLike>(type: string) => recordingProvider<R>(type),
   providers: {},
 };
 

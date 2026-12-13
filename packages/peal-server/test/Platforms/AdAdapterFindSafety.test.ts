@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import { BoostId } from "peal-domain-ads/Boost/Boost.id";
 import { NetworkAccountId } from "peal-domain-ads/Network";
@@ -122,7 +123,7 @@ describe("Ad network adapter find safety and TikTok request IDs", () => {
       let capturedBody = "";
       const http = PlatformHttp.of({
         send: (req) => {
-          if (typeof req.body === "string") capturedBody = req.body;
+          if (Predicate.isString(req.body)) capturedBody = req.body;
           else if (req.body instanceof Uint8Array) {
             capturedBody = new TextDecoder().decode(req.body);
           }

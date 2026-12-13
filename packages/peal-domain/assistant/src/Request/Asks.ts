@@ -40,7 +40,7 @@ export const maxDescriptionLength = 2000;
  * where the model speaks with its own. A provider absent makes no
  * voice-overs.
  */
-export const takesVoice: { readonly [P in ProviderId]?: boolean } = {
+export const takesVoice: Readonly<Partial<Record<ProviderId, boolean>>> = {
   openai: true,
   google: true,
   mistral: true,

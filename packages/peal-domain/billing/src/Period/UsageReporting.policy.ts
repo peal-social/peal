@@ -26,6 +26,7 @@ export const UsageReportingLive = UsageReporting.toLayer(
   Effect.gen(function* () {
     const payments = yield* Payments;
     const periods = yield* Period;
+
     return Effect.fn(function* ({ source, event, envelope }) {
       const report = event.report;
       if (report === null) return;

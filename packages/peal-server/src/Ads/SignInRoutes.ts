@@ -3,6 +3,7 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { ConnectionId } from "peal-domain-ads/AdAccount/Connection.id";
 import { Network } from "peal-domain-ads/Network";
@@ -28,42 +29,32 @@ const Choose = Schema.Struct({
   ),
 });
 
+const refusalStatuses: ReadonlyMap<string, number> = new Map([
+  ["Unauthorized", 401],
+  ["NotSignedIn", 401],
+  ["MissingPermission", 403],
+  ["PersonRequired", 403],
+  ["NetworkNotConnectable", 404],
+  ["SignInNotFound", 404],
+  ["BoostsRunning", 409],
+  ["AdsUnavailable", 409],
+  ["ListingLimited", 429],
+  ["NetworkUnavailable", 503],
+  ["RpcClientError", 503],
+  ["ConsistencyTimeout", 503],
+  ["SchemaError", 400],
+  ["HttpServerError", 400],
+  ["NotOffered", 400],
+]);
+
 /** The status of each refusal: the model's, the network's, the server's. */
-export const statusOf = (tag: string): number => {
-  switch (tag) {
-    case "Unauthorized":
-    case "NotSignedIn":
-      return 401;
-    case "MissingPermission":
-    case "PersonRequired":
-      return 403;
-    case "NetworkNotConnectable":
-    case "SignInNotFound":
-      return 404;
-    case "BoostsRunning":
-      return 409;
-    case "AdsUnavailable":
-      return 409;
-    case "ListingLimited":
-      return 429;
-    case "NetworkUnavailable":
-    case "RpcClientError":
-    case "ConsistencyTimeout":
-      return 503;
-    case "SchemaError":
-    case "HttpServerError":
-    case "NotOffered":
-      return 400;
-    default:
-      return 422;
-  }
-};
+export const statusOf = (tag: string): number => refusalStatuses.get(tag) ?? 422;
 
 /** A refusal as the browser reads it: its kind, and the reason or the time a refusal carries. */
 const refused = (failure: { readonly _tag: string }, network?: string) => {
   const status = statusOf(failure._tag);
-  const code = "code" in failure && typeof failure.code === "string" ? failure.code : null;
-  const reason = "reason" in failure && typeof failure.reason === "string" ? failure.reason : null;
+  const code = "code" in failure && Predicate.isString(failure.code) ? failure.code : null;
+  const reason = "reason" in failure && Predicate.isString(failure.reason) ? failure.reason : null;
   const log =
     status >= 500 || failure._tag === "SignInFailed"
       ? Effect.logWarning("Ad sign-in route refused").pipe(
@@ -81,7 +72,7 @@ const refused = (failure: { readonly _tag: string }, network?: string) => {
         {
           _tag: failure._tag,
           ...(reason === null ? {} : { reason }),
-          ...("until" in failure && typeof failure.until === "string"
+          ...("until" in failure && Predicate.isString(failure.until)
             ? { until: failure.until }
             : {}),
         },
@@ -105,7 +96,11 @@ const asMember = <A, R>(
     const request = yield* HttpServerRequest;
     const rawNetwork = (yield* HttpRouter.params)["network"];
     const network = yield* Schema.decodeUnknownEffect(Network)(rawNetwork);
-    const body = read === null ? null : yield* Schema.decodeEffect(read)(yield* request.json);
+    let body: A | null = null;
+    if (read !== null) {
+      const json = yield* request.json;
+      body = yield* Schema.decodeEffect(read)(json);
+    }
     const signIn = yield* AdsSignIn;
     return yield* act(signIn, atSurface("api", request.headers), network, body).pipe(
       Effect.flatMap((answer) => HttpServerResponse.json(answer).pipe(Effect.orDie)),

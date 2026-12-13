@@ -7,6 +7,7 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpServer from "effect/http/HttpServer";
 import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 import { surfaceHeader } from "peal-domain-shared/Audit.middleware";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { MemberApi as ShortLinksApi } from "peal-domain-short-links/MemberApi.api";
@@ -22,6 +23,7 @@ const ws = WorkspaceId.make("ws-audit");
 const people = Effect.gen(function* () {
   const owner = yield* openWorkspace(ws);
   const viewer = yield* join(ws, "viewer", "viewer");
+
   return { owner, ownerId: owner.userId, as: browser(owner, ws), viewer: browser(viewer, ws) };
 });
 
@@ -74,8 +76,18 @@ const throughRpc = (actor: Record<string, string>, requestId: string, byDefault:
     );
   }).pipe(Effect.scoped);
 
+interface AuditLogItem {
+  readonly action: string;
+  readonly result: string;
+  readonly reason: string | null;
+  readonly surface: string;
+  readonly requestId: string | null;
+  readonly actor: { readonly type: string; readonly id: string };
+  readonly targets: ReadonlyArray<{ readonly type: string; readonly id: string }>;
+}
+
 /** One JSON-RPC message to `/mcp`, its answer read whether it comes as JSON or as Server-Sent Events. */
-const mcp = (body: object, headers: Record<string, string>) =>
+const mcp = (body: Schema.JsonObject, headers: Record<string, string>) =>
   HttpClientRequest.post("/mcp").pipe(
     HttpClientRequest.setHeaders({ accept: "application/json, text/event-stream", ...headers }),
     HttpClientRequest.bodyJsonUnsafe(body),
@@ -152,7 +164,7 @@ describe("the audit logs, recorded where commands reach the model", () => {
         // The key's creation, by the owner in their browser, is the fourth.
         const { status, body } = yield* auditLogs(owner, 4);
         assert.strictEqual(status, 200);
-        const items = body.items as ReadonlyArray<Record<string, any>>;
+        const items = body.items as ReadonlyArray<AuditLogItem>;
         assert.deepInclude(
           items.find(({ action }) => action === "access.createKey"),
           {
@@ -163,8 +175,8 @@ describe("the audit logs, recorded where commands reach the model", () => {
           },
         );
         const chosen = items.filter(({ action }) => action === "shortLinks.chooseDefault");
-        const keyId: string | undefined = chosen[0]?.["actor"]?.id;
-        assert.match(keyId ?? "", /^key_/u);
+        const keyId = chosen[0]?.actor.id ?? "";
+        assert.match(keyId, /^key_/u);
         const logs = chosen.map(
           ({ action, result, reason, surface, requestId, actor, targets }) => ({
             action,
@@ -207,7 +219,7 @@ describe("the audit logs, recorded where commands reach the model", () => {
         // A second command, so the list is waited for until both are in.
         assert.strictEqual((yield* throughApi(owner, "req-synthetic-ok", true)).status, 200);
         const { body } = yield* auditLogs(owner, 2);
-        const items = body.items as ReadonlyArray<Record<string, unknown>>;
+        const items = body.items as ReadonlyArray<AuditLogItem>;
         assert.deepStrictEqual(
           items.map(({ result, reason, requestId }) => ({ result, reason, requestId })),
           [

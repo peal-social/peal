@@ -18,6 +18,7 @@ export class Expiry extends Domain.Policy(
 export const ExpiryLive = Expiry.toLayer(
   Effect.gen(function* () {
     const assets = yield* Asset;
+
     return Effect.fn(function* ({ source, event }) {
       yield* assets.schedule(CloseUpload.make({ assetId: source.id }), {
         at: event.windowEndsAt,

@@ -58,17 +58,18 @@ interface Answer {
   readonly body: any;
 }
 
-const call = (
+const call = <T = undefined>(
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
   path: string,
   headers: Record<string, string>,
-  body?: unknown,
+  body?: T,
 ) =>
   Effect.gen(function* () {
     const base = HttpClientRequest.make(method)(path).pipe(HttpClientRequest.setHeaders(headers));
     const request = body === undefined ? base : HttpClientRequest.bodyJsonUnsafe(base, body);
     const response = yield* HttpClient.execute(request);
     const text = yield* response.text;
+
     return {
       status: response.status,
       body: text === "" ? undefined : JSON.parse(text),
@@ -106,6 +107,7 @@ const opened = (name: string) =>
       )
       .pipe(Effect.orDie);
     const key = yield* secretOf(owner, workspaceId, permissions);
+
     return { owner, workspaceId, key: { authorization: `Bearer ${key}` } };
   });
 
@@ -133,6 +135,7 @@ const connected = (
       call("GET", `/api/v1/social-accounts/${id}`, key),
       (read) => read.body?.status === "active",
     );
+
     return id;
   });
 

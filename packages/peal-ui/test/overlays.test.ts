@@ -444,10 +444,10 @@ describe("overlay primitives", () => {
         });
         const Demo = Html.component({
           message: Msg,
-          model: Schema.Struct({}),
+          model: Schema.Null,
           name: "PopoverLayoutInvariantsDemo",
         }).make({
-          init: () => ({}),
+          init: () => null,
           update: {
             Noop: ($) => $.model,
           },

@@ -1,4 +1,5 @@
 import * as Domain from "@alchemy.run/domain";
+import type { Internals } from "@alchemy.run/domain/Model";
 import { AiError, LanguageModel, Prompt } from "effect/ai";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -6,6 +7,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import type * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import { ownerOf } from "peal-ai/Letter";
@@ -13,6 +15,7 @@ import { languageModelOf, withFallbackLanguageModel, Writer, writerOptions } fro
 import { InternalApi as AssistantInternalApi } from "peal-domain-assistant/InternalApi.api";
 import type { Source } from "peal-domain-assistant/Request/Regime";
 import { RequestId } from "peal-domain-assistant/Request/Request.id";
+import type { Terms } from "peal-domain-assistant/Request/Terms.middleware";
 import type { Actor } from "peal-domain-shared/Actor";
 import { calendarDayOf } from "peal-domain-shared/CalendarDay";
 import { Session } from "peal-domain-shared/Session.middleware";
@@ -38,7 +41,10 @@ export type Owner =
   | { readonly _tag: "Member"; readonly actor: Actor };
 
 /** Why the assistant refused a round, in its own words: a rejection's tag and fields. */
-export type Refusal = { readonly _tag: string } & Readonly<Record<string, unknown>>;
+export type Refusal = {
+  readonly _tag: string;
+  readonly [key: string]: Schema.Json | DateTime.Utc | undefined;
+};
 
 /**
  * The owners of the sessions this server runs, and the last refusal each
@@ -85,9 +91,12 @@ export const OwnersLive = Layer.sync(Owners, () => {
  * (its internals and its `Terms` middleware), for the requests `Rounds`
  * opens as each round's member.
  */
-export class AssistantHost extends Context.Service<AssistantHost, Context.Context<never>>()(
-  "Peal/Assistant/AssistantHost",
-) {}
+export type AssistantHostServices = Internals | Terms;
+
+export class AssistantHost extends Context.Service<
+  AssistantHost,
+  Context.Context<AssistantHostServices>
+>()("Peal/Assistant/AssistantHost") {}
 
 /**
  * The server's own text model, as a language model: from `ServerModels`
@@ -110,6 +119,7 @@ export const ServerWriterLive = Layer.effect(
     const fallbackOpt = textFallback ?? Option.none();
     if (Option.isNone(fallbackOpt)) return Option.some(primary);
     const fallbackBuilt = yield* Layer.build(languageModelOf(fallbackOpt.value));
+
     const fallback = Context.get(fallbackBuilt, LanguageModel.LanguageModel);
     return Option.some(withFallbackLanguageModel(primary, fallback));
   }),
@@ -194,7 +204,8 @@ export const RoundsLive = Layer.effect(
         const assistant = yield* internalAs(member);
         const ask = (poolId: WorkspaceId, day: string) =>
           Effect.gen(function* () {
-            const requestId = RequestId.make(yield* randomUuid);
+            const id = yield* randomUuid;
+            const requestId = RequestId.make(id);
             const reply = yield* assistant.OpenRequest(
               {
                 requestId,
@@ -205,9 +216,11 @@ export const RoundsLive = Layer.effect(
               },
               { commandId: `open:${requestId}`, consistency: "strong" },
             );
+
             return { requestId, reply };
           });
-        const today = calendarDayOf(yield* DateTime.now);
+        const now = yield* DateTime.now;
+        const today = calendarDayOf(now);
         const { requestId, reply } = yield* ask(member.workspaceId, today).pipe(
           Effect.catchTag("Outdated", ({ poolId, day }) => ask(poolId, day)),
           Effect.catch((rejection: { readonly _tag: string }) =>
@@ -228,6 +241,7 @@ export const RoundsLive = Layer.effect(
           yield* close("unreachable");
           return yield* refused("keyUnreadable");
         }
+
         return { model: model.value, close };
       });
 
@@ -250,6 +264,7 @@ export const RoundsLive = Layer.effect(
             key: key.value,
           }),
         );
+
         return Option.some(Context.get(built, LanguageModel.LanguageModel));
       });
 
@@ -277,6 +292,7 @@ export const RoundsLive = Layer.effect(
             Scope.provide(scope),
             Effect.onError(() => Scope.close(scope, Exit.void)),
           );
+
           return run(opened.model).pipe(
             Stream.onExit((exit) =>
               opened
@@ -287,17 +303,16 @@ export const RoundsLive = Layer.effect(
         }),
       );
 
-    const service = {
+    const service: LanguageModel.LanguageModel = {
       [LanguageModel.TypeId]: LanguageModel.TypeId,
-      generateText: (options: LanguageModel.GenerateTextOptions<any>) =>
-        counted(options.prompt, (model) => model.generateText(options as never)),
-      generateObject: (options: LanguageModel.GenerateObjectOptions<any, any>) =>
-        counted(options.prompt, (model) => model.generateObject(options as never)),
-      streamText: (options: LanguageModel.GenerateTextOptions<any>) =>
-        countedStream(options.prompt, (model) => model.streamText(options as never)),
+      generateText: (options: any) =>
+        counted(options.prompt, (model) => model.generateText(options)),
+      generateObject: (options) =>
+        counted(options.prompt, (model) => model.generateObject(options)) as never,
+      streamText: (options: any) =>
+        countedStream(options.prompt, (model) => model.streamText(options)),
     };
-    // The service's methods are overloaded on their options; each one here hands its options on as given.
-    return service as unknown as LanguageModel.LanguageModel;
+    return service;
   }),
 );
 

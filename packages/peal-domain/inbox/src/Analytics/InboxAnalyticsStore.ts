@@ -196,7 +196,8 @@ export const memoryInboxAnalyticsStore = (sources: {
         out.sort((a, b) => {
           const diff =
             DateTime.toEpochMillis(b.lastMessageAt) - DateTime.toEpochMillis(a.lastMessageAt);
-          return diff !== 0 ? diff : a.conversationId < b.conversationId ? 1 : -1;
+          if (diff !== 0) return diff;
+          return a.conversationId < b.conversationId ? 1 : -1;
         });
         return out;
       }),

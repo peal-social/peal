@@ -41,8 +41,17 @@ const UserRow = Schema.Struct({
 });
 const decodeUser = Schema.decodeUnknownOption(UserRow);
 
+export interface BetterAuthUserRow {
+  readonly email?: string | null | undefined;
+  readonly name?: string | null | undefined;
+  readonly emailVerified?: boolean | null | undefined;
+  readonly banned?: boolean | null | undefined;
+  readonly twoFactorEnabled?: boolean | null | undefined;
+  readonly locale?: string | null | undefined;
+}
+
 /** A person from Better Auth's user row; none for anything that is not one. */
-export const personOf = (row: unknown): Option.Option<Person> =>
+export const personOf = (row: BetterAuthUserRow): Option.Option<Person> =>
   Option.map(decodeUser(row), (user) => ({
     email: user.email,
     name: user.name,
@@ -60,6 +69,7 @@ export const PeopleLive = Layer.effect(
   People,
   Effect.gen(function* () {
     const handle = yield* AuthHandle;
+
     return People.of({
       find: Effect.fn("People.find")(
         function* (userId) {
@@ -67,6 +77,7 @@ export const PeopleLive = Layer.effect(
           const instance = yield* auth.auth;
           const context = yield* Effect.promise(() => instance.$context);
           const user = yield* Effect.promise(() => context.internalAdapter.findUserById(userId));
+
           return user === null ? Option.none() : personOf(user);
         },
         Effect.provide(RuntimeContext.phantom),

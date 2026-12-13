@@ -27,6 +27,7 @@ export const CampaignsLive = Campaigns.toLayer(
   Effect.gen(function* () {
     const insights = yield* Insights;
     const accounts = yield* AdAccount;
+
     return Effect.fn(function* ({ adAccountId }, page) {
       const account = yield* accounts.get(adAccountId);
       if (account._tag !== "Connected") return yield* AdAccountNotFound.make({ adAccountId });

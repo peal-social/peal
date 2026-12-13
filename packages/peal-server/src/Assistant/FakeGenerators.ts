@@ -41,12 +41,14 @@ const FakeState = Layer.effect(
 const overFake = Generators.toLayer(
   Effect.gen(function* () {
     const fake = yield* FakeGenerators;
+
     return {
       generate: ({ generationId }) =>
         Effect.gen(function* () {
           yield* Ref.update(fake.calls, (all) => [...all, generationId]);
           const mode = yield* Ref.get(fake.mode);
           if (mode._tag === "refuse") return yield* GenerationRefused.make({ reason: mode.reason });
+
           return { assetId: MediaAssetId.make(`generated-${generationId}`) };
         }),
     };

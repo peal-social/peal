@@ -14,7 +14,7 @@
       "inputs": ["default"]
     },
     "typecheck": {
-      "command": "bun check --no-script && bun check --no-script -p test && ../../node_modules/.bin/tsc --noEmit -p e2e",
+      "command": "bun check --no-script && bun check --no-script -p test && ../../node_modules/.bin/tsrs --noEmit --fast -p e2e",
       "options": {
         "cwd": "{projectRoot}"
       }

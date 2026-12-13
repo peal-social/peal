@@ -7,6 +7,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 import * as Metric from "effect/Metric";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { orderConsentVersion } from "peal-contract/billing-plans";
 import { PortalFlow } from "peal-domain-billing/Customer/OpenPortal.command";
@@ -23,29 +24,28 @@ import { type StripeSettings, stripeSettings } from "./StripeSettings.ts";
 /** The most a delivery's body may hold: a subscription with its items is well within it. */
 const deliveryLimit = 512 * 1024;
 
-const json = (status: number, body: unknown) => HttpServerResponse.jsonUnsafe(body, { status });
+const json = <T>(status: number, body: T) => HttpServerResponse.jsonUnsafe(body, { status });
 
 /** The status each refusal is answered with; anything else from the provider is 503, so the web app may try again. */
-const statusOf: Readonly<Record<string, number>> = {
-  Unauthorized: 401,
-  NotSignedIn: 401,
-  MissingPermission: 403,
-  PersonRequired: 403,
-  SecondStepRequired: 403,
-  WorkspaceNotFound: 404,
-  NotBillingWorkspace: 409,
-  AlreadySubscribed: 409,
-  BillingOff: 409,
-  NoProviderCustomer: 409,
-};
+const statusOf = new Map<string, number>([
+  ["Unauthorized", 401],
+  ["NotSignedIn", 401],
+  ["MissingPermission", 403],
+  ["PersonRequired", 403],
+  ["SecondStepRequired", 403],
+  ["WorkspaceNotFound", 404],
+  ["NotBillingWorkspace", 409],
+  ["AlreadySubscribed", 409],
+  ["BillingOff", 409],
+  ["NoProviderCustomer", 409],
+]);
 
-const refused = (error: unknown) => {
+const refused = (cause: unknown) => {
   const tag =
-    typeof error === "object" && error !== null && "_tag" in error && typeof error._tag === "string"
-      ? error._tag
-      : "Unknown";
-  return json(statusOf[tag] ?? 503, {
-    _tag: statusOf[tag] === undefined ? "ProviderUnavailable" : tag,
+    Predicate.hasProperty(cause, "_tag") && Predicate.isString(cause._tag) ? cause._tag : "Unknown";
+  const status = statusOf.get(tag);
+  return json(status ?? 503, {
+    _tag: status === undefined ? "ProviderUnavailable" : tag,
   });
 };
 
@@ -71,12 +71,14 @@ const delivery = <R>(
     }
     const answered = yield* receive(payload, request.headers["stripe-signature"]);
     const ended = yield* Clock.currentTimeMillis;
-    const outcome =
-      answered.status >= 200 && answered.status < 300
-        ? "ok"
-        : answered.status >= 500
-          ? "failed"
-          : "rejected";
+    let outcome: "ok" | "failed" | "rejected";
+    if (answered.status >= 200 && answered.status < 300) {
+      outcome = "ok";
+    } else if (answered.status >= 500) {
+      outcome = "failed";
+    } else {
+      outcome = "rejected";
+    }
     yield* Effect.all(
       [
         Metric.update(Metric.withAttributes(billingWebhooks, { kind, outcome }), 1),
@@ -87,6 +89,7 @@ const delivery = <R>(
       ],
       { concurrency: 1, discard: true },
     );
+
     return json(answered.status, { outcome: answered.outcome });
   });
 

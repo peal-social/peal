@@ -17,6 +17,7 @@ import { PlatformServices } from "alchemy/Util/PlatformServices";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import * as PostHog from "peal-stacks-providers/PostHog/Providers";
 
@@ -31,7 +32,19 @@ export interface Recorded {
   readonly removalPolicy: string | undefined;
 }
 
-type Props = Readonly<Record<string, unknown>>;
+type PropValue =
+  | string
+  | number
+  | boolean
+  | null
+  | undefined
+  | Redacted.Redacted<string>
+  | ReadonlyArray<PropValue>
+  | Props;
+
+interface Props {
+  readonly [key: string]: PropValue;
+}
 
 /** The edge a recorded dataset answers it is on; a test may move it. */
 export interface RecordingOptions {
@@ -39,9 +52,15 @@ export interface RecordingOptions {
 }
 
 /** What a recorded resource answers with: its props and the outputs the program reads. */
-const attributesOf = (options: RecordingOptions, type: string, id: string, props: Props): Props => {
-  if (type === "Axiom.Dataset")
-    return { ...props, id: String(props["name"]), edgeDeploymentUrl: options.edgeUrl };
+const attributesOf = (options: RecordingOptions, type: string, id: string, props: Props) => {
+  if (type === "Axiom.Dataset") {
+    const name = props["name"];
+    return {
+      ...props,
+      id: Predicate.isString(name) ? name : "",
+      edgeDeploymentUrl: options.edgeUrl,
+    };
+  }
   if (type === "Axiom.ApiToken")
     return { ...props, id: `${id}-id`, token: Redacted.make(`synthetic-${id}-token`) };
   if (type === "Axiom.Dashboard")
@@ -63,11 +82,14 @@ const attributesOf = (options: RecordingOptions, type: string, id: string, props
   return { ...props, id: `${id}-id` };
 };
 
-const recordingProvider = (options: RecordingOptions, type: string) => ({
+const recordingProvider = <R extends ResourceLike>(
+  options: RecordingOptions,
+  type: string,
+): ProviderService<R> => ({
   list: () => Effect.succeed([]),
   read: () => Effect.undefined,
-  reconcile: ({ id, news }: { readonly id: string; readonly news: Props }) =>
-    Effect.succeed(attributesOf(options, type, id, news)),
+  reconcile: ({ id, news }) =>
+    Effect.succeed(attributesOf(options, type, id, (news ?? {}) as Props) as any),
   delete: () => Effect.void,
 });
 
@@ -76,8 +98,7 @@ const recordingCollection = (options: RecordingOptions): ProviderCollectionServi
   // SAFETY: the engine hands each provider its own resource's props and
   // stores what it answers; a recording provider answers with the props
   // and the outputs the program reads, which the tests pin.
-  get: <R extends ResourceLike>(type: string) =>
-    recordingProvider(options, type) as unknown as ProviderService<R>,
+  get: <R extends ResourceLike>(type: string) => recordingProvider<R>(options, type),
   providers: {},
 });
 

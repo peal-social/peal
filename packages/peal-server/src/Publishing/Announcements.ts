@@ -1,6 +1,8 @@
 import type * as Domain from "@alchemy.run/domain";
+import type * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Match from "effect/Match";
 import * as Schema from "effect/Schema";
 import { InternalApi as AnalyticsInternalApi } from "peal-domain-analytics/InternalApi.api";
 import { InternalApi as InboxInternalApi } from "peal-domain-inbox/InternalApi.api";
@@ -11,12 +13,14 @@ import {
   Announcements,
   type Fact,
   type OnSocialAccount,
+  type Party,
 } from "peal-domain-publishing/Announcements";
+import type { PostId } from "peal-domain-shared/Post.id";
 import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
 import { untrackRemoved } from "../Analytics/Reactions.ts";
 import { type Issuing, issueNotice } from "../Notifications/Issue.ts";
-import { publishEvent, type Publishing } from "../Webhooks/Publish.ts";
+import { publishEvent, type Publishing, type TellingData } from "../Webhooks/Publish.ts";
 
 /** The platform of a social account, as its model knows it now; none once it is forgotten. */
 const platformOf = (socialAccountId: SocialAccountId) =>
@@ -36,6 +40,33 @@ const withPlatform = (target: OnSocialAccount) =>
     platform,
     targetId: target.targetId,
   }));
+
+type PublishingNoticeInput =
+  | {
+      readonly _tag: "PostApprovalRequested";
+      readonly postId: PostId;
+      readonly scheduledAt: DateTime.Utc;
+    }
+  | {
+      readonly _tag: "PostApproved";
+      readonly postId: PostId;
+      readonly by: Party;
+      readonly late: boolean;
+    }
+  | { readonly _tag: "PostRejected" | "PostCommented"; readonly postId: PostId; readonly by: Party }
+  | {
+      readonly _tag: "PostPublished" | "PostUnconfirmed";
+      readonly postId: PostId;
+      readonly socialAccountId: SocialAccountId;
+    }
+  | {
+      readonly _tag: "RecyclingEnded";
+      readonly ruleId: string;
+      readonly sourcePostId: PostId;
+      readonly reason: string;
+    }
+  | { readonly _tag: "FeedStopped"; readonly feedId: string; readonly reason: string }
+  | { readonly _tag: "FollowUpRuleStopped"; readonly ruleId: string; readonly reason: string };
 
 const decodeKind = Schema.decodeUnknownEffect(Kind);
 
@@ -83,7 +114,7 @@ export const AnnouncementsLive = Layer.effect(
       type: string,
       resourceId: string,
       socialAccountIds: ReadonlyArray<SocialAccountId>,
-      data: Record<string, unknown>,
+      data: TellingData,
     ) =>
       publishEvent({
         eventId: fact.eventId,
@@ -95,7 +126,12 @@ export const AnnouncementsLive = Layer.effect(
         data,
       });
 
-    const notice = (fact: Fact, name: string, kind: unknown, who: Partial<Audience> = {}) =>
+    const notice = (
+      fact: Fact,
+      name: string,
+      kind: PublishingNoticeInput,
+      who: Partial<Audience> = {},
+    ) =>
       Effect.flatMap(decodeKind(kind).pipe(Effect.orDie), (decoded) =>
         issueNotice({
           noticeId: `publishing:${name}:${fact.eventId}`,
@@ -109,178 +145,209 @@ export const AnnouncementsLive = Layer.effect(
       targets.map((each) => each.socialAccountId);
 
     const announce = Effect.fn("Publishing.announce")(function* (fact: Fact) {
-      switch (fact._tag) {
-        case "Scheduled":
-          return yield* tell(fact, "post.scheduled", fact.postId, ids(fact.targets), {
-            postId: fact.postId,
-            scheduledAt: fact.scheduledAt,
-            timeZone: fact.timeZone,
-            targets: yield* Effect.forEach(fact.targets, withPlatform, { concurrency: 1 }),
-          });
-        case "Unscheduled":
-          return yield* tell(fact, "post.unscheduled", fact.postId, ids(fact.targets), {
-            postId: fact.postId,
-          });
-        case "Cancelled":
-          return yield* tell(fact, "post.cancelled", fact.postId, ids(fact.targets), {
-            postId: fact.postId,
-            cancelledAt: fact.occurredAt,
-            scope: "post",
-            targets: yield* Effect.forEach(fact.targets, withPlatform, { concurrency: 1 }),
-          });
-        case "ApprovalRequested":
-          yield* tell(fact, "post.approval_requested", fact.postId, ids(fact.targets), {
-            postId: fact.postId,
-            scheduledAt: fact.scheduledAt,
-          });
-          return yield* notice(
-            fact,
-            "approvalRequested",
-            { _tag: "PostApprovalRequested", postId: fact.postId, scheduledAt: fact.scheduledAt },
-            { author: fact.authorId, except: fact.requestedBy },
-          );
-        case "Approved":
-          yield* tell(fact, "post.approved", fact.postId, ids(fact.targets), {
-            postId: fact.postId,
-            by: fact.by,
-            late: fact.late,
-          });
-          return yield* notice(
-            fact,
-            "approved",
-            { _tag: "PostApproved", postId: fact.postId, by: fact.by, late: fact.late },
-            { author: fact.authorId, except: fact.decidedBy },
-          );
-        case "ChangesRequested":
-          yield* tell(fact, "post.changes_requested", fact.postId, ids(fact.targets), {
-            postId: fact.postId,
-            by: fact.by,
-          });
-          return yield* notice(
-            fact,
-            "changesRequested",
-            { _tag: "PostRejected", postId: fact.postId, by: fact.by },
-            { author: fact.authorId, except: fact.decidedBy },
-          );
-        case "Commented":
-          return yield* notice(
-            fact,
-            "commented",
-            { _tag: "PostCommented", postId: fact.postId, by: fact.by },
-            { author: fact.authorId, except: fact.commenter },
-          );
-        case "Finished":
-          return yield* tell(
-            fact,
-            "post.finished",
-            fact.postId,
-            fact.targets.map((target) => target.socialAccountId),
-            {
-              postId: fact.postId,
-              finishedAt: fact.occurredAt,
-              outcome: fact.outcome,
-              round: fact.round,
-              targets: yield* Effect.forEach(
-                fact.targets,
-                (target) =>
-                  Effect.map(platformOf(target.socialAccountId), (platform) => ({
-                    socialAccountId: target.socialAccountId,
-                    platform,
-                    targetId: target.targetId,
-                    status: target.status,
-                    failureReason: target.failureReason,
-                    permalink: target.permalink,
-                  })),
-                { concurrency: 1 },
+      return yield* Match.valueTags(fact, {
+        Scheduled: (f) =>
+          Effect.forEach(f.targets, withPlatform, { concurrency: 1 }).pipe(
+            Effect.flatMap((targets) =>
+              tell(f, "post.scheduled", f.postId, ids(f.targets), {
+                postId: f.postId,
+                scheduledAt: f.scheduledAt,
+                timeZone: f.timeZone,
+                targets,
+              }),
+            ),
+          ),
+        Unscheduled: (f) =>
+          tell(f, "post.unscheduled", f.postId, ids(f.targets), {
+            postId: f.postId,
+          }),
+        Cancelled: (f) =>
+          Effect.forEach(f.targets, withPlatform, { concurrency: 1 }).pipe(
+            Effect.flatMap((targets) =>
+              tell(f, "post.cancelled", f.postId, ids(f.targets), {
+                postId: f.postId,
+                cancelledAt: f.occurredAt,
+                scope: "post",
+                targets,
+              }),
+            ),
+          ),
+        ApprovalRequested: (f) =>
+          tell(f, "post.approval_requested", f.postId, ids(f.targets), {
+            postId: f.postId,
+            scheduledAt: f.scheduledAt,
+          }).pipe(
+            Effect.andThen(
+              notice(
+                f,
+                "approvalRequested",
+                { _tag: "PostApprovalRequested", postId: f.postId, scheduledAt: f.scheduledAt },
+                { author: f.authorId, except: f.requestedBy },
               ),
-            },
-          );
-        case "Live":
-          return yield* notice(
-            fact,
+            ),
+          ),
+        Approved: (f) =>
+          tell(f, "post.approved", f.postId, ids(f.targets), {
+            postId: f.postId,
+            by: f.by,
+            late: f.late,
+          }).pipe(
+            Effect.andThen(
+              notice(
+                f,
+                "approved",
+                { _tag: "PostApproved", postId: f.postId, by: f.by, late: f.late },
+                { author: f.authorId, except: f.decidedBy },
+              ),
+            ),
+          ),
+        ChangesRequested: (f) =>
+          tell(f, "post.changes_requested", f.postId, ids(f.targets), {
+            postId: f.postId,
+            by: f.by,
+          }).pipe(
+            Effect.andThen(
+              notice(
+                f,
+                "changesRequested",
+                { _tag: "PostRejected", postId: f.postId, by: f.by },
+                { author: f.authorId, except: f.decidedBy },
+              ),
+            ),
+          ),
+        Commented: (f) =>
+          notice(
+            f,
+            "commented",
+            { _tag: "PostCommented", postId: f.postId, by: f.by },
+            { author: f.authorId, except: f.commenter },
+          ),
+        Finished: (f) =>
+          Effect.forEach(
+            f.targets,
+            (target) =>
+              Effect.map(platformOf(target.socialAccountId), (platform) => ({
+                socialAccountId: target.socialAccountId,
+                platform,
+                targetId: target.targetId,
+                status: target.status,
+                failureReason: target.failureReason,
+                permalink: target.permalink,
+              })),
+            { concurrency: 1 },
+          ).pipe(
+            Effect.flatMap((targets) =>
+              tell(
+                f,
+                "post.finished",
+                f.postId,
+                f.targets.map((target) => target.socialAccountId),
+                {
+                  postId: f.postId,
+                  finishedAt: f.occurredAt,
+                  outcome: f.outcome,
+                  round: f.round,
+                  targets,
+                },
+              ),
+            ),
+          ),
+        Live: (f) =>
+          notice(
+            f,
             "live",
             {
               _tag: "PostPublished",
-              postId: fact.postId,
-              socialAccountId: fact.target.socialAccountId,
+              postId: f.postId,
+              socialAccountId: f.target.socialAccountId,
             },
-            { author: fact.authorId },
-          );
-        case "Unconfirmed":
-          return yield* notice(
-            fact,
+            { author: f.authorId },
+          ),
+        Unconfirmed: (f) =>
+          notice(
+            f,
             "unconfirmed",
             {
               _tag: "PostUnconfirmed",
-              postId: fact.postId,
-              socialAccountId: fact.target.socialAccountId,
+              postId: f.postId,
+              socialAccountId: f.target.socialAccountId,
             },
-            { author: fact.authorId },
-          );
-        case "Unpublished": {
-          const target = yield* withPlatform(fact.target);
-          yield* tell(fact, "post.unpublished", fact.postId, [fact.target.socialAccountId], {
-            postId: fact.postId,
-            ...target,
-            alreadyGone: fact.alreadyGone,
-            removedAt: fact.occurredAt,
-          });
-          yield* inbox
-            .EndThread(
-              { threadId: ThreadId.make(fact.target.targetId), reason: "removed" },
-              { commandId: `removed:${fact.eventId}` },
-            )
-            .pipe(Effect.orDie);
-          return yield* untrackRemoved(fact.target.targetId);
-        }
-        case "UnpublishFailed":
-          return yield* tell(
-            fact,
-            "post.unpublish_failed",
-            fact.postId,
-            [fact.target.socialAccountId],
-            {
-              postId: fact.postId,
-              ...(yield* withPlatform(fact.target)),
-              code: fact.code,
-              failedAt: fact.occurredAt,
-            },
-          );
-        case "Edited":
-          return yield* tell(fact, "post.edited", fact.postId, [fact.target.socialAccountId], {
-            postId: fact.postId,
-            ...(yield* withPlatform(fact.target)),
-            editedAt: fact.occurredAt,
-            part: fact.part,
-          });
-        case "EditFailed":
-          return yield* tell(fact, "post.edit_failed", fact.postId, [fact.target.socialAccountId], {
-            postId: fact.postId,
-            ...(yield* withPlatform(fact.target)),
-            code: fact.code,
-            failedAt: fact.occurredAt,
-            part: fact.part,
-          });
-        case "RecyclingEnded":
-          return yield* notice(fact, "recyclingEnded", {
+            { author: f.authorId },
+          ),
+        Unpublished: (f) =>
+          withPlatform(f.target).pipe(
+            Effect.flatMap((target) =>
+              tell(f, "post.unpublished", f.postId, [f.target.socialAccountId], {
+                postId: f.postId,
+                ...target,
+                alreadyGone: f.alreadyGone,
+                removedAt: f.occurredAt,
+              }),
+            ),
+            Effect.andThen(
+              inbox
+                .EndThread(
+                  { threadId: ThreadId.make(f.target.targetId), reason: "removed" },
+                  { commandId: `removed:${f.eventId}` },
+                )
+                .pipe(Effect.orDie),
+            ),
+            Effect.andThen(untrackRemoved(f.target.targetId)),
+          ),
+        UnpublishFailed: (f) =>
+          withPlatform(f.target).pipe(
+            Effect.flatMap((target) =>
+              tell(f, "post.unpublish_failed", f.postId, [f.target.socialAccountId], {
+                postId: f.postId,
+                ...target,
+                code: f.code,
+                failedAt: f.occurredAt,
+              }),
+            ),
+          ),
+        Edited: (f) =>
+          withPlatform(f.target).pipe(
+            Effect.flatMap((target) =>
+              tell(f, "post.edited", f.postId, [f.target.socialAccountId], {
+                postId: f.postId,
+                ...target,
+                editedAt: f.occurredAt,
+                part: f.part,
+              }),
+            ),
+          ),
+        EditFailed: (f) =>
+          withPlatform(f.target).pipe(
+            Effect.flatMap((target) =>
+              tell(f, "post.edit_failed", f.postId, [f.target.socialAccountId], {
+                postId: f.postId,
+                ...target,
+                code: f.code,
+                failedAt: f.occurredAt,
+                part: f.part,
+              }),
+            ),
+          ),
+        RecyclingEnded: (f) =>
+          notice(f, "recyclingEnded", {
             _tag: "RecyclingEnded",
-            ruleId: fact.ruleId,
-            sourcePostId: fact.sourcePostId,
-            reason: fact.reason,
-          });
-        case "FeedStopped":
-          return yield* notice(fact, "feedStopped", {
+            ruleId: f.ruleId,
+            sourcePostId: f.sourcePostId,
+            reason: f.reason,
+          }),
+        FeedStopped: (f) =>
+          notice(f, "feedStopped", {
             _tag: "FeedStopped",
-            feedId: fact.feedId,
-            reason: fact.reason,
-          });
-        case "FollowUpRuleStopped":
-          return yield* notice(fact, "followUpRuleStopped", {
+            feedId: f.feedId,
+            reason: f.reason,
+          }),
+        FollowUpRuleStopped: (f) =>
+          notice(f, "followUpRuleStopped", {
             _tag: "FollowUpRuleStopped",
-            ruleId: fact.ruleId,
-            reason: fact.reason,
-          });
-      }
+            ruleId: f.ruleId,
+            reason: f.reason,
+          }),
+      });
     });
 
     return Announcements.of({ announce: (fact) => announce(fact).pipe(Effect.provide(context)) });

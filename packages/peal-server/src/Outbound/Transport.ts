@@ -4,6 +4,8 @@ import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
+import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import type { Destination } from "./OutboundGuard.ts";
@@ -26,7 +28,7 @@ export interface StreamedBody {
 export interface Exchange {
   readonly destination: Destination;
   readonly method: Method;
-  readonly headers: Readonly<Record<string, string>>;
+  readonly headers: Readonly<globalThis.Record<string, string>>;
   /** The body in one piece; null with none, or with `stream`. */
   readonly body: Uint8Array | null;
   /** A large body streamed in place of `body` (an upload of a video). */
@@ -38,7 +40,7 @@ export interface Exchange {
 /** What the host answered: its status, its headers (names in lower case) and its body, up to the limit. */
 export interface Answer {
   readonly status: number;
-  readonly headers: Readonly<Record<string, string>>;
+  readonly headers: Readonly<globalThis.Record<string, string>>;
   readonly body: Uint8Array;
   /** The host sent more than `maxBytes`: the body holds its first `maxBytes` only. */
   readonly overflowed: boolean;
@@ -71,14 +73,11 @@ export interface TransportOptions {
   readonly ca?: string;
 }
 
-const headersOf = (incoming: http.IncomingHttpHeaders): Record<string, string> =>
-  Object.fromEntries(
-    Object.entries(incoming).flatMap(([name, value]) =>
-      value === undefined
-        ? []
-        : [[name.toLowerCase(), Array.isArray(value) ? value.join(", ") : value]],
-    ),
-  );
+const headersOf = (incoming: http.IncomingHttpHeaders): globalThis.Record<string, string> =>
+  Record.mapEntries(Record.filter(incoming, Predicate.isNotUndefined), (value, name) => [
+    name.toLowerCase(),
+    Array.isArray(value) ? value.join(", ") : value,
+  ]);
 
 /** The transport over `node:https` (or `node:http` in tests), which Bun implements too. */
 export const nodeTransport = (options: TransportOptions) =>
@@ -89,8 +88,7 @@ export const nodeTransport = (options: TransportOptions) =>
         Effect.suspend(() => {
           const { url } = destination;
           const hostname = url.hostname.replace(/^\[|\]$/gu, "");
-          const length =
-            stream === undefined ? (body === null ? null : body.byteLength) : stream.length;
+          const length = stream !== undefined ? stream.length : (body?.byteLength ?? null);
           const answered = Deferred.makeUnsafe<Answer, TransportFailed>();
           const open = () =>
             (options.secure ? https.request : http.request)({

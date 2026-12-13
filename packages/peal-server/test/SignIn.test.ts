@@ -11,6 +11,7 @@ import * as Headers from "effect/http/Headers";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
 import * as Schedule from "effect/Schedule";
 import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
 import { InvitationId } from "peal-domain-access/Invitation/Invitation.id";
@@ -72,7 +73,7 @@ const call = (request: HttpClientRequest.HttpClientRequest, headers: Record<stri
     ),
   );
 
-const postJson = (path: string, body: unknown, headers: Record<string, string> = {}) =>
+const postJson = <T>(path: string, body: T, headers: Record<string, string> = {}) =>
   call(HttpClientRequest.post(path).pipe(HttpClientRequest.bodyJsonUnsafe(body)), {
     origin,
     ...headers,
@@ -350,34 +351,37 @@ describe("sign-up by invitation", () => {
       const fakeAccess = Layer.succeed(AccessInternalApi.Client, {
         Standing: { get: () => Effect.succeed(null) },
         Invitations: {
-          get: (id: InvitationId) =>
-            Effect.succeed(
-              id === expiredId
-                ? {
-                    _tag: "Pending" as const,
-                    workspaceId: WorkspaceId.make("ws-1"),
-                    addressDigest: digest,
-                    role: "editor" as const,
-                    expiresAt: DateTime.subtract(now, { minutes: 1 }),
-                  }
-                : id === activeId
-                  ? {
-                      _tag: "Pending" as const,
-                      workspaceId: WorkspaceId.make("ws-1"),
-                      addressDigest: digest,
-                      role: "editor" as const,
-                      expiresAt: DateTime.add(now, { hours: 1 }),
-                    }
-                  : { _tag: "Unknown" as const },
-            ),
+          get: (id: InvitationId) => {
+            if (id === expiredId) {
+              return Effect.succeed({
+                _tag: "Pending" as const,
+                workspaceId: WorkspaceId.make("ws-1"),
+                addressDigest: digest,
+                role: "editor" as const,
+                expiresAt: DateTime.subtract(now, { minutes: 1 }),
+              });
+            }
+            if (id === activeId) {
+              return Effect.succeed({
+                _tag: "Pending" as const,
+                workspaceId: WorkspaceId.make("ws-1"),
+                addressDigest: digest,
+                role: "editor" as const,
+                expiresAt: DateTime.add(now, { hours: 1 }),
+              });
+            }
+            return Effect.succeed({ _tag: "Unknown" as const });
+          },
         },
       } as never);
       const memberships = yield* Effect.provide(
         Memberships,
         MembershipsLive.pipe(Layer.provide(fakeAccess)),
       );
-      assert.isFalse(yield* memberships.invited(email, expiredId));
-      assert.isTrue(yield* memberships.invited(email, activeId));
+      const expiredInvited = yield* memberships.invited(email, expiredId);
+      assert.isFalse(expiredInvited);
+      const activeInvited = yield* memberships.invited(email, activeId);
+      assert.isTrue(activeInvited);
     }).pipe(Effect.provide(InviteeAddressesLive(inMemorySecret))),
   );
 });
@@ -576,6 +580,7 @@ describe("the command line's sign-in and OAuth discovery", () => {
               client_id: clientId,
               resource,
             });
+
             assert.strictEqual(tokens.status, 200, JSON.stringify(tokens.body));
             return String(tokens.body.access_token);
           });
@@ -818,6 +823,7 @@ describe("OAuth workspace scope permission mapping", () => {
               client_id: "peal-cli",
               resource,
             });
+
             assert.strictEqual(tokens.status, 200, JSON.stringify(tokens.body));
             return {
               authorization: `Bearer ${String(tokens.body.access_token)}`,
@@ -898,7 +904,7 @@ describe("social provider sign-in", () => {
               new Promise<{ readonly server: http.Server; readonly url: string }>((resolve) => {
                 const server = http.createServer((req, res) => {
                   const address = server.address();
-                  const port = typeof address === "object" && address !== null ? address.port : 0;
+                  const port = address !== null && !Predicate.isString(address) ? address.port : 0;
                   const base = `http://127.0.0.1:${port}`;
                   if (req.url === "/.well-known/openid-configuration") {
                     res.writeHead(200, { "content-type": "application/json" });
@@ -923,7 +929,7 @@ describe("social provider sign-in", () => {
                 });
                 server.listen(0, "127.0.0.1", () => {
                   const address = server.address();
-                  const port = typeof address === "object" && address !== null ? address.port : 0;
+                  const port = address !== null && !Predicate.isString(address) ? address.port : 0;
                   resolve({ server, url: `http://127.0.0.1:${port}` });
                 });
               }),
@@ -955,7 +961,7 @@ describe("social provider sign-in", () => {
           );
           assert.strictEqual(started.status, 200, JSON.stringify(started.body));
           assert.strictEqual(started.body.redirect, false);
-          assert.strictEqual(typeof started.body.url, "string");
+          assert.isTrue(Predicate.isString(started.body.url));
           const authorizeUrl = new URL(String(started.body.url));
           assert.strictEqual(
             `${authorizeUrl.origin}${authorizeUrl.pathname}`,

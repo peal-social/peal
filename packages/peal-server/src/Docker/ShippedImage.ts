@@ -152,6 +152,7 @@ export const ShippedImage = (id: string, props: ShippedImageProps) =>
       `${id}Load`,
       shipProps(imageRef, props, engine.context.name, platform),
     );
+
     // The reference once loaded: a service that takes it waits for the load.
     return {
       imageRef: Output.map(shipped.hash, () => imageRef),

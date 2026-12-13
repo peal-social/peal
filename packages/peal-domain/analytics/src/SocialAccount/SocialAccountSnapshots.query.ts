@@ -37,6 +37,7 @@ export class SocialAccountSnapshots extends Domain.Query(
 export const SocialAccountSnapshotsLive = SocialAccountSnapshots.toLayer(
   Effect.gen(function* () {
     const snapshots = yield* Snapshots;
+
     return Effect.fn(function* ({ socialAccountId, from, to }) {
       const actor = yield* memberWith(readAnalytics);
       const invalid = checkRange({ from, to });
@@ -46,6 +47,7 @@ export const SocialAccountSnapshotsLive = SocialAccountSnapshots.toLayer(
         to,
       });
       if (Option.isNone(found)) return yield* SocialAccountNotFound.make({ socialAccountId });
+
       return found.value;
     });
   }),

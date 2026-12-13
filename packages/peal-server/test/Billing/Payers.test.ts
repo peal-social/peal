@@ -76,6 +76,7 @@ const partner = Effect.gen(function* () {
     ),
     browser(owner, home),
   );
+
   return { home: WorkspaceId.make(home), key: String(issued.body.key) };
 });
 
@@ -106,6 +107,7 @@ const madeOnly = (
       },
       { consistency },
     );
+
     return workspaceId;
   });
 
@@ -123,8 +125,10 @@ describe("who pays for a partner's customer's workspace", () => {
         const made = yield* make(key, `c-${unique()}`);
         assert.strictEqual(made.status, 201);
         const workspaceId = WorkspaceId.make(made.body.id);
-        assert.strictEqual(yield* billedTo(workspaceId), home);
-        assert.strictEqual(yield* payerOf(workspaceId), home);
+        const billed = yield* billedTo(workspaceId);
+        assert.strictEqual(billed, home);
+        const payer = yield* payerOf(workspaceId);
+        assert.strictEqual(payer, home);
       }).pipe(Effect.provide(served())),
   );
 
@@ -137,9 +141,12 @@ describe("who pays for a partner's customer's workspace", () => {
         const workspaceId = yield* madeOnly(home, externalId);
         const again = yield* make(key, externalId);
         assert.deepStrictEqual([again.status, again.body.workspaceId], [409, workspaceId]);
-        assert.strictEqual(yield* billedTo(workspaceId), null);
-        assert.strictEqual(yield* payerOf(workspaceId), home);
-        assert.strictEqual(yield* billedTo(workspaceId), home);
+        const before = yield* billedTo(workspaceId);
+        assert.strictEqual(before, null);
+        const payer = yield* payerOf(workspaceId);
+        assert.strictEqual(payer, home);
+        const after = yield* billedTo(workspaceId);
+        assert.strictEqual(after, home);
       }).pipe(Effect.provide(served())),
   );
 
@@ -149,10 +156,13 @@ describe("who pays for a partner's customer's workspace", () => {
       Effect.gen(function* () {
         const { home } = yield* partner;
         const workspaceId = yield* madeOnly(home, `c-${unique()}`);
-        assert.strictEqual(yield* payerOf(workspaceId), home);
+        const payer = yield* payerOf(workspaceId);
+        assert.strictEqual(payer, home);
         // The route's own step, after: the same pair, decided once.
-        assert.strictEqual(yield* enrol(workspaceId, home), home);
-        assert.strictEqual(yield* billedTo(workspaceId), home);
+        const enrolled = yield* enrol(workspaceId, home);
+        assert.strictEqual(enrolled, home);
+        const billed = yield* billedTo(workspaceId);
+        assert.strictEqual(billed, home);
       }).pipe(Effect.provide(served())),
   );
 
@@ -162,7 +172,8 @@ describe("who pays for a partner's customer's workspace", () => {
       Effect.gen(function* () {
         const { home } = yield* partner;
         const workspaceId = yield* madeOnly(home, `c-${unique()}`, "eventual");
-        assert.strictEqual(yield* payerOf(workspaceId), home);
+        const payer = yield* payerOf(workspaceId);
+        assert.strictEqual(payer, home);
       }).pipe(Effect.provide(served())),
   );
 
@@ -172,9 +183,12 @@ describe("who pays for a partner's customer's workspace", () => {
       Effect.gen(function* () {
         const own = WorkspaceId.make(`ws-${unique()}`);
         const other = WorkspaceId.make(`ws-${unique()}`);
-        assert.strictEqual(yield* payerOf(own), own);
-        assert.strictEqual(yield* enrol(own, other), own);
-        assert.strictEqual(yield* payerOf(own), own);
+        const initial = yield* payerOf(own);
+        assert.strictEqual(initial, own);
+        const enrolled = yield* enrol(own, other);
+        assert.strictEqual(enrolled, own);
+        const after = yield* payerOf(own);
+        assert.strictEqual(after, own);
       }).pipe(Effect.provide(served())),
   );
 });

@@ -18,7 +18,9 @@ import {
 import * as Config from "effect/Config";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import type { Participant } from "peal-domain-inbox/Conversation/ConversationStore";
@@ -160,7 +162,7 @@ const classifyEnvelopeStatus = (
 
 const parseInstant = (raw: string | number | undefined): DateTime.Utc | null => {
   if (raw === undefined) return null;
-  if (typeof raw === "number") {
+  if (Predicate.isNumber(raw)) {
     if (!Number.isFinite(raw)) return null;
     const ms = raw < 100_000_000_000 ? raw * 1000 : raw;
     return DateTime.makeUnsafe(ms);
@@ -191,40 +193,36 @@ const serverErrorCodes: ReadonlySet<number> = new Set([50000, 50002, 51305, 6000
 const isGoneCode = (code: number): boolean => code === 40400 || code === 40404 || code === 40007;
 
 /** Classifies a `@distilled.cloud/tiktok-business` error without retaining raw messages. */
-const classifyError = (error: unknown): SdkFailure => {
-  const noAnswer = noAnswerOf(error);
+const classifyError = (cause: unknown): SdkFailure => {
+  const noAnswer = noAnswerOf(cause);
   if (noAnswer !== undefined) return { _tag: "NoAnswer", noAnswer };
-  if (typeof error !== "object" || error === null || !("_tag" in error)) {
+  if (!Predicate.isObjectOrArray(cause) || !Predicate.hasProperty(cause, "_tag")) {
     return { _tag: "Unreadable" };
   }
-  const tag = String((error as { readonly _tag: unknown })._tag);
-  switch (tag) {
-    case "Unauthorized":
-      return { _tag: "Unauthorized" };
-    case "TooManyRequests":
-      return { _tag: "TooManyRequests" };
-    case "NotFound":
-      return { _tag: "NotFound" };
-    case "Forbidden":
-      return { _tag: "Forbidden" };
-    case "InternalServerError":
-    case "BadGateway":
-    case "ServiceUnavailable":
-    case "GatewayTimeout":
-      return { _tag: "ServerError" };
-    case "TiktokBusinessParseError":
-    case "AnswerParseError":
-      return { _tag: "Unreadable" };
-    case "TiktokBusinessError": {
+  const tag = String(cause._tag);
+  return Match.value(tag).pipe(
+    Match.withReturnType<SdkFailure>(),
+    Match.when("Unauthorized", () => ({ _tag: "Unauthorized" })),
+    Match.when("TooManyRequests", () => ({ _tag: "TooManyRequests" })),
+    Match.when("NotFound", () => ({ _tag: "NotFound" })),
+    Match.when("Forbidden", () => ({ _tag: "Forbidden" })),
+    Match.whenOr(
+      "InternalServerError",
+      "BadGateway",
+      "ServiceUnavailable",
+      "GatewayTimeout",
+      () => ({
+        _tag: "ServerError",
+      }),
+    ),
+    Match.whenOr("TiktokBusinessParseError", "AnswerParseError", () => ({ _tag: "Unreadable" })),
+    Match.when("TiktokBusinessError", () => {
       const code =
-        "code" in error && typeof (error as { readonly code: unknown }).code === "number"
-          ? (error as { readonly code: number }).code
-          : 0;
+        Predicate.hasProperty(cause, "code") && Predicate.isNumber(cause.code) ? cause.code : 0;
       return { _tag: "BusinessError", code };
-    }
-    default:
-      return { _tag: "BusinessError", code: 0 };
-  }
+    }),
+    Match.orElse(() => ({ _tag: "BusinessError", code: 0 })),
+  );
 };
 
 /** Parses the JSON envelope of the legacy `/business/comment/pin/` fallback without retaining raw messages. */
@@ -249,26 +247,23 @@ const unwrapPinAnswer = (answer: PlatformAnswer): Effect.Effect<void, SdkFailure
   return Effect.fail({ _tag: "BusinessError", code });
 };
 
-const refusedOf = (failed: SdkFailure, goneOnNotFound = false): InboxRefused => {
-  switch (failed._tag) {
-    case "Unauthorized":
-      return InboxRefused.make({ reason: "reconnectNeeded" });
-    case "TooManyRequests":
-      return InboxRefused.make({ reason: "rateLimited" });
-    case "NotFound":
-      return InboxRefused.make({ reason: goneOnNotFound ? "commentGone" : "refused" });
-    case "ServerError":
-    case "NoAnswer":
-    case "Unreadable":
-      return InboxRefused.make({ reason: "platformUnavailable" });
-    case "BusinessError":
-      if (isGoneCode(failed.code))
-        return InboxRefused.make({ reason: goneOnNotFound ? "commentGone" : "refused" });
-      return InboxRefused.make({ reason: "refused" });
-    case "Forbidden":
-      return InboxRefused.make({ reason: "refused" });
-  }
-};
+const refusedOf = (failed: SdkFailure, goneOnNotFound = false): InboxRefused =>
+  Match.value(failed).pipe(
+    Match.withReturnType<InboxRefused>(),
+    Match.tag("ServerError", "NoAnswer", "Unreadable", () =>
+      InboxRefused.make({ reason: "platformUnavailable" }),
+    ),
+    Match.tagsExhaustive({
+      Unauthorized: () => InboxRefused.make({ reason: "reconnectNeeded" }),
+      TooManyRequests: () => InboxRefused.make({ reason: "rateLimited" }),
+      NotFound: () => InboxRefused.make({ reason: goneOnNotFound ? "commentGone" : "refused" }),
+      BusinessError: (err) =>
+        InboxRefused.make({
+          reason: isGoneCode(err.code) && goneOnNotFound ? "commentGone" : "refused",
+        }),
+      Forbidden: () => InboxRefused.make({ reason: "refused" }),
+    }),
+  );
 
 const sendFailed = (failed: SdkFailure): Effect.Effect<Sending, InboxRefused> => {
   if (failed._tag === "NoAnswer") {
@@ -290,6 +285,11 @@ const readFailed = (failed: SdkFailure): Effect.Effect<CommentsRead, InboxRefuse
     return Effect.succeed({ _tag: "Missing" });
   }
   return Effect.succeed({ _tag: "PutOff", until: null });
+};
+
+const formatHandle = (raw: string | undefined): string => {
+  if (raw === undefined || raw === "") return "";
+  return raw.startsWith("@") ? raw : `@${raw}`;
 };
 
 const mapComment = (
@@ -318,12 +318,7 @@ const mapComment = (
     raw.user_id !== undefined && raw.user_id !== ""
       ? String(raw.user_id)
       : (raw.unique_identifier ?? "");
-  const handle =
-    raw.username !== undefined && raw.username !== ""
-      ? raw.username.startsWith("@")
-        ? raw.username
-        : `@${raw.username}`
-      : "";
+  const handle = formatHandle(raw.username);
   const fromSocialAccount =
     raw.owner === true || (businessId !== "" && userId !== "" && userId === businessId);
   return {
@@ -420,6 +415,7 @@ export const tiktokInbox = (settings: TikTokInboxSettings) =>
         }
         cursor = data.cursor;
       }
+
       return { replies: collected, complete: false };
     });
 
@@ -481,6 +477,7 @@ export const tiktokInbox = (settings: TikTokInboxSettings) =>
           cursor = data.cursor;
           if (page === maxPages - 1) complete = false;
         }
+
         return {
           _tag: "Read",
           complete,
@@ -647,10 +644,10 @@ export const tiktokInbox = (settings: TikTokInboxSettings) =>
         .pipe(Effect.mapError((noAnswer): SdkFailure => ({ _tag: "NoAnswer", noAnswer })));
     };
 
-    const tiktokPost = (
+    const tiktokPost = <T>(
       secret: Secret,
       path: string,
-      payload: unknown,
+      payload: T,
     ): Effect.Effect<PlatformAnswer, SdkFailure> => {
       const sent = json(payload);
       return http
@@ -740,12 +737,10 @@ export const tiktokInbox = (settings: TikTokInboxSettings) =>
               });
             }
             const participantId = conv.participant_id ?? conv.conversation_id;
-            const handleRaw = conv.participant_username ?? "";
             const participants: Array<Participant> = [
               {
                 platformId: participantId,
-                handle:
-                  handleRaw === "" ? "" : handleRaw.startsWith("@") ? handleRaw : `@${handleRaw}`,
+                handle: formatHandle(conv.participant_username),
                 displayName: conv.participant_display_name ?? null,
               },
             ];
@@ -762,6 +757,7 @@ export const tiktokInbox = (settings: TikTokInboxSettings) =>
               deleted: [],
             });
           }
+
           return {
             _tag: "Read",
             listedWhole: Option.isSome(decodedConvs) && decodedConvs.value.data?.has_more !== true,
@@ -854,6 +850,7 @@ export const tiktokInbox = (settings: TikTokInboxSettings) =>
             }
             return unconfirmed;
           }
+
           if (Option.isNone(decoded)) return unconfirmed;
           const sinceMs = DateTime.toEpochMillis(startedAt) - clockSlackMillis;
           const normalized = text.trim();
@@ -985,20 +982,20 @@ export const tiktokInboxSettings: Effect.Effect<TikTokInboxSettings | null, Conf
   Effect.gen(function* () {
     const base = yield* tiktokSettings;
     if (base === null) return null;
-    const raw = Option.filter(
-      yield* Config.option(Config.String("TIKTOK_BUSINESS_API_BASE_URL")),
-      (value) => value.trim() !== "",
-    );
+    const configuredBaseUrl = yield* Config.option(Config.String("TIKTOK_BUSINESS_API_BASE_URL"));
+    const raw = Option.filter(configuredBaseUrl, (value) => value.trim() !== "");
     const apiBaseUrl = Option.getOrElse(raw, () => DEFAULT_API_BASE_URL).trim();
     const parsed = URL.parse(apiBaseUrl);
     if (parsed === null || (parsed.protocol !== "https:" && parsed.protocol !== "http:")) {
       return yield* Effect.die(new Error("TIKTOK_BUSINESS_API_BASE_URL is not an http(s) URL"));
     }
+
     return { apiBaseUrl };
   });
 
 /** The inbox registry's entry: TikTok Business's adapter where the operator registered a TikTok app. */
 export const tiktokInboxEntry = Effect.gen(function* () {
   const settings = yield* tiktokInboxSettings;
+
   return settings === null ? {} : { tiktok: yield* tiktokInbox(settings) };
 }).pipe(Effect.orDie);

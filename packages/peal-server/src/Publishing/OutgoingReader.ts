@@ -107,6 +107,8 @@ export const OutgoingReaderSlot = Layer.effect(
 export const fillOutgoing = Layer.effectDiscard(
   Effect.gen(function* () {
     const reader = yield* OutgoingReader;
-    yield* reader.fill(yield* PublishingInternalApi.Client, yield* PublishingApi.Client);
+    const internal = yield* PublishingInternalApi.Client;
+    const member = yield* PublishingApi.Client;
+    yield* reader.fill(internal, member);
   }),
 );

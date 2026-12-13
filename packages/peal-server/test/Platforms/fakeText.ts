@@ -7,5 +7,5 @@ const isPlain = Schema.is(Schema.Union([Schema.String, Schema.Finite, Schema.Boo
  * as `String` writes it; anything else (absent, null, an object) as
  * `fallback`.
  */
-export const textOf = (value: unknown, fallback = ""): string =>
+export const textOf = <T>(value: T, fallback = ""): string =>
   isPlain(value) ? String(value) : fallback;

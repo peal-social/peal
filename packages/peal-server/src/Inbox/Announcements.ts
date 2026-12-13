@@ -1,10 +1,23 @@
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Match from "effect/Match";
 import * as Schema from "effect/Schema";
 import { Announcements, type Fact } from "peal-domain-inbox/Announcements";
 import { Kind } from "peal-domain-notifications/Notice/Kind";
+import type { PostId } from "peal-domain-shared/Post.id";
+import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { type Issuing, issueNotice } from "../Notifications/Issue.ts";
 import { publishEvent, type Publishing } from "../Webhooks/Publish.ts";
+
+type InboxNoticeInput =
+  | {
+      readonly _tag: "CommentsReceived";
+      readonly postId: PostId | null;
+      readonly threadId: string;
+      readonly count: number;
+    }
+  | { readonly _tag: "MessagesTurnedOff"; readonly socialAccountId: SocialAccountId }
+  | { readonly _tag: "CommentRuleStopped"; readonly ruleId: string; readonly reason: string };
 
 const decodeKind = Schema.decodeUnknownEffect(Kind);
 
@@ -25,7 +38,8 @@ export const AnnouncementsLive = Layer.effect(
   Announcements,
   Effect.gen(function* () {
     const context = yield* Effect.context<Publishing | Issuing>();
-    const notice = (fact: Fact, name: string, kind: unknown) =>
+
+    const notice = (fact: Fact, name: string, kind: InboxNoticeInput) =>
       Effect.flatMap(decodeKind(kind).pipe(Effect.orDie), (decoded) =>
         issueNotice({
           noticeId: `inbox:${name}:${fact.eventId}`,
@@ -34,194 +48,196 @@ export const AnnouncementsLive = Layer.effect(
         }),
       );
     const announce = Effect.fn("Inbox.announce")(function* (fact: Fact) {
-      switch (fact._tag) {
-        case "CommentsReceived": {
-          yield* Effect.forEach(
-            fact.commentIds,
+      return yield* Match.valueTags(fact, {
+        CommentsReceived: (f) =>
+          Effect.forEach(
+            f.commentIds,
             (commentId, n) =>
               publishEvent({
-                eventId: `${fact.eventId}/${n}`,
-                workspaceId: fact.workspaceId,
-                occurredAt: fact.occurredAt,
+                eventId: `${f.eventId}/${n}`,
+                workspaceId: f.workspaceId,
+                occurredAt: f.occurredAt,
                 resourceId: commentId,
-                socialAccountIds: [fact.socialAccountId],
+                socialAccountIds: [f.socialAccountId],
                 type: "comment.received",
                 data: {
-                  postId: fact.postId,
-                  socialAccountId: fact.socialAccountId,
+                  postId: f.postId,
+                  socialAccountId: f.socialAccountId,
                   commentId,
-                  threadId: fact.threadId,
-                  receivedAt: fact.occurredAt,
+                  threadId: f.threadId,
+                  receivedAt: f.occurredAt,
                 },
               }),
             { concurrency: 1, discard: true },
-          );
-          return yield* notice(fact, "comments", {
-            _tag: "CommentsReceived",
-            postId: fact.postId,
-            threadId: fact.threadId,
-            count: fact.commentIds.length,
-          });
-        }
-        case "CommentReplied":
-          return yield* publishEvent({
-            eventId: fact.eventId,
-            workspaceId: fact.workspaceId,
-            occurredAt: fact.occurredAt,
-            resourceId: fact.commentId,
-            socialAccountIds: [fact.socialAccountId],
+          ).pipe(
+            Effect.andThen(
+              notice(f, "comments", {
+                _tag: "CommentsReceived",
+                postId: f.postId,
+                threadId: f.threadId,
+                count: f.commentIds.length,
+              }),
+            ),
+          ),
+        CommentReplied: (f) =>
+          publishEvent({
+            eventId: f.eventId,
+            workspaceId: f.workspaceId,
+            occurredAt: f.occurredAt,
+            resourceId: f.commentId,
+            socialAccountIds: [f.socialAccountId],
             type: "comment.replied",
             data: {
-              postId: fact.postId,
-              socialAccountId: fact.socialAccountId,
-              commentId: fact.commentId,
-              threadId: fact.threadId,
-              replyId: fact.replyId,
-              permalink: fact.permalink,
-              repliedAt: fact.occurredAt,
+              postId: f.postId,
+              socialAccountId: f.socialAccountId,
+              commentId: f.commentId,
+              threadId: f.threadId,
+              replyId: f.replyId,
+              permalink: f.permalink,
+              repliedAt: f.occurredAt,
             },
-          });
-        case "ReviewsReceived":
-          return yield* Effect.forEach(
-            fact.reviewIds,
+          }),
+        ReviewsReceived: (f) =>
+          Effect.forEach(
+            f.reviewIds,
             (reviewId, n) =>
               publishEvent({
-                eventId: `${fact.eventId}/${n}`,
-                workspaceId: fact.workspaceId,
-                occurredAt: fact.occurredAt,
+                eventId: `${f.eventId}/${n}`,
+                workspaceId: f.workspaceId,
+                occurredAt: f.occurredAt,
                 resourceId: reviewId,
-                socialAccountIds: [fact.socialAccountId],
+                socialAccountIds: [f.socialAccountId],
                 type: "review.received",
                 data: {
-                  socialAccountId: fact.socialAccountId,
+                  socialAccountId: f.socialAccountId,
                   reviewId,
                   threadId: reviewId,
-                  receivedAt: fact.occurredAt,
+                  receivedAt: f.occurredAt,
                 },
               }),
             { concurrency: 1, discard: true },
-          );
-        case "ReviewReplied":
-          return yield* publishEvent({
-            eventId: fact.eventId,
-            workspaceId: fact.workspaceId,
-            occurredAt: fact.occurredAt,
-            resourceId: fact.reviewId,
-            socialAccountIds: [fact.socialAccountId],
+          ),
+        ReviewReplied: (f) =>
+          publishEvent({
+            eventId: f.eventId,
+            workspaceId: f.workspaceId,
+            occurredAt: f.occurredAt,
+            resourceId: f.reviewId,
+            socialAccountIds: [f.socialAccountId],
             type: "review.replied",
             data: {
-              socialAccountId: fact.socialAccountId,
-              reviewId: fact.reviewId,
-              threadId: fact.reviewId,
-              replyId: fact.replyId,
-              repliedAt: fact.occurredAt,
+              socialAccountId: f.socialAccountId,
+              reviewId: f.reviewId,
+              threadId: f.reviewId,
+              replyId: f.replyId,
+              repliedAt: f.occurredAt,
             },
-          });
-        case "MentionReceived":
-          return yield* publishEvent({
-            eventId: fact.eventId,
-            workspaceId: fact.workspaceId,
-            occurredAt: fact.occurredAt,
-            resourceId: fact.mentionId,
-            socialAccountIds: [fact.socialAccountId],
+          }),
+        MentionReceived: (f) =>
+          publishEvent({
+            eventId: f.eventId,
+            workspaceId: f.workspaceId,
+            occurredAt: f.occurredAt,
+            resourceId: f.mentionId,
+            socialAccountIds: [f.socialAccountId],
             type: "mention.received",
             data: {
-              socialAccountId: fact.socialAccountId,
-              platform: fact.platform,
-              mentionId: fact.mentionId,
-              mediaId: fact.mediaId,
-              commentId: fact.commentId,
-              receivedAt: fact.occurredAt,
+              socialAccountId: f.socialAccountId,
+              platform: f.platform,
+              mentionId: f.mentionId,
+              mediaId: f.mediaId,
+              commentId: f.commentId,
+              receivedAt: f.occurredAt,
             },
-          });
-        case "MessageReceived":
-          return yield* publishEvent({
-            eventId: fact.eventId,
-            workspaceId: fact.workspaceId,
-            occurredAt: fact.occurredAt,
-            resourceId: fact.conversationId,
-            socialAccountIds: [fact.socialAccountId],
+          }),
+        MessageReceived: (f) =>
+          publishEvent({
+            eventId: f.eventId,
+            workspaceId: f.workspaceId,
+            occurredAt: f.occurredAt,
+            resourceId: f.conversationId,
+            socialAccountIds: [f.socialAccountId],
             type: "message.received",
             data: {
-              socialAccountId: fact.socialAccountId,
-              conversationId: fact.conversationId,
-              messageId: fact.messageId,
-              receivedAt: fact.occurredAt,
+              socialAccountId: f.socialAccountId,
+              conversationId: f.conversationId,
+              messageId: f.messageId,
+              receivedAt: f.occurredAt,
             },
-          });
-        case "MessageSent":
-          return yield* publishEvent({
-            eventId: fact.eventId,
-            workspaceId: fact.workspaceId,
-            occurredAt: fact.occurredAt,
-            resourceId: fact.conversationId,
-            socialAccountIds: [fact.socialAccountId],
+          }),
+        MessageSent: (f) =>
+          publishEvent({
+            eventId: f.eventId,
+            workspaceId: f.workspaceId,
+            occurredAt: f.occurredAt,
+            resourceId: f.conversationId,
+            socialAccountIds: [f.socialAccountId],
             type: "message.sent",
             data: {
-              socialAccountId: fact.socialAccountId,
-              conversationId: fact.conversationId,
-              messageId: fact.messageId,
-              sentAt: fact.occurredAt,
+              socialAccountId: f.socialAccountId,
+              conversationId: f.conversationId,
+              messageId: f.messageId,
+              sentAt: f.occurredAt,
             },
-          });
-        case "MessageDelivered":
-          return yield* publishEvent({
-            eventId: fact.eventId,
-            workspaceId: fact.workspaceId,
-            occurredAt: fact.occurredAt,
-            resourceId: fact.conversationId,
-            socialAccountIds: [fact.socialAccountId],
+          }),
+        MessageDelivered: (f) =>
+          publishEvent({
+            eventId: f.eventId,
+            workspaceId: f.workspaceId,
+            occurredAt: f.occurredAt,
+            resourceId: f.conversationId,
+            socialAccountIds: [f.socialAccountId],
             type: "message.delivered",
             data: {
-              socialAccountId: fact.socialAccountId,
-              conversationId: fact.conversationId,
-              messageId: fact.messageId,
-              deliveredAt: fact.occurredAt,
+              socialAccountId: f.socialAccountId,
+              conversationId: f.conversationId,
+              messageId: f.messageId,
+              deliveredAt: f.occurredAt,
             },
-          });
-        case "MessageRead":
-          return yield* publishEvent({
-            eventId: fact.eventId,
-            workspaceId: fact.workspaceId,
-            occurredAt: fact.occurredAt,
-            resourceId: fact.conversationId,
-            socialAccountIds: [fact.socialAccountId],
+          }),
+        MessageRead: (f) =>
+          publishEvent({
+            eventId: f.eventId,
+            workspaceId: f.workspaceId,
+            occurredAt: f.occurredAt,
+            resourceId: f.conversationId,
+            socialAccountIds: [f.socialAccountId],
             type: "message.read",
             data: {
-              socialAccountId: fact.socialAccountId,
-              conversationId: fact.conversationId,
-              messageId: fact.messageId,
-              readAt: fact.occurredAt,
+              socialAccountId: f.socialAccountId,
+              conversationId: f.conversationId,
+              messageId: f.messageId,
+              readAt: f.occurredAt,
             },
-          });
-        case "MessageFailed":
-          return yield* publishEvent({
-            eventId: fact.eventId,
-            workspaceId: fact.workspaceId,
-            occurredAt: fact.occurredAt,
-            resourceId: fact.conversationId,
-            socialAccountIds: [fact.socialAccountId],
+          }),
+        MessageFailed: (f) =>
+          publishEvent({
+            eventId: f.eventId,
+            workspaceId: f.workspaceId,
+            occurredAt: f.occurredAt,
+            resourceId: f.conversationId,
+            socialAccountIds: [f.socialAccountId],
             type: "message.failed",
             data: {
-              socialAccountId: fact.socialAccountId,
-              conversationId: fact.conversationId,
-              messageId: fact.messageId,
-              failedAt: fact.occurredAt,
-              reason: fact.reason,
+              socialAccountId: f.socialAccountId,
+              conversationId: f.conversationId,
+              messageId: f.messageId,
+              failedAt: f.occurredAt,
+              reason: f.reason,
             },
-          });
-        case "MessagesTurnedOff":
-          return yield* notice(fact, "messagesOff", {
+          }),
+        MessagesTurnedOff: (f) =>
+          notice(f, "messagesOff", {
             _tag: "MessagesTurnedOff",
-            socialAccountId: fact.socialAccountId,
-          });
-        case "CommentRuleStopped":
-          return yield* notice(fact, "ruleStopped", {
+            socialAccountId: f.socialAccountId,
+          }),
+        CommentRuleStopped: (f) =>
+          notice(f, "ruleStopped", {
             _tag: "CommentRuleStopped",
-            ruleId: fact.ruleId,
-            reason: fact.reason,
-          });
-      }
+            ruleId: f.ruleId,
+            reason: f.reason,
+          }),
+      });
     });
     return Announcements.of({ announce: (fact) => announce(fact).pipe(Effect.provide(context)) });
   }),

@@ -42,6 +42,7 @@ export const AccountInsightsLive = AccountInsights.toLayer(
   Effect.gen(function* () {
     const insights = yield* Insights;
     const accounts = yield* AdAccount;
+
     return Effect.fn(function* ({ adAccountId, since, until }) {
       const account = yield* accounts.get(adAccountId);
       if (account._tag !== "Connected") return yield* AdAccountNotFound.make({ adAccountId });
@@ -49,6 +50,7 @@ export const AccountInsightsLive = AccountInsights.toLayer(
       const invalid = checkRange({ since, until });
       if (invalid !== undefined) return yield* invalid;
       const days = yield* insights.days(adAccountId, { since, until }, { _tag: "Campaigns" });
+
       return { currency: account.currency, days: byDay(days), totals: totalsOf(days) };
     });
   }),

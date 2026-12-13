@@ -2,6 +2,7 @@ import type * as Domain from "@alchemy.run/domain";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Order from "effect/Order";
 import * as Schema from "effect/Schema";
 import { pageCursor } from "peal-domain-shared/PageCursor";
 import { InvalidCursor } from "./InvalidCursor.rejection.ts";
@@ -27,10 +28,7 @@ export const pageOf = <Row>(
 ): Domain.Query.Page<Row> => {
   const millis = (row: Row) => DateTime.toEpochMillis(key(row).at);
   const found = [...rows]
-    .sort(
-      (a, b) =>
-        millis(b) - millis(a) || (key(a).id < key(b).id ? 1 : key(a).id > key(b).id ? -1 : 0),
-    )
+    .sort((a, b) => millis(b) - millis(a) || Order.String(key(b).id, key(a).id))
     .filter((row) =>
       Option.match(page.after, {
         onNone: () => true,

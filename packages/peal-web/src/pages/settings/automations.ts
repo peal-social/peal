@@ -1228,7 +1228,7 @@ const RecyclingCardRow = Html.component({
 
 export const RecyclingSettingsPage = Html.component({
   message: ShelfListMsg,
-  model: Schema.Struct({}),
+  model: Schema.Null,
   name: "RecyclingSettingsPage",
   props: Schema.Struct({ locale: LocaleSchema, workspaceId: Schema.String }),
   queries: {
@@ -1238,7 +1238,7 @@ export const RecyclingSettingsPage = Html.component({
     },
   },
 }).make({
-  init: () => ({}),
+  init: () => null,
   update: {
     ClickedRetryRead: ($) =>
       $.run(retryShelfCmd.make({ workspaceId: $.props.workspaceId }).pipe(Command.asNoop)),
@@ -2228,7 +2228,7 @@ const FeedCardRow = Html.component({
 
 export const FeedsSettingsPage = Html.component({
   message: ShelfListMsg,
-  model: Schema.Struct({}),
+  model: Schema.Null,
   name: "FeedsSettingsPage",
   props: Schema.Struct({ locale: LocaleSchema, workspaceId: Schema.String }),
   queries: {
@@ -2238,7 +2238,7 @@ export const FeedsSettingsPage = Html.component({
     },
   },
 }).make({
-  init: () => ({}),
+  init: () => null,
   update: {
     ClickedRetryRead: ($) =>
       $.run(retryShelfCmd.make({ workspaceId: $.props.workspaceId }).pipe(Command.asNoop)),

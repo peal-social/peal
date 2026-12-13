@@ -23,6 +23,7 @@ export class AccountDaysReporting extends Domain.Policy(
 export const AccountDaysReportingLive = AccountDaysReporting.toLayer(
   Effect.gen(function* () {
     const payments = yield* Payments;
+
     return Effect.fn(function* ({ event, envelope }) {
       const report = event.report;
       if (report === null) return;

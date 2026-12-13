@@ -11,7 +11,7 @@ import { sharedDrizzle } from "../SharedDrizzle.ts";
 import { KeyRows } from "./ProviderKeys.ts";
 import { keys } from "./schema.ts";
 
-const decodeProvider = (value: unknown) =>
+const decodeProvider = (value: string) =>
   Schema.decodeUnknownEffect(ProviderId)(value).pipe(Effect.orDie);
 
 /** The {@link KeyRows} on Postgres (`assistant.keys`). A failed query is a defect. */
@@ -20,6 +20,7 @@ export const DrizzleKeyRows = <E, R>(url: Effect.Effect<Redacted.Redacted<string
     KeyRows,
     Effect.gen(function* () {
       const { db, scope } = yield* sharedDrizzle(url);
+
       const run = <A, E2, R2>(query: Effect.Effect<A, E2, R2>) =>
         query.pipe(Scope.provide(scope), Effect.orDie);
       const rowOf = (row: typeof keys.$inferSelect) =>

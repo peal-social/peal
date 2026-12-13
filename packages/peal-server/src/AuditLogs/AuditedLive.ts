@@ -6,6 +6,7 @@ import * as Exit from "effect/Exit";
 import * as Headers from "effect/http/Headers";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
 import { StaffApi as AccessStaffApi } from "peal-domain-access/StaffApi.api";
@@ -99,7 +100,7 @@ const decodePayload = Schema.decodeUnknownOption(Payload);
 const decodeStaffReason = Schema.decodeUnknownOption(StaffReason);
 
 /** The target a staff command names its customer by: the paying workspace. */
-const staffTargetsOf = (input: Readonly<Record<string, unknown>>) =>
+const staffTargetsOf = <T extends Readonly<Record<string, unknown>>>(input: T) =>
   targetsOf(input).map((target) =>
     target.type === "customer" ? { type: "workspace", id: target.id } : target,
   );
@@ -121,6 +122,7 @@ export const AuditedLive = Layer.effect(
   Effect.gen(function* () {
     const auditLogs = yield* AuditLogsInternalApi.Client;
     const analytics = yield* Effect.serviceOption(ProductAnalytics);
+
     return (effect, { rpc, payload, headers }) =>
       Effect.gen(function* () {
         const actor = yield* CurrentActor;
@@ -131,25 +133,21 @@ export const AuditedLive = Layer.effect(
           if (Option.isSome(analytics) && analytics.value.enabled && !impersonated) {
             const action = actions.get(rpc) ?? actionOf("unknown", rpc._tag);
             const call = decodePayload(payload);
-            const inputWorkspace = Option.flatMap(call, (p) =>
-              typeof p.input?.["workspaceId"] === "string"
-                ? Option.some(p.input["workspaceId"])
-                : Option.none(),
-            );
+            const inputWorkspace = Option.flatMap(call, (p) => {
+              const workspaceId = p.input?.["workspaceId"];
+              return Predicate.isString(workspaceId) ? Option.some(workspaceId) : Option.none();
+            });
             if (Option.isSome(inputWorkspace)) {
               const failure = Exit.isFailure(exit)
                 ? Cause.findErrorOption(exit.cause)
                 : Option.none();
-              const reason = Option.match(failure, {
-                onNone: () => null,
-                onSome: (error) =>
-                  typeof error === "object" &&
-                  error !== null &&
-                  "_tag" in error &&
-                  typeof error._tag === "string"
+              const reason = Option.getOrNull(
+                Option.map(failure, (error) =>
+                  Predicate.hasProperty(error, "_tag") && Predicate.isString(error._tag)
                     ? error._tag
                     : null,
-              });
+                ),
+              );
               const surface = Option.getOrElse(
                 Option.flatMap(Headers.get(headers, surfaceHeader), decodeSurface),
                 () => "internal" as const,
@@ -188,16 +186,13 @@ export const AuditedLive = Layer.effect(
         const failure = Exit.isFailure(exit) ? Cause.findErrorOption(exit.cause) : Option.none();
         // A rejection names its reason; a fault of the server's refused
         // nothing, so it fails without one.
-        const reason = Option.match(failure, {
-          onNone: () => null,
-          onSome: (error) =>
-            typeof error === "object" &&
-            error !== null &&
-            "_tag" in error &&
-            typeof error._tag === "string"
+        const reason = Option.getOrNull(
+          Option.map(failure, (error) =>
+            Predicate.hasProperty(error, "_tag") && Predicate.isString(error._tag)
               ? error._tag
               : null,
-        });
+          ),
+        );
         const call = decodePayload(payload);
         const givenRequestId = Option.orElse(Headers.get(headers, "x-request-id"), () =>
           Option.flatMap(call, (p) => Option.fromNullishOr(p.commandId)),
@@ -212,21 +207,20 @@ export const AuditedLive = Layer.effect(
         );
         if (actor._tag === "Staff") {
           if (!staffActions.has(rpc)) return yield* exit;
-          const input: Readonly<Record<string, unknown>> = Option.match(call, {
-            onNone: () => ({}),
-            onSome: (p) => p.input ?? {},
-          });
+          const input = Option.getOrUndefined(call)?.input;
+          const now = yield* DateTime.now;
           yield* auditLogs
             .RecordStaffEntry(
               {
-                day: calendarDayOf(yield* DateTime.now),
+                day: calendarDayOf(now),
                 staffId: actor.staffId,
                 action: staffActions.get(rpc) ?? actionOf("unknown", rpc._tag),
-                reason: Option.getOrNull(decodeStaffReason(input["reason"])),
+                reason:
+                  input === undefined ? null : Option.getOrNull(decodeStaffReason(input["reason"])),
                 result: Exit.isSuccess(exit) ? "success" : "failure",
                 refusal: reason,
                 surface,
-                targets: staffTargetsOf(input),
+                targets: input === undefined ? [] : staffTargetsOf(input),
                 requestId,
               },
               { commandId: `staff:${entryId}` },
@@ -239,11 +233,12 @@ export const AuditedLive = Layer.effect(
           return yield* exit;
         }
         const action = actions.get(rpc) ?? actionOf("unknown", rpc._tag);
+        const now = yield* DateTime.now;
         yield* auditLogs
           .RecordEntry(
             {
               workspaceId: actor.workspaceId,
-              day: calendarDayOf(yield* DateTime.now),
+              day: calendarDayOf(now),
               action,
               result: Exit.isSuccess(exit) ? "success" : "failure",
               reason,
@@ -275,14 +270,16 @@ export const AuditedLive = Layer.effect(
             hasSessionCookie: actor.via?._tag === "Session",
             userAgent,
           });
-          const actorKind =
-            actor.via?._tag === "ApiKey"
-              ? ("api_key" as const)
-              : actor.via?._tag === "PartnerKey"
-                ? ("partner_key" as const)
-                : actor.via?._tag === "OAuth"
-                  ? ("oauth" as const)
-                  : ("user" as const);
+          let actorKind: "api_key" | "partner_key" | "oauth" | "user";
+          if (actor.via?._tag === "ApiKey") {
+            actorKind = "api_key";
+          } else if (actor.via?._tag === "PartnerKey") {
+            actorKind = "partner_key";
+          } else if (actor.via?._tag === "OAuth") {
+            actorKind = "oauth";
+          } else {
+            actorKind = "user";
+          }
           const sessionId = Option.getOrUndefined(parsePostHogSessionId(headers));
           const commandId = Option.getOrElse(
             Option.flatMap(call, (p) => Option.fromNullishOr(p.commandId)),
@@ -307,10 +304,11 @@ export const AuditedLive = Layer.effect(
         // Staff acting as the member: the command is theirs too, kept in
         // the staff's audit log under its own action, naming the account.
         if (actor.via?._tag === "Session" && actor.via.impersonatedBy !== undefined) {
+          const staffNow = yield* DateTime.now;
           yield* auditLogs
             .RecordStaffEntry(
               {
-                day: calendarDayOf(yield* DateTime.now),
+                day: calendarDayOf(staffNow),
                 staffId: actor.via.impersonatedBy,
                 action: actions.get(rpc) ?? actionOf("unknown", rpc._tag),
                 reason: null,

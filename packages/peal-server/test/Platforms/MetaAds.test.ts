@@ -64,6 +64,7 @@ const setUp = (mode: "read" | "spend" = "spend", declined: ReadonlyArray<string>
     const http = fakeHttp({ [hosts.facebookGraph]: marketing.handler });
     const context = yield* Layer.build(http.layer);
     const network = yield* metaAdsNetwork({ app, hosts, mode }).pipe(Effect.provide(context));
+
     const token = Redacted.make(marketing.userToken);
     const reach = { networkAccountId: NetworkAccountId.make(`meta:${marketing.accountId}`), token };
     return { marketing, http, network, reach };
@@ -105,6 +106,7 @@ const makeAll = (
       parentId: adSet.objectId,
       placing,
     });
+
     return { campaign: campaign.objectId, adSet: adSet.objectId, ad: ad.objectId };
   });
 
@@ -195,7 +197,8 @@ describe("Meta's ad network", () => {
   it.effect("reads an account's facts: a cap of 0 is none, amounts in minor units", () =>
     Effect.gen(function* () {
       const { network, reach } = yield* setUp();
-      assert.deepStrictEqual(yield* network.describe(reach), {
+      const facts = yield* network.describe(reach);
+      assert.deepStrictEqual(facts, {
         currency: Currency.make("EUR"),
         status: "active",
         spendCap: 500_000,
@@ -317,7 +320,8 @@ describe("Meta's ad network", () => {
     () =>
       Effect.gen(function* () {
         const { http, marketing, network, reach } = yield* setUp();
-        assert.deepStrictEqual(yield* network.find({ ...reach, boostId, object: "campaign" }), {
+        const before = yield* network.find({ ...reach, boostId, object: "campaign" });
+        assert.deepStrictEqual(before, {
           _tag: "Absent",
         });
         yield* http.next(
@@ -361,11 +365,13 @@ describe("Meta's ad network", () => {
         const { http, marketing, network, reach } = yield* setUp();
         const made = yield* makeAll(network, reach, placingOf());
         yield* network.setRunning({ ...reach, objectId: made.ad, running: true });
-        assert.deepStrictEqual(yield* network.isRunning({ ...reach, objectId: made.ad }), {
+        const adStatus = yield* network.isRunning({ ...reach, objectId: made.ad });
+        assert.deepStrictEqual(adStatus, {
           _tag: "Found",
           running: true,
         });
-        assert.deepStrictEqual(yield* network.isRunning({ ...reach, objectId: made.campaign }), {
+        const campaignStatus = yield* network.isRunning({ ...reach, objectId: made.campaign });
+        assert.deepStrictEqual(campaignStatus, {
           _tag: "Found",
           running: false,
         });
@@ -656,6 +662,7 @@ const connected = (marketing: ReturnType<typeof fakeMarketing>) =>
     yield* waitFor(owner.Accounts({}), (page) =>
       page.entries.some((row) => row.adAccountId === adAccountId),
     );
+
     return { adAccountId, owner, connectionId };
   });
 
@@ -686,7 +693,8 @@ describe("a boost placed at Meta by the ads model", () => {
       return Effect.gen(function* () {
         const { adAccountId, owner } = yield* connected(marketing);
         const id = BoostId.make(`boost-meta-run-${runs}`);
-        yield* owner.RequestBoost(yield* boostOf(adAccountId, id));
+        const boost = yield* boostOf(adAccountId, id);
+        yield* owner.RequestBoost(boost);
         yield* waitFor(statusOf(owner, id), (status) => status === "Active");
         const objects = marketing.objects();
         assert.deepStrictEqual(
@@ -720,21 +728,24 @@ describe("a boost placed at Meta by the ads model", () => {
         const { connectionId } = yield* connected(marketing);
         const vault = yield* TokenVault;
         // The connection is found by the person sealed with its token, beside the social accounts.
-        const { accounts, connections } = splitHolders(
-          yield* vault.holdersOf("facebook", "synthetic-ads-user-1"),
-        );
+        const holders = yield* vault.holdersOf("facebook", "synthetic-ads-user-1");
+        const { accounts, connections } = splitHolders(holders);
         assert.deepStrictEqual(accounts, []);
         assert.deepStrictEqual(
           connections.map((each) => each.connectionId),
           [connectionId],
         );
-        assert.deepStrictEqual(yield* vault.holdersOf("facebook", "another-user"), []);
+        const otherHolders = yield* vault.holdersOf("facebook", "another-user");
+        assert.deepStrictEqual(otherHolders, []);
         // A deauthorization made before the last sign-in is not about this token.
         yield* deauthorizeConnections(connections, DateTime.makeUnsafe(0));
         yield* deauthorizeConnections(connections, null);
         yield* eraseConnections(connections, "synthetic-code");
-        assert.isTrue(Option.isNone(yield* (yield* ConnectionTokens).current(connectionId)));
-        assert.deepStrictEqual(yield* vault.holdersOf("facebook", "synthetic-ads-user-1"), []);
+        const connectionTokens = yield* ConnectionTokens;
+        const currentToken = yield* connectionTokens.current(connectionId);
+        assert.isTrue(Option.isNone(currentToken));
+        const remainingHolders = yield* vault.holdersOf("facebook", "synthetic-ads-user-1");
+        assert.deepStrictEqual(remainingHolders, []);
       }).pipe(Effect.scoped, Effect.provide(world(marketing)));
     },
     60_000,
@@ -747,7 +758,8 @@ describe("a boost placed at Meta by the ads model", () => {
       return Effect.gen(function* () {
         const { adAccountId, owner } = yield* connected(marketing);
         const id = BoostId.make(`boost-meta-pause-${runs}`);
-        yield* owner.RequestBoost(yield* boostOf(adAccountId, id));
+        const boost = yield* boostOf(adAccountId, id);
+        yield* owner.RequestBoost(boost);
         yield* waitFor(statusOf(owner, id), (status) => status === "Active");
         const campaign = () => marketing.objects().find((each) => each.kind === "campaign");
         yield* owner.PauseBoost({ boostId: id });
@@ -790,7 +802,8 @@ describe("a boost placed at Meta by the ads model", () => {
           "loseAnswer",
         );
         marketing.statusReadsFail(true);
-        yield* owner.RequestBoost(yield* boostOf(adAccountId, id));
+        const boost = yield* boostOf(adAccountId, id);
+        yield* owner.RequestBoost(boost);
         yield* waitFor(statusOf(owner, id), (status) => status === "Unconfirmed");
         const campaign = campaignOf();
         assert.strictEqual(campaign?.status, "ACTIVE");
@@ -798,7 +811,8 @@ describe("a boost placed at Meta by the ads model", () => {
         // Some time on, Peal has still not touched it.
         yield* Effect.sleep("300 millis");
         assert.strictEqual(marketing.statusCalls(campaign?.id ?? ""), 1);
-        assert.strictEqual(yield* statusOf(owner, id), "Unconfirmed");
+        const status = yield* statusOf(owner, id);
+        assert.strictEqual(status, "Unconfirmed");
       }).pipe(Effect.scoped, Effect.provide(world(marketing, http)));
     },
     60_000,

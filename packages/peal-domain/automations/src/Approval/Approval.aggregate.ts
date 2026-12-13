@@ -142,6 +142,7 @@ export class Approval extends Domain.Aggregate(
             expiresAt: s.expiresAt,
           });
         }
+
         return [
           ApprovalApproved.make({
             workspaceId: cmd.workspaceId,
@@ -165,6 +166,7 @@ export class Approval extends Domain.Aggregate(
             status: s.status,
           });
         }
+
         return [
           ApprovalRejected.make({
             workspaceId: cmd.workspaceId,

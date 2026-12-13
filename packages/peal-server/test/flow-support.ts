@@ -31,6 +31,7 @@ import { ThreadId } from "peal-domain-inbox/Thread/Thread.id";
 import { keyOf as keyOfFile } from "peal-domain-media/Asset/Key";
 import { MemberApi as MediaApi } from "peal-domain-media/MemberApi.api";
 import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
+import type { PostState } from "peal-domain-publishing/Post/PostState";
 import { monthOf } from "peal-domain-publishing/Schedule/Schedule";
 import { TimeZone } from "peal-domain-publishing/Schedule/TimeZone";
 import { calendarDayOf } from "peal-domain-shared/CalendarDay";
@@ -101,7 +102,7 @@ export const served = (where: keyof typeof stores, billing = true) => {
 const Connected = Schema.Struct({ socialAccountId: SocialAccountId });
 
 /** Calls a test route with the headers given, and reads its JSON answer. */
-export const post = (path: string, headers: Record<string, string>, body: unknown) =>
+export const post = <T>(path: string, headers: Record<string, string>, body: T) =>
   HttpClient.execute(
     HttpClientRequest.post(path).pipe(
       HttpClientRequest.setHeaders(headers),
@@ -135,6 +136,7 @@ export const opened = (name: string, more: ReadonlyArray<string> = []) =>
       "audit-logs:read",
       ...more,
     ]);
+
     return {
       workspaceId,
       owner,
@@ -161,9 +163,10 @@ export const publishOnce = (name: string, mode: FakeMode) =>
       handle: `@${name}@fake.invalid`,
     });
     assert.strictEqual(answer.status, 200);
-    const { socialAccountId } = yield* Schema.decodeUnknownEffect(Connected)(
-      yield* answer.json,
-    ).pipe(Effect.orDie);
+    const answerBody = yield* answer.json;
+    const { socialAccountId } = yield* Schema.decodeUnknownEffect(Connected)(answerBody).pipe(
+      Effect.orDie,
+    );
     const socialAccounts = yield* SocialAccountsInternalApi.Client;
     yield* waitFor(
       socialAccounts.Access.get(socialAccountId),
@@ -215,7 +218,8 @@ export const publishOnce = (name: string, mode: FakeMode) =>
     // Schedule a post with it, two seconds from now.
     const publishing = yield* PublishingApi.Client;
     const postId = PostId.make(`post-${name}`);
-    const at = DateTime.add(yield* DateTime.now, { seconds: 2 });
+    const now = yield* DateTime.now;
+    const at = DateTime.add(now, { seconds: 2 });
     const sent = yield* publishing.SendPost(
       {
         postId,
@@ -241,6 +245,7 @@ export const publishOnce = (name: string, mode: FakeMode) =>
       publishing.Details.get(postId, { headers }),
       (state) => state?._tag === "Created" && state.status._tag === "Finished",
     );
+
     return {
       workspaceId,
       headers,
@@ -263,8 +268,8 @@ export const waitFor = <A, E, R>(read: Effect.Effect<A, E, R>, done: (a: A) => b
     Effect.orDie,
   );
 
-const statusOf = (state: unknown) =>
-  (state as { readonly status?: { readonly _tag: string; readonly result?: string } }).status;
+const statusOf = (state: PostState | null) =>
+  state?._tag === "Created" && state.status._tag === "Finished" ? state.status : undefined;
 
 export const registerOneFlowTests = (where: keyof typeof stores) => {
   const available = where === "memory" || databaseUrl !== "";
@@ -280,7 +285,8 @@ export const registerOneFlowTests = (where: keyof typeof stores) => {
             assert.deepStrictEqual(statusOf(finished)?.result, "published");
             const posts = yield* fake.posts;
             assert.strictEqual(posts.length, 1);
-            assert.strictEqual(yield* fake.calls, 1);
+            const calls = yield* fake.calls;
+            assert.strictEqual(calls, 1);
             assert.deepStrictEqual(posts[0]?.media, [assetId]);
 
             // Once it went out, it lets its file go.
@@ -342,7 +348,8 @@ export const registerOneFlowTests = (where: keyof typeof stores) => {
             // The platform took it once, and is never asked again.
             yield* Effect.sleep("1500 millis");
             assert.strictEqual((yield* fake.posts).length, 1);
-            assert.strictEqual(yield* fake.calls, 1);
+            const calls = yield* fake.calls;
+            assert.strictEqual(calls, 1);
           }).pipe(Effect.provide(served(where))),
         60_000,
       );
@@ -364,14 +371,16 @@ export const connect = (
       platformAccountId,
       handle: `@${platformAccountId}`,
     });
-    const { socialAccountId } = yield* Schema.decodeUnknownEffect(Connected)(
-      yield* answer.json,
-    ).pipe(Effect.orDie);
+    const answerBody = yield* answer.json;
+    const { socialAccountId } = yield* Schema.decodeUnknownEffect(Connected)(answerBody).pipe(
+      Effect.orDie,
+    );
     const socialAccounts = yield* SocialAccountsInternalApi.Client;
     const access = yield* waitFor(
       socialAccounts.Access.get(socialAccountId),
       (state) => state?._tag === "Connected" || state?._tag === "Gone",
     );
+
     return { socialAccountId, admitted: access?._tag === "Connected" };
   });
 
@@ -412,9 +421,10 @@ export const registerThirdWaveTests = (where: keyof typeof stores) => {
               eventTypes: ["post.published"],
             });
             assert.strictEqual(created.status, 201);
-            const { secret } = yield* Schema.decodeUnknownEffect(EndpointCreated)(
-              yield* created.json,
-            ).pipe(Effect.orDie);
+            const createdBody = yield* created.json;
+            const { secret } = yield* Schema.decodeUnknownEffect(EndpointCreated)(createdBody).pipe(
+              Effect.orDie,
+            );
 
             // A post sent at once on the fake Mastodon.
             const connected = yield* post("/test/connect", headers, {
@@ -423,8 +433,9 @@ export const registerThirdWaveTests = (where: keyof typeof stores) => {
               platformAccountId: `fake-${name}`,
               handle: `@${name}@fake.invalid`,
             });
+            const connectedBody = yield* connected.json;
             const { socialAccountId } = yield* Schema.decodeUnknownEffect(Connected)(
-              yield* connected.json,
+              connectedBody,
             ).pipe(Effect.orDie);
             const socialAccounts = yield* SocialAccountsInternalApi.Client;
             yield* waitFor(
@@ -434,6 +445,7 @@ export const registerThirdWaveTests = (where: keyof typeof stores) => {
             const publishing = yield* PublishingApi.Client;
             const postId = PostId.make(`post-${name}`);
             const targetId = PostTargetId.make(`target-${name}`);
+            const sendNow = yield* DateTime.now;
             yield* publishing.SendPost(
               {
                 postId,
@@ -444,7 +456,7 @@ export const registerThirdWaveTests = (where: keyof typeof stores) => {
                 targets: [{ targetId, socialAccountId }],
                 when: {
                   _tag: "Instant",
-                  at: DateTime.add(yield* DateTime.now, { seconds: 1 }),
+                  at: DateTime.add(sendNow, { seconds: 1 }),
                   timeZone: TimeZone.make("UTC"),
                 },
                 queueId: null,
@@ -514,11 +526,13 @@ export const registerThirdWaveTests = (where: keyof typeof stores) => {
             );
             yield* waitFor(answers, (n) => n >= 1);
             yield* Effect.sleep("1 second");
-            assert.strictEqual(yield* answers, 1);
+            const replyCount = yield* answers;
+            assert.strictEqual(replyCount, 1);
 
             // Analytics tracks it.
             const analytics = yield* AnalyticsApi.Client;
-            const today = calendarDayOf(yield* DateTime.now);
+            const analyticsNow = yield* DateTime.now;
+            const today = calendarDayOf(analyticsNow);
             yield* waitFor(analytics.Posts({ from: today, to: today }, { headers }), (page) =>
               page.posts.some((row) => row.targetId === targetId),
             );
@@ -530,8 +544,9 @@ export const registerThirdWaveTests = (where: keyof typeof stores) => {
               platformAccountId: `site-${name}`,
               handle: `site-${name}.fake.invalid`,
             });
+            const siteBody = yield* site.json;
             const { socialAccountId: siteId } = yield* Schema.decodeUnknownEffect(Connected)(
-              yield* site.json,
+              siteBody,
             ).pipe(Effect.orDie);
             yield* waitFor(
               socialAccounts.Access.get(siteId),
@@ -626,8 +641,9 @@ export const registerThirdWaveTests = (where: keyof typeof stores) => {
               userId: owner.userId,
               account: "4242",
             });
+            const signedInBody = yield* signedIn.json;
             const { adAccountId } = yield* Schema.decodeUnknownEffect(AdAccountConnected)(
-              yield* signedIn.json,
+              signedInBody,
             ).pipe(Effect.orDie);
             const ads = yield* AdsApi.Client;
             const eur = Currency.make("EUR");
@@ -636,6 +652,7 @@ export const registerThirdWaveTests = (where: keyof typeof stores) => {
               { adAccountId: account, ceiling: { amount: 1_000, currency: eur } },
               { headers: browser(owner, workspaceId), consistency: "strong" },
             );
+            const boostNow = yield* DateTime.now;
             const refused = yield* ads
               .RequestBoost(
                 {
@@ -646,7 +663,7 @@ export const registerThirdWaveTests = (where: keyof typeof stores) => {
                   budget: { _tag: "Lifetime", amount: 2_000 },
                   currency: eur,
                   startsAt: null,
-                  endsAt: DateTime.add(yield* DateTime.now, { days: 3 }),
+                  endsAt: DateTime.add(boostNow, { days: 3 }),
                   targeting: { countries: ["CA"], ageMin: 18, ageMax: 65 },
                   specialAdCategory: "none",
                   beneficiary: null,
@@ -673,7 +690,8 @@ export const registerThirdWaveTests = (where: keyof typeof stores) => {
               ),
             ).pipe(Effect.orDie);
             assert.strictEqual(removed.status, 200);
-            assert.deepStrictEqual(yield* removed.json.pipe(Effect.orDie), {
+            const removedBody = yield* removed.json.pipe(Effect.orDie);
+            assert.deepStrictEqual(removedBody, {
               adAccountIds: [adAccountId],
             });
             const after = yield* waitFor(

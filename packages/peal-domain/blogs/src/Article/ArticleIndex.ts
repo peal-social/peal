@@ -114,9 +114,13 @@ export class ArticleIndex extends Context.Service<
   }
 >()("Peal/Blogs/ArticleIndex") {}
 
-const newestFirst = (a: ArticleRow, b: ArticleRow): number =>
-  DateTime.toEpochMillis(b.createdAt) - DateTime.toEpochMillis(a.createdAt) ||
-  (a.articleId < b.articleId ? 1 : a.articleId > b.articleId ? -1 : 0);
+const newestFirst = (a: ArticleRow, b: ArticleRow): number => {
+  const delta = DateTime.toEpochMillis(b.createdAt) - DateTime.toEpochMillis(a.createdAt);
+  if (delta !== 0) return delta;
+  if (a.articleId < b.articleId) return 1;
+  if (a.articleId > b.articleId) return -1;
+  return 0;
+};
 
 const after =
   (end: PageEnd) =>
@@ -188,19 +192,23 @@ export const memoryArticleIndex = () => {
     hide: (articleId, assetId) => Effect.sync(() => void shown.get(articleId)?.delete(assetId)),
     showing: (workspaceId, assetId) =>
       Effect.sync(() =>
-        [...shown.entries()]
+        shown
+          .entries()
           .filter(
             ([articleId, set]) =>
               set.has(assetId) && rows.get(articleId)?.workspaceId === workspaceId,
           )
           .map(([articleId]) => ArticleId.make(articleId))
+          .toArray()
           .sort(),
       ),
     ofWorkspace: (workspaceId) =>
       Effect.sync(() =>
-        [...rows.values()]
+        rows
+          .values()
           .filter((row) => row.workspaceId === workspaceId)
           .map((row) => row.articleId)
+          .toArray()
           .sort(),
       ),
   });

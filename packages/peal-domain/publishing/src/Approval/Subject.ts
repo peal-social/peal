@@ -1,3 +1,4 @@
+import * as Order from "effect/Order";
 import type { Content } from "../Post/Content.ts";
 import { sha256 } from "../Post/Sha256.ts";
 import type { Destination } from "../Post/Target.ts";
@@ -29,18 +30,14 @@ export const subjectOf = (content: Content, targets: ReadonlyArray<Destination>)
       ...(targets.some((target) => target.options !== undefined)
         ? {
             options: targets
+              .values()
               .filter((target) => target.options !== undefined)
               .map((target) => ({
                 socialAccountId: target.socialAccountId,
                 options: target.options,
               }))
-              .toSorted((a, b) =>
-                a.socialAccountId < b.socialAccountId
-                  ? -1
-                  : a.socialAccountId > b.socialAccountId
-                    ? 1
-                    : 0,
-              ),
+              .toArray()
+              .toSorted((a, b) => Order.String(a.socialAccountId, b.socialAccountId)),
           }
         : {}),
     }),

@@ -2,6 +2,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import type { FactRecord } from "../Evaluator.ts";
 import type { EventTriggerName } from "../RuleSpec.ts";
 
 /** Candidate published post with its latest performance metrics for scheduled checks. */
@@ -42,7 +43,7 @@ export class Triggers extends Context.Service<
     readonly recentSampleFacts: (args: {
       readonly workspaceId: WorkspaceId;
       readonly event: EventTriggerName;
-    }) => Effect.Effect<Readonly<Record<string, unknown>> | null>;
+    }) => Effect.Effect<FactRecord | null>;
   }
 >()("Peal/Automations/Triggers") {}
 

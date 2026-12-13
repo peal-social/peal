@@ -13,5 +13,6 @@ export const officerInPerson = Effect.fn(function* () {
   const actor = yield* CurrentActor;
   const { officer } = yield* CurrentOfficer;
   if (actor._tag !== "Staff" || !officer) return yield* NotOfficer.make();
+
   return actor.staffId;
 });

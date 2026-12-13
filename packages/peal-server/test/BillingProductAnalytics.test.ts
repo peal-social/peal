@@ -6,6 +6,7 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
+import type * as Schema from "effect/Schema";
 import * as Tracer from "effect/Tracer";
 import { InternalApi } from "peal-domain-billing/InternalApi.api";
 import { Payments } from "peal-domain-billing/Payments.external";
@@ -43,12 +44,17 @@ const fakePostHog = (request: Received): Answer => {
   return { status: 404, body: { detail: "not found" } };
 };
 
+interface CapturedPostHogEvent {
+  readonly event: string;
+  readonly distinct_id: string;
+  readonly uuid?: string;
+  readonly properties: Schema.JsonObject;
+}
+
 const capturedEvents = (received: ReadonlyArray<Received>) =>
   received
     .filter((request) => request.path === "/i/v1/analytics/events")
-    .flatMap(
-      (request) => (request.body as { batch: ReadonlyArray<Record<string, unknown>> }).batch,
-    );
+    .flatMap((request) => (request.body as { batch: ReadonlyArray<CapturedPostHogEvent> }).batch);
 
 const posthogLayer = (url: string) =>
   PostHogProductAnalytics({
@@ -174,35 +180,42 @@ describe("Stripe billing correlation with PostHog and Axiom", () => {
             { commandId: `enrol:${ws}`, consistency: "strong" },
           );
 
-          assert.deepStrictEqual(yield* deliver(subscriptionCreated), {
+          const subscriptionFirst = yield* deliver(subscriptionCreated);
+          assert.deepStrictEqual(subscriptionFirst, {
             status: 200,
             outcome: "subscription",
           });
           // Replay the same subscription webhook: PostHog UUID must stay identical for deduplication.
-          assert.deepStrictEqual(yield* deliver(subscriptionCreated), {
+          const subscriptionReplay = yield* deliver(subscriptionCreated);
+          assert.deepStrictEqual(subscriptionReplay, {
             status: 200,
             outcome: "subscription",
           });
 
-          assert.deepStrictEqual(yield* deliver(invoicePaid), {
+          const paymentFirst = yield* deliver(invoicePaid);
+          assert.deepStrictEqual(paymentFirst, {
             status: 200,
             outcome: "payment",
           });
           // Replay the same invoice webhook: PostHog UUID must stay identical.
-          assert.deepStrictEqual(yield* deliver(invoicePaid), {
+          const paymentReplay = yield* deliver(invoicePaid);
+          assert.deepStrictEqual(paymentReplay, {
             status: 200,
             outcome: "payment",
           });
 
-          assert.deepStrictEqual(yield* deliver(invoiceFailed), {
+          const paymentFailed = yield* deliver(invoiceFailed);
+          assert.deepStrictEqual(paymentFailed, {
             status: 200,
             outcome: "paymentFailed",
           });
-          assert.deepStrictEqual(yield* deliver(chargeRefunded), {
+          const refund = yield* deliver(chargeRefunded);
+          assert.deepStrictEqual(refund, {
             status: 200,
             outcome: "refund",
           });
-          assert.deepStrictEqual(yield* deliver(refundFailed), {
+          const creditProblem = yield* deliver(refundFailed);
+          assert.deepStrictEqual(creditProblem, {
             status: 200,
             outcome: "creditProblem",
           });
@@ -214,10 +227,11 @@ describe("Stripe billing correlation with PostHog and Axiom", () => {
         const events = capturedEvents(api.received);
 
         // 1. Subscription events (sent twice, identical deterministic UUID)
-        const subEvents = events.filter((e) => e["event"] === "billing_subscription_changed");
+        const subEvents = events.filter((e) => e.event === "billing_subscription_changed");
         assert.strictEqual(subEvents.length, 2);
-        assert.strictEqual(subEvents[0]?.["uuid"], subEvents[1]?.["uuid"]);
-        const subProps = subEvents[0]?.["properties"] as Record<string, unknown>;
+        assert.strictEqual(subEvents[0]?.uuid, subEvents[1]?.uuid);
+        assert.isDefined(subEvents[0]);
+        const subProps = subEvents[0].properties;
         assert.strictEqual(subProps["stripe_customer_id"], "cus_synthetic_corr");
         assert.strictEqual(subProps["stripe_subscription_id"], "sub_synthetic_corr");
         assert.strictEqual(subProps["billing_account_id"], ws);
@@ -226,41 +240,42 @@ describe("Stripe billing correlation with PostHog and Axiom", () => {
         assert.deepStrictEqual(subProps["$groups"], { workspace: ws, billing_account: ws });
 
         // 2. Invoice paid events (sent twice, identical deterministic UUID, non-PII minor units)
-        const paidEvents = events.filter((e) => e["event"] === "billing_invoice_paid");
+        const paidEvents = events.filter((e) => e.event === "billing_invoice_paid");
         assert.strictEqual(paidEvents.length, 2);
-        assert.strictEqual(paidEvents[0]?.["uuid"], paidEvents[1]?.["uuid"]);
-        const paidProps = paidEvents[0]?.["properties"] as Record<string, unknown>;
+        assert.strictEqual(paidEvents[0]?.uuid, paidEvents[1]?.uuid);
+        assert.isDefined(paidEvents[0]);
+        const paidProps = paidEvents[0].properties;
         assert.strictEqual(paidProps["amount_cents"], 2_400);
         assert.strictEqual(paidProps["tax_cents"], 400);
         assert.strictEqual(paidProps["currency"], "usd");
         assert.strictEqual(paidProps["stripe_invoice_id"], "in_synthetic_corr");
 
         // 3. Payment failed, charge refunded, and refund failed events
-        const failedEvent = events.find((e) => e["event"] === "billing_payment_failed");
+        const failedEvent = events.find((e) => e.event === "billing_payment_failed");
         assert.isDefined(failedEvent);
-        const failedProps = failedEvent["properties"] as Record<string, unknown>;
+        const failedProps = failedEvent.properties;
         assert.strictEqual(failedProps["attempt_count"], 2);
 
-        const refundedEvent = events.find((e) => e["event"] === "billing_refund_recorded");
+        const refundedEvent = events.find((e) => e.event === "billing_refund_recorded");
         assert.isDefined(refundedEvent);
-        const refundedProps = refundedEvent["properties"] as Record<string, unknown>;
+        const refundedProps = refundedEvent.properties;
         assert.strictEqual(refundedProps["amount_cents"], 600);
 
-        const refundFailedEvent = events.find((e) => e["event"] === "billing_refund_failed");
+        const refundFailedEvent = events.find((e) => e.event === "billing_refund_failed");
         assert.isDefined(refundFailedEvent);
-        const refundFailedProps = refundFailedEvent["properties"] as Record<string, unknown>;
+        const refundFailedProps = refundFailedEvent.properties;
         assert.strictEqual(refundFailedProps["reason"], "expired_or_canceled_card");
 
         // 4. $groupidentify attaches stripe_customer_id & stripe_subscription_id to billing_account
-        const groupIdentifies = events.filter((e) => e["event"] === "$groupidentify");
+        const groupIdentifies = events.filter((e) => e.event === "$groupidentify");
         const billingIdentify = groupIdentifies.find((e) => {
-          const props = e["properties"] as Record<string, unknown>;
-          const set = props["$group_set"] as Record<string, unknown> | undefined;
+          const props = e.properties;
+          const set = props["$group_set"] as Schema.JsonObject | undefined;
           return props["$group_type"] === "billing_account" && set?.["stripe_subscription_id"];
         });
         assert.isDefined(billingIdentify);
-        const billingIdentifyProps = billingIdentify["properties"] as Record<string, unknown>;
-        const billingSet = billingIdentifyProps["$group_set"] as Record<string, unknown>;
+        const billingIdentifyProps = billingIdentify.properties;
+        const billingSet = billingIdentifyProps["$group_set"] as Schema.JsonObject;
         assert.strictEqual(billingSet["stripe_customer_id"], "cus_synthetic_corr");
         assert.strictEqual(billingSet["stripe_subscription_id"], "sub_synthetic_corr");
         assert.strictEqual(billingSet["plan"], "payAsYouGo");
@@ -321,11 +336,12 @@ describe("Stripe billing correlation with PostHog and Axiom", () => {
       );
 
       const meterEvents = capturedEvents(api.received).filter(
-        (e) => e["event"] === "billing_meter_reported",
+        (e) => e.event === "billing_meter_reported",
       );
       assert.strictEqual(meterEvents.length, 2);
-      assert.strictEqual(meterEvents[0]?.["uuid"], meterEvents[1]?.["uuid"]);
-      const props = meterEvents[0]?.["properties"] as Record<string, unknown>;
+      assert.strictEqual(meterEvents[0]?.uuid, meterEvents[1]?.uuid);
+      assert.isDefined(meterEvents[0]);
+      const props = meterEvents[0].properties;
       assert.strictEqual(props["stripe_customer_id"], "cus_synthetic_meter");
       assert.strictEqual(props["value"], 4);
       assert.strictEqual(props["outcome"], "ok");

@@ -39,6 +39,7 @@ export const ChoicesReaderSlot = Layer.effect(
 export const fillChoices = Layer.effectDiscard(
   Effect.gen(function* () {
     const reader = yield* ChoicesReader;
-    yield* reader.fill(yield* AssistantInternalApi.Client);
+    const internal = yield* AssistantInternalApi.Client;
+    yield* reader.fill(internal);
   }),
 );

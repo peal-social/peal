@@ -92,32 +92,30 @@ export class FakeSite extends Context.Service<
   }
 >()("Peal/Blogs/FakeSite") {}
 
+const formatters: Readonly<
+  Record<SitePlatform, (content: Content, images: ReadonlyMap<MediaAssetId, string>) => string>
+> = {
+  wordpress: (content, images) => articleHtml(content.body, images),
+  wordpressCom: (content, images) => articleHtml(content.body, images),
+  devto: (content, images) => articleMarkdown(content.body, images, "forem"),
+  hashnode: (content, images) => articleMarkdown(content.body, images, "commonmark"),
+};
+
 const formatOf = (
   platform: SitePlatform,
   content: Content,
   images: ReadonlyMap<MediaAssetId, string>,
-) => {
-  switch (platform) {
-    case "wordpress":
-    case "wordpressCom":
-      return articleHtml(content.body, images);
-    case "devto":
-      return articleMarkdown(content.body, images, "forem");
-    case "hashnode":
-      return articleMarkdown(content.body, images, "commonmark");
-  }
-};
+) => formatters[platform](content, images);
 
 /** One more call of `kind` counted. */
 const counted = (kind: keyof FakeSiteCalls) => (state: FakeSiteState) =>
   [state.mode, { ...state, calls: { ...state.calls, [kind]: state.calls[kind] + 1 } }] as const;
 
-const refusalOf = (mode: FakeSiteMode): Option.Option<Refusal> =>
-  mode === "refuse"
-    ? Option.some(BadRequest.make({ code: "fakeRefused" }))
-    : mode === "unavailable"
-      ? Option.some(PlatformUnavailable.make({ code: "fakeDown" }))
-      : Option.none();
+const refusalOf = (mode: FakeSiteMode): Option.Option<Refusal> => {
+  if (mode === "refuse") return Option.some(BadRequest.make({ code: "fakeRefused" }));
+  if (mode === "unavailable") return Option.some(PlatformUnavailable.make({ code: "fakeDown" }));
+  return Option.none();
+};
 
 /** One post's change, where it exists; the post as it was before, if any. */
 const replace =
@@ -211,6 +209,7 @@ export const fakeSiteOver = <E, R>(
             yield* files.put(assetId, { siteMediaId: `media-${uploads}`, url });
             images.set(assetId, url);
           }
+
           return images;
         });
 
@@ -231,12 +230,14 @@ export const fakeSiteOver = <E, R>(
               }),
             );
             yield* answered;
+
             return live(post, false);
           }),
         resume: (call) =>
           Effect.gen(function* () {
             yield* reached("resume");
             const found = yield* read((state) => search(state.posts, call, call.startedAt));
+
             const [only] = found;
             if (found.length === 1 && only !== undefined) return live(only, true);
             return {
@@ -248,6 +249,7 @@ export const fakeSiteOver = <E, R>(
           Effect.gen(function* () {
             yield* reached("find");
             const found = yield* read((state) => search(state.posts, call, call.since));
+
             const [only] = found;
             if (found.length === 0) return { _tag: "Absent" } satisfies Absent;
             if (found.length === 1 && only !== undefined) return live(only, true);

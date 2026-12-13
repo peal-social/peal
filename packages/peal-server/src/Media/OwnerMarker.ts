@@ -3,6 +3,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { clientOf, type S3Services, type S3Settings } from "./S3Bucket.ts";
@@ -77,6 +78,7 @@ export const s3MarkerStore = (settings: S3Settings) =>
     MarkerStore,
     Effect.gen(function* () {
       const services = yield* Effect.context<S3Services>();
+
       const Bucket = settings.bucket;
       const Key = `${settings.prefix}${markerKey}`;
       const run = <A, E, R>(call: Effect.Effect<A, E, R>) =>
@@ -182,7 +184,7 @@ export const memoryMarkerStore = () => {
     ),
     /** For the tests: another writer's marker, or text that is none. */
     put: (marker: Marker | string) =>
-      typeof marker === "string" ? put(marker) : encodeMarker(marker).pipe(Effect.flatMap(put)),
+      Predicate.isString(marker) ? put(marker) : encodeMarker(marker).pipe(Effect.flatMap(put)),
     remove: Effect.sync(() => void (stored = undefined)),
     peek: Effect.map(read, (found) => Option.flatMap(found, (it) => it.marker)),
   };

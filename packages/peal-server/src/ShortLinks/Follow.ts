@@ -40,8 +40,9 @@ export const follow = Effect.fn("ShortLinks.follow")(function* (code: string, vi
     return disabled;
 
   if (isCountedVisit(visit)) {
+    const now = yield* DateTime.now;
     yield* api
-      .RecordClick({ code, day: calendarDayOf(yield* DateTime.now) })
+      .RecordClick({ code, day: calendarDayOf(now) })
       .pipe(
         Effect.catchCause((cause) =>
           Effect.logWarning("Could not count a short link's visit", cause),
@@ -62,5 +63,6 @@ export const follow = Effect.fn("ShortLinks.follow")(function* (code: string, vi
     yield* Effect.logWarning("A short link's destination cannot be written in a redirect");
     return unknown;
   }
+
   return { _tag: "found", destination: location.value } satisfies Followed;
 });

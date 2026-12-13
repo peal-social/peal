@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import {
   Forbidden,
@@ -58,18 +59,16 @@ const timeOf = (time: Verdict["time"]): PublicPostValidation["time"] => {
 
 const queueOf = (queue: Verdict["queue"]): PublicPostValidation["queue"] => {
   if (queue === null) return null;
-  switch (queue._tag) {
-    case "Slot":
-      return { status: "slot", at: queue.at };
-    case "NotFound":
-      return { status: "notFound" };
-    case "NoRoom":
-      return { status: "noRoom", reason: queue.reason };
-    case "NeedsTime":
-      return { status: "needsTime" };
-    case "Taken":
-      return { status: "taken", slotId: queue.slotId };
-  }
+  return Match.value(queue).pipe(
+    Match.withReturnType<PublicPostValidation["queue"]>(),
+    Match.tagsExhaustive({
+      Slot: ({ at }) => ({ status: "slot", at }),
+      NotFound: () => ({ status: "notFound" }),
+      NoRoom: ({ reason }) => ({ status: "noRoom", reason }),
+      NeedsTime: () => ({ status: "needsTime" }),
+      Taken: ({ slotId }) => ({ status: "taken", slotId }),
+    }),
+  );
 };
 
 const positiveInt = (value: number | undefined): number | null =>
@@ -100,6 +99,7 @@ export const ValidateGroupLive = HttpApiBuilder.group(PublicApi, "validate", (ha
       ) {
         return yield* Forbidden.make({ reason: "missingPermission", permission: readPosts });
       }
+
       return workspaceId;
     });
 
@@ -202,6 +202,7 @@ export const ValidateGroupLive = HttpApiBuilder.group(PublicApi, "validate", (ha
                     : yield* decodeWith(TargetOptionsSchema, ["body", "options", platform])(
                         rawOptions,
                       );
+
                 const rules = rulesFor(platform, targetOptions);
                 const sendsText = rules.sendsText !== false;
                 const effectiveText = sendsText ? payload.text : "";
@@ -384,10 +385,7 @@ export const ValidateGroupLive = HttpApiBuilder.group(PublicApi, "validate", (ha
               ...(payload.format === undefined ? {} : { format: payload.format }),
               altText,
             });
-            const cleaned = rawViolations.map((violation) => {
-              const { socialAccountId: _ignored, ...rest } = violation as Record<string, unknown>;
-              return rest;
-            });
+            const cleaned = rawViolations.map(({ socialAccountId: _, ...rest }) => rest);
             return { platform, valid: cleaned.length === 0, violations: cleaned };
           });
 

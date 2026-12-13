@@ -114,6 +114,7 @@ export const ChangesLive = Changes.toLayer(
             Effect.provideService(CurrentActor, actor),
             Effect.mapError((rejection) => Unshowable.make({ reason: rejection._tag })),
           );
+
           const summary = summaryOf(change, post);
           return {
             summary,
@@ -132,6 +133,7 @@ export const ChangesLive = Changes.toLayer(
           const shown = yield* read(actor.value, change);
           if (shown.workspaceId !== workspaceId)
             return yield* Unshowable.make({ reason: "PostNotFound" });
+
           return { summary: shown.summary, digest: shown.digest, version: shown.version };
         }),
       apply: ({ change, actor, digest, version, commandId }) =>
@@ -182,6 +184,7 @@ export const ChangesLive = Changes.toLayer(
                 : ChangeRefused.make({ reason: rejection._tag }),
             ),
           );
+
           return {};
         }),
     };

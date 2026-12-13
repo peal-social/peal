@@ -31,7 +31,7 @@ import { AuthLive, inMemorySecret } from "../src/Auth/Auth.ts";
 import { servePeal } from "../src/Http.ts";
 import { outsideInMemory } from "../src/Outside.ts";
 import { hostPeal, MemoryStores } from "../src/PealLive.ts";
-import type { AnyAdapter, Grant } from "../src/Platforms/Adapter.ts";
+import type { AnyAdapter, Grant, PlatformAdapter } from "../src/Platforms/Adapter.ts";
 import { PlatformCalls } from "../src/Platforms/Calls.ts";
 import { Unavailable } from "../src/Platforms/Refusal/Unavailable.ts";
 import { Unusable } from "../src/Platforms/Refusal/Unusable.ts";
@@ -78,7 +78,7 @@ const served = () => {
   );
 };
 
-const post = (path: string, headers: Record<string, string>, body: unknown) =>
+const post = <T>(path: string, headers: Record<string, string>, body: T) =>
   HttpClient.execute(
     HttpClientRequest.post(path).pipe(
       HttpClientRequest.setHeaders(headers),
@@ -92,6 +92,7 @@ const get = (path: string, headers: Record<string, string>) =>
       HttpClientRequest.get(path).pipe(HttpClientRequest.setHeaders(headers)),
     );
     const text = yield* response.text;
+
     const body: any = text === "" ? undefined : JSON.parse(text);
     return { status: response.status, body };
   }).pipe(Effect.orDie);
@@ -136,8 +137,9 @@ describe("the composer's and the review page's reads, through the server", () =>
           platformAccountId: "fake-reads",
           handle: "@reads@fake.invalid",
         });
+        const connectedBody = yield* connected.json;
         const { socialAccountId } = yield* Schema.decodeUnknownEffect(Connected)(
-          yield* connected.json,
+          connectedBody,
         ).pipe(Effect.orDie);
         const socialAccounts = yield* SocialAccountsInternalApi.Client;
         yield* waitFor(
@@ -149,7 +151,8 @@ describe("the composer's and the review page's reads, through the server", () =>
         const postId = PostId.make("post-reads");
         const targets = [{ targetId: PostTargetId.make("target-reads"), socialAccountId }];
         const utc = TimeZone.make("UTC");
-        const inAnHour = DateTime.add(yield* DateTime.now, { hours: 1 });
+        const now = yield* DateTime.now;
+        const inAnHour = DateTime.add(now, { hours: 1 });
 
         // Checked without saving: every problem at once, nothing made.
         const verdict = yield* publishing.Validation(
@@ -172,12 +175,10 @@ describe("the composer's and the review page's reads, through the server", () =>
         assert.isFalse(verdict.sendable);
         assert.deepStrictEqual(verdict.emptyParts, [2]);
         assert.isTrue(verdict.violations.some((violation) => violation._tag === "textTooLong"));
-        assert.strictEqual(
-          yield* publishing.Details.get(postId, { headers }).pipe(
-            Effect.catchTag("PostNotFound", () => Effect.succeed(null)),
-          ),
-          null,
+        const missingPost = yield* publishing.Details.get(postId, { headers }).pipe(
+          Effect.catchTag("PostNotFound", () => Effect.succeed(null)),
         );
+        assert.strictEqual(missingPost, null);
 
         // Scheduled, then changed in one step: still scheduled, under a new revision.
         yield* publishing.SendPost(
@@ -248,7 +249,8 @@ describe("the composer's and the review page's reads, through the server", () =>
           visited.addressDigest,
           createHmac("sha256", salt).update("203.0.113.7").digest("hex"),
         );
-        assert.strictEqual(visited.window, windowOf(yield* DateTime.now));
+        const visitedAt = yield* DateTime.now;
+        assert.strictEqual(visited.window, windowOf(visitedAt));
         const unknown = yield* visitors
           .Visit({ linkId: linkIdOf("token-synthetic-never-made") }, {})
           .pipe(Effect.flip);
@@ -288,15 +290,46 @@ describe("the platforms' lookups, through the account's gate", () => {
       maxVideoDurationMs: 600_000,
     },
   };
-  const tiktok = (posting: TikTokPosting) =>
+  const unusedAdapter = {
+    capabilities: { server: false, threads: false, maxMedia: 1, lookUp: false },
+    signIn: {
+      _tag: "Redirect" as const,
+      start: () => Effect.die(new Error("unused in PublishingReads test")),
+      complete: () => Effect.die(new Error("unused in PublishingReads test")),
+    },
+    publish: () => Effect.die(new Error("unused in PublishingReads test")),
+    resume: () => Effect.die(new Error("unused in PublishingReads test")),
+  };
+  const tiktok = (posting: TikTokPosting): AnyAdapter =>
     ({
+      ...unusedAdapter,
       platform: "tiktok",
       takesPhotos: false,
       creator: () => Effect.succeed(posting),
-    }) as unknown as AnyAdapter;
-  const pinterest = {
+    }) as PlatformAdapter & {
+      readonly takesPhotos: boolean;
+      readonly creator: () => Effect.Effect<TikTokPosting>;
+    };
+  const pinterest: PlatformAdapter & {
+    readonly lookup: (
+      grant: Grant,
+      ask: { readonly _tag: string },
+    ) => Effect.Effect<
+      | {
+          readonly _tag: "PinterestBoards";
+          readonly boards: ReadonlyArray<{
+            readonly id: string;
+            readonly name: string;
+            readonly privacy: null;
+          }>;
+          readonly cursor: null;
+        }
+      | undefined
+    >;
+  } = {
+    ...unusedAdapter,
     platform: "pinterest",
-    lookup: (_: Grant, ask: { readonly _tag: string }) =>
+    lookup: (_, ask) =>
       Effect.succeed(
         ask._tag === "PinterestBoards"
           ? {
@@ -306,7 +339,7 @@ describe("the platforms' lookups, through the account's gate", () => {
             }
           : undefined,
       ),
-  } as unknown as AnyAdapter;
+  };
   /** A gate that hands every call a synthetic grant, or refuses as told. */
   const gate = (refusal?: Unusable | Unavailable) =>
     Layer.succeed(
@@ -415,13 +448,15 @@ describe("the public API's lookups", () => {
               platformAccountId: id,
               handle: `@${id}`,
             });
+            const connectedBody = yield* connected.json;
             const { socialAccountId } = yield* Schema.decodeUnknownEffect(Connected)(
-              yield* connected.json,
+              connectedBody,
             ).pipe(Effect.orDie);
             yield* waitFor(
               (yield* SocialAccountsInternalApi.Client).Access.get(socialAccountId),
               (state) => state?._tag === "Connected",
             );
+
             return socialAccountId;
           });
         const pinterest = yield* connect("pinterest", "fake-lookups-pinterest");

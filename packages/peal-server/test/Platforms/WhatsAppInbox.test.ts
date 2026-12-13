@@ -12,20 +12,20 @@ import {
 } from "peal-domain-inbox/Conversation/ConversationStore";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
 import { AccountDirectory, MemoryAccountDirectory } from "../../src/Inbox/AccountDirectory.ts";
 import { receiveWhatsAppEvents } from "../../src/Inbox/PlatformEvents.ts";
 import { PlatformHttp } from "../../src/Platforms/PlatformHttp.ts";
 import { whatsappAdapter } from "../../src/Platforms/WhatsApp/WhatsAppAdapter.ts";
 import { whatsappInbox } from "../../src/Platforms/WhatsApp/WhatsAppInbox.ts";
 import type { Secret } from "../../src/SocialAccounts/TokenVault.ts";
+import { connectedAccess, mockSocialAccountsClient, stubView } from "../stubs.ts";
 
 // Synthetic IDs, phone numbers, and payloads only.
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
-const jsonResponse = (status: number, body: unknown) => ({
+const jsonResponse = <T>(status: number, body: T) => ({
   status,
   headers: { "content-type": "application/json" },
   body: encoder.encode(JSON.stringify(body)),
@@ -116,7 +116,11 @@ describe("WhatsApp Business Cloud API adapter and inbox", () => {
     "sends text, media, interactive buttons/lists, approved templates, reactions, and resolves media",
     () =>
       Effect.gen(function* () {
-        const sentBodies: Array<Record<string, unknown>> = [];
+        interface SentWhatsAppMessageBody {
+          readonly type?: string;
+          readonly interactive?: { readonly type?: string };
+        }
+        const sentBodies: Array<SentWhatsAppMessageBody> = [];
         let nextError: { readonly status: number; readonly body: unknown } | "lost" | null = null;
         let msgCounter = 0;
 
@@ -136,10 +140,9 @@ describe("WhatsApp Business Cloud API adapter and inbox", () => {
               return Effect.succeed(jsonResponse(err.status, err.body));
             }
             if (req.url.pathname.endsWith("/100200300400/messages") && req.method === "POST") {
-              const body = JSON.parse(decoder.decode(req.body ?? new Uint8Array())) as Record<
-                string,
-                unknown
-              >;
+              const body = JSON.parse(
+                decoder.decode(req.body ?? new Uint8Array()),
+              ) as SentWhatsAppMessageBody;
               sentBodies.push(body);
               msgCounter += 1;
               return Effect.succeed(
@@ -252,18 +255,12 @@ describe("WhatsApp Business Cloud API adapter and inbox", () => {
         });
         assert.strictEqual(r5._tag, "Sent");
 
-        assert.strictEqual(sentBodies[0]?.["type"], "text");
-        assert.strictEqual(sentBodies[1]?.["type"], "template");
-        assert.strictEqual(sentBodies[2]?.["type"], "interactive");
-        assert.strictEqual(
-          (sentBodies[2]?.["interactive"] as Record<string, unknown> | undefined)?.["type"],
-          "button",
-        );
-        assert.strictEqual(
-          (sentBodies[3]?.["interactive"] as Record<string, unknown> | undefined)?.["type"],
-          "list",
-        );
-        assert.strictEqual(sentBodies[4]?.["type"], "document");
+        assert.strictEqual(sentBodies[0]?.type, "text");
+        assert.strictEqual(sentBodies[1]?.type, "template");
+        assert.strictEqual(sentBodies[2]?.type, "interactive");
+        assert.strictEqual(sentBodies[2]?.interactive?.type, "button");
+        assert.strictEqual(sentBodies[3]?.interactive?.type, "list");
+        assert.strictEqual(sentBodies[4]?.type, "document");
 
         // 6. Reactions & attachment resolution & webhook follow/unfollow
         yield* messages.react!({
@@ -329,19 +326,11 @@ describe("WhatsApp Business Cloud API adapter and inbox", () => {
               }),
           }),
         );
-        const socialAccountsLayer = Layer.succeed(SocialAccountsInternalApi.Client, {
-          Access: {
-            get: () =>
-              Effect.succeed({
-                _tag: "Connected" as const,
-                workspaceId: ws,
-                platform: "whatsapp" as const,
-                login: null,
-                disabled: false,
-                reconnectNeeded: false,
-              }),
-          },
-        } as unknown as typeof SocialAccountsInternalApi.Client.Service);
+        const socialAccountsLayer = mockSocialAccountsClient({
+          Access: stubView(() =>
+            Effect.succeed(connectedAccess({ workspaceId: ws, platform: "whatsapp" })),
+          ),
+        });
 
         const deps = Layer.mergeAll(
           MemoryAccountDirectory,

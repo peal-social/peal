@@ -39,10 +39,12 @@ export class PostSnapshots extends Domain.Query(
 export const PostSnapshotsLive = PostSnapshots.toLayer(
   Effect.gen(function* () {
     const snapshots = yield* Snapshots;
+
     return Effect.fn(function* ({ targetId }) {
       const actor = yield* memberWith(readAnalytics);
       const found = yield* snapshots.post(actor.workspaceId, targetId);
       if (Option.isNone(found)) return yield* PostNotFound.make({ targetId });
+
       return found.value;
     });
   }),
@@ -74,6 +76,7 @@ export class PostTimeline extends Domain.Query(
 export const PostTimelineLive = PostTimeline.toLayer(
   Effect.gen(function* () {
     const snapshots = yield* Snapshots;
+
     return Effect.fn(function* ({ id, socialAccountId }) {
       const actor = yield* memberWith(readAnalytics);
       const targetId = PostTargetId.make(id);
@@ -93,6 +96,7 @@ export const PostTimelineLive = PostTimeline.toLayer(
         socialAccountId ?? null,
       );
       if (Option.isNone(byPost)) return yield* PostNotFound.make({ targetId });
+
       return byPost.value;
     });
   }),

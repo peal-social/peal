@@ -106,7 +106,12 @@ const runHolding = Effect.fn(function* (
   );
 
   const handle = yield* Holding.pipe(Effect.provide(layer));
-  yield* (handle as (trigger: unknown) => Effect.Effect<void>)({
+  type HoldingTrigger = {
+    readonly source: typeof post;
+    readonly event: Parameters<typeof handle>[0]["event"];
+    readonly envelope: { readonly stream: string; readonly seq: number; readonly at: DateTime.Utc };
+  };
+  yield* (handle as (trigger: HoldingTrigger) => Effect.Effect<void>)({
     source: post,
     event,
     envelope: { stream: `Post/${postId}`, seq: 2, at: DateTime.makeUnsafe(ten) },

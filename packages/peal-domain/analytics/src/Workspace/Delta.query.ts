@@ -48,6 +48,7 @@ export class Delta extends Domain.Query(
 export const DeltaLive = Delta.toLayer(
   Effect.gen(function* () {
     const snapshots = yield* Snapshots;
+
     return Effect.fn(function* (input) {
       const actor = yield* memberWith(readAnalytics);
       const rawCursor = input.cursor ?? null;

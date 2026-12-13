@@ -21,11 +21,7 @@ export const DayState = Schema.Struct({
 });
 export type DayState = typeof DayState.Type;
 
-const add = (
-  counts: Readonly<Record<string, number>>,
-  key: string,
-  units: number,
-): Record<string, number> => ({
+const add = (counts: Readonly<Record<string, number>>, key: string, units: number) => ({
   ...counts,
   [key]: Math.max(0, (counts[key] ?? 0) + units),
 });
@@ -65,15 +61,14 @@ export class Day extends Domain.Aggregate("Day", {
           ],
   },
   evolve: {
-    DayCounted: (s, e) =>
-      e.regime === "daily"
-        ? { ...s, daily: add(s.daily, e.workspaceId, e.units) }
-        : e.regime === "metered"
-          ? { ...s, metered: add(s.metered, e.workspaceId, e.units) }
-          : {
-              ...s,
-              own: { ...s.own, [e.workspaceId]: add(s.own[e.workspaceId] ?? {}, e.use, e.units) },
-            },
+    DayCounted: (s, e) => {
+      if (e.regime === "daily") return { ...s, daily: add(s.daily, e.workspaceId, e.units) };
+      if (e.regime === "metered") return { ...s, metered: add(s.metered, e.workspaceId, e.units) };
+      return {
+        ...s,
+        own: { ...s.own, [e.workspaceId]: add(s.own[e.workspaceId] ?? {}, e.use, e.units) },
+      };
+    },
     UnitsReturned: (s, e) => ({ ...s, daily: add(s.daily, e.workspaceId, -e.units) }),
   },
 }) {}

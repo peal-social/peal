@@ -51,6 +51,7 @@ export const SessionLive = (
     Session,
     Effect.gen(function* () {
       const authenticator = yield* Authenticator;
+
       const commands = new Set<unknown>(
         apis.flatMap((api) => api.commands.map((command) => command.rpc)),
       );

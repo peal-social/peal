@@ -4,6 +4,7 @@ import { Retry as RedditRetry } from "@distilled.cloud/reddit-ads/Retry";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import type * as HttpClient from "effect/http/HttpClient";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
@@ -28,6 +29,8 @@ import {
   strOf,
   toSdkReadError,
   toSdkWriteError,
+  type WireRecord,
+  type WireValue,
 } from "../../Ads/AdapterHelpers.ts";
 import type { HashedAudienceUser, HashedConversionEvent } from "../../Ads/AudienceHashing.ts";
 import type {
@@ -66,53 +69,43 @@ const redditAdsScopes = ["adsread", "adsedit", "adsconversions", "history", "rea
 
 export const redditAdsSettings: Effect.Effect<RedditAdsSettings | null> = Effect.gen(function* () {
   const client = yield* oauthClientOf("REDDIT_ADS");
+
   return client === null ? null : { client };
 }).pipe(Effect.orElseSucceed(() => null));
 
 const toRedditStatus = (status: AdWritableStatus): "ACTIVE" | "PAUSED" =>
   status === "active" ? "ACTIVE" : "PAUSED";
 
-const fromRedditStatus = (status: unknown): AdEntityStatus => {
+const fromRedditStatus = (status: WireValue): AdEntityStatus => {
   const upper = strOf(status, "PAUSED").toUpperCase();
   if (upper === "ACTIVE") return "active";
   if (upper === "DELETED" || upper === "ARCHIVED") return "deleted";
   return "paused";
 };
 
-const toRedditObjective = (objective: AdObjective | undefined): string => {
-  switch (objective) {
-    case "awareness":
-      return "IMPRESSIONS";
-    case "leads":
-      return "LEAD_GENERATION";
-    case "sales":
-      return "CONVERSIONS";
-    case "appPromotion":
-      return "APP_INSTALLS";
-    case "engagement":
-      return "VIDEO_VIEWABLE_IMPRESSIONS";
-    default:
-      return "CLICKS";
-  }
-};
+const toRedditObjective = (objective: AdObjective | undefined): string =>
+  Match.value(objective).pipe(
+    Match.literals({
+      awareness: () => "IMPRESSIONS",
+      leads: () => "LEAD_GENERATION",
+      sales: () => "CONVERSIONS",
+      appPromotion: () => "APP_INSTALLS",
+      engagement: () => "VIDEO_VIEWABLE_IMPRESSIONS",
+    }),
+    Match.orElse(() => "CLICKS"),
+  );
 
-const mapBreakdown = (dim: string): string => {
-  switch (dim.toLowerCase()) {
-    case "country":
-      return "COUNTRY";
-    case "region":
-      return "REGION";
-    case "publisher_platform":
-      return "PLACEMENT";
-    case "device_platform":
-      return "COMMUNITY";
-    default:
-      return "DATE";
-  }
-};
+const breakdownByDim: ReadonlyMap<string, string> = new Map([
+  ["country", "COUNTRY"],
+  ["region", "REGION"],
+  ["publisher_platform", "PLACEMENT"],
+  ["device_platform", "COMMUNITY"],
+]);
 
-const toReadError = (error: unknown): ManagementReads => toSdkReadError(error);
-const toWriteError = (error: unknown): ManagementWrites => toSdkWriteError(error);
+const mapBreakdown = (dim: string): string => breakdownByDim.get(dim.toLowerCase()) ?? "DATE";
+
+const toReadError = (cause: unknown): ManagementReads => toSdkReadError(cause);
+const toWriteError = (cause: unknown): ManagementWrites => toSdkWriteError(cause);
 
 const redditSdk = {
   credentials: RedditCredentials.Credentials,
@@ -149,7 +142,7 @@ const runSdkWrite = <A, E>(
     Effect.mapError(toWriteError),
   );
 
-const toManagedCampaign = (row: Record<string, unknown>, fallbackId = ""): ManagedCampaign => ({
+const toManagedCampaign = (row: WireRecord, fallbackId = ""): ManagedCampaign => ({
   id: strOf(row["id"], fallbackId),
   name: strOf(row["name"], "Reddit Campaign"),
   status: fromRedditStatus(row["configured_status"] ?? row["effective_status"]),
@@ -171,7 +164,7 @@ const toManagedCampaign = (row: Record<string, unknown>, fallbackId = ""): Manag
   updatedAt: parseIso(row["modified_at"]),
 });
 
-const toManagedAdSet = (row: Record<string, unknown>, fallbackId = ""): ManagedAdSet => ({
+const toManagedAdSet = (row: WireRecord, fallbackId = ""): ManagedAdSet => ({
   id: strOf(row["id"], fallbackId),
   campaignId: strOf(row["campaign_id"]),
   name: strOf(row["name"], "Reddit Ad Group"),
@@ -196,7 +189,7 @@ const toManagedAdSet = (row: Record<string, unknown>, fallbackId = ""): ManagedA
   targeting: null,
 });
 
-const toManagedAd = (row: Record<string, unknown>, fallbackId = ""): ManagedAd => ({
+const toManagedAd = (row: WireRecord, fallbackId = ""): ManagedAd => ({
   id: strOf(row["id"], fallbackId),
   campaignId: strOf(row["campaign_id"]) || null,
   adSetId: strOf(row["ad_group_id"]),
@@ -265,11 +258,10 @@ export const makeRedditAdsAdapter = (
         if (res.status < 200 || res.status >= 300) {
           return yield* SignInFailed.make({ reason: "codeRejected" });
         }
-        const parsed = asRecord(
-          yield* Schema.decodeEffect(jsonText)(new TextDecoder().decode(res.body)).pipe(
-            Effect.mapError(() => SignInFailed.make({ reason: "codeRejected" })),
-          ),
-        );
+        const decoded = yield* Schema.decodeEffect(jsonText)(
+          new TextDecoder().decode(res.body),
+        ).pipe(Effect.mapError(() => SignInFailed.make({ reason: "codeRejected" })));
+        const parsed = asRecord(decoded);
         const accessToken = strOf(parsed["access_token"]);
         if (!accessToken) return yield* SignInFailed.make({ reason: "codeRejected" });
         const token = Redacted.make(accessToken);
@@ -280,6 +272,7 @@ export const makeRedditAdsAdapter = (
             NetworkUnavailable: () => Effect.succeed(null),
           }),
         );
+
         const meData = asRecord(asRecord(me)["data"]);
         const person = strOf(meData["reddit_user_id"] ?? meData["id"], "reddit-ads-user");
         return { person, token };
@@ -318,6 +311,7 @@ export const makeRedditAdsAdapter = (
             });
           }
         }
+
         return { accounts, complete: businesses.length <= 10 };
       }),
   };
@@ -601,8 +595,9 @@ export const makeRedditAdsAdapter = (
       ).pipe(Effect.asVoid),
 
     queryInsights: ({ token, networkAccountId, level, objectId, since, until, breakdowns }) => {
-      const levelBreakdown =
-        level === "ad" ? "AD_ID" : level === "adSet" ? "AD_GROUP_ID" : "CAMPAIGN_ID";
+      let levelBreakdown: "AD_ID" | "AD_GROUP_ID" | "CAMPAIGN_ID" = "CAMPAIGN_ID";
+      if (level === "ad") levelBreakdown = "AD_ID";
+      else if (level === "adSet") levelBreakdown = "AD_GROUP_ID";
       const allBreakdowns = [
         "DATE",
         levelBreakdown,
@@ -739,6 +734,7 @@ export const makeRedditAdsAdapter = (
             },
           }),
         );
+
         const data = asRecord(asRecord(res)["data"]);
         const min = data["min_bid"] !== undefined ? minorFromMicros(data["min_bid"]) : null;
         const mid =
@@ -1031,6 +1027,7 @@ export const makeRedditAdsAdapter = (
           name: `${boostLabel} — Promoted Post`,
           creative: {},
         });
+
         return { objectId: a.id };
       }),
 
@@ -1044,10 +1041,11 @@ export const makeRedditAdsAdapter = (
 export const redditNetworks: Effect.Effect<{ reddit?: NetworkAdapter }, never, PlatformHttp> =
   Effect.gen(function* () {
     const settings = yield* redditAdsSettings;
-    const entries: { reddit?: NetworkAdapter } = {};
+    const entries: Partial<Record<"reddit", NetworkAdapter>> = {};
     if (settings !== null) {
       const http = yield* PlatformHttp;
       entries.reddit = makeRedditAdsAdapter(settings, http);
     }
+
     return entries;
   });

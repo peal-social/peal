@@ -214,6 +214,7 @@ export const instagramInbox = (settings: {
               refreshBy: null,
             } satisfies CommentsRead;
         }
+
         return { _tag: "Read", complete: false, comments, refreshBy: null } satisfies CommentsRead;
       }).pipe(
         Effect.catch((failed) => {
@@ -371,6 +372,7 @@ export const instagramInbox = (settings: {
           if (after === null)
             return { _tag: "Read", complete: true, mentions } satisfies MentionsRead;
         }
+
         return { _tag: "Read", complete: false, mentions } satisfies MentionsRead;
       }).pipe(
         Effect.catch((failed) => {
@@ -422,12 +424,11 @@ export const instagramInbox = (settings: {
       http,
       as,
       "instagram",
-      (secret) =>
-        secret.scopes === undefined
-          ? true
-          : viaLogin(secret)
-            ? secret.scopes.includes(instagramLoginMessageScope)
-            : instagramPageMessageScopes.every((scope) => secret.scopes?.includes(scope)),
+      (secret) => {
+        if (secret.scopes === undefined) return true;
+        if (viaLogin(secret)) return secret.scopes.includes(instagramLoginMessageScope);
+        return instagramPageMessageScopes.every((scope) => secret.scopes?.includes(scope));
+      },
       settings.messaging,
     );
 

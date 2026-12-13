@@ -38,6 +38,7 @@ export const MessagesLive = Messages.toLayer(
   Effect.gen(function* () {
     const store = yield* ConversationStore;
     const workspaces = yield* Workspace;
+
     return Effect.fn(function* (input, page) {
       const member = yield* memberActing(readMessages);
       if (member._tag !== "Member")

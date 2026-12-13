@@ -95,6 +95,7 @@ export class Revising extends Domain.Decision(RevisePost, {
           });
       }
     }
+
     const shown = new Set(namedBy(cmd.content, cmd.targets).assetIds);
     const released = holdsFiles(s) ? assetsOf(s).filter((id) => !shown.has(id)) : [];
     const kept = new Set<string>(cmd.targets.map((target: Destination) => target.socialAccountId));

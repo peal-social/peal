@@ -33,6 +33,7 @@ export const ReceiversLive = Receivers.toLayer(
   Effect.gen(function* () {
     const http = yield* PublicHttp;
     const vault = yield* WebhookVault;
+
     return {
       send: ({ endpointId, url, eventId, body, secret, headerSetId }) =>
         Effect.gen(function* () {
@@ -86,12 +87,12 @@ export const ReceiversLive = Receivers.toLayer(
             );
           const ended = yield* Clock.currentTimeMillis;
           const durationMs = Math.max(0, Math.round(ended - started));
-          const metricOutcome =
-            outcome._tag === "Answered"
-              ? outcome.status >= 200 && outcome.status < 300
-                ? "ok"
-                : "failed"
-              : outcome.reason;
+          let metricOutcome: string;
+          if (outcome._tag === "Answered") {
+            metricOutcome = outcome.status >= 200 && outcome.status < 300 ? "ok" : "failed";
+          } else {
+            metricOutcome = outcome.reason;
+          }
           yield* Effect.all(
             [
               Metric.update(
@@ -102,6 +103,7 @@ export const ReceiversLive = Receivers.toLayer(
             ],
             { concurrency: 1, discard: true },
           );
+
           return { at, durationMs, outcome };
         }).pipe(Effect.withTracerEnabled(false)),
     };

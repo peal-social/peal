@@ -47,17 +47,17 @@ const refuse = (status: number, refusal: MakingRefused["refusal"]) =>
   new MakingRefused({ status, refusal });
 
 /** The status a rejection of `OpenRequest` is answered with. */
-const openStatus: Readonly<Record<string, number>> = {
-  MissingPermission: 403,
-  ImpersonationRefused: 403,
-  RequestExists: 409,
-  ProviderChanged: 409,
-  AssistantUnavailable: 503,
-  QuotaReached: 429,
-  OwnLimitReached: 429,
-  Busy: 429,
-  UsageRefused: 402,
-};
+const openStatus = new Map<string, number>([
+  ["MissingPermission", 403],
+  ["ImpersonationRefused", 403],
+  ["RequestExists", 409],
+  ["ProviderChanged", 409],
+  ["AssistantUnavailable", 503],
+  ["QuotaReached", 429],
+  ["OwnLimitReached", 429],
+  ["Busy", 429],
+  ["UsageRefused", 402],
+]);
 
 /** A transcript: what it says, its language when the provider named one, and whether it became the file's description. */
 export interface TranscriptAnswer {
@@ -121,8 +121,11 @@ const outcomeOf = (reason: MakeFailed["reason"]): Outcome =>
 const fileOutcomeOf = (failure: FileFailure): Outcome =>
   failure === "unusableAnswer" ? "failed" : "unreachable";
 
-const fileStatus = (failure: FileFailure) =>
-  failure === "storageFull" ? 413 : failure === "mediaUnavailable" ? 404 : 502;
+const fileStatus = (failure: FileFailure) => {
+  if (failure === "storageFull") return 413;
+  if (failure === "mediaUnavailable") return 404;
+  return 502;
+};
 
 const providerFailed = <A>(failure: MakeFailed): Ended<A> =>
   stopped(
@@ -166,10 +169,11 @@ const MakingOverClient = Layer.effect(
             // No command id of the caller's: the same request id asked again is `RequestExists`, never asked twice.
             { headers, consistency: "strong" },
           );
-        const opened = yield* ask(workspaceId, calendarDayOf(yield* DateTime.now)).pipe(
+        const now = yield* DateTime.now;
+        const opened = yield* ask(workspaceId, calendarDayOf(now)).pipe(
           Effect.catchTag("Outdated", ({ poolId, day }) => ask(poolId as WorkspaceId, day)),
           Effect.mapError((rejection: { readonly _tag: string }) =>
-            refuse(openStatus[rejection._tag] ?? 503, { ...rejection, _tag: rejection._tag }),
+            refuse(openStatus.get(rejection._tag) ?? 503, { ...rejection, _tag: rejection._tag }),
           ),
         );
         const close = (outcome: Outcome) =>
@@ -180,25 +184,23 @@ const MakingOverClient = Layer.effect(
             )
             .pipe(Effect.orDie, Effect.asVoid);
         const source = opened.reply.source;
-        const endpoint: Option.Option<Endpoint> =
-          source._tag === "Server"
-            ? use === "image"
-              ? models.image
-              : Option.none()
-            : Option.map(
-                yield* keys.open(
-                  workspaceId,
-                  source.provider,
-                  source.address,
-                  source.keyGeneration,
-                ),
-                (key): Endpoint => ({
-                  provider: source.provider,
-                  address: source.address,
-                  model: source.model,
-                  key,
-                }),
-              );
+        let endpoint: Option.Option<Endpoint>;
+        if (source._tag === "Server") {
+          endpoint = use === "image" ? models.image : Option.none();
+        } else {
+          const openedKey = yield* keys.open(
+            workspaceId,
+            source.provider,
+            source.address,
+            source.keyGeneration,
+          );
+          endpoint = Option.map(openedKey, (key): Endpoint => ({
+            provider: source.provider,
+            address: source.address,
+            model: source.model,
+            key,
+          }));
+        }
         if (Option.isNone(endpoint)) {
           yield* close("unreachable");
           return yield* source._tag === "Server"
@@ -216,6 +218,7 @@ const MakingOverClient = Layer.effect(
           return yield* ended.refused;
         }
         yield* close("produced");
+
         return ended.value;
       });
 
@@ -330,6 +333,7 @@ const MakingOverClient = Layer.effect(
           const descriptionSaved = save
             ? yield* files.describe(actor, assetId, transcript.text.trim())
             : false;
+
           return {
             text: transcript.text,
             language: transcript.language,

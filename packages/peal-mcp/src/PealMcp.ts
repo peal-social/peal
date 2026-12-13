@@ -303,21 +303,23 @@ export const WorkspaceTools: Layer.Layer<never, never, McpServer.McpServer> = Mc
     WorkspaceToolkit.toLayer(
       Effect.gen(function* () {
         const resolver = yield* Effect.serviceOption(McpCallerResolver);
+
         return {
           workspace_Current_get: () =>
             Effect.gen(function* () {
               const current = yield* CurrentMcpCaller;
-              const caller = Option.isSome(current)
-                ? current
-                : Option.isNone(resolver)
-                  ? Option.none()
-                  : yield* resolver.value.resolve(yield* headers);
+              let caller = current;
+              if (Option.isNone(caller) && Option.isSome(resolver)) {
+                const requestHeaders = yield* headers;
+                caller = yield* resolver.value.resolve(requestHeaders);
+              }
               if (Option.isNone(caller)) {
                 return yield* Effect.fail({
                   _tag: "Unauthorized" as const,
                   message: "No authenticated workspace bound to this MCP session.",
                 });
               }
+
               return {
                 workspaceId: caller.value.workspaceId,
                 credential: caller.value.credential,
@@ -373,6 +375,7 @@ export const listing = (provider?: McpProvider) =>
     curateApiToolkit(BlogsApi, { expose: blogsTools }, headers).toolkit,
     curateApiToolkit(WebhooksApi, { expose: webhooksTools }, headers).toolkit,
   ]
+    .values()
     .flatMap((toolkit) => Object.values(toolkit.tools))
     .filter((tool) => provider === undefined || isToolAllowedForProvider(provider, tool.name))
     .map((tool) => {
@@ -394,7 +397,8 @@ export const listing = (provider?: McpProvider) =>
         inputSchema,
         outputSchema: Tool.getJsonSchemaFromSchema(tool.successSchema),
       };
-    });
+    })
+    .toArray();
 
 export interface TransportOptions {
   /** Browser origins explicitly permitted to call the Streamable HTTP endpoint (from `MCP_ALLOWED_ORIGINS`). */

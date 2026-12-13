@@ -1,4 +1,4 @@
-import { Array as Arr, DateTime, Option, Order, Schema, Stream } from "effect";
+import { Array, DateTime, Option, Order, Schema, Stream } from "effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, Router, Subscription, UiSchema } from "effect/ui";
 import type { View } from "effect/ui";
@@ -2633,7 +2633,7 @@ export const InboxList = Html.component({
           );
           const orderedReviews =
             prefs.order === "unanswered"
-              ? Arr.sort(filteredReviews, reviewNeedsReplyOrder)
+              ? Array.sort(filteredReviews, reviewNeedsReplyOrder)
               : filteredReviews;
 
           return orderedReviews.length === 0
@@ -2733,7 +2733,7 @@ export const InboxList = Html.component({
           );
           const orderedConversations =
             prefs.order === "unanswered"
-              ? Arr.sort(filteredConversations, conversationNeedsReplyOrder)
+              ? Array.sort(filteredConversations, conversationNeedsReplyOrder)
               : filteredConversations;
 
           return orderedConversations.length === 0
@@ -2825,7 +2825,7 @@ export const InboxList = Html.component({
           );
           const orderedThreads =
             prefs.order === "unanswered"
-              ? Arr.sort(filteredThreads, threadNeedsReplyOrder)
+              ? Array.sort(filteredThreads, threadNeedsReplyOrder)
               : filteredThreads;
 
           return orderedThreads.length === 0
@@ -2970,7 +2970,7 @@ export const InboxList = Html.component({
  */
 export const InboxPage = Html.component({
   message: UiSchema.TaggedEnum({}),
-  model: Schema.Struct({}),
+  model: Schema.Null,
   name: "InboxPage",
   props: InboxProps,
   queries: {
@@ -3002,7 +3002,7 @@ export const InboxPage = Html.component({
     },
   },
 }).make({
-  init: () => ({}),
+  init: () => null,
   update: {},
   view: (h) => {
     const tr = createTranslator(h.props.locale);

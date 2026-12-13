@@ -86,6 +86,7 @@ export const ServerTagsProvider = () =>
             tags: [...desired],
           });
         }
+
         return { serverId: news.serverId, zone: news.zone, tags: [...news.tags] };
       }),
       delete: Effect.fn(function* ({ output }) {

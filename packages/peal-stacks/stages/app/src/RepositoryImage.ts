@@ -64,6 +64,7 @@ export const gitOutput = (args: ReadonlyArray<string>, root: string = repository
       { concurrency: "unbounded" },
     );
     if (code !== 0) return yield* Effect.die(new Error(`git ${args.join(" ")} exited ${code}`));
+
     return stdout;
   }).pipe(Effect.scoped, Effect.orDie);
 
@@ -103,6 +104,7 @@ export const treeTag = Effect.fn("treeTag")(function* (
   const hex = yield* Effect.flatMap(Digest.Digest, (digest) =>
     digest.digestHex(Digest.sha256, new TextEncoder().encode(parts.join(""))),
   ).pipe(Effect.provide(Digest.layerWebCrypto));
+
   return hex.slice(0, 16);
 });
 
@@ -120,6 +122,7 @@ export const imageSources = Effect.fn("imageSources")(function* (
   const fs = yield* FileSystem.FileSystem;
   const dockerfile = `packages/peal-stacks/stages/app/docker/${name}.Dockerfile`;
   const text = yield* fs.readFileString(`${root}${dockerfile}`).pipe(Effect.orDie);
+
   const sources: ReadonlyArray<string> = [dockerfile, ...contextFiles, ...copiedPaths(text)];
   return sources;
 });

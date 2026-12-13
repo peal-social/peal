@@ -22,6 +22,7 @@ export const SocialAccountsReturnOriginsLive = Layer.effect(
   ReturnOrigins,
   Effect.gen(function* () {
     const access = yield* AccessInternalApi.Client;
+
     const originsOf = (partnerId: string) =>
       access.Tenancy({ partnerId: WorkspaceId.make(partnerId) }).pipe(
         Effect.map((tenant) => (tenant._tag === "Open" ? tenant.returnOrigins : [])),

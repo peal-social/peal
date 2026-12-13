@@ -9,10 +9,12 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
 import * as Schedule from "effect/Schedule";
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
 import { Slug } from "peal-domain-access/Workspace/Slug.id";
 import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
+import type { PostState, Written } from "peal-domain-publishing/Post/PostState";
 import type { TargetOptions } from "peal-domain-publishing/Rules/TargetOptions";
 import { TimeZone } from "peal-domain-publishing/Schedule/TimeZone";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
@@ -125,9 +127,13 @@ const blueskyReads = Layer.mergeAll(
       const reader = sky === undefined || !makesPosts(sky) ? undefined : metricsOf(sky);
       // YouTube's reader, over the fake Data API.
       const youtube = yield* youtubeMetrics;
+
       return MetricsAdapters.of({
-        of: (platform) =>
-          platform === "bluesky" ? reader : platform === "youtube" ? youtube : undefined,
+        of: (platform) => {
+          if (platform === "bluesky") return reader;
+          if (platform === "youtube") return youtube;
+          return undefined;
+        },
       });
     }),
   ),
@@ -285,7 +291,16 @@ export const served = (options: { readonly accessSeconds?: number } = {}) => {
   };
 };
 
-export const post = (path: string, headers: Record<string, string>, body: unknown) =>
+export interface RouteJson {
+  readonly _tag?: string;
+  readonly url?: string;
+  readonly reason?: string;
+  readonly selection?: string;
+  readonly socialAccountIds?: ReadonlyArray<SocialAccountId>;
+  readonly options?: ReadonlyArray<{ readonly platformAccountId: string }>;
+}
+
+export const post = <T>(path: string, headers: Record<string, string>, body: T) =>
   HttpClient.execute(
     HttpClientRequest.post(path).pipe(
       HttpClientRequest.setHeaders(headers),
@@ -295,7 +310,7 @@ export const post = (path: string, headers: Record<string, string>, body: unknow
     Effect.flatMap((response) =>
       Effect.map(response.json, (json) => ({
         status: response.status,
-        json: json as Record<string, unknown>,
+        json: json as RouteJson,
       })),
     ),
     Effect.orDie,
@@ -334,6 +349,7 @@ export const opened = (name: string) =>
       "post:update",
       "post:publish",
     ]);
+
     return {
       workspaceId,
       headers: { authorization: `Bearer ${key}`, "peal-workspace": workspaceId, origin },
@@ -368,6 +384,7 @@ export const connectBoth = (
       if (id === undefined) return assert.fail("an account connected");
       yield* waitFor(socialAccounts.Access.get(id), (access) => access?._tag === "Connected");
     }
+
     return { blueskyId: blueskyId as SocialAccountId, mastodonId: mastodonId as SocialAccountId };
   });
 
@@ -381,14 +398,13 @@ export const publishTo = (
     SocialAccountId | { readonly socialAccountId: SocialAccountId; readonly options: TargetOptions }
   >,
   media: ReadonlyArray<MediaAssetId>,
-  until: (state: unknown) => boolean = (state) =>
-    (state as { readonly _tag: string; readonly status: { readonly _tag: string } } | null)?.status
-      ._tag === "Finished",
+  until: (state: Written) => boolean = (state) => state.status._tag === "Finished",
 ) =>
   Effect.gen(function* () {
     const publishing = yield* PublishingApi.Client;
     const postId = PostId.make(`post-${name}`);
-    const at = DateTime.add(yield* DateTime.now, { seconds: 2 });
+    const now = yield* DateTime.now;
+    const at = DateTime.add(now, { seconds: 2 });
     yield* publishing.SendPost(
       {
         postId,
@@ -400,7 +416,7 @@ export const publishTo = (
         },
         targets: targets.map((target, index) => ({
           targetId: PostTargetId.make(`target-${name}-${index}`),
-          ...(typeof target === "string" ? { socialAccountId: target } : target),
+          ...(Predicate.isString(target) ? { socialAccountId: target } : target),
         })),
         when: { _tag: "Instant", at, timeZone: TimeZone.make("Europe/Paris") },
         queueId: null,
@@ -415,14 +431,7 @@ export const publishTo = (
   });
 
 /** The post's first call ended, one way or another. */
-export const firstCallEnded = (state: unknown) =>
-  (
-    state as {
-      readonly targets: ReadonlyArray<{
-        readonly calls: ReadonlyArray<{ readonly outcome: unknown }>;
-      }>;
-    }
-  ).targets[0]?.calls[0]?.outcome != null;
+export const firstCallEnded = (state: Written) => state.targets[0]?.calls[0]?.outcome != null;
 
-export const resultOf = (state: unknown) =>
-  (state as { readonly status: { readonly result: string } }).status.result;
+export const resultOf = (state: PostState | null) =>
+  state?._tag === "Created" && state.status._tag === "Finished" ? state.status.result : undefined;

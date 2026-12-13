@@ -18,6 +18,7 @@ export class Forgetting extends Domain.Policy(
 export const ForgettingLive = Forgetting.toLayer(
   Effect.gen(function* () {
     const accounts = yield* Account;
+
     return Effect.fn(function* ({ source }) {
       yield* accounts
         .rewrite(source, DropAccount.make(), { rewriteId: `drop:${source.id}` })

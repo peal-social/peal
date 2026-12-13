@@ -63,6 +63,7 @@ export const PostsLive = Posts.toLayer(
   Effect.gen(function* () {
     const publishing = yield* PublishingInternalApi.Client;
     const socialAccounts = yield* SocialAccountsInternalApi.Client;
+
     const unavailable = () => Effect.fail(PostsUnavailable.make());
     return {
       hold: ({ boostId, workspaceId, postId, targetId }) =>
@@ -100,6 +101,7 @@ export const PostsLive = Posts.toLayer(
               // The id names the boost, whose post never changes: a reuse is a bug.
               Effect.catchTag("CommandIdReused", Effect.die),
             );
+
           return {
             platform: access.platform,
             platformPostId: found.platformPostId,

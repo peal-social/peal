@@ -108,20 +108,18 @@ export const MediaGroupLive = HttpApiBuilder.group(PublicApi, "media", (handlers
         }),
       );
 
-    const commandOptions = Effect.fn("commandOptions")(function* (
+    const commandOptions = <T>(
       workspaceId: string,
       operation: string,
       key: string | undefined,
       requestHeaders: Parameters<typeof atSurface>[1],
-      body: unknown,
-    ) {
-      const { commandId } = yield* idempotency(workspaceId, operation, key, body);
-      return {
+      body: T,
+    ) =>
+      Effect.map(idempotency(workspaceId, operation, key, body), ({ commandId }) => ({
         headers: atSurface("api", requestHeaders),
         consistency: "strong" as const,
         ...(commandId === undefined ? {} : { commandId }),
-      };
-    });
+      })).pipe(Effect.withSpan("commandOptions"));
 
     return handlers
       .handle(
@@ -135,6 +133,7 @@ export const MediaGroupLive = HttpApiBuilder.group(PublicApi, "media", (handlers
               ...(query.cursor === undefined ? {} : { after: query.cursor }),
             })
             .pipe(answer({ InvalidCursor }));
+
           return {
             items: page.entries.map((row) => ({
               id: row.assetId,
@@ -157,9 +156,10 @@ export const MediaGroupLive = HttpApiBuilder.group(PublicApi, "media", (handlers
             headers["idempotency-key"],
             payload,
           );
+          const rawAssetId = yield* keys.idOf("media");
           return yield* importMediaFromUrl({
             workspaceId,
-            assetId: MediaAssetId.make(yield* keys.idOf("media")),
+            assetId: MediaAssetId.make(rawAssetId),
             url: payload.url,
             ...(payload.fileName === undefined ? {} : { fileName: payload.fileName }),
             ...(payload.altText === undefined ? {} : { altText: payload.altText }),
@@ -184,7 +184,8 @@ export const MediaGroupLive = HttpApiBuilder.group(PublicApi, "media", (handlers
             headers["idempotency-key"],
             payload,
           );
-          const assetId = MediaAssetId.make(yield* keys.idOf("media"));
+          const rawAssetId = yield* keys.idOf("media");
+          const assetId = MediaAssetId.make(rawAssetId);
           const receipt = yield* media
             .CreateUpload(
               {
@@ -223,6 +224,7 @@ export const MediaGroupLive = HttpApiBuilder.group(PublicApi, "media", (handlers
               PartsNotOpen: () => Effect.undefined,
             }),
           );
+
           return {
             media: file,
             upload:
@@ -245,6 +247,7 @@ export const MediaGroupLive = HttpApiBuilder.group(PublicApi, "media", (handlers
           yield* workspaceOf(request.headers, headers["peal-workspace"]);
           const signed = yield* target(params.mediaId, request.headers);
           const file = yield* details(params.mediaId, request.headers, answers);
+
           return uploadOf(signed, file.byteSize, null);
         }),
       )
@@ -252,17 +255,15 @@ export const MediaGroupLive = HttpApiBuilder.group(PublicApi, "media", (handlers
         "complete",
         Effect.fn(function* ({ headers, params, request }) {
           const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const options = yield* commandOptions(
+            workspaceId,
+            "media.complete",
+            headers["idempotency-key"],
+            request.headers,
+            params,
+          );
           yield* media
-            .CompleteUpload(
-              { assetId: MediaAssetId.make(params.mediaId), workspaceId },
-              yield* commandOptions(
-                workspaceId,
-                "media.complete",
-                headers["idempotency-key"],
-                request.headers,
-                params,
-              ),
-            )
+            .CompleteUpload({ assetId: MediaAssetId.make(params.mediaId), workspaceId }, options)
             .pipe(
               answer({
                 AssetNotFound: notFound,
@@ -330,10 +331,7 @@ export const MediaGroupLive = HttpApiBuilder.group(PublicApi, "media", (handlers
                 altText: file.altText ?? "",
               },
             );
-            const violations = rawViolations.map((violation) => {
-              const { socialAccountId: _ignored, ...rest } = violation as Record<string, unknown>;
-              return rest;
-            });
+            const violations = rawViolations.map(({ socialAccountId: _, ...rest }) => rest);
             const reasons = [...new Set(rawViolations.map((violation) => violation._tag))];
             const transcodeRequired = rawViolations.some((violation) =>
               transcodeViolationTags.has(violation._tag),
@@ -359,16 +357,17 @@ export const MediaGroupLive = HttpApiBuilder.group(PublicApi, "media", (handlers
         "describe",
         Effect.fn(function* ({ headers, params, payload, request }) {
           const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const options = yield* commandOptions(
+            workspaceId,
+            "media.describe",
+            headers["idempotency-key"],
+            request.headers,
+            { params, payload },
+          );
           yield* media
             .DescribeAsset(
               { assetId: MediaAssetId.make(params.mediaId), workspaceId, altText: payload.altText },
-              yield* commandOptions(
-                workspaceId,
-                "media.describe",
-                headers["idempotency-key"],
-                request.headers,
-                { params, payload },
-              ),
+              options,
             )
             .pipe(answer({ AssetNotFound: notFound, AltTextTooLong }));
           return yield* details(params.mediaId, request.headers, answers);
@@ -378,17 +377,15 @@ export const MediaGroupLive = HttpApiBuilder.group(PublicApi, "media", (handlers
         "delete",
         Effect.fn(function* ({ headers, params, request }) {
           const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const options = yield* commandOptions(
+            workspaceId,
+            "media.delete",
+            headers["idempotency-key"],
+            request.headers,
+            params,
+          );
           yield* media
-            .DeleteAsset(
-              { assetId: MediaAssetId.make(params.mediaId), workspaceId },
-              yield* commandOptions(
-                workspaceId,
-                "media.delete",
-                headers["idempotency-key"],
-                request.headers,
-                params,
-              ),
-            )
+            .DeleteAsset({ assetId: MediaAssetId.make(params.mediaId), workspaceId }, options)
             .pipe(answer({ AssetNotFound: notFound, InUse: MediaInUse }));
         }),
       );

@@ -20,6 +20,7 @@ export const DrizzleRateWindows = <E, R>(url: Effect.Effect<Redacted.Redacted<st
     RateWindows,
     Effect.gen(function* () {
       const { db, scope } = yield* sharedDrizzle(url);
+
       const run = <A, E2, R2>(query: Effect.Effect<A, E2, R2>) =>
         query.pipe(Scope.provide(scope), Effect.orDie);
       // Run the expired-window sweep at most once per minute per process so N callers
@@ -48,6 +49,7 @@ export const DrizzleRateWindows = <E, R>(url: Effect.Effect<Redacted.Redacted<st
                   .where(lt(rateWindows.window, dateAt(windowMs - 10 * 60_000))),
               );
             }
+
             return count;
           }),
         busiest: (since, take) =>

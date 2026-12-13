@@ -75,9 +75,13 @@ export class BoostIndex extends Context.Service<
   }
 >()("Peal/Ads/BoostIndex") {}
 
-const newestFirst = (a: BoostRow, b: BoostRow): number =>
-  DateTime.toEpochMillis(b.requestedAt) - DateTime.toEpochMillis(a.requestedAt) ||
-  (a.boostId < b.boostId ? 1 : a.boostId > b.boostId ? -1 : 0);
+const newestFirst = (a: BoostRow, b: BoostRow): number => {
+  const byTime = DateTime.toEpochMillis(b.requestedAt) - DateTime.toEpochMillis(a.requestedAt);
+  if (byTime !== 0) return byTime;
+  if (a.boostId < b.boostId) return 1;
+  if (a.boostId > b.boostId) return -1;
+  return 0;
+};
 
 /** The index in one process's memory, fresh each time it is built. */
 export const MemoryBoostIndex = Layer.sync(BoostIndex, () => {

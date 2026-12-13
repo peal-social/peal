@@ -138,11 +138,13 @@ const categoryOf = (file: { readonly kind: string; readonly contentType: string 
   return file.kind === "image" && imageTypes.has(file.contentType) ? "tweet_image" : null;
 };
 
+interface PostOptions {
+  readonly fields: Partial<CreatePostsRequest>;
+  readonly optioned: boolean;
+}
+
 /** The post's body fields its options give, each only where it says more than X's default. */
-const withOptions = (
-  call: PublishCall,
-  hasMedia: boolean,
-): { readonly fields: Partial<CreatePostsRequest>; readonly optioned: boolean } => {
+const withOptions = (call: PublishCall, hasMedia: boolean): PostOptions => {
   const options: XOptions | undefined = call.options?.platform === "x" ? call.options : undefined;
   if (options === undefined) return { fields: {}, optioned: false };
   const first = call.replyTo === null;
@@ -279,6 +281,7 @@ export const xAdapter = (settings: XSettings) =>
           scope: xScopes.join(" "),
           state,
         }).toString();
+
         return { url: url.href, kept: verifier, server: null };
       });
 
@@ -339,6 +342,7 @@ export const xAdapter = (settings: XSettings) =>
           }),
         );
         if (me.data === undefined) return yield* SignInRefused.make({ reason: "failed" });
+
         const reached: Reached = {
           platformAccountId: me.data.id,
           handle: `@${me.data.username}`,
@@ -387,6 +391,7 @@ export const xAdapter = (settings: XSettings) =>
         const token = yield* readAs(TokenAnswer)(answer).pipe(
           Effect.mapError(() => TokenRefused.make()),
         );
+
         const renewed: Renewed = {
           secret: {
             ...grant.secret,
@@ -522,6 +527,7 @@ export const xAdapter = (settings: XSettings) =>
             yield* file.kind === "video" ? described.pipe(Effect.ignore) : described;
           }
           yield* processed(secret, mediaId, finalized.data?.processing_info);
+
           return { mediaId, kind: file.kind, gif: file.contentType === "image/gif" };
         }),
       );
@@ -538,6 +544,7 @@ export const xAdapter = (settings: XSettings) =>
         }
         // A post shows up to four images, or one GIF, or one video.
         if (alone && ids.length > 1) return yield* MediaRefused.make({ code: "mixedMedia" });
+
         return ids;
       });
 
@@ -630,6 +637,7 @@ export const xAdapter = (settings: XSettings) =>
         ).pipe(Effect.option);
         if (Option.isNone(answer)) return Option.none();
         if (answer.value.status === 401) return yield* TokenRefused.make();
+
         if (answer.value.status !== 200) return Option.none();
         return Option.map(bodyAs(PostList)(answer.value), ({ data }) => data ?? []);
       });
@@ -644,8 +652,10 @@ export const xAdapter = (settings: XSettings) =>
     const resume = (call: PublishCall) =>
       Effect.gen(function* () {
         // No note: the call stopped before the post was sent, which is safe to send now.
-        if (Option.isNone(yield* notes.read(call.idempotencyKey))) return yield* publish(call);
+        const kept = yield* notes.read(call.idempotencyKey);
+        if (Option.isNone(kept)) return yield* publish(call);
         const listed = yield* recentOf(call.grant.secret, call.startedAt, call.replyTo !== null);
+
         const unknown: Outcome = { _tag: "Unknown", reason: "noResponse" };
         if (Option.isNone(listed)) return unknown;
         const found = listed.value.filter(
@@ -730,21 +740,23 @@ export const xAdapter = (settings: XSettings) =>
             platformPostId: call.platformPostId,
             permalink: permalinkOf(call.platformPostId),
           })),
-          Effect.catch((failed: Failed) =>
-            failed._tag === "NoAnswer"
-              ? unknownOutcome(failed.noAnswer)
-              : failed._tag === "Unreadable"
-                ? Effect.succeed<Outcome>({ _tag: "Unknown", reason: "unreadableResponse" })
-                : Effect.fail(refusalOf(failed, "post")),
-          ),
+          Effect.catch((failed: Failed) => {
+            if (failed._tag === "NoAnswer") return unknownOutcome(failed.noAnswer);
+            if (failed._tag === "Unreadable") {
+              return Effect.succeed<Outcome>({ _tag: "Unknown", reason: "unreadableResponse" });
+            }
+            return Effect.fail(refusalOf(failed, "post"));
+          }),
         );
       });
 
     const findReply = (call: ReplyCall) =>
       Effect.gen(function* () {
         if (call.kind === "repost") return yield* reply(call);
-        if (Option.isNone(yield* notes.read(call.idempotencyKey))) return yield* reply(call);
+        const kept = yield* notes.read(call.idempotencyKey);
+        if (Option.isNone(kept)) return yield* reply(call);
         const listed = yield* recentOf(call.grant.secret, call.startedAt, true);
+
         const unknown: Outcome = { _tag: "Unknown", reason: "noResponse" };
         if (Option.isNone(listed)) return unknown;
         const found = listed.value.filter(

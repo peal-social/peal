@@ -33,6 +33,7 @@ export const RenewalLive = Renewal.toLayer(
   Effect.gen(function* () {
     const tokens = yield* Tokens;
     const accounts = yield* Account;
+
     return Effect.fn(function* ({ source, event }) {
       const accountId = source.id;
       const { generation } = event;

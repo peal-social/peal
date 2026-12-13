@@ -29,6 +29,7 @@ export const webParked = Effect.gen(function* () {
   const project = yield* fs
     .readFileString(`${repositoryRoot}packages/peal-web/project.json`)
     .pipe(Effect.flatMap(Schema.decodeUnknownEffect(ProjectSchema)), Effect.orDie);
+
   return project.tags?.includes("parked") ?? false;
 });
 
@@ -57,28 +58,26 @@ export const webSupportEnvironment = (
  * service. Only emitted when `PEAL_POSTHOG_WEB` or `PEAL_POSTHOG_SITE` is
  * enabled so stages without web measurement stay unchanged.
  */
-export const webMeasurementEnvironment = (
-  inputs: WebMeasurementInputs,
-): Readonly<Record<string, string | Redacted.Redacted<string>>> => {
+export const webMeasurementEnvironment = (inputs: WebMeasurementInputs) => {
+  const env: Record<string, string | Redacted.Redacted<string>> = {};
   const webOn = Option.isSome(inputs.webMode) && inputs.webMode.value.trim() === "on";
   const siteOn = Option.isSome(inputs.siteMode) && inputs.siteMode.value.trim() === "on";
-  if (!webOn && !siteOn) return {};
-  return {
-    ...(webOn ? { PEAL_POSTHOG_WEB: "on" } : {}),
-    ...(siteOn ? { PEAL_POSTHOG_SITE: "on" } : {}),
-    ...(Option.isSome(inputs.key) && Redacted.value(inputs.key.value).trim() !== ""
-      ? { PEAL_POSTHOG_KEY: inputs.key.value }
-      : {}),
-    ...(Option.isSome(inputs.host) && inputs.host.value.trim() !== ""
-      ? { PEAL_POSTHOG_HOST: inputs.host.value.trim() }
-      : {}),
-    ...(Option.isSome(inputs.environment) && inputs.environment.value.trim() !== ""
-      ? { PEAL_POSTHOG_ENVIRONMENT: inputs.environment.value.trim() }
-      : {}),
-    ...(Option.isSome(inputs.excludedIds) && inputs.excludedIds.value.trim() !== ""
-      ? { PEAL_POSTHOG_EXCLUDED_IDS: inputs.excludedIds.value.trim() }
-      : {}),
-  };
+  if (!webOn && !siteOn) return env;
+  if (webOn) env["PEAL_POSTHOG_WEB"] = "on";
+  if (siteOn) env["PEAL_POSTHOG_SITE"] = "on";
+  if (Option.isSome(inputs.key) && Redacted.value(inputs.key.value).trim() !== "") {
+    env["PEAL_POSTHOG_KEY"] = inputs.key.value;
+  }
+  if (Option.isSome(inputs.host) && inputs.host.value.trim() !== "") {
+    env["PEAL_POSTHOG_HOST"] = inputs.host.value.trim();
+  }
+  if (Option.isSome(inputs.environment) && inputs.environment.value.trim() !== "") {
+    env["PEAL_POSTHOG_ENVIRONMENT"] = inputs.environment.value.trim();
+  }
+  if (Option.isSome(inputs.excludedIds) && inputs.excludedIds.value.trim() !== "") {
+    env["PEAL_POSTHOG_EXCLUDED_IDS"] = inputs.excludedIds.value.trim();
+  }
+  return env;
 };
 
 /**
@@ -122,9 +121,10 @@ export const Web = (after?: Output.Output<unknown>) =>
         Effect.orDie,
       ),
     });
-    const supportEnv = webSupportEnvironment(
-      yield* Config.option(Config.String("PEAL_CRISP_WEBSITE_ID")).pipe(Effect.orDie),
+    const crispWebsiteId = yield* Config.option(Config.String("PEAL_CRISP_WEBSITE_ID")).pipe(
+      Effect.orDie,
     );
+    const supportEnv = webSupportEnvironment(crispWebsiteId);
     const projectId = Option.isSome(posthogProjectId) ? posthogProjectId.value.trim() : "";
     const hasCliKey =
       Option.isSome(posthogCliKey) && Redacted.value(posthogCliKey.value).trim() !== "";

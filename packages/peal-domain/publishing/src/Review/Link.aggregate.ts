@@ -69,6 +69,7 @@ export class Link extends Domain.Aggregate(
         const actor = yield* memberWith(approvePosts, s.workspaceId);
         if (isImpersonated(actor.via))
           return yield* MissingPermission.make({ permission: approvePosts });
+
         return s._tag === "Open" ? [LinkRevoked.make()] : [];
       }),
       ExpireLink: (s, _, { now }) =>
@@ -106,11 +107,8 @@ const closed = (s: Extract<LinkState, { readonly _tag: "Open" }>) => ({
 export const standingOf = (
   s: LinkState,
   now: DateTime.Utc,
-): "absent" | "open" | "expired" | "revoked" =>
-  s._tag === "Absent"
-    ? "absent"
-    : s._tag === "Closed"
-      ? s.reason
-      : DateTime.isLessThan(now, s.expiresAt)
-        ? "open"
-        : "expired";
+): "absent" | "open" | "expired" | "revoked" => {
+  if (s._tag === "Absent") return "absent";
+  if (s._tag === "Closed") return s.reason;
+  return DateTime.isLessThan(now, s.expiresAt) ? "open" : "expired";
+};

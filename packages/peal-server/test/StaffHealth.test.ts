@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
 import { Auth, AuthLive, inMemorySecret } from "../src/Auth/Auth.ts";
 import { MemoryAuthDatabase } from "../src/Auth/AuthDatabase.ts";
 import { servePeal } from "../src/Http.ts";
@@ -52,6 +53,7 @@ const staffMember = Effect.gen(function* () {
   const instance = yield* auth.auth;
   const context = yield* Effect.promise(() => instance.$context);
   yield* Effect.promise(() => context.internalAdapter.updateUser(desk.userId, { role: "admin" }));
+
   return desk;
 }).pipe(Effect.provide(RuntimeContext.phantom), Effect.scoped);
 
@@ -78,8 +80,8 @@ describe("the server's health, for staff", () => {
           reading,
         );
         assert.strictEqual(due.status, 200);
-        assert.strictEqual(typeof due.body.soon.total, "number");
-        assert.strictEqual(typeof due.body.overdue.total, "number");
+        assert.isTrue(Predicate.isNumber(due.body.soon.total));
+        assert.isTrue(Predicate.isNumber(due.body.overdue.total));
 
         const someone = yield* signUp(`someone-${unique()}`);
         assert.strictEqual(
@@ -129,7 +131,7 @@ describe("the server's health, for staff", () => {
         );
 
         // A workspace's own limit, set with a reason; then the server's again.
-        const put = (body: unknown, headers: Record<string, string>) =>
+        const put = <T>(body: T, headers: Record<string, string>) =>
           call(
             HttpClientRequest.put("/staff/rate-limits/ws-synthetic-busy").pipe(
               HttpClientRequest.bodyJsonUnsafe(body),
@@ -205,7 +207,7 @@ describe("the server's health, for staff", () => {
           reading,
         );
         assert.strictEqual(due.status, 200);
-        assert.strictEqual(typeof due.body.soon.total, "number");
+        assert.isTrue(Predicate.isNumber(due.body.soon.total));
 
         assert.strictEqual(
           (yield* call(HttpClientRequest.get("/api/staff/health"), browser(someone))).status,

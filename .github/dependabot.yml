@@ -108,12 +108,13 @@ updates:
           - n8n-workflow
           - "@n8n/*"
           - eslint
-      # The language service patches TypeScript, Oxlint and tsgolint, and
+      # The language service patches TypeScript, tsrs, Oxlint and tsgolint, and
       # ships a build for each version it supports: they move together, or
       # `bun install` and `bun run check` fail.
       typescript:
         patterns:
           - typescript
+          - tsrs
           - "@effect/tsgo"
           - oxlint
           - oxlint-tsgolint
@@ -242,6 +243,7 @@ updates:
           - "@shadcn/lint"
       dev-tooling:
         patterns:
+          - "@anomaly/tear"
           - nx
           - vitest
           - "@types/*"

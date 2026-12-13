@@ -50,6 +50,7 @@ export class Choice extends Domain.Aggregate(
       OfferChoice: Effect.fn(function* (s, cmd, { now }) {
         const actor = yield* memberWith(connectSocialAccounts, cmd.workspaceId);
         if (s._tag !== "Absent") return yield* InvalidConnectState.make();
+
         return [
           ChoiceOffered.make({
             workspaceId: cmd.workspaceId,
@@ -78,6 +79,7 @@ export class Choice extends Domain.Aggregate(
             return yield* NotOffered.make({ platformAccountId: id });
           }
         }
+
         return [ChoiceMade.make({ picked: cmd.picked })];
       }),
       ExpireChoice: (s) => (s._tag === "Offered" ? [ChoiceExpired.make()] : []),

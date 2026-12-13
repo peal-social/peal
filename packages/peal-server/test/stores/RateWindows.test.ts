@@ -3,7 +3,6 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import { rateCard } from "peal-contract/rate-card";
-import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalApi.api";
 import { member } from "peal-domain-shared/Actor";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { DrizzleRateWindows } from "../../src/Public/DrizzleRateWindows.ts";
@@ -15,6 +14,7 @@ import {
   windowOf,
 } from "../../src/Public/RateLimit.ts";
 import { MemoryWorkspaceLimits } from "../../src/Public/WorkspaceLimits.ts";
+import { mockBillingClient } from "../stubs.ts";
 import { databaseMissing, databaseUrl, Migrated, unique, url } from "./support.ts";
 
 // The public API's rate windows, in memory and on Postgres: one count per
@@ -35,10 +35,14 @@ for (const [name, windows, available] of implementations) {
             const store = yield* RateWindows;
             const key = `key:${unique()}`;
             const now = windowOf(Date.now());
-            assert.strictEqual(yield* store.take(key, now), 1);
-            assert.strictEqual(yield* store.take(key, now), 2);
-            assert.strictEqual(yield* store.take(`app:${unique()}`, now), 1);
-            assert.strictEqual(yield* store.take(key, new Date(now.getTime() + 60_000)), 1);
+            const first = yield* store.take(key, now);
+            assert.strictEqual(first, 1);
+            const second = yield* store.take(key, now);
+            assert.strictEqual(second, 2);
+            const otherCaller = yield* store.take(`app:${unique()}`, now);
+            assert.strictEqual(otherCaller, 1);
+            const nextMinute = yield* store.take(key, new Date(now.getTime() + 60_000));
+            assert.strictEqual(nextMinute, 1);
           }),
         );
 
@@ -101,12 +105,12 @@ describe("RateCounter limit override", () => {
     Effect.gen(function* () {
       const wsFree = WorkspaceId.make(`ws-free-${unique()}`);
       const wsOverride = WorkspaceId.make(`ws-override-${unique()}`);
-      const billing = Layer.succeed(BillingInternalApi.Client, {
-        Limits: ({ workspaceId }: { readonly workspaceId: WorkspaceId }) =>
+      const billing = mockBillingClient({
+        Limits: ({ workspaceId }) =>
           Effect.succeed({
             customerId: workspaceId,
-            plan: "free" as const,
-            standing: "free" as const,
+            plan: "free",
+            standing: "free",
             limits: {
               socialAccounts: workspaceId === wsOverride ? null : 2,
               members: null,
@@ -117,7 +121,7 @@ describe("RateCounter limit override", () => {
             connectable: workspaceId === wsOverride ? null : 2,
             limitOverride: workspaceId === wsOverride,
           }),
-      } as unknown as typeof BillingInternalApi.Client.Service);
+      });
       const counterLayer = RateCounterLive.pipe(
         Layer.provide(Layer.mergeAll(MemoryRateWindows, MemoryWorkspaceLimits, billing)),
       );
@@ -126,6 +130,7 @@ describe("RateCounter limit override", () => {
         const via = { _tag: "ApiKey" as const, keyId: "key_synthetic" };
         const free = yield* counter.count(member(wsFree, [], "user-1", via));
         const overridden = yield* counter.count(member(wsOverride, [], "user-1", via));
+
         return { free, overridden };
       }).pipe(Effect.provide(counterLayer));
 

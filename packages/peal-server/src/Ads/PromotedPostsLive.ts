@@ -26,6 +26,7 @@ export const PromotedPostsLive = Layer.effect(
     const publishing = yield* PublishingInternalApi.Client;
     const socialAccounts = yield* SocialAccountsInternalApi.Client;
     const vault = yield* TokenVault;
+
     return PromotedPosts.of({
       of: (order) =>
         Effect.gen(function* () {
@@ -45,6 +46,7 @@ export const PromotedPostsLive = Layer.effect(
             return null;
           if (access.platform !== "facebook" && access.platform !== "instagram") return null;
           const set = yield* vault.current(found.socialAccountId);
+
           const platformAccountId = Option.getOrUndefined(set)?.secret.account?.id;
           if (platformAccountId === undefined) return null;
           const promoted: Promoted = {

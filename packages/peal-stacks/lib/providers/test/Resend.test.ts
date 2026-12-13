@@ -13,6 +13,7 @@ import { fakeResend } from "./FakeResend.ts";
 const setup = Effect.gen(function* () {
   const resend = fakeResend();
   const api = yield* fakeApi(resend.handle);
+
   const credentials = fromApiKey({
     apiKey: Redacted.make("re_synthetic_deployer"),
     apiBaseUrl: api.url,
@@ -36,6 +37,7 @@ const program = (domain: Partial<DomainProps> = {}, keyName = "peal-server test"
       permission: "sending_access",
       domainId: sending.domainId,
     });
+
     return { domainId: sending.domainId, records: sending.records, status: sending.status, key };
   });
 

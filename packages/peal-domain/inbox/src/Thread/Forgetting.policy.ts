@@ -21,6 +21,7 @@ export class Forgetting extends Domain.Policy(
 export const ForgettingLive = Forgetting.toLayer(
   Effect.gen(function* () {
     const store = yield* CommentStore;
+
     return Effect.fn(function* ({ source, envelope }) {
       yield* store.expire(source.id, envelope.at);
     });

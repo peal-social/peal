@@ -57,6 +57,7 @@ export const ConfigurationProvider = () =>
     Effect.gen(function* () {
       // The operator's own processes, which `ssh` runs among.
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+
       const run = (...args: Parameters<typeof runOnHost>) =>
         runOnHost(...args).pipe(
           Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
@@ -77,6 +78,7 @@ export const ConfigurationProvider = () =>
                   : `host check exited ${exitCode}: ${tail || "no output"}`,
             });
           }
+
           return statuses.every(({ status }) => status === "ok")
             ? ({ action: "noop" } as const)
             : ({ action: "update" } as const);
@@ -95,14 +97,16 @@ export const ConfigurationProvider = () =>
           );
           if (exitCode !== 0 || missing.length > 0 || unexpected !== undefined) {
             const tail = stderr.trim().slice(-2000);
-            return yield* HostUnreachable.make({
-              reason:
-                missing.length > 0
-                  ? `host apply exited ${exitCode} before all steps completed (missing: ${missing.join(", ")})${tail ? `: ${tail}` : ""}`
-                  : unexpected !== undefined
-                    ? `host apply reported unexpected status "${unexpected.status}" for step "${unexpected.step}"`
-                    : `host apply exited ${exitCode}: ${tail || "no output"}`,
-            });
+            let reason: string;
+            if (missing.length > 0) {
+              const suffix = tail ? `: ${tail}` : "";
+              reason = `host apply exited ${exitCode} before all steps completed (missing: ${missing.join(", ")})${suffix}`;
+            } else if (unexpected !== undefined) {
+              reason = `host apply reported unexpected status "${unexpected.status}" for step "${unexpected.step}"`;
+            } else {
+              reason = `host apply exited ${exitCode}: ${tail || "no output"}`;
+            }
+            return yield* HostUnreachable.make({ reason });
           }
           const changed = statuses
             .filter(({ status }) => status === "changed")
@@ -113,6 +117,7 @@ export const ConfigurationProvider = () =>
           if (changed.length > 0) yield* session.note(`changed: ${changed.join(", ")}`);
           if (scheduled.length > 0)
             yield* session.note(`scheduled once this deploy has returned: ${scheduled.join(", ")}`);
+
           return {
             digest: yield* digestOf(news.steps),
             steps: news.steps.map(({ name }) => name),

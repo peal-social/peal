@@ -25,7 +25,8 @@ import type { ServersOutputs } from "./Stack.ts";
  */
 const dediboxServer = (settings: DediboxSettings) =>
   Effect.gen(function* () {
-    const keys = publicKeysOf(yield* Config.String("PEAL_ADMIN_SSH_PUBLIC_KEYS"));
+    const rawKeys = yield* Config.String("PEAL_ADMIN_SSH_PUBLIC_KEYS");
+    const keys = publicKeysOf(rawKeys);
     const server = Server.lookup({
       hostname: settings.hostname,
       zone: settings.zone,
@@ -54,13 +55,14 @@ const dediboxServer = (settings: DediboxSettings) =>
     }
     const sshTarget = server.ipv4.pipe(Output.map((ipv4) => sshTargetOf(settings.ssh, ipv4)));
     yield* Configuration("Host", { target: sshTarget, steps: hostSteps(settings.host, keys) });
+
     return {
       serverId: server.serverId,
       hostname: server.hostname,
       address: server.ipv4,
       architecture: server.architecture,
       sshTarget,
-    } satisfies Record<keyof ServersOutputs, unknown>;
+    } satisfies { readonly [K in keyof ServersOutputs]: Output.Output<ServersOutputs[K]> };
   });
 
 /**
@@ -69,4 +71,8 @@ const dediboxServer = (settings: DediboxSettings) =>
  * the App stack.
  */
 export const servers = (settings: ServerSettings) =>
-  settings.hosting === "hetzner" ? hetznerServer(settings) : dediboxServer(settings);
+  Effect.gen(function* () {
+    return settings.hosting === "hetzner"
+      ? yield* hetznerServer(settings)
+      : yield* dediboxServer(settings);
+  });

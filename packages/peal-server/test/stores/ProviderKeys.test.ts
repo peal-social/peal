@@ -42,8 +42,10 @@ for (const [name, rows, available] of implementations) {
               const keys = yield* ProviderKeys;
               const stored = yield* KeyRows;
               const workspaceId = WorkspaceId.make(`ws-${unique()}`);
-              assert.strictEqual(yield* keys.seal(workspaceId, "openai", address, key(1)), 1);
-              assert.strictEqual(yield* keys.seal(workspaceId, "openai", address, key(2)), 2);
+              const firstGen = yield* keys.seal(workspaceId, "openai", address, key(1));
+              assert.strictEqual(firstGen, 1);
+              const secondGen = yield* keys.seal(workspaceId, "openai", address, key(2));
+              assert.strictEqual(secondGen, 2);
               const opened = yield* keys.open(workspaceId, "openai", address, 2);
               assert.strictEqual(
                 Option.map(opened, Redacted.value).pipe(Option.getOrUndefined),
@@ -59,24 +61,22 @@ for (const [name, rows, available] of implementations) {
             const keys = yield* ProviderKeys;
             const workspaceId = WorkspaceId.make(`ws-${unique()}`);
             const generation = yield* keys.seal(workspaceId, "anthropic", address, key(3));
-            assert.isTrue(
-              Option.isNone(
-                yield* keys.open(workspaceId, "anthropic", "https://elsewhere.invalid", generation),
-              ),
+            const otherAddress = yield* keys.open(
+              workspaceId,
+              "anthropic",
+              "https://elsewhere.invalid",
+              generation,
             );
-            assert.isTrue(
-              Option.isNone(
-                yield* keys.open(
-                  WorkspaceId.make(`ws-${unique()}`),
-                  "anthropic",
-                  address,
-                  generation,
-                ),
-              ),
+            assert.isTrue(Option.isNone(otherAddress));
+            const otherWorkspace = yield* keys.open(
+              WorkspaceId.make(`ws-${unique()}`),
+              "anthropic",
+              address,
+              generation,
             );
-            assert.isTrue(
-              Option.isNone(yield* keys.open(workspaceId, "openai", address, generation)),
-            );
+            assert.isTrue(Option.isNone(otherWorkspace));
+            const otherProvider = yield* keys.open(workspaceId, "openai", address, generation);
+            assert.isTrue(Option.isNone(otherProvider));
           }),
         );
 
@@ -95,12 +95,16 @@ for (const [name, rows, available] of implementations) {
                 keyId: "k1",
                 savedAt: new Date(),
               };
-              assert.isTrue(yield* stored.insert(row));
-              assert.isFalse(yield* stored.insert({ ...row, sealed: "k1.c.d" }));
+              const inserted = yield* stored.insert(row);
+              assert.isTrue(inserted);
+              const duplicate = yield* stored.insert({ ...row, sealed: "k1.c.d" });
+              assert.isFalse(duplicate);
               yield* keys.discard(workspaceId, "mistral", null);
-              assert.isTrue(Option.isNone(yield* stored.get(workspaceId, "mistral", 1)));
+              const afterDiscard = yield* stored.get(workspaceId, "mistral", 1);
+              assert.isTrue(Option.isNone(afterDiscard));
               // Its number stays taken: the next key is the second.
-              assert.strictEqual(yield* keys.seal(workspaceId, "mistral", address, key(4)), 2);
+              const nextGen = yield* keys.seal(workspaceId, "mistral", address, key(4));
+              assert.strictEqual(nextGen, 2);
             }),
         );
 
@@ -114,9 +118,8 @@ for (const [name, rows, available] of implementations) {
               // Connected again before the removal's discard ran: a new key, a new generation.
               const kept = yield* keys.seal(workspaceId, "openai", address, key(6));
               yield* keys.discard(workspaceId, "openai", removed);
-              assert.isTrue(
-                Option.isNone(yield* keys.open(workspaceId, "openai", address, removed)),
-              );
+              const removedKey = yield* keys.open(workspaceId, "openai", address, removed);
+              assert.isTrue(Option.isNone(removedKey));
               const opened = yield* keys.open(workspaceId, "openai", address, kept);
               assert.strictEqual(
                 Option.map(opened, Redacted.value).pipe(Option.getOrUndefined),
@@ -136,7 +139,8 @@ for (const [name, rows, available] of implementations) {
               const next = yield* keys.seal(workspaceId, "openai", address, key(8));
               assert.isAbove(next, removed);
               yield* keys.discard(workspaceId, "openai", removed);
-              assert.isTrue(Option.isSome(yield* keys.open(workspaceId, "openai", address, next)));
+              const sparedKey = yield* keys.open(workspaceId, "openai", address, next);
+              assert.isTrue(Option.isSome(sparedKey));
             }),
         );
       });

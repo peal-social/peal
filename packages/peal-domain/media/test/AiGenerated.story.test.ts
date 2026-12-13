@@ -52,7 +52,13 @@ describe("made by AI", () => {
           assert.deepStrictEqual(
             page.entries
               .map((row) => [row.assetId, row.aiGenerated])
-              .toSorted(([a], [b]) => (String(a) < String(b) ? -1 : String(a) > String(b) ? 1 : 0)),
+              .toSorted(([a], [b]) => {
+                const left = String(a);
+                const right = String(b);
+                if (left < right) return -1;
+                if (left > right) return 1;
+                return 0;
+              }),
             [
               [a1, true],
               [a2, false],

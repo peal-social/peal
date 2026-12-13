@@ -18,6 +18,7 @@ import {
 import type { MetaBusinessOpContext } from "@distilled.cloud/meta-business/Protocol";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
@@ -128,18 +129,18 @@ const accountStatuses: ReadonlyMap<number, AccountStatus> = new Map([
 ]);
 
 // `effective_status` of a campaign.
-const campaignStatuses: Readonly<Record<string, Campaign["status"]>> = {
-  ACTIVE: "active",
-  PAUSED: "paused",
-  CAMPAIGN_PAUSED: "paused",
-  ADSET_PAUSED: "paused",
-  PENDING_REVIEW: "inReview",
-  PREAPPROVED: "inReview",
-  IN_PROCESS: "inReview",
-  DISAPPROVED: "rejected",
-  ARCHIVED: "archived",
-  DELETED: "archived",
-};
+const campaignStatuses: ReadonlyMap<string, Campaign["status"]> = new Map([
+  ["ACTIVE", "active"],
+  ["PAUSED", "paused"],
+  ["CAMPAIGN_PAUSED", "paused"],
+  ["ADSET_PAUSED", "paused"],
+  ["PENDING_REVIEW", "inReview"],
+  ["PREAPPROVED", "inReview"],
+  ["IN_PROCESS", "inReview"],
+  ["DISAPPROVED", "rejected"],
+  ["ARCHIVED", "archived"],
+  ["DELETED", "archived"],
+]);
 
 // Meta's "Currencies" page: amounts in the currency's smallest denomination,
 // a hundredth for most (offset 100) and the unit itself for these (offset 1).
@@ -268,38 +269,42 @@ export const readFailure = (failed: Failed): Reads => {
     });
   if (failed._tag === "Unreadable")
     return NetworkUnavailable.make({ code: "unreadableAnswer", retryAfterMillis: null });
-  const refusal = refusalOf(failed);
-  switch (refusal._tag) {
-    case "token":
+  return Match.value(refusalOf(failed)).pipe(
+    Match.withReturnType<Reads>(),
+    Match.tag("token", (refusal) =>
       // A permission the token lacks: the same sign-in never gives it, and the token works for the rest.
-      return refusal.permission
+      refusal.permission
         ? NetworkRefused.make({ kind: "permission", code: refusal.code })
-        : TokenRejected.make();
-    case "rateLimited":
-      return NetworkUnavailable.make({
+        : TokenRejected.make(),
+    ),
+    Match.tag("rateLimited", (refusal) =>
+      NetworkUnavailable.make({
         code: "rateLimited",
         retryAfterMillis: refusal.retryAfterMillis,
-      });
-    case "unavailable":
-      return NetworkUnavailable.make({ code: refusal.code, retryAfterMillis: null });
-    case "duplicate":
-    case "gone":
-    case "refused": {
+      }),
+    ),
+    Match.tag("unavailable", (refusal) =>
+      NetworkUnavailable.make({ code: refusal.code, retryAfterMillis: null }),
+    ),
+    Match.tag("duplicate", "gone", "refused", (refusal) => {
       const code = "code" in refusal ? refusal.code : "duplicate";
       const subcode = failed.subcode;
       if (subcode !== null && blockedSubcodes.has(subcode))
         return NetworkUnavailable.make({ code, retryAfterMillis: failed.retryAfterMillis });
-      const kind: RefusalKind =
-        subcode !== null && budgetSubcodes.has(subcode)
-          ? "budgetTooLow"
-          : subcode !== null && accountSubcodes.has(subcode)
-            ? "accountUnusable"
-            : failed.code === 3
-              ? "permission"
-              : "other";
+      let kind: RefusalKind;
+      if (subcode !== null && budgetSubcodes.has(subcode)) {
+        kind = "budgetTooLow";
+      } else if (subcode !== null && accountSubcodes.has(subcode)) {
+        kind = "accountUnusable";
+      } else if (failed.code === 3) {
+        kind = "permission";
+      } else {
+        kind = "other";
+      }
       return NetworkRefused.make({ kind, code });
-    }
-  }
+    }),
+    Match.exhaustive,
+  );
 };
 
 /**
@@ -419,6 +424,7 @@ export const metaAdsNetwork = (settings: MetaAdsSettings) =>
         const shown = placing.post;
         if (shown === null)
           return yield* NetworkRefused.make({ kind: "postNotPromotable", code: "postNotFound" });
+
         if (shown.platform === "facebook") {
           // "ID of a Facebook Page post to use in an ad": `<page>_<post>`.
           const storyId = shown.platformPostId.includes("_")
@@ -434,17 +440,17 @@ export const metaAdsNetwork = (settings: MetaAdsSettings) =>
         };
       });
 
-    const made = (answer: unknown) =>
+    const made = <T>(answer: T) =>
       decoded(Made)(answer).pipe(Effect.map(({ id }) => ({ objectId: idOf(id) })));
 
-    const create: NetworkAdapter["create"] = (reach) =>
-      Effect.gen(function* () {
-        const { token, placing } = reach;
-        const name = nameOf(reach.boostId);
-        const order = placing.order;
-        switch (reach.object) {
-          case "campaign":
-            return yield* on(
+    const create: NetworkAdapter["create"] = (reach) => {
+      const { token, placing } = reach;
+      const name = nameOf(reach.boostId);
+      const order = placing.order;
+      return Match.value(reach.object).pipe(
+        Match.literalsExhaustive({
+          campaign: () =>
+            on(
               token,
               createAdAccountCampaigns({
                 ad_account_id: actOf(reach),
@@ -457,15 +463,15 @@ export const metaAdsNetwork = (settings: MetaAdsSettings) =>
                 special_ad_categories: [],
                 status: "PAUSED",
               }),
-            ).pipe(Effect.flatMap(made), Effect.mapError(writeFailure));
-          case "adSet": {
+            ).pipe(Effect.flatMap(made), Effect.mapError(writeFailure)),
+          adSet: () => {
             if (reach.parentId === null)
-              return yield* NetworkRefused.make({ kind: "other", code: "noCampaign" });
+              return Effect.fail(NetworkRefused.make({ kind: "other", code: "noCampaign" }));
             const budget =
               order.budget._tag === "Daily"
                 ? { daily_budget: order.budget.amount }
                 : { lifetime_budget: order.budget.amount };
-            return yield* on(
+            return on(
               token,
               createAdAccountAdsets({
                 ad_account_id: actOf(reach),
@@ -490,24 +496,29 @@ export const metaAdsNetwork = (settings: MetaAdsSettings) =>
                 ...(order.payer === null ? {} : { dsa_payor: order.payer }),
               }),
             ).pipe(Effect.flatMap(made), Effect.mapError(writeFailure));
-          }
-          case "ad": {
+          },
+          ad: () => {
             if (reach.parentId === null)
-              return yield* NetworkRefused.make({ kind: "other", code: "noAdSet" });
-            const creative = yield* creativeOf(token, placing);
-            return yield* on(
-              token,
-              createAdAccountAds({
-                ad_account_id: actOf(reach),
-                name,
-                adset_id: reach.parentId,
-                creative,
-                status: "PAUSED",
-              }),
-            ).pipe(Effect.flatMap(made), Effect.mapError(writeFailure));
-          }
-        }
-      });
+              return Effect.fail(NetworkRefused.make({ kind: "other", code: "noAdSet" }));
+            const adsetId = reach.parentId;
+            return creativeOf(token, placing).pipe(
+              Effect.flatMap((creative) =>
+                on(
+                  token,
+                  createAdAccountAds({
+                    ad_account_id: actOf(reach),
+                    name,
+                    adset_id: adsetId,
+                    creative,
+                    status: "PAUSED",
+                  }),
+                ).pipe(Effect.flatMap(made), Effect.mapError(writeFailure)),
+              ),
+            );
+          },
+        }),
+      );
+    };
 
     /**
      * An object of the boost by the name Peal gave it, among the account's
@@ -525,11 +536,9 @@ export const metaAdsNetwork = (settings: MetaAdsSettings) =>
             limit: pageSize,
             ...(after === null ? {} : { after }),
           };
-          return object === "campaign"
-            ? on(reach.token, listAdAccountCampaigns(request))
-            : object === "adSet"
-              ? on(reach.token, listAdAccountAdsets(request))
-              : on(reach.token, listAdAccountAds(request));
+          if (object === "campaign") return on(reach.token, listAdAccountCampaigns(request));
+          if (object === "adSet") return on(reach.token, listAdAccountAdsets(request));
+          return on(reach.token, listAdAccountAds(request));
         };
         let after: string | null = null;
         for (let page = 0; page < maxPages; page += 1) {
@@ -542,6 +551,7 @@ export const metaAdsNetwork = (settings: MetaAdsSettings) =>
           after = nextCursor(listed.paging);
           if (after === null) return { _tag: "Absent" as const };
         }
+
         return { _tag: "Unknown" as const };
       });
 
@@ -561,12 +571,11 @@ export const metaAdsNetwork = (settings: MetaAdsSettings) =>
         Effect.flatMap(decoded(Status)),
         Effect.mapBoth({
           onFailure: readFailure,
-          onSuccess: ({ status }) =>
-            status === "ACTIVE"
-              ? ({ _tag: "Found", running: true } as const)
-              : status === "PAUSED"
-                ? ({ _tag: "Found", running: false } as const)
-                : ({ _tag: "Unknown" } as const),
+          onSuccess: ({ status }) => {
+            if (status === "ACTIVE") return { _tag: "Found", running: true } as const;
+            if (status === "PAUSED") return { _tag: "Found", running: false } as const;
+            return { _tag: "Unknown" } as const;
+          },
         }),
       );
 
@@ -607,13 +616,14 @@ export const metaAdsNetwork = (settings: MetaAdsSettings) =>
             campaigns.push({
               campaignId: idOf(row.id),
               name: nameText(row.name, idOf(row.id), 1024),
-              status: campaignStatuses[row.effective_status ?? row.status ?? ""] ?? "other",
+              status: campaignStatuses.get(row.effective_status ?? row.status ?? "") ?? "other",
             });
           }
           after = nextCursor(listed.paging);
           if (after === null) break;
         }
-        const until = DateTime.formatIsoDateUtc(DateTime.add(yield* DateTime.now, { days: 1 }));
+        const now = yield* DateTime.now;
+        const until = DateTime.formatIsoDateUtc(DateTime.add(now, { days: 1 }));
         const days: Array<InsightDay> = [];
         for (const level of ["campaign", "ad"] as const) {
           let cursor: string | null = null;
@@ -668,6 +678,7 @@ export const metaAdsNetwork = (settings: MetaAdsSettings) =>
             if (cursor === null) break;
           }
         }
+
         const snapshot: Snapshot = {
           campaigns,
           // A day listed twice is kept once, as last listed.
@@ -757,6 +768,7 @@ export const metaAdsNetwork = (settings: MetaAdsSettings) =>
           after = nextCursor(listed.paging);
           if (after === null) break;
         }
+
         return collected;
       });
 
@@ -836,6 +848,7 @@ export const metaAdsNetwork = (settings: MetaAdsSettings) =>
             .filter((each) => each.status === "granted")
             .map((each) => each.permission);
           if (!granted.includes(readScope)) return yield* SignInFailed.make({ reason: "refused" });
+
           return { person: idOf(user.id), token };
         }).pipe(
           Effect.mapError((failure) =>
@@ -882,6 +895,7 @@ export const metaAdsNetwork = (settings: MetaAdsSettings) =>
             after = nextCursor(listed.paging);
             if (after === null) return { accounts, complete: true };
           }
+
           return { accounts, complete: false };
         }),
     };

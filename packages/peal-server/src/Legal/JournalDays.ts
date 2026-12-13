@@ -30,6 +30,7 @@ export const JournalDaysLive = Layer.effect(
     const legal = yield* LegalInternalApi.Client;
     const context = yield* Effect.context<Domain.Api.ClientKey<"legal-internal">>();
     const opened = yield* Ref.make<ReadonlySet<string>>(new Set());
+
     return {
       open: (day) =>
         Effect.gen(function* () {

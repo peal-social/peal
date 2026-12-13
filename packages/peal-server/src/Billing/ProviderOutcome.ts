@@ -29,24 +29,24 @@ export const ProviderOutcome = Schema.Union([
 ]);
 export type ProviderOutcome = typeof ProviderOutcome.Type;
 
-const tagOf = (error: unknown): string =>
-  Predicate.hasProperty(error, "_tag") && typeof error._tag === "string" ? error._tag : "unknown";
+const tagOf = (cause: unknown): string =>
+  Predicate.hasProperty(cause, "_tag") && Predicate.isString(cause._tag) ? cause._tag : "unknown";
 
-const codeOf = (error: unknown): string | undefined =>
-  Predicate.hasProperty(error, "code") && typeof error.code === "string" ? error.code : undefined;
+const codeOf = (cause: unknown): string | undefined =>
+  Predicate.hasProperty(cause, "code") && Predicate.isString(cause.code) ? cause.code : undefined;
 
 /**
  * Sorts an error of the provider's SDK. `refusals` are the codes of an
  * invalid request the caller takes as refused for good; any other invalid
  * request is `unknown`.
  */
-export const outcomeOf = (error: unknown, refusals: ReadonlySet<string>): ProviderOutcome => {
-  if (isTransientError(error) || isAuthError(error))
-    return { sort: "unavailable", tag: tagOf(error) };
-  const code = codeOf(error);
-  if (tagOf(error) === "InvalidRequestError" && code !== undefined && refusals.has(code))
+export const outcomeOf = (cause: unknown, refusals: ReadonlySet<string>): ProviderOutcome => {
+  if (isTransientError(cause) || isAuthError(cause))
+    return { sort: "unavailable", tag: tagOf(cause) };
+  const code = codeOf(cause);
+  if (tagOf(cause) === "InvalidRequestError" && code !== undefined && refusals.has(code))
     return { sort: "refused", code };
-  return { sort: "unknown", tag: tagOf(error), code };
+  return { sort: "unknown", tag: tagOf(cause), code };
 };
 
 /**

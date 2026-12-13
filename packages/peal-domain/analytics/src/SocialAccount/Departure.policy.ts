@@ -26,6 +26,7 @@ export const DepartureLive = Departure.toLayer(
   Effect.gen(function* () {
     const socialAccounts = yield* SocialAccount;
     const claims = yield* Claim;
+
     return Effect.fn(function* ({ source, event }) {
       const socialAccountId = source.id;
       const returnable = event.cause === "disconnected";

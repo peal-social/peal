@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import { NoticeAddressed } from "./AddressNotice.command.ts";
 import { NoticeExpired } from "./ExpireNotice.command.ts";
 import { NoticeIssued } from "./IssueNotice.command.ts";
@@ -15,27 +16,24 @@ import { NoticeResolved } from "./ResolveNotice.command.ts";
  */
 export class Tombstone extends Domain.Compaction("Tombstone", {
   of: Notice,
-  rollup: (s) => {
-    switch (s._tag) {
-      case "Absent":
-        return [];
-      case "Settled":
-        return [NoticeResolved.make({ resolvedAt: s.resolvedAt })];
-      case "Expired":
-        return [NoticeExpired.make({ expiredAt: s.expiredAt })];
-      case "Issued":
-        return [
-          NoticeIssued.make({
-            workspaceId: s.workspaceId,
-            kind: s.kind,
-            audience: s.audience,
-            issuedAt: s.issuedAt,
-          }),
-          ...(s.readers === null ? [] : [NoticeAddressed.make({ readers: s.readers })]),
-          ...(s.resolvedAt === null ? [] : [NoticeResolved.make({ resolvedAt: s.resolvedAt })]),
-        ];
-    }
-  },
+  rollup: (s) =>
+    Match.valueTags(s, {
+      Absent: () => [],
+      Settled: (settled) => [NoticeResolved.make({ resolvedAt: settled.resolvedAt })],
+      Expired: (expired) => [NoticeExpired.make({ expiredAt: expired.expiredAt })],
+      Issued: (issued) => [
+        NoticeIssued.make({
+          workspaceId: issued.workspaceId,
+          kind: issued.kind,
+          audience: issued.audience,
+          issuedAt: issued.issuedAt,
+        }),
+        ...(issued.readers === null ? [] : [NoticeAddressed.make({ readers: issued.readers })]),
+        ...(issued.resolvedAt === null
+          ? []
+          : [NoticeResolved.make({ resolvedAt: issued.resolvedAt })]),
+      ],
+    }),
 }) {}
 
 /** The events a tombstone replaces are let go: their retention ended. */

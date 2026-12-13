@@ -22,7 +22,12 @@
   "targetDefaults": {
     "typecheck": {
       "cache": true,
-      "inputs": ["default", "^default", { "runtime": "node_modules/.bin/tsc --version" }]
+      "inputs": [
+        "default",
+        "^default",
+        { "runtime": "node_modules/.bin/tsc --version" },
+        { "runtime": "node_modules/.bin/tsrs --version" }
+      ]
     },
     "build": {
       "dependsOn": ["^build"],

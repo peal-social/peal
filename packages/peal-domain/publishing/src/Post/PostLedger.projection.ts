@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import { PostApproved } from "../Approval/ApprovePost.command.ts";
 import { PostRejected } from "../Approval/RejectPost.command.ts";
 import { queueOfSlot } from "../Queue/Slot.id.ts";
@@ -71,16 +72,17 @@ const targetsOf = (targets: ReadonlyArray<Destination>) =>
 export const PostLedgerLive = PostLedger.toLayer(
   Effect.gen(function* () {
     const index = yield* PostIndex;
+
     return {
       write: Effect.fn(function* (batch) {
         for (const { key, event, envelope } of batch) {
           const postId = key.id;
-          switch (event._tag) {
-            case "PostCreated":
-              yield* index.insert(
+          yield* Match.valueTags(event, {
+            PostCreated: (created) =>
+              index.insert(
                 {
                   postId,
-                  workspaceId: event.workspaceId,
+                  workspaceId: created.workspaceId,
                   status: "draft",
                   result: null,
                   scheduledAt: null,
@@ -88,58 +90,40 @@ export const PostLedgerLive = PostLedger.toLayer(
                   socialAccountIds: [],
                   tagIds: [],
                   queueId: null,
-                  firstLine: firstLineOf(event.content),
+                  firstLine: firstLineOf(created.content),
                 },
-                targetsOf(event.targets),
-              );
-              break;
-            case "PostEdited":
-              yield* index.update(postId, {
-                targets: targetsOf(event.targets),
-                firstLine: firstLineOf(event.content),
-              });
-              break;
-            case "TargetDropped":
-              yield* index.dropTarget(postId, event.targetId);
-              break;
-            case "PostTagged":
-              yield* index.update(postId, { tagIds: event.tagIds });
-              break;
-            case "PostScheduled":
-              yield* index.update(postId, {
+                targetsOf(created.targets),
+              ),
+            PostEdited: (edited) =>
+              index.update(postId, {
+                targets: targetsOf(edited.targets),
+                firstLine: firstLineOf(edited.content),
+              }),
+            TargetDropped: (dropped) => index.dropTarget(postId, dropped.targetId),
+            PostTagged: (tagged) => index.update(postId, { tagIds: tagged.tagIds }),
+            PostScheduled: (scheduled) =>
+              index.update(postId, {
                 status: "scheduled",
-                scheduledAt: event.schedule.at,
-                queueId: event.slot === null ? null : queueOfSlot(event.slot),
-              });
-              break;
-            case "ApprovalRequested":
-              yield* index.update(postId, {
+                scheduledAt: scheduled.schedule.at,
+                queueId: scheduled.slot === null ? null : queueOfSlot(scheduled.slot),
+              }),
+            ApprovalRequested: (requested) =>
+              index.update(postId, {
                 status: "pendingApproval",
-                scheduledAt: event.schedule.at,
-                queueId: event.slot === null ? null : queueOfSlot(event.slot),
-              });
-              break;
-            case "PostApproved":
+                scheduledAt: requested.schedule.at,
+                queueId: requested.slot === null ? null : queueOfSlot(requested.slot),
+              }),
+            PostApproved: (approved) =>
               // An approval past the post's time sends it back to draft, approved.
-              yield* index.update(postId, { status: event.late ? "draft" : "scheduled" });
-              break;
-            case "PostRejected":
-            case "PostUnscheduled":
-              yield* index.update(postId, { status: "draft" });
-              break;
-            case "PostCancelled":
-              yield* index.update(postId, { status: "cancelled" });
-              break;
-            case "PublishingStarted":
-              yield* index.update(postId, { status: "publishing" });
-              break;
-            case "PostFinished":
-              yield* index.update(postId, { status: "finished", result: event.result });
-              break;
-            case "PostDeleted":
-              yield* index.remove(postId);
-              break;
-          }
+              index.update(postId, { status: approved.late ? "draft" : "scheduled" }),
+            PostRejected: () => index.update(postId, { status: "draft" }),
+            PostUnscheduled: () => index.update(postId, { status: "draft" }),
+            PostCancelled: () => index.update(postId, { status: "cancelled" }),
+            PublishingStarted: () => index.update(postId, { status: "publishing" }),
+            PostFinished: (finished) =>
+              index.update(postId, { status: "finished", result: finished.result }),
+            PostDeleted: () => index.remove(postId),
+          });
         }
       }),
       // A rewrite of a post: removed (a deleted workspace's erasure), its row goes, its first

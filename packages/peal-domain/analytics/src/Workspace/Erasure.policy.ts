@@ -30,6 +30,7 @@ export const ErasureLive = Erasure.toLayer(
     const posts = yield* Post;
     const socialAccounts = yield* SocialAccount;
     const snapshots = yield* Snapshots;
+
     return Effect.fn(function* ({ source }) {
       const workspaceId = source.id;
       const targets = yield* snapshots.postsIn(workspaceId);

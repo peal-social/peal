@@ -1,6 +1,7 @@
 import type * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import { InternalApi as AnalyticsInternalApi } from "peal-domain-analytics/InternalApi.api";
 import { InternalApi as InboxInternalApi } from "peal-domain-inbox/InternalApi.api";
@@ -10,34 +11,27 @@ import { ReviewLocations } from "../Inbox/ReviewLocations.ts";
 import { type Issuing, issueNotice } from "../Notifications/Issue.ts";
 import { publishEvent, type Publishing } from "../Webhooks/Publish.ts";
 
-/** The webhook event a fact tells, as the catalogue spells it. */
-const typeOf = (fact: Fact): string => {
-  switch (fact._tag) {
-    case "Connected":
-      return "social_account.connected";
-    case "Disconnected":
-      return "social_account.disconnected";
-    case "Disabled":
-      return "social_account.disabled";
-    case "Enabled":
-      return "social_account.enabled";
-    case "ReconnectNeeded":
-      return "social_account.reconnect_needed";
-    case "Expiring":
-      return "social_account.expiring";
-  }
+const webhookTypeByTag: Readonly<Record<Fact["_tag"], string>> = {
+  Connected: "social_account.connected",
+  Disconnected: "social_account.disconnected",
+  Disabled: "social_account.disabled",
+  Enabled: "social_account.enabled",
+  ReconnectNeeded: "social_account.reconnect_needed",
+  Expiring: "social_account.expiring",
 };
 
-const dataOf = (fact: Fact): Record<string, unknown> => {
+/** The webhook event a fact tells, as the catalogue spells it. */
+const typeOf = (fact: Fact): string => webhookTypeByTag[fact._tag];
+
+const dataOf = (fact: Fact) => {
   const base = { socialAccountId: fact.socialAccountId, platform: fact.platform };
-  switch (fact._tag) {
-    case "Connected":
-      return { ...base, reconnected: fact.reconnected };
-    case "Expiring":
-      return { ...base, expiresAt: fact.expiresAt };
-    default:
-      return base;
-  }
+  return Match.value(fact).pipe(
+    Match.tags({
+      Connected: ({ reconnected }) => ({ ...base, reconnected }),
+      Expiring: ({ expiresAt }) => ({ ...base, expiresAt }),
+    }),
+    Match.orElse(() => base),
+  );
 };
 
 /**
@@ -63,6 +57,7 @@ export const AnnouncementsLive = Layer.effect(
       | Domain.Api.ClientKey<"analytics-internal">
       | typeof AnalyticsInternalApi.Client.Identifier
     >();
+
     return Announcements.of({
       announce: (fact) =>
         Effect.gen(function* () {
@@ -75,52 +70,53 @@ export const AnnouncementsLive = Layer.effect(
             type: typeOf(fact),
             data: dataOf(fact),
           });
-          switch (fact._tag) {
-            case "ReconnectNeeded":
-              return yield* issueNotice({
-                noticeId: `social-accounts:reconnect:${fact.eventId}`,
-                workspaceId: fact.workspaceId,
+          return yield* Match.valueTags(fact, {
+            ReconnectNeeded: (f) =>
+              issueNotice({
+                noticeId: `social-accounts:reconnect:${f.eventId}`,
+                workspaceId: f.workspaceId,
                 kind: {
                   _tag: "SocialAccountReconnectRequired",
-                  socialAccountId: fact.socialAccountId,
+                  socialAccountId: f.socialAccountId,
                 },
-              });
-            case "Expiring":
-              return yield* issueNotice({
-                noticeId: `social-accounts:expiring:${fact.eventId}`,
-                workspaceId: fact.workspaceId,
+              }),
+            Expiring: (f) =>
+              issueNotice({
+                noticeId: `social-accounts:expiring:${f.eventId}`,
+                workspaceId: f.workspaceId,
                 kind: {
                   _tag: "SocialAccountReconnectSoon",
-                  socialAccountId: fact.socialAccountId,
-                  expiresAt: fact.expiresAt,
+                  socialAccountId: f.socialAccountId,
+                  expiresAt: f.expiresAt,
                 },
-              });
-            case "Connected":
-              if (
+              }),
+            Connected: (f) => {
+              const follow =
                 Option.isSome(reviewLocations) &&
-                (fact.platform === "googleBusiness" || fact.platform === "facebook")
-              ) {
-                yield* reviewLocations.value.follow(
-                  fact.socialAccountId,
-                  fact.workspaceId,
-                  fact.occurredAt,
-                );
-              }
-              return yield* trackConnected(fact);
-            case "Disconnected":
-              if (Option.isSome(reviewLocations)) {
-                yield* reviewLocations.value.forget(fact.socialAccountId);
-              }
-              yield* untrackDisconnected(fact.socialAccountId, fact.cause);
-              return yield* inbox
-                .ForgetSocialAccount(
-                  { socialAccountId: fact.socialAccountId },
-                  { commandId: `gone:${fact.eventId}` },
-                )
-                .pipe(Effect.orDie, Effect.asVoid);
-            default:
-              return;
-          }
+                (f.platform === "googleBusiness" || f.platform === "facebook")
+                  ? reviewLocations.value.follow(f.socialAccountId, f.workspaceId, f.occurredAt)
+                  : Effect.void;
+              return follow.pipe(Effect.andThen(trackConnected(f)));
+            },
+            Disconnected: (f) => {
+              const forget = Option.isSome(reviewLocations)
+                ? reviewLocations.value.forget(f.socialAccountId)
+                : Effect.void;
+              return forget.pipe(
+                Effect.andThen(untrackDisconnected(f.socialAccountId, f.cause)),
+                Effect.andThen(
+                  inbox
+                    .ForgetSocialAccount(
+                      { socialAccountId: f.socialAccountId },
+                      { commandId: `gone:${f.eventId}` },
+                    )
+                    .pipe(Effect.orDie, Effect.asVoid),
+                ),
+              );
+            },
+            Disabled: () => Effect.void,
+            Enabled: () => Effect.void,
+          });
         }).pipe(Effect.provide(context)),
     });
   }),

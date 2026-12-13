@@ -89,7 +89,13 @@ const rejections = [
   EndpointNotFound,
   EndpointTaken,
 ] as const;
-const encodeRejection = Schema.encodeUnknownOption(Schema.Union(rejections));
+const RejectionUnion = Schema.Union(rejections);
+const encodeRejection = Schema.encodeUnknownOption(RejectionUnion);
+
+export interface WebhookRefusal {
+  readonly status: number;
+  readonly body: { readonly message: string } & (typeof RejectionUnion)["Encoded"];
+}
 
 /** What a schema declares of itself: its status and its description. */
 const Declared = Schema.Struct({ httpApiStatus: Schema.Int, description: Schema.String });
@@ -101,13 +107,8 @@ const declaredOf = (schema: Schema.Top) =>
  * tag, its own fields and its description as `message`. None for anything
  * else.
  */
-export const refusalOf = (
-  error: unknown,
-): Option.Option<{
-  readonly status: number;
-  readonly body: { readonly _tag: string; readonly [field: string]: unknown };
-}> =>
-  Option.flatMap(encodeRejection(error), (encoded) => {
+export const refusalOf = (cause: unknown): Option.Option<WebhookRefusal> =>
+  Option.flatMap(encodeRejection(cause), (encoded) => {
     const schema = rejections.find((rejection) => rejection.tag === encoded._tag);
     return schema === undefined
       ? Option.none()
@@ -167,9 +168,9 @@ const refusal = <E>(error: E) =>
   });
 
 /** A body that is no JSON, or not what the route takes: `InvalidRequest`, each problem with its place. */
-const invalidBody = (error: unknown) => {
-  const issues = Schema.isSchemaError(error)
-    ? issuesOf(error, ["body"])
+const invalidBody = (cause: unknown) => {
+  const issues = Schema.isSchemaError(cause)
+    ? issuesOf(cause, ["body"])
     : [{ message: "The body is not JSON.", path: ["body"] }];
   const first = issues[0];
   return InvalidRequest.make({
@@ -187,6 +188,7 @@ const requestOf = <A, I>(schema: Schema.Codec<A, I>) =>
       Effect.flatMap(Schema.decodeUnknownEffect(schema)),
       Effect.mapError(invalidBody),
     );
+
     return { headers: atSurface("api", request.headers), workspaceId, body };
   });
 
@@ -231,7 +233,8 @@ export const WebhookRoutes = Layer.mergeAll(
     "/api/webhooks/endpoints/:endpointId/rotate",
     Effect.gen(function* () {
       const { headers, workspaceId } = yield* requestOf(Schema.Unknown);
-      const endpointId = yield* endpointOf(yield* HttpRouter.params);
+      const params = yield* HttpRouter.params;
+      const endpointId = yield* endpointOf(params);
       const rotated = yield* rotateSecret({ workspaceId, endpointId }, headers);
       return yield* HttpServerResponse.json(
         { endpoint: rotated.endpoint, secret: Redacted.value(rotated.secret) },
@@ -244,7 +247,8 @@ export const WebhookRoutes = Layer.mergeAll(
     "/api/webhooks/endpoints/:endpointId",
     Effect.gen(function* () {
       const { headers, workspaceId, body } = yield* requestOf(Change);
-      const endpointId = yield* endpointOf(yield* HttpRouter.params);
+      const params = yield* HttpRouter.params;
+      const endpointId = yield* endpointOf(params);
       const { headers: given, ...rest } = body;
       const updated = yield* updateEndpoint(
         {

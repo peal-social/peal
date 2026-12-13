@@ -57,6 +57,7 @@ export class Tag extends Domain.Aggregate(
       RemoveTag: Effect.fn(function* (s, cmd) {
         if (s._tag !== "Kept") return yield* TagNotFound.make({ tagId: cmd.tagId });
         yield* memberWith(updatePosts, s.workspaceId);
+
         return [TagRemoved.make({ freedName: nameKeyOf(s.workspaceId, "tag", s.name) })];
       }),
     },

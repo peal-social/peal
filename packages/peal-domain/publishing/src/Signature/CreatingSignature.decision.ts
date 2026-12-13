@@ -40,6 +40,7 @@ export class CreatingSignature extends Domain.Decision(CreateSignature, {
     if (!hasRoom(saved.state, "signature", cmd.signatureId)) {
       return yield* LimitReached.make({ kind: "signature", maximum: limits.signature });
     }
+
     return [
       signature.record(
         SignatureCreated.make({

@@ -80,6 +80,7 @@
     "sharp": "0.35.5"
   },
   "devDependencies": {
+    "@anomaly/tear": "0.3.1",
     "@effect/vitest": "4.2.0",
     "@types/node": "26.6.6",
     "@types/pg": "8.23.1",

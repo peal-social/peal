@@ -75,6 +75,7 @@ export const AbilitiesLive = Abilities.toLayer(
       if (actor._tag !== "Member") return yield* MissingPermission.make({ permission: readInbox });
       if (facts._tag !== "Known" || facts.workspaceId !== actor.workspaceId)
         return yield* SocialAccountNotFound.make({ socialAccountId });
+
       const { platform, replying, moderating, messaging } = facts;
       const liking = facts.liking ?? replying;
       return {

@@ -18,7 +18,7 @@ import { jobs } from "./Jobs.ts";
 // the crons, and the social accounts their workspaces must connect again.
 // Ids, counts and times only.
 
-const answer = (status: number, body: unknown) =>
+const answer = <T>(status: number, body: T) =>
   HttpServerResponse.jsonUnsafe(body, { status, headers: { "cache-control": "no-store" } });
 
 /** The release the server runs: `OTEL_SERVICE_VERSION`, which a stage sets to its release; null when unset. */
@@ -65,13 +65,15 @@ const health = Effect.gen(function* () {
     ],
     { concurrency: 3 },
   );
+
   const waiting = Object.entries(reconnecting?.accounts ?? {});
+  const configuredRelease = yield* release.pipe(Effect.orElseSucceed(() => Option.none<string>()));
+  const now = yield* DateTime.now;
+
   return answer(200, {
     ready,
-    release: Option.getOrNull(
-      yield* release.pipe(Effect.orElseSucceed(() => Option.none<string>())),
-    ),
-    checkedAt: DateTime.formatIso(yield* DateTime.now),
+    release: Option.getOrNull(configuredRelease),
+    checkedAt: DateTime.formatIso(now),
     cluster: facts,
     crons: cronsOf(),
     reconnecting: {

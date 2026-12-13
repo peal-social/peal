@@ -171,6 +171,7 @@ export const OAuthAppsStoreLive = Layer.effect(
           const opened = yield* cipher
             .open(row.sealedClientSecret, aadOf(workspaceId, id))
             .pipe(Effect.option);
+
           return Option.map(opened, (plain) => ({
             id: row.id,
             platform: row.platform,
@@ -188,6 +189,7 @@ export const OAuthAppsStoreLive = Layer.effect(
           const opened = yield* cipher
             .open(row.sealedClientSecret, aadOf(row.workspaceId, row.id))
             .pipe(Effect.option);
+
           return Option.map(opened, (plain) => ({
             id: row.id,
             platform: row.platform,
@@ -217,6 +219,7 @@ export const OAuthAppsStoreLive = Layer.effect(
             updatedAt: now,
           };
           yield* rows.insert(row);
+
           return summaryOf(row);
         }),
       update: (workspaceId, id, patch) =>
@@ -239,6 +242,7 @@ export const OAuthAppsStoreLive = Layer.effect(
             updatedAt: now,
           };
           const ok = yield* rows.update(updated);
+
           return ok ? Option.some(summaryOf(updated)) : Option.none();
         }),
       remove: (workspaceId, id) => rows.remove(workspaceId, id),

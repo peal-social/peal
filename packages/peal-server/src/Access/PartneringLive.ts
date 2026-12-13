@@ -14,6 +14,7 @@ export const PartneringLive = Layer.effect(
   Partnering,
   Effect.gen(function* () {
     const selfService = yield* partnerSelfService;
+
     return (effect) => Effect.provideService(effect, PartnerTerms, { selfService });
   }),
 );

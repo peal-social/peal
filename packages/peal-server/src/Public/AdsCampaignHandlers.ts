@@ -1,5 +1,6 @@
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import { type AdEntityStatus } from "peal-contract/AdsSchemas";
 import {
   AccountUnusable,
@@ -129,10 +130,13 @@ export const withCampaignHandlers = (
           if (planned._tag === "Invalid") {
             return yield* InvalidBoost.make({ violations: [...planned.violations] });
           }
-          const dryId =
-            payload.commitmentId === undefined
-              ? BoostId.make(yield* randomUuid)
-              : yield* decodeWith(BoostId, ["body", "commitmentId"])(payload.commitmentId);
+          let dryId: BoostId;
+          if (payload.commitmentId === undefined) {
+            const rawDryId = yield* randomUuid;
+            dryId = BoostId.make(rawDryId);
+          } else {
+            dryId = yield* decodeWith(BoostId, ["body", "commitmentId"])(payload.commitmentId);
+          }
           const ceilingState = yield* answers.Spending.get(networkAccountId, {
             headers: atSurface("api", request.headers),
           }).pipe(
@@ -148,21 +152,14 @@ export const withCampaignHandlers = (
             committed: planned.plan.committed,
           });
           if (admitted._tag !== "SpendCommitted") {
-            switch (admitted._tag) {
-              case "BoostExists":
-                return yield* BoostExists.make({ boostId: admitted.boostId });
-              case "SpendingOff":
-                return yield* SpendingOff.make({});
-              case "HeldElsewhere":
-                return yield* HeldElsewhere.make({});
-              case "CurrencyMismatch":
-                return yield* CurrencyMismatch.make({
-                  expected: admitted.expected,
-                  given: admitted.given,
-                });
-              case "CeilingExceeded":
-                return yield* ceilingExceeded(admitted);
-            }
+            return yield* Match.valueTags(admitted, {
+              BoostExists: (e) => BoostExists.make({ boostId: e.boostId }),
+              SpendingOff: () => SpendingOff.make({}),
+              HeldElsewhere: () => HeldElsewhere.make({}),
+              CurrencyMismatch: (e) =>
+                CurrencyMismatch.make({ expected: e.expected, given: e.given }),
+              CeilingExceeded: (e) => ceilingExceeded(e),
+            });
           }
           return {
             dryRun: true,
@@ -189,9 +186,13 @@ export const withCampaignHandlers = (
           canonicalBody,
         );
         const callerId = payload.commitmentId !== undefined;
-        const commitmentId = callerId
-          ? yield* decodeWith(BoostId, ["body", "commitmentId"])(payload.commitmentId)
-          : BoostId.make(yield* keys.idOf("standalone"));
+        let commitmentId: BoostId;
+        if (callerId) {
+          commitmentId = yield* decodeWith(BoostId, ["body", "commitmentId"])(payload.commitmentId);
+        } else {
+          const rawCommitmentId = yield* keys.idOf("standalone");
+          commitmentId = BoostId.make(rawCommitmentId);
+        }
 
         const { adapter, reach } = yield* reachFor(adAccountId);
         const createCampaignOp = yield* requireManagementOp(adapter, "createCampaign");
@@ -272,6 +273,7 @@ export const withCampaignHandlers = (
                 name: payload.name,
                 creative: payload.creative,
               });
+
               return { campaign, adSet, ad };
             }),
           )
@@ -332,8 +334,13 @@ export const withCampaignHandlers = (
         if (activation._tag === "Failure") {
           if (activation.failure._tag === "OutcomeUnknown" || activation.failure._tag === "Lost") {
             const settled = yield* settleActivationOutcome(adapter, reach, created.campaign.id);
-            finalStatus =
-              settled === "active" ? "active" : settled === "paused" ? "paused" : "unconfirmed";
+            if (settled === "active") {
+              finalStatus = "active";
+            } else if (settled === "paused") {
+              finalStatus = "paused";
+            } else {
+              finalStatus = "unconfirmed";
+            }
             if (finalStatus === "paused") {
               yield* pauseCommitment(adAccountId, commitmentId, reserved.committed);
             }
@@ -344,7 +351,8 @@ export const withCampaignHandlers = (
         }
 
         if (finalStatus === "active") {
-          yield* managed.count(adAccountId, [created.ad.id], yield* nowDate);
+          const countedAt = yield* nowDate;
+          yield* managed.count(adAccountId, [created.ad.id], countedAt);
         }
 
         return {
@@ -402,7 +410,8 @@ export const withCampaignHandlers = (
             headers["idempotency-key"],
             payload,
           );
-          reservedId = BoostId.make(yield* keys.idOf("campaign"));
+          const rawReservedId = yield* keys.idOf("campaign");
+          reservedId = BoostId.make(rawReservedId);
           const { reply } = yield* ads
             .ReserveSpend(
               {
@@ -484,13 +493,16 @@ export const withCampaignHandlers = (
             if (reservedId !== null) yield* releaseCommitment(adAccountId, reservedId);
             return yield* mapNetworkError(adAccountId, "campaign", created.id)(activated.failure);
           }
-          yield* managed.count(adAccountId, [created.id], yield* nowDate);
+          const countedAt = yield* nowDate;
+          yield* managed.count(adAccountId, [created.id], countedAt);
+
           return toCampaignDetails(adAccountId, account.currency, activated.success);
         }
 
         if (reservedId !== null) {
           yield* pauseCommitment(adAccountId, reservedId, reservedAmount);
         }
+
         return toCampaignDetails(adAccountId, account.currency, created);
       }),
     )
@@ -565,8 +577,10 @@ export const withCampaignHandlers = (
           }
         }
         if (activatedIds.length > 0) {
-          yield* managed.count(adAccountId, activatedIds, yield* nowDate);
+          const countedAt = yield* nowDate;
+          yield* managed.count(adAccountId, activatedIds, countedAt);
         }
+
         return { results };
       }),
     )
@@ -590,6 +604,7 @@ export const withCampaignHandlers = (
             objectId: params.campaignId,
           });
         }
+
         return toCampaignDetails(adAccountId, account.currency, found);
       }),
     )
@@ -626,7 +641,8 @@ export const withCampaignHandlers = (
             { params, payload },
             params.campaignId,
           );
-          reservedId = BoostId.make(yield* keys.idOf("campaign-update"));
+          const rawReservedId = yield* keys.idOf("campaign-update");
+          reservedId = BoostId.make(rawReservedId);
           yield* ads
             .ReserveSpend(
               {
@@ -681,6 +697,7 @@ export const withCampaignHandlers = (
             ),
             Effect.mapError(mapNetworkError(adAccountId, "campaign", params.campaignId)),
           );
+
         return toCampaignDetails(adAccountId, account.currency, updated);
       }),
     )
@@ -758,8 +775,10 @@ export const withCampaignHandlers = (
           return yield* mapNetworkError(adAccountId, "campaign", params.campaignId)(result.failure);
         }
         if (result.success.status === "active" || result.success.status === "inReview") {
-          yield* managed.count(adAccountId, [result.success.id], yield* nowDate);
+          const countedAt = yield* nowDate;
+          yield* managed.count(adAccountId, [result.success.id], countedAt);
         }
+
         return toCampaignDetails(adAccountId, account.currency, result.success);
       }),
     )
@@ -809,13 +828,15 @@ export const withCampaignHandlers = (
             .pipe(Effect.result);
           if (turned._tag === "Success") {
             status = turned.success.status;
-            yield* managed.count(adAccountId, [copied.copiedId], yield* nowDate);
+            const countedAt = yield* nowDate;
+            yield* managed.count(adAccountId, [copied.copiedId], countedAt);
           } else if (turned.failure._tag === "OutcomeUnknown" || turned.failure._tag === "Lost") {
             status = yield* settleActivationOutcome(adapter, reach, copied.copiedId);
           } else {
             return yield* mapNetworkError(adAccountId, "campaign", copied.copiedId)(turned.failure);
           }
         }
+
         return { sourceId: params.campaignId, copiedId: copied.copiedId, status };
       }),
     )
@@ -856,6 +877,7 @@ export const withCampaignHandlers = (
               const campaignsPage = yield* listCampaignsOp({ ...reach, limit: 200 });
               const adSetsPage = yield* listAdSetsOp({ ...reach, limit: 200 });
               const adsPage = yield* listAdsOp({ ...reach, limit: 200 });
+
               return { campaignsPage, adSetsPage, adsPage };
             }),
           )
@@ -961,12 +983,12 @@ export const withCampaignHandlers = (
           const campaignPrimary = primaryMap.has(campaign.id)
             ? metricsFor(primaryMap, campaign.id)
             : sumTreeMetrics(childSets.map((s) => s.metrics));
-          const campaignCompare =
-            compareMap === null
-              ? null
-              : compareMap.has(campaign.id)
-                ? metricsFor(compareMap, campaign.id)
-                : sumTreeMetrics(childSets.map((s) => s.comparison ?? emptyTreeMetrics));
+          let campaignCompare: ReturnType<typeof sumTreeMetrics> | null = null;
+          if (compareMap !== null) {
+            campaignCompare = compareMap.has(campaign.id)
+              ? metricsFor(compareMap, campaign.id)
+              : sumTreeMetrics(childSets.map((s) => s.comparison ?? emptyTreeMetrics));
+          }
           return {
             id: campaign.id,
             name: campaign.name,

@@ -24,6 +24,7 @@ export class DigestTiming extends Domain.Policy(
 export const DigestTimingLive = DigestTiming.toLayer(
   Effect.gen(function* () {
     const preferences = yield* Preferences;
+
     return Effect.fn(function* ({ source, event, envelope }) {
       if (event._tag === "DigestTurnedOff") {
         yield* preferences

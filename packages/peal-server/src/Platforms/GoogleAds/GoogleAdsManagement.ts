@@ -76,46 +76,42 @@ const idFromResource = (resourceName: string | undefined): string => {
   return parts.at(-1) ?? resourceName;
 };
 
-const toGoogleStatus = (status: AdWritableStatus): "ENABLED" | "PAUSED" | "REMOVED" => {
-  switch (status) {
-    case "active":
-      return "ENABLED";
-    case "archived":
-      return "REMOVED";
-    default:
-      return "PAUSED";
-  }
-};
+const googleStatusByWritable: Readonly<Record<AdWritableStatus, "ENABLED" | "PAUSED" | "REMOVED">> =
+  {
+    active: "ENABLED",
+    paused: "PAUSED",
+    archived: "REMOVED",
+  };
 
-const fromGoogleStatus = (status: string | undefined): AdEntityStatus => {
-  switch (status) {
-    case "ENABLED":
-      return "active";
-    case "PAUSED":
-      return "paused";
-    case "REMOVED":
-      return "archived";
-    default:
-      return "other";
-  }
+const toGoogleStatus = (status: AdWritableStatus): "ENABLED" | "PAUSED" | "REMOVED" =>
+  googleStatusByWritable[status];
+
+const entityStatusByGoogle: ReadonlyMap<string, AdEntityStatus> = new Map([
+  ["ENABLED", "active"],
+  ["PAUSED", "paused"],
+  ["REMOVED", "archived"],
+]);
+
+const fromGoogleStatus = (status: string | undefined): AdEntityStatus =>
+  status === undefined ? "other" : (entityStatusByGoogle.get(status) ?? "other");
+
+const channelTypeByObjective: Readonly<
+  Record<AdObjective, "SEARCH" | "DISPLAY" | "PERFORMANCE_MAX" | "DEMAND_GEN">
+> = {
+  awareness: "DISPLAY",
+  sales: "PERFORMANCE_MAX",
+  appPromotion: "PERFORMANCE_MAX",
+  videoViews: "DEMAND_GEN",
+  engagement: "DEMAND_GEN",
+  traffic: "SEARCH",
+  leads: "SEARCH",
+  messages: "SEARCH",
+  calls: "SEARCH",
 };
 
 const channelTypeFor = (
   objective: AdObjective,
-): "SEARCH" | "DISPLAY" | "PERFORMANCE_MAX" | "DEMAND_GEN" => {
-  switch (objective) {
-    case "awareness":
-      return "DISPLAY";
-    case "sales":
-    case "appPromotion":
-      return "PERFORMANCE_MAX";
-    case "videoViews":
-    case "engagement":
-      return "DEMAND_GEN";
-    default:
-      return "SEARCH";
-  }
-};
+): "SEARCH" | "DISPLAY" | "PERFORMANCE_MAX" | "DEMAND_GEN" => channelTypeByObjective[objective];
 
 const readOnly = NetworkRefused.make({ kind: "other", code: "readOnly" });
 const searchLimits = { maxBytes: 16 * 1024 * 1024, timeout: Duration.seconds(60) };
@@ -274,6 +270,7 @@ export const makeGoogleAdsManagement = (deps: GoogleManagementDeps): NetworkMana
           "SELECT campaign.id, campaign.name, campaign.status, campaign.advertising_channel_type, campaign_budget.amount_micros FROM campaign",
           CampaignSearchRow,
         );
+
         const items: ReadonlyArray<ManagedCampaign> = rows
           .filter((r) => r.campaign.id !== undefined)
           .map((r) => ({
@@ -305,6 +302,7 @@ export const makeGoogleAdsManagement = (deps: GoogleManagementDeps): NetworkMana
           `SELECT campaign.id, campaign.name, campaign.status, campaign.advertising_channel_type, campaign_budget.amount_micros FROM campaign WHERE campaign.id = ${reach.campaignId}`,
           CampaignSearchRow,
         );
+
         const row = rows[0];
         if (row === undefined || row.campaign.id === undefined) return null;
         return {
@@ -364,6 +362,7 @@ export const makeGoogleAdsManagement = (deps: GoogleManagementDeps): NetworkMana
               ],
             }).pipe(google(access, {}, headers)),
           );
+
           const campaignId = idFromResource(campRes.results?.[0]?.resourceName);
           return {
             id: campaignId,
@@ -386,8 +385,12 @@ export const makeGoogleAdsManagement = (deps: GoogleManagementDeps): NetworkMana
           const access = yield* accessFor(reach);
           const customerId = customerIdOf(reach.networkAccountId);
           const resourceName = `customers/${customerId}/campaigns/${reach.campaignId}`;
+          interface CampaignUpdate {
+            resourceName: string;
+            name?: string;
+          }
           const mask: Array<string> = [];
-          const update: { resourceName: string; name?: string } = { resourceName };
+          const update: CampaignUpdate = { resourceName };
           if (reach.name !== undefined) {
             update.name = reach.name;
             mask.push("name");
@@ -400,6 +403,7 @@ export const makeGoogleAdsManagement = (deps: GoogleManagementDeps): NetworkMana
               }).pipe(google(access, {}, headers)),
             );
           }
+
           return {
             id: reach.campaignId,
             name: reach.name ?? reach.campaignId,
@@ -448,6 +452,7 @@ export const makeGoogleAdsManagement = (deps: GoogleManagementDeps): NetworkMana
               ],
             }).pipe(google(access, {}, headers)),
           );
+
           return {
             id: reach.campaignId,
             name: reach.campaignId,
@@ -477,6 +482,7 @@ export const makeGoogleAdsManagement = (deps: GoogleManagementDeps): NetworkMana
           `SELECT ad_group.id, ad_group.name, ad_group.status, ad_group.cpc_bid_micros, campaign.id FROM ad_group${where}`,
           AdGroupSearchRow,
         );
+
         const items: ReadonlyArray<ManagedAdSet> = rows
           .filter((r) => r.adGroup.id !== undefined)
           .map((r) => ({
@@ -511,6 +517,7 @@ export const makeGoogleAdsManagement = (deps: GoogleManagementDeps): NetworkMana
           `SELECT ad_group.id, ad_group.name, ad_group.status, ad_group.cpc_bid_micros, campaign.id FROM ad_group WHERE ad_group.id = ${reach.adSetId}`,
           AdGroupSearchRow,
         );
+
         const row = rows[0];
         if (row === undefined || row.adGroup.id === undefined) return null;
         return {
@@ -616,8 +623,13 @@ export const makeGoogleAdsManagement = (deps: GoogleManagementDeps): NetworkMana
         Effect.gen(function* () {
           const access = yield* accessFor(reach);
           const customerId = customerIdOf(reach.networkAccountId);
+          interface AdGroupUpdate {
+            resourceName: string;
+            name?: string;
+            cpcBidMicros?: string;
+          }
           const mask: Array<string> = [];
-          const update: { resourceName: string; name?: string; cpcBidMicros?: string } = {
+          const update: AdGroupUpdate = {
             resourceName: `customers/${customerId}/adGroups/${reach.adSetId}`,
           };
           if (reach.name !== undefined) {
@@ -636,6 +648,7 @@ export const makeGoogleAdsManagement = (deps: GoogleManagementDeps): NetworkMana
               }).pipe(google(access, {}, headers)),
             );
           }
+
           return {
             id: reach.adSetId,
             campaignId: "",
@@ -687,6 +700,7 @@ export const makeGoogleAdsManagement = (deps: GoogleManagementDeps): NetworkMana
               ],
             }).pipe(google(access, {}, headers)),
           );
+
           return {
             id: reach.adSetId,
             campaignId: "",
@@ -709,18 +723,19 @@ export const makeGoogleAdsManagement = (deps: GoogleManagementDeps): NetworkMana
       Effect.gen(function* () {
         const access = yield* accessFor(reach);
         const customerId = customerIdOf(reach.networkAccountId);
-        const where =
-          reach.adSetId !== undefined && /^\d{1,20}$/u.test(reach.adSetId)
-            ? ` WHERE ad_group.id = ${reach.adSetId}`
-            : reach.campaignId !== undefined && /^\d{1,20}$/u.test(reach.campaignId)
-              ? ` WHERE campaign.id = ${reach.campaignId}`
-              : "";
+        let where = "";
+        if (reach.adSetId !== undefined && /^\d{1,20}$/u.test(reach.adSetId)) {
+          where = ` WHERE ad_group.id = ${reach.adSetId}`;
+        } else if (reach.campaignId !== undefined && /^\d{1,20}$/u.test(reach.campaignId)) {
+          where = ` WHERE campaign.id = ${reach.campaignId}`;
+        }
         const rows = yield* gaql(
           access,
           customerId,
           `SELECT ad_group_ad.ad.id, ad_group_ad.ad.name, ad_group_ad.status, ad_group.id, campaign.id FROM ad_group_ad${where}`,
           AdGroupAdSearchRow,
         );
+
         const items: ReadonlyArray<ManagedAd> = rows
           .filter((r) => r.adGroupAd.ad?.id !== undefined)
           .map((r) => ({
@@ -771,6 +786,7 @@ export const makeGoogleAdsManagement = (deps: GoogleManagementDeps): NetworkMana
               ],
             }).pipe(google(access, {}, headers)),
           );
+
           const id = idFromResource(res.results?.[0]?.resourceName);
           return {
             id,
@@ -818,6 +834,7 @@ export const makeGoogleAdsManagement = (deps: GoogleManagementDeps): NetworkMana
               ],
             }).pipe(google(access, {}, headers)),
           );
+
           return {
             id: reach.adId,
             campaignId: null,
@@ -843,17 +860,18 @@ export const makeGoogleAdsManagement = (deps: GoogleManagementDeps): NetworkMana
           `SELECT ad_group_ad.ad.id, ad_group_ad.status, ad_group_ad.policy_summary.approval_status FROM ad_group_ad WHERE ad_group_ad.ad.id = ${adPart}`,
           AdGroupAdSearchRow,
         );
+
         const row = rows[0];
         if (row === undefined) return null;
         const approval = row.adGroupAd.policySummary?.approvalStatus ?? "";
-        const reviewStatus: ManagedAdReview["reviewStatus"] =
-          approval === "APPROVED" || approval === "APPROVED_LIMITED"
-            ? "approved"
-            : approval === "DISAPPROVED"
-              ? "rejected"
-              : approval === "AREA_OF_INTEREST_ONLY"
-                ? "withIssues"
-                : "inReview";
+        let reviewStatus: ManagedAdReview["reviewStatus"] = "inReview";
+        if (approval === "APPROVED" || approval === "APPROVED_LIMITED") {
+          reviewStatus = "approved";
+        } else if (approval === "DISAPPROVED") {
+          reviewStatus = "rejected";
+        } else if (approval === "AREA_OF_INTEREST_ONLY") {
+          reviewStatus = "withIssues";
+        }
         return {
           adId: reach.adId,
           reviewStatus,
@@ -866,21 +884,25 @@ export const makeGoogleAdsManagement = (deps: GoogleManagementDeps): NetworkMana
       Effect.gen(function* () {
         const access = yield* accessFor(reach);
         const customerId = customerIdOf(reach.networkAccountId);
-        const fromResource =
-          reach.level === "ad" ? "ad_group_ad" : reach.level === "adSet" ? "ad_group" : "campaign";
         const deviceSeg = reach.breakdowns.includes("device_platform") ? ", segments.device" : "";
-        const selectCols =
-          reach.level === "ad"
-            ? `ad_group_ad.ad.id, ad_group_ad.ad.name, segments.date${deviceSeg}, metrics.cost_micros, metrics.impressions, metrics.clicks, metrics.conversions`
-            : reach.level === "adSet"
-              ? `ad_group.id, ad_group.name, segments.date${deviceSeg}, metrics.cost_micros, metrics.impressions, metrics.clicks, metrics.conversions`
-              : `campaign.id, campaign.name, segments.date${deviceSeg}, metrics.cost_micros, metrics.impressions, metrics.clicks, metrics.conversions`;
+        const metricCols = `segments.date${deviceSeg}, metrics.cost_micros, metrics.impressions, metrics.clicks, metrics.conversions`;
+        let fromResource = "campaign";
+        let idCols = "campaign.id, campaign.name";
+        if (reach.level === "ad") {
+          fromResource = "ad_group_ad";
+          idCols = "ad_group_ad.ad.id, ad_group_ad.ad.name";
+        } else if (reach.level === "adSet") {
+          fromResource = "ad_group";
+          idCols = "ad_group.id, ad_group.name";
+        }
+        const selectCols = `${idCols}, ${metricCols}`;
         const rows = yield* gaql(
           access,
           customerId,
           `SELECT ${selectCols} FROM ${fromResource} WHERE segments.date BETWEEN '${reach.since}' AND '${reach.until}'`,
           BreakdownRow,
         );
+
         return rows.map((r): AdInsightRow => {
           const spend = minorUnitsOfMicros(r.metrics?.costMicros, reach.currency) ?? 0;
           const impressions = Number(r.metrics?.impressions ?? "0");
@@ -916,6 +938,7 @@ export const makeGoogleAdsManagement = (deps: GoogleManagementDeps): NetworkMana
             pageSize: reach.limit ?? 25,
           }).pipe(google(access, {}, headers)),
         );
+
         return (res.results ?? []).map((idea): AdTargetingOption => ({
           id: idea.text ?? reach.q,
           name: idea.text ?? reach.q,
@@ -943,6 +966,7 @@ export const makeGoogleAdsManagement = (deps: GoogleManagementDeps): NetworkMana
           "SELECT user_list.id, user_list.name, user_list.description, user_list.size_for_display, user_list.size_for_search FROM user_list",
           UserListSearchRow,
         );
+
         const items: ReadonlyArray<ManagedAudience> = rows
           .filter((r) => r.userList.id !== undefined)
           .map((r) => ({
@@ -985,6 +1009,7 @@ export const makeGoogleAdsManagement = (deps: GoogleManagementDeps): NetworkMana
               ],
             }).pipe(google(access, {}, headers)),
           );
+
           const id = idFromResource(res.results?.[0]?.resourceName);
           return {
             id,
@@ -1039,6 +1064,7 @@ export const makeGoogleAdsManagement = (deps: GoogleManagementDeps): NetworkMana
               ),
             );
           }
+
           return { receivedCount: reach.users.length, sessionId: jobResource || null };
         }),
       ),
@@ -1081,6 +1107,7 @@ export const makeGoogleAdsManagement = (deps: GoogleManagementDeps): NetworkMana
               ),
             );
           }
+
           return { receivedCount: reach.users.length, sessionId: jobResource || null };
         }),
       ),
@@ -1095,6 +1122,7 @@ export const makeGoogleAdsManagement = (deps: GoogleManagementDeps): NetworkMana
           "SELECT conversion_action.id, conversion_action.name, conversion_action.status, conversion_action.tag_snippets FROM conversion_action",
           ConversionActionRow,
         );
+
         return rows
           .filter((r) => r.conversionAction.id !== undefined)
           .map((r): ManagedTrackingTag => ({
@@ -1129,6 +1157,7 @@ export const makeGoogleAdsManagement = (deps: GoogleManagementDeps): NetworkMana
               ],
             }).pipe(google(access, {}, headers)),
           );
+
           return {
             id: idFromResource(res.results?.[0]?.resourceName),
             name: reach.name,
@@ -1171,6 +1200,7 @@ export const makeGoogleAdsManagement = (deps: GoogleManagementDeps): NetworkMana
               })),
             }).pipe(google(access, {}, headers)),
           );
+
           return { receivedCount: reach.events.length };
         }),
       ),

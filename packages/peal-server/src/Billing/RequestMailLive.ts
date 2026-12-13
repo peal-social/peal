@@ -34,6 +34,7 @@ export const RequestMailLive = RequestMail.toLayer(
       fr: optional("PEAL_MAIL_IDENTITY_FR"),
       billingFrom: optional("PEAL_MAIL_BILLING_FROM"),
     });
+
     const links = appLinksAt(publicUrl);
     return {
       acknowledge: (request) =>
@@ -43,13 +44,13 @@ export const RequestMailLive = RequestMail.toLayer(
             assetsUrl: links.assets,
             identity: Option.getOrNull(identity[locale]),
           };
-          const url =
-            request.outcome === "confirm"
-              ? links.page(
-                  `/contract-request?token=${encodeURIComponent(yield* signer.tokenOf(request.requestId))}`,
-                  locale,
-                )
-              : links.page("/", locale);
+          let url: string;
+          if (request.outcome === "confirm") {
+            const token = yield* signer.tokenOf(request.requestId);
+            url = links.page(`/contract-request?token=${encodeURIComponent(token)}`, locale);
+          } else {
+            url = links.page("/", locale);
+          }
           const rendered = yield* Effect.promise((): Promise<RenderedEmail> =>
             renderAccountEmail(
               {
@@ -79,6 +80,7 @@ export const RequestMailLive = RequestMail.toLayer(
               idempotencyKey: `contract-request-${request.requestId}-${request.outcome}`,
             })
             .pipe(Effect.orDie);
+
           return {};
         }).pipe(
           Effect.withSpan("Peal.Billing.acknowledgeRequest", {

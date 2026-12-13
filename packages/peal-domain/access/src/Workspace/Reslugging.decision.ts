@@ -21,6 +21,7 @@ export class Reslugging extends Domain.Decision(ChangeSlug, {
     if (workspace.state._tag !== "Active") return yield* WorkspaceNotFound.make();
     if (claim.state._tag === "Held" && claim.state.workspaceId !== workspace.id)
       return yield* SlugTaken.make();
+
     if (workspace.state.slug === cmd.slug) return [];
     return [
       workspace.record(SlugChanged.make({ slug: cmd.slug })),

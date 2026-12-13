@@ -63,12 +63,14 @@ export const MemoryRateWindows = Layer.sync(RateWindows, () => {
       }),
     busiest: (since, take) =>
       Effect.sync(() =>
-        [...counts]
+        counts
+          .entries()
           .map(([key, count]) => {
             const [at = "", subject = ""] = key.split("\u0000");
             return { subject, window: DateTime.toDateUtc(DateTime.makeUnsafe(at)), count };
           })
           .filter(({ window }) => window.getTime() >= since.getTime())
+          .toArray()
           .toSorted((a, b) => b.count - a.count || a.subject.localeCompare(b.subject))
           .slice(0, take),
       ),
@@ -114,7 +116,7 @@ export interface Standing {
 }
 
 /** The headers that tell a caller where it stands (`RateLimit-Limit`, `-Remaining`, `-Reset`). */
-export const standingHeaders = ({ limit, count, reset }: Standing): Record<string, string> => ({
+export const standingHeaders = ({ limit, count, reset }: Standing) => ({
   "ratelimit-limit": String(limit),
   "ratelimit-remaining": String(Math.max(0, limit - count)),
   "ratelimit-reset": String(reset),
@@ -158,6 +160,7 @@ export const RateCounterLive = Layer.effect(
           return own.value.perMinute;
         }
         const read = yield* billing.Limits({ workspaceId, socialAccounts: 0 }).pipe(Effect.option);
+
         const free =
           read._tag === "Some" && read.value.standing === "free" && !read.value.limitOverride;
         const limit = free
@@ -199,6 +202,7 @@ export const RateCounterLive = Layer.effect(
               );
             }
           }
+
           return Option.some({ limit, count, reset });
         }),
     });
@@ -218,6 +222,7 @@ export const RateLimitLive = Layer.effect(
     const authenticator = yield* Authenticator;
     const counter = yield* RateCounter;
     const idempotencyKeys = yield* IdempotencyKeys;
+
     return (httpEffect, { endpoint, group }) =>
       Effect.gen(function* () {
         const request = yield* HttpServerRequest;
@@ -274,6 +279,7 @@ export const RateLimitLive = Layer.effect(
           },
           httpEffect,
         );
+
         return Option.isSome(standing)
           ? HttpServerResponse.setHeaders(response, standingHeaders(standing.value))
           : response;

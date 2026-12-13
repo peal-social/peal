@@ -63,7 +63,7 @@ const served = (where: keyof typeof stores) => {
   );
 };
 
-const post = (path: string, headers: Record<string, string>, body: unknown) =>
+const post = <T>(path: string, headers: Record<string, string>, body: T) =>
   HttpClient.execute(
     HttpClientRequest.post(path).pipe(
       HttpClientRequest.setHeaders(headers),
@@ -132,8 +132,9 @@ for (const where of ["memory", "postgres"] as const) {
               platformAccountId: `fake-${name}`,
               handle: `@${name}@fake.invalid`,
             });
+            const connectedBody = yield* connected.json;
             const { socialAccountId } = yield* Schema.decodeUnknownEffect(Connected)(
-              yield* connected.json,
+              connectedBody,
             ).pipe(Effect.orDie);
             const socialAccounts = yield* SocialAccountsInternalApi.Client;
             yield* waitFor(
@@ -143,6 +144,7 @@ for (const where of ["memory", "postgres"] as const) {
 
             const publishing = yield* PublishingApi.Client;
             const postId = PostId.make(`post-${name}`);
+            const now = yield* DateTime.now;
             yield* publishing.SendPost(
               {
                 postId,
@@ -151,7 +153,7 @@ for (const where of ["memory", "postgres"] as const) {
                 targets: [{ targetId: PostTargetId.make(`target-${name}`), socialAccountId }],
                 when: {
                   _tag: "Instant",
-                  at: DateTime.add(yield* DateTime.now, { seconds: 1 }),
+                  at: DateTime.add(now, { seconds: 1 }),
                   timeZone: TimeZone.make("UTC"),
                 },
                 queueId: null,

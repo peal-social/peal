@@ -27,6 +27,7 @@ const OnCluster = Layer.effect(
   Gate,
   Effect.gen(function* () {
     const sharding = yield* Sharding.Sharding;
+
     return adGateOver(Effect.provideService(AdGate.client, Sharding.Sharding, sharding));
   }),
 ).pipe(Layer.provide(AdGateEntity), Layer.provideMerge(TestRunner.layer));
@@ -50,8 +51,10 @@ describe("the ads' gate on the cluster", () => {
         const second = yield* Effect.forkChild(gate.serial(a, noted(log, "2", 10)));
         yield* Effect.sleep("20 millis");
         yield* gate.serial(b, noted(log, "other", 5));
-        assert.deepStrictEqual(yield* Fiber.joinAll([first, second]), ["1", "2"]);
-        assert.deepStrictEqual(yield* Ref.get(log), [
+        const results = yield* Fiber.joinAll([first, second]);
+        assert.deepStrictEqual(results, ["1", "2"]);
+        const events = yield* Ref.get(log);
+        assert.deepStrictEqual(events, [
           "1:start",
           "other:start",
           "other:end",
@@ -72,7 +75,8 @@ describe("the ads' gate on the cluster", () => {
           .serial(a, Ref.set(ran, true))
           .pipe(Effect.flip);
         assert.strictEqual(notTaken._tag, "NotTaken");
-        assert.isFalse(yield* Ref.get(ran));
+        const ranAfterRefusal = yield* Ref.get(ran);
+        assert.isFalse(ranAfterRefusal);
         const dropping: GateClient = () => ({
           Hold: () =>
             Stream.concat(
@@ -84,7 +88,8 @@ describe("the ads' gate on the cluster", () => {
           .serial(a, Effect.sleep("500 millis").pipe(Effect.andThen(Ref.set(ran, true))))
           .pipe(Effect.flip);
         assert.strictEqual(lost._tag, "Lost");
-        assert.isFalse(yield* Ref.get(ran));
+        const ranAfterLoss = yield* Ref.get(ran);
+        assert.isFalse(ranAfterLoss);
       }),
   );
 

@@ -1,5 +1,6 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import { type AppSettings, Settings } from "./Settings.ts";
 
 /**
@@ -80,20 +81,16 @@ export interface Budget {
 const budgeted = Object.keys(memoryShares).filter((name): name is Budgeted => name !== "reserve");
 
 /** Whether a stage runs a budgeted process: the ones its settings may leave out, else always. */
-export const runs = (settings: AppSettings, name: Budgeted): boolean => {
-  switch (name) {
-    case "tunnel":
-      return settings.tunnel;
-    case "mailCatcher":
-      return settings.mailCatcher;
-    case "door":
-      return settings.operatorDoor;
-    case "web":
-      return settings.web;
-    default:
-      return true;
-  }
-};
+export const runs = (settings: AppSettings, name: Budgeted): boolean =>
+  Match.value(name).pipe(
+    Match.literals({
+      tunnel: () => settings.tunnel,
+      mailCatcher: () => settings.mailCatcher,
+      door: () => settings.operatorDoor,
+      web: () => settings.web,
+    }),
+    Match.orElse(() => true),
+  );
 
 /** How many of a process the stage runs. */
 const countOf = (name: Budgeted): number => (name === "runner" ? runnerReplicas : 1);
@@ -183,10 +180,7 @@ export const MemoryBudget = Effect.gen(function* () {
 });
 
 /** A Go program's soft limit, a tenth under its budget for what Go keeps outside its heap. */
-export const goMemoryLimit = (
-  budget: Budget,
-  service: Budgeted,
-): Readonly<Record<string, string>> => ({
+export const goMemoryLimit = (budget: Budget, service: Budgeted) => ({
   GOMEMLIMIT: `${mib(budget.processes[service] * 0.9)}MiB`,
 });
 
@@ -216,7 +210,7 @@ export const postgresConnections = 100;
  * connection, two sorts or hashes each at once, never under Postgres's
  * own default of 4 MiB.
  */
-export const postgresMemorySettings = (budget: Budget): Readonly<Record<string, string>> => {
+export const postgresMemorySettings = (budget: Budget) => {
   const total = budget.processes.postgres;
   const sharedBuffers = mib(total / 4);
   const maintenance = Math.min(2048, Math.max(16, mib(total / 16)));

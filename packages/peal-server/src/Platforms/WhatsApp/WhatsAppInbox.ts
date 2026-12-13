@@ -14,6 +14,8 @@ import {
   unsubscribeFromWabaWebhooks,
 } from "@distilled.cloud/whatsapp/whatsapp";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
+import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import type {
   InboundAttachment,
@@ -37,37 +39,37 @@ import { defaultWhatsAppApiBaseUrl, whatsappSettings } from "./WhatsAppSettings.
 /** Normalizes a WhatsApp recipient identifier (digits only, stripping `+` and separators). */
 export const normalizeWhatsAppRecipient = (raw: string): string => raw.replace(/[^0-9]/gu, "");
 
-const whatsappErrorCodeOf = (error: unknown): number | null => {
-  if (typeof error !== "object" || error === null) return null;
-  const record = error as Record<string, unknown>;
-  if (typeof record["code"] === "number") return record["code"];
-  const inner = record["error"];
+const whatsappErrorCodeOf = (cause: unknown): number | null => {
+  if (!Predicate.isObjectOrArray(cause)) return null;
+  if (Predicate.hasProperty(cause, "code") && Predicate.isNumber(cause.code)) return cause.code;
+  if (!Predicate.hasProperty(cause, "error")) return null;
+  const inner = cause.error;
   if (
-    typeof inner === "object" &&
-    inner !== null &&
-    typeof (inner as Record<string, unknown>)["code"] === "number"
+    Predicate.isObjectOrArray(inner) &&
+    Predicate.hasProperty(inner, "code") &&
+    Predicate.isNumber(inner.code)
   ) {
-    return (inner as Record<string, unknown>)["code"] as number;
+    return inner.code;
   }
   return null;
 };
 
-const mapWhatsAppSendError = (error: unknown): Effect.Effect<Sending, InboxRefused> => {
-  const noAnswer = noAnswerOf(error);
+const mapWhatsAppSendError = (cause: unknown): Effect.Effect<Sending, InboxRefused> => {
+  const noAnswer = noAnswerOf(cause);
   if (noAnswer !== undefined) {
     return noAnswer.sent === "unsent"
       ? Effect.fail(InboxRefused.make({ reason: "platformUnavailable" }))
       : Effect.succeed<Sending>({ _tag: "Unconfirmed", reason: "noResponse" });
   }
-  const code = whatsappErrorCodeOf(error);
+  const code = whatsappErrorCodeOf(cause);
   if (code === 131_047) return Effect.fail(InboxRefused.make({ reason: "windowClosed" }));
   if (code === 190) return Effect.fail(InboxRefused.make({ reason: "reconnectNeeded" }));
   if (code === 130_429 || code === 131_048 || code === 131_056 || code === 80_007) {
     return Effect.fail(InboxRefused.make({ reason: "rateLimited" }));
   }
   const tag =
-    typeof error === "object" && error !== null && "_tag" in error
-      ? String((error as { readonly _tag: unknown })._tag)
+    Predicate.isObjectOrArray(cause) && Predicate.hasProperty(cause, "_tag")
+      ? String(cause._tag)
       : "";
   if (tag === "AuthenticationError" || tag === "UnauthorizedError") {
     return Effect.fail(InboxRefused.make({ reason: "reconnectNeeded" }));
@@ -81,8 +83,8 @@ const mapWhatsAppSendError = (error: unknown): Effect.Effect<Sending, InboxRefus
   return Effect.fail(InboxRefused.make({ reason: "refused" }));
 };
 
-const mapWhatsAppActionError = (error: unknown): InboxRefused => {
-  const code = whatsappErrorCodeOf(error);
+const mapWhatsAppActionError = (cause: unknown): InboxRefused => {
+  const code = whatsappErrorCodeOf(cause);
   if (code === 131_047) return InboxRefused.make({ reason: "windowClosed" });
   if (code === 190) return InboxRefused.make({ reason: "reconnectNeeded" });
   if (code === 130_429 || code === 131_048 || code === 131_056 || code === 80_007) {
@@ -95,27 +97,35 @@ const buildTemplateComponents = (
   template: MessageTemplate,
 ): Array<TemplateComponent> | undefined => {
   if (template.components === undefined || template.components.length === 0) return undefined;
-  return template.components.map(
-    (comp) =>
-      ({
-        type: comp.type,
-        ...(comp.subType === undefined ? {} : { sub_type: comp.subType }),
-        ...(comp.index === undefined ? {} : { index: String(comp.index) }),
-        ...(comp.parameters === undefined
-          ? {}
-          : {
-              parameters: comp.parameters.map((param) => {
-                if (param.type === "text") {
-                  return { type: "text", text: param.text ?? "" };
-                }
-                if (param.type === "image" || param.type === "video" || param.type === "document") {
-                  return { type: param.type, [param.type]: { link: param.url ?? "" } };
-                }
-                return { type: param.type, text: param.text ?? "" };
-              }),
-            }),
-      }) as unknown as TemplateComponent,
-  );
+  return template.components.map((comp): TemplateComponent => {
+    const parameters = comp.parameters?.map((param) => {
+      if (param.type === "text") {
+        return { type: "text", text: param.text ?? "" };
+      }
+      if (param.type === "image" || param.type === "video" || param.type === "document") {
+        return { type: param.type, [param.type]: { link: param.url ?? "" } };
+      }
+      return { type: param.type, text: param.text ?? "" };
+    });
+    const shared = {
+      ...(comp.subType === undefined ? {} : { sub_type: comp.subType }),
+      ...(comp.index === undefined ? {} : { index: String(comp.index) }),
+      ...(parameters === undefined ? {} : { parameters }),
+    };
+    return Match.value(comp.type).pipe(
+      Match.withReturnType<TemplateComponent>(),
+      Match.literalsExhaustive({
+        header: () => ({ type: "header", ...shared }),
+        body: () => ({ type: "body", ...shared }),
+        button: () => ({
+          type: "button",
+          sub_type: comp.subType ?? "quick_reply",
+          index: String(comp.index ?? 0),
+          parameters: parameters ?? [],
+        }),
+      }),
+    );
+  });
 };
 
 /** Builds a WhatsApp Cloud API `sendMessage` request body from Peal's unified DM payload. */
@@ -360,6 +370,7 @@ export const whatsappInbox = (options?: {
             Effect.provideService(PlatformHttp, http),
             Effect.mapError(mapWhatsAppActionError),
           );
+
           if (media.url === undefined) return null;
           return {
             index: 0,
@@ -407,6 +418,7 @@ export const whatsappInbox = (options?: {
 /** WhatsApp's entry in the real inbox registry when WhatsApp/Meta app settings are configured. */
 export const whatsappInboxEntry = Effect.gen(function* () {
   const settings = yield* whatsappSettings.pipe(Effect.orDie);
+
   if (settings === null) return {};
   return {
     whatsapp: yield* whatsappInbox({

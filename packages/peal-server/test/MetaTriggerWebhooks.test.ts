@@ -133,7 +133,8 @@ describe("Meta webhook trigger routing (comments, live_comments, story_reply, st
 
         // 2. Plant a live video comment & deliver a signed Meta `live_comments` webhook twice (idempotency!).
         const fake = yield* FakeInbox;
-        const afterStart = DateTime.add(yield* DateTime.now, { seconds: 2 });
+        const startedAt = yield* DateTime.now;
+        const afterStart = DateTime.add(startedAt, { seconds: 2 });
         yield* fake.change(
           plantComments("ig-live-video-77", [
             {
@@ -169,9 +170,11 @@ describe("Meta webhook trigger routing (comments, live_comments, story_reply, st
         });
 
         const now = DateTime.add(afterStart, { seconds: 3 });
-        assert.strictEqual(yield* receiveMetaEvents(liveWebhookBody, now), 1);
+        const firstDelivery = yield* receiveMetaEvents(liveWebhookBody, now);
+        assert.strictEqual(firstDelivery, 1);
         // Redeliver same webhook -> idempotent (never DMs twice).
-        assert.strictEqual(yield* receiveMetaEvents(liveWebhookBody, now), 1);
+        const redelivery = yield* receiveMetaEvents(liveWebhookBody, now);
+        assert.strictEqual(redelivery, 1);
 
         const liveSent = yield* eventually(fake.state, (st) =>
           st.sent.some((s) => s.kind === "private" && s.text === "Live drop link for Zoe!"),
@@ -209,11 +212,10 @@ describe("Meta webhook trigger routing (comments, live_comments, story_reply, st
         yield* receiveMetaEvents(storyWebhookBody, now);
 
         const matchIndex = yield* MatchIndex;
-        assert.strictEqual(yield* matchIndex.messageTrigger(igAccount, "mid-sr-1"), "story_reply");
-        assert.strictEqual(
-          yield* matchIndex.messageTrigger(igAccount, "mid-sm-1"),
-          "story_mention",
-        );
+        const replyTrigger = yield* matchIndex.messageTrigger(igAccount, "mid-sr-1");
+        assert.strictEqual(replyTrigger, "story_reply");
+        const mentionTrigger = yield* matchIndex.messageTrigger(igAccount, "mid-sm-1");
+        assert.strictEqual(mentionTrigger, "story_mention");
 
         // Plant the conversation with the story reply message and run sweepMessages!
         yield* fake.change(
@@ -301,7 +303,8 @@ describe("Meta webhook trigger routing (comments, live_comments, story_reply, st
             },
           ],
         });
-        assert.strictEqual(yield* receiveMetaEvents(existingCommentWebhook, commentAt), 1);
+        const commentDelivery = yield* receiveMetaEvents(existingCommentWebhook, commentAt);
+        assert.strictEqual(commentDelivery, 1);
         const commentStore = yield* CommentStore;
         yield* eventually(
           commentStore.facts([CommentId.make(`${existingThreadId}/ig-ex-c1`)]),

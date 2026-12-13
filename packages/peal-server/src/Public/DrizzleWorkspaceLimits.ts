@@ -14,6 +14,7 @@ export const DrizzleWorkspaceLimits = <E, R>(url: Effect.Effect<Redacted.Redacte
     WorkspaceLimits,
     Effect.gen(function* () {
       const { db, scope } = yield* sharedDrizzle(url);
+
       const run = <A, E2, R2>(query: Effect.Effect<A, E2, R2>) =>
         query.pipe(Scope.provide(scope), Effect.orDie);
       return WorkspaceLimits.of({

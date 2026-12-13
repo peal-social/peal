@@ -6,6 +6,7 @@ import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { InternalApi as PublishingInternalApi } from "peal-domain-publishing/InternalApi.api";
 import { Access, maxLifetimeHours, minLifetimeHours } from "peal-domain-publishing/Review/Access";
@@ -39,39 +40,41 @@ const LinkBody = Schema.Struct({
 });
 const decodeBody = Schema.decodeUnknownOption(Schema.fromJsonString(LinkBody));
 
-const answer = (status: number, body: unknown) =>
+const answer = <T>(status: number, body: T) =>
   HttpServerResponse.jsonUnsafe(body, { status, headers: { "cache-control": "no-store" } });
 
 // The refusals of the session and of `MakeLink`, by their status; any other is the model's own (409).
-const refusalStatus: Readonly<Record<string, number>> = {
-  Unauthorized: 401,
-  WorkspaceNotFound: 404,
-  SecondStepRequired: 403,
-  ImpersonationRefused: 403,
-  MissingPermission: 403,
-  ApprovalNeedsPerson: 403,
-  PostNotFound: 404,
-  PostNotReviewable: 409,
-  TooManyLinks: 409,
-  LinkExists: 409,
-};
+const refusalStatus = new Map<string, number>([
+  ["Unauthorized", 401],
+  ["WorkspaceNotFound", 404],
+  ["SecondStepRequired", 403],
+  ["ImpersonationRefused", 403],
+  ["MissingPermission", 403],
+  ["ApprovalNeedsPerson", 403],
+  ["PostNotFound", 404],
+  ["PostNotReviewable", 409],
+  ["TooManyLinks", 409],
+  ["LinkExists", 409],
+]);
+
+interface ReviewLinkRefusal {
+  readonly _tag?: string;
+  readonly maximum?: unknown;
+  readonly permission?: unknown;
+  readonly status?: unknown;
+}
 
 // What a refusal says of itself that a client may show: its kind, and the
 // limit or status it names. Never the request's own values.
-const refusalBody = (failure: object) => {
-  const tag = "_tag" in failure ? String(failure._tag) : "Unavailable";
-  const named = failure as {
-    readonly maximum?: unknown;
-    readonly status?: unknown;
-    readonly permission?: unknown;
-  };
+const refusalBody = (failure: ReviewLinkRefusal) => {
+  const tag = failure._tag ?? "Unavailable";
   return {
     _tag: tag,
-    ...(typeof named.maximum === "number" ? { maximum: named.maximum } : {}),
-    ...(tag === "PostNotReviewable" && typeof named.status === "string"
-      ? { status: named.status }
+    ...(Predicate.isNumber(failure.maximum) ? { maximum: failure.maximum } : {}),
+    ...(tag === "PostNotReviewable" && Predicate.isString(failure.status)
+      ? { status: failure.status }
       : {}),
-    ...(typeof named.permission === "string" ? { permission: named.permission } : {}),
+    ...(Predicate.isString(failure.permission) ? { permission: failure.permission } : {}),
   };
 };
 
@@ -87,7 +90,8 @@ const refusalBody = (failure: object) => {
  */
 const makeLink = Effect.gen(function* () {
   const request = yield* HttpServerRequest;
-  const body = decodeBody(yield* request.text.pipe(Effect.orElseSucceed(() => "")));
+  const rawBody = yield* request.text.pipe(Effect.orElseSucceed(() => ""));
+  const body = decodeBody(rawBody);
   if (Option.isNone(body)) return answer(400, { _tag: "BadRequest" });
   const token = yield* drawToken;
   const linkId = linkIdOf(token);
@@ -104,10 +108,11 @@ const makeLink = Effect.gen(function* () {
       { headers: atSurface("rpc", request.headers), consistency: "strong" },
     )
     .pipe(Effect.result);
+
   if (made._tag === "Failure") {
     const refusal = refusalBody(made.failure);
     return answer(
-      refusalStatus[refusal._tag] ?? (refusal._tag === "RpcClientError" ? 503 : 409),
+      refusalStatus.get(refusal._tag) ?? (refusal._tag === "RpcClientError" ? 503 : 409),
       refusal,
     );
   }

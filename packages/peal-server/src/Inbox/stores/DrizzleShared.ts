@@ -1,4 +1,4 @@
-import { sql } from "drizzle-orm";
+import { sql, type SQLWrapper } from "drizzle-orm";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -13,13 +13,14 @@ export const utcOrNull = (date: Date | null) => (date === null ? null : utcOf(da
 export const dateOrNull = (at: DateTime.Utc | null) => (at === null ? null : dateOf(at));
 
 /** The rows after a page's end, newest first: `(time, id) < (end)`. */
-export const afterPage = (time: unknown, id: unknown, after: Option.Option<PageEnd>) =>
-  Option.match(after, {
-    onNone: () => [],
-    onSome: (end) => [
-      sql`(${time}, ${id}) < (${DateTime.formatIso(DateTime.makeUnsafe(end.at))}::timestamptz, ${end.id})`,
-    ],
-  });
+export const afterPage = (time: SQLWrapper, id: SQLWrapper, after: Option.Option<PageEnd>) =>
+  Option.toArray(
+    Option.map(
+      after,
+      (end) =>
+        sql`(${time}, ${id}) < (${DateTime.formatIso(DateTime.makeUnsafe(end.at))}::timestamptz, ${end.id})`,
+    ),
+  );
 
 /** A page from `take + 1` rows: the first `take`, and a cursor when there is more. */
 export const pageOf = <R>(
@@ -59,6 +60,7 @@ export const dedupLast = <A>(
 export const pool = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
   Effect.gen(function* () {
     const { db, scope } = yield* sharedDrizzle(url);
+
     const run = <A, QE, QR>(query: Effect.Effect<A, QE, QR>) =>
       query.pipe(Scope.provide(scope), Effect.orDie);
     return { db, run };

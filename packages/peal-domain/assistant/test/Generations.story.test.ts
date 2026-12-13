@@ -1,6 +1,7 @@
 import { Story } from "@alchemy.run/domain/Story";
 import { describe, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
+import type * as Schema from "effect/Schema";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import type { Brief, Ending } from "../src/Generation/Brief.ts";
@@ -272,13 +273,16 @@ describe("asking for a generation", () => {
   it.effect(
     "composes the editor's whole edit, every file it names the workspace's, and refuses one Peal does not render",
     () => {
-      const edit = (over: Record<string, unknown> = {}, src = `peal:media/${image}`) => ({
+      const edit = (
+        over: Readonly<Record<string, Schema.Json>> = {},
+        src = `peal:media/${image}`,
+      ) => ({
         timeline: { tracks: [{ clips: [{ asset: { type: "image", src }, start: 0, length: 5 }] }] },
         output: { format: "mp4", resolution: "hd", aspectRatio: "9:16" },
         ...over,
       });
       const editBrief = (
-        value: unknown,
+        value: Readonly<Record<string, Schema.Json>>,
         assetIds: ReadonlyArray<MediaAssetId> = [image],
       ): Brief => ({
         _tag: "Slideshow",

@@ -1,6 +1,7 @@
 import type * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { InternalApi as AnalyticsInternalApi } from "peal-domain-analytics/InternalApi.api";
@@ -54,41 +55,37 @@ const toldOf = (round: SettledRound, platform: string | null) => {
     round: round.round,
   };
   const settlement: Settlement = round.settlement;
-  switch (settlement._tag) {
-    case "Published":
-      return {
-        type: "post.published",
-        data: {
-          ...onSocialAccount,
-          permalink: settlement.permalink,
-          publishedAt: settlement.publishedAt,
-        },
-      };
-    case "Failed":
-      return {
-        type: "post.failed",
-        data: { ...onSocialAccount, failedAt: round.occurredAt, reason: settlement.reason },
-      };
-    case "Unconfirmed":
-      return {
-        type: "post.unconfirmed",
-        data: {
-          ...onSocialAccount,
-          attemptedAt: settlement.attemptedAt,
-          reason: settlement.reason,
-        },
-      };
-    case "Cancelled":
-      return {
-        type: "post.cancelled",
-        data: {
-          postId: round.postId,
-          cancelledAt: round.occurredAt,
-          scope: "target",
-          targets: [target],
-        },
-      };
-  }
+  return Match.valueTags(settlement, {
+    Published: (published) => ({
+      type: "post.published",
+      data: {
+        ...onSocialAccount,
+        permalink: published.permalink,
+        publishedAt: published.publishedAt,
+      },
+    }),
+    Failed: (failed) => ({
+      type: "post.failed",
+      data: { ...onSocialAccount, failedAt: round.occurredAt, reason: failed.reason },
+    }),
+    Unconfirmed: (unconfirmed) => ({
+      type: "post.unconfirmed",
+      data: {
+        ...onSocialAccount,
+        attemptedAt: unconfirmed.attemptedAt,
+        reason: unconfirmed.reason,
+      },
+    }),
+    Cancelled: () => ({
+      type: "post.cancelled",
+      data: {
+        postId: round.postId,
+        cancelledAt: round.occurredAt,
+        scope: "target",
+        targets: [target],
+      },
+    }),
+  });
 };
 
 /** `Webhooks` over the webhooks model's `PublishEvent` (including partner fan-out). */
@@ -100,6 +97,7 @@ export const WebhooksLive = Layer.effect(
       | Domain.Api.ClientKey<"social-accounts-internal">
       | typeof SocialAccountsInternalApi.Client.Identifier
     >();
+
     return Webhooks.of({
       settled: (round) =>
         Effect.gen(function* () {
@@ -126,10 +124,7 @@ export const WebhooksLive = Layer.effect(
               type: payload.type,
               occurredAt: round.occurredAt,
               resourceId: round.postId,
-              facts: factsFromAnnouncement(
-                payload.type,
-                payload.data as unknown as Record<string, unknown>,
-              ),
+              facts: factsFromAnnouncement(payload.type, { ...payload.data }),
             });
           }
         }).pipe(Effect.provide(context)),
@@ -143,6 +138,7 @@ export const NoticesLive = Layer.effect(
   Effect.gen(function* () {
     const notifications = yield* NotificationsInternalApi.Client;
     const context = yield* Effect.context<Domain.Api.ClientKey<"notifications-internal">>();
+
     return Notices.of({
       failed: (round) => {
         const noticeId = NoticeId.make(round.noticeId);
@@ -187,6 +183,7 @@ export const WatchingLive = Layer.effect(
       | typeof SocialAccountsInternalApi.Client.Identifier
       | typeof AnalyticsInternalApi.Client.Identifier
     >();
+
     return Watching.of({
       follow: (live) =>
         Effect.gen(function* () {

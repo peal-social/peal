@@ -112,6 +112,7 @@ const customerOf = (
     const named = decodeWorkspace(metadata?.[customerKey]);
     if (Option.isSome(named)) return named;
     const customer = yield* GetCustomer({ customer: providerCustomerId }).pipe(read(settings));
+
     const decoded = Schema.decodeUnknownOption(CustomerObject)(customer);
     return Option.flatMap(decoded, ({ metadata: own }) => decodeWorkspace(own?.[customerKey]));
   });
@@ -377,6 +378,7 @@ const dispatch = (settings: StripeSettings, event: typeof SnapshotEvent.Type) =>
       ]);
       return handled("creditProblem");
     }
+
     return handled("ignored");
   });
 
@@ -450,17 +452,16 @@ const dispatchThin = (settings: StripeSettings, notification: typeof ThinNotific
         );
       }
     }
+
     return handled("meterErrors");
   });
 
 /** What failed, by its tag alone (`ProviderUnavailable`, a model's rejection), never its words. */
 const failureOf = (cause: Cause.Cause<unknown>): string => {
   const failed = Cause.squash(cause);
-  return Predicate.hasProperty(failed, "_tag") && typeof failed._tag === "string"
-    ? failed._tag
-    : failed instanceof Error
-      ? failed.name
-      : "unknown";
+  if (Predicate.hasProperty(failed, "_tag") && Predicate.isString(failed._tag)) return failed._tag;
+  if (failed instanceof Error) return failed.name;
+  return "unknown";
 };
 
 /**
@@ -476,7 +477,7 @@ const receive = <A, E, R>(
   secret: Option.Option<Redacted.Redacted<string>>,
   payload: string,
   signature: string | undefined,
-  decode: (event: unknown) => Option.Option<A>,
+  schema: Schema.Decoder<A>,
   handle: (event: A) => Effect.Effect<Delivery, E, R>,
 ) =>
   Effect.gen(function* () {
@@ -487,7 +488,7 @@ const receive = <A, E, R>(
       secret: Redacted.value(secret.value),
     }).pipe(Effect.option);
     if (Option.isNone(verified)) return { status: 400, outcome: "badSignature" } satisfies Delivery;
-    const event = decode(verified.value);
+    const event = Schema.decodeOption(schema)(verified.value);
     if (Option.isNone(event)) return handled("unreadable");
     return yield* handle(event.value).pipe(
       Effect.catchCause((cause) =>
@@ -513,7 +514,7 @@ export const receiveEvent = (
     settings.webhookSecret,
     payload,
     signature,
-    Schema.decodeUnknownOption(SnapshotEvent),
+    SnapshotEvent,
     (event) => dispatch(settings, event),
   );
 
@@ -528,7 +529,7 @@ export const receiveThinEvent = (
     settings.meterWebhookSecret,
     payload,
     signature,
-    Schema.decodeUnknownOption(ThinNotification),
+    ThinNotification,
     (notification) =>
       (thinEvents as ReadonlyArray<string>).includes(notification.type)
         ? dispatchThin(settings, notification)

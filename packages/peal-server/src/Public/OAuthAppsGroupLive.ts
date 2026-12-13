@@ -34,6 +34,7 @@ export const validateRedirectUrl = (raw: string, field: string) =>
         ],
       });
     }
+
     return parsed.href;
   });
 
@@ -53,6 +54,7 @@ const requireConnectMember = Effect.fn(function* (
       permission: connectSocialAccounts,
     });
   }
+
   return { actor, workspaceId };
 });
 
@@ -90,6 +92,7 @@ export const OAuthAppsGroupLive = HttpApiBuilder.group(PublicApi, "oauthApps", (
             false,
           );
           const apps = yield* store.list(workspaceId);
+
           return { items: apps.map(summaryResponse) };
         }),
       )
@@ -131,6 +134,7 @@ export const OAuthAppsGroupLive = HttpApiBuilder.group(PublicApi, "oauthApps", (
             redirectUri,
             scopes: payload.scopes ?? [],
           });
+
           return summaryResponse(created);
         }),
       )
@@ -146,6 +150,7 @@ export const OAuthAppsGroupLive = HttpApiBuilder.group(PublicApi, "oauthApps", (
           if (Option.isNone(found)) {
             return yield* OAuthAppNotFound.make({ oauthAppId: params.oauthAppId });
           }
+
           return summaryResponse(found.value);
         }),
       )
@@ -157,12 +162,12 @@ export const OAuthAppsGroupLive = HttpApiBuilder.group(PublicApi, "oauthApps", (
             headers["peal-workspace"],
             true,
           );
-          const redirectUri =
-            payload.redirectUri === undefined
-              ? undefined
-              : payload.redirectUri === null
-                ? null
-                : yield* validateRedirectUrl(payload.redirectUri, "body.redirectUri");
+          let redirectUri: string | null | undefined;
+          if (payload.redirectUri === null) {
+            redirectUri = null;
+          } else if (payload.redirectUri !== undefined) {
+            redirectUri = yield* validateRedirectUrl(payload.redirectUri, "body.redirectUri");
+          }
           const updated = yield* store.update(workspaceId, params.oauthAppId, {
             ...(payload.name === undefined ? {} : { name: payload.name.trim() }),
             ...(payload.clientId === undefined ? {} : { clientId: payload.clientId.trim() }),
@@ -173,6 +178,7 @@ export const OAuthAppsGroupLive = HttpApiBuilder.group(PublicApi, "oauthApps", (
           if (Option.isNone(updated)) {
             return yield* OAuthAppNotFound.make({ oauthAppId: params.oauthAppId });
           }
+
           return summaryResponse(updated.value);
         }),
       )

@@ -13,6 +13,7 @@ import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
@@ -42,7 +43,7 @@ import {
   workspaceScopes,
 } from "./OAuth.ts";
 
-const answer = (status: number, body: unknown) => HttpServerResponse.jsonUnsafe(body, { status });
+const answer = <T>(status: number, body: T) => HttpServerResponse.jsonUnsafe(body, { status });
 
 const inAuth = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   effect.pipe(Effect.provide(RuntimeContext.phantom), Effect.scoped);
@@ -52,7 +53,9 @@ const handled = (handler: (request: Request) => Promise<Response>) =>
   Effect.gen(function* () {
     const request = yield* HttpServerRequest;
     const web = yield* Effect.orDie(ServerRequest.toWeb(request));
-    return HttpServerResponse.fromWeb(yield* Effect.promise(() => handler(web)));
+    const response = yield* Effect.promise(() => handler(web));
+
+    return HttpServerResponse.fromWeb(response);
   });
 
 const TokenBody = Schema.Struct({ token: Schema.NonEmptyString });
@@ -81,6 +84,7 @@ const confirmEmail = Effect.gen(function* () {
       asResponse: true,
     }),
   );
+
   return HttpServerResponse.fromWeb(response);
 });
 
@@ -103,6 +107,7 @@ const authRoute = Effect.gen(function* () {
 const resourceMetadata = (resource: (publicUrl: string) => string, scopes: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     const auth = yield* Auth;
+
     const { publicUrl } = auth.settings;
     return HttpServerResponse.jsonUnsafe(
       {
@@ -130,12 +135,14 @@ const serverMetadata = (of: "oauth" | "openid") =>
         ? oauthProviderAuthServerMetadata(instance)
         : oauthProviderOpenIdConfigMetadata(instance),
     );
+
     return HttpServerResponse.setHeader(response, "access-control-allow-origin", "*");
   });
 
 /** OpenAI ChatGPT Apps domain verification challenge token, served as plain text when configured. */
 const openaiAppsChallenge = Effect.gen(function* () {
   const auth = yield* Auth;
+
   return Option.match(auth.settings.openaiAppsChallenge, {
     onNone: () => HttpServerResponse.empty({ status: 404 }),
     onSome: (token) =>
@@ -169,11 +176,12 @@ const personOf = Effect.gen(function* () {
   ).pipe(Effect.orElseSucceed(() => null));
   if (
     session !== null &&
-    typeof session.session.impersonatedBy === "string" &&
+    Predicate.isString(session.session.impersonatedBy) &&
     session.session.impersonatedBy !== ""
   ) {
     return yield* Impersonated.make();
   }
+
   return Option.fromNullOr(session);
 });
 
@@ -232,31 +240,36 @@ const readerOf = Effect.gen(function* () {
   if (session === null) return Option.none();
   const instance = yield* inAuth(auth.auth);
   const context = yield* Effect.promise(() => instance.$context);
-  const now = DateTime.toDateUtc(yield* DateTime.now);
-  const active = (row: Record<string, unknown> | null) =>
+  interface UserActivityRow {
+    readonly banned?: unknown;
+    readonly banExpires?: unknown;
+    readonly role?: unknown;
+  }
+  const nowUtc = yield* DateTime.now;
+  const now = DateTime.toDateUtc(nowUtc);
+  const active = (row: UserActivityRow | null) =>
     row !== null &&
     !(
-      row["banned"] === true &&
-      (row["banExpires"] === null ||
-        row["banExpires"] === undefined ||
-        (row["banExpires"] instanceof Date && row["banExpires"] > now))
+      row.banned === true &&
+      (row.banExpires === null ||
+        row.banExpires === undefined ||
+        (row.banExpires instanceof Date && row.banExpires > now))
     );
   const userRow = yield* Effect.promise(() =>
     context.internalAdapter.findUserById(session.user.id),
   );
-  if (!active(userRow as Record<string, unknown> | null)) return Option.none();
+  if (!active(userRow as UserActivityRow | null)) return Option.none();
   const impersonatedBy = session.session.impersonatedBy;
-  if (typeof impersonatedBy === "string" && impersonatedBy !== "") {
+  if (Predicate.isString(impersonatedBy) && impersonatedBy !== "") {
     const staffRow = (yield* Effect.promise(() =>
       context.internalAdapter.findUserById(impersonatedBy),
-    )) as Record<string, unknown> | null;
-    if (
-      !active(staffRow) ||
-      !holdsStaffRole(typeof staffRow?.["role"] === "string" ? staffRow["role"] : null)
-    ) {
+    )) as UserActivityRow | null;
+    const staffRole = staffRow?.role;
+    if (!active(staffRow) || !holdsStaffRole(Predicate.isString(staffRole) ? staffRole : null)) {
       return Option.none();
     }
   }
+
   return Option.some(session);
 });
 
@@ -300,6 +313,7 @@ const waitingInvitations = Effect.gen(function* () {
       ),
     { concurrency: 8 },
   );
+
   return answer(200, { items: items.flat() });
 });
 
@@ -323,6 +337,7 @@ const signInSettings = Effect.gen(function* () {
     settings.signUp === "open"
       ? 1
       : yield* Effect.promise(() => context.internalAdapter.countTotalUsers());
+
   return HttpServerResponse.jsonUnsafe(
     {
       signUp: settings.signUp === "invitation" && accounts > 0 ? "invitation" : "open",
@@ -368,10 +383,11 @@ const pickWorkspace = Effect.gen(function* () {
       activeWorkspaceId: body.value.workspaceId,
     }),
   );
+
   return answer(200, { workspaceId: body.value.workspaceId });
 }).pipe(Effect.catchTag("Impersonated", refusedToStaff));
 
-const mcpCorsHeaders = (origin: string): Record<string, string> => ({
+const mcpCorsHeaders = (origin: string) => ({
   "access-control-allow-headers":
     "authorization, content-type, accept, mcp-protocol-version, mcp-session-id, x-peal-mcp-provider",
   "access-control-allow-methods": "GET, POST, DELETE, OPTIONS",
@@ -495,6 +511,7 @@ export const McpOriginGuard = HttpRouter.middleware(
           CurrentMcpCaller,
           Option.some(caller),
         );
+
         return cors === undefined ? response : HttpServerResponse.setHeaders(response, cors);
       });
   }),

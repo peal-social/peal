@@ -25,12 +25,15 @@ export const creates = [
 type WriteError = OutcomeUnknown | NetworkRefused | NetworkUnavailable | TokenRejected;
 
 // A refusal, in the journal's words: its kind, and the network's code.
-const refusedOf = (error: Exclude<WriteError, OutcomeUnknown>): Outcome =>
-  error._tag === "NetworkRefused"
-    ? { _tag: "Refused", kind: error.kind, code: error.code }
-    : error._tag === "TokenRejected"
-      ? { _tag: "Refused", kind: "tokenRejected", code: null }
-      : { _tag: "Refused", kind: "unavailable", code: error.code };
+const refusedOf = (error: Exclude<WriteError, OutcomeUnknown>): Outcome => {
+  if (error._tag === "NetworkRefused") {
+    return { _tag: "Refused", kind: error.kind, code: error.code };
+  }
+  if (error._tag === "TokenRejected") {
+    return { _tag: "Refused", kind: "tokenRejected", code: null };
+  }
+  return { _tag: "Refused", kind: "unavailable", code: error.code };
+};
 
 /**
  * The command ids a saga run gives what it sends a boost. A step that runs
@@ -88,19 +91,23 @@ export const callsOf = (
   const write = <A, R>(account: NetworkAccountId, call: Effect.Effect<A, WriteError, R>) =>
     gate.serial(account, call).pipe(
       Effect.map((value) => ({ _tag: "Done" as const, value })),
-      Effect.catch((error) =>
-        Effect.succeed(
-          error._tag === "OutcomeUnknown" || error._tag === "Lost"
-            ? ({ _tag: "Lost" } as const)
-            : error._tag === "NotTaken"
-              ? // Never sent: refused for now, tried again later.
-                {
-                  _tag: "Refused" as const,
-                  outcome: { _tag: "Refused" as const, kind: "unavailable", code: null },
-                }
-              : { _tag: "Refused" as const, outcome: refusedOf(error) },
-        ),
-      ),
+      Effect.catch((error) => {
+        let result:
+          | { readonly _tag: "Lost" }
+          | { readonly _tag: "Refused"; readonly outcome: Outcome };
+        if (error._tag === "OutcomeUnknown" || error._tag === "Lost") {
+          result = { _tag: "Lost" };
+        } else if (error._tag === "NotTaken") {
+          // Never sent: refused for now, tried again later.
+          result = {
+            _tag: "Refused",
+            outcome: { _tag: "Refused", kind: "unavailable", code: null },
+          };
+        } else {
+          result = { _tag: "Refused", outcome: refusedOf(error) };
+        }
+        return Effect.succeed(result);
+      }),
       Effect.catchDefect(() => Effect.succeed({ _tag: "Lost" } as const)),
     );
 
@@ -128,12 +135,14 @@ export const callsOf = (
           Effect.catchDefect(() => Effect.succeed<Outcome>({ _tag: "Unknown" })),
         );
     }
-    const objectId =
-      call.step === "activateAd"
-        ? s.objects.adId
-        : call.step === "activateAdSet"
-          ? s.objects.adSetId
-          : s.objects.campaignId;
+    let objectId: string | null;
+    if (call.step === "activateAd") {
+      objectId = s.objects.adId;
+    } else if (call.step === "activateAdSet") {
+      objectId = s.objects.adSetId;
+    } else {
+      objectId = s.objects.campaignId;
+    }
     if (objectId === null) return Effect.succeed<Outcome>({ _tag: "Unknown" });
     const wanted = call.step !== "pause";
     return gate
@@ -146,13 +155,10 @@ export const callsOf = (
         }),
       )
       .pipe(
-        Effect.map((looked): Outcome =>
-          looked._tag === "Unknown"
-            ? { _tag: "Unknown" }
-            : looked.running === wanted
-              ? { _tag: "Found", objectId }
-              : { _tag: "Absent" },
-        ),
+        Effect.map((looked): Outcome => {
+          if (looked._tag === "Unknown") return { _tag: "Unknown" };
+          return looked.running === wanted ? { _tag: "Found", objectId } : { _tag: "Absent" };
+        }),
         Effect.orElseSucceed((): Outcome => ({ _tag: "Unknown" })),
         Effect.catchDefect(() => Effect.succeed<Outcome>({ _tag: "Unknown" })),
       );
@@ -164,6 +170,7 @@ export const callsOf = (
       const pending = callInFlight(s);
       if (pending === undefined) return undefined;
       const outcome = yield* lookUp(s, pending);
+
       return { step: pending.step, outcome, next: yield* end(pending.seq, outcome) };
     });
 
@@ -180,7 +187,9 @@ export const callsOf = (
       if (result._tag === "Done")
         return yield* end(seq, { _tag: "Done", objectId: objectOf(result.value) });
       if (result._tag === "Refused") return yield* end(seq, result.outcome);
-      return yield* end(seq, yield* lookUp(s, { step }));
+      const outcome = yield* lookUp(s, { step });
+
+      return yield* end(seq, outcome);
     });
 
   return { ids, end, start, lookUp, settlePending, sent };

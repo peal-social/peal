@@ -59,6 +59,7 @@ export const publicHttpWithFakeReceivers = <E, R>(
             : system.lookup(host, { family }),
       });
       const real = yield* Transport;
+
       const transport = Transport.of({
         exchange: (exchange) =>
           exchange.destination.url.hostname === fakeReceiverHost

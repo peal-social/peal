@@ -6,6 +6,7 @@ import { Stack } from "alchemy/Stack";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Predicate from "effect/Predicate";
 import { Settings } from "./Settings.ts";
 
 export { onServer } from "./Settings.ts";
@@ -61,12 +62,12 @@ export const Engine = Effect.gen(function* () {
         )));
   const context = yield* Docker.Context("Server", {
     name: contextNameOf(stack),
-    docker:
-      typeof host === "string"
-        ? `host=${host}`
-        : host.pipe(Output.map((address) => `host=${address}`)),
+    docker: Predicate.isString(host)
+      ? `host=${host}`
+      : host.pipe(Output.map((address) => `host=${address}`)),
     description: `Peal's ${stage} server`,
   });
+
   return { context } as OnEngine;
 });
 
@@ -84,6 +85,7 @@ export const Engine = Effect.gen(function* () {
 export const Swarm = Effect.gen(function* () {
   const engine = yield* Engine;
   const settings = yield* Settings;
+
   const swarm = Docker.Swarm("Swarm", engine);
   return settings.kind === "local"
     ? yield* swarm.pipe(adopt(true), RemovalPolicy.retain())

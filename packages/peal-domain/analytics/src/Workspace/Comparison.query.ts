@@ -65,6 +65,7 @@ export class Comparison extends Domain.Query(
 export const ComparisonLive = Comparison.toLayer(
   Effect.gen(function* () {
     const snapshots = yield* Snapshots;
+
     return Effect.fn(function* (range) {
       const actor = yield* memberWith(readAnalytics);
       const invalid = checkRange(range);
@@ -76,6 +77,7 @@ export const ComparisonLive = Comparison.toLayer(
         to: range.to,
       });
       const previous = yield* snapshots.summary(actor.workspaceId, before);
+
       const since = instantOf(before.from);
       const previousKept = current.socialAccounts.every((line) =>
         keptSince(line.platform, since, now),

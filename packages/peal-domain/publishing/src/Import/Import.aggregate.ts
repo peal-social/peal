@@ -95,6 +95,7 @@ export class Import extends Domain.Aggregate(
         }
         const rows = admitted(planOf(cmd.workspaceId, cmd.importKey, cmd.csv), now);
         if (Result.isFailure(rows)) return yield* rows.failure;
+
         return [
           ImportAccepted.make({
             workspaceId: cmd.workspaceId,

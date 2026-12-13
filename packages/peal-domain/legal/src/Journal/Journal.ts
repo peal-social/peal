@@ -4,6 +4,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Order from "effect/Order";
 import { type PageEnd, pageOf } from "../Cursor.ts";
 import { oldestConnectionAt } from "../Retention.ts";
 import type { Connection } from "./Connection.ts";
@@ -81,7 +82,7 @@ export const memoryJournal = (lines: Map<string, Connection> = new Map()) => {
               }) &&
               millis(c.at) <= millis(filter.until),
           )
-          .sort((a, b) => millis(a.at) - millis(b.at) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
+          .sort((a, b) => millis(a.at) - millis(b.at) || Order.String(a.id, b.id)),
       ),
     page: (userId, now, page) =>
       Effect.sync(() =>

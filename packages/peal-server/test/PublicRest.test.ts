@@ -93,11 +93,11 @@ type Answer = {
   readonly body: any;
 };
 
-const call = (
+const call = <T = undefined>(
   method: "GET" | "POST" | "PUT",
   path: string,
   headers: Record<string, string>,
-  body?: unknown,
+  body?: T,
 ) =>
   Effect.gen(function* () {
     const base = HttpClientRequest.make(method)(path).pipe(HttpClientRequest.setHeaders(headers));
@@ -105,6 +105,7 @@ const call = (
       body === undefined ? base : HttpClientRequest.bodyJsonUnsafe(base, body),
     );
     const text = yield* response.text;
+
     return {
       status: response.status,
       headers: response.headers,
@@ -133,6 +134,7 @@ const opened = (name: string) =>
       )
       .pipe(Effect.orDie);
     const key = yield* secretOf(owner, workspaceId, permissions);
+
     return { workspaceId, key: { authorization: `Bearer ${key}` } };
   });
 
@@ -349,7 +351,12 @@ describe("the rate limit", () => {
   );
 
   it("counts a key, and an application for each person it acts for; a browser's session counts nothing", () => {
-    const via = (credential: object) => ({
+    const via = (
+      credential:
+        | { readonly _tag: "ApiKey"; readonly keyId: string }
+        | { readonly _tag: "OAuth"; readonly clientId: string }
+        | { readonly _tag: "Session"; readonly secondFactor: boolean },
+    ) => ({
       _tag: "Member" as const,
       userId: "u-1",
       workspaceId: "ws-1",

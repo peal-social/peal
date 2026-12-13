@@ -55,6 +55,7 @@ const isJob = (name: string | undefined): name is JobName =>
 export const TestFakeRoutes = Layer.unwrap(
   Effect.gen(function* () {
     const { guarded } = yield* guardTestRoutes;
+
     return Layer.mergeAll(
       HttpRouter.add(
         "POST",
@@ -64,6 +65,7 @@ export const TestFakeRoutes = Layer.unwrap(
             const { name } = yield* HttpRouter.params;
             if (!isJob(name)) return notFound;
             yield* runNow(name);
+
             return HttpServerResponse.empty({ status: 204 });
           }),
         ),
@@ -84,7 +86,8 @@ export const TestFakeRoutes = Layer.unwrap(
         guarded(
           Effect.gen(function* () {
             const request = yield* HttpServerRequest;
-            const planted = yield* Schema.decodeUnknownEffect(PlantedComment)(yield* request.json);
+            const rawBody = yield* request.json;
+            const planted = yield* Schema.decodeUnknownEffect(PlantedComment)(rawBody);
             const fake = yield* FakeInbox;
             yield* fake.change(
               plantComments(planted.platformPostId, [
@@ -103,6 +106,7 @@ export const TestFakeRoutes = Layer.unwrap(
                 },
               ]),
             );
+
             return HttpServerResponse.empty({ status: 204 });
           }).pipe(Effect.orElseSucceed(() => badRequest)),
         ),
@@ -136,7 +140,8 @@ export const TestFakeRoutes = Layer.unwrap(
         guarded(
           Effect.gen(function* () {
             const request = yield* HttpServerRequest;
-            const signIn = yield* Schema.decodeUnknownEffect(AdSignIn)(yield* request.json);
+            const rawBody = yield* request.json;
+            const signIn = yield* Schema.decodeUnknownEffect(AdSignIn)(rawBody);
             const connectionId = ConnectionId.make(
               `connection-${signIn.workspaceId}-${signIn.account}`,
             );

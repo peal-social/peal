@@ -49,6 +49,7 @@ export const DrizzleDeliveryIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<
     DeliveryIndex,
     Effect.gen(function* () {
       const { db, scope } = yield* sharedDrizzle(url);
+
       const run = <A, QE, QR>(effect: Effect.Effect<A, QE, QR>) =>
         effect.pipe(Scope.provide(scope));
       const query = <A, QE, QR>(effect: Effect.Effect<A, QE, QR>) => run(effect).pipe(Effect.orDie);
@@ -75,7 +76,8 @@ export const DrizzleDeliveryIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<
             db.select().from(deliveries).where(eq(deliveries.deliveryId, deliveryId)).limit(1),
           );
           if (kept === undefined || kept.seq >= seq) return;
-          const next = applyChange(yield* decodeRow(kept.row).pipe(Effect.orDie), change);
+          const current = yield* decodeRow(kept.row).pipe(Effect.orDie);
+          const next = applyChange(current, change);
           const written = yield* query(
             db
               .update(deliveries)
@@ -114,28 +116,23 @@ export const DrizzleDeliveryIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<
                 .where(
                   and(
                     eq(deliveries.workspaceId, workspaceId),
-                    ...Option.match(filter.endpointId, {
-                      onNone: () => [],
-                      onSome: (id) => [eq(deliveries.endpointId, id)],
-                    }),
-                    ...Option.match(filter.type, {
-                      onNone: () => [],
-                      onSome: (type) => [eq(deliveries.type, type)],
-                    }),
-                    ...Option.match(filter.status, {
-                      onNone: () => [],
-                      onSome: (status) => [eq(deliveries.status, status)],
-                    }),
-                    ...Option.match(filter.resourceId, {
-                      onNone: () => [],
-                      onSome: (id) => [eq(deliveries.resourceId, id)],
-                    }),
-                    ...Option.match(page.after, {
-                      onNone: () => [],
-                      onSome: (end) => [
-                        sql`(${deliveries.createdAt}, ${deliveries.deliveryId}) < (${DateTime.formatIso(DateTime.makeUnsafe(end.createdAt))}::timestamptz, ${end.id})`,
-                      ],
-                    }),
+                    ...Option.toArray(
+                      Option.map(filter.endpointId, (id) => eq(deliveries.endpointId, id)),
+                    ),
+                    ...Option.toArray(Option.map(filter.type, (type) => eq(deliveries.type, type))),
+                    ...Option.toArray(
+                      Option.map(filter.status, (status) => eq(deliveries.status, status)),
+                    ),
+                    ...Option.toArray(
+                      Option.map(filter.resourceId, (id) => eq(deliveries.resourceId, id)),
+                    ),
+                    ...Option.toArray(
+                      Option.map(
+                        page.after,
+                        (end) =>
+                          sql`(${deliveries.createdAt}, ${deliveries.deliveryId}) < (${DateTime.formatIso(DateTime.makeUnsafe(end.createdAt))}::timestamptz, ${end.id})`,
+                      ),
+                    ),
                   ),
                 )
                 .orderBy(desc(deliveries.createdAt), desc(deliveries.deliveryId))
@@ -146,6 +143,7 @@ export const DrizzleDeliveryIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<
               ({ row }) => decodeRow(row).pipe(Effect.orDie),
               { concurrency: 1 },
             );
+
             const last = entries.at(-1);
             return {
               entries,
@@ -188,6 +186,7 @@ export const DrizzleSecretRows = <E, R>(url: Effect.Effect<Redacted.Redacted<str
     SecretRows,
     Effect.gen(function* () {
       const { db, scope } = yield* sharedDrizzle(url);
+
       const run = <A, QE, QR>(effect: Effect.Effect<A, QE, QR>) =>
         effect.pipe(Scope.provide(scope));
       const query = <A, QE, QR>(effect: Effect.Effect<A, QE, QR>) => run(effect).pipe(Effect.orDie);
@@ -380,6 +379,7 @@ export const DrizzleSendCounts = <E, R>(url: Effect.Effect<Redacted.Redacted<str
     SendCounts,
     Effect.gen(function* () {
       const { db, scope } = yield* sharedDrizzle(url);
+
       const run = <A, QE, QR>(effect: Effect.Effect<A, QE, QR>) =>
         effect.pipe(Scope.provide(scope));
       const query = <A, QE, QR>(effect: Effect.Effect<A, QE, QR>) =>
@@ -406,6 +406,7 @@ export const DrizzleSendCounts = <E, R>(url: Effect.Effect<Redacted.Redacted<str
                 })
                 .returning({ sent: sendCounts.sent }),
             );
+
             return rows.length > 0;
           }),
         giveBack: ({ workspaceId, kind, hour, count }) =>

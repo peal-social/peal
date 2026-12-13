@@ -2,6 +2,7 @@ import * as Context from "effect/Context";
 import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Record from "effect/Record";
 import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { DmRichPayload } from "peal-domain-inbox/Automation/Actions";
@@ -242,7 +243,7 @@ export const plantMention =
 
 /** Plants live follower statuses by `platformUserId` for follower-gate tests. */
 export const plantFollowers =
-  (followers: Readonly<Record<string, boolean>>) =>
+  (followers: Readonly<globalThis.Record<string, boolean>>) =>
   (state: FakeInboxState): FakeInboxState => ({
     ...state,
     followers: { ...state.followers, ...followers },
@@ -329,27 +330,22 @@ export const makeFakeInbox = (store: FakeInboxStore): FakeInbox["Service"] => {
       reply: ({ platformCommentId, idempotencyKey, text }) =>
         sending("reply", idempotencyKey, text, (state, platformReplyId) => ({
           ...state,
-          comments: Object.fromEntries(
-            Object.entries(state.comments).map(([post, comments]) => {
-              const parent = comments.find((each) => each.platformCommentId === platformCommentId);
-              return [
-                post,
-                parent === undefined
-                  ? comments
-                  : [
-                      ...comments,
-                      {
-                        ...parent,
-                        platformCommentId: platformReplyId,
-                        parentId: platformCommentId,
-                        fromSocialAccount: true,
-                        text,
-                        author: null,
-                      },
-                    ],
-              ];
-            }),
-          ),
+          comments: Record.map(state.comments, (comments) => {
+            const parent = comments.find((each) => each.platformCommentId === platformCommentId);
+            return parent === undefined
+              ? comments
+              : [
+                  ...comments,
+                  {
+                    ...parent,
+                    platformCommentId: platformReplyId,
+                    parentId: platformCommentId,
+                    fromSocialAccount: true,
+                    text,
+                    author: null,
+                  },
+                ];
+          }),
         })),
       findReply: ({ idempotencyKey }) => finding("reply", idempotencyKey),
       comment: ({ platformPostId, idempotencyKey, text, startedAt }) =>
@@ -434,11 +430,8 @@ export const makeFakeInbox = (store: FakeInboxStore): FakeInbox["Service"] => {
         store
           .update((state) => {
             const labels = (state.labels ?? []).filter((l) => l.id !== labelId);
-            const conversationLabels = Object.fromEntries(
-              Object.entries(state.conversationLabels ?? {}).map(([psid, ids]) => [
-                psid,
-                ids.filter((id) => id !== labelId),
-              ]),
+            const conversationLabels = Record.map(state.conversationLabels ?? {}, (ids) =>
+              ids.filter((id) => id !== labelId),
             );
             return [undefined, { ...state, labels, conversationLabels }] as const;
           })
@@ -534,12 +527,14 @@ export const makeFakeInbox = (store: FakeInboxStore): FakeInbox["Service"] => {
         store.update((state) => {
           const target = (participantId ?? participantUsername ?? "").trim();
           const platformConversationId = `conv-${target}`;
-          const handle =
-            participantUsername === undefined
-              ? `@${target}`
-              : participantUsername.startsWith("@")
-                ? participantUsername
-                : `@${participantUsername}`;
+          let handle: string;
+          if (participantUsername === undefined) {
+            handle = `@${target}`;
+          } else if (participantUsername.startsWith("@")) {
+            handle = participantUsername;
+          } else {
+            handle = `@${participantUsername}`;
+          }
           const participant = {
             platformId: participantId ?? target,
             handle,
@@ -622,11 +617,8 @@ export const makeFakeInbox = (store: FakeInboxStore): FakeInbox["Service"] => {
         action === "delete"
           ? {
               ...state,
-              comments: Object.fromEntries(
-                Object.entries(state.comments).map(([post, comments]) => [
-                  post,
-                  comments.filter((each) => each.platformCommentId !== platformCommentId),
-                ]),
+              comments: Record.map(state.comments, (comments) =>
+                comments.filter((each) => each.platformCommentId !== platformCommentId),
               ),
             }
           : state,

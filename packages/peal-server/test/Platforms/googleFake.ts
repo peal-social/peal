@@ -18,7 +18,7 @@ export const googleOrigins = {
   ads: "https://googleads.googleapis.com",
 } as const;
 
-const base64url = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
+const base64url = <T>(value: T) => Buffer.from(JSON.stringify(value)).toString("base64url");
 
 /** Google's error envelope, as its APIs answer a refusal. */
 export const googleError = (

@@ -34,47 +34,78 @@ const grant: Grant = {
 
 const postWith = (opts: {
   readonly dispatched: boolean;
-  readonly liveParts?: ReadonlyArray<{ readonly index: number; readonly platformPostId: string }>;
+  readonly liveParts?: ReadonlyArray<{
+    readonly index: number;
+    readonly platformPostId: string;
+    readonly permalink?: string | null;
+  }>;
   readonly change?: {
     readonly changeId: ChangeId;
     readonly text: string | null;
     readonly commentsEnabled?: boolean;
   } | null;
-}): PostState =>
-  ({
-    _tag: "Created",
-    workspaceId,
-    content: {
-      parts: [
-        { text: "Part 0 synthetic text", media: [], altTexts: [] },
-        { text: "Part 1 synthetic reply", media: [], altTexts: [] },
-      ],
-      overrides: {},
-      poll: null,
-    },
-    shortenLinks: false,
-    targets: [
-      {
-        targetId,
-        socialAccountId,
-        options: null,
-        liveParts: opts.liveParts ?? [],
-        calls: [
-          {
-            round: 1,
-            part: 0,
-            attempt: 1,
-            startedAt,
-            dispatched: opts.dispatched,
-            idempotencyKey: "idem-1",
-            outcome: null,
-            after: null,
-          },
-        ],
-        change: opts.change ?? null,
-      },
+}): PostState => ({
+  _tag: "Created",
+  workspaceId,
+  authorId: null,
+  content: {
+    parts: [
+      { text: "Part 0 synthetic text", media: [], altTexts: [], delaySeconds: 0 },
+      { text: "Part 1 synthetic reply", media: [], altTexts: [], delaySeconds: 0 },
     ],
-  }) as unknown as PostState;
+  },
+  shortenLinks: false,
+  revision: 1,
+  requests: 0,
+  approvedSubject: null,
+  status: { _tag: "Draft" },
+  targets: [
+    {
+      targetId,
+      socialAccountId,
+      round: 1,
+      dueAt: null,
+      status: { _tag: "Publishing", startedAt, cancelRequested: false },
+      liveParts: (opts.liveParts ?? []).map((part) => ({
+        index: part.index,
+        round: 1,
+        platformPostId: part.platformPostId,
+        permalink: part.permalink ?? null,
+        publishedAt: startedAt,
+      })),
+      calls: [
+        {
+          round: 1,
+          part: 0,
+          attempt: 1,
+          startedAt,
+          dispatched: opts.dispatched,
+          outcome: null,
+          after: null,
+        },
+      ],
+      ...(opts.change === undefined || opts.change === null
+        ? {}
+        : {
+            change: {
+              changeId: opts.change.changeId,
+              kind: opts.change.commentsEnabled !== undefined ? "commentsEnabled" : "edit",
+              part: 0,
+              text: opts.change.text,
+              ...(opts.change.commentsEnabled === undefined
+                ? {}
+                : { commentsEnabled: opts.change.commentsEnabled }),
+              partsLeft: [],
+              calls: [],
+              status: "pending" as const,
+              failureCode: null,
+              alreadyGone: false,
+              requestedBy: null,
+            },
+          }),
+    },
+  ],
+});
 
 const harness = (opts: {
   readonly viewState: PostState;

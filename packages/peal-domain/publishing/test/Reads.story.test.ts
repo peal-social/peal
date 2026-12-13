@@ -460,27 +460,32 @@ describe("asking a social account's platform", () => {
   );
   const lookups = Lookups.toLayer(
     Effect.succeed({
-      look: ({ ask }) =>
-        ask._tag === "PinterestBoards"
-          ? Effect.succeed({
-              _tag: "PinterestBoards" as const,
-              boards: [{ id: "1", name: "Synthetic board", privacy: "PUBLIC" }],
-              cursor: null,
-            })
-          : ask._tag === "YouTubePlaylists"
-            ? Effect.succeed({
-                _tag: "YouTubePlaylists" as const,
-                playlists,
-                cursor: "synthetic-next",
-              })
-            : ask._tag === "YouTubeVideoCategories"
-              ? Effect.succeed({
-                  _tag: "YouTubeVideoCategories" as const,
-                  categories: [{ id: "22", title: "People & Blogs" }],
-                })
-              : ask._tag === "LinkedInOrganizations"
-                ? Effect.succeed({ _tag: "LinkedInOrganizations" as const, organizations: [page] })
-                : Effect.fail(LookupFailed.make({ reason: "notSupported" })),
+      look: ({ ask }) => {
+        if (ask._tag === "PinterestBoards") {
+          return Effect.succeed({
+            _tag: "PinterestBoards" as const,
+            boards: [{ id: "1", name: "Synthetic board", privacy: "PUBLIC" }],
+            cursor: null,
+          });
+        }
+        if (ask._tag === "YouTubePlaylists") {
+          return Effect.succeed({
+            _tag: "YouTubePlaylists" as const,
+            playlists,
+            cursor: "synthetic-next",
+          });
+        }
+        if (ask._tag === "YouTubeVideoCategories") {
+          return Effect.succeed({
+            _tag: "YouTubeVideoCategories" as const,
+            categories: [{ id: "22", title: "People & Blogs" }],
+          });
+        }
+        if (ask._tag === "LinkedInOrganizations") {
+          return Effect.succeed({ _tag: "LinkedInOrganizations" as const, organizations: [page] });
+        }
+        return Effect.fail(LookupFailed.make({ reason: "notSupported" }));
+      },
     }),
   );
   const asking = Story.make(Publishing, {

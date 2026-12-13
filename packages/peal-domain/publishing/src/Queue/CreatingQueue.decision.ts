@@ -34,6 +34,7 @@ export class CreatingQueue extends Domain.Decision(CreateQueue, {
     if (!isFreeFor(name.state, cmd.queueId)) return yield* NameInUse.make({ name: cmd.name });
     if (!hasRoom(saved.state, "queue", cmd.queueId))
       return yield* LimitReached.make({ kind: "queue", maximum: limits.queue });
+
     const isDefault = cmd.isDefault || saved.state.defaultQueue === null;
     return [
       queue.record(

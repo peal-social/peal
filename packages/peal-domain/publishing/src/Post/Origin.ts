@@ -1,3 +1,4 @@
+import * as Match from "effect/Match";
 import * as Schema from "effect/Schema";
 import type { Credential } from "peal-domain-shared/Credential";
 
@@ -25,18 +26,16 @@ export type Origin = typeof Origin.Type;
 /** How a credential reached Peal; none for an actor without one (a rule acting for no request). */
 export const originOf = (via: Credential | undefined): Origin | undefined => {
   if (via === undefined) return undefined;
-  switch (via._tag) {
-    case "Session":
-      return { _tag: "Web" };
-    case "ApiKey":
-      return { _tag: "ApiKey", keyId: via.keyId };
-    case "OAuth":
-      return { _tag: "Application", clientId: via.clientId };
-    case "PartnerKey":
-      return { _tag: "PartnerKey", keyId: via.keyId, partnerId: via.partnerId };
-    case "Agent":
-      return { _tag: "Agent" };
-  }
+  return Match.value(via).pipe(
+    Match.withReturnType<Origin>(),
+    Match.tagsExhaustive({
+      Session: () => ({ _tag: "Web" }),
+      ApiKey: ({ keyId }) => ({ _tag: "ApiKey", keyId }),
+      OAuth: ({ clientId }) => ({ _tag: "Application", clientId }),
+      PartnerKey: ({ keyId, partnerId }) => ({ _tag: "PartnerKey", keyId, partnerId }),
+      Agent: () => ({ _tag: "Agent" }),
+    }),
+  );
 };
 
 /** The `via` field an event takes: present only when the origin is known. */

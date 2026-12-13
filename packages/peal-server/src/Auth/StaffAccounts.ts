@@ -6,6 +6,7 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { InternalApi as AuditLogsInternalApi } from "peal-domain-audit-logs/InternalApi.api";
 import { calendarDayOf } from "peal-domain-shared/CalendarDay";
@@ -36,7 +37,7 @@ class NotActing extends Schema.TaggedError<NotActing, { readonly brand: unique s
   {},
 ) {}
 
-const answer = (status: number, body: unknown) =>
+const answer = <T>(status: number, body: T) =>
   HttpServerResponse.jsonUnsafe(body, { status, headers: { "cache-control": "no-store" } });
 
 const inAuth = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
@@ -67,9 +68,10 @@ const keep = (entry: {
     const request = yield* HttpServerRequest;
     const auditLogs = yield* AuditLogsInternalApi.Client;
     const requestId = request.headers["x-request-id"] ?? (yield* randomUuid);
+    const now = yield* DateTime.now;
     yield* auditLogs.RecordStaffEntry(
       {
-        day: calendarDayOf(yield* DateTime.now),
+        day: calendarDayOf(now),
         staffId: entry.staffId,
         action: actionNames[entry.action],
         reason: entry.reason,
@@ -98,6 +100,15 @@ const BanBody = Schema.Struct({
   expiresAt: Schema.NullOr(Schema.DateTimeUtcFromString),
 });
 
+interface StaffTargetUserRow {
+  readonly banExpires?: unknown;
+  readonly banned?: unknown;
+  readonly role?: unknown;
+  readonly emailVerified?: unknown;
+  readonly twoFactorEnabled?: unknown;
+  readonly email?: unknown;
+}
+
 /** The account an action names, as the rules read it; none for an unknown id. */
 const targetOf = (userId: string) =>
   Effect.gen(function* () {
@@ -105,24 +116,27 @@ const targetOf = (userId: string) =>
     const instance = yield* inAuth(auth.auth);
     const context = yield* Effect.promise(() => instance.$context);
     const row = yield* Effect.promise(() =>
-      context.adapter.findOne<Record<string, unknown>>({
+      context.adapter.findOne<StaffTargetUserRow>({
         model: "user",
         where: [{ field: "id", value: userId }],
       }),
     ).pipe(Effect.orElseSucceed(() => null));
+
     if (row === null) return Option.none();
-    const ends = row["banExpires"];
+    const ends = row.banExpires;
     const expiresAt =
-      ends instanceof Date || typeof ends === "string"
+      ends instanceof Date || Predicate.isString(ends)
         ? DateTime.make(ends)
         : Option.none<DateTime.Utc>();
+    const now = yield* DateTime.now;
+
     return Option.some({
       userId,
-      banned: banHolds(row["banned"] === true, expiresAt, yield* DateTime.now),
-      staff: holdsStaffRole(typeof row["role"] === "string" ? row["role"] : null),
-      confirmed: row["emailVerified"] === true,
-      twoStep: row["twoFactorEnabled"] === true,
-      email: typeof row["email"] === "string" ? row["email"] : null,
+      banned: banHolds(row.banned === true, expiresAt, now),
+      staff: holdsStaffRole(Predicate.isString(row.role) ? row.role : null),
+      confirmed: row.emailVerified === true,
+      twoStep: row.twoFactorEnabled === true,
+      email: Predicate.isString(row.email) ? row.email : null,
     });
   });
 
@@ -131,7 +145,7 @@ const headersOf = (request: HttpServerRequest) =>
   new globalThis.Headers(Object.entries(request.headers));
 
 /** A reply that carries the cookies Better Auth set (an impersonation's start or end). */
-const withCookies = (status: number, body: unknown, headers: globalThis.Headers) =>
+const withCookies = <T>(status: number, body: T, headers: globalThis.Headers) =>
   HttpServerResponse.jsonUnsafe(body, {
     status,
     headers: { "cache-control": "no-store" },
@@ -174,7 +188,8 @@ const onAccount = <B extends { readonly reason: StaffReason }, E, R>(
     const target = yield* targetOf(userId);
     if (Option.isNone(target)) return answer(404, { _tag: "UserNotFound" });
     const input = decoded.value;
-    const refused = refusalOf(staffId, target.value, ruled(input), yield* DateTime.now);
+    const now = yield* DateTime.now;
+    const refused = refusalOf(staffId, target.value, ruled(input), now);
     if (Option.isSome(refused)) {
       const tag = refusalTags[refused.value];
       yield* keep({ staffId, action, userId, reason: input.reason, refusal: tag });
@@ -184,6 +199,7 @@ const onAccount = <B extends { readonly reason: StaffReason }, E, R>(
     const request_ = ruled(input);
     const untilLifted = request_.action === "ban" && Option.isNone(request_.expiresAt);
     yield* keep({ staffId, action, userId, reason: input.reason, refusal: null, untilLifted });
+
     return done;
   });
 
@@ -219,6 +235,7 @@ const ban = onAccount(
           headers: headersOf(request),
         }),
       );
+
       return answer(200, {
         banned: true,
         expiresAt: body.expiresAt === null ? null : DateTime.formatIso(body.expiresAt),
@@ -239,6 +256,7 @@ const unban = onAccount(
       yield* Effect.promise(() =>
         instance.api.unbanUser({ body: { userId }, headers: headersOf(request) }),
       );
+
       return answer(200, { banned: false });
     }),
 );
@@ -267,6 +285,7 @@ const impersonate = onAccount(
           returnHeaders: true,
         }),
       );
+
       return withCookies(200, { impersonating: userId }, headers);
     }),
 );
@@ -287,6 +306,7 @@ const signOut = onAccount(
       yield* Effect.promise(() =>
         instance.api.revokeUserSessions({ body: { userId }, headers: headersOf(request) }),
       );
+
       return answer(200, { signedOut: true });
     }),
 );
@@ -310,6 +330,7 @@ const resendConfirmation = onAccount(
       yield* Effect.promise(() =>
         instance.api.sendVerificationEmail({ body: { email: email.value } }),
       );
+
       return answer(200, { sent: true });
     }),
 );
@@ -338,6 +359,7 @@ const resetTwoStep = onAccount(
       yield* Effect.promise(() =>
         context.internalAdapter.updateUser(userId, { twoFactorEnabled: false }),
       );
+
       return answer(200, { twoStep: false });
     }),
 );
@@ -378,6 +400,7 @@ const stop = Effect.gen(function* () {
     reason: null,
     refusal: null,
   });
+
   return withCookies(200, { staffId: via.value }, ended.value.headers);
 });
 

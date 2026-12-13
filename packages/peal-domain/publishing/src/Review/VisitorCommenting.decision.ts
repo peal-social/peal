@@ -43,6 +43,7 @@ export class VisitorCommenting extends Domain.Decision(AddVisitorComment, {
         name,
       },
     );
+
     return [
       thread.record(event),
       ...windows.map((window: (typeof windows)[number]) => window.record(WriteCounted.make())),

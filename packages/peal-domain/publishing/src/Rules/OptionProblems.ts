@@ -1,3 +1,4 @@
+import * as Match from "effect/Match";
 import type { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import type { PlatformName } from "./PlatformName.ts";
 import { measureText } from "./PostText.ts";
@@ -336,7 +337,11 @@ const instagramFeedFields = [
 
 const instagram = (options: InstagramOptions): ReadonlyArray<OptionProblem> => {
   if (options.format === "story") {
-    return instagramFeedFields.filter((field) => options[field] !== undefined).map(invalid);
+    return instagramFeedFields
+      .values()
+      .filter((field) => options[field] !== undefined)
+      .map(invalid)
+      .toArray();
   }
   const collaborators = options.collaborators ?? [];
   return [
@@ -378,34 +383,23 @@ export const optionProblems = (
 ): ReadonlyArray<OptionProblem> => {
   const chosen = options ?? ({ platform } as TargetOptions);
   if (chosen.platform !== platform) return [];
-  switch (chosen.platform) {
-    case "youtube":
-      return youTube(chosen);
-    case "tiktok":
-      return tikTok(chosen);
-    case "pinterest":
-      return pinterest(chosen);
-    case "googleBusiness":
-      return googleBusiness(chosen);
-    case "linkedin":
-      return linkedIn(chosen);
-    case "mastodon":
-      return mastodon(chosen);
-    case "bluesky":
-      return bluesky(chosen);
-    case "threads":
-      return threads(chosen);
-    case "x":
-      return x(chosen);
-    case "instagram":
-      return instagram(chosen);
-    case "facebook":
-      return facebook(chosen);
-    case "discord":
-      return discord(chosen);
-    default:
-      return none();
-  }
+  return Match.value(chosen).pipe(
+    Match.discriminators("platform")({
+      youtube: youTube,
+      tiktok: tikTok,
+      pinterest,
+      googleBusiness,
+      linkedin: linkedIn,
+      mastodon,
+      bluesky,
+      threads,
+      x,
+      instagram,
+      facebook,
+      discord,
+    }),
+    Match.orElse(none),
+  );
 };
 
 /** What a LinkedIn company page refuses beyond a profile: posting to connections only. */

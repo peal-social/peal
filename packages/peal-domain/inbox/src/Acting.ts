@@ -21,5 +21,6 @@ export const memberActing = Effect.fn(function* (
   ) {
     return yield* MissingPermission.make({ permission });
   }
+
   return actor;
 });

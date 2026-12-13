@@ -60,6 +60,7 @@ export class Admission extends Domain.Decision(RequestGeneration, {
         resetsAt: DateTime.add(instantOf(day), { days: 1 }),
       });
     }
+
     return [
       generation.record(
         GenerationRequested.make({

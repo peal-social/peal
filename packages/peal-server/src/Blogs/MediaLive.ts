@@ -45,6 +45,7 @@ export const ArticleHoldsLive = Layer.effect(
   ArticleHolds,
   Effect.gen(function* () {
     const media = yield* MediaInternalApi.Client;
+
     return ArticleHolds.of({
       hold: ({ assetId, workspaceId, articleId, commandId }) =>
         Effect.gen(function* () {
@@ -64,6 +65,7 @@ export const ArticleHoldsLive = Layer.effect(
               Effect.map((delivered) => delivered.kind === "image"),
               Effect.catchTag(["AssetNotFound", "NotPublishable"], () => Effect.succeed(false)),
             );
+
           return { _tag: "Held", image: file } as const;
         }).pipe(Effect.orDie),
       release: ({ assetId, articleId, occurrence }) =>
@@ -85,6 +87,7 @@ export const ArticleHoldsLive = Layer.effect(
 export const MediaLive = Media.toLayer(
   Effect.gen(function* () {
     const holds = yield* ArticleHolds;
+
     return {
       release: ({ assetId, holder, occurrence }) =>
         holds.release({ assetId, articleId: holder.id, occurrence }),

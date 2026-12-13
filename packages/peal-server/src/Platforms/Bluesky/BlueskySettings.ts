@@ -45,6 +45,7 @@ const keysOf = (value: string) =>
       }
       keys.push({ kid, key: key.value });
     }
+
     return keys;
   });
 
@@ -85,6 +86,7 @@ export const blueskySettings: Effect.Effect<BlueskySettings, Config.ConfigError>
         );
       mode = { _tag: "loopback" };
     }
+
     const settings: BlueskySettings = {
       entryway: new URL(entryway),
       appView: new URL(appView),

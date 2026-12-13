@@ -41,7 +41,7 @@ export const linksPerHour = 30;
 
 const hour = 3_600_000;
 
-const answer = (status: number, body: unknown) =>
+const answer = <T>(status: number, body: T) =>
   HttpServerResponse.jsonUnsafe(body, { status, headers: { "cache-control": "no-store" } });
 
 const refused = (status: number, tag: string) => answer(status, { _tag: tag });
@@ -114,7 +114,9 @@ const passes = (captcha: Option.Option<Captcha>, token: string | undefined) =>
                 }),
               ),
             );
-            const answer = yield* Schema.decodeUnknownEffect(TurnstileAnswer)(yield* response.json);
+            const rawAnswer = yield* response.json;
+            const answer = yield* Schema.decodeUnknownEffect(TurnstileAnswer)(rawAnswer);
+
             return answer.success === true;
           }).pipe(
             Effect.timeout("10 seconds"),
@@ -159,6 +161,7 @@ const contractsOf = Effect.fn("Peal.Billing.contractsOf")(function* (email: stri
       ),
     { concurrency: 1 },
   );
+
   return held.flat();
 });
 
@@ -186,6 +189,7 @@ const waiting = Effect.fn("Peal.Billing.linkedRequest")(function* (token: string
   if (Option.isNone(requestId)) return Option.none();
   const details = yield* detailsOf(requestId.value);
   const now = yield* DateTime.now;
+
   return details !== null &&
     details.phase === "awaitingConfirmation" &&
     details.email !== null &&
@@ -254,7 +258,8 @@ const routesWith = (enabled: boolean) =>
             const day = form.value.desiredOn ?? null;
             const desiredAt = day === null ? Option.some(null) : endOfDay(day);
             if (Option.isNone(desiredAt)) return refused(400, "InvalidRequest");
-            const requestId = ContractRequestId.make(yield* randomUuid);
+            const rawRequestId = yield* randomUuid;
+            const requestId = ContractRequestId.make(rawRequestId);
             const billing = yield* BillingInternalApi.Client;
             const links = yield* RequestLinks;
             // Sealed under the request's own key as it reaches the model, and counted by a pseudonym.
@@ -293,6 +298,7 @@ const routesWith = (enabled: boolean) =>
             const sent = yield* body(TokenBody);
             if (Option.isNone(sent)) return refused(404, "ContractRequestNotFound");
             const found = yield* waiting(sent.value.token);
+
             if (Option.isNone(found)) return refused(404, "ContractRequestNotFound");
             const { details, email } = found.value;
             return answer(200, {
@@ -339,6 +345,7 @@ const routesWith = (enabled: boolean) =>
                 times: 75,
               }),
             );
+
             return details === null
               ? refused(404, "ContractRequestNotFound")
               : answer(200, outcomeOf(details));
@@ -356,6 +363,7 @@ const routesWith = (enabled: boolean) =>
               : yield* links.read(sent.value.token);
             if (Option.isNone(requestId)) return refused(404, "ContractRequestNotFound");
             const details = yield* detailsOf(requestId.value);
+
             return details === null
               ? refused(404, "ContractRequestNotFound")
               : answer(200, outcomeOf(details));

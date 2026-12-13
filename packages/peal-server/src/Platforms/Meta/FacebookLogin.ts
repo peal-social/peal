@@ -170,6 +170,7 @@ export const facebookLogin = (
         after = nextCursor(listed.paging);
         if (after === null) break;
       }
+
       return pages;
     });
 
@@ -226,6 +227,7 @@ export const facebookLogin = (
           });
         }
       }
+
       return [...reached.values()];
     }).pipe(
       Effect.mapError((failure) =>

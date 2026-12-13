@@ -41,7 +41,8 @@ describe("the fake inbox", () => {
           text: "Hello",
           startedAt,
         };
-        const sent = idOf(yield* fake.adapter.messages.send(call));
+        const sendResult = yield* fake.adapter.messages.send(call);
+        const sent = idOf(sendResult);
         const read = yield* fake.adapter.messages.read({ secret, revisions: new Map() });
         const listed =
           read._tag === "Read"
@@ -49,7 +50,8 @@ describe("the fake inbox", () => {
             : [];
 
         assert.deepStrictEqual(listed, [sent]);
-        assert.strictEqual(idOf(yield* fake.adapter.messages.find(call)), sent);
+        const found = yield* fake.adapter.messages.find(call);
+        assert.strictEqual(idOf(found), sent);
       }),
   );
 
@@ -78,7 +80,8 @@ describe("the fake inbox", () => {
           text: "Thanks",
           startedAt,
         };
-        const sent = idOf(yield* fake.adapter.comments.reply(call));
+        const replyResult = yield* fake.adapter.comments.reply(call);
+        const sent = idOf(replyResult);
         const read = yield* fake.adapter.comments.read({ secret, platformPostId: "post-1" });
         const own =
           read._tag === "Read"
@@ -88,7 +91,8 @@ describe("the fake inbox", () => {
             : [];
 
         assert.deepStrictEqual(own, [sent]);
-        assert.strictEqual(idOf(yield* fake.adapter.comments.findReply(call)), sent);
+        const found = yield* fake.adapter.comments.findReply(call);
+        assert.strictEqual(idOf(found), sent);
       }),
   );
 });

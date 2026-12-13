@@ -20,6 +20,7 @@ export class Fanout extends Domain.Policy(
 export const FanoutLive = Fanout.toLayer(
   Effect.gen(function* () {
     const deliveries = yield* Delivery;
+
     return Effect.fn(function* ({ source, event }) {
       for (const endpointId of event.endpointIds) {
         const deliveryId = deliveryIdOf(source.id, endpointId);

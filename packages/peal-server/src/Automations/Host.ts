@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
 import { type AdRuleStore, MemoryAdRuleStore } from "peal-domain-automations/AdRule/AdRuleStore";
 import {
   type ApprovalStore,
@@ -11,7 +12,7 @@ import {
 } from "peal-domain-automations/Automation/AutomationIndex";
 import { Automations, AutomationsHandlers } from "peal-domain-automations/Automations.model";
 import { dispatchAutomationEvent } from "peal-domain-automations/Engine";
-import { resolvePath } from "peal-domain-automations/Evaluator";
+import { isFactRecord, resolvePath } from "peal-domain-automations/Evaluator";
 import { InternalApi as AutomationsInternalApi } from "peal-domain-automations/InternalApi.api";
 import { MemberApi as AutomationsApi } from "peal-domain-automations/MemberApi.api";
 import { type Actions } from "peal-domain-automations/Ports/Actions";
@@ -108,6 +109,7 @@ export const hostAutomations = <S, ES, RS, EM, RM, EP, RP>(options: {
         | ApprovalsPort
         | typeof AutomationsInternalApi.Client.Identifier
       >();
+
       return AutomationsEventBridge.of({
         dispatch: (event) =>
           Effect.gen(function* () {
@@ -129,14 +131,12 @@ export const hostAutomations = <S, ES, RS, EM, RM, EP, RP>(options: {
                 workspaceId: event.workspaceId,
                 triggerType: event.type === "message.received" ? "inbound_message" : "comment",
                 occurredAt: event.occurredAt,
-                contactId: typeof contactRaw === "string" ? contactRaw : null,
-                socialAccountId: typeof socialAccountRaw === "string" ? socialAccountRaw : null,
-                conversationId: typeof conversationRaw === "string" ? conversationRaw : null,
-                text: typeof textRaw === "string" ? textRaw : null,
-                ...(event.type === "comment.received" &&
-                typeof event.facts["comment"] === "object" &&
-                event.facts["comment"] !== null
-                  ? { comment: event.facts["comment"] as Record<string, unknown> }
+                contactId: Predicate.isString(contactRaw) ? contactRaw : null,
+                socialAccountId: Predicate.isString(socialAccountRaw) ? socialAccountRaw : null,
+                conversationId: Predicate.isString(conversationRaw) ? conversationRaw : null,
+                text: Predicate.isString(textRaw) ? textRaw : null,
+                ...(event.type === "comment.received" && isFactRecord(event.facts["comment"])
+                  ? { comment: event.facts["comment"] }
                   : {}),
                 ...(event.automated === undefined ? {} : { automated: event.automated }),
               });

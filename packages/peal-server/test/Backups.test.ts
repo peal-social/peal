@@ -41,7 +41,7 @@ const writeExecutable = (path: string, content: string): void => {
   chmodSync(path, 0o755);
 };
 
-const parseReportLine = (line: string): Record<string, number> => {
+const parseReportLine = (line: string) => {
   const payload = JSON.parse(line) as OtlpMetricPayload;
   const result: Record<string, number> = {};
   for (const resourceMetric of payload.resourceMetrics) {

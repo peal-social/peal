@@ -1,115 +1,134 @@
+import type * as DateTime from "effect/DateTime";
+import * as Match from "effect/Match";
+import * as Predicate from "effect/Predicate";
 import type { AutomationSpec, Condition, EventTriggerName } from "./RuleSpec.ts";
 import { parseDurationMs } from "./RuleSpec.ts";
 
+/** Value stored in an automation fact or workflow variable bag. */
+export type FactValue =
+  | string
+  | number
+  | boolean
+  | null
+  | undefined
+  | DateTime.Utc
+  | ReadonlyArray<FactValue>
+  | FactRecord;
+
+/** Readonly dictionary of dotted automation facts or workflow variables. */
+export interface FactRecord {
+  readonly [key: string]: FactValue;
+}
+
+/** Whether `value` is a non-null, non-array plain fact record. */
+export const isFactRecord = (value: unknown): value is FactRecord =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const isIndexable = (value: unknown): value is FactRecord =>
+  typeof value === "object" && value !== null;
+
 /** Resolve a dotted path like `metrics.likes` or `post.platform` from a fact bag. */
-export const resolvePath = (facts: Readonly<Record<string, unknown>>, path: string): unknown => {
+export const resolvePath = <F extends Readonly<Record<string, unknown>>>(
+  facts: F,
+  path: string,
+): unknown => {
   if (path in facts) return facts[path];
   const segments = path.split(".");
   let current: unknown = facts;
   for (const segment of segments) {
-    if (current === null || current === undefined || typeof current !== "object") {
+    if (!isIndexable(current)) {
       return undefined;
     }
-    current = (current as Record<string, unknown>)[segment];
+    current = current[segment];
   }
   return current;
 };
 
 /** Evaluate a single condition against a fact bag. Pure and deterministic. */
-export const evaluateCondition = (
+export const evaluateCondition = <F extends Readonly<Record<string, unknown>>>(
   condition: Condition,
-  facts: Readonly<Record<string, unknown>>,
+  facts: F,
 ): boolean => {
   const actual = resolvePath(facts, condition.fact);
   const expected = condition.value;
 
-  switch (condition.operator) {
-    case "exists":
-      return actual !== undefined && actual !== null;
-    case "not_exists":
-      return actual === undefined || actual === null;
-    case "eq":
-      return actual === expected;
-    case "neq":
-      return actual !== expected;
-    case "gt":
-      return typeof actual === "number" && typeof expected === "number" && actual > expected;
-    case "gte":
-      return typeof actual === "number" && typeof expected === "number" && actual >= expected;
-    case "lt":
-      return typeof actual === "number" && typeof expected === "number" && actual < expected;
-    case "lte":
-      return typeof actual === "number" && typeof expected === "number" && actual <= expected;
-    case "in":
-      return Array.isArray(expected) && expected.some((item) => item === actual);
-    case "not_in":
-      return Array.isArray(expected) && !expected.some((item) => item === actual);
-    case "contains": {
-      if (typeof actual === "string" && typeof expected === "string") {
-        return actual.toLowerCase().includes(expected.toLowerCase());
-      }
-      if (Array.isArray(actual)) {
-        return actual.some((item) => item === expected);
-      }
-      return false;
-    }
-    case "not_contains": {
-      if (typeof actual === "string" && typeof expected === "string") {
-        return !actual.toLowerCase().includes(expected.toLowerCase());
-      }
-      if (Array.isArray(actual)) {
-        return !actual.some((item) => item === expected);
-      }
-      return true;
-    }
-    case "starts_with":
-      return (
-        typeof actual === "string" &&
-        typeof expected === "string" &&
-        actual.toLowerCase().startsWith(expected.toLowerCase())
-      );
-    case "matches": {
-      if (typeof actual !== "string" || typeof expected !== "string" || expected.length > 128) {
+  return Match.value(condition.operator).pipe(
+    Match.literalsExhaustive({
+      exists: () => actual !== undefined && actual !== null,
+      not_exists: () => actual === undefined || actual === null,
+      eq: () => actual === expected,
+      neq: () => actual !== expected,
+      gt: () => Predicate.isNumber(actual) && Predicate.isNumber(expected) && actual > expected,
+      gte: () => Predicate.isNumber(actual) && Predicate.isNumber(expected) && actual >= expected,
+      lt: () => Predicate.isNumber(actual) && Predicate.isNumber(expected) && actual < expected,
+      lte: () => Predicate.isNumber(actual) && Predicate.isNumber(expected) && actual <= expected,
+      in: () => Array.isArray(expected) && expected.some((item) => item === actual),
+      not_in: () => Array.isArray(expected) && !expected.some((item) => item === actual),
+      contains: () => {
+        if (Predicate.isString(actual) && Predicate.isString(expected)) {
+          return actual.toLowerCase().includes(expected.toLowerCase());
+        }
+        if (Array.isArray(actual)) {
+          return actual.some((item) => item === expected);
+        }
         return false;
-      }
-      try {
-        return new RegExp(expected, "iu").test(actual);
-      } catch {
-        return false;
-      }
-    }
-    case "has_tag":
-      return (
+      },
+      not_contains: () => {
+        if (Predicate.isString(actual) && Predicate.isString(expected)) {
+          return !actual.toLowerCase().includes(expected.toLowerCase());
+        }
+        if (Array.isArray(actual)) {
+          return !actual.some((item) => item === expected);
+        }
+        return true;
+      },
+      starts_with: () =>
+        Predicate.isString(actual) &&
+        Predicate.isString(expected) &&
+        actual.toLowerCase().startsWith(expected.toLowerCase()),
+      matches: () => {
+        if (!Predicate.isString(actual) || !Predicate.isString(expected) || expected.length > 128) {
+          return false;
+        }
+        try {
+          return new RegExp(expected, "iu").test(actual);
+        } catch {
+          return false;
+        }
+      },
+      has_tag: () =>
         Array.isArray(actual) &&
-        typeof expected === "string" &&
+        Predicate.isString(expected) &&
         actual.some(
-          (tag) => typeof tag === "string" && tag.toLowerCase() === expected.toLowerCase(),
-        )
-      );
-    case "not_has_tag":
-      return (
+          (tag) => Predicate.isString(tag) && tag.toLowerCase() === expected.toLowerCase(),
+        ),
+      not_has_tag: () =>
         !Array.isArray(actual) ||
-        typeof expected !== "string" ||
+        !Predicate.isString(expected) ||
         !actual.some(
-          (tag) => typeof tag === "string" && tag.toLowerCase() === expected.toLowerCase(),
-        )
-      );
-  }
+          (tag) => Predicate.isString(tag) && tag.toLowerCase() === expected.toLowerCase(),
+        ),
+    }),
+  );
 };
 
-/** Evaluate all conditions (logical AND) with per-condition trace for previews and tests. */
-export const evaluateConditions = (
-  conditions: ReadonlyArray<Condition>,
-  facts: Readonly<Record<string, unknown>>,
-): {
+export interface ConditionEvaluation {
+  readonly fact: string;
+  readonly operator: Condition["operator"];
+  readonly actual: unknown;
+  readonly passed: boolean;
+}
+
+export interface ConditionsEvaluation {
   readonly matched: boolean;
-  readonly results: ReadonlyArray<{
-    readonly fact: string;
-    readonly operator: Condition["operator"];
-    readonly actual: unknown;
-    readonly passed: boolean;
-  }>;
-} => {
+  readonly results: ReadonlyArray<ConditionEvaluation>;
+}
+
+/** Evaluate all conditions (logical AND) with per-condition trace for previews and tests. */
+export const evaluateConditions = <F extends Readonly<Record<string, unknown>>>(
+  conditions: ReadonlyArray<Condition>,
+  facts: F,
+): ConditionsEvaluation => {
   const results = conditions.map((condition) => ({
     fact: condition.fact,
     operator: condition.operator,
@@ -123,14 +142,14 @@ export const evaluateConditions = (
 };
 
 /** Interpolate `{{path}}` placeholders in a template string against a fact bag. */
-export const renderTemplate = (
+export const renderTemplate = <F extends Readonly<Record<string, unknown>>>(
   template: string,
-  facts: Readonly<Record<string, unknown>>,
+  facts: F,
 ): string =>
   template.replaceAll(/\{\{\s*(?<path>[a-zA-Z0-9_.-]+)\s*\}\}/gu, (_, path: string) => {
     const value = resolvePath(facts, path);
     if (value === undefined || value === null) return "";
-    if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+    if (Predicate.isString(value) || Predicate.isNumber(value) || Predicate.isBoolean(value)) {
       return String(value);
     }
     return JSON.stringify(value);
@@ -173,10 +192,10 @@ export const validateSpec = (spec: AutomationSpec): ReadonlyArray<string> => {
 };
 
 /** Synthetic, PII-free sample facts for testing or previewing an event or scheduled automation. */
-export const sampleFactsForEvent = (event: EventTriggerName): Readonly<Record<string, unknown>> => {
-  switch (event) {
-    case "post.failed":
-      return {
+export const sampleFactsForEvent = (event: EventTriggerName) =>
+  Match.value(event).pipe(
+    Match.literalsExhaustive({
+      "post.failed": () => ({
         post: {
           id: "post-sample-1",
           platform: "instagram",
@@ -184,9 +203,8 @@ export const sampleFactsForEvent = (event: EventTriggerName): Readonly<Record<st
           reason: "tokenExpired",
           round: 1,
         },
-      };
-    case "post.published":
-      return {
+      }),
+      "post.published": () => ({
         post: {
           id: "post-sample-1",
           platform: "linkedin",
@@ -194,41 +212,36 @@ export const sampleFactsForEvent = (event: EventTriggerName): Readonly<Record<st
           permalink: "https://example.invalid/posts/sample-1",
           round: 1,
         },
-      };
-    case "social_account.reconnect_needed":
-      return {
+      }),
+      "social_account.reconnect_needed": () => ({
         social_account: {
           id: "sa-sample-1",
           platform: "instagram",
         },
-      };
-    case "comment.received":
-      return {
+      }),
+      "comment.received": () => ({
         comment: {
           id: "comment-sample-1",
           threadId: "thread-sample-1",
           postId: "post-sample-1",
           socialAccountId: "sa-sample-1",
         },
-      };
-    case "message.received":
-      return {
+      }),
+      "message.received": () => ({
         message: {
           id: "msg-sample-1",
           conversationId: "conv-sample-1",
           socialAccountId: "sa-sample-1",
         },
-      };
-    case "review.received":
-      return {
+      }),
+      "review.received": () => ({
         review: {
           id: "review-sample-1",
           threadId: "review-sample-1",
           socialAccountId: "sa-sample-1",
         },
-      };
-    case "boost.budget_reached":
-      return {
+      }),
+      "boost.budget_reached": () => ({
         boost: {
           id: "boost-sample-1",
           postId: "post-sample-1",
@@ -236,12 +249,12 @@ export const sampleFactsForEvent = (event: EventTriggerName): Readonly<Record<st
           committed: 5000,
           currency: "USD",
         },
-      };
-  }
-};
+      }),
+    }),
+  );
 
 /** Synthetic sample post metrics for testing or previewing a scheduled post-check automation. */
-export const sampleFactsForScheduledPost = (): Readonly<Record<string, unknown>> => ({
+export const sampleFactsForScheduledPost = () => ({
   post: {
     id: "post-sample-1",
     platform: "instagram",
@@ -258,63 +271,58 @@ export const sampleFactsForScheduledPost = (): Readonly<Record<string, unknown>>
 });
 
 /** Simulate an automation against a fact bag without executing side effects. */
-export const simulateAutomation = (
+export const simulateAutomation = <F extends Readonly<Record<string, unknown>>>(
   spec: AutomationSpec,
-  facts: Readonly<Record<string, unknown>>,
+  facts: F,
 ) => {
   const triggerConditions = spec.trigger.filter ?? [];
   const ruleConditions = spec.conditions ?? [];
   const allConditions = [...triggerConditions, ...ruleConditions];
   const evaluation = evaluateConditions(allConditions, facts);
   const plannedSteps = evaluation.matched
-    ? spec.steps.map((step, index) => {
-        switch (step.type) {
-          case "notify.send":
-            return {
+    ? spec.steps.map((step, index) =>
+        Match.value(step).pipe(
+          Match.discriminatorsExhaustive("type")({
+            "notify.send": (s) => ({
               stepIndex: index,
-              type: step.type,
-              channel: step.channel,
-              target: step.target,
-              renderedMessage: renderTemplate(step.message, facts),
-              ...(step.title === undefined
+              type: s.type,
+              channel: s.channel,
+              target: s.target,
+              renderedMessage: renderTemplate(s.message, facts),
+              ...(s.title === undefined ? {} : { renderedTitle: renderTemplate(s.title, facts) }),
+            }),
+            "webhook.call": (s) => ({
+              stepIndex: index,
+              type: s.type,
+              url: s.url,
+              method: s.method ?? "POST",
+            }),
+            "ads.boost_post": (s) => ({
+              stepIndex: index,
+              type: s.type,
+              adAccountId: s.adAccountId,
+              budgetAmount: s.budgetAmount,
+              budgetKind: s.budgetKind,
+              currency: s.currency,
+              durationDays: s.durationDays,
+            }),
+            enroll_sequence: (s) => ({
+              stepIndex: index,
+              type: s.type,
+              sequenceId: s.sequenceId,
+            }),
+            "approval.request": (s) => ({
+              stepIndex: index,
+              type: s.type,
+              renderedTitle: renderTemplate(s.title, facts),
+              ...(s.summary === undefined
                 ? {}
-                : { renderedTitle: renderTemplate(step.title, facts) }),
-            };
-          case "webhook.call":
-            return {
-              stepIndex: index,
-              type: step.type,
-              url: step.url,
-              method: step.method ?? "POST",
-            };
-          case "ads.boost_post":
-            return {
-              stepIndex: index,
-              type: step.type,
-              adAccountId: step.adAccountId,
-              budgetAmount: step.budgetAmount,
-              budgetKind: step.budgetKind,
-              currency: step.currency,
-              durationDays: step.durationDays,
-            };
-          case "enroll_sequence":
-            return {
-              stepIndex: index,
-              type: step.type,
-              sequenceId: step.sequenceId,
-            };
-          case "approval.request":
-            return {
-              stepIndex: index,
-              type: step.type,
-              renderedTitle: renderTemplate(step.title, facts),
-              ...(step.summary === undefined
-                ? {}
-                : { renderedSummary: renderTemplate(step.summary, facts) }),
-              expiresIn: step.expiresIn ?? "24h",
-            };
-        }
-      })
+                : { renderedSummary: renderTemplate(s.summary, facts) }),
+              expiresIn: s.expiresIn ?? "24h",
+            }),
+          }),
+        ),
+      )
     : [];
   return {
     matched: evaluation.matched,

@@ -30,6 +30,13 @@ export const Counted = {
   report: Schema.NullOr(Report),
 };
 
+export interface MeterCountChange {
+  readonly usedAfter: number;
+  readonly billedAfter: number;
+  readonly chargeAfter: number;
+  readonly report: Report | null;
+}
+
 /**
  * A meter's count once `usedAfter` units are used: while per-social-account
  * pricing bills the customer (`bills`, reported to it as `billedAs`), the
@@ -46,12 +53,7 @@ export const countAfter = (
   billedAs: string,
   customerId: WorkspaceId,
   month: CalendarMonth,
-): {
-  readonly usedAfter: number;
-  readonly billedAfter: number;
-  readonly chargeAfter: number;
-  readonly report: Report | null;
-} => {
+): MeterCountChange => {
   const billedAfter = bills ? billableOf(card, meter, usedAfter) : count.billed;
   const value = billedAfter - count.billed;
   return {
@@ -71,15 +73,7 @@ export const countAfter = (
 };
 
 /** The count an event leaves. */
-export const applied = (
-  count: MeterCount,
-  e: {
-    readonly usedAfter: number;
-    readonly billedAfter: number;
-    readonly chargeAfter: number;
-    readonly report: Report | null;
-  },
-): MeterCount => ({
+export const applied = (count: MeterCount, e: MeterCountChange): MeterCount => ({
   ...count,
   used: e.usedAfter,
   billed: e.billedAfter,

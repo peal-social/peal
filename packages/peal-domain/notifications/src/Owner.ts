@@ -17,5 +17,6 @@ export const owner = Effect.fn(function* (userId: UserId, change: boolean) {
   if (change && via?._tag === "Session" && via.impersonatedBy !== undefined)
     return yield* PersonRequired.make();
   if (caller.userId !== userId) return yield* NotYours.make();
+
   return caller;
 });

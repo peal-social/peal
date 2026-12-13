@@ -8,7 +8,9 @@ import * as HttpClientError from "effect/http/HttpClientError";
 import type * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Layer from "effect/Layer";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import type { Method } from "../Outbound/Transport.ts";
@@ -146,68 +148,67 @@ const collected = (
 const encode = (
   request: HttpClientRequest.HttpClientRequest,
   cap: number,
-): Effect.Effect<Encoded, HttpClientError.HttpClientError> => {
-  const body = request.body;
-  switch (body._tag) {
-    case "Empty":
-      return Effect.succeed({ bytes: null, contentType: undefined });
-    case "Uint8Array":
-      return Effect.succeed({ bytes: body.body, contentType: body.contentType });
-    case "Raw": {
-      const raw: unknown = body.body;
-      if (raw instanceof Uint8Array)
-        return Effect.succeed({ bytes: raw, contentType: body.contentType });
-      if (typeof raw === "string")
-        return Effect.succeed({ bytes: encoder.encode(raw), contentType: body.contentType });
-      if (raw instanceof ArrayBuffer)
-        return Effect.succeed({ bytes: new Uint8Array(raw), contentType: body.contentType });
-      if (raw instanceof Blob) {
+): Effect.Effect<Encoded, HttpClientError.HttpClientError> =>
+  Match.value(request.body).pipe(
+    Match.withReturnType<Effect.Effect<Encoded, HttpClientError.HttpClientError>>(),
+    Match.tagsExhaustive({
+      Empty: () => Effect.succeed({ bytes: null, contentType: undefined }),
+      Uint8Array: (body) => Effect.succeed({ bytes: body.body, contentType: body.contentType }),
+      Raw: (body) => {
+        const raw: unknown = body.body;
+        if (raw instanceof Uint8Array)
+          return Effect.succeed({ bytes: raw, contentType: body.contentType });
+        if (Predicate.isString(raw))
+          return Effect.succeed({ bytes: encoder.encode(raw), contentType: body.contentType });
+        if (raw instanceof ArrayBuffer)
+          return Effect.succeed({ bytes: new Uint8Array(raw), contentType: body.contentType });
+        if (raw instanceof Blob) {
+          return Effect.tryPromise({
+            try: () => raw.arrayBuffer(),
+            catch: () => notEncoded(request, "body unreadable"),
+          }).pipe(
+            Effect.map((buffer) => ({
+              bytes: new Uint8Array(buffer),
+              contentType: body.contentType ?? (raw.type || undefined),
+            })),
+          );
+        }
+        return Effect.fail(notEncoded(request, "body not sent to a platform"));
+      },
+      FormData: (body) => {
+        // The platform's multipart body, its boundary in the content type, as a browser would send it.
+        // Read the content-type header before consuming the body so runtimes that clear headers on
+        // body consumption (Bun) preserve the exact multipart boundary.
+        const encoded = new Response(body.formData);
+        const contentType = encoded.headers.get("content-type") ?? undefined;
         return Effect.tryPromise({
-          try: () => raw.arrayBuffer(),
-          catch: () => notEncoded(request, "body unreadable"),
+          try: () => encoded.arrayBuffer(),
+          catch: () => notEncoded(request, "form unreadable"),
         }).pipe(
           Effect.map((buffer) => ({
             bytes: new Uint8Array(buffer),
-            contentType: body.contentType ?? (raw.type || undefined),
+            contentType,
           })),
         );
-      }
-      return Effect.fail(notEncoded(request, "body not sent to a platform"));
-    }
-    case "FormData": {
-      // The platform's multipart body, its boundary in the content type, as a browser would send it.
-      // Read the content-type header before consuming the body so runtimes that clear headers on
-      // body consumption (Bun) preserve the exact multipart boundary.
-      const encoded = new Response(body.formData);
-      const contentType = encoded.headers.get("content-type") ?? undefined;
-      return Effect.tryPromise({
-        try: () => encoded.arrayBuffer(),
-        catch: () => notEncoded(request, "form unreadable"),
-      }).pipe(
-        Effect.map((buffer) => ({
-          bytes: new Uint8Array(buffer),
-          contentType,
-        })),
-      );
-    }
-    case "Stream":
-      // A length said up front: streamed as the SDK reads it. Else collected, up to the cap.
-      return body.contentLength !== undefined
-        ? Effect.succeed({
-            bytes: null,
-            contentType: body.contentType,
-            stream: {
-              length: body.contentLength,
-              chunks: body.stream.pipe(
-                Stream.mapError(() => notEncoded(request, "body unreadable")),
-              ),
-            },
-          })
-        : collected(request, body.stream, cap).pipe(
-            Effect.map((bytes) => ({ bytes, contentType: body.contentType })),
-          );
-  }
-};
+      },
+      Stream: (body) =>
+        // A length said up front: streamed as the SDK reads it. Else collected, up to the cap.
+        body.contentLength !== undefined
+          ? Effect.succeed({
+              bytes: null,
+              contentType: body.contentType,
+              stream: {
+                length: body.contentLength,
+                chunks: body.stream.pipe(
+                  Stream.mapError(() => notEncoded(request, "body unreadable")),
+                ),
+              },
+            })
+          : collected(request, body.stream, cap).pipe(
+              Effect.map((bytes) => ({ bytes, contentType: body.contentType })),
+            ),
+    }),
+  );
 
 /** A resumable upload's "resume incomplete": a 308 without a `location` (names are lower case), so not a redirect. */
 const isResumeIncomplete = (answer: {
@@ -264,6 +265,7 @@ const sdkClient = Effect.map(Effect.service(PlatformHttp), (http) =>
           }),
         });
       }
+
       return HttpClientResponse.fromWeb(
         request,
         new Response(bodiless.has(answer.status) ? null : new Uint8Array(answer.body), {
@@ -290,11 +292,11 @@ const NoAnswerSchema = Schema.TaggedStruct("NoAnswer", {
 const noAnswerIn = Schema.decodeUnknownOption(NoAnswerSchema);
 
 /** The redirect an SDK call failed on, if that is how it failed. */
-export const redirectOf = (error: unknown): Redirected | undefined =>
-  error instanceof HttpClientError.HttpClientError &&
-  error.reason._tag === "TransportError" &&
-  Schema.is(Redirected)(error.reason.cause)
-    ? error.reason.cause
+export const redirectOf = (cause: unknown): Redirected | undefined =>
+  cause instanceof HttpClientError.HttpClientError &&
+  cause.reason._tag === "TransportError" &&
+  Schema.is(Redirected)(cause.reason.cause)
+    ? cause.reason.cause
     : undefined;
 
 /**
@@ -302,10 +304,10 @@ export const redirectOf = (error: unknown): Redirected | undefined =>
  * `NoAnswer` in the transport error's cause. Undefined for anything else
  * (an answer the SDK refused, a request it could not make).
  */
-export const noAnswerOf = (error: unknown): NoAnswer | undefined => {
-  if (!(error instanceof HttpClientError.HttpClientError) || error.reason._tag !== "TransportError")
+export const noAnswerOf = (cause: unknown): NoAnswer | undefined => {
+  if (!(cause instanceof HttpClientError.HttpClientError) || cause.reason._tag !== "TransportError")
     return undefined;
-  return Option.getOrUndefined(noAnswerIn(error.reason.cause));
+  return Option.getOrUndefined(noAnswerIn(cause.reason.cause));
 };
 
 /** The two services of one SDK that a call is made with: its credentials and its retry policy. */

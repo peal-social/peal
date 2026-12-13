@@ -14,6 +14,7 @@ export class PeriodRemoval extends Domain.Policy(
 export const PeriodRemovalLive = PeriodRemoval.toLayer(
   Effect.gen(function* () {
     const periods = yield* Period;
+
     return Effect.fn(function* ({ source }) {
       yield* periods
         .rewrite(source, DropPeriod.make(), { rewriteId: `drop:${source.id}` })

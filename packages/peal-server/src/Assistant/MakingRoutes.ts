@@ -19,7 +19,7 @@ import { Making, type MakingRefused } from "./Making.ts";
 // voice-over, a transcript. Nothing of a prompt, a text, a transcript or
 // a key reaches a log or a span.
 
-const answer = (status: number, body: unknown) => HttpServerResponse.jsonUnsafe(body, { status });
+const answer = <T>(status: number, body: T) => HttpServerResponse.jsonUnsafe(body, { status });
 
 /** A request id of the caller's: one file per id, so a retry is counted once. */
 const RequestId = Schema.String.check(Schema.isPattern(/^[\w.:-]{8,128}$/u));
@@ -40,13 +40,13 @@ const TranscriptBody = Schema.Struct({
   saveAsDescription: Schema.Boolean,
 });
 
-const refusalStatus: Readonly<Record<string, number>> = {
-  Unauthorized: 401,
-  WorkspaceNotFound: 404,
-  SecondStepRequired: 403,
-  MissingPermission: 403,
-  ImpersonationRefused: 403,
-};
+const refusalStatus = new Map<string, number>([
+  ["Unauthorized", 401],
+  ["WorkspaceNotFound", 404],
+  ["SecondStepRequired", 403],
+  ["MissingPermission", 403],
+  ["ImpersonationRefused", 403],
+]);
 
 /** The route: the body decoded, the member signed in judged, then `run`, its refusal answered with its status. */
 const route = <T, A>(
@@ -59,14 +59,15 @@ const route = <T, A>(
 ) =>
   Effect.gen(function* () {
     const request = yield* HttpServerRequest;
-    const decoded = decode(yield* request.text.pipe(Effect.orElseSucceed(() => "")));
+    const text = yield* request.text.pipe(Effect.orElseSucceed(() => ""));
+    const decoded = decode(text);
     if (Option.isNone(decoded)) return answer(400, { _tag: "BadRequest" });
     const authenticator = yield* Authenticator;
     const actor = yield* authenticator
       .authenticate(request.headers, { write: true })
       .pipe(Effect.result);
     if (actor._tag === "Failure")
-      return answer(refusalStatus[actor.failure._tag] ?? 403, { _tag: actor.failure._tag });
+      return answer(refusalStatus.get(actor.failure._tag) ?? 403, { _tag: actor.failure._tag });
     const making = yield* Making;
     return yield* run(making, actor.success, decoded.value).pipe(
       Effect.map((made) => answer(200, made)),

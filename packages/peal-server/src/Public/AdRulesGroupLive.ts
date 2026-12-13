@@ -135,6 +135,7 @@ export const AdRulesGroupLive = HttpApiBuilder.group(PublicApi, "adRules", (hand
               },
             )
             .pipe(answer({}));
+
           return {
             items: page.entries.map(toPublicAdRuleFromRow),
             nextCursor: page.cursor,
@@ -176,6 +177,7 @@ export const AdRulesGroupLive = HttpApiBuilder.group(PublicApi, "adRules", (hand
               }),
             );
           const created = yield* readRule(ruleId, asCaller).pipe(Effect.orDie);
+
           return toPublicAdRule(created);
         }),
       )
@@ -194,6 +196,7 @@ export const AdRulesGroupLive = HttpApiBuilder.group(PublicApi, "adRules", (hand
             after: Option.fromNullishOr(query.cursor),
             take: query.limit ?? defaultAdRulesPageSize,
           });
+
           return {
             items: page.entries.map(toPublicActivity),
             nextCursor: page.cursor,
@@ -223,6 +226,7 @@ export const AdRulesGroupLive = HttpApiBuilder.group(PublicApi, "adRules", (hand
                   }),
             ),
           );
+
           return toPublicActivity(undone);
         }),
       )
@@ -232,6 +236,7 @@ export const AdRulesGroupLive = HttpApiBuilder.group(PublicApi, "adRules", (hand
           yield* workspaceOf(request.headers, headers["peal-workspace"]);
           const asCaller = { headers: atSurface("api", request.headers) };
           const details = yield* readRule(params.ruleId, asCaller);
+
           return toPublicAdRule(details);
         }),
       )
@@ -265,6 +270,7 @@ export const AdRulesGroupLive = HttpApiBuilder.group(PublicApi, "adRules", (hand
             )
             .pipe(answer({ AdRuleNotFound, VersionConflict, InvalidAdRuleSpec }));
           const updated = yield* readRule(ruleId, asCaller);
+
           return toPublicAdRule(updated);
         }),
       )
@@ -315,6 +321,7 @@ export const AdRulesGroupLive = HttpApiBuilder.group(PublicApi, "adRules", (hand
             )
             .pipe(answer({ AdRuleNotFound }));
           const details = yield* readRule(ruleId, asCaller);
+
           return toPublicAdRule(details);
         }),
       )
@@ -341,6 +348,7 @@ export const AdRulesGroupLive = HttpApiBuilder.group(PublicApi, "adRules", (hand
             )
             .pipe(answer({ AdRuleNotFound }));
           const details = yield* readRule(ruleId, asCaller);
+
           return toPublicAdRule(details);
         }),
       );

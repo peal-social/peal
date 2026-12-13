@@ -15,7 +15,11 @@ type Endpoint = {
 
 const parse = (text: string) =>
   JSON.parse(text) as {
-    readonly alerting?: Readonly<Record<string, unknown>>;
+    readonly alerting?: {
+      readonly telegram?: {
+        readonly overrides: ReadonlyArray<{ readonly group: string }>;
+      };
+    };
     readonly endpoints: ReadonlyArray<Endpoint>;
     readonly "external-endpoints"?: ReadonlyArray<{
       readonly group: string;
@@ -90,9 +94,8 @@ describe("the monitor's configuration", () => {
 
   it("alerts on Telegram once set, the sandbox in its own chat", () => {
     const config = parse(monitorConfig(uptimeSettings, on));
-    const telegram = config.alerting?.["telegram"] as {
-      readonly overrides: ReadonlyArray<{ readonly group: string }>;
-    };
+    const telegram = config.alerting?.telegram;
+    assert.isDefined(telegram);
     assert.deepStrictEqual(
       telegram.overrides.map((override) => override.group),
       ["sandbox"],

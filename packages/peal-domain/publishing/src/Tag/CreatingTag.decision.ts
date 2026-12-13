@@ -26,6 +26,7 @@ export class CreatingTag extends Domain.Decision(CreateTag, {
     if (!isFreeFor(name.state, cmd.tagId)) return yield* NameInUse.make({ name: cmd.name });
     if (!hasRoom(saved.state, "tag", cmd.tagId))
       return yield* LimitReached.make({ kind: "tag", maximum: limits.tag });
+
     return [
       tag.record(
         TagCreated.make({ workspaceId: cmd.workspaceId, name: cmd.name, colour: cmd.colour }),

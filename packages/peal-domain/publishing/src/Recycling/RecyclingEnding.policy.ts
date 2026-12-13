@@ -18,6 +18,7 @@ export const RecyclingEndingLive = RecyclingEnding.toLayer(
   Effect.gen(function* () {
     const states = yield* RecyclingRule;
     const announcements = yield* Announcements;
+
     return Effect.fn(function* ({ source, event, envelope }) {
       if ((["completed", "stopped"] as ReadonlyArray<string>).includes(event.reason)) return;
       const state = yield* states.get(source);

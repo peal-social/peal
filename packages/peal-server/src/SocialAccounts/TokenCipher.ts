@@ -1,4 +1,5 @@
 import * as Context from "effect/Context";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -83,7 +84,7 @@ const cipherOf = (keys: ReadonlyArray<Key>) => {
       keyId: sealing.id,
       seal: (plain, context) =>
         Effect.promise(async () => {
-          const iv = crypto.getRandomValues(new Uint8Array(12));
+          const iv = new Uint8Array(SecureRandom.randomBytesUnsafe(12));
           const sealed = await crypto.subtle.encrypt(
             { name: "AES-GCM", iv, additionalData: aad(context) },
             sealing.key,
@@ -130,7 +131,7 @@ export const TokenCipherLive = Layer.effect(
     yield* Effect.logWarning(
       "PEAL_TOKEN_KEYS is not set: social accounts' tokens are sealed with a key that lives as long as this process",
     );
-    const key = yield* importKey(crypto.getRandomValues(new Uint8Array(32)));
+    const key = yield* importKey(new Uint8Array(SecureRandom.randomBytesUnsafe(32)));
     return yield* cipherOf([{ id: "process", key }]);
   }),
 );

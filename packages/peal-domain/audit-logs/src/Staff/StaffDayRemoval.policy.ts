@@ -18,6 +18,7 @@ export class StaffDayRemoval extends Domain.Policy(
 export const StaffDayRemovalLive = StaffDayRemoval.toLayer(
   Effect.gen(function* () {
     const days = yield* StaffDay;
+
     return Effect.fn(function* ({ source }) {
       yield* days
         .rewrite(source, DropStaffDay.make(), { rewriteId: `drop:staff:${source.id}` })

@@ -1,4 +1,6 @@
 import { createHmac } from "node:crypto";
+import * as Predicate from "effect/Predicate";
+import * as Schema from "effect/Schema";
 import type { MetaHosts } from "../../src/Platforms/Meta/Graph.ts";
 import type { Handler, Incoming, Reply } from "./fakeServers.ts";
 import { textOf } from "./fakeText.ts";
@@ -48,30 +50,48 @@ export const tokenOf = (request: Incoming) =>
   (request.headers["authorization"] ?? "").replace(/^(Bearer|OAuth) /u, "") ||
   (request.query.get("access_token") ?? "");
 
+/** Request parameters decoded from a JSON body, multipart form, URL-encoded form, or query string. */
+export interface MetaParams {
+  readonly creation_id?: string;
+  readonly campaign_id?: string;
+  readonly adset_id?: string;
+  readonly lifetime_budget?: string | number;
+  readonly daily_budget?: string | number;
+  readonly time_range?: string;
+  readonly poll_attachment?: string;
+  readonly children?: string | ReadonlyArray<string>;
+  readonly url?: string;
+  readonly file_url?: string;
+  readonly video_id?: string;
+  readonly photo_id?: string;
+  readonly [key: string]: Schema.Json | undefined;
+}
+
 /** The parameters of a request: its JSON body, else its form, else its query. */
-export const paramsOf = (request: Incoming): Record<string, unknown> => {
-  if (request.json !== undefined && request.json !== null && typeof request.json === "object")
-    return request.json as Record<string, unknown>;
+export const paramsOf = (request: Incoming): MetaParams => {
+  if (Predicate.isObject(request.json)) return request.json as MetaParams;
   if ((request.headers["content-type"] ?? "").startsWith("multipart/form-data")) {
     // The SDK's POST bodies: one part a parameter, an object or a list JSON-encoded.
-    const fields: Record<string, unknown> = Object.fromEntries(request.query);
+    const fields: Record<string, Schema.Json | undefined> = Object.fromEntries(request.query);
     for (const [, name, value] of request.text.matchAll(
       /name="([^"]+)"\r\n\r\n([\s\S]*?)\r\n--/gu,
     )) {
       if (name === undefined || value === undefined) continue;
       try {
-        fields[name] = /^[[{]/u.test(value)
-          ? JSON.parse(value)
-          : value === "true"
-            ? true
-            : value === "false"
-              ? false
-              : value;
+        if (/^[[{]/u.test(value)) {
+          fields[name] = JSON.parse(value);
+        } else if (value === "true") {
+          fields[name] = true;
+        } else if (value === "false") {
+          fields[name] = false;
+        } else {
+          fields[name] = value;
+        }
       } catch {
         fields[name] = value;
       }
     }
-    return fields;
+    return fields as MetaParams;
   }
   if (request.text !== "") return Object.fromEntries(new URLSearchParams(request.text));
   return Object.fromEntries(request.query);
@@ -96,7 +116,7 @@ export const insightsQueryRefused = (
   else {
     try {
       const listed: unknown = JSON.parse(metric);
-      if (Array.isArray(listed) && listed.every((each) => typeof each === "string")) asked = listed;
+      if (Array.isArray(listed) && listed.every(Predicate.isString)) asked = listed;
     } catch {
       asked = [];
     }
@@ -302,6 +322,7 @@ export const fakeFacebook = (
         status: 200,
         body: {
           data: conversations
+            .values()
             .filter((each) => userId === null || each.withId === userId)
             .map((each) => ({
               id: each.id,
@@ -312,7 +333,8 @@ export const fakeFacebook = (
                   { id: each.withId, name: "Synthetic Reader" },
                 ],
               },
-            })),
+            }))
+            .toArray(),
         },
       };
     }
@@ -547,16 +569,20 @@ export const fakeFacebook = (
     if (video !== undefined && edge === undefined) {
       video.reads += 1;
       const processed = video.reads > (options.processingReads ?? 0);
+      let videoStatus: "ready" | "processing" | "upload_in_progress";
+      if (!video.uploaded) {
+        videoStatus = "upload_in_progress";
+      } else if (processed) {
+        videoStatus = "ready";
+      } else {
+        videoStatus = "processing";
+      }
       return {
         status: 200,
         body: {
           id: node,
           status: {
-            video_status: video.uploaded
-              ? processed
-                ? "ready"
-                : "processing"
-              : "upload_in_progress",
+            video_status: videoStatus,
             uploading_phase: { status: video.uploaded ? "complete" : "in_progress" },
             processing_phase: { status: video.finished && processed ? "complete" : "in_progress" },
             publishing_phase: { status: video.finished && processed ? "complete" : "not_started" },
@@ -627,6 +653,7 @@ export const fakeFacebook = (
           status: 200,
           body: {
             data: comments
+              .values()
               .filter((each) => each.on === post.id)
               .map((each) => ({
                 id: each.id,
@@ -634,7 +661,8 @@ export const fakeFacebook = (
                 message: each.message,
                 created_time: each.createdTime,
                 ...(each.parent === null ? {} : { parent: { id: each.parent } }),
-              })),
+              }))
+              .toArray(),
           },
         };
       }
@@ -669,13 +697,15 @@ export const fakeFacebook = (
           status: 200,
           body: {
             data: comments
+              .values()
               .filter((each) => each.parent === comment.id)
               .map((each) => ({
                 id: each.id,
                 from: each.from,
                 message: each.message,
                 created_time: each.createdTime,
-              })),
+              }))
+              .toArray(),
           },
         };
       }

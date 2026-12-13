@@ -62,9 +62,9 @@ const exited = (code: number): ChildProcessSpawner.ExitStatus => ({
   code: ChildProcessSpawner.ExitCode(code),
 });
 
-const stubSession = {
+const stubSession: ScopedPlanStatusSession = {
   note: () => Effect.void,
-} as unknown as ScopedPlanStatusSession;
+};
 
 const reconcileWith = (
   steps: ReadonlyArray<Step>,

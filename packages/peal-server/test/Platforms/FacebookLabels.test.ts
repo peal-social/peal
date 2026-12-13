@@ -1,12 +1,13 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import { facebookInbox } from "../../src/Platforms/Facebook/FacebookInbox.ts";
 import { metaHosts } from "../../src/Platforms/Meta/Graph.ts";
 import type { Secret } from "../../src/SocialAccounts/TokenVault.ts";
 import { fakeHttp } from "./fakeServers.ts";
 
-const json = (body: unknown, status = 200) => ({ status, body });
+const json = <T>(body: T, status = 200) => ({ status, body });
 
 const fbGraphOrigin = "https://graph.facebook.test";
 const pageId = "fb-page-labels-1";
@@ -42,10 +43,9 @@ describe("Facebook Messenger Page custom labels adapter", () => {
               });
             }
             if (req.method === "POST" && req.path.endsWith(`/${pageId}/custom_labels`)) {
-              const parsed =
-                req.json !== null && typeof req.json === "object"
-                  ? (req.json as { readonly page_label_name?: string })
-                  : null;
+              const parsed = Predicate.isObject(req.json)
+                ? (req.json as { readonly page_label_name?: string })
+                : null;
               const name =
                 parsed?.page_label_name ??
                 new URLSearchParams(req.text).get("page_label_name") ??
@@ -57,9 +57,11 @@ describe("Facebook Messenger Page custom labels adapter", () => {
             if (req.method === "GET" && req.path.endsWith(`/${psid64}/custom_labels`)) {
               const ids = userLabels.get(psid64) ?? new Set();
               return json({
-                data: [...ids]
+                data: ids
+                  .values()
                   .filter((id) => labels.has(id))
-                  .map((id) => ({ id, page_label_name: labels.get(id)! })),
+                  .map((id) => ({ id, page_label_name: labels.get(id)! }))
+                  .toArray(),
                 paging: {},
               });
             }

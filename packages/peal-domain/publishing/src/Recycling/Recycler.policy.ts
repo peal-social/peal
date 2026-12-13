@@ -41,25 +41,18 @@ export const retryAfter = { minutes: 10 } as const;
  * ready, a queue's time taken meanwhile), tried again later. The old
  * server's mapping.
  */
-export const outcomeOf = (rejection: { readonly _tag: string }): EndReason | "left" => {
-  switch (rejection._tag) {
-    case "MissingPermission":
-      return "starterGone";
-    case "PlanLimitReached":
-      return "planLimit";
-    case "ContentRejected":
-    case "EmptyPart":
-      return "contentRejected";
-    case "UnknownSocialAccounts":
-      return "noSocialAccounts";
-    case "QueueHasNoRoom":
-      return "queueFull";
-    case "QueueNotFound":
-      return "queueGone";
-    default:
-      return "left";
-  }
-};
+const rejectionOutcomes: ReadonlyMap<string, EndReason> = new Map([
+  ["MissingPermission", "starterGone"],
+  ["PlanLimitReached", "planLimit"],
+  ["ContentRejected", "contentRejected"],
+  ["EmptyPart", "contentRejected"],
+  ["UnknownSocialAccounts", "noSocialAccounts"],
+  ["QueueHasNoRoom", "queueFull"],
+  ["QueueNotFound", "queueGone"],
+]);
+
+export const outcomeOf = (rejection: { readonly _tag: string }): EndReason | "left" =>
+  rejectionOutcomes.get(rejection._tag) ?? "left";
 
 /**
  * Whenever a rule's occurrence is due, make its post: the source as it now
@@ -121,7 +114,8 @@ export const RecyclerLive = Recycler.toLayer(
       const postId = occurrencePostOf(ruleId, occurrence);
       let schedule: Schedule = { at: dueAt, timeZone: rule.timeZone };
       if (rule.queueId !== null) {
-        const queue = keptIn(yield* queues.get(Queue.ref(rule.queueId)), rule.workspaceId);
+        const queueState = yield* queues.get(Queue.ref(rule.queueId));
+        const queue = keptIn(queueState, rule.workspaceId);
         if (queue === undefined) return yield* end(ruleId, occurrence, "queueGone");
         // The queue's first free time at or after the due time.
         const slot = nextSlotOf(queue, postId, DateTime.subtract(dueAt, { milliseconds: 1 }));

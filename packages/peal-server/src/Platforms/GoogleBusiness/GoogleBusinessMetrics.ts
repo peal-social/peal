@@ -33,6 +33,7 @@ const twoDigits = (value: number) => String(value).padStart(2, "0");
 
 export const googleBusinessMetrics = Effect.gen(function* () {
   const http = yield* PlatformHttp;
+
   const adapter: MetricsAdapter = {
     post: () => Effect.fail(Unreadable.make({ reason: "unsupported" })),
     socialAccount: ({ secret }) =>
@@ -64,6 +65,7 @@ export const googleBusinessMetrics = Effect.gen(function* () {
               : PutOff.make(),
           ),
         );
+
         const views = new Map<string, number>();
         for (const multi of answer.multiDailyMetricTimeSeries ?? []) {
           for (const series of multi.dailyMetricTimeSeries ?? []) {

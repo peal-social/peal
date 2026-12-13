@@ -29,16 +29,16 @@ export class ChangingFollowUpRule extends Domain.Decision(ChangeFollowUpRule, {
     if (s.status._tag === "Ended")
       return yield* RuleAlreadyEnded.make({ ruleId: cmd.ruleId, reason: s.status.reason });
     if (cmd.comment === null && !cmd.repost) return yield* NothingToFollowUp.make();
+
     const sendsOther = cmd.comment !== s.comment || cmd.repost !== s.repost;
     const approves =
       actor.permissions.includes(approvePosts) &&
       !isApplication(actor.via) &&
       !isHeld(settings.state.approvals, actor.permissions, actor.via);
-    const approval: RuleApproval = !sendsOther
-      ? s.approval
-      : approves
-        ? { _tag: "Approved", by: actor.userId, at: now }
-        : { _tag: "Pending" };
+    let approval: RuleApproval = s.approval;
+    if (sendsOther) {
+      approval = approves ? { _tag: "Approved", by: actor.userId, at: now } : { _tag: "Pending" };
+    }
     return [
       rule.record(
         FollowUpRuleChanged.make({

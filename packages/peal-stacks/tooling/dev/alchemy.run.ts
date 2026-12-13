@@ -20,6 +20,7 @@ export default Alchemy.Stack(
   Effect.gen(function* () {
     const settings = yield* readDevSettings;
     yield* DevServices(settings);
+
     return {
       databaseUrl: `postgres://${settings.postgres.user}:${settings.postgres.password}@127.0.0.1:${settings.postgres.port}/${settings.postgres.database}`,
       s3Endpoint: `http://127.0.0.1:${settings.s3.port}`,

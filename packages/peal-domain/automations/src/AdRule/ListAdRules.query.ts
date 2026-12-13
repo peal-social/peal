@@ -35,6 +35,7 @@ export class ListAdRules extends Domain.Query(
 export const ListAdRulesLive = ListAdRules.toLayer(
   Effect.gen(function* () {
     const store = yield* AdRuleStore;
+
     return Effect.fn(function* (input, page) {
       const actor = yield* memberWith(readAutomations);
       return yield* store.pageRules({

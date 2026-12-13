@@ -53,6 +53,7 @@ export class Defaults extends Domain.Aggregate(
           { socialAccountId: cmd.socialAccountId, options: cmd.options },
         ]);
         if (violations.length > 0) return yield* ContentRejected.make({ violations });
+
         return [DefaultsSet.make({ workspaceId: cmd.workspaceId, options: cmd.options })];
       }),
       ClearDefaults: Effect.fn(function* (s, cmd) {
@@ -60,6 +61,7 @@ export class Defaults extends Domain.Aggregate(
         if (s._tag !== "Kept" || s.workspaceId !== cmd.workspaceId) {
           return yield* DefaultsNotFound.make({ socialAccountId: cmd.socialAccountId });
         }
+
         return [DefaultsCleared.make()];
       }),
     },

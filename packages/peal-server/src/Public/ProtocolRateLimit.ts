@@ -21,7 +21,8 @@ type MessageHeaders = ReadonlyArray<readonly [string, string]>;
  * route sets.
  */
 const merged = (http: Headers.Headers, own: MessageHeaders): Headers.Headers => {
-  const record: Record<string, string> = { ...http };
+  const record: Record<string, string> = {};
+  Object.assign(record, http);
   for (const [name, value] of own) {
     const key = name.toLowerCase();
     const before = record[key];

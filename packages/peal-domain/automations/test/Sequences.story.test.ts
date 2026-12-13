@@ -559,6 +559,7 @@ describe("Drip Sequences engine", () => {
                 yield* Deferred.succeed(bothRead, undefined);
               }
               yield* Deferred.await(bothRead);
+
               return rows;
             }),
         });

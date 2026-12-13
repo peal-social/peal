@@ -16,6 +16,7 @@ export const MediaPersonalDataLive = Layer.effect(
   Effect.gen(function* () {
     const client = yield* MediaApi.Client;
     const person = yield* AsPerson;
+
     const filesIn = (workspaceId: string) => {
       const headers = person.headers(workspaceId);
       return client.List.entries({}, { headers }).pipe(

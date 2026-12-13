@@ -19,6 +19,7 @@ export class Closing extends Domain.Policy(
 export const ClosingLive = Closing.toLayer(
   Effect.gen(function* () {
     const payments = yield* Payments;
+
     return Effect.fn(function* ({ event }) {
       yield* Effect.forEach(
         event.subscriptions,

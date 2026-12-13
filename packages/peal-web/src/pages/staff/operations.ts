@@ -137,7 +137,7 @@ export const staffQueueCard = <Msg>(
 
 export const StaffSystemPage = Html.component({
   message: StaffSystemMsg,
-  model: Schema.Struct({}),
+  model: Schema.Null,
   name: "StaffSystemPage",
   props: Schema.Struct({
     locale: LocaleSchema,
@@ -153,7 +153,7 @@ export const StaffSystemPage = Html.component({
     },
   },
 }).make({
-  init: () => ({}),
+  init: () => null,
   update: {
     ClickedRefresh: ($) => $.run(refreshSystemCmd.make().pipe(Command.asNoop)),
   },

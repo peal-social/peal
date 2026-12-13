@@ -1,4 +1,4 @@
-import { Array as Arr, Order } from "effect";
+import { Array, Order } from "effect";
 import { ChannelPlatformSchema } from "peal-contract/platform";
 import type { ChannelPlatform } from "peal-contract/platform";
 import type { Channel } from "#channels/accounts.ts";
@@ -205,5 +205,5 @@ export const orderedChannels = (
 
   const order = Order.combine(by[filter.order], byAdded);
 
-  return Arr.sort(channels, filter.direction === "asc" ? order : Order.flip(order));
+  return Array.sort(channels, filter.direction === "asc" ? order : Order.flip(order));
 };

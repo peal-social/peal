@@ -21,6 +21,7 @@ export const TellingLive = Telling.toLayer(
   Effect.gen(function* () {
     const threads = yield* Thread;
     const announcements = yield* Announcements;
+
     return Effect.fn(function* ({ source, event, envelope }) {
       if (event.received.length === 0) return;
       const thread = yield* threads.get(source);

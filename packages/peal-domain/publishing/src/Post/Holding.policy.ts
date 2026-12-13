@@ -93,6 +93,7 @@ export const HoldingLive = Holding.toLayer(
   Effect.gen(function* () {
     const posts = yield* Post;
     const files = yield* Files;
+
     return Effect.fn(function* ({ source, event, envelope }) {
       const post = yield* posts.get(source);
       if (post._tag === "Absent") return;

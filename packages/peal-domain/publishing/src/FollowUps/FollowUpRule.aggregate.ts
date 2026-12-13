@@ -35,6 +35,7 @@ export const mayManage = Effect.fn(function* (rule: Kept) {
   if (!actor.permissions.includes(schedulePosts) && actor.userId !== rule.starter.userId) {
     return yield* MissingPermission.make({ permission: schedulePosts });
   }
+
   return actor;
 });
 
@@ -42,6 +43,7 @@ export const mayManage = Effect.fn(function* (rule: Kept) {
 const open = (s: RuleState, ruleId: FollowUpRuleId) =>
   Effect.gen(function* () {
     if (s._tag !== "Kept") return yield* FollowUpRuleNotFound.make({ ruleId });
+
     return s;
   });
 
@@ -84,6 +86,7 @@ export class FollowUpRule extends Domain.Aggregate(
         yield* mayManage(rule);
         const refused = ended(rule, cmd.ruleId);
         if (refused !== undefined) return yield* refused;
+
         return rule.status._tag === "Paused" ? [] : [FollowUpRulePaused.make()];
       }),
       ResumeFollowUpRule: Effect.fn(function* (s, cmd) {
@@ -91,6 +94,7 @@ export class FollowUpRule extends Domain.Aggregate(
         yield* mayManage(rule);
         const refused = ended(rule, cmd.ruleId);
         if (refused !== undefined) return yield* refused;
+
         return rule.status._tag === "Active" ? [] : [FollowUpRuleResumed.make()];
       }),
       ApproveFollowUpRule: Effect.fn(function* (s, cmd) {
@@ -107,6 +111,7 @@ export class FollowUpRule extends Domain.Aggregate(
         }
         const refused = ended(rule, cmd.ruleId);
         if (refused !== undefined) return yield* refused;
+
         return rule.approval._tag === "Approved"
           ? []
           : [FollowUpRuleApproved.make({ by: actor.userId })];
@@ -114,6 +119,7 @@ export class FollowUpRule extends Domain.Aggregate(
       StopFollowUpRule: Effect.fn(function* (s, cmd) {
         const rule = yield* open(s, cmd.ruleId);
         yield* mayManage(rule);
+
         return rule.status._tag === "Ended" ? [] : [FollowUpRuleEnded.make({ reason: "stopped" })];
       }),
       EndFollowUpRule: (s, cmd) =>

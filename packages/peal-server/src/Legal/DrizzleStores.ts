@@ -35,6 +35,7 @@ export const DrizzleJournal = <E, R>(url: Effect.Effect<Redacted.Redacted<string
     Journal,
     Effect.gen(function* () {
       const { db, run } = yield* sharedDrizzle(url);
+
       const decode = (row: typeof connections.$inferSelect) =>
         decodeConnection({ ...row, at: toDateTime(row.at) }).pipe(Effect.orDie);
       return {
@@ -64,10 +65,9 @@ export const DrizzleJournal = <E, R>(url: Effect.Effect<Redacted.Redacted<string
                   and(
                     or(...who),
                     gte(connections.at, now.pipe(oldestConnectionAt, toDate)),
-                    ...Option.match(filter.since, {
-                      onNone: () => [],
-                      onSome: (since) => [gte(connections.at, toDate(since))],
-                    }),
+                    ...Option.toArray(
+                      Option.map(filter.since, (since) => gte(connections.at, toDate(since))),
+                    ),
                     lte(connections.at, toDate(filter.until)),
                   ),
                 )
@@ -85,10 +85,9 @@ export const DrizzleJournal = <E, R>(url: Effect.Effect<Redacted.Redacted<string
                   and(
                     eq(connections.userId, userId),
                     gte(connections.at, now.pipe(oldestConnectionAt, toDate)),
-                    ...Option.match(page.after, {
-                      onNone: () => [],
-                      onSome: (end) => [before(connections.at, connections.id, end)],
-                    }),
+                    ...Option.toArray(
+                      Option.map(page.after, (end) => before(connections.at, connections.id, end)),
+                    ),
                   ),
                 )
                 .orderBy(desc(connections.at), desc(connections.id))
@@ -97,6 +96,7 @@ export const DrizzleJournal = <E, R>(url: Effect.Effect<Redacted.Redacted<string
             const entries = yield* Effect.forEach(rows.slice(0, page.take), decode, {
               concurrency: 1,
             });
+
             const last = entries.at(-1);
             return {
               entries,
@@ -118,6 +118,7 @@ export const DrizzleHoldIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
     HoldIndex,
     Effect.gen(function* () {
       const { db, run } = yield* sharedDrizzle(url);
+
       return {
         put: (row) => {
           const values = {
@@ -167,6 +168,7 @@ export const DrizzleRequestIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<s
     RequestIndex,
     Effect.gen(function* () {
       const { db, run } = yield* sharedDrizzle(url);
+
       return {
         put: (row) =>
           run(
@@ -196,10 +198,11 @@ export const DrizzleRequestIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<s
                 .select()
                 .from(requests)
                 .where(
-                  Option.match(page.after, {
-                    onNone: () => undefined,
-                    onSome: (end) => before(requests.answeredAt, requests.requestId, end),
-                  }),
+                  Option.getOrUndefined(
+                    Option.map(page.after, (end) =>
+                      before(requests.answeredAt, requests.requestId, end),
+                    ),
+                  ),
                 )
                 .orderBy(desc(requests.answeredAt), desc(requests.requestId))
                 .limit(page.take + 1),
@@ -215,6 +218,7 @@ export const DrizzleRequestIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<s
                 }).pipe(Effect.orDie),
               { concurrency: 1 },
             );
+
             const last = entries.at(-1);
             return {
               entries,
@@ -238,6 +242,7 @@ export const DrizzleLegalKeyStore = <E, R>(url: Effect.Effect<Redacted.Redacted<
     Domain.KeyStore,
     Effect.gen(function* () {
       const { db, run } = yield* sharedDrizzle(url);
+
       const get = (subject: string) =>
         run(db.select({ key: keys.key }).from(keys).where(eq(keys.subject, subject))).pipe(
           Effect.map((rows) => Option.fromNullishOr(rows[0]?.key)),

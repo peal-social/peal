@@ -189,17 +189,17 @@ export const refusalOf = (failed: Failed): Reads => {
   return NetworkRefused.make({ kind: kinds.get(`${key}.${value}`) ?? "other", code });
 };
 
-const accountStatuses: Readonly<Record<string, AccountStatus>> = {
-  ENABLED: "active",
-  CANCELED: "closed",
-  CLOSED: "closed",
-  SUSPENDED: "disabled",
-};
-const campaignStatuses: Readonly<Record<string, Campaign["status"]>> = {
-  ENABLED: "active",
-  PAUSED: "paused",
-  REMOVED: "archived",
-};
+const accountStatuses: ReadonlyMap<string, AccountStatus> = new Map([
+  ["ENABLED", "active"],
+  ["CANCELED", "closed"],
+  ["CLOSED", "closed"],
+  ["SUSPENDED", "disabled"],
+]);
+const campaignStatuses: ReadonlyMap<string, Campaign["status"]> = new Map([
+  ["ENABLED", "active"],
+  ["PAUSED", "paused"],
+  ["REMOVED", "archived"],
+]);
 
 // The ISO 4217 currencies without minor units; every other Google Ads currency has two.
 const wholeUnitCurrencies: ReadonlySet<string> = new Set([
@@ -302,6 +302,7 @@ export const googleAdsNetwork = (settings: GoogleAdsSettings) =>
             answer.success.nextPageToken === "" ? undefined : answer.success.nextPageToken;
           if (pageToken === undefined) return { rows, complete: true };
         }
+
         return { rows, complete: false };
       });
 
@@ -312,10 +313,11 @@ export const googleAdsNetwork = (settings: GoogleAdsSettings) =>
         const currency = Schema.decodeUnknownOption(Currency)(customer?.currencyCode);
         if (customer === undefined || Option.isNone(currency))
           return yield* NetworkRefused.make({ kind: "other", code: "unreadable" });
+
         return {
           // Google Ads gives no account-level cap Peal reads.
           currency: currency.value,
-          status: accountStatuses[customer.status ?? ""] ?? "unknown",
+          status: accountStatuses.get(customer.status ?? "") ?? "unknown",
           spendCap: null,
           amountSpent: null,
         };
@@ -408,9 +410,10 @@ export const googleAdsNetwork = (settings: GoogleAdsSettings) =>
               name: name === "" ? `Account ${id}` : name,
               currency: currency.value,
               timeZone: Option.getOrNull(Schema.decodeUnknownOption(TimeZone)(customer.timeZone)),
-              status: accountStatuses[customer.status ?? ""] ?? "unknown",
+              status: accountStatuses.get(customer.status ?? "") ?? "unknown",
             });
           }
+
           return { accounts, complete };
         }),
     };
@@ -436,6 +439,7 @@ export const googleAdsNetwork = (settings: GoogleAdsSettings) =>
             statusQuery(reach.objectId),
             CampaignRow,
           );
+
           const status = rows[0]?.campaign.status;
           return status === undefined
             ? ({ _tag: "Unknown" } as const)
@@ -447,8 +451,10 @@ export const googleAdsNetwork = (settings: GoogleAdsSettings) =>
           const access = yield* accessFor(reach);
           const facts = yield* factsOf(access, customerId);
           const campaigns = yield* search(access, customerId, campaignsQuery, CampaignRow);
-          const until = DateTime.formatIsoDateUtc(yield* DateTime.now);
+          const now = yield* DateTime.now;
+          const until = DateTime.formatIsoDateUtc(now);
           const days = yield* search(access, customerId, daysQuery(reach.since, until), DayRow);
+
           const kept: Array<InsightDay> = [];
           for (const row of days.rows) {
             const day = row.segments.date;
@@ -480,7 +486,7 @@ export const googleAdsNetwork = (settings: GoogleAdsSettings) =>
                     {
                       campaignId: row.campaign.id,
                       name: (row.campaign.name ?? "").slice(0, 1024),
-                      status: campaignStatuses[row.campaign.status ?? ""] ?? "other",
+                      status: campaignStatuses.get(row.campaign.status ?? "") ?? "other",
                     },
                   ],
             ),

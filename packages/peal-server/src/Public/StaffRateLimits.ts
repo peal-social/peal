@@ -23,7 +23,7 @@ import { maxWorkspacePerMinute, WorkspaceLimits } from "./WorkspaceLimits.ts";
 // in a minute over the last ten (what `api.rate_windows` keeps), each named
 // by its key's id or its application's client id and person, never a secret.
 
-const answer = (status: number, body: unknown) =>
+const answer = <T>(status: number, body: T) =>
   HttpServerResponse.jsonUnsafe(body, { status, headers: { "cache-control": "no-store" } });
 
 /** How many minutes back the page reads: what the windows keep. */
@@ -55,6 +55,7 @@ const staffOf = (write: boolean) =>
     const actor = yield* authenticator
       .authenticate(request.headers, { write, staff: true })
       .pipe(Effect.option);
+
     if (actor._tag === "None") return Result.fail(answer(401, { _tag: "Unauthorized" }));
     if (actor.value._tag !== "Staff") return Result.fail(answer(403, { _tag: "StaffOnly" }));
     const staffId: string = actor.value.staffId;
@@ -77,11 +78,11 @@ const rateLimits = (perMinute: number) =>
     const staff = yield* staffOf(false);
     if (Result.isFailure(staff)) return staff.failure;
     const windows = yield* RateWindows;
-    const since = dateAt(
-      windowOf(yield* Clock.currentTimeMillis).getTime() - (minutesRead - 1) * 60_000,
-    );
+    const nowMillis = yield* Clock.currentTimeMillis;
+    const since = dateAt(windowOf(nowMillis).getTime() - (minutesRead - 1) * 60_000);
     const busiest = yield* windows.busiest(since, callersListed);
     const own = yield* (yield* WorkspaceLimits).list;
+
     return answer(200, {
       perMinute,
       withoutPaymentMethod: rateCard.apiRequestsPerMinute.withoutPaymentMethod,
@@ -156,6 +157,7 @@ const setLimit = Effect.gen(function* () {
     setBy: staff.success,
     setAt: DateTime.toDateUtc(now),
   });
+
   return answer(200, { workspaceId, requestsPerMinute: body.value.requestsPerMinute });
 });
 

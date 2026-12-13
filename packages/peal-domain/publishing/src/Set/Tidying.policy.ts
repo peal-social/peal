@@ -24,6 +24,7 @@ export const SocialAccountSetTidyingLive = SocialAccountSetTidying.toLayer(
     const names = yield* Name;
     const saved = yield* Saved;
     const sets = yield* SocialAccountSet;
+
     return Effect.fn(function* ({ source, event }) {
       if (event.freedName !== null)
         yield* names.send(FreeName.make({ nameKey: event.freedName, itemId: source.id }));

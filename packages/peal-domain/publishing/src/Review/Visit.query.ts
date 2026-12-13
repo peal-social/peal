@@ -114,6 +114,7 @@ export const VisitLive = Visit.toLayer(
     const postThreads = yield* PostThreads;
     const threads = yield* Thread;
     const directory = yield* Directory;
+
     return Effect.fn(function* ({ linkId }) {
       const now = yield* DateTime.now;
       const link = yield* links.get(Link.ref(linkId));
@@ -127,12 +128,13 @@ export const VisitLive = Visit.toLayer(
       if (!reviewable(post)) return yield* LinkClosed.make({ reason: closureOf(post) });
       const visitor = yield* Visitor;
       const status = post.status;
-      const ids = sees(link.access)
-        ? Option.match(yield* postThreads.get(link.postId).pipe(Effect.orDie), {
-            onNone: () => [],
-            onSome: (view) => view.threads,
-          })
-        : [];
+      const maybeThreads = sees(link.access)
+        ? yield* postThreads.get(link.postId).pipe(Effect.orDie)
+        : Option.none();
+      const ids = Option.match(maybeThreads, {
+        onNone: () => [],
+        onSome: (view) => view.threads,
+      });
       const read = yield* Effect.forEach(
         ids,
         (threadId) =>
@@ -163,6 +165,7 @@ export const VisitLive = Visit.toLayer(
         socialAccountIds: live.map((target) => target.socialAccountId),
         assetIds: [],
       });
+
       const accounts = live.map((target) => {
         const known = facts.socialAccounts.find(
           (each) => each.socialAccountId === target.socialAccountId,

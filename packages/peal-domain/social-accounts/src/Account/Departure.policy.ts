@@ -38,6 +38,7 @@ export const DepartureLive = Departure.toLayer(
     const claims = yield* Claim;
     const tokens = yield* Tokens;
     const allowance = yield* Allowance;
+
     return Effect.fn(function* ({ source, event }) {
       const accountId = source.id;
       yield* claims.send(ReleaseClaim.make({ claim: event.claim, accountId }));

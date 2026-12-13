@@ -127,7 +127,14 @@ const buildSteps = (
   const steps: Step[] = [
     { cmd: ["bun", "run", "fmt:check"], label: "format (bun fmt)" },
     {
-      cmd: ["bun", "scripts/hk-staged.ts", ...files],
+      cmd: [
+        "./node_modules/.bin/effect-tsgo",
+        "--tsrs-lint",
+        "oxlint",
+        "--deny-warnings",
+        "--no-error-on-unmatched-pattern",
+        ...files,
+      ],
       label: "lint (changed files)",
     },
   ];
@@ -136,7 +143,7 @@ const buildSteps = (
 
   if (touchesScripts || full) {
     steps.push({
-      cmd: ["./node_modules/.bin/tsc", "--noEmit", "-p", "."],
+      cmd: ["./node_modules/.bin/tsrs", "--noEmit", "--fast", "-p", "."],
       label: "typecheck (root scripts)",
     });
   }

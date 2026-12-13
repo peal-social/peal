@@ -38,6 +38,7 @@ export const SmtpMailer = (options: {
         Effect.sync(() => createTransport({ pool: true, url: Redacted.value(options.url) })),
         (opened) => Effect.sync(() => opened.close()),
       );
+
       return Mailer.of({
         send: (email) =>
           Effect.tryPromise({

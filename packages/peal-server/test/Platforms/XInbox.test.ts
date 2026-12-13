@@ -32,7 +32,7 @@ import type { Secret } from "../../src/SocialAccounts/TokenVault.ts";
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
-const jsonAnswer = (status: number, body: unknown) => ({
+const jsonAnswer = <T>(status: number, body: T) => ({
   status,
   headers: { "content-type": "application/json" },
   body: encoder.encode(JSON.stringify(body)),

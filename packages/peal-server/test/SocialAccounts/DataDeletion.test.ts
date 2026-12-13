@@ -9,7 +9,9 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
@@ -34,7 +36,7 @@ import { ports } from "../support.ts";
 const appSecret = "synthetic-meta-app-secret";
 
 /** A signed request as Meta makes one: the payload's HMAC-SHA256, then the payload, both base64url. */
-const signedRequestOf = (payload: object, secret = appSecret) => {
+const signedRequestOf = (payload: Schema.JsonObject, secret = appSecret) => {
   const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
   return `${createHmac("sha256", secret).update(body).digest("base64url")}.${body}`;
 };
@@ -48,24 +50,23 @@ describe("a signed request", () => {
         user_id: "1001",
         issued_at: 1_790_000_000,
       });
+      const validUser = yield* signedUser(signed, secret);
       assert.deepStrictEqual(
-        Option.map(yield* signedUser(signed, secret), (read) => read.userId),
+        Option.map(validUser, (read) => read.userId),
         Option.some("1001"),
       );
-      assert.isTrue(
-        Option.isNone(
-          yield* signedUser(
-            signedRequestOf({ algorithm: "HMAC-SHA256", user_id: "1001" }, "another"),
-            secret,
-          ),
-        ),
+      const wrongSecret = yield* signedUser(
+        signedRequestOf({ algorithm: "HMAC-SHA256", user_id: "1001" }, "another"),
+        secret,
       );
-      assert.isTrue(
-        Option.isNone(
-          yield* signedUser(signedRequestOf({ algorithm: "plain", user_id: "1001" }), secret),
-        ),
+      assert.isTrue(Option.isNone(wrongSecret));
+      const wrongAlgorithm = yield* signedUser(
+        signedRequestOf({ algorithm: "plain", user_id: "1001" }),
+        secret,
       );
-      assert.isTrue(Option.isNone(yield* signedUser("not-a-signed-request", secret)));
+      assert.isTrue(Option.isNone(wrongAlgorithm));
+      const malformed = yield* signedUser("not-a-signed-request", secret);
+      assert.isTrue(Option.isNone(malformed));
     }),
   );
 });
@@ -96,22 +97,23 @@ const served = () => {
   );
 };
 
-const call = (
+const call = <T = undefined>(
   method: "GET" | "POST",
   path: string,
   headers: Record<string, string>,
-  body?: unknown,
+  body?: T,
 ) =>
   Effect.gen(function* () {
     const base = HttpClientRequest.make(method)(path).pipe(HttpClientRequest.setHeaders(headers));
-    const request =
-      body === undefined
-        ? base
-        : typeof body === "string"
-          ? HttpClientRequest.bodyText(base, body, "application/x-www-form-urlencoded")
-          : HttpClientRequest.bodyJsonUnsafe(base, body);
+    let request = base;
+    if (body !== undefined) {
+      request = Predicate.isString(body)
+        ? HttpClientRequest.bodyText(base, body, "application/x-www-form-urlencoded")
+        : HttpClientRequest.bodyJsonUnsafe(base, body);
+    }
     const response = yield* HttpClient.execute(request);
     const text = yield* response.text;
+
     const json: any = text === "" ? undefined : JSON.parse(text);
     return { status: response.status, body: json };
   }).pipe(Effect.orDie);
@@ -162,6 +164,7 @@ const pageOf = (name: string, user: string) =>
       .pipe(Effect.orDie);
     // The connect answers once the account waits for its place in the plan; billing's admission connects it later.
     yield* reached(accountId, (access) => access?._tag === "Connected");
+
     return accountId;
   });
 

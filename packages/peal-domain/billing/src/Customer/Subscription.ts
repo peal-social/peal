@@ -40,5 +40,8 @@ export const billsAt = (status: SubscriptionStatus): boolean =>
  * then live, then ended for good. A subscription never goes back a stage,
  * so of two events of the same second, the one further along is the later.
  */
-export const stageOf = (status: SubscriptionStatus): number =>
-  status === "incomplete" ? 0 : status === "canceled" || status === "incomplete_expired" ? 2 : 1;
+export const stageOf = (status: SubscriptionStatus): number => {
+  if (status === "incomplete") return 0;
+  if (status === "canceled" || status === "incomplete_expired") return 2;
+  return 1;
+};

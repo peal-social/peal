@@ -68,6 +68,7 @@ const platformsOf = Effect.fn(function* (name: string) {
   const unknown = names.filter((each) => !isPlatform(each));
   if (unknown.length > 0)
     return yield* Effect.die(new Error(`${name} names no such platform: ${unknown.join(", ")}`));
+
   return new Set(names.filter(isPlatform));
 });
 
@@ -102,15 +103,14 @@ export const InboxSettingsLive = Layer.effect(
     const tiktokWebhookSecret = yield* Config.option(Config.Redacted("TIKTOK_WEBHOOK_SECRET"));
     const tiktokClientSecret = yield* Config.option(Config.Redacted("TIKTOK_CLIENT_SECRET"));
     const tiktokSecret = Option.orElse(tiktokWebhookSecret, () => tiktokClientSecret);
-    const waAppSecret = Option.orElse(
-      yield* Config.option(Config.Redacted("WHATSAPP_APP_SECRET")),
-      () => appSecret,
+    const whatsappAppSecret = yield* Config.option(Config.Redacted("WHATSAPP_APP_SECRET"));
+    const waAppSecret = Option.orElse(whatsappAppSecret, () => appSecret);
+    const whatsappVerifyToken = yield* Config.option(
+      Config.Redacted("WHATSAPP_WEBHOOK_VERIFY_TOKEN"),
     );
-    const waVerifyToken = Option.orElse(
-      yield* Config.option(Config.Redacted("WHATSAPP_WEBHOOK_VERIFY_TOKEN")),
-      () => verifyToken,
-    );
+    const waVerifyToken = Option.orElse(whatsappVerifyToken, () => verifyToken);
     const slackSigningSecret = yield* Config.option(Config.Redacted("SLACK_SIGNING_SECRET"));
+
     return InboxSettings.of({
       platforms,
       messages,

@@ -83,6 +83,7 @@ export const DashboardProvider = () =>
         project_id: String(olds.projectId),
         id: output.id,
       }).pipe(Effect.catchTag("NotFound", () => Effect.undefined));
+
       if (found === undefined || found.deleted === true) return undefined;
       return toAttributes(olds.projectId, found, olds);
     }),
@@ -123,6 +124,7 @@ export const DashboardProvider = () =>
         id: existing.id,
         ...desired,
       });
+
       return toAttributes(news.projectId, updated, news);
     }),
 

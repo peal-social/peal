@@ -41,6 +41,7 @@ export class Recipient extends Domain.Aggregate(
         const recent = within(s.claims, now);
         if (recent.some(({ claim }) => claim === cmd.claim)) return [];
         if (recent.length >= acknowledgementsPerDay) return yield* AcknowledgementsWithheld.make();
+
         return [AcknowledgementClaimed.make({ claim: cmd.claim, at: now })];
       }),
     },

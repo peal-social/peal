@@ -29,25 +29,33 @@ import { shelfOf } from "./Shelf.ts";
 
 type PublishingClient = Domain.Api.ClientOf<typeof PublishingApi>;
 
-const prepare = Effect.fn(function* (
+const prepare = <T>(
   requestHeaders: Headers.Headers,
   headers: { readonly "peal-workspace"?: string; readonly "idempotency-key"?: string },
   operation: string,
-  body: unknown,
+  body: T,
   within?: string,
-) {
-  const workspaceId: WorkspaceId = yield* workspaceOf(requestHeaders, headers["peal-workspace"]);
-  const keys = yield* idempotency(workspaceId, operation, headers["idempotency-key"], body, within);
-  return {
-    workspaceId,
-    idOf: keys.idOf,
-    options: {
-      headers: atSurface("api", requestHeaders),
-      consistency: "strong" as const,
-      ...(keys.commandId === undefined ? {} : { commandId: keys.commandId }),
-    },
-  };
-});
+) =>
+  Effect.gen(function* () {
+    const workspaceId: WorkspaceId = yield* workspaceOf(requestHeaders, headers["peal-workspace"]);
+    const keys = yield* idempotency(
+      workspaceId,
+      operation,
+      headers["idempotency-key"],
+      body,
+      within,
+    );
+
+    return {
+      workspaceId,
+      idOf: keys.idOf,
+      options: {
+        headers: atSurface("api", requestHeaders),
+        consistency: "strong" as const,
+        ...(keys.commandId === undefined ? {} : { commandId: keys.commandId }),
+      },
+    };
+  });
 
 const feedDetailsOf = (payload: {
   readonly mode: typeof FeedModeInputSchema.Type;
@@ -66,6 +74,12 @@ const feedDetailsOf = (payload: {
     template: payload.template ?? defaultTemplate,
   });
 
+const feedStatusOf = (status: Following["status"]): "active" | "paused" | "stopped" => {
+  if (status._tag === "Active") return "active";
+  if (status._tag === "Paused") return "paused";
+  return "stopped";
+};
+
 const feedFrom = (id: string, state: Following) => ({
   id,
   address: state.address,
@@ -79,12 +93,7 @@ const feedFrom = (id: string, state: Following) => ({
     ...(each.options === undefined ? {} : { options: { ...each.options } }),
   })),
   template: state.template,
-  status:
-    state.status._tag === "Active"
-      ? ("active" as const)
-      : state.status._tag === "Paused"
-        ? ("paused" as const)
-        : ("stopped" as const),
+  status: feedStatusOf(state.status),
   stopReason: state.status._tag === "Stopped" ? state.status.reason : null,
   pausedAt: state.status._tag === "Paused" ? state.status.pausedAt : null,
   stoppedAt: state.status._tag === "Stopped" ? state.status.stoppedAt : null,
@@ -107,6 +116,7 @@ const readFeed = (feedId: string, headers: Headers.Headers, publishing: Publishi
     if (state === null || state._tag !== "Following") {
       return yield* FeedNotFound.make({ feedId });
     }
+
     return feedFrom(parsed.value, state);
   });
 
@@ -116,6 +126,7 @@ export const FeedsGroupLive = HttpApiBuilder.group(
   Effect.fn(function* (handlers) {
     const publishing = yield* PublishingApi.Client;
     const answers = yield* PostAnswers;
+
     return handlers
       .handle(
         "list",
@@ -132,6 +143,7 @@ export const FeedsGroupLive = HttpApiBuilder.group(
               ),
             { concurrency: 8 },
           );
+
           return { items: cards.flat() };
         }),
       )
@@ -144,7 +156,8 @@ export const FeedsGroupLive = HttpApiBuilder.group(
             "feeds.create",
             payload,
           );
-          const feedId = FeedId.make(yield* idOf("feed"));
+          const rawFeedId = yield* idOf("feed");
+          const feedId = FeedId.make(rawFeedId);
           const address = yield* decodeWith(FeedAddress, ["body", "address"])(payload.address);
           const details = yield* feedDetailsOf(payload);
           yield* publishing.CreateFeed({ feedId, workspaceId, address, ...details }, options).pipe(
@@ -172,6 +185,7 @@ export const FeedsGroupLive = HttpApiBuilder.group(
               { headers: atSurface("api", request.headers) },
             )
             .pipe(answer({ FeedAddressRefused, FeedTemplateInvalid }));
+
           return preview._tag === "Failed"
             ? { status: "failed" as const, failure: preview.failure }
             : {
@@ -296,6 +310,7 @@ export const FeedsGroupLive = HttpApiBuilder.group(
           if (state === null || state.workspaceId === null) {
             return yield* FeedNotFound.make({ feedId: params.feedId });
           }
+
           return {
             items: state.items.map((item) => ({
               digest: item.digest,

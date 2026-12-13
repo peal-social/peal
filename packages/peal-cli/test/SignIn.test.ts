@@ -76,8 +76,18 @@ describe("the credential a call carries", () => {
   );
 });
 
+interface SavedEntry {
+  readonly accessToken?: string;
+  readonly refreshToken?: string;
+  readonly expiresAt?: string;
+  readonly scope?: string;
+  readonly resource?: string;
+  readonly signIn?: string;
+}
+
 /** A file of sign-ins holding `servers`. */
-const credentials = (servers: Record<string, unknown>) => JSON.stringify({ version: 1, servers });
+const credentials = (servers: Readonly<Record<string, SavedEntry>>) =>
+  JSON.stringify({ version: 1, servers });
 
 /** A sign-in to `resource` whose access token ends now, with its refresh token. */
 const expiring = (resource: string, refreshToken: string) => ({
@@ -171,7 +181,7 @@ describe("renewing a sign-in while another command changes the file", () => {
         );
         assert.isTrue(Option.isNone(token));
         const saved = JSON.parse(readFileSync(file, "utf8")) as {
-          servers: Record<string, unknown>;
+          servers: Record<string, SavedEntry>;
         };
         assert.deepStrictEqual(Object.keys(saved.servers), [other]);
         // The renewed token, saved nowhere, is revoked.
@@ -285,7 +295,7 @@ describe("renewing a sign-in while another command changes the file", () => {
           Object.values(
             (
               JSON.parse(readFileSync(file, "utf8")) as {
-                servers: Record<string, Record<string, unknown>>;
+                servers: Record<string, SavedEntry>;
               }
             ).servers,
           )[0];
@@ -368,6 +378,7 @@ describe("credentials file lock and read safety", () => {
                 yield* Deferred.await(firstEnteredCs);
               }
             }
+
             return info;
           }),
         remove: (target, options) =>
@@ -442,6 +453,7 @@ describe("credentials file lock and read safety", () => {
                 yield* Deferred.await(firstEnteredCs);
               }
             }
+
             return info;
           }),
         remove: (target, options) =>
@@ -559,7 +571,8 @@ describe("credentials file lock and read safety", () => {
       const file = `${directory}/credentials.json`;
       const corrupt = '{"version":1,"servers":{broken';
       yield* fs.writeFileString(file, corrupt, { mode: 0o600 });
-      const expiresAt = DateTime.add(yield* DateTime.now, { hours: 1 });
+      const now = yield* DateTime.now;
+      const expiresAt = DateTime.add(now, { hours: 1 });
       let changeCalled = false;
 
       const exit = yield* changeFile((current) => {
@@ -603,7 +616,8 @@ describe("credentials file lock and read safety", () => {
         },
       });
       yield* baseFs.writeFileString(file, original, { mode: 0o600 });
-      const expiresAt = DateTime.add(yield* DateTime.now, { hours: 1 });
+      const now = yield* DateTime.now;
+      const expiresAt = DateTime.add(now, { hours: 1 });
       let changeCalled = false;
 
       const unreadableFs: FileSystem.FileSystem = {
@@ -656,7 +670,8 @@ describe("credentials file lock and read safety", () => {
       const fs = yield* FileSystem.FileSystem;
       const directory = yield* fs.makeTempDirectoryScoped();
       const file = `${directory}/credentials.json`;
-      const expiresAt = DateTime.add(yield* DateTime.now, { hours: 1 });
+      const now = yield* DateTime.now;
+      const expiresAt = DateTime.add(now, { hours: 1 });
 
       yield* changeFile((current) => [
         {

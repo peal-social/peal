@@ -25,6 +25,7 @@ export class MovingFeed extends Domain.Decision(MoveFeed, {
     yield* memberWith(createPosts, cmd.workspaceId);
     yield* checkAddress(cmd.address);
     yield* checkReads(follows.state, now);
+
     return [
       feed.record(FeedMoved.make({ address: keptAddress(cmd.address) })),
       follows.record(ReadAsked.make({ hour: hourOf(now) })),

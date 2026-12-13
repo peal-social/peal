@@ -1,8 +1,9 @@
 import * as Context from "effect/Context";
 import * as HttpApi from "effect/http-api/HttpApi";
 import type * as HttpApiGroup from "effect/http-api/HttpApiGroup";
+import * as Predicate from "effect/Predicate";
 import { idempotencyKeyInUseDescription } from "./Errors.ts";
-import { isRecord } from "./IsRecord.ts";
+import { isOpenApiNode, type OpenApiNode, type OpenApiValue } from "./OpenApiShape.ts";
 
 /**
  * How the server answers a request that changes something, sent again
@@ -128,22 +129,19 @@ const ruleSentence: Record<ReplayRule, string> = {
 };
 
 /** The OpenAPI operation of `method` at `path`, or a thrown error naming it. */
-const operationAt = (
-  paths: Record<string, unknown>,
-  method: string,
-  path: string,
-): Record<string, unknown> => {
+const operationAt = (paths: OpenApiNode, method: string, path: string): OpenApiNode => {
   const pathItem = paths[path];
-  const operation = isRecord(pathItem) ? pathItem[method.toLowerCase()] : undefined;
-  if (!isRecord(operation)) {
+  const operation = isOpenApiNode(pathItem) ? pathItem[method.toLowerCase()] : undefined;
+  if (!isOpenApiNode(operation)) {
     throw new Error(`No OpenAPI operation for ${method} ${path}`);
   }
   return operation;
 };
 
 /** Ends an operation's description with these sentences. */
-const describe = (operation: Record<string, unknown>, sentences: string): void => {
-  const said = typeof operation["description"] === "string" ? `${operation["description"]} ` : "";
+const describe = (operation: OpenApiNode, sentences: string): void => {
+  const description = operation["description"];
+  const said = Predicate.isString(description) ? `${description} ` : "";
   operation["description"] = `${said}${sentences}`;
 };
 
@@ -156,13 +154,13 @@ const describe = (operation: Record<string, unknown>, sentences: string): void =
 export const applyReplayExceptions = <
   Id extends string,
   Groups extends HttpApiGroup.Constraint,
-  S extends Record<string, unknown>,
+  S extends OpenApiNode,
 >(
   api: HttpApi.HttpApi<Id, Groups>,
   spec: S,
 ): S => {
   const paths = spec["paths"];
-  if (!isRecord(paths)) return spec;
+  if (!isOpenApiNode(paths)) return spec;
   for (const entry of replayExceptions(api)) {
     const operation = operationAt(paths, entry.method, entry.path);
     operation[replayExtension] = entry.rule;
@@ -191,9 +189,9 @@ export const applyReplayExceptions = <
  */
 const keyless = <Id extends string, Groups extends HttpApiGroup.Constraint>(
   api: HttpApi.HttpApi<Id, Groups>,
-  paths: Record<string, unknown>,
-): ReadonlyArray<Record<string, unknown>> => {
-  const found: Array<Record<string, unknown>> = [];
+  paths: OpenApiNode,
+): ReadonlyArray<OpenApiNode> => {
+  const found: Array<OpenApiNode> = [];
   HttpApi.reflect(api, {
     onGroup: () => {},
     onEndpoint: ({ endpoint, mergedAnnotations }) => {
@@ -208,27 +206,31 @@ const keyless = <Id extends string, Groups extends HttpApiGroup.Constraint>(
 
 /** A reference to `IdempotencyKeyInUse`'s schema, before or after the error envelope renames it. */
 const inUseReference = /^#\/components\/schemas\/IdempotencyKeyInUse(?:Encoded)?$/u;
-const isInUse = (schema: unknown): boolean =>
-  isRecord(schema) && typeof schema["$ref"] === "string" && inUseReference.test(schema["$ref"]);
+const isInUse = (schema: OpenApiValue): boolean => {
+  if (!isOpenApiNode(schema)) return false;
+  const ref = schema["$ref"];
+  return Predicate.isString(ref) && inUseReference.test(ref);
+};
 
 /** Takes `IdempotencyKeyInUse` out of an operation's 409, and the 409 out when nothing else is left. */
-const withoutKeyInUse = (operation: Record<string, unknown>): void => {
+const withoutKeyInUse = (operation: OpenApiNode): void => {
   const responses = operation["responses"];
-  const conflict = isRecord(responses) ? responses["409"] : undefined;
-  const content = isRecord(conflict) ? conflict["content"] : undefined;
-  const json = isRecord(content) ? content["application/json"] : undefined;
-  if (!isRecord(responses) || !isRecord(conflict) || !isRecord(json)) return;
+  const conflict = isOpenApiNode(responses) ? responses["409"] : undefined;
+  const content = isOpenApiNode(conflict) ? conflict["content"] : undefined;
+  const json = isOpenApiNode(content) ? content["application/json"] : undefined;
+  if (!isOpenApiNode(responses) || !isOpenApiNode(conflict) || !isOpenApiNode(json)) return;
   const schema = json["schema"];
   if (isInUse(schema)) {
     delete responses["409"];
     return;
   }
-  const members = isRecord(schema) ? schema["anyOf"] : undefined;
-  if (!isRecord(schema) || !Array.isArray(members) || !members.some(isInUse)) return;
+  const members = isOpenApiNode(schema) ? schema["anyOf"] : undefined;
+  if (!isOpenApiNode(schema) || !Array.isArray(members) || !members.some(isInUse)) return;
   const kept = members.filter((member) => !isInUse(member));
   json["schema"] = kept.length === 1 ? kept[0] : { ...schema, anyOf: kept };
-  if (typeof conflict["description"] === "string") {
-    conflict["description"] = conflict["description"]
+  const description = conflict["description"];
+  if (Predicate.isString(description)) {
+    conflict["description"] = description
       .split(" | ")
       .filter((part) => part !== idempotencyKeyInUseDescription)
       .join(" | ");

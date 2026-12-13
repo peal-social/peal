@@ -44,7 +44,8 @@ export class SpendingReservation extends Domain.Decision(ReserveSpend, {
       return yield* AdAccountNotFound.make({ adAccountId: cmd.adAccountId });
     }
     const network = networkOf(ceiling.id);
-    if (!spends(yield* CurrentModes, network)) {
+    const modes = yield* CurrentModes;
+    if (!spends(modes, network)) {
       return yield* SpendingUnavailable.make({ network });
     }
     if (a.status !== "active") {
@@ -70,6 +71,7 @@ export class SpendingReservation extends Domain.Decision(ReserveSpend, {
       committed: amount,
     });
     if (admitted._tag !== "SpendCommitted") return yield* admitted;
+
     return [ceiling.record(admitted)];
   }),
   reply: (_, events) => {

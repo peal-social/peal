@@ -119,8 +119,13 @@ describe("Meta rich DM payloads and Instagram live follower gate", () => {
           lifetime: { _tag: "Lasting" },
         };
 
-        assert.isTrue(yield* adapter.checkFollower({ secret, platformUserId: "ig-follower" }));
-        assert.isFalse(yield* adapter.checkFollower({ secret, platformUserId: "ig-non-follower" }));
+        const isFollower = yield* adapter.checkFollower({ secret, platformUserId: "ig-follower" });
+        assert.isTrue(isFollower);
+        const isNonFollower = yield* adapter.checkFollower({
+          secret,
+          platformUserId: "ig-non-follower",
+        });
+        assert.isFalse(isNonFollower);
         assert.strictEqual(seenUrls.length, 2);
         assert.isTrue(seenUrls[0]!.includes("/ig-follower?"));
         assert.isTrue(seenUrls[0]!.includes("fields=is_user_follow_business"));

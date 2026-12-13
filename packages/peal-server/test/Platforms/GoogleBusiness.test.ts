@@ -49,6 +49,7 @@ const setUp = (options: { readonly processing?: boolean } = {}) =>
     });
     const [location] = reached;
     if (location === undefined) return yield* Effect.die("one location reached");
+
     const secret: Secret = { ...location.secret, scopes: location.scopes };
     return { oauth, business, http, adapter, signIn, started, reached, secret, context };
   }).pipe(Effect.scoped);
@@ -124,7 +125,8 @@ describe("Google Business Profile", () => {
     () =>
       Effect.gen(function* () {
         const { business, adapter, secret } = yield* setUp({ processing: true });
-        const outcome = yield* adapter.publish(yield* callOf(secret, "key-post"));
+        const call = yield* callOf(secret, "key-post");
+        const outcome = yield* adapter.publish(call);
         assert.strictEqual(outcome._tag, "Live");
         if (outcome._tag !== "Live") return;
         assert.strictEqual(outcome.platformPostId, "accounts/111/locations/222/localPosts/1");
@@ -144,7 +146,8 @@ describe("Google Business Profile", () => {
         (request) => request.method === "POST",
         "loseAnswer",
       );
-      assert.deepStrictEqual(yield* adapter.publish(call), {
+      const published = yield* adapter.publish(call);
+      assert.deepStrictEqual(published, {
         _tag: "Unknown",
         reason: "noResponse",
       });
@@ -156,7 +159,8 @@ describe("Google Business Profile", () => {
       assert.strictEqual(business.posts().length, 1);
       // A call never made is not found, and is not sent from `resume` either.
       const never = yield* callOf(secret, "key-never", { media: [], text: "Never sent" });
-      assert.deepStrictEqual(yield* adapter.resume(never), {
+      const neverResumed = yield* adapter.resume(never);
+      assert.deepStrictEqual(neverResumed, {
         _tag: "Unknown",
         reason: "noResponse",
       });
@@ -168,7 +172,8 @@ describe("Google Business Profile", () => {
     Effect.gen(function* () {
       const { business, http, adapter, secret } = yield* setUp();
       yield* http.next(googleOrigins.business, () => true, "unreachable");
-      const outcome = yield* adapter.publish(yield* callOf(secret, "key-unreached", { media: [] }));
+      const call = yield* callOf(secret, "key-unreached", { media: [] });
+      const outcome = yield* adapter.publish(call);
       // `unreachable` is a connection that broke: the post may be there, so it is unknown.
       assert.strictEqual(outcome._tag, "Unknown");
       assert.strictEqual(business.posts().length, 0);
@@ -178,7 +183,8 @@ describe("Google Business Profile", () => {
   it.effect("deletes and edits a post of its own location; one already gone says so", () =>
     Effect.gen(function* () {
       const { business, adapter, secret } = yield* setUp();
-      const live = yield* adapter.publish(yield* callOf(secret, "key-change", { media: [] }));
+      const call = yield* callOf(secret, "key-change", { media: [] });
+      const live = yield* adapter.publish(call);
       if (live._tag !== "Live" || adapter.edit === undefined || adapter.remove === undefined)
         return assert.fail("live");
       const grant = { socialAccountId, secret };
@@ -189,14 +195,18 @@ describe("Google Business Profile", () => {
         text: "Edited",
       });
       assert.strictEqual(business.posts()[0]?.summary, "Edited");
-      assert.deepStrictEqual(
-        yield* adapter.remove({ grant, platformPostId: live.platformPostId, resumed: false }),
-        { alreadyGone: false },
-      );
-      assert.deepStrictEqual(
-        yield* adapter.remove({ grant, platformPostId: live.platformPostId, resumed: true }),
-        { alreadyGone: true },
-      );
+      const removed = yield* adapter.remove({
+        grant,
+        platformPostId: live.platformPostId,
+        resumed: false,
+      });
+      assert.deepStrictEqual(removed, { alreadyGone: false });
+      const removedAgain = yield* adapter.remove({
+        grant,
+        platformPostId: live.platformPostId,
+        resumed: true,
+      });
+      assert.deepStrictEqual(removedAgain, { alreadyGone: true });
       const other = yield* adapter
         .remove({ grant, platformPostId: "accounts/9/locations/9/localPosts/1", resumed: false })
         .pipe(Effect.flip);
@@ -251,14 +261,18 @@ describe("Google Business Profile", () => {
       });
       assert.strictEqual(sent._tag, "Sent");
       assert.strictEqual(business.reviews()[0]?.reply, "Thank you!");
-      assert.strictEqual(
-        yield* inbox.reviews.findReply({ secret, platformReviewId: named, text: " Thank you! " }),
-        "Shown",
-      );
-      assert.strictEqual(
-        yield* inbox.reviews.findReply({ secret, platformReviewId: named, text: "Other" }),
-        "NotShown",
-      );
+      const foundMatch = yield* inbox.reviews.findReply({
+        secret,
+        platformReviewId: named,
+        text: " Thank you! ",
+      });
+      assert.strictEqual(foundMatch, "Shown");
+      const foundOther = yield* inbox.reviews.findReply({
+        secret,
+        platformReviewId: named,
+        text: "Other",
+      });
+      assert.strictEqual(foundOther, "NotShown");
       const gone = yield* inbox.reviews
         .reply({
           secret,

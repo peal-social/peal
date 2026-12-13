@@ -47,6 +47,7 @@ const setUp = Effect.gen(function* () {
   const { code } = x.approve(started.url);
   const [reached] = yield* signIn.complete({ code, redirectUri, kept: started.kept, server: null });
   if (reached === undefined) return yield* Effect.die("one account reached");
+
   return { x, api, http, files, adapter, metrics, inbox, signIn, started, reached };
 });
 
@@ -87,7 +88,8 @@ describe("X", () => {
   it.effect("a post goes out with its image and its alt text", () =>
     Effect.gen(function* () {
       const { x, adapter, reached } = yield* setUp;
-      const outcome = yield* adapter.publish(yield* callOf(reached.secret, "key-image"));
+      const imageCall = yield* callOf(reached.secret, "key-image");
+      const outcome = yield* adapter.publish(imageCall);
       assert.strictEqual(outcome._tag, "Live");
       const [post] = x.posts();
       assert.strictEqual(post?.mediaIds.length, 1);
@@ -105,9 +107,10 @@ describe("X", () => {
       Effect.gen(function* () {
         const { x, files, adapter, reached } = yield* setUp;
         x.processFor(2);
-        const outcome = yield* adapter.publish(
-          yield* callOf(reached.secret, "key-video", { media: [{ assetId: video, altText: "" }] }),
-        );
+        const videoCall = yield* callOf(reached.secret, "key-video", {
+          media: [{ assetId: video, altText: "" }],
+        });
+        const outcome = yield* adapter.publish(videoCall);
         assert.strictEqual(outcome._tag, "Live");
         const upload = x.media().get(x.posts()[0]?.mediaIds[0] ?? "");
         assert.strictEqual(upload?.category, "tweet_video");
@@ -141,21 +144,19 @@ describe("X", () => {
     () =>
       Effect.gen(function* () {
         const { x, adapter, reached } = yield* setUp;
-        const first = yield* adapter.publish(
-          yield* callOf(reached.secret, "key-first", {
-            media: [],
-            options: { platform: "x", replySettings: "following", paidPartnership: true },
-          }),
-        );
+        const firstCall = yield* callOf(reached.secret, "key-first", {
+          media: [],
+          options: { platform: "x", replySettings: "following", paidPartnership: true },
+        });
+        const first = yield* adapter.publish(firstCall);
         if (first._tag !== "Live") return assert.fail("the first part is live");
-        const next = yield* adapter.publish(
-          yield* callOf(reached.secret, "key-next", {
-            text: "the second part",
-            media: [],
-            replyTo: { parent: first.platformPostId, root: first.platformPostId },
-            options: { platform: "x", replySettings: "following", paidPartnership: true },
-          }),
-        );
+        const nextCall = yield* callOf(reached.secret, "key-next", {
+          text: "the second part",
+          media: [],
+          replyTo: { parent: first.platformPostId, root: first.platformPostId },
+          options: { platform: "x", replySettings: "following", paidPartnership: true },
+        });
+        const next = yield* adapter.publish(nextCall);
         assert.strictEqual(next._tag, "Live");
         const [one, two] = x.posts();
         assert.deepStrictEqual(one?.fields, {
@@ -178,7 +179,8 @@ describe("X", () => {
           (request) => request.method === "POST" && request.path === "/2/tweets",
           "loseAnswer",
         );
-        assert.deepStrictEqual(yield* adapter.publish(call), {
+        const lostPublish = yield* adapter.publish(call);
+        assert.deepStrictEqual(lostPublish, {
           _tag: "Unknown",
           reason: "noResponse",
         });
@@ -209,11 +211,13 @@ describe("X", () => {
           (request) => request.method === "POST" && request.path === "/2/tweets",
           "unreachable",
         );
-        assert.deepStrictEqual(yield* adapter.publish(call), {
+        const lostPublish = yield* adapter.publish(call);
+        assert.deepStrictEqual(lostPublish, {
           _tag: "Unknown",
           reason: "noResponse",
         });
-        assert.deepStrictEqual(yield* adapter.resume(call), {
+        const lostResume = yield* adapter.resume(call);
+        assert.deepStrictEqual(lostResume, {
           _tag: "Unknown",
           reason: "noResponse",
         });
@@ -224,9 +228,8 @@ describe("X", () => {
   it.effect("a call resumed before its post was sent (no note) sends it now, once", () =>
     Effect.gen(function* () {
       const { x, adapter, reached } = yield* setUp;
-      const resumed = yield* adapter.resume(
-        yield* callOf(reached.secret, "key-never-sent", { media: [] }),
-      );
+      const neverSentCall = yield* callOf(reached.secret, "key-never-sent", { media: [] });
+      const resumed = yield* adapter.resume(neverSentCall);
       assert.strictEqual(resumed._tag, "Live");
       assert.strictEqual(x.posts().length, 1);
     }),
@@ -236,10 +239,10 @@ describe("X", () => {
     Effect.gen(function* () {
       const { x, adapter, reached } = yield* setUp;
       x.refuseDuplicates();
-      yield* adapter.publish(yield* callOf(reached.secret, "key-a", { media: [] }));
-      const refused = yield* adapter
-        .publish(yield* callOf(reached.secret, "key-b", { media: [] }))
-        .pipe(Effect.flip);
+      const firstCall = yield* callOf(reached.secret, "key-a", { media: [] });
+      yield* adapter.publish(firstCall);
+      const duplicateCall = yield* callOf(reached.secret, "key-b", { media: [] });
+      const refused = yield* adapter.publish(duplicateCall).pipe(Effect.flip);
       assert.deepStrictEqual(
         [refused._tag, "code" in refused ? refused.code : null],
         ["ContentRefused", "duplicate"],
@@ -253,9 +256,8 @@ describe("X", () => {
       Effect.gen(function* () {
         const { x, adapter, reached } = yield* setUp;
         x.spendCredits();
-        const refused = yield* adapter
-          .publish(yield* callOf(reached.secret, "key-credits", { media: [] }))
-          .pipe(Effect.flip);
+        const creditsCall = yield* callOf(reached.secret, "key-credits", { media: [] });
+        const refused = yield* adapter.publish(creditsCall).pipe(Effect.flip);
         assert.deepStrictEqual(
           [refused._tag, "code" in refused ? refused.code : null],
           ["Unavailable", "creditsDepleted"],
@@ -266,9 +268,8 @@ describe("X", () => {
   it.effect("deletes a post, and one already gone is alreadyGone", () =>
     Effect.gen(function* () {
       const { adapter, reached } = yield* setUp;
-      const live = yield* adapter.publish(
-        yield* callOf(reached.secret, "key-delete", { media: [] }),
-      );
+      const deleteCall = yield* callOf(reached.secret, "key-delete", { media: [] });
+      const live = yield* adapter.publish(deleteCall);
       if (live._tag !== "Live" || adapter.remove === undefined)
         return assert.fail("live, and X deletes");
       const change = {
@@ -276,8 +277,10 @@ describe("X", () => {
         platformPostId: live.platformPostId,
         resumed: false,
       };
-      assert.deepStrictEqual(yield* adapter.remove(change), { alreadyGone: false });
-      assert.deepStrictEqual(yield* adapter.remove(change), { alreadyGone: true });
+      const firstRemoval = yield* adapter.remove(change);
+      assert.deepStrictEqual(firstRemoval, { alreadyGone: false });
+      const repeatRemoval = yield* adapter.remove(change);
+      assert.deepStrictEqual(repeatRemoval, { alreadyGone: true });
       const refused = yield* adapter
         .remove({ ...change, platformPostId: "not-an-id" })
         .pipe(Effect.flip);
@@ -290,9 +293,8 @@ describe("X", () => {
     () =>
       Effect.gen(function* () {
         const { x, http, adapter, reached } = yield* setUp;
-        const live = yield* adapter.publish(
-          yield* callOf(reached.secret, "key-root", { media: [] }),
-        );
+        const rootCall = yield* callOf(reached.secret, "key-root", { media: [] });
+        const live = yield* adapter.publish(rootCall);
         if (live._tag !== "Live" || adapter.reply === undefined || adapter.findReply === undefined)
           return assert.fail("X replies");
         const startedAt = (yield* callOf(reached.secret, "unused")).startedAt;
@@ -309,7 +311,8 @@ describe("X", () => {
           (request) => request.method === "POST" && request.path === "/2/tweets",
           "loseAnswer",
         );
-        assert.deepStrictEqual(yield* adapter.reply(comment), {
+        const lostReply = yield* adapter.reply(comment);
+        assert.deepStrictEqual(lostReply, {
           _tag: "Unknown",
           reason: "noResponse",
         });
@@ -329,17 +332,15 @@ describe("X", () => {
       const post = (request: { readonly method: string; readonly path: string }) =>
         request.method === "POST" && request.path === "/2/tweets";
       api.answerNext(post, { status: 401, text: "<html>synthetic proxy</html>" });
-      const bare = yield* adapter
-        .publish(yield* callOf(reached.secret, "key-bare-401", { media: [] }))
-        .pipe(Effect.flip);
+      const bareCall = yield* callOf(reached.secret, "key-bare-401", { media: [] });
+      const bare = yield* adapter.publish(bareCall).pipe(Effect.flip);
       assert.strictEqual(bare._tag, "Unavailable");
       api.answerNext(post, {
         status: 401,
         body: { title: "Unauthorized", type: "about:blank", status: 401, detail: "Unauthorized" },
       });
-      const own = yield* adapter
-        .publish(yield* callOf(reached.secret, "key-own-401", { media: [] }))
-        .pipe(Effect.flip);
+      const ownCall = yield* callOf(reached.secret, "key-own-401", { media: [] });
+      const own = yield* adapter.publish(ownCall).pipe(Effect.flip);
       assert.strictEqual(own._tag, "TokenRefused");
     }),
   );
@@ -376,19 +377,16 @@ describe("X", () => {
       Effect.gen(function* () {
         const { x, adapter, reached } = yield* setUp;
         x.expire();
-        const refused = yield* adapter
-          .publish(yield* callOf(reached.secret, "key-expired", { media: [] }))
-          .pipe(Effect.flip);
+        const expiredCall = yield* callOf(reached.secret, "key-expired", { media: [] });
+        const refused = yield* adapter.publish(expiredCall).pipe(Effect.flip);
         assert.strictEqual(refused._tag, "TokenRefused");
         if (adapter.renew === undefined) return assert.fail("X renews");
         const renewed = yield* adapter.renew(grantOf(reached));
         assert.notStrictEqual(renewed.secret.refreshToken, reached.secret.refreshToken);
         assert.strictEqual(renewed.secret.account?.id, "4242");
-        assert.strictEqual(
-          (yield* adapter.publish(yield* callOf(renewed.secret, "key-renewed", { media: [] })))
-            ._tag,
-          "Live",
-        );
+        const renewedCall = yield* callOf(renewed.secret, "key-renewed", { media: [] });
+        const renewedOutcome = yield* adapter.publish(renewedCall);
+        assert.strictEqual(renewedOutcome._tag, "Live");
         const spent = yield* adapter.renew(grantOf(reached)).pipe(Effect.flip);
         assert.strictEqual(spent._tag, "TokenRefused");
         yield* adapter.revoke?.({ socialAccountId, secret: renewed.secret }) ?? Effect.void;
@@ -401,9 +399,8 @@ describe("X", () => {
     () =>
       Effect.gen(function* () {
         const { adapter, metrics, reached } = yield* setUp;
-        const live = yield* adapter.publish(
-          yield* callOf(reached.secret, "key-metrics", { media: [] }),
-        );
+        const metricsCall = yield* callOf(reached.secret, "key-metrics", { media: [] });
+        const live = yield* adapter.publish(metricsCall);
         if (live._tag !== "Live") return assert.fail("live");
         const read = { socialAccountId, secret: reached.secret, scopes: reached.scopes };
         const found = yield* metrics.post({ ...read, platformPostId: live.platformPostId });
@@ -421,7 +418,8 @@ describe("X", () => {
             views: null,
           },
         });
-        assert.deepStrictEqual(yield* metrics.post({ ...read, platformPostId: "999999" }), {
+        const missing = yield* metrics.post({ ...read, platformPostId: "999999" });
+        assert.deepStrictEqual(missing, {
           _tag: "Missing",
         });
         const account = yield* metrics.socialAccount(read);
@@ -437,11 +435,10 @@ describe("X", () => {
     Effect.gen(function* () {
       const { adapter, metrics, reached } = yield* setUp;
       const read = { socialAccountId, secret: reached.secret, scopes: reached.scopes };
-      const videoLive = yield* adapter.publish(
-        yield* callOf(reached.secret, "key-video-metrics", {
-          media: [{ assetId: video, altText: "" }],
-        }),
-      );
+      const videoCall = yield* callOf(reached.secret, "key-video-metrics", {
+        media: [{ assetId: video, altText: "" }],
+      });
+      const videoLive = yield* adapter.publish(videoCall);
       if (videoLive._tag !== "Live") return assert.fail("video live");
       const videoFound = yield* metrics.post({
         ...read,
@@ -467,9 +464,8 @@ describe("X", () => {
     () =>
       Effect.gen(function* () {
         const { x, http, adapter, inbox, reached } = yield* setUp;
-        const live = yield* adapter.publish(
-          yield* callOf(reached.secret, "key-inbox", { media: [] }),
-        );
+        const inboxCall = yield* callOf(reached.secret, "key-inbox", { media: [] });
+        const live = yield* adapter.publish(inboxCall);
         if (live._tag !== "Live") return assert.fail("live");
         const theirs = x.replyFromSomeone(live.platformPostId, "a synthetic question &amp; more");
         const read = yield* inbox.comments.read({
@@ -495,7 +491,8 @@ describe("X", () => {
           (request) => request.method === "POST" && request.path === "/2/tweets",
           "loseAnswer",
         );
-        assert.deepStrictEqual(yield* inbox.comments.reply(call), {
+        const lostReply = yield* inbox.comments.reply(call);
+        assert.deepStrictEqual(lostReply, {
           _tag: "Unconfirmed",
           reason: "noResponse",
         });

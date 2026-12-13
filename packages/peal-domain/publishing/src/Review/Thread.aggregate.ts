@@ -67,6 +67,7 @@ export class Thread extends Domain.Aggregate(
       ResolveThread: Effect.fn(function* (s, cmd) {
         if (s._tag !== "Open") return yield* ThreadNotFound.make({ threadId: cmd.threadId });
         const actor = yield* commenter(s.workspaceId);
+
         const by = { _tag: "Member" as const, userId: actor.userId };
         if (cmd.resolved) return s.resolution === null ? [ThreadResolved.make({ by })] : [];
         return s.resolution === null ? [] : [ThreadReopened.make({ by })];

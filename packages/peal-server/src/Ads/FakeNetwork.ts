@@ -183,16 +183,20 @@ export const FakeNetworkLive = Layer.sync(FakeNetwork, () => {
   };
 
   // Every answer that is not a success, as the model's errors; `lose` is the caller's.
-  const refusal = (given: FakeAnswer): Effect.Effect<never, Reads> | undefined =>
-    given._tag === "refuse"
-      ? Effect.fail(NetworkRefused.make({ kind: given.kind, code: given.code ?? "synthetic" }))
-      : given._tag === "unavailable"
-        ? Effect.fail(
-            NetworkUnavailable.make({ code: "synthetic-unavailable", retryAfterMillis: null }),
-          )
-        : given._tag === "tokenRejected"
-          ? Effect.fail(TokenRejected.make())
-          : undefined;
+  const refusal = (given: FakeAnswer): Effect.Effect<never, Reads> | undefined => {
+    if (given._tag === "refuse") {
+      return Effect.fail(
+        NetworkRefused.make({ kind: given.kind, code: given.code ?? "synthetic" }),
+      );
+    }
+    if (given._tag === "unavailable") {
+      return Effect.fail(
+        NetworkUnavailable.make({ code: "synthetic-unavailable", retryAfterMillis: null }),
+      );
+    }
+    if (given._tag === "tokenRejected") return Effect.fail(TokenRejected.make());
+    return undefined;
+  };
 
   const lostRead: Effect.Effect<never, Reads> = Effect.fail(
     NetworkUnavailable.make({ code: "noAnswer", retryAfterMillis: null }),
@@ -291,19 +295,17 @@ export const FakeNetworkLive = Layer.sync(FakeNetwork, () => {
         const managedCampaign = managedCampaigns.get(reach.objectId);
         const managedAdSet = managedAdSets.get(reach.objectId);
         const managedAd = managedAds.get(reach.objectId);
+        let object: ObjectKind | null = target?.object ?? null;
+        if (object === null) {
+          if (managedCampaign !== undefined) object = "campaign";
+          else if (managedAdSet !== undefined) object = "adSet";
+          else if (managedAd !== undefined) object = "ad";
+        }
         const given = take(
           {
             op: "isRunning",
             networkAccountId: reach.networkAccountId,
-            object:
-              target?.object ??
-              (managedCampaign !== undefined
-                ? "campaign"
-                : managedAdSet !== undefined
-                  ? "adSet"
-                  : managedAd !== undefined
-                    ? "ad"
-                    : null),
+            object,
             running: null,
           },
           reach.token,
@@ -433,9 +435,11 @@ export const FakeNetworkLive = Layer.sync(FakeNetwork, () => {
             > => {
               const err = checkRead(reach);
               if (err !== undefined) return err;
-              const rows = [...managedCampaigns.values()]
+              const rows = managedCampaigns
+                .values()
                 .filter((r) => r.account === reach.networkAccountId)
-                .map(stripAccount);
+                .map(stripAccount)
+                .toArray();
               return Effect.succeed(paginate(rows, reach.limit, reach.cursor));
             },
           ),
@@ -567,13 +571,15 @@ export const FakeNetworkLive = Layer.sync(FakeNetwork, () => {
             > => {
               const err = checkRead(reach);
               if (err !== undefined) return err;
-              const rows = [...managedAdSets.values()]
+              const rows = managedAdSets
+                .values()
                 .filter(
                   (r) =>
                     r.account === reach.networkAccountId &&
                     (reach.campaignId === undefined || r.campaignId === reach.campaignId),
                 )
-                .map(stripAccount);
+                .map(stripAccount)
+                .toArray();
               return Effect.succeed(paginate(rows, reach.limit, reach.cursor));
             },
           ),
@@ -706,14 +712,16 @@ export const FakeNetworkLive = Layer.sync(FakeNetwork, () => {
             > => {
               const err = checkRead(reach);
               if (err !== undefined) return err;
-              const rows = [...managedAds.values()]
+              const rows = managedAds
+                .values()
                 .filter(
                   (r) =>
                     r.account === reach.networkAccountId &&
                     (reach.campaignId === undefined || r.campaignId === reach.campaignId) &&
                     (reach.adSetId === undefined || r.adSetId === reach.adSetId),
                 )
-                .map(stripAccount);
+                .map(stripAccount)
+                .toArray();
               return Effect.succeed(paginate(rows, reach.limit, reach.cursor));
             },
           ),
@@ -844,16 +852,13 @@ export const FakeNetworkLive = Layer.sync(FakeNetwork, () => {
             if (found === undefined || found.account !== reach.networkAccountId) {
               return Effect.succeed(null);
             }
+            let reviewStatus: "approved" | "rejected" | "inReview" | "paused" = "approved";
+            if (found.status === "rejected") reviewStatus = "rejected";
+            else if (found.status === "inReview") reviewStatus = "inReview";
+            else if (found.status === "paused") reviewStatus = "paused";
             return Effect.succeed({
               adId: found.id,
-              reviewStatus:
-                found.status === "rejected"
-                  ? ("rejected" as const)
-                  : found.status === "inReview"
-                    ? ("inReview" as const)
-                    : found.status === "paused"
-                      ? ("paused" as const)
-                      : ("approved" as const),
+              reviewStatus,
               effectiveStatus: found.effectiveStatus,
               issues: [],
             });
@@ -869,9 +874,11 @@ export const FakeNetworkLive = Layer.sync(FakeNetwork, () => {
             > => {
               const err = checkRead(reach);
               if (err !== undefined) return err;
-              const rows = [...managedCreatives.values()]
+              const rows = managedCreatives
+                .values()
                 .filter((r) => r.account === reach.networkAccountId)
-                .map(stripAccount);
+                .map(stripAccount)
+                .toArray();
               return Effect.succeed(paginate(rows, reach.limit, reach.cursor));
             },
           ),
@@ -950,9 +957,11 @@ export const FakeNetworkLive = Layer.sync(FakeNetwork, () => {
             > => {
               const err = checkRead(reach);
               if (err !== undefined) return err;
-              const rows = [...managedImages.values()]
+              const rows = managedImages
+                .values()
                 .filter((r) => r.account === reach.networkAccountId)
-                .map(stripAccount);
+                .map(stripAccount)
+                .toArray();
               const start =
                 reach.cursor === undefined
                   ? 0
@@ -992,9 +1001,11 @@ export const FakeNetworkLive = Layer.sync(FakeNetwork, () => {
             > => {
               const err = checkRead(reach);
               if (err !== undefined) return err;
-              const rows = [...managedVideos.values()]
+              const rows = managedVideos
+                .values()
                 .filter((r) => r.account === reach.networkAccountId)
-                .map(stripAccount);
+                .map(stripAccount)
+                .toArray();
               return Effect.succeed(paginate(rows, reach.limit, reach.cursor));
             },
           ),
@@ -1242,9 +1253,11 @@ export const FakeNetworkLive = Layer.sync(FakeNetwork, () => {
             > => {
               const err = checkRead(reach);
               if (err !== undefined) return err;
-              const rows = [...managedAudiences.values()]
+              const rows = managedAudiences
+                .values()
                 .filter((r) => r.account === reach.networkAccountId)
-                .map(stripAccount);
+                .map(stripAccount)
+                .toArray();
               return Effect.succeed(paginate(rows, reach.limit, reach.cursor));
             },
           ),
@@ -1414,9 +1427,11 @@ export const FakeNetworkLive = Layer.sync(FakeNetwork, () => {
             > => {
               const err = checkRead(reach);
               if (err !== undefined) return err;
-              const rows = [...managedSavedAudiences.values()]
+              const rows = managedSavedAudiences
+                .values()
                 .filter((r) => r.account === reach.networkAccountId)
-                .map(stripAccount);
+                .map(stripAccount)
+                .toArray();
               return Effect.succeed(paginate(rows, reach.limit, reach.cursor));
             },
           ),
@@ -1431,13 +1446,15 @@ export const FakeNetworkLive = Layer.sync(FakeNetwork, () => {
             > => {
               const err = checkRead(reach);
               if (err !== undefined) return err;
-              const rows = [...managedLeadForms.values()]
+              const rows = managedLeadForms
+                .values()
                 .filter(
                   (r) =>
                     r.account === reach.networkAccountId &&
                     (reach.pageId === undefined || r.pageId === reach.pageId),
                 )
-                .map(stripAccount);
+                .map(stripAccount)
+                .toArray();
               return Effect.succeed(paginate(rows, reach.limit, reach.cursor));
             },
           ),
@@ -1495,14 +1512,16 @@ export const FakeNetworkLive = Layer.sync(FakeNetwork, () => {
             > => {
               const err = checkRead(reach);
               if (err !== undefined) return err;
-              const rows = [...managedLeads.values()]
+              const rows = managedLeads
+                .values()
                 .filter(
                   (r) =>
                     r.account === reach.networkAccountId &&
                     (reach.formId === undefined || r.formId === reach.formId) &&
                     (reach.adId === undefined || r.adId === reach.adId),
                 )
-                .map(stripAccount);
+                .map(stripAccount)
+                .toArray();
               return Effect.succeed(paginate(rows, reach.limit, reach.cursor));
             },
           ),
@@ -1551,9 +1570,11 @@ export const FakeNetworkLive = Layer.sync(FakeNetwork, () => {
             const err = checkRead(reach);
             if (err !== undefined) return err;
             return Effect.succeed(
-              [...managedTrackingTags.values()]
+              managedTrackingTags
+                .values()
                 .filter((r) => r.account === reach.networkAccountId)
-                .map(stripAccount),
+                .map(stripAccount)
+                .toArray(),
             );
           }),
         createTrackingTag: (reach) =>

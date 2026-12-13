@@ -28,6 +28,7 @@ export const SelfServiceLive = SelfService.toLayer(
     Effect.fn(function* () {
       yield* memberWith(readPartner);
       const { selfService } = yield* PartnerTerms;
+
       return { canOpen: selfService };
     }),
   ),

@@ -243,6 +243,7 @@ export const facebookAdapter = (settings: FacebookSettings) =>
         });
         if (!formats.has(file.contentType))
           return yield* MediaRefused.make({ code: "unsupportedType" });
+
         return { file, altText: attached.altText };
       });
 
@@ -344,7 +345,8 @@ export const facebookAdapter = (settings: FacebookSettings) =>
         for (let index = 0; index < media.length; index += 1) {
           const { file, altText } = yield* fileOf(publishCall, index);
           if (file.kind === "video") return yield* ContentRefused.make({ code: "mixedMedia" });
-          photos.push(yield* unpublishedPhoto(secret, pageId, file, altText));
+          const photoId = yield* unpublishedPhoto(secret, pageId, file, altText);
+          photos.push(photoId);
         }
         return yield* commit(
           idempotencyKey,
@@ -446,6 +448,7 @@ export const facebookAdapter = (settings: FacebookSettings) =>
           }
           yield* pause(polling);
         }
+
         const still: Outcome = { _tag: "Unknown", reason: "stillProcessing" };
         return still;
       });
@@ -523,6 +526,7 @@ export const facebookAdapter = (settings: FacebookSettings) =>
     const publish = (publishCall: PublishCall) =>
       Effect.gen(function* () {
         const pageId = yield* pageOf(publishCall.grant.secret);
+
         const format = optionsOf(publishCall)?.format ?? "feed";
         return format === "feed"
           ? yield* feed(publishCall, pageId)
@@ -596,6 +600,7 @@ export const facebookAdapter = (settings: FacebookSettings) =>
           publishCall.grant.secret,
           listPageStories({ page_id: pageId, fields: ["post_id", "media_id"] }),
         ).pipe(Effect.flatMap(decoded(Stories)), Effect.option);
+
         if (stories._tag === "None") return unknown;
         const story = stories.value.data.find(
           (each) => each.media_id !== undefined && idText(each.media_id) === step.photoId,
@@ -753,6 +758,7 @@ export const facebookAdapter = (settings: FacebookSettings) =>
             ...(query.cursor === null ? {} : { after: query.cursor }),
           }),
         ).pipe(Effect.flatMap(decoded(ExternalPagePosts)), Effect.mapError(readRefusal));
+
         const items: ReadonlyArray<ExternalPost> = listed.data.map((post) => ({
           platformPostId: post.id,
           permalink: post.permalink_url ?? permalinkOf(post.id),

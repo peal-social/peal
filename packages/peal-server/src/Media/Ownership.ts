@@ -114,6 +114,7 @@ export const ownershipWith = (word: Option.Option<string>) =>
             return owned(marker);
           }
           const written = yield* markers.read;
+
           return Option.match(written, {
             onNone: () => refused("unmarked"),
             onSome: (found) => judgeRead(found, { ...self, epoch }, cluster),
@@ -137,6 +138,7 @@ export const ownershipWith = (word: Option.Option<string>) =>
           yield* Effect.logInfo(
             "The media folder's owner marker now names this database, by the stage's claim",
           );
+
           return owned(marker);
         });
 
@@ -147,6 +149,7 @@ export const ownershipWith = (word: Option.Option<string>) =>
         if (Option.isNone(read)) return yield* claimEmpty(self, cluster);
         const verdict = yield* byWord(read.value, judgeRead(read.value, self, cluster));
         if (verdict._tag === "Owned" && !self.claimed) yield* record.markClaimed;
+
         return verdict;
       }).pipe(Effect.withSpan("Media.Ownership.check"));
 
@@ -171,6 +174,7 @@ export const ownershipWith = (word: Option.Option<string>) =>
         const moved = yield* markers.replace(marker, read.value.version);
         if (!moved) return refused("contended");
         if (!self.claimed) yield* record.markClaimed;
+
         return owned(marker);
       }).pipe(Effect.withSpan("Media.Ownership.hold"));
 
@@ -189,6 +193,7 @@ export const ownershipWith = (word: Option.Option<string>) =>
         const marker: Marker = { id: self.id, epoch, ...cluster };
         if (!(yield* markers.replace(marker, Option.none()))) return yield* new ClaimLost();
         yield* record.markClaimed;
+
         return marker;
       }).pipe(Effect.withSpan("Media.Ownership.claim"));
 

@@ -9,6 +9,7 @@ import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
 import * as Metric from "effect/Metric";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import * as References from "effect/References";
 import * as Schema from "effect/Schema";
@@ -25,6 +26,7 @@ import {
   workspaceGroupIdentify,
 } from "../src/ProductAnalytics/Catalogue.ts";
 import {
+  type CorrelationContext,
   CurrentCorrelation,
   deterministicEventUuid,
   parsePostHogSessionId,
@@ -62,12 +64,17 @@ const fakePostHog = (request: Received): Answer => {
   return { status: 404, body: { detail: "not found" } };
 };
 
+interface CapturedPostHogEvent {
+  readonly event: string;
+  readonly distinct_id: string;
+  readonly uuid?: string;
+  readonly properties: Schema.JsonObject;
+}
+
 const capturedEvents = (received: ReadonlyArray<Received>) =>
   received
     .filter((request) => request.path === "/i/v1/analytics/events")
-    .flatMap(
-      (request) => (request.body as { batch: ReadonlyArray<Record<string, unknown>> }).batch,
-    );
+    .flatMap((request) => (request.body as { batch: ReadonlyArray<CapturedPostHogEvent> }).batch);
 
 const settingsAt = (url: string) => ({
   key: Redacted.make("phc_synthetic"),
@@ -143,14 +150,14 @@ describe("ProductAnalytics correlation spine", () => {
     () =>
       Effect.gen(function* () {
         const api = yield* fakeHttp(fakePostHog);
-        const capturedTraceId: { value?: string } = {};
+        let capturedTraceId: string | undefined;
 
         yield* runWithAnalytics(
           api.url,
           Effect.gen(function* () {
             const analytics = yield* ProductAnalytics;
             const span = yield* Effect.currentSpan;
-            capturedTraceId.value = span.traceId;
+            capturedTraceId = span.traceId;
 
             const event = makeEvent(
               "post_published",
@@ -176,12 +183,14 @@ describe("ProductAnalytics correlation spine", () => {
         const events = capturedEvents(api.received);
         assert.strictEqual(events.length, 2);
         const [first, second] = events;
-        assert.strictEqual(first?.["uuid"], second?.["uuid"]);
-        assert.strictEqual(first?.["uuid"], yield* deterministicEventUuid("pub:evt_001"));
+        assert.isDefined(first);
+        assert.strictEqual(first.uuid, second?.uuid);
+        const expectedUuid = yield* deterministicEventUuid("pub:evt_001");
+        assert.strictEqual(first.uuid, expectedUuid);
 
-        const props = first?.["properties"] as Record<string, unknown>;
+        const props = first.properties;
         assert.strictEqual(props["$session_id"], consentedSessionId);
-        assert.strictEqual(props["trace_id"], capturedTraceId.value);
+        assert.strictEqual(props["trace_id"], capturedTraceId);
         assert.strictEqual(props["command_id"], "cmd_001");
         assert.strictEqual(props["surface"], "web");
         assert.strictEqual(props["service"], "peal-api");
@@ -216,9 +225,10 @@ describe("ProductAnalytics correlation spine", () => {
 
       const events = capturedEvents(api.received);
       assert.strictEqual(events.length, 1);
-      const props = events[0]?.["properties"] as Record<string, unknown>;
+      assert.isDefined(events[0]);
+      const props = events[0].properties;
       assert.strictEqual("$session_id" in props, false);
-      assert.strictEqual(typeof props["trace_id"], "string");
+      assert.isTrue(Predicate.isString(props["trace_id"]));
     }),
   );
 
@@ -264,9 +274,11 @@ describe("ProductAnalytics correlation spine", () => {
       assert.strictEqual(events.length, 2);
       const ws = events[0];
       const bill = events[1];
-      assert.strictEqual(ws?.["event"], "$groupidentify");
-      assert.strictEqual(ws?.["distinct_id"], workspaceSubject(workspaceId));
-      const wsProps = ws?.["properties"] as Record<string, unknown>;
+      assert.isDefined(ws);
+      assert.isDefined(bill);
+      assert.strictEqual(ws.event, "$groupidentify");
+      assert.strictEqual(ws.distinct_id, workspaceSubject(workspaceId));
+      const wsProps = ws.properties;
       assert.strictEqual(wsProps["$group_type"], "workspace");
       assert.strictEqual(wsProps["$group_key"], workspaceId);
       assert.deepStrictEqual(wsProps["$group_set"], {
@@ -277,7 +289,7 @@ describe("ProductAnalytics correlation spine", () => {
         seat_count: 2,
       });
 
-      const billProps = bill?.["properties"] as Record<string, unknown>;
+      const billProps = bill.properties;
       assert.strictEqual(billProps["$group_type"], "billing_account");
       assert.strictEqual(billProps["$group_key"], billingAccountId);
       assert.deepStrictEqual(billProps["$group_set"], {
@@ -406,7 +418,7 @@ describe("ProductAnalytics correlation spine", () => {
       Effect.gen(function* () {
         const logged: Array<{
           readonly message: unknown;
-          readonly annotations: Record<string, unknown>;
+          readonly annotations: Effect.Success<typeof References.CurrentLogAnnotations>;
         }> = [];
         const captureLogger = Logger.make((options) => {
           logged.push({
@@ -415,7 +427,7 @@ describe("ProductAnalytics correlation spine", () => {
           });
         });
 
-        const recordedSpanAttrs: Record<string, unknown> = {};
+        let recordedSpanAttrs: Tracer.Span["attributes"] = new Map();
         const request = HttpServerRequest.fromWeb(
           new Request("https://app.peal.example/api/rpc/publishing", {
             method: "POST",
@@ -423,13 +435,14 @@ describe("ProductAnalytics correlation spine", () => {
           }),
         );
 
-        let seenCorrelation: { readonly sessionId?: string; readonly surface?: string } = {};
+        let seenCorrelation: CorrelationContext = {};
 
         yield* answering(
           Effect.gen(function* () {
             seenCorrelation = yield* CurrentCorrelation;
             const span = yield* Effect.currentSpan;
-            for (const [k, v] of span.attributes) recordedSpanAttrs[k] = v;
+
+            recordedSpanAttrs = new Map(span.attributes);
             return HttpServerResponse.empty({ status: 200 });
           }),
         ).pipe(
@@ -440,7 +453,7 @@ describe("ProductAnalytics correlation spine", () => {
 
         assert.strictEqual(seenCorrelation.sessionId, consentedSessionId);
         assert.strictEqual(seenCorrelation.surface, "web");
-        assert.strictEqual(recordedSpanAttrs["posthog.session_id"], consentedSessionId);
+        assert.strictEqual(recordedSpanAttrs.get("posthog.session_id"), consentedSessionId);
         const answeredLog = logged.find(
           (entry) =>
             entry.message === "answered" ||
@@ -470,6 +483,7 @@ describe("ProductAnalytics correlation spine", () => {
                 Effect.andThen(Effect.currentSpan.pipe(Effect.option)),
                 Effect.map(Option.isSome),
               );
+
               return HttpServerResponse.empty({ status: 204 });
             }),
           ).pipe(
@@ -486,7 +500,9 @@ describe("ProductAnalytics correlation spine", () => {
     "logs consented posthog.session_id on /api/client-errors and omits it when unconsented or malformed",
     () =>
       Effect.gen(function* () {
-        const logged: Array<{ readonly annotations: Record<string, unknown> }> = [];
+        const logged: Array<{
+          readonly annotations: Effect.Success<typeof References.CurrentLogAnnotations>;
+        }> = [];
         const captureLogger = Logger.make((options) => {
           logged.push({
             annotations: options.fiber.getRef(References.CurrentLogAnnotations),

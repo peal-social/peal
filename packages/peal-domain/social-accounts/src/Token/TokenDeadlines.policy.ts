@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import { Account } from "../Account/Account.aggregate.ts";
 import { AccountMovedIn } from "../Account/MoveAccount.command.ts";
 import { ExpireToken } from "./ExpireToken.command.ts";
@@ -30,29 +31,32 @@ export class TokenDeadlines extends Domain.Policy(
 export const TokenDeadlinesLive = TokenDeadlines.toLayer(
   Effect.gen(function* () {
     const accounts = yield* Account;
+
     return Effect.fn(function* ({ source, event }) {
       const accountId = source.id;
       const { generation, lifetime } = event;
-      switch (lifetime._tag) {
-        case "Lasting":
-          return;
-        case "Renewable":
-          yield* accounts.schedule(RenewToken.make({ accountId, generation }), {
-            at: lifetime.renewAt,
+      yield* Match.valueTags(lifetime, {
+        Lasting: () => Effect.void,
+        Renewable: (renewable) =>
+          accounts.schedule(RenewToken.make({ accountId, generation }), {
+            at: renewable.renewAt,
             commandId: `renew:${accountId}`,
-          });
-          return;
-        case "Expiring":
-          yield* accounts.schedule(WarnExpiry.make({ accountId, generation }), {
-            at: warningAt(lifetime.issuedAt, lifetime.expiresAt),
-            commandId: `warn:${accountId}`,
-          });
-          yield* accounts.schedule(ExpireToken.make({ accountId, generation }), {
-            at: lifetime.expiresAt,
-            commandId: `expire:${accountId}`,
-          });
-          return;
-      }
+          }),
+        Expiring: (expiring) =>
+          accounts
+            .schedule(WarnExpiry.make({ accountId, generation }), {
+              at: warningAt(expiring.issuedAt, expiring.expiresAt),
+              commandId: `warn:${accountId}`,
+            })
+            .pipe(
+              Effect.andThen(() =>
+                accounts.schedule(ExpireToken.make({ accountId, generation }), {
+                  at: expiring.expiresAt,
+                  commandId: `expire:${accountId}`,
+                }),
+              ),
+            ),
+      });
     });
   }),
 );

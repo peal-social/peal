@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Logger from "effect/Logger";
+import * as Predicate from "effect/Predicate";
 import * as References from "effect/References";
 import { answering } from "../src/Docker/Answers.ts";
 import { untracedExactPaths, untracedPathPrefixes } from "../src/Telemetry.ts";
@@ -19,7 +20,7 @@ const root = new URL("..", import.meta.url).pathname;
 
 interface Line {
   readonly message: unknown;
-  readonly annotations: Readonly<Record<string, unknown>>;
+  readonly annotations: Effect.Success<typeof References.CurrentLogAnnotations>;
 }
 
 const request = (url: string) => HttpServerRequest.fromWeb(new Request(url));
@@ -37,6 +38,7 @@ describe("the Api's answers", () => {
         const handler = Effect.gen(function* () {
           loggers = yield* Logger.CurrentLoggers;
           yield* Effect.logWarning("a handler's own line");
+
           return HttpServerResponse.empty({ status: 503 });
         });
         yield* answering(handler).pipe(
@@ -53,7 +55,7 @@ describe("the Api's answers", () => {
         assert.strictEqual(answered?.annotations["url.path"], "/api/v1/posts");
         assert.strictEqual(answered?.annotations["http.route"], "/api/v1/posts");
         assert.strictEqual(answered?.annotations["peal.surface"], "public_api");
-        assert.strictEqual(typeof answered?.annotations["duration_ms"], "number");
+        assert.isTrue(Predicate.isNumber(answered?.annotations["duration_ms"]));
         assert.isAtLeast(answered?.annotations["duration_ms"] as number, 0);
         assert.isTrue(
           exported.some((line) => JSON.stringify(line.message).includes("a handler's own line")),
@@ -84,7 +86,7 @@ describe("the Api's answers", () => {
       assert.strictEqual(answered?.annotations["http.route"], "/api/rpc/publishing/w/:workspace");
       assert.strictEqual(answered?.annotations["url.path"], "/api/rpc/publishing/w/:workspace");
       assert.strictEqual(answered?.annotations["peal.surface"], "domain");
-      assert.strictEqual(typeof answered?.annotations["trace_id"], "string");
+      assert.isTrue(Predicate.isString(answered?.annotations["trace_id"]));
     }),
   );
 
@@ -101,7 +103,9 @@ describe("the Api's answers", () => {
       const tracerStates: Array<boolean> = [];
       for (const path of untracedPaths) {
         yield* Effect.gen(function* () {
-          tracerStates.push(yield* References.TracerEnabled);
+          const tracerEnabled = yield* References.TracerEnabled;
+          tracerStates.push(tracerEnabled);
+
           return HttpServerResponse.empty({ status: 204 });
         }).pipe(
           answering,

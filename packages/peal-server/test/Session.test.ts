@@ -77,7 +77,14 @@ const choose = (headers: Record<string, string>, byDefault = true) =>
   );
 
 /** Changes an account's row as staff or Better Auth would (a ban, two-step turned on), straight in its store. */
-const updateUser = (userId: string, data: Record<string, unknown>) =>
+const updateUser = (
+  userId: string,
+  data: {
+    readonly role?: string;
+    readonly banned?: boolean;
+    readonly twoFactorEnabled?: boolean;
+  },
+) =>
   Effect.gen(function* () {
     const auth = yield* Auth;
     const instance = yield* auth.auth;
@@ -110,6 +117,7 @@ const impersonate = (desk: Person, userId: string) =>
           `impersonating answered ${response.status}: ${yield* Effect.promise(() => response.text())}`,
         ),
       );
+
     // The last value each cookie is set to; one cleared is left out.
     const jar = new Map<string, string>();
     for (const line of response.headers.getSetCookie()) {
@@ -124,6 +132,7 @@ const impersonate = (desk: Person, userId: string) =>
 const access = (person: Person, workspaceId?: string) =>
   Effect.gen(function* () {
     const client = yield* AccessApi.Client;
+
     return { client, headers: Headers.fromInput(browser(person, workspaceId)) };
   });
 
@@ -350,7 +359,7 @@ for (const [name, auth, available] of auths) {
             yield* updateUser(desk.userId, { role: "admin" });
             const actingAsOwner = yield* impersonate(desk, owner.userId);
             const headers = { cookie: actingAsOwner, origin };
-            const post = (path: string, body: unknown) =>
+            const post = <T>(path: string, body: T) =>
               call(
                 HttpClientRequest.post(path).pipe(HttpClientRequest.bodyJsonUnsafe(body)),
                 headers,
@@ -569,6 +578,7 @@ for (const [name, auth, available] of auths) {
             assert.notStrictEqual(disabled.status, 403);
             const [staffActor, personActor] = yield* Effect.gen(function* () {
               const authenticator = yield* Authenticator;
+
               const headers = Headers.fromInput(browser(officer));
               return [
                 yield* authenticator.authenticate(headers, { write: false, staff: true }),

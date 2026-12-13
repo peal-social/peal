@@ -3,6 +3,7 @@ import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 import { AdAccountId } from "peal-domain-ads/AdAccount/AdAccount.id";
 import { BoostId } from "peal-domain-ads/Boost/Boost.id";
 import { NetworkAccountId } from "peal-domain-ads/Network";
@@ -28,7 +29,7 @@ const client = {
 const redirectUri = "https://app.peal.test/connect/ads/google/callback";
 const verifier = "synthetic-verifier-for-a-google-ads-sign-in";
 const challenge = createHash("sha256").update(verifier).digest("base64url");
-const plain = (value: unknown): unknown => JSON.parse(JSON.stringify(value));
+const plain = <T>(value: T): Schema.Json => JSON.parse(JSON.stringify(value));
 const adAccountId = AdAccountId.make("google:1234567890@ws-platforms");
 
 const setUp = (developerToken: string | null = "synthetic-developer-token") =>
@@ -54,6 +55,7 @@ const setUp = (developerToken: string | null = "synthetic-developer-token") =>
       codeVerifier: Redacted.make(verifier),
       redirectUri,
     });
+
     const reach = {
       networkAccountId: NetworkAccountId.make("google:1234567890"),
       token: signedIn.token,
@@ -102,7 +104,8 @@ describe("Google Ads", () => {
     () =>
       Effect.gen(function* () {
         const { ads, network, reach } = yield* setUp();
-        assert.deepStrictEqual(plain(yield* network.describe(reach)), {
+        const described = yield* network.describe(reach);
+        assert.deepStrictEqual(plain(described), {
           currency: "EUR",
           status: "active",
           spendCap: null,
@@ -145,7 +148,8 @@ describe("Google Ads", () => {
                 query.customer === "1234567890",
             ),
         );
-        assert.deepStrictEqual(yield* network.isRunning({ ...reach, objectId: "11" }), {
+        const running = yield* network.isRunning({ ...reach, objectId: "11" });
+        assert.deepStrictEqual(running, {
           _tag: "Found",
           running: true,
         });
@@ -190,14 +194,12 @@ describe("Google Ads", () => {
           .setRunning({ ...reach, objectId: "11", running: true })
           .pipe(Effect.flip);
         assert.strictEqual(run._tag === "NetworkRefused" ? run.code : run._tag, "readOnly");
-        assert.deepStrictEqual(
-          yield* network.find({
-            ...reach,
-            boostId: BoostId.make("boost-synthetic"),
-            object: "campaign",
-          }),
-          { _tag: "Absent" },
-        );
+        const found = yield* network.find({
+          ...reach,
+          boostId: BoostId.make("boost-synthetic"),
+          object: "campaign",
+        });
+        assert.deepStrictEqual(found, { _tag: "Absent" });
         assert.deepStrictEqual(ads.requests(), []);
       }),
   );

@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import { AutomationId } from "../Automation/Automation.id.ts";
 import { AutomationIndex } from "../Automation/AutomationIndex.ts";
 import { Workflow } from "./Workflow.aggregate.ts";
@@ -40,124 +41,118 @@ export const WorkflowLedgerLive = WorkflowLedger.toLayer(
   Effect.gen(function* () {
     const store = yield* WorkflowStore;
     const index = yield* AutomationIndex;
+
     return Effect.fn(function* (batch) {
       for (const { key, event, envelope } of batch) {
         const autoId = AutomationId.make(key.id);
-        switch (event._tag) {
-          case "WorkflowCreated":
-            yield* store.putWorkflow({
-              workflowId: key.id,
-              workspaceId: event.workspaceId,
-              name: event.spec.name,
-              description: event.spec.description ?? null,
-              triggerType: event.spec.graph.trigger.type,
-              status: event.status,
-              version: event.version,
-              spec: event.spec,
-              createdAt: envelope.at,
-              updatedAt: envelope.at,
-            });
-            yield* index.put({
-              automationId: autoId,
-              workspaceId: event.workspaceId,
-              kind: "workflow",
-              name: event.spec.name,
-              description: event.spec.description ?? null,
-              status: event.status,
-              version: event.version,
-              eventType: null,
-              scheduleInterval: null,
-              spec: null,
-              createdAt: envelope.at,
-              updatedAt: envelope.at,
-            });
-            break;
-          case "WorkflowUpdated":
-          case "WorkflowVersionRestored": {
-            const existing = yield* store.getWorkflow(key.id);
-            if (existing !== null) {
-              yield* store.putWorkflow({
-                ...existing,
-                name: event.spec.name,
-                description: event.spec.description ?? null,
-                triggerType: event.spec.graph.trigger.type,
-                version: event.version,
-                spec: event.spec,
+        const removeWorkflow = () =>
+          store.removeWorkflow(key.id).pipe(Effect.andThen(index.remove(autoId)));
+        const updateWorkflow = (updated: WorkflowUpdated | WorkflowVersionRestored) =>
+          store.getWorkflow(key.id).pipe(
+            Effect.flatMap((existing) =>
+              existing === null
+                ? Effect.void
+                : store
+                    .putWorkflow({
+                      ...existing,
+                      name: updated.spec.name,
+                      description: updated.spec.description ?? null,
+                      triggerType: updated.spec.graph.trigger.type,
+                      version: updated.version,
+                      spec: updated.spec,
+                      updatedAt: envelope.at,
+                    })
+                    .pipe(
+                      Effect.andThen(
+                        index.put({
+                          automationId: autoId,
+                          workspaceId: existing.workspaceId,
+                          kind: "workflow",
+                          name: updated.spec.name,
+                          description: updated.spec.description ?? null,
+                          status: existing.status,
+                          version: updated.version,
+                          eventType: null,
+                          scheduleInterval: null,
+                          spec: null,
+                          createdAt: existing.createdAt,
+                          updatedAt: envelope.at,
+                        }),
+                      ),
+                    ),
+            ),
+          );
+        const setWorkflowStatus = (status: "active" | "paused") =>
+          store.getWorkflow(key.id).pipe(
+            Effect.flatMap((existing) =>
+              existing === null
+                ? Effect.void
+                : store
+                    .putWorkflow({
+                      ...existing,
+                      status,
+                      updatedAt: envelope.at,
+                    })
+                    .pipe(
+                      Effect.andThen(
+                        index.put({
+                          automationId: autoId,
+                          workspaceId: existing.workspaceId,
+                          kind: "workflow",
+                          name: existing.name,
+                          description: existing.description,
+                          status,
+                          version: existing.version,
+                          eventType: null,
+                          scheduleInterval: null,
+                          spec: null,
+                          createdAt: existing.createdAt,
+                          updatedAt: envelope.at,
+                        }),
+                      ),
+                    ),
+            ),
+          );
+        yield* Match.valueTags(event, {
+          WorkflowCreated: (created) =>
+            store
+              .putWorkflow({
+                workflowId: key.id,
+                workspaceId: created.workspaceId,
+                name: created.spec.name,
+                description: created.spec.description ?? null,
+                triggerType: created.spec.graph.trigger.type,
+                status: created.status,
+                version: created.version,
+                spec: created.spec,
+                createdAt: envelope.at,
                 updatedAt: envelope.at,
-              });
-              yield* index.put({
-                automationId: autoId,
-                workspaceId: existing.workspaceId,
-                kind: "workflow",
-                name: event.spec.name,
-                description: event.spec.description ?? null,
-                status: existing.status,
-                version: event.version,
-                eventType: null,
-                scheduleInterval: null,
-                spec: null,
-                createdAt: existing.createdAt,
-                updatedAt: envelope.at,
-              });
-            }
-            break;
-          }
-          case "WorkflowActivated": {
-            const existing = yield* store.getWorkflow(key.id);
-            if (existing !== null) {
-              yield* store.putWorkflow({
-                ...existing,
-                status: "active",
-                updatedAt: envelope.at,
-              });
-              yield* index.put({
-                automationId: autoId,
-                workspaceId: existing.workspaceId,
-                kind: "workflow",
-                name: existing.name,
-                description: existing.description,
-                status: "active",
-                version: existing.version,
-                eventType: null,
-                scheduleInterval: null,
-                spec: null,
-                createdAt: existing.createdAt,
-                updatedAt: envelope.at,
-              });
-            }
-            break;
-          }
-          case "WorkflowPaused": {
-            const existing = yield* store.getWorkflow(key.id);
-            if (existing !== null) {
-              yield* store.putWorkflow({
-                ...existing,
-                status: "paused",
-                updatedAt: envelope.at,
-              });
-              yield* index.put({
-                automationId: autoId,
-                workspaceId: existing.workspaceId,
-                kind: "workflow",
-                name: existing.name,
-                description: existing.description,
-                status: "paused",
-                version: existing.version,
-                eventType: null,
-                scheduleInterval: null,
-                spec: null,
-                createdAt: existing.createdAt,
-                updatedAt: envelope.at,
-              });
-            }
-            break;
-          }
-          case "WorkflowDeleted":
-          case "WorkflowErased":
-            yield* store.removeWorkflow(key.id);
-            yield* index.remove(autoId);
-            break;
-        }
+              })
+              .pipe(
+                Effect.andThen(
+                  index.put({
+                    automationId: autoId,
+                    workspaceId: created.workspaceId,
+                    kind: "workflow",
+                    name: created.spec.name,
+                    description: created.spec.description ?? null,
+                    status: created.status,
+                    version: created.version,
+                    eventType: null,
+                    scheduleInterval: null,
+                    spec: null,
+                    createdAt: envelope.at,
+                    updatedAt: envelope.at,
+                  }),
+                ),
+              ),
+          WorkflowUpdated: updateWorkflow,
+          WorkflowVersionRestored: updateWorkflow,
+          WorkflowActivated: () => setWorkflowStatus("active"),
+          WorkflowPaused: () => setWorkflowStatus("paused"),
+          WorkflowDeleted: removeWorkflow,
+          WorkflowErased: removeWorkflow,
+        });
       }
     });
   }),

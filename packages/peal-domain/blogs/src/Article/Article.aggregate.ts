@@ -110,6 +110,7 @@ export class Article extends Domain.Aggregate(
         if (site._tag !== "Found" || site.workspaceId !== cmd.workspaceId) {
           return yield* SiteNotFound.make({ socialAccountId: cmd.socialAccountId });
         }
+
         // An application's article has no author: no person wrote it.
         const person = actor.via === undefined || actor.via._tag === "Session";
         return [
@@ -128,6 +129,7 @@ export class Article extends Domain.Aggregate(
         yield* memberOf(article, updateArticles);
         if (article.status._tag !== "Draft" && article.status._tag !== "Failed")
           return yield* invalid(article, "edit");
+
         return [ArticleEdited.make({ content: cmd.content })];
       }),
       ScheduleArticle: Effect.fn(function* (s, cmd, { now }) {
@@ -143,6 +145,7 @@ export class Article extends Domain.Aggregate(
         const held = yield* readiness(article.content, article.platform, schedule, now, {
           extra: asked === undefined ? [{ _tag: "timeInPast" }] : [],
         });
+
         return [
           ArticleScheduled.make({
             schedule,
@@ -162,6 +165,7 @@ export class Article extends Domain.Aggregate(
           return yield* invalid(article, "retry");
         const schedule = { at: now, timeZone: status.schedule.timeZone };
         const held = yield* readiness(article.content, article.platform, schedule, now);
+
         return [
           ArticleScheduled.make({
             schedule,
@@ -177,6 +181,7 @@ export class Article extends Domain.Aggregate(
         if (article._tag !== "Created") return yield* article;
         yield* memberOf(article, scheduleArticles);
         if (article.status._tag !== "Scheduled") return yield* invalid(article, "unschedule");
+
         return [
           ArticleUnscheduled.make({ revision: article.revision + 1, released: article.held }),
         ];
@@ -186,11 +191,13 @@ export class Article extends Domain.Aggregate(
         if (article._tag !== "Created") return yield* article;
         yield* memberOf(article, deleteArticles);
         if (hasCallInFlight(article)) return yield* CallInFlight.make();
+
         return [ArticleDeleted.make({ released: heldBy(article) })];
       }),
       EraseArticle: Effect.fn(function* (s) {
         if (s._tag !== "Created") return [];
         if (hasCallInFlight(s)) return yield* CallInFlight.make();
+
         return [ArticleDeleted.make({ released: heldBy(s) })];
       }),
       ForgetAsset: (s, cmd) => {
@@ -238,6 +245,7 @@ export class Article extends Domain.Aggregate(
         ) {
           return yield* invalid(article, "unpublish");
         }
+
         return [UnpublishRequested.make({ change: article.changes + 1 })];
       }),
       UpdateArticle: Effect.fn(function* (s, cmd, { now }) {
@@ -256,6 +264,7 @@ export class Article extends Domain.Aggregate(
         const held = yield* readiness(cmd.content, article.platform, status.schedule, now, {
           siteTime: false,
         });
+
         return [UpdateRequested.make({ change: article.changes + 1, content: cmd.content, held })];
       }),
       EndChange: (s, cmd) => {

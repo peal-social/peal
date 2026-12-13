@@ -331,6 +331,7 @@ describe("TikTok and Snapchat through the routes", () => {
         (yield* SocialAccountsInternalApi.Client).Access.get(id),
         (access) => access?._tag === "Connected",
       );
+
       return id;
     });
 

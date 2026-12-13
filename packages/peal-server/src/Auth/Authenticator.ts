@@ -5,6 +5,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import type * as Headers from "effect/http/Headers";
 import * as Layer from "effect/Layer";
+import * as Match from "effect/Match";
 import * as Schema from "effect/Schema";
 import { managePartner, readPartner } from "peal-domain-access/Grants";
 import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
@@ -171,6 +172,7 @@ export const AuthenticatorLive = Layer.effect(
           const instance = yield* auth.auth;
           const context = yield* Effect.promise(() => instance.$context);
           const user = yield* Effect.promise(() => context.internalAdapter.findUserById(userId));
+
           return user === null ? null : yield* decodeAccount(user).pipe(Effect.orDie);
         }),
       );
@@ -178,8 +180,10 @@ export const AuthenticatorLive = Layer.effect(
     /** An account that may act now: it exists and is not banned. */
     const standingAccount = Effect.fn(function* (userId: string) {
       const account = yield* accountOf(userId);
-      if (account === null || banned(account, DateTime.toDateUtc(yield* DateTime.now)))
-        return yield* refused;
+      if (account === null) return yield* refused;
+      const now = yield* DateTime.now;
+      if (banned(account, DateTime.toDateUtc(now))) return yield* refused;
+
       return account;
     });
 
@@ -200,6 +204,7 @@ export const AuthenticatorLive = Layer.effect(
       const role = standing?.members[userId];
       if (standing === null || role === undefined) return yield* notFound;
       if (standing.twoStepRequired && !secondFactor) return yield* secondStep;
+
       return role;
     });
 
@@ -208,7 +213,8 @@ export const AuthenticatorLive = Layer.effect(
       token: string,
       named: string | undefined,
     ) {
-      const bearer = yield* access.Bearer.get(yield* digestOf(token)).pipe(Effect.orDie);
+      const digest = yield* digestOf(token);
+      const bearer = yield* access.Bearer.get(digest).pipe(Effect.orDie);
       if (bearer === null || bearer._tag !== "Active") return yield* refused;
       const now = yield* DateTime.now;
       if (bearer.expiresAt !== null && !DateTime.isGreaterThan(bearer.expiresAt, now))
@@ -225,6 +231,7 @@ export const AuthenticatorLive = Layer.effect(
           .pipe(Effect.ignore);
         return yield* refused;
       }
+
       const held: ReadonlyArray<string> = roleTable[role];
       const actor: Actor = {
         _tag: "Member",
@@ -245,7 +252,8 @@ export const AuthenticatorLive = Layer.effect(
      * holds there now, never what only a person decides.
      */
     const byPartnerKey = Effect.fn("Peal.authenticate.partnerKey")(function* (token: string) {
-      const bearer = yield* access.PartnerBearer.get(yield* digestOf(token)).pipe(Effect.orDie);
+      const digest = yield* digestOf(token);
+      const bearer = yield* access.PartnerBearer.get(digest).pipe(Effect.orDie);
       if (bearer === null || bearer._tag !== "Active") return yield* refused;
       const now = yield* DateTime.now;
       if (bearer.expiresAt !== null && !DateTime.isGreaterThan(bearer.expiresAt, now))
@@ -256,6 +264,7 @@ export const AuthenticatorLive = Layer.effect(
       const maker = yield* accountOf(bearer.makerId);
       if (role === undefined || maker === null || banned(maker, DateTime.toDateUtc(now)))
         return yield* refused;
+
       const held: ReadonlyArray<string> = roleTable[role];
       return {
         keyId: bearer.keyId,
@@ -274,6 +283,7 @@ export const AuthenticatorLive = Layer.effect(
       const caller = yield* byPartnerKey(token);
       if (named === undefined || named === "" || !(named in caller.tenant.customers))
         return yield* notFound;
+
       const actor: Actor = {
         _tag: "Member",
         userId: caller.makerId,
@@ -328,6 +338,7 @@ export const AuthenticatorLive = Layer.effect(
         return { _tag: "Person", userId, via } satisfies Actor;
       const workspaceId = WorkspaceId.make(asked);
       const role = yield* memberOf(workspaceId, userId, account.twoFactorEnabled === true);
+
       const permissions = grantedPermissions(
         {
           clientId: azp,
@@ -397,6 +408,7 @@ export const AuthenticatorLive = Layer.effect(
       }
       const workspaceId = WorkspaceId.make(named);
       const role = yield* memberOf(workspaceId, userId, secondFactor);
+
       const permissions = roleTable[role].filter(
         (p) => !impersonatedBy || !withheldWhileImpersonating.has(p),
       );
@@ -404,23 +416,19 @@ export const AuthenticatorLive = Layer.effect(
     });
 
     return {
-      authenticate: (headers, { write, staff = false }) => {
-        const presented = presentedBy(headers);
-        switch (presented._tag) {
-          case "Bearer": {
+      authenticate: (headers, { write, staff = false }) =>
+        Match.valueTags(presentedBy(headers), {
+          Bearer: (presented) => {
             const named = headers[workspaceHeader];
             if (isApiKey(presented.token)) return byKey(presented.token, named);
             if (isPartnerKey(presented.token)) return asPartnerKey(presented.token, named);
             // Anything else may be an access token.
             if (presented.token === "" || presented.token.startsWith("peal_")) return refused;
             return byAccessToken(presented.token, named, headers[surfaceHeader]);
-          }
-          case "Cookie":
-            return byCookie(headers, write, staff);
-          case "None":
-            return refused;
-        }
-      },
+          },
+          Cookie: () => byCookie(headers, write, staff),
+          None: () => refused,
+        }),
       partnerKey: (headers) => {
         const presented = presentedBy(headers);
         return presented._tag === "Bearer" && isPartnerKey(presented.token)

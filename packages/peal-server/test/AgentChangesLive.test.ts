@@ -102,7 +102,10 @@ const harness = (options?: {
 
   const billing = Layer.succeed(BillingInternalApi.Client, {
     Payer: { get: () => Effect.succeed({ customerId: ws }) },
-    ClaimUsage: (_input: unknown, options?: { readonly commandId?: string }) =>
+    ClaimUsage: (
+      _input: Parameters<(typeof BillingInternalApi.Client.Service)["ClaimUsage"]>[0],
+      options?: { readonly commandId?: string },
+    ) =>
       Effect.sync(() => {
         const key = options?.commandId ?? `claim-${billingReceipts.size}`;
         if (!billingReceipts.has(key)) {
@@ -111,7 +114,10 @@ const harness = (options?: {
         }
         return { reply: { metered: true, used: billingUsed } };
       }),
-    ReturnUsage: (_input: unknown, options?: { readonly commandId?: string }) =>
+    ReturnUsage: (
+      _input: Parameters<(typeof BillingInternalApi.Client.Service)["ReturnUsage"]>[0],
+      options?: { readonly commandId?: string },
+    ) =>
       Effect.sync(() => {
         const key = options?.commandId ?? `return-${billingReceipts.size}`;
         if (!billingReceipts.has(key)) {
@@ -125,14 +131,15 @@ const harness = (options?: {
 
   const access = Layer.succeed(AccessInternalApi.Client, {
     Standing: {
-      get: (workspaceId: WorkspaceId) =>
-        Effect.succeed(
-          workspaceId === ws
-            ? { members: { [alice]: "owner", [viewer]: "viewer" } }
-            : workspaceId === otherWs
-              ? { members: { [alice]: "owner" } }
-              : null,
-        ),
+      get: (workspaceId: WorkspaceId) => {
+        if (workspaceId === ws) {
+          return Effect.succeed({ members: { [alice]: "owner", [viewer]: "viewer" } });
+        }
+        if (workspaceId === otherWs) {
+          return Effect.succeed({ members: { [alice]: "owner" } });
+        }
+        return Effect.succeed(null);
+      },
     },
   } as never);
 
@@ -209,6 +216,7 @@ const harness = (options?: {
     PublishingHost,
     Effect.gen(function* () {
       const ctx = yield* Effect.context<never>();
+
       if (options?.overrideInternals === undefined) return ctx;
       const internals = Context.get(ctx as Context.Context<Internals>, Internals);
       return Context.add(

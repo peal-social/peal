@@ -108,6 +108,7 @@ export const socialPlatformInsightsFromReaders = (readers: {
                   mapNotFound: () => PostNotFound.make({ postId }),
                   run: (call) => readers.linkedin!.postReactions(call, platformPostId),
                 });
+
                 return { platformPostId, ...data };
               }).pipe(Effect.provide(context)),
         tiktokAccountInsights: ({ workspaceId, socialAccountId, range }) =>
@@ -140,6 +141,7 @@ export const SocialPlatformInsightsLive = Layer.unwrap(
     );
     const linkedin = liSettings === null ? null : yield* linkedinDeepInsights(liSettings);
     const tiktok = ttSettings === null ? null : yield* tiktokDeepInsights(ttSettings);
+
     return socialPlatformInsightsFromReaders({ linkedin, tiktok });
   }),
 );

@@ -26,6 +26,7 @@ export const OrphanSweepFromConfig = Layer.unwrap(
   Effect.gen(function* () {
     const s3 = yield* s3Settings;
     const settings = yield* sweepSettings;
+
     return Option.match(s3, {
       onNone: () =>
         Layer.succeed(

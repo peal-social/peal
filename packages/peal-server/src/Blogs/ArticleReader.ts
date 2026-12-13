@@ -51,6 +51,7 @@ export const ArticleReaderSlot = Layer.effect(
 export const fillArticles = Layer.effectDiscard(
   Effect.gen(function* () {
     const reader = yield* ArticleReader;
-    yield* reader.fill(yield* BlogsInternalApi.Client);
+    const blogs = yield* BlogsInternalApi.Client;
+    yield* reader.fill(blogs);
   }),
 );

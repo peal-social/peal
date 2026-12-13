@@ -19,6 +19,7 @@ export class JournalDayRemoval extends Domain.Policy(
 export const JournalDayRemovalLive = JournalDayRemoval.toLayer(
   Effect.gen(function* () {
     const days = yield* JournalDay;
+
     return Effect.fn(function* ({ source }) {
       yield* days
         .rewrite(source, DropJournalDay.make(), { rewriteId: `drop:${source.id}` })

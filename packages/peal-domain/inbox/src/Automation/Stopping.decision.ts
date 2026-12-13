@@ -19,6 +19,7 @@ export class Stopping extends Domain.Decision(StopAutomation, {
     if (s._tag === "Absent" || s.workspaceId !== cmd.workspaceId) {
       return yield* AutomationNotFound.make({ automationId: cmd.automationId });
     }
+
     if (s._tag === "Ended") return [];
     return [
       automation.record(AutomationEnded.make({ reason: "stopped" })),

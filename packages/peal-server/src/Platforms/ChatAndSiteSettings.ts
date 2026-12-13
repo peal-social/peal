@@ -60,6 +60,7 @@ export const slackSettings: Effect.Effect<SlackSettings | null, Config.ConfigErr
     if (client === null) return null;
     const api = yield* apiUrl("SLACK_API_URL", defaultSlackApi);
     const inboxMessages = yield* Config.String("PEAL_INBOX_MESSAGES").pipe(Config.withDefault(""));
+
     const inbox = inboxMessages.split(",").some((name) => name.trim() === "slack");
     return {
       clientId: client.clientId,
@@ -85,6 +86,7 @@ export const wordpressComApi: Effect.Effect<string, Config.ConfigError> = apiUrl
 export const wordpressComSettings: Effect.Effect<WordPressComSettings | null, Config.ConfigError> =
   Effect.gen(function* () {
     const client = yield* oauthClientOf("WORDPRESS_COM");
+
     if (client === null) return null;
     return { client, api: yield* wordpressComApi };
   });
@@ -110,18 +112,28 @@ export const hashnodeSettings: Effect.Effect<HashnodeSettings, Config.ConfigErro
  * and Hashnode. The sites' own calls are the blogs model's (`RealSites`).
  */
 export const chatAndSiteAccounts = Effect.gen(function* () {
-  const accounts: Array<AnyAdapter> = [
-    yield* discordAdapter(yield* discordSettings),
-    yield* telegramAdapter(yield* telegramSettings),
-  ];
+  const discordConfig = yield* discordSettings;
+  const discord = yield* discordAdapter(discordConfig);
+  const telegramConfig = yield* telegramSettings;
+  const telegram = yield* telegramAdapter(telegramConfig);
+  const accounts: Array<AnyAdapter> = [discord, telegram];
   const slack = yield* slackSettings;
-  if (slack !== null) accounts.push(yield* slackAdapter(slack));
-  accounts.push(yield* wordpressAccount);
+  if (slack !== null) {
+    const adapter = yield* slackAdapter(slack);
+    accounts.push(adapter);
+  }
+  const wordpress = yield* wordpressAccount;
+  accounts.push(wordpress);
   const com = yield* wordpressComSettings;
-  if (com !== null) accounts.push(yield* wordpressComAccount(com));
-  accounts.push(
-    yield* devtoAccount(yield* devtoSettings),
-    yield* hashnodeAccount(yield* hashnodeSettings),
-  );
+  if (com !== null) {
+    const account = yield* wordpressComAccount(com);
+    accounts.push(account);
+  }
+  const devtoConfig = yield* devtoSettings;
+  const devto = yield* devtoAccount(devtoConfig);
+  const hashnodeConfig = yield* hashnodeSettings;
+  const hashnode = yield* hashnodeAccount(hashnodeConfig);
+  accounts.push(devto, hashnode);
+
   return accounts;
 });

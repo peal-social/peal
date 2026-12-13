@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import * as Record from "effect/Record";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { memberWith, staffOnly } from "peal-domain-shared/Permission";
@@ -63,12 +64,11 @@ const changed = (
   before: string | null,
   given: string | null | undefined,
   check: (input: string) => Result.Result<string, Problem>,
-) =>
-  given === undefined
-    ? Effect.succeed(before)
-    : given === null
-      ? Effect.succeed(null)
-      : checked(check(given));
+) => {
+  if (given === undefined) return Effect.succeed(before);
+  if (given === null) return Effect.succeed(null);
+  return checked(check(given));
+};
 
 /**
  * One workspace's partner account, keyed by that workspace (its home): what
@@ -93,6 +93,7 @@ export class Partner extends Domain.Aggregate(
         if (s._tag === "Open") return yield* AlreadyPartner.make();
         const { selfService } = yield* PartnerTerms;
         if (!selfService) return yield* PartnerAccountsClosed.make();
+
         return [
           PartnerOpened.make({ name: cmd.name, generation: generationOf(s) + 1, by: "member" }),
         ];
@@ -100,6 +101,7 @@ export class Partner extends Domain.Aggregate(
       GrantPartner: Effect.fn(function* (s, cmd) {
         yield* staffOnly();
         if (s._tag === "Open") return yield* AlreadyPartner.make();
+
         return [
           PartnerOpened.make({ name: cmd.name, generation: generationOf(s) + 1, by: "staff" }),
         ];
@@ -128,6 +130,7 @@ export class Partner extends Domain.Aggregate(
             ? {}
             : { previousConnectOrigin: currentConnectOrigin }),
         };
+
         const same =
           next.name === p.name &&
           next.logoUrl === p.logoUrl &&
@@ -141,6 +144,7 @@ export class Partner extends Domain.Aggregate(
         const p = yield* opened(s);
         const owned = Object.keys(p.customers).length;
         if (owned > 0) return yield* PartnerOwnsWorkspaces.make({ workspaces: owned });
+
         const previousConnectOrigin = p.connectOrigin ?? null;
         return [
           PartnerClosed.make(previousConnectOrigin === null ? {} : { previousConnectOrigin }),
@@ -150,6 +154,7 @@ export class Partner extends Domain.Aggregate(
         const p = yield* opened(s);
         if (!(cmd.workspaceId in p.customers))
           return yield* CustomerNotFound.make({ workspaceId: cmd.workspaceId });
+
         return [CustomerOffboarded.make({ workspaceId: cmd.workspaceId })];
       }),
     },
@@ -181,9 +186,7 @@ export class Partner extends Domain.Aggregate(
       CustomerOffboarded: (s, e) =>
         whileOpen(s, (p) => ({
           ...p,
-          customers: Object.fromEntries(
-            Object.entries(p.customers).filter(([id]) => id !== e.workspaceId),
-          ),
+          customers: Record.remove(p.customers, e.workspaceId),
         })),
     },
   },

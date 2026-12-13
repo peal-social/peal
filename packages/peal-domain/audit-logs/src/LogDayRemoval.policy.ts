@@ -19,6 +19,7 @@ export class LogDayRemoval extends Domain.Policy(
 export const LogDayRemovalLive = LogDayRemoval.toLayer(
   Effect.gen(function* () {
     const days = yield* LogDay;
+
     return Effect.fn(function* ({ source }) {
       yield* days
         .rewrite(source, DropLogDay.make(), { rewriteId: `drop:${source.id}` })

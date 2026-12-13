@@ -20,6 +20,7 @@ export class Trial extends Domain.Decision(SendTest, {
     if (target.listing.status._tag !== "Enabled")
       return yield* EndpointNotEnabled.make({ endpointId: cmd.endpointId });
     if (event.state._tag !== "Absent") return yield* EventTaken.make();
+
     return [
       event.record(
         EventPublished.make({

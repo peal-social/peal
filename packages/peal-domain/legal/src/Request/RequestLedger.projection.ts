@@ -21,6 +21,7 @@ export class RequestLedger extends Domain.Projection(
 export const RequestLedgerLive = RequestLedger.toLayer(
   Effect.gen(function* () {
     const index = yield* RequestIndex;
+
     return {
       write: Effect.fn(function* (batch) {
         for (const { key, event, envelope } of batch) {

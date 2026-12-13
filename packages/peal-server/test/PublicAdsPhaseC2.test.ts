@@ -59,17 +59,18 @@ interface Answer {
   readonly body: any;
 }
 
-const call = (
+const call = <T = undefined>(
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
   path: string,
   headers: Record<string, string>,
-  body?: unknown,
+  body?: T,
 ) =>
   Effect.gen(function* () {
     const base = HttpClientRequest.make(method)(path).pipe(HttpClientRequest.setHeaders(headers));
     const request = body === undefined ? base : HttpClientRequest.bodyJsonUnsafe(base, body);
     const response = yield* HttpClient.execute(request);
     const text = yield* response.text;
+
     return {
       status: response.status,
       body: text === "" ? undefined : JSON.parse(text),
@@ -94,6 +95,7 @@ const setupWorkspace = (name: string) =>
       "webhooks:read",
     ]);
     const readKey = yield* secretOf(owner, workspaceId, ["ads:read", "webhooks:read"]);
+
     return {
       owner,
       workspaceId,
@@ -153,6 +155,7 @@ const connectAccount = (options: {
       }),
       Effect.orDie,
     );
+
     return adAccountId;
   });
 
@@ -400,11 +403,10 @@ describe("Phase C2 — Lead Gen, Messaging/Call Ads, Tracking Tags & Conversions
         const fake = yield* FakeNetwork;
         const delivered = yield* fake.conversionEvents(tagId);
         assert.strictEqual(delivered.length, 1);
-        assert.strictEqual(
-          delivered[0]!.userData.emailHash,
-          yield* sha256Hex("buyer.synthetic@example.invalid"),
-        );
-        assert.strictEqual(delivered[0]!.userData.phoneHash, yield* sha256Hex("33699887766"));
+        const expectedEmailHash = yield* sha256Hex("buyer.synthetic@example.invalid");
+        assert.strictEqual(delivered[0]!.userData.emailHash, expectedEmailHash);
+        const expectedPhoneHash = yield* sha256Hex("33699887766");
+        assert.strictEqual(delivered[0]!.userData.phoneHash, expectedPhoneHash);
         assert.isFalse(JSON.stringify(delivered).includes("example.invalid"));
 
         // Replaying the same eventId in a second call must deduplicate completely!

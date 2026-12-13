@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import * as TestClock from "effect/testing/TestClock";
 import { NetworkAccountId } from "peal-domain-ads/Network";
@@ -28,15 +29,15 @@ describe("Phase D3 — TikTok Ads network adapter & operator settings", () => {
         assert.strictEqual(url.searchParams.get("app_id"), "tt-app-id");
         assert.strictEqual(url.searchParams.get("state"), "st-tt-1");
         assert.strictEqual(adapter.network, "tiktok");
-        assert.strictEqual(typeof adapter.create, "function");
-        assert.strictEqual(typeof adapter.management?.createCampaign, "function");
-        assert.strictEqual(typeof adapter.management?.createAdSet, "function");
-        assert.strictEqual(typeof adapter.management?.createAd, "function");
-        assert.strictEqual(typeof adapter.management?.queryInsights, "function");
-        assert.strictEqual(typeof adapter.management?.searchTargeting, "function");
-        assert.strictEqual(typeof adapter.management?.addAudienceUsers, "function");
-        assert.strictEqual(typeof adapter.management?.listTrackingTags, "function");
-        assert.strictEqual(typeof adapter.management?.sendConversionEvents, "function");
+        assert.isTrue(Predicate.isFunction(adapter.create));
+        assert.isTrue(Predicate.isFunction(adapter.management?.createCampaign));
+        assert.isTrue(Predicate.isFunction(adapter.management?.createAdSet));
+        assert.isTrue(Predicate.isFunction(adapter.management?.createAd));
+        assert.isTrue(Predicate.isFunction(adapter.management?.queryInsights));
+        assert.isTrue(Predicate.isFunction(adapter.management?.searchTargeting));
+        assert.isTrue(Predicate.isFunction(adapter.management?.addAudienceUsers));
+        assert.isTrue(Predicate.isFunction(adapter.management?.listTrackingTags));
+        assert.isTrue(Predicate.isFunction(adapter.management?.sendConversionEvents));
       }),
   );
 

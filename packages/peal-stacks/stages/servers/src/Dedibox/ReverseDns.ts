@@ -75,6 +75,7 @@ export const ReverseDnsProvider = () =>
             reverse: news.reverse,
           });
         }
+
         return { serverId: news.serverId, zone: news.zone, ipId: news.ipId, reverse: news.reverse };
       }),
       delete: Effect.fn(function* ({ output }) {

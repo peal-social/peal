@@ -9,6 +9,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Headers from "effect/http/Headers";
 import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
 import * as Schedule from "effect/Schedule";
 import * as Stream from "effect/Stream";
 import { InternalApi as AnalyticsInternalApi } from "peal-domain-analytics/InternalApi.api";
@@ -149,6 +150,7 @@ const connect = (ws: WorkspaceId, name: string) =>
       reads.Access.get(accountId, { atLeast: [] }),
       (access) => access !== null && access._tag === "Connected",
     );
+
     return { accountId, claim };
   });
 
@@ -223,8 +225,9 @@ for (const [where, [store, available]] of Object.entries(stores)) {
             const world = worldOf(store, ws, start);
             const moveTo = (iso: string | DateTime.Utc) =>
               Effect.gen(function* () {
-                world.clock.now =
-                  typeof iso === "string" ? Date.parse(iso) : DateTime.toEpochMillis(iso);
+                world.clock.now = Predicate.isString(iso)
+                  ? Date.parse(iso)
+                  : DateTime.toEpochMillis(iso);
                 yield* world.control.drain;
               });
             return Effect.gen(function* () {
@@ -301,14 +304,10 @@ for (const [where, [store, available]] of Object.entries(stores)) {
               );
               assert.deepStrictEqual(post.latest, metrics(7));
               assert.strictEqual(post.snapshots.length, 1);
-              assert.strictEqual(
-                Exit.isFailure(
-                  yield* Effect.exit(
-                    analytics.PostSnapshots({ targetId: PostTargetId.make(`story-${name}`) }),
-                  ),
-                ),
-                true,
+              const storyExit = yield* Effect.exit(
+                analytics.PostSnapshots({ targetId: PostTargetId.make(`story-${name}`) }),
               );
+              assert.strictEqual(Exit.isFailure(storyExit), true);
               const gone = yield* until(
                 analytics.PostSnapshots({ targetId: stray }),
                 (p) => p.untracked !== null,
@@ -345,29 +344,26 @@ for (const [where, [store, available]] of Object.entries(stores)) {
 
               // Publishing's follow-up rules read the likes analytics last counted.
               const likes = yield* Likes;
-              assert.deepStrictEqual(
-                yield* likes.count({
-                  socialAccountId: accountId,
-                  platformPostId: `status-${name}`,
-                }),
-                {
-                  _tag: "Counted",
-                  likes: 7,
-                },
-              );
-              assert.deepStrictEqual(
-                yield* likes.count({ socialAccountId: accountId, platformPostId: "status-never" }),
-                {
-                  _tag: "NotCounted",
-                },
-              );
+              const countedLikes = yield* likes.count({
+                socialAccountId: accountId,
+                platformPostId: `status-${name}`,
+              });
+              assert.deepStrictEqual(countedLikes, {
+                _tag: "Counted",
+                likes: 7,
+              });
+              const missingLikes = yield* likes.count({
+                socialAccountId: accountId,
+                platformPostId: "status-never",
+              });
+              assert.deepStrictEqual(missingLikes, {
+                _tag: "NotCounted",
+              });
               const internal = yield* AnalyticsInternalApi.Client;
-              assert.deepStrictEqual(
-                yield* internal
-                  .PostLikes({ socialAccountId: accountId, platformPostId: `status-${name}` })
-                  .pipe(Effect.orDie),
-                { likes: 7 },
-              );
+              const internalLikes = yield* internal
+                .PostLikes({ socialAccountId: accountId, platformPostId: `status-${name}` })
+                .pipe(Effect.orDie);
+              assert.deepStrictEqual(internalLikes, { likes: 7 });
 
               // The report as files: a CSV line a post after the header, and a JSON line a day.
               const csv = yield* Stream.runCollect(
@@ -454,20 +450,22 @@ describe("X's reads, claimed before X is asked", () => {
     () =>
       Effect.gen(function* () {
         const usage = yield* Usage;
-        assert.deepStrictEqual(
-          yield* usage.claim({ claim: claim("1"), workspaceId: ws, kind: "post" }),
-          { fresh: true },
-        );
-        assert.deepStrictEqual(
-          yield* usage.claim({ claim: claim("1"), workspaceId: ws, kind: "post" }),
-          { fresh: false },
-        );
+        const firstClaim = yield* usage.claim({ claim: claim("1"), workspaceId: ws, kind: "post" });
+        assert.deepStrictEqual(firstClaim, { fresh: true });
+        const repeatClaim = yield* usage.claim({
+          claim: claim("1"),
+          workspaceId: ws,
+          kind: "post",
+        });
+        assert.deepStrictEqual(repeatClaim, { fresh: false });
         yield* usage.giveBack({ claim: claim("1"), workspaceId: ws });
         // The allowance counted it: the day's one read is spent.
-        assert.deepStrictEqual(
-          yield* usage.claim({ claim: claim("1"), workspaceId: ws, kind: "post" }),
-          { fresh: false },
-        );
+        const afterGiveBack = yield* usage.claim({
+          claim: claim("1"),
+          workspaceId: ws,
+          kind: "post",
+        });
+        assert.deepStrictEqual(afterGiveBack, { fresh: false });
         const spent = yield* Effect.flip(
           usage.claim({ claim: claim("2"), workspaceId: ws, kind: "post" }),
         );

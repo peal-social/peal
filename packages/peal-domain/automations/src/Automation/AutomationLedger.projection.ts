@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import { AutomationActivated } from "./ActivateAutomation.command.ts";
 import { Automation } from "./Automation.aggregate.ts";
 import { AutomationIndex } from "./AutomationIndex.ts";
@@ -34,73 +35,77 @@ export class AutomationLedger extends Domain.Projection(
 export const AutomationLedgerLive = AutomationLedger.toLayer(
   Effect.gen(function* () {
     const index = yield* AutomationIndex;
+
     return Effect.fn(function* (batch) {
       for (const { key, event, envelope } of batch) {
-        switch (event._tag) {
-          case "AutomationCreated":
-            yield* index.put({
+        yield* Match.valueTags(event, {
+          AutomationCreated: (created) =>
+            index.put({
               automationId: key.id,
-              workspaceId: event.workspaceId,
-              kind: event.spec.kind,
-              name: event.spec.name,
-              description: event.spec.description ?? null,
-              status: event.status,
-              version: event.version,
-              eventType: event.spec.trigger.type === "event" ? event.spec.trigger.event : null,
+              workspaceId: created.workspaceId,
+              kind: created.spec.kind,
+              name: created.spec.name,
+              description: created.spec.description ?? null,
+              status: created.status,
+              version: created.version,
+              eventType: created.spec.trigger.type === "event" ? created.spec.trigger.event : null,
               scheduleInterval:
-                event.spec.trigger.type === "schedule" ? event.spec.trigger.every : null,
-              spec: event.spec,
+                created.spec.trigger.type === "schedule" ? created.spec.trigger.every : null,
+              spec: created.spec,
               createdAt: envelope.at,
               updatedAt: envelope.at,
-            });
-            break;
-          case "AutomationUpdated": {
-            const existing = yield* index.get(key.id);
-            if (existing !== null) {
-              yield* index.put({
-                ...existing,
-                kind: event.spec.kind,
-                name: event.spec.name,
-                description: event.spec.description ?? null,
-                version: event.version,
-                eventType: event.spec.trigger.type === "event" ? event.spec.trigger.event : null,
-                scheduleInterval:
-                  event.spec.trigger.type === "schedule" ? event.spec.trigger.every : null,
-                spec: event.spec,
-                updatedAt: envelope.at,
-              });
-            }
-            break;
-          }
-          case "AutomationActivated": {
-            const existing = yield* index.get(key.id);
-            if (existing !== null) {
-              yield* index.put({
-                ...existing,
-                status: "active",
-                version: event.version,
-                updatedAt: envelope.at,
-              });
-            }
-            break;
-          }
-          case "AutomationPaused": {
-            const existing = yield* index.get(key.id);
-            if (existing !== null) {
-              yield* index.put({
-                ...existing,
-                status: "paused",
-                version: event.version,
-                updatedAt: envelope.at,
-              });
-            }
-            break;
-          }
-          case "AutomationDeleted":
-          case "AutomationErased":
-            yield* index.remove(key.id);
-            break;
-        }
+            }),
+          AutomationUpdated: (updated) =>
+            index.get(key.id).pipe(
+              Effect.flatMap((existing) =>
+                existing === null
+                  ? Effect.void
+                  : index.put({
+                      ...existing,
+                      kind: updated.spec.kind,
+                      name: updated.spec.name,
+                      description: updated.spec.description ?? null,
+                      version: updated.version,
+                      eventType:
+                        updated.spec.trigger.type === "event" ? updated.spec.trigger.event : null,
+                      scheduleInterval:
+                        updated.spec.trigger.type === "schedule"
+                          ? updated.spec.trigger.every
+                          : null,
+                      spec: updated.spec,
+                      updatedAt: envelope.at,
+                    }),
+              ),
+            ),
+          AutomationActivated: (activated) =>
+            index.get(key.id).pipe(
+              Effect.flatMap((existing) =>
+                existing === null
+                  ? Effect.void
+                  : index.put({
+                      ...existing,
+                      status: "active",
+                      version: activated.version,
+                      updatedAt: envelope.at,
+                    }),
+              ),
+            ),
+          AutomationPaused: (paused) =>
+            index.get(key.id).pipe(
+              Effect.flatMap((existing) =>
+                existing === null
+                  ? Effect.void
+                  : index.put({
+                      ...existing,
+                      status: "paused",
+                      version: paused.version,
+                      updatedAt: envelope.at,
+                    }),
+              ),
+            ),
+          AutomationDeleted: () => index.remove(key.id),
+          AutomationErased: () => index.remove(key.id),
+        });
       }
     });
   }),

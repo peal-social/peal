@@ -1,6 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as Schema from "effect/Schema";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
@@ -326,16 +327,15 @@ export const moderatedAs = (s: CommentState): "hidden" | "deleted" | null => {
 export const youtubeModerationStatusOf = (s: CommentState): YouTubeModerationStatus | null => {
   if (s._tag !== "Known" || s.moderation === undefined || s.moderation.status._tag !== "Done")
     return null;
-  switch (s.moderation.action) {
-    case "publish":
-      return "published";
-    case "holdForReview":
-      return "heldForReview";
-    case "reject":
-      return "rejected";
-    default:
-      return null;
-  }
+  return Match.value(s.moderation.action).pipe(
+    Match.withReturnType<YouTubeModerationStatus | null>(),
+    Match.literals({
+      publish: () => "published",
+      holdForReview: () => "heldForReview",
+      reject: () => "rejected",
+    }),
+    Match.orElse(() => null),
+  );
 };
 
 /** Whether the connected account currently likes this comment (based on completed reaction events). */
@@ -454,6 +454,7 @@ const ownComment = Effect.fn(function* (workspaceId: WorkspaceId, commentId: Com
   const actor = yield* memberActing(replyInInbox);
   if (actor._tag !== "Member" || actor.workspaceId !== workspaceId)
     return yield* CommentNotFound.make({ commentId });
+
   return actor;
 });
 
@@ -509,6 +510,7 @@ export class Comment extends Domain.Aggregate(
         }
         const waiting = blocking(s);
         if (waiting !== undefined) return yield* ReplyPending.make({ replyId: waiting.replyId });
+
         return [
           ReplyWritten.make({
             replyId: replyIdOf(cmd.commentId, s._tag === "Known" ? s.replies.length + 1 : 1),
@@ -530,21 +532,19 @@ export class Comment extends Domain.Aggregate(
       },
       EndReply: (s, cmd) => {
         if (pending(s, cmd.replyId) === undefined) return [];
-        const outcome = cmd.outcome;
-        switch (outcome._tag) {
-          case "Sent":
-            return [
-              ReplySent.make({
-                replyId: cmd.replyId,
-                platformReplyId: outcome.platformReplyId,
-                permalink: webAddress(outcome.permalink),
-              }),
-            ];
-          case "Failed":
-            return [ReplyFailed.make({ replyId: cmd.replyId, reason: outcome.reason })];
-          case "Unconfirmed":
-            return [ReplyUnconfirmed.make({ replyId: cmd.replyId, reason: outcome.reason })];
-        }
+        return Match.valueTags(cmd.outcome, {
+          Sent: (outcome) => [
+            ReplySent.make({
+              replyId: cmd.replyId,
+              platformReplyId: outcome.platformReplyId,
+              permalink: webAddress(outcome.permalink),
+            }),
+          ],
+          Failed: (outcome) => [ReplyFailed.make({ replyId: cmd.replyId, reason: outcome.reason })],
+          Unconfirmed: (outcome) => [
+            ReplyUnconfirmed.make({ replyId: cmd.replyId, reason: outcome.reason }),
+          ],
+        });
       },
       HandOverReply: (s, cmd) => {
         const status = pending(s, cmd.replyId);
@@ -562,15 +562,21 @@ export class Comment extends Domain.Aggregate(
         if (reply === undefined) return yield* ReplyNotFound.make({ replyId: cmd.replyId });
         if (reply.status._tag !== "Unconfirmed")
           return yield* NotUnconfirmed.make({ status: reply.status._tag });
+
         return [ReplyConfirmed.make({ replyId: cmd.replyId, found: cmd.found })];
       }),
       ArchiveComment: Effect.fn(function* (s, cmd) {
         const facts = yield* Facts;
         yield* memberActing(replyInInbox);
-        const where: Pick<Known, "workspaceId" | "socialAccountId" | "threadId"> | undefined =
-          s._tag === "Known" ? s : facts._tag === "Known" ? facts : undefined;
+        let where: Pick<Known, "workspaceId" | "socialAccountId" | "threadId"> | undefined;
+        if (s._tag === "Known") {
+          where = s;
+        } else if (facts._tag === "Known") {
+          where = facts;
+        }
         if (where === undefined) return yield* CommentNotFound.make({ commentId: cmd.commentId });
         yield* ownComment(where.workspaceId, cmd.commentId);
+
         if (s._tag === "Known" && s.archived) return [];
         return [
           CommentArchived.make({
@@ -583,15 +589,16 @@ export class Comment extends Domain.Aggregate(
       OpenComment: Effect.fn(function* (s, cmd) {
         const facts = yield* Facts;
         yield* memberActing(replyInInbox);
-        const workspaceId =
-          s._tag === "Known"
-            ? s.workspaceId
-            : facts._tag === "Known"
-              ? facts.workspaceId
-              : undefined;
+        let workspaceId: Known["workspaceId"] | undefined;
+        if (s._tag === "Known") {
+          workspaceId = s.workspaceId;
+        } else if (facts._tag === "Known") {
+          workspaceId = facts.workspaceId;
+        }
         if (workspaceId === undefined)
           return yield* CommentNotFound.make({ commentId: cmd.commentId });
         yield* ownComment(workspaceId, cmd.commentId);
+
         return s._tag === "Known" && s.archived ? [CommentOpened.make()] : [];
       }),
       ReplyPrivately: Effect.fn(function* (s, cmd, { now }) {
@@ -625,6 +632,7 @@ export class Comment extends Domain.Aggregate(
             ? s.privateReplies.find((reply) => reply.status._tag !== "Failed")
             : undefined;
         if (held !== undefined) return yield* PrivateReplyExists.make({ replyId: held.replyId });
+
         return [
           PrivateReplyWritten.make({
             replyId: privateReplyIdOf(
@@ -682,6 +690,7 @@ export class Comment extends Domain.Aggregate(
             ? []
             : yield* ModerationPending.make({ action: last.action });
         }
+
         if (
           (cmd.action === "hide" && now === "hidden") ||
           (cmd.action === "unhide" && now === null && last !== undefined) ||
@@ -726,6 +735,7 @@ export class Comment extends Domain.Aggregate(
             ? []
             : yield* ReactionPending.make({ action: last.action });
         }
+
         if (
           (cmd.action === "like" && likedAs(s)) ||
           (cmd.action === "unlike" &&
@@ -767,6 +777,7 @@ export class Comment extends Domain.Aggregate(
         if (last?.status._tag === "Pending") {
           return last.action === cmd.action ? [] : yield* PinPending.make({ action: last.action });
         }
+
         if (
           (cmd.action === "pin" && last?.action === "pin" && last.status._tag === "Done") ||
           (cmd.action === "unpin" &&
@@ -798,20 +809,20 @@ export class Comment extends Domain.Aggregate(
       },
       EndPrivateReply: (s, cmd) => {
         if (privatePending(s, cmd.replyId) === undefined) return [];
-        const outcome = cmd.outcome;
-        switch (outcome._tag) {
-          case "Sent":
-            return [
-              PrivateReplySent.make({
-                replyId: cmd.replyId,
-                platformMessageId: outcome.platformReplyId,
-              }),
-            ];
-          case "Failed":
-            return [PrivateReplyFailed.make({ replyId: cmd.replyId, reason: outcome.reason })];
-          case "Unconfirmed":
-            return [PrivateReplyUnconfirmed.make({ replyId: cmd.replyId, reason: outcome.reason })];
-        }
+        return Match.valueTags(cmd.outcome, {
+          Sent: (outcome) => [
+            PrivateReplySent.make({
+              replyId: cmd.replyId,
+              platformMessageId: outcome.platformReplyId,
+            }),
+          ],
+          Failed: (outcome) => [
+            PrivateReplyFailed.make({ replyId: cmd.replyId, reason: outcome.reason }),
+          ],
+          Unconfirmed: (outcome) => [
+            PrivateReplyUnconfirmed.make({ replyId: cmd.replyId, reason: outcome.reason }),
+          ],
+        });
       },
       HandOverPrivateReply: (s, cmd) => {
         const status = privatePending(s, cmd.replyId);
@@ -835,6 +846,7 @@ export class Comment extends Domain.Aggregate(
         if (reply === undefined) return yield* ReplyNotFound.make({ replyId: cmd.replyId });
         if (reply.status._tag !== "Unconfirmed")
           return yield* NotUnconfirmed.make({ status: reply.status._tag });
+
         return [PrivateReplyConfirmed.make({ replyId: cmd.replyId, found: cmd.found })];
       }),
     },

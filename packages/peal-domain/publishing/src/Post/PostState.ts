@@ -1,4 +1,7 @@
 import * as DateTime from "effect/DateTime";
+import * as Match from "effect/Match";
+import * as Predicate from "effect/Predicate";
+import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import type { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import type { PostTargetId } from "peal-domain-shared/PostTarget.id";
@@ -216,32 +219,31 @@ const withTarget = (
 const scheduleOfStatus = (status: Status) =>
   status._tag === "Draft" || status._tag === "Cancelled" ? null : status.schedule;
 
-const statusOf = (settlement: Settlement, target: Target, at: DateTime.Utc): TargetStatus => {
-  switch (settlement._tag) {
-    case "Published":
-      return {
-        _tag: "Published",
-        publishedAt: settlement.publishedAt,
-        platformPostId: settlement.platformPostId,
-        permalink: settlement.permalink,
-        keptPrivate: settlement.keptPrivate,
-        thumbnailNotSet: settlement.thumbnailNotSet,
-        ...(settlement.partsLeftOut === true ? { partsLeftOut: true } : {}),
-      };
-    case "Failed":
-      return { _tag: "Failed", failedAt: at, reason: settlement.reason, code: settlement.code };
-    case "Unconfirmed":
-      return {
-        _tag: "Unconfirmed",
-        attemptedAt: settlement.attemptedAt,
-        reason: settlement.reason,
-      };
-    case "Cancelled":
-      return target.status._tag === "Cancelled"
-        ? target.status
-        : { _tag: "Cancelled", cancelledAt: at };
-  }
-};
+const statusOf = (settlement: Settlement, target: Target, at: DateTime.Utc): TargetStatus =>
+  Match.valueTags(settlement, {
+    Published: (s): TargetStatus => ({
+      _tag: "Published",
+      publishedAt: s.publishedAt,
+      platformPostId: s.platformPostId,
+      permalink: s.permalink,
+      keptPrivate: s.keptPrivate,
+      thumbnailNotSet: s.thumbnailNotSet,
+      ...(s.partsLeftOut === true ? { partsLeftOut: true } : {}),
+    }),
+    Failed: (s): TargetStatus => ({
+      _tag: "Failed",
+      failedAt: at,
+      reason: s.reason,
+      code: s.code,
+    }),
+    Unconfirmed: (s): TargetStatus => ({
+      _tag: "Unconfirmed",
+      attemptedAt: s.attemptedAt,
+      reason: s.reason,
+    }),
+    Cancelled: (): TargetStatus =>
+      target.status._tag === "Cancelled" ? target.status : { _tag: "Cancelled", cancelledAt: at },
+  });
 
 export const fold = {
   PostCreated: (_: PostState, e: PostCreated): PostState => ({
@@ -667,37 +669,44 @@ type Folded =
       readonly [K in keyof typeof liveFold]: Parameters<(typeof liveFold)[K]>[1];
     }[keyof typeof liveFold];
 
+type FoldHandler = (state: PostState, event: Folded, at: DateTime.Utc) => PostState;
+
+const foldHandlers = { ...fold, ...liveFold } as Readonly<
+  globalThis.Record<Folded["_tag"], FoldHandler>
+>;
+
 /** The state after `events`, committed at `at`: what `decide` reads to see where a step leaves the post. */
 export const applyAll = (
   s: PostState,
   events: ReadonlyArray<Folded>,
   at: DateTime.Utc,
 ): PostState =>
-  events.reduce<PostState>(
-    (state, event) =>
-      (
-        (({ ...fold, ...liveFold }) as Record<string, unknown>)[event._tag] as (
-          state: PostState,
-          event: Folded,
-          at: DateTime.Utc,
-        ) => PostState
-      )(state, event, at),
-    s,
-  );
+  events.reduce<PostState>((state, event) => foldHandlers[event._tag](state, event, at), s);
 
 /** The post's targets, if it exists. */
 export const targetsOf = (s: PostState): ReadonlyArray<Target> =>
   s._tag === "Created" ? s.targets : [];
 
-const canonicalJson = (value: unknown): string =>
-  JSON.stringify(value, (_, inner: unknown) => {
+interface DigestPayload {
+  readonly content: Written["content"];
+  readonly targets: Written["targets"];
+  readonly status: Written["status"];
+  readonly revision: Written["revision"];
+  readonly shortenLinks?: Written["shortenLinks"];
+}
+
+const canonicalJson = (value: DigestPayload): string =>
+  JSON.stringify(value, (_, inner) => {
     if (DateTime.isDateTime(inner)) return DateTime.formatIso(inner);
-    if (inner !== null && typeof inner === "object" && !Array.isArray(inner)) {
-      return Object.fromEntries(
-        Object.entries(inner)
-          .filter(([, v]) => v !== undefined)
-          .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
-      );
+    if (Predicate.isObject(inner)) {
+      const entries = Record.toEntries(inner)
+        .filter(([, v]) => v !== undefined)
+        .toSorted(([a], [b]) => {
+          if (a < b) return -1;
+          if (a > b) return 1;
+          return 0;
+        });
+      return Record.fromEntries(entries);
     }
     return inner;
   });

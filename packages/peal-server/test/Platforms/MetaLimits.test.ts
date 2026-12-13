@@ -3,6 +3,7 @@ import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
 import { MemoryCallNotes } from "../../src/Platforms/CallNotes.ts";
 import { facebookAdapter } from "../../src/Platforms/Facebook/FacebookAdapter.ts";
 import { facebookInbox } from "../../src/Platforms/Facebook/FacebookInbox.ts";
@@ -10,7 +11,15 @@ import { instagramAdapter } from "../../src/Platforms/Instagram/InstagramAdapter
 import { usageOf } from "../../src/Platforms/Meta/Graph.ts";
 import type { Handler, Incoming, Reply } from "./fakeServers.ts";
 import { fakeHttp } from "./fakeServers.ts";
-import { fakeFacebook, graphError, hosts, metaAppSecret, paramsOf, proofOf } from "./metaFake.ts";
+import {
+  fakeFacebook,
+  graphError,
+  hosts,
+  type MetaParams,
+  metaAppSecret,
+  paramsOf,
+  proofOf,
+} from "./metaFake.ts";
 import { app, MetaFiles, quick } from "./metaSupport.ts";
 
 // What Meta's adapters keep of its limits and its rules, against the
@@ -27,7 +36,7 @@ const redirectUri = "https://app.peal.test/connect/instagram/callback";
 const wrapped = (graph: ReturnType<typeof fakeFacebook>) => {
   let usage: string | null = null;
   let messagesAge = Duration.zero;
-  const sent: Array<Record<string, unknown>> = [];
+  const sent: Array<MetaParams> = [];
   const handler: Handler = (request) => {
     let incoming: Incoming = request;
     if (
@@ -52,8 +61,7 @@ const wrapped = (graph: ReturnType<typeof fakeFacebook>) => {
     const aged =
       Duration.isZero(messagesAge) ||
       !request.path.includes("/t_") ||
-      typeof reply.body !== "object" ||
-      reply.body === null
+      !Predicate.isObjectOrArray(reply.body)
         ? reply
         : {
             ...reply,
@@ -102,6 +110,7 @@ const setUp = (humanAgent: boolean) =>
       server: null,
     });
     if (page === undefined) return yield* Effect.die("one Page");
+
     return { graph, wrapper, inbox, secret: page.secret };
   }).pipe(Effect.scoped);
 

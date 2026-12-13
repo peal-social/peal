@@ -114,7 +114,7 @@ const ScriptedWriter = Layer.effect(
               { type: "text-end", id },
               { ...finish, reason: "stop" },
             ];
-            const call = (name: string, input: unknown) => [
+            const call = <T>(name: string, input: T) => [
               { type: "tool-call", id, name, params: { input } },
               finish,
             ];
@@ -156,6 +156,7 @@ const ScriptedWriter = Layer.effect(
                 ],
               });
             }
+
             return Stream.fromIterable(parts as ReadonlyArray<never>);
           }),
         ),
@@ -232,10 +233,12 @@ const opened = (name: string) =>
         }),
       ),
     ).pipe(Effect.orDie);
-    const { socialAccountId } = yield* Schema.decodeUnknownEffect(Connected)(
-      yield* response.json,
-    ).pipe(Effect.orDie);
+    const body = yield* response.json;
+    const { socialAccountId } = yield* Schema.decodeUnknownEffect(Connected)(body).pipe(
+      Effect.orDie,
+    );
     yield* Ref.set(Target, socialAccountId);
+
     return { workspaceId, owner };
   });
 
@@ -267,6 +270,7 @@ const write = (
         { headers, consistency: "strong" },
       )
       .pipe(Effect.orDie);
+
     return { conversationId, headers };
   });
 
@@ -425,9 +429,10 @@ describe("the agent", () => {
         );
         assert.deepStrictEqual(suggestion, { _tag: "text", text: "Our launch (friendly)" });
         const assistant = yield* AssistantInternalApi.Client;
-        const usage = yield* assistant.Usage.get(
-          dayId(workspaceId, calendarDayOf(yield* DateTime.now)),
-        ).pipe(Effect.orDie);
+        const now = yield* DateTime.now;
+        const usage = yield* assistant.Usage.get(dayId(workspaceId, calendarDayOf(now))).pipe(
+          Effect.orDie,
+        );
         assert.include(JSON.stringify(usage), workspaceId);
         // Without the permission, the round is refused, and the route says why.
         const refused = yield* suggestAs(
@@ -451,7 +456,7 @@ describe("the agent", () => {
       Effect.gen(function* () {
         const { workspaceId, owner } = yield* opened("agent-routes");
         const headers = { ...browser(owner, workspaceId), "content-type": "application/json" };
-        const post = (path: string, body: unknown, as: Record<string, string> = headers) =>
+        const post = <T>(path: string, body: T, as: Record<string, string> = headers) =>
           HttpClient.execute(
             HttpClientRequest.post(path).pipe(
               HttpClientRequest.setHeaders(as),

@@ -45,7 +45,7 @@ const served = (settings: Record<string, string>) => {
 
 const Answer = Schema.Struct({ status: Schema.Finite, body: Schema.Unknown });
 
-const call = (method: "GET" | "POST", path: string, body?: unknown) =>
+const call = <T = undefined>(method: "GET" | "POST", path: string, body?: T) =>
   Effect.gen(function* () {
     const base = HttpClientRequest.make(method)(path).pipe(
       HttpClientRequest.setHeaders({ "x-forwarded-for": "192.0.2.10" }),
@@ -56,6 +56,7 @@ const call = (method: "GET" | "POST", path: string, body?: unknown) =>
         : HttpClientRequest.bodyText(base, JSON.stringify(body), "application/json");
     const response = yield* HttpClient.execute(request);
     const text = yield* response.text;
+
     const parsed: unknown = text === "" ? null : JSON.parse(text);
     return Schema.decodeSync(Answer)({ status: response.status, body: parsed });
   }).pipe(Effect.orDie);
@@ -72,11 +73,13 @@ const form = {
 describe("the contract functions on a server that does not bill", () => {
   it.live("say so, and take no request", () =>
     Effect.gen(function* () {
-      assert.deepStrictEqual(yield* call("GET", "/api/contract-functions"), {
+      const status = yield* call("GET", "/api/contract-functions");
+      assert.deepStrictEqual(status, {
         status: 200,
         body: { enabled: false },
       });
-      assert.deepStrictEqual(yield* call("POST", "/api/contract-requests", form), {
+      const submitted = yield* call("POST", "/api/contract-requests", form);
+      assert.deepStrictEqual(submitted, {
         status: 409,
         body: { _tag: "BillingOff" },
       });
@@ -91,7 +94,8 @@ describe.skipIf(mock.url === "")("the contract functions on a server that bills"
     "take a request, answer when it came and nothing else, and five an hour from one address",
     () =>
       Effect.gen(function* () {
-        assert.deepStrictEqual(yield* call("GET", "/api/contract-functions"), {
+        const status = yield* call("GET", "/api/contract-functions");
+        assert.deepStrictEqual(status, {
           status: 200,
           body: { enabled: true },
         });
@@ -115,16 +119,18 @@ describe.skipIf(mock.url === "")("the contract functions on a server that bills"
           })).status,
           400,
         );
-        assert.deepStrictEqual(
-          yield* call("POST", "/api/contract-requests", { ...form, desiredOn: "2099-01-01" }),
-          {
-            status: 400,
-            body: { _tag: "DesiredDayTooFar", horizonDays: 400 },
-          },
-        );
+        const tooFar = yield* call("POST", "/api/contract-requests", {
+          ...form,
+          desiredOn: "2099-01-01",
+        });
+        assert.deepStrictEqual(tooFar, {
+          status: 400,
+          body: { _tag: "DesiredDayTooFar", horizonDays: 400 },
+        });
         assert.strictEqual((yield* call("POST", "/api/contract-requests", form)).status, 201);
         // The sixth of the hour, the refused ones counted.
-        assert.deepStrictEqual(yield* call("POST", "/api/contract-requests", form), {
+        const rateLimited = yield* call("POST", "/api/contract-requests", form);
+        assert.deepStrictEqual(rateLimited, {
           status: 429,
           body: { _tag: "TooManyRequests" },
         });
@@ -134,21 +140,17 @@ describe.skipIf(mock.url === "")("the contract functions on a server that bills"
   it.live("a link that names no request opens nothing, without saying why", () =>
     Effect.gen(function* () {
       const notFound = { status: 404, body: { _tag: "ContractRequestNotFound" } };
-      assert.deepStrictEqual(
-        yield* call("POST", "/api/contract-requests/preview", { token: "req.forged" }),
-        notFound,
-      );
-      assert.deepStrictEqual(
-        yield* call("POST", "/api/contract-requests/status", { token: "" }),
-        notFound,
-      );
-      assert.deepStrictEqual(
-        yield* call("POST", "/api/contract-requests/confirm", {
-          token: "req.forged",
-          workspaceId: "ws-synthetic",
-        }),
-        notFound,
-      );
+      const preview = yield* call("POST", "/api/contract-requests/preview", {
+        token: "req.forged",
+      });
+      assert.deepStrictEqual(preview, notFound);
+      const status = yield* call("POST", "/api/contract-requests/status", { token: "" });
+      assert.deepStrictEqual(status, notFound);
+      const confirm = yield* call("POST", "/api/contract-requests/confirm", {
+        token: "req.forged",
+        workspaceId: "ws-synthetic",
+      });
+      assert.deepStrictEqual(confirm, notFound);
     }).pipe(Effect.provide(served(billing))),
   );
 });

@@ -312,7 +312,8 @@ export const memoryBroadcastStore = (
       }),
     page: (workspaceId, filter, page) =>
       Effect.sync(() => {
-        const all = [...state.broadcasts.values()]
+        const all = state.broadcasts
+          .values()
           .filter((row) => {
             if (row.workspaceId !== workspaceId) return false;
             if (filter.status !== undefined && row.status !== filter.status) return false;
@@ -325,6 +326,7 @@ export const memoryBroadcastStore = (
             return true;
           })
           .map((row) => ({ at: row.createdAt, id: row.broadcastId, row: withCounts(row) }))
+          .toArray()
           .sort(newestFirst)
           .filter((entry) =>
             Option.match(page.after, {
@@ -363,13 +365,15 @@ export const memoryBroadcastStore = (
       }),
     pageRecipients: (workspaceId, broadcastId, filter, page) =>
       Effect.sync(() => {
-        const all = [...state.recipients.values()]
+        const all = state.recipients
+          .values()
           .filter((r) => {
             if (r.workspaceId !== workspaceId || r.broadcastId !== broadcastId) return false;
             if (filter.status !== undefined && r.status !== filter.status) return false;
             return true;
           })
           .map((r) => ({ at: r.createdAt, id: r.contactId, row: r }))
+          .toArray()
           .sort(newestFirst)
           .filter((entry) =>
             Option.match(page.after, {

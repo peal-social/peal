@@ -39,7 +39,8 @@ const postJson = <A, I, Out, E, R>(
     on
       ? Effect.gen(function* () {
           const request = yield* HttpServerRequest;
-          const body = yield* Schema.decodeUnknownEffect(schema)(yield* request.json);
+          const rawJson = yield* request.json;
+          const body = yield* Schema.decodeUnknownEffect(schema)(rawJson);
           const payload = yield* handle(body, request);
           return yield* HttpServerResponse.json(payload);
         }).pipe(
@@ -103,6 +104,7 @@ const userIdOf = (email: string) =>
     const found = yield* Effect.promise(() =>
       context.internalAdapter.findUserByEmail(email.toLowerCase()),
     );
+
     return found === null ? yield* Effect.fail("unknown" as const) : found.user.id;
   });
 
@@ -142,6 +144,7 @@ export const guardTestRoutes = Effect.map(testRoutesOn, (value) => {
 export const TestRoutes = Layer.unwrap(
   Effect.gen(function* () {
     const { on, guarded } = yield* guardTestRoutes;
+
     return Layer.mergeAll(
       postJson(on, "/test/workspace", NewWorkspace, (body, request) =>
         Effect.gen(function* () {
@@ -150,13 +153,15 @@ export const TestRoutes = Layer.unwrap(
             consistency: "strong",
             headers: atSurface("api", request.headers),
           });
+
           return { workspaceId: body.workspaceId };
         }),
       ),
       postJson(on, "/test/connect", SignIn, (body, request) =>
         Effect.gen(function* () {
+          const socialAccounts = yield* SocialAccountsInternalApi.Client;
           const socialAccountId = yield* connectReached(
-            yield* SocialAccountsInternalApi.Client,
+            socialAccounts,
             atSurface("api", request.headers),
             {
               workspaceId: body.workspaceId,
@@ -180,6 +185,7 @@ export const TestRoutes = Layer.unwrap(
                   : [...body.scopes],
             },
           );
+
           return { socialAccountId };
         }),
       ),
@@ -189,8 +195,10 @@ export const TestRoutes = Layer.unwrap(
         guarded(
           Effect.gen(function* () {
             const request = yield* HttpServerRequest;
-            const mode = yield* Schema.decodeUnknownEffect(FakeMode)(yield* request.json);
+            const rawJson = yield* request.json;
+            const mode = yield* Schema.decodeUnknownEffect(FakeMode)(rawJson);
             yield* (yield* FakePlatform).set(mode);
+
             return HttpServerResponse.empty({ status: 204 });
           }).pipe(Effect.orElseSucceed(() => HttpServerResponse.empty({ status: 400 }))),
         ),
@@ -216,12 +224,14 @@ export const TestRoutes = Layer.unwrap(
         guarded(
           Effect.gen(function* () {
             const request = yield* HttpServerRequest;
-            const body = yield* Schema.decodeUnknownEffect(Roles)(yield* request.json);
+            const rawJson = yield* request.json;
+            const body = yield* Schema.decodeUnknownEffect(Roles)(rawJson);
             const userId = yield* userIdOf(body.email);
             const context = yield* authContext;
             yield* Effect.promise(() =>
               context.internalAdapter.updateUser(userId, { role: body.role }),
             );
+
             return HttpServerResponse.empty({ status: 204 });
           }).pipe(Effect.orElseSucceed(() => HttpServerResponse.empty({ status: 400 }))),
         ),
@@ -232,7 +242,8 @@ export const TestRoutes = Layer.unwrap(
         guarded(
           Effect.gen(function* () {
             const request = yield* HttpServerRequest;
-            const body = yield* Schema.decodeUnknownEffect(Aged)(yield* request.json);
+            const rawJson = yield* request.json;
+            const body = yield* Schema.decodeUnknownEffect(Aged)(rawJson);
             const userId = yield* userIdOf(body.email);
             const context = yield* authContext;
             const back = body.hours * 3_600_000;
@@ -273,6 +284,7 @@ export const TestRoutes = Layer.unwrap(
                 }),
               { concurrency: 1 },
             );
+
             return HttpServerResponse.empty({ status: 204 });
           }).pipe(Effect.orElseSucceed(() => HttpServerResponse.empty({ status: 400 }))),
         ),
@@ -288,8 +300,10 @@ export const TestRoutes = Layer.unwrap(
             if ((yield* files.get(key)) !== undefined && request.headers["if-none-match"] === "*") {
               return HttpServerResponse.empty({ status: 412 });
             }
-            const bytes = new Uint8Array(yield* request.arrayBuffer);
+            const buffer = yield* request.arrayBuffer;
+            const bytes = new Uint8Array(buffer);
             yield* files.put(key, { bytes, contentType: request.headers["content-type"] ?? "" });
+
             return HttpServerResponse.empty({ status: 200, headers: bucketCors });
           }).pipe(
             Effect.orElseSucceed(() =>
@@ -306,6 +320,7 @@ export const TestRoutes = Layer.unwrap(
             const file = yield* (yield* MemoryFiles).get(
               bucketKeyOf((yield* HttpServerRequest).url),
             );
+
             return file === undefined
               ? HttpServerResponse.empty({ status: 404, headers: bucketCors })
               : HttpServerResponse.uint8Array(file.bytes, {

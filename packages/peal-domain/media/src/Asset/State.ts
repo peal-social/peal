@@ -128,16 +128,12 @@ export const isLive = (s: AssetState): s is Live =>
 export const Status = Schema.Literals(["pending", "checking", "uploaded", "ready", "rejected"]);
 export type Status = typeof Status.Type;
 
-export const statusOf = (s: Live): Status =>
-  s._tag === "Pending"
-    ? s.checking
-      ? "checking"
-      : "pending"
-    : s._tag === "Uploaded"
-      ? "uploaded"
-      : s._tag === "Ready"
-        ? "ready"
-        : "rejected";
+export const statusOf = (s: Live): Status => {
+  if (s._tag === "Pending") return s.checking ? "checking" : "pending";
+  if (s._tag === "Uploaded") return "uploaded";
+  if (s._tag === "Ready") return "ready";
+  return "rejected";
+};
 
 /** The bytes a file counts against its workspace's storage: none once refused, expired or deleted. */
 export const countedBytes = (s: AssetState): number =>

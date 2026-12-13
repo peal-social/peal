@@ -2,6 +2,7 @@ import { and, desc, eq, gte, inArray, lt, lte, sql } from "drizzle-orm";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";
 import {
@@ -95,6 +96,7 @@ export const DrizzleContactStore = <E, R>(url: Effect.Effect<Redacted.Redacted<s
           ],
           { concurrency: 1 },
         );
+
         const channelsByContact = new Map<string, Array<ContactChannel>>();
         for (const ch of channelRows) {
           const list = channelsByContact.get(ch.contactId) ?? [];
@@ -214,6 +216,7 @@ export const DrizzleContactStore = <E, R>(url: Effect.Effect<Redacted.Redacted<s
                   }),
               );
             }
+
             return { ...contact, tags };
           }),
         get: (workspaceId, contactId) => loadOne(workspaceId, contactId),
@@ -276,6 +279,7 @@ export const DrizzleContactStore = <E, R>(url: Effect.Effect<Redacted.Redacted<s
               ],
               { concurrency: 1, discard: true },
             );
+
             return true;
           }),
         page: (workspaceId, filter, page) =>
@@ -334,6 +338,7 @@ export const DrizzleContactStore = <E, R>(url: Effect.Effect<Redacted.Redacted<s
                 .limit(page.take + 1),
             );
             const hydrated = yield* hydrate(rows);
+
             return pageOf(hydrated, page.take, (row) => ({
               at: row.lastInteractionAt ?? row.createdAt,
               id: row.contactId,
@@ -383,57 +388,61 @@ export const DrizzleContactStore = <E, R>(url: Effect.Effect<Redacted.Redacted<s
             );
             if (rows.length === 0) return { affected: 0 };
             const foundIds = rows.map((r) => r.contactId);
-            switch (action._tag) {
-              case "AddTags": {
+            return yield* Match.valueTags(action, {
+              AddTags: (a) => {
                 const updatedAt = dateOf(at);
                 const updates = rows.map((row) => ({
                   contactId: row.contactId,
-                  tags: JSON.stringify(normalizeTags([...row.tags, ...action.tags])),
+                  tags: JSON.stringify(normalizeTags([...row.tags, ...a.tags])),
                 }));
-                for (const part of chunked(updates)) {
-                  const values = sql.join(
-                    part.map((u) => sql`(${u.contactId}::text, ${u.tags}::jsonb)`),
-                    sql`, `,
-                  );
-                  yield* run(
-                    db.execute(
-                      sql`UPDATE ${contacts} AS c SET tags = v.tags, updated_at = ${updatedAt} FROM (VALUES ${values}) AS v(contact_id, tags) WHERE c.contact_id = v.contact_id`,
-                    ),
-                  );
-                }
-                return { affected: rows.length };
-              }
-              case "RemoveTags": {
+                return Effect.forEach(
+                  chunked(updates),
+                  (part) => {
+                    const values = sql.join(
+                      part.map((u) => sql`(${u.contactId}::text, ${u.tags}::jsonb)`),
+                      sql`, `,
+                    );
+                    return run(
+                      db.execute(
+                        sql`UPDATE ${contacts} AS c SET tags = v.tags, updated_at = ${updatedAt} FROM (VALUES ${values}) AS v(contact_id, tags) WHERE c.contact_id = v.contact_id`,
+                      ),
+                    );
+                  },
+                  { concurrency: 1, discard: true },
+                ).pipe(Effect.as({ affected: rows.length }));
+              },
+              RemoveTags: (a) => {
                 const updatedAt = dateOf(at);
-                const remove = new Set(normalizeTags(action.tags));
+                const remove = new Set(normalizeTags(a.tags));
                 const updates = rows.map((row) => ({
                   contactId: row.contactId,
                   tags: JSON.stringify(row.tags.filter((t) => !remove.has(t))),
                 }));
-                for (const part of chunked(updates)) {
-                  const values = sql.join(
-                    part.map((u) => sql`(${u.contactId}::text, ${u.tags}::jsonb)`),
-                    sql`, `,
-                  );
-                  yield* run(
-                    db.execute(
-                      sql`UPDATE ${contacts} AS c SET tags = v.tags, updated_at = ${updatedAt} FROM (VALUES ${values}) AS v(contact_id, tags) WHERE c.contact_id = v.contact_id`,
-                    ),
-                  );
-                }
-                return { affected: rows.length };
-              }
-              case "SetSubscribed": {
-                yield* run(
+                return Effect.forEach(
+                  chunked(updates),
+                  (part) => {
+                    const values = sql.join(
+                      part.map((u) => sql`(${u.contactId}::text, ${u.tags}::jsonb)`),
+                      sql`, `,
+                    );
+                    return run(
+                      db.execute(
+                        sql`UPDATE ${contacts} AS c SET tags = v.tags, updated_at = ${updatedAt} FROM (VALUES ${values}) AS v(contact_id, tags) WHERE c.contact_id = v.contact_id`,
+                      ),
+                    );
+                  },
+                  { concurrency: 1, discard: true },
+                ).pipe(Effect.as({ affected: rows.length }));
+              },
+              SetSubscribed: (a) =>
+                run(
                   db
                     .update(contacts)
-                    .set({ isSubscribed: action.isSubscribed, updatedAt: dateOf(at) })
+                    .set({ isSubscribed: a.isSubscribed, updatedAt: dateOf(at) })
                     .where(inArray(contacts.contactId, foundIds)),
-                );
-                return { affected: foundIds.length };
-              }
-              case "Delete": {
-                yield* Effect.all(
+                ).pipe(Effect.as({ affected: foundIds.length })),
+              Delete: () =>
+                Effect.all(
                   [
                     run(db.delete(contacts).where(inArray(contacts.contactId, foundIds))),
                     run(
@@ -448,10 +457,8 @@ export const DrizzleContactStore = <E, R>(url: Effect.Effect<Redacted.Redacted<s
                     ),
                   ],
                   { concurrency: 1, discard: true },
-                );
-                return { affected: foundIds.length };
-              }
-            }
+                ).pipe(Effect.as({ affected: foundIds.length })),
+            });
           }),
         linkParticipants: ({
           workspaceId,
@@ -561,6 +568,7 @@ export const DrizzleContactStore = <E, R>(url: Effect.Effect<Redacted.Redacted<s
                   ),
                 ),
             );
+
             return [
               ...new Set(
                 rows.map((r) =>
@@ -713,6 +721,7 @@ export const DrizzleContactStore = <E, R>(url: Effect.Effect<Redacted.Redacted<s
                   ),
                 ),
             );
+
             return true;
           }),
         forgetSocialAccount: (socialAccountId) =>
@@ -771,6 +780,7 @@ export const DrizzleBroadcastStore = <E, R>(url: Effect.Effect<Redacted.Redacted
             .where(inArray(broadcastRecipients.broadcastId, [...ids]))
             .groupBy(broadcastRecipients.broadcastId, broadcastRecipients.status),
         );
+
         for (const row of rows) {
           const cur = map.get(row.broadcastId) ?? zeroCounts();
           const n = Number(row.count);
@@ -791,6 +801,7 @@ export const DrizzleBroadcastStore = <E, R>(url: Effect.Effect<Redacted.Redacted
       ) {
         if (rows.length === 0) return [] as ReadonlyArray<BroadcastFact>;
         const counts = yield* countsByBroadcast(rows.map((r) => r.broadcastId));
+
         return rows.map((row): BroadcastFact => ({
           broadcastId: BroadcastId.make(row.broadcastId),
           workspaceId: WorkspaceId.make(row.workspaceId),
@@ -862,6 +873,7 @@ export const DrizzleBroadcastStore = <E, R>(url: Effect.Effect<Redacted.Redacted
                 updatedAt: dateOf(broadcast.updatedAt),
               }),
             );
+
             return { ...broadcast, tags, counts: zeroCounts() };
           }),
         get: (workspaceId, broadcastId) => loadOne(workspaceId, broadcastId),
@@ -907,6 +919,7 @@ export const DrizzleBroadcastStore = <E, R>(url: Effect.Effect<Redacted.Redacted
                 .delete(broadcastRecipients)
                 .where(eq(broadcastRecipients.broadcastId, broadcastId)),
             );
+
             return true;
           }),
         page: (workspaceId, filter, page) =>
@@ -932,6 +945,7 @@ export const DrizzleBroadcastStore = <E, R>(url: Effect.Effect<Redacted.Redacted
                 .limit(page.take + 1),
             );
             const hydrated = yield* hydrateBroadcasts(rows);
+
             return pageOf(hydrated, page.take, (row) => ({
               at: row.createdAt,
               id: row.broadcastId,
@@ -968,6 +982,7 @@ export const DrizzleBroadcastStore = <E, R>(url: Effect.Effect<Redacted.Redacted
               added += inserted.length;
             }
             const counts = yield* countsByBroadcast([broadcastId]);
+
             return { added, total: counts.get(broadcastId)?.total ?? 0 };
           }),
         pageRecipients: (workspaceId, broadcastId, filter, page) =>
@@ -1093,6 +1108,7 @@ export const DrizzleBroadcastStore = <E, R>(url: Effect.Effect<Redacted.Redacted
                 .returning(),
             );
             const hydrated = yield* hydrateBroadcasts(updated);
+
             return Option.fromUndefinedOr(hydrated[0]);
           }),
         claimStaleBroadcast: (workspaceId, broadcastId, staleBefore, at) =>
@@ -1112,6 +1128,7 @@ export const DrizzleBroadcastStore = <E, R>(url: Effect.Effect<Redacted.Redacted
                 .returning(),
             );
             const hydrated = yield* hydrateBroadcasts(updated);
+
             return Option.fromUndefinedOr(hydrated[0]);
           }),
         heartbeatSending: (workspaceId, broadcastId, at) =>
@@ -1167,6 +1184,7 @@ export const DrizzleBroadcastStore = <E, R>(url: Effect.Effect<Redacted.Redacted
                 .returning(),
             );
             const hydrated = yield* hydrateBroadcasts(updated);
+
             return Option.fromUndefinedOr(hydrated[0]);
           }),
         dueScheduled: (before, limit) =>
@@ -1255,6 +1273,7 @@ export const DrizzleInboxAnalyticsStore = <E, R>(
             .where(inArray(messages.conversationId, [...conversationIds]))
             .orderBy(messages.sentAt),
         );
+
         for (const row of rows) {
           let list = grouped.get(row.conversationId);
           if (list === undefined) {
@@ -1445,6 +1464,7 @@ export const DrizzleInboxAnalyticsStore = <E, R>(
             const grouped = yield* loadMessagesByConversations(
               convRows.map((c) => c.conversationId),
             );
+
             const fromMs = DateTime.toEpochMillis(filter.fromUtc);
             const toMs = DateTime.toEpochMillis(filter.toUtcExclusive);
             const out: Array<ConversationAnalyticsRecord> = [];
@@ -1496,6 +1516,7 @@ export const DrizzleInboxAnalyticsStore = <E, R>(
             );
             if (c === undefined) return Option.none();
             const grouped = yield* loadMessagesByConversations([c.conversationId]);
+
             return Option.some({
               conversationId: ConversationId.make(c.conversationId),
               workspaceId: WorkspaceId.make(c.workspaceId),

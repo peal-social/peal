@@ -1,6 +1,7 @@
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { FailureReason } from "peal-domain-inbox/Comment/Reply";
@@ -133,13 +134,13 @@ export const instanceOf = (named: string): Option.Option<string> => {
 };
 
 /** The entities a status's HTML escapes, each decoded once. */
-const entities: Readonly<Record<string, string>> = {
-  "&amp;": "&",
-  "&lt;": "<",
-  "&gt;": ">",
-  "&quot;": '"',
-  "&#39;": "'",
-};
+const entities: ReadonlyMap<string, string> = new Map([
+  ["&amp;", "&"],
+  ["&lt;", "<"],
+  ["&gt;", ">"],
+  ["&quot;", '"'],
+  ["&#39;", "'"],
+]);
 
 /**
  * A status's HTML without its tags: each tag removed, then any `<` left
@@ -154,7 +155,7 @@ const withoutTags = (html: string): string => html.replace(/<[^>]*>/gu, "").repl
 const textOf = (html: string) =>
   withoutTags(html.replace(/<br\s*\/?>/giu, "\n").replace(/<\/p>\s*<p>/giu, "\n\n")).replace(
     /&(?:amp|lt|gt|quot|#39);/gu,
-    (entity) => entities[entity] ?? entity,
+    (entity) => entities.get(entity) ?? entity,
   );
 
 /**
@@ -226,12 +227,13 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
         ? SignInRefused.make({ reason: "failed" })
         : Unavailable.make({ code: `http${answer.status}` });
 
-    const unreachable = (noAnswer: NoAnswer) =>
-      noAnswer.reason === "unknownHost"
-        ? SignInRefused.make({ reason: "invalidServer" })
-        : noAnswer.sent === "unsent" && noAnswer.reason !== "lookupFailed"
-          ? SignInRefused.make({ reason: "serverNotAllowed" })
-          : unanswered(noAnswer);
+    const unreachable = (noAnswer: NoAnswer) => {
+      if (noAnswer.reason === "unknownHost") return SignInRefused.make({ reason: "invalidServer" });
+      if (noAnswer.sent === "unsent" && noAnswer.reason !== "lookupFailed") {
+        return SignInRefused.make({ reason: "serverNotAllowed" });
+      }
+      return unanswered(noAnswer);
+    };
 
     const scopesOf = (instance: string) =>
       http
@@ -286,6 +288,7 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
           scopes,
         };
         yield* apps.save(app);
+
         return app;
       });
 
@@ -319,6 +322,7 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
           scope: requestedScope,
           state,
         }).toString();
+
         return { url: url.href, kept: verifier, server: instance.value };
       });
 
@@ -372,6 +376,7 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
         const account = yield* readAs(Account)(accountAnswer).pipe(
           Effect.mapError(() => SignInRefused.make({ reason: "failed" })),
         );
+
         const host = new URL(server).host;
         const reached: Reached = {
           // An account's id is unique on its instance only: `<id>@<host>`.
@@ -443,6 +448,7 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
           if (answer.status === 202) yield* processed(call.grant.secret, id);
           ids.push(id);
         }
+
         return ids;
       });
 
@@ -477,7 +483,11 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
     };
 
     /** Posts a status under the call's Idempotency-Key, which the instance keeps an hour. */
-    const postStatus = (secret: Secret, idempotencyKey: string, status: Record<string, unknown>) =>
+    const postStatus = (
+      secret: Secret,
+      idempotencyKey: string,
+      status: Readonly<Record<string, Schema.Json | undefined>>,
+    ) =>
       Effect.gen(function* () {
         const answer = yield* api(secret, {
           method: "POST",
@@ -487,6 +497,7 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
         }).pipe(Effect.catchTag("NoAnswer", (noAnswer) => Effect.succeed(noAnswer)));
         if ("_tag" in answer) return yield* unknownOutcome(answer);
         if (answer.status !== 200) return yield* refusalOf(answer);
+
         const posted = bodyAs(Status)(answer);
         const outcome: Outcome = Option.isSome(posted)
           ? {
@@ -538,6 +549,7 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
     const resume = (call: PublishCall) =>
       Effect.gen(function* () {
         if (yield* withinKey(call.startedAt)) return yield* publishWith(call, true);
+
         const unknown: Outcome = { _tag: "Unknown", reason: "noResponse" };
         return unknown;
       });
@@ -553,6 +565,7 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
         }).pipe(Effect.catchTag("NoAnswer", (noAnswer) => Effect.fail(unanswered(noAnswer))));
         if (answer.status === 404) return { alreadyGone: true };
         if (answer.status !== 200) return yield* refusalOf(answer);
+
         return { alreadyGone: false };
       });
 
@@ -617,6 +630,7 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
             }).pipe(Effect.catchTag("NoAnswer", (noAnswer) => Effect.succeed(noAnswer)));
             if ("_tag" in answer) return yield* unknownOutcome(answer);
             if (answer.status !== 200) return yield* refusalOf(answer);
+
             const reblog = bodyAs(Status)(answer);
             const outcome: Outcome = Option.isSome(reblog)
               ? {
@@ -635,6 +649,7 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
     const findReply = (call: ReplyCall) =>
       Effect.gen(function* () {
         if (call.kind === "repost" || (yield* withinKey(call.startedAt))) return yield* reply(call);
+
         const unknown: Outcome = { _tag: "Unknown", reason: "noResponse" };
         return unknown;
       });
@@ -668,6 +683,7 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
         if (answer.status === 404) return { _tag: "Missing" } satisfies PostRead;
         if (answer.status !== 200) return yield* readRefusal(answer);
         const status = yield* readAs(Status)(answer);
+
         const counted: PostRead = {
           _tag: "Counted",
           counts: {
@@ -686,6 +702,7 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
         const answer = yield* read(grant.secret, "/api/v1/accounts/verify_credentials");
         if (answer.status !== 200) return yield* readRefusal(answer);
         const account = yield* readAs(Account)(answer);
+
         const counts: AccountCounts = {
           followers: account.followers_count ?? null,
           following: account.following_count ?? null,
@@ -709,6 +726,7 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
         );
         if (answer.status !== 200) return yield* readRefusal(answer);
         const statuses = yield* readAs(Schema.Array(Status))(answer);
+
         return statuses.flatMap((status): ReadonlyArray<RecentPost> => {
           if (status.visibility === "direct") return [];
           const publishedAt = DateTime.make(status.created_at ?? "");
@@ -761,6 +779,7 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
         if (answer.status === 404 || answer.status === 410) return { _tag: "Missing" as const };
         if (answer.status !== 200) return yield* readRefusal(answer);
         const { descendants } = yield* readAs(Context)(answer);
+
         const own = secret.account?.id ?? "";
         const host = hostOf(secret);
         const parts = new Set([platformPostId]);
@@ -823,14 +842,23 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
         );
         if (answer.status !== 200) return yield* readRefusal(answer);
         const statuses = yield* readAs(Schema.Array(Status))(answer);
+
         const items: ReadonlyArray<ExternalPost> = statuses.map((status) => {
           const mediaCount = status.media_attachments?.length ?? 0;
+          let mediaType: ExternalPost["mediaType"];
+          if (mediaCount > 1) {
+            mediaType = "carousel";
+          } else if (mediaCount === 1) {
+            mediaType = "image";
+          } else {
+            mediaType = "text";
+          }
           return {
             platformPostId: status.id,
             permalink: status.url ?? status.uri ?? null,
             text: textOf(status.content ?? ""),
             publishedAt: status.created_at === undefined ? null : createdAtOf(status),
-            mediaType: mediaCount > 1 ? "carousel" : mediaCount === 1 ? "image" : "text",
+            mediaType,
             likes: status.favourites_count ?? null,
             comments: status.replies_count ?? null,
             shares: status.reblogs_count ?? null,
@@ -858,7 +886,7 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
     const sendStatus = (
       secret: Secret,
       idempotencyKey: string,
-      status: Record<string, unknown>,
+      status: Readonly<Record<string, Schema.Json | undefined>>,
       mode: "send" | "resume",
       gone: FailureReason,
     ) =>
@@ -898,6 +926,7 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
           return yield* inboxRefused("reconnectNeeded");
         if (answer.status === 429) return yield* inboxRefused("rateLimited");
         if (answer.status === 404 || answer.status === 410) return yield* inboxRefused(gone);
+
         return answer.status === 401 || answer.status === 403
           ? yield* inboxRefused("platformUnavailable")
           : yield* inboxRefused("refused");
@@ -910,15 +939,17 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
       );
 
     /** A read the inbox makes before a send: the token refused, or the instance unavailable. */
-    const readForSend = (failure: TokenRefused | Unavailable | RateLimited) =>
-      InboxRefused.make({
-        reason:
-          failure._tag === "TokenRefused"
-            ? "reconnectNeeded"
-            : failure._tag === "RateLimited"
-              ? "rateLimited"
-              : "platformUnavailable",
-      });
+    const readForSend = (failure: TokenRefused | Unavailable | RateLimited) => {
+      let reason: FailureReason;
+      if (failure._tag === "TokenRefused") {
+        reason = "reconnectNeeded";
+      } else if (failure._tag === "RateLimited") {
+        reason = "rateLimited";
+      } else {
+        reason = "platformUnavailable";
+      }
+      return InboxRefused.make({ reason });
+    };
 
     /**
      * A reply to someone's comment: the comment read first (gone, it is
@@ -957,6 +988,7 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
         const listed = yield* read(secret, path);
         if (listed.status !== 200) return yield* readRefusal(listed);
         const conversations = yield* readAs(Schema.Array(Conversation))(listed);
+
         return { conversations, next: nextPageOf(listed, secret.account?.server ?? "") };
       });
 
@@ -975,7 +1007,10 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
             if (answered.status === 404 || answered.status === 410)
               return Option.none<typeof Context.Type>();
             if (answered.status !== 200) return yield* readRefusal(answered);
-            return Option.some(yield* readAs(Context)(answered));
+
+            const context = yield* readAs(Context)(answered);
+
+            return Option.some(context);
           });
         const opens = (status: Status) =>
           status.in_reply_to_id === undefined || status.in_reply_to_id === null;
@@ -989,6 +1024,7 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
           };
         }
         const whole = yield* contextAt(first.id);
+
         if (Option.isNone(whole))
           return { complete: false, statuses: [...(around.value.ancestors ?? []), last] };
         return {
@@ -1010,7 +1046,8 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
     const readMessages = (secret: Secret, revisions: ReadonlyMap<string, string | null>) =>
       Effect.gen(function* () {
         const own = secret.account?.id ?? "";
-        const since = DateTime.subtractDuration(yield* DateTime.now, messagesKept);
+        const now = yield* DateTime.now;
+        const since = DateTime.subtractDuration(now, messagesKept);
         const conversations: Array<ReadConversation> = [];
         let path: string | null = `/api/v1/conversations?limit=${conversationPage}`;
         let listedWhole = true;
@@ -1052,7 +1089,8 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
               request: false,
               revision: last.id,
               complete: whole.complete,
-              messages: [...statuses.values()]
+              messages: statuses
+                .values()
                 .filter(
                   (status) =>
                     status.visibility === "direct" &&
@@ -1069,7 +1107,8 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
                   text: textOf(status.content ?? ""),
                   sentAt: createdAtOf(status),
                   files: status.media_attachments?.length ?? 0,
-                })),
+                }))
+                .toArray(),
               deleted: [],
             });
           }
@@ -1079,6 +1118,7 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
               ? null
               : listed.next;
         }
+
         return { _tag: "Read" as const, listedWhole, conversations };
       });
 
@@ -1149,18 +1189,16 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
     const deleteStatus = (secret: Secret, statusId: string) =>
       deleteBySecret(secret, statusId).pipe(
         Effect.asVoid,
-        Effect.mapError((refusal) => {
-          switch (refusal._tag) {
-            case "TokenRefused":
-              return InboxRefused.make({ reason: "reconnectNeeded" });
-            case "RateLimited":
-              return InboxRefused.make({ reason: "rateLimited" });
-            case "Unavailable":
-              return InboxRefused.make({ reason: "platformUnavailable" });
-            default:
-              return InboxRefused.make({ reason: "refused" });
-          }
-        }),
+        Effect.mapError((refusal) =>
+          Match.value(refusal).pipe(
+            Match.tags({
+              TokenRefused: () => InboxRefused.make({ reason: "reconnectNeeded" }),
+              RateLimited: () => InboxRefused.make({ reason: "rateLimited" }),
+              Unavailable: () => InboxRefused.make({ reason: "platformUnavailable" }),
+            }),
+            Match.orElse(() => InboxRefused.make({ reason: "refused" })),
+          ),
+        ),
       );
 
     const editMessageStatus = (secret: Secret, statusId: string, text: string) =>

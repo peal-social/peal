@@ -1,4 +1,5 @@
 import type * as DateTime from "effect/DateTime";
+import * as Match from "effect/Match";
 import * as Schema from "effect/Schema";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { PostId } from "peal-domain-shared/Post.id";
@@ -138,36 +139,34 @@ export const verdictOf = (w: Weighed): Verdict => {
     w.when === null
       ? undefined
       : scheduleOf(w.when, w.now, queued._tag === "Next" ? queued.next : undefined);
-  const queue: QueueVerdict | null = (() => {
-    switch (queued._tag) {
-      case "None":
-        return null;
-      case "Refused":
-        return queued.verdict;
-      case "Next":
-        return { _tag: "Slot", at: queued.next.at };
-      case "At": {
+  const queue: QueueVerdict | null = Match.value(queued).pipe(
+    Match.withReturnType<QueueVerdict | null>(),
+    Match.tagsExhaustive({
+      None: () => null,
+      Refused: (refused) => refused.verdict,
+      Next: (next) => ({ _tag: "Slot", at: next.next.at }),
+      At: (at) => {
         if (schedule === undefined) return null;
-        const holder = holderOf(queued.queue, schedule.at);
+        const holder = holderOf(at.queue, schedule.at);
         return holder !== undefined && holder !== w.postId
-          ? { _tag: "Taken", slotId: slotIdOf(queued.queueId, schedule.at) }
+          ? { _tag: "Taken", slotId: slotIdOf(at.queueId, schedule.at) }
           : { _tag: "Slot", at: schedule.at };
-      }
-    }
-  })();
+      },
+    }),
+  );
   const pastTarget = timed
     ? w.targets.find((target) => target.schedule !== undefined && isPast(target.schedule, w.now))
     : undefined;
-  const time: TimeVerdict | null =
-    w.when === null
-      ? null
-      : pastTarget?.schedule !== undefined
-        ? { _tag: "InPast", at: pastTarget.schedule.at }
-        : schedule !== undefined
-          ? { _tag: "Kept", at: schedule.at, timeZone: schedule.timeZone }
-          : w.when._tag === "NextSlot"
-            ? null
-            : { _tag: "InPast", at: instantOf(w.when, w.now) };
+  let time: TimeVerdict | null = null;
+  if (w.when !== null) {
+    if (pastTarget?.schedule !== undefined) {
+      time = { _tag: "InPast", at: pastTarget.schedule.at };
+    } else if (schedule !== undefined) {
+      time = { _tag: "Kept", at: schedule.at, timeZone: schedule.timeZone };
+    } else if (w.when._tag !== "NextSlot") {
+      time = { _tag: "InPast", at: instantOf(w.when, w.now) };
+    }
+  }
   const digest = digestOf(w.content);
   const duplicates =
     schedule === undefined || w.allowDuplicate

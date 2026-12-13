@@ -47,20 +47,20 @@ export type Failed =
   | { readonly _tag: "Unreadable" };
 
 // The status of each of core's classes for a failed response.
-const statusOfClass: Readonly<Record<string, number>> = {
-  BadRequest: 400,
-  Unauthorized: 401,
-  Forbidden: 403,
-  NotFound: 404,
-  Conflict: 409,
-  UnprocessableEntity: 422,
-  Locked: 423,
-  TooManyRequests: 429,
-  InternalServerError: 500,
-  BadGateway: 502,
-  ServiceUnavailable: 503,
-  GatewayTimeout: 504,
-};
+const statusOfClass: ReadonlyMap<string, number> = new Map([
+  ["BadRequest", 400],
+  ["Unauthorized", 401],
+  ["Forbidden", 403],
+  ["NotFound", 404],
+  ["Conflict", 409],
+  ["UnprocessableEntity", 422],
+  ["Locked", 423],
+  ["TooManyRequests", 429],
+  ["InternalServerError", 500],
+  ["BadGateway", 502],
+  ["ServiceUnavailable", 503],
+  ["GatewayTimeout", 504],
+]);
 
 /**
  * Google's error envelope (`{ error: { code, status, errors, details } }`),
@@ -94,17 +94,16 @@ const Fields = Schema.Struct({
   body: Schema.optional(Schema.Unknown),
 });
 
-const retryAfterOf = (error: object): number | null =>
+const retryAfterOf = (error: {
+  readonly _tag: unknown;
+  readonly retryAfter?: unknown;
+}): number | null =>
   Predicate.hasProperty(error, "retryAfter") && Duration.isDuration(error.retryAfter)
     ? Duration.toMillis(error.retryAfter)
     : null;
 
 /** What Google said in a failed answer's body: its names, never its words. */
-export const answered = (
-  status: number,
-  body: unknown,
-  retryAfterMillis: number | null,
-): Failed => {
+export const answered = <T>(status: number, body: T, retryAfterMillis: number | null): Failed => {
   const envelope = envelopeOf(body);
   const error = Option.getOrUndefined(envelope)?.error;
   const details = error?.details ?? [];
@@ -140,10 +139,10 @@ export const failedOf = (error: { readonly _tag: string }): Failed => {
   if (error._tag === "GCPParseError") return { _tag: "Unreadable" };
   const none: typeof Fields.Type = {};
   const fields = Option.getOrElse(Schema.decodeUnknownOption(Fields)(error), () => none);
-  const classStatus = statusOfClass[error._tag];
+  const classStatus = statusOfClass.get(error._tag);
   if (classStatus !== undefined) return answered(classStatus, fields.body, retryAfterOf(error));
   if (error._tag === "UnknownGCPError")
-    return answered(typeof fields.status === "number" ? fields.status : 0, fields.body, null);
+    return answered(Predicate.isNumber(fields.status) ? fields.status : 0, fields.body, null);
   // The SDK could not make the request (its input, the credentials): nothing left.
   return { _tag: "NoAnswer", noAnswer: { _tag: "NoAnswer", sent: "unsent", reason: null } };
 };

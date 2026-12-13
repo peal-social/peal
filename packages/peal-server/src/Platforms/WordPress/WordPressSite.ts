@@ -211,6 +211,7 @@ export const wordpressSite = (settings: WordPressSiteSettings) =>
               url: routes.url(`/wp/v2/${taxonomy}`),
               body: json({ name: wanted }),
             });
+
             // A 400 may be the site having it under a name its search did not match: `term_exists` says which.
             if (made.status === 400) {
               const exists = bodyAs(TermExists)(made);
@@ -234,17 +235,26 @@ export const wordpressSite = (settings: WordPressSiteSettings) =>
         const cover = content.coverId === null ? undefined : addresses.get(content.coverId);
         const categories = yield* termIds(routes, "categories", content.categories);
         const tags = yield* termIds(routes, "tags", content.tags);
+
         const leavesEmptyOut = mode !== "change";
-        const fields: Record<string, unknown> = {
+        type WordPressPostFields = {
+          title: string;
+          content: string;
+          excerpt: string;
+          featured_media: number;
+          categories?: ReadonlyArray<number>;
+          tags?: ReadonlyArray<number>;
+        };
+        const fields: WordPressPostFields = {
           title: siteTitle(content),
           content: articleHtml(content.body, urlsOf(addresses)),
           // None removes the site's, as a change on the site must.
           excerpt: content.excerpt === null ? "" : escapeHtml(content.excerpt),
           featured_media: cover === undefined ? 0 : Number(cover.siteMediaId),
-          // A new post naming no category takes the site's default one, which an empty list would take away.
-          ...(leavesEmptyOut && categories.length === 0 ? {} : { categories }),
-          ...(leavesEmptyOut && tags.length === 0 ? {} : { tags }),
         };
+        // A new post naming no category takes the site's default one, which an empty list would take away.
+        if (!leavesEmptyOut || categories.length > 0) fields.categories = categories;
+        if (!leavesEmptyOut || tags.length > 0) fields.tags = tags;
         if (mode !== "create") return fields;
         if (content.siteStatus === "future" && scheduledAt !== null)
           return { ...fields, status: "future", date_gmt: isoGmt(scheduledAt) };
@@ -299,6 +309,7 @@ export const wordpressSite = (settings: WordPressSiteSettings) =>
           );
           if (posts.length < searchPageSize) break;
         }
+
         return searched(
           titled.map((post) => ({
             platformPostId: String(post.id),
@@ -324,14 +335,15 @@ export const wordpressSite = (settings: WordPressSiteSettings) =>
           }),
           body: json(fields),
         }).pipe(Effect.flatMap(read(Post, [200])));
+
         return { fields, post };
       });
 
     // Whether the site dropped the featured image sent (its library lost it, as when an administrator deleted it): it answers 0.
     const lostCover = (
-      fields: Record<string, unknown>,
+      fields: { readonly featured_media: number },
       post: { readonly featured_media?: number },
-    ) => fields["featured_media"] !== 0 && post.featured_media === 0;
+    ) => fields.featured_media !== 0 && post.featured_media === 0;
 
     /**
      * The cover the site lost goes once more, uploaded again, over the post
@@ -349,7 +361,8 @@ export const wordpressSite = (settings: WordPressSiteSettings) =>
           workspaceId: granted.workspaceId,
           assetId: content.coverId,
         });
-        const again = yield* upload(routes)(file, yield* media.bytes(file));
+        const coverBytes = yield* media.bytes(file);
+        const again = yield* upload(routes)(file, coverBytes);
         yield* send(routes, {
           method: "POST",
           url: routes.url(`/wp/v2/posts/${encodeURIComponent(platformPostId)}`, { _fields: "id" }),
@@ -383,6 +396,7 @@ export const wordpressSite = (settings: WordPressSiteSettings) =>
         const platformPostId = String(post.value.id);
         if (lostCover(fields, post.value))
           yield* coverAgain(call, routes, platformPostId, call.content);
+
         const live: Live = {
           _tag: "Live",
           platformPostId,

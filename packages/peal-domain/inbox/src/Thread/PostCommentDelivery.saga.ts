@@ -129,6 +129,7 @@ export const PostCommentDeliveryLive = PostCommentDelivery.toLayer(
           const { reply: started } = yield* threads.send(
             StartPostComment.make({ threadId, replyId }),
           );
+
           return started.call._tag === "Send"
             ? yield* ask(false, started.call.socialAccountId, started.call.startedAt)
             : ({ _tag: "Stopped" } as Called);

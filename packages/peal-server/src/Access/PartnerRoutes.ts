@@ -4,6 +4,7 @@ import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Order from "effect/Order";
 import * as Schema from "effect/Schema";
 import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
@@ -27,31 +28,25 @@ import { drawPartnerKeyId, drawPartnerSecret, partnerStartOf } from "./PartnerSe
 // Apis (the session reads it, `Authenticator`); these routes are its
 // partner's own. Every answer is JSON; a refusal names its kind.
 
-const answer = (status: number, body: unknown) => HttpServerResponse.jsonUnsafe(body, { status });
+const answer = <T>(status: number, body: T) => HttpServerResponse.jsonUnsafe(body, { status });
 
-const statusOf = (tag: string): number => {
-  switch (tag) {
-    case "Unauthorized":
-      return 401;
-    case "MissingPermission":
-    case "PersonRequired":
-    case "PermissionNotGrantable":
-    case "SecondStepRequired":
-    case "MissingScope":
-      return 403;
-    case "WorkspaceNotFound":
-    case "PartnerNotFound":
-    case "CustomerNotFound":
-      return 404;
-    case "ExternalIdTaken":
-    case "SlugTaken":
-    case "WorkspaceExists":
-    case "KeyTaken":
-      return 409;
-    default:
-      return 400;
-  }
-};
+const refusalStatuses: ReadonlyMap<string, number> = new Map([
+  ["Unauthorized", 401],
+  ["MissingPermission", 403],
+  ["PersonRequired", 403],
+  ["PermissionNotGrantable", 403],
+  ["SecondStepRequired", 403],
+  ["MissingScope", 403],
+  ["WorkspaceNotFound", 404],
+  ["PartnerNotFound", 404],
+  ["CustomerNotFound", 404],
+  ["ExternalIdTaken", 409],
+  ["SlugTaken", 409],
+  ["WorkspaceExists", 409],
+  ["KeyTaken", 409],
+]);
+
+const statusOf = (tag: string): number => refusalStatuses.get(tag) ?? 400;
 
 const refused = (failure: { readonly _tag: string }) =>
   Effect.succeed(answer(statusOf(failure._tag), failure));
@@ -128,7 +123,7 @@ export const listPartnerWorkspaces = Effect.fn(function* (
 ) {
   const access = yield* AccessInternalApi.Client;
   const all = Object.entries(caller.tenant.customers)
-    .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .toSorted(([a], [b]) => Order.String(a, b))
     .filter(([id]) => page?.after === undefined || id > page.after);
   const slice = page?.limit === undefined ? all : all.slice(0, page.limit);
   const items = yield* Effect.forEach(
@@ -140,6 +135,7 @@ export const listPartnerWorkspaces = Effect.fn(function* (
       ),
     { concurrency: 16 },
   );
+
   const last = slice.at(-1);
   return {
     items,
@@ -169,6 +165,7 @@ const slugOf = Effect.fn(function* (name: string) {
     .slice(0, 36)
     .replaceAll(/-+$/gu, "");
   const tail = (yield* randomUuid).replaceAll("-", "").slice(0, 8);
+
   return Slug.make(words.length >= 2 ? `${words}-${tail}` : `workspace-${tail}`);
 });
 
@@ -184,7 +181,11 @@ export const createPartnerWorkspace = Effect.fn(function* (
   },
 ) {
   const access = yield* AccessInternalApi.Client;
-  const workspaceId = input.workspaceId ?? WorkspaceId.make(yield* randomUuid);
+  let workspaceId = input.workspaceId;
+  if (workspaceId === undefined) {
+    const generatedId = yield* randomUuid;
+    workspaceId = WorkspaceId.make(generatedId);
+  }
   yield* access.AddCustomer(
     {
       partnerId: caller.partnerId,
@@ -214,6 +215,7 @@ export const createPartnerWorkspace = Effect.fn(function* (
       },
     );
   }
+
   return {
     id: workspaceId,
     externalId: input.externalId ?? null,
@@ -273,6 +275,7 @@ export const offboardPartnerWorkspace = Effect.fn(function* (
     { partnerId: caller.partnerId, workspaceId },
     { consistency: "strong", ...(commandId === undefined ? {} : { commandId }) },
   );
+
   return { id: workspaceId, offboarding: true };
 });
 
@@ -280,8 +283,11 @@ export const offboardPartnerWorkspace = Effect.fn(function* (
 const offboard = withScope("workspaces:delete", (caller) =>
   Effect.gen(function* () {
     const params = yield* HttpRouter.params;
+
     const workspaceId = WorkspaceId.make(params["workspaceId"] ?? "");
-    return answer(202, yield* offboardPartnerWorkspace(caller, workspaceId));
+    const result = yield* offboardPartnerWorkspace(caller, workspaceId);
+
+    return answer(202, result);
   }),
 );
 
@@ -302,6 +308,7 @@ const verifyConnectDomain = Effect.gen(function* () {
   }
   const access = yield* AccessInternalApi.Client;
   const record = yield* access.ConnectDomain.get(ConnectHost.make(domain)).pipe(Effect.orDie);
+
   return record?._tag === "Active"
     ? answer(200, { allowed: true, domain })
     : answer(404, { allowed: false });

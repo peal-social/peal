@@ -2,6 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
+import type { PostState } from "peal-domain-publishing/Post/PostState";
 import { QueueId } from "peal-domain-publishing/Queue/Slot.id";
 import { TimeZone } from "peal-domain-publishing/Schedule/TimeZone";
 import { PostId } from "peal-domain-shared/Post.id";
@@ -16,16 +17,8 @@ import {
 } from "./flow-support.ts";
 
 /** A target's live change as the post's details show it. */
-const changeOf = (state: unknown) =>
-  (
-    state as {
-      readonly targets?: ReadonlyArray<{
-        readonly change?: { readonly status: string; readonly calls: ReadonlyArray<unknown> };
-        readonly removedAt?: unknown;
-        readonly editedAt?: unknown;
-      }>;
-    }
-  ).targets?.[0];
+const changeOf = (state: PostState | null) =>
+  state?._tag === "Created" ? state.targets[0] : undefined;
 
 describe("queues and live changes", () => {
   it.live(
@@ -123,7 +116,8 @@ describe("queues and live changes", () => {
         assert.strictEqual(changeOf(removed)?.change?.status, "done");
         const post = (yield* fake.posts)[0];
         assert.deepInclude(post, { text: "Hello again, edited", edits: 1, removed: true });
-        assert.deepStrictEqual(yield* fake.callsByKind, {
+        const calls = yield* fake.callsByKind;
+        assert.deepStrictEqual(calls, {
           publish: 1,
           remove: 1,
           edit: 1,

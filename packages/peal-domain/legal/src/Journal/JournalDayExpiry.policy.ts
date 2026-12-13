@@ -20,6 +20,7 @@ export class JournalDayExpiry extends Domain.Policy(
 export const JournalDayExpiryLive = JournalDayExpiry.toLayer(
   Effect.gen(function* () {
     const days = yield* JournalDay;
+
     return Effect.fn(function* ({ source }) {
       const day = CalendarDay.make(source.id);
       yield* days.schedule(ExpireJournalDay.make({ day }), {

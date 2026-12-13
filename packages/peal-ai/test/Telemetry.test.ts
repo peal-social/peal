@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { LanguageModel } from "effect/ai";
+import { LanguageModel } from "effect/ai";
 import * as Effect from "effect/Effect";
 import * as Metric from "effect/Metric";
 import * as Schema from "effect/Schema";
@@ -17,19 +17,20 @@ import {
 describe("peal-ai Telemetry", () => {
   it.effect("records OTel GenAI metrics on generateText without capturing prompt content", () =>
     Effect.gen(function* () {
-      const fake = {
-        generateText: () =>
+      const fake: LanguageModel.LanguageModel = {
+        [LanguageModel.TypeId]: LanguageModel.TypeId,
+        generateText: (): Effect.Effect<any> =>
           Effect.succeed({
             text: "SECRET_COMPLETION_BODY",
             usage: { inputTokens: { total: 42 }, outputTokens: { total: 18 } },
           }),
-        generateObject: () =>
+        generateObject: (): Effect.Effect<any, any> =>
           Effect.fail({ _tag: "ProviderRateLimited", message: "SECRET_PROMPT_TEXT" }),
-        streamText: () =>
+        streamText: (): Stream.Stream<any> =>
           Stream.succeed({
             usage: { inputTokens: 10, outputTokens: 5 },
           }),
-      } as unknown as LanguageModel.LanguageModel;
+      };
 
       const wrapped = instrumentLanguageModel(fake, {
         system: "anthropic",
@@ -134,20 +135,21 @@ describe("peal-ai Telemetry", () => {
           },
         });
 
-        const fake = {
-          generateText: () =>
+        const fake: LanguageModel.LanguageModel = {
+          [LanguageModel.TypeId]: LanguageModel.TypeId,
+          generateText: (): Effect.Effect<any> =>
             Effect.succeed({
               text: "SECRET_COMPLETION_BODY",
               usage: { inputTokens: { total: 10 }, outputTokens: { total: 5 } },
             }),
-          generateObject: () =>
+          generateObject: (): Effect.Effect<any, any> =>
             Effect.fail({ _tag: "ProviderRateLimited", message: "SECRET_PROMPT_TEXT" }),
-          streamText: () =>
+          streamText: (): Stream.Stream<any> =>
             Stream.succeed({
               text: "SECRET_STREAM_CHUNK",
               usage: { inputTokens: 25, outputTokens: 12 },
             }),
-        } as unknown as LanguageModel.LanguageModel;
+        };
 
         const wrapped = instrumentLanguageModel(fake, {
           system: "openai",

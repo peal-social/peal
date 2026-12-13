@@ -23,6 +23,7 @@ export class AttemptLifetime extends Domain.Policy(
 export const AttemptLifetimeLive = AttemptLifetime.toLayer(
   Effect.gen(function* () {
     const attempts = yield* Attempt;
+
     return Effect.fn(function* ({ source, event }) {
       if (event._tag === "AttemptStarted") {
         yield* attempts.schedule(ExpireAttempt.make({ attemptId: source.id }), {

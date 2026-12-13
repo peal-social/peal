@@ -20,6 +20,7 @@ const decodeKind = Schema.decodeUnknownOption(Kind);
 export const NoticesLive = Notices.toLayer(
   Effect.gen(function* () {
     const notifications = yield* NotificationsInternalApi.Client;
+
     return {
       tell: ({ key, workspaceId, userId, generationId, kind, ending }) =>
         Effect.gen(function* () {
@@ -53,6 +54,7 @@ export const NoticesLive = Notices.toLayer(
               { commandId: key },
             )
             .pipe(Effect.orDie);
+
           return {};
         }),
     };

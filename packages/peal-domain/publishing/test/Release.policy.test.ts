@@ -91,7 +91,16 @@ const runRelease = (state: PostState, event: PostUnscheduled | PostCancelled) =>
     );
 
     const handle = yield* Release.pipe(Effect.provide(layer));
-    yield* (handle as (trigger: unknown) => Effect.Effect<void>)({
+    type ReleaseTrigger = {
+      readonly source: typeof post;
+      readonly event: Parameters<typeof handle>[0]["event"];
+      readonly envelope: {
+        readonly stream: string;
+        readonly seq: number;
+        readonly at: DateTime.Utc;
+      };
+    };
+    yield* (handle as (trigger: ReleaseTrigger) => Effect.Effect<void>)({
       source: post,
       event,
       envelope: { stream: `Post/${postId}`, seq: 1, at: DateTime.makeUnsafe(ten) },

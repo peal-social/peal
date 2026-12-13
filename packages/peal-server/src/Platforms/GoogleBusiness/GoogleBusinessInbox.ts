@@ -7,6 +7,7 @@ import {
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import {
@@ -33,7 +34,13 @@ import { locationPath } from "./GoogleBusinessAdapter.ts";
 export const reviewsPageSize = 50;
 export const reviewsPagesPerRead = 10;
 
-const ratings: Readonly<Record<string, number>> = { ONE: 1, TWO: 2, THREE: 3, FOUR: 4, FIVE: 5 };
+const ratings: ReadonlyMap<string, number> = new Map([
+  ["ONE", 1],
+  ["TWO", 2],
+  ["THREE", 3],
+  ["FOUR", 4],
+  ["FIVE", 5],
+]);
 
 // Decoded one by one, so a review Peal cannot read is passed over and the read is not complete.
 const ReviewJson = Schema.Struct({
@@ -53,27 +60,25 @@ const ReviewJson = Schema.Struct({
 const decodeReview = Schema.decodeUnknownOption(ReviewJson);
 
 /** A review as the inbox keeps it, when it is the location's and has a rating and a time Peal reads. */
-const readingOf = (location: string, raw: unknown): Option.Option<ReadReview> =>
-  Option.flatMap(decodeReview(raw), (review) => {
-    const stars = ratings[review.starRating ?? ""];
-    const updatedAt = DateTime.make(review.updateTime);
-    if (
-      !review.name.startsWith(`${location}/reviews/`) ||
-      stars === undefined ||
-      Option.isNone(updatedAt)
-    )
-      return Option.none();
-    return Option.some({
-      platformReviewId: review.name,
-      reviewer:
-        review.reviewer?.isAnonymous === true ? null : (review.reviewer?.displayName ?? null),
-      stars,
-      text: review.comment ?? "",
-      photos: review.reviewMediaItems?.length ?? 0,
-      updatedAt: DateTime.toUtc(updatedAt.value),
-      locationReply: review.reviewReply?.comment ?? null,
-    });
+const readingOf = (location: string, review: typeof ReviewJson.Type): Option.Option<ReadReview> => {
+  const stars = ratings.get(review.starRating ?? "");
+  const updatedAt = DateTime.make(review.updateTime);
+  if (
+    !review.name.startsWith(`${location}/reviews/`) ||
+    stars === undefined ||
+    Option.isNone(updatedAt)
+  )
+    return Option.none();
+  return Option.some({
+    platformReviewId: review.name,
+    reviewer: review.reviewer?.isAnonymous === true ? null : (review.reviewer?.displayName ?? null),
+    stars,
+    text: review.comment ?? "",
+    photos: review.reviewMediaItems?.length ?? 0,
+    updatedAt: DateTime.toUtc(updatedAt.value),
+    locationReply: review.reviewReply?.comment ?? null,
   });
+};
 
 /** Google's refusal, by status and its envelope's name: the token, a rate, the review or location gone, or another. */
 const kindOf = (failed: Extract<Failed, { readonly _tag: "Answered" }>) => {
@@ -119,17 +124,18 @@ export const googleBusinessInbox = Effect.gen(function* () {
           if (failed._tag !== "Answered") return { _tag: "PutOff", until: null } as const;
           const kind = kindOf(failed);
           if (kind === "token") return yield* InboxRefused.make({ reason: "reconnectNeeded" });
-          const until =
-            kind === "rateLimited" && failed.retryAfterMillis !== null
-              ? DateTime.addDuration(yield* DateTime.now, Duration.millis(failed.retryAfterMillis))
-              : null;
+          let until: DateTime.Utc | null = null;
+          if (kind === "rateLimited" && failed.retryAfterMillis !== null) {
+            const now = yield* DateTime.now;
+            until = DateTime.addDuration(now, Duration.millis(failed.retryAfterMillis));
+          }
           // The project's quota (zero until Google gives access), the location gone or no longer managed: the read waits.
           return { _tag: "PutOff", until } as const;
         }
         if (page === 0) counted = listed.success.totalReviewCount;
         for (const raw of listed.success.reviews ?? []) {
           listedAny = true;
-          const review = readingOf(location, raw);
+          const review = Option.flatMap(decodeReview(raw), (parsed) => readingOf(location, parsed));
           if (Option.isSome(review)) reviews.push(review.value);
           else passedOver = true;
         }
@@ -144,6 +150,7 @@ export const googleBusinessInbox = Effect.gen(function* () {
           } as const;
         }
       }
+
       return { _tag: "Read", complete: false, reviews } as const;
     });
 
@@ -173,20 +180,17 @@ export const googleBusinessInbox = Effect.gen(function* () {
       // Set, and answered in a shape Peal cannot read, or Google failed on the reply itself: it may be set.
       if (failed._tag === "Unreadable")
         return { _tag: "Unconfirmed", reason: "noResponse" } satisfies Sending;
-      switch (kindOf(failed)) {
-        case "unavailable":
-          return { _tag: "Unconfirmed", reason: "noResponse" } satisfies Sending;
-        case "token":
-          return yield* InboxRefused.make({ reason: "reconnectNeeded" });
-        case "rateLimited":
-          return yield* InboxRefused.make({ reason: "rateLimited" });
-        case "gone":
-          return yield* InboxRefused.make({ reason: "reviewGone" });
-        // A location the user no longer manages, or one Google takes no reply for (unverified): never the token's.
-        case "permission":
-        case "refused":
-          return yield* InboxRefused.make({ reason: "refused" });
-      }
+      return yield* Match.value(kindOf(failed)).pipe(
+        Match.literalsExhaustive({
+          unavailable: () => Effect.succeed<Sending>({ _tag: "Unconfirmed", reason: "noResponse" }),
+          token: () => Effect.fail(InboxRefused.make({ reason: "reconnectNeeded" })),
+          rateLimited: () => Effect.fail(InboxRefused.make({ reason: "rateLimited" })),
+          gone: () => Effect.fail(InboxRefused.make({ reason: "reviewGone" })),
+          // A location the user no longer manages, or one Google takes no reply for (unverified): never the token's.
+          permission: () => Effect.fail(InboxRefused.make({ reason: "refused" })),
+          refused: () => Effect.fail(InboxRefused.make({ reason: "refused" })),
+        }),
+      );
     });
 
   /** Reads one review back: the location's reply is the text, trimmed, or is not; a review gone shows none. */
@@ -230,19 +234,16 @@ export const googleBusinessInbox = Effect.gen(function* () {
       const failed = removed.failure;
       if (failed._tag === "NoAnswer" || failed._tag === "Unreadable")
         return yield* InboxRefused.make({ reason: "platformUnavailable" });
-      switch (kindOf(failed)) {
-        case "gone":
-          return;
-        case "unavailable":
-          return yield* InboxRefused.make({ reason: "platformUnavailable" });
-        case "token":
-          return yield* InboxRefused.make({ reason: "reconnectNeeded" });
-        case "rateLimited":
-          return yield* InboxRefused.make({ reason: "rateLimited" });
-        case "permission":
-        case "refused":
-          return yield* InboxRefused.make({ reason: "refused" });
-      }
+      return yield* Match.value(kindOf(failed)).pipe(
+        Match.literalsExhaustive({
+          gone: () => Effect.void,
+          unavailable: () => Effect.fail(InboxRefused.make({ reason: "platformUnavailable" })),
+          token: () => Effect.fail(InboxRefused.make({ reason: "reconnectNeeded" })),
+          rateLimited: () => Effect.fail(InboxRefused.make({ reason: "rateLimited" })),
+          permission: () => Effect.fail(InboxRefused.make({ reason: "refused" })),
+          refused: () => Effect.fail(InboxRefused.make({ reason: "refused" })),
+        }),
+      );
     });
 
   const adapter = {

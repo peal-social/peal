@@ -83,6 +83,7 @@ export const PlatformHttpLive = Layer.effect(
   PlatformHttp,
   Effect.gen(function* () {
     const http = yield* PublicHttp;
+
     return PlatformHttp.of({
       send: <E>({ url, method, headers, body, stream, maxBytes, timeout }: PlatformRequest<E>) =>
         Effect.gen(function* () {

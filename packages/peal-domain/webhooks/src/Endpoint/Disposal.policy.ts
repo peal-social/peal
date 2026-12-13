@@ -14,6 +14,7 @@ export class Disposal extends Domain.Policy(
 export const DisposalLive = Disposal.toLayer(
   Effect.gen(function* () {
     const secrets = yield* Secrets;
+
     return Effect.fn(function* ({ source }) {
       yield* secrets.discard({ endpointId: source.id });
     });

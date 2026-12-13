@@ -1,3 +1,6 @@
+import * as Match from "effect/Match";
+import * as Predicate from "effect/Predicate";
+import type * as Schema from "effect/Schema";
 import type { Incoming, Reply } from "./fakeServers.ts";
 
 // Stand-ins for the chats' APIs (Telegram's Bot API, Discord's webhooks,
@@ -58,9 +61,9 @@ const bodyParamsOf = (request: Incoming): Params => {
   if (type.startsWith("application/x-www-form-urlencoded"))
     return { fields: Object.fromEntries(new URLSearchParams(request.text)), files: [] };
   const fields: Record<string, string> = {};
-  if (request.json !== null && typeof request.json === "object") {
+  if (Predicate.isObjectOrArray(request.json)) {
     for (const [key, value] of Object.entries(request.json))
-      fields[key] = typeof value === "string" ? value : JSON.stringify(value);
+      fields[key] = Predicate.isString(value) ? value : JSON.stringify(value);
   }
   return { fields, files: [] };
 };
@@ -96,33 +99,37 @@ export const fakeTelegram = () => {
   let revoked = false;
   // The bot was removed from the chats, or may no longer post there: Telegram's 403.
   let kicked = false;
-  const chats: Record<
-    string,
-    {
-      readonly id: number;
-      readonly type: string;
-      readonly title?: string;
-      readonly username?: string;
-    }
-  > = {
-    "@peal_synthetic": {
-      id: -1001234,
-      type: "channel",
-      title: "Peal synthetic",
-      username: "peal_synthetic",
-    },
-    "-1001234": {
-      id: -1001234,
-      type: "channel",
-      title: "Peal synthetic",
-      username: "peal_synthetic",
-    },
-    "@peal_readers": { id: -1005678, type: "supergroup", title: "Peal readers" },
-    "@someone": { id: 42, type: "private" },
-    "@peal_muted": { id: -1009999, type: "channel", title: "Muted" },
-  };
-  const ok = (result: unknown): Reply => ({ status: 200, body: { ok: true, result } });
-  const refused = (status: number, parameters?: unknown): Reply => ({
+  interface FakeTelegramChat {
+    readonly id: number;
+    readonly type: string;
+    readonly title?: string;
+    readonly username?: string;
+  }
+  const chats = new Map<string, FakeTelegramChat>([
+    [
+      "@peal_synthetic",
+      {
+        id: -1001234,
+        type: "channel",
+        title: "Peal synthetic",
+        username: "peal_synthetic",
+      },
+    ],
+    [
+      "-1001234",
+      {
+        id: -1001234,
+        type: "channel",
+        title: "Peal synthetic",
+        username: "peal_synthetic",
+      },
+    ],
+    ["@peal_readers", { id: -1005678, type: "supergroup", title: "Peal readers" }],
+    ["@someone", { id: 42, type: "private" }],
+    ["@peal_muted", { id: -1009999, type: "channel", title: "Muted" }],
+  ]);
+  const ok = <T>(result: T): Reply => ({ status: 200, body: { ok: true, result } });
+  const refused = <T = undefined>(status: number, parameters?: T): Reply => ({
     status,
     body: {
       ok: false,
@@ -132,7 +139,7 @@ export const fakeTelegram = () => {
     },
   });
   const chatOf = (id: string) =>
-    chats[id] ?? Object.values(chats).find((chat) => String(chat.id) === id);
+    chats.get(id) ?? Array.from(chats.values()).find((chat) => String(chat.id) === id);
   const messageOf = (
     chat: { readonly id: number; readonly type: string; readonly username?: string },
     id: number,
@@ -154,9 +161,10 @@ export const fakeTelegram = () => {
     requests.push({ method, params, path: request.path });
     if (token !== botToken || revoked) return refused(401);
     const chat = chatOf(params.fields["chat_id"] ?? "");
-    switch (method) {
-      case "getMe":
-        return ok({
+    return Match.value(method).pipe(
+      Match.withReturnType<Reply>(),
+      Match.when("getMe", () =>
+        ok({
           ...botUser,
           can_join_groups: true,
           can_read_all_group_messages: false,
@@ -170,9 +178,10 @@ export const fakeTelegram = () => {
           has_topic_sidebar: false,
           can_manage_bots: false,
           supports_join_request_queries: false,
-        });
-      case "getChat":
-        return chat === undefined
+        }),
+      ),
+      Match.when("getChat", () =>
+        chat === undefined
           ? refused(400)
           : ok({
               ...chat,
@@ -185,8 +194,9 @@ export const fakeTelegram = () => {
                 premium_subscription: false,
                 gifts_from_channels: false,
               },
-            });
-      case "getChatMember": {
+            }),
+      ),
+      Match.when("getChatMember", () => {
         if (chat === undefined) return refused(400);
         const user = botUser;
         if (chat.type === "supergroup") return ok({ status: "member", user });
@@ -208,11 +218,8 @@ export const fakeTelegram = () => {
           can_send_welcome_messages: false,
         };
         return ok({ ...admin, can_post_messages: chat.title !== "Muted" });
-      }
-      case "sendMessage":
-      case "sendPhoto":
-      case "sendVideo":
-      case "sendAnimation": {
+      }),
+      Match.whenOr("sendMessage", "sendPhoto", "sendVideo", "sendAnimation", () => {
         if (chat === undefined) return refused(400, { migrate_to_chat_id: -1007777 });
         if (kicked) return refused(403);
         next += 1;
@@ -224,8 +231,8 @@ export const fakeTelegram = () => {
           deleted: false,
         });
         return ok(messageOf(chat, next));
-      }
-      case "sendMediaGroup": {
+      }),
+      Match.when("sendMediaGroup", () => {
         if (chat === undefined) return refused(400);
         const items = JSON.parse(params.fields["media"] ?? "[]") as ReadonlyArray<{
           readonly media: string;
@@ -237,9 +244,8 @@ export const fakeTelegram = () => {
           return messageOf(chat, next);
         });
         return ok(sent);
-      }
-      case "editMessageText":
-      case "editMessageCaption": {
+      }),
+      Match.whenOr("editMessageText", "editMessageCaption", () => {
         const message = messages.find(
           (each) => each.id === Number(params.fields["message_id"]) && !each.deleted,
         );
@@ -247,8 +253,8 @@ export const fakeTelegram = () => {
         if (message === undefined || message.text === text) return refused(400);
         message.text = text;
         return ok(true);
-      }
-      case "deleteMessages": {
+      }),
+      Match.when("deleteMessages", () => {
         for (const id of JSON.parse(
           params.fields["message_ids"] ?? "[]",
         ) as ReadonlyArray<number>) {
@@ -256,10 +262,9 @@ export const fakeTelegram = () => {
           if (message !== undefined) message.deleted = true;
         }
         return ok(true);
-      }
-      default:
-        return refused(404);
-    }
+      }),
+      Match.orElse(() => refused(404)),
+    );
   };
   return {
     handler,
@@ -286,7 +291,7 @@ export const channelId = "554433";
 export interface DiscordMessage {
   readonly id: string;
   readonly channelId: string;
-  readonly payload: Record<string, unknown>;
+  readonly payload: Schema.JsonObject;
   readonly files: Params["files"];
   content: string;
   deleted: boolean;
@@ -387,7 +392,7 @@ export const fakeDiscord = (prefix = "/api/v10") => {
         params.fields["payload_json"] === undefined
           ? request.json
           : JSON.parse(params.fields["payload_json"])
-      ) as Record<string, unknown>;
+      ) as Schema.JsonObject;
       if (request.query.get("wait") !== "true") return { status: 204 };
       next += 1;
       const thread =
@@ -398,7 +403,7 @@ export const fakeDiscord = (prefix = "/api/v10") => {
         channelId: thread ?? channelId,
         payload,
         files: params.files,
-        content: typeof payload["content"] === "string" ? payload["content"] : "",
+        content: Predicate.isString(payload["content"]) ? payload["content"] : "",
         deleted: false,
       };
       messages.push(made);
@@ -459,7 +464,7 @@ export const fakeSlack = (uploads: string) => {
   let next = 1;
   let notReadyFor = 0;
   let revoked = false;
-  const ok = (body: Record<string, unknown>): Reply => ({
+  const ok = (body: Readonly<Record<string, Schema.Json | undefined>>): Reply => ({
     status: 200,
     body: { ok: true, ...body },
   });
@@ -491,13 +496,14 @@ export const fakeSlack = (uploads: string) => {
     }
     if (request.headers["authorization"] !== `Bearer ${slackBotToken}` || revoked)
       return error("invalid_auth");
-    switch (method) {
-      case "files.getUploadURLExternal": {
+    return Match.value(method).pipe(
+      Match.withReturnType<Reply>(),
+      Match.when("files.getUploadURLExternal", () => {
         const id = `F0SYNTH${next++}`;
         uploaded.set(id, { bytes: 0, completed: false, deleted: false });
         return ok({ file_id: id, upload_url: `${uploads}/upload/${id}` });
-      }
-      case "files.completeUploadExternal": {
+      }),
+      Match.when("files.completeUploadExternal", () => {
         for (const { id } of JSON.parse(fields["files"] ?? "[]") as ReadonlyArray<{
           readonly id: string;
         }>) {
@@ -505,8 +511,8 @@ export const fakeSlack = (uploads: string) => {
           if (file !== undefined) file.completed = true;
         }
         return ok({ files: [] });
-      }
-      case "chat.postMessage": {
+      }),
+      Match.when("chat.postMessage", () => {
         if (fields["channel"] !== "C0SYNTH") return error("channel_not_found");
         if (fields["blocks"] !== undefined && notReadyFor > 0) {
           notReadyFor -= 1;
@@ -515,13 +521,14 @@ export const fakeSlack = (uploads: string) => {
         const ts = `1700000000.${String(next++).padStart(6, "0")}`;
         posted.push({ ts, channel: "C0SYNTH", fields, text: fields["text"] ?? "", deleted: false });
         return ok({ channel: "C0SYNTH", ts });
-      }
-      case "chat.getPermalink":
-        return ok({
+      }),
+      Match.when("chat.getPermalink", () =>
+        ok({
           channel: fields["channel"],
           permalink: `https://synthetic.slack.test/archives/${fields["channel"]}/p${(fields["message_ts"] ?? "").replace(".", "")}`,
-        });
-      case "chat.update": {
+        }),
+      ),
+      Match.when("chat.update", () => {
         const message = posted.find((each) => each.ts === fields["ts"] && !each.deleted);
         if (message === undefined) return error("message_not_found");
         message.text = fields["text"] ?? "";
@@ -531,22 +538,21 @@ export const fakeSlack = (uploads: string) => {
           text: message.text,
           message: { text: message.text },
         });
-      }
-      case "chat.delete": {
+      }),
+      Match.when("chat.delete", () => {
         const message = posted.find((each) => each.ts === fields["ts"] && !each.deleted);
         if (message === undefined) return error("message_not_found");
         message.deleted = true;
         return ok({ channel: message.channel, ts: message.ts });
-      }
-      case "files.delete": {
+      }),
+      Match.when("files.delete", () => {
         const file = uploaded.get(fields["file"] ?? "");
         if (file === undefined || file.deleted) return error("file_not_found");
         file.deleted = true;
         return ok({});
-      }
-      default:
-        return error("unknown_method");
-    }
+      }),
+      Match.orElse(() => error("unknown_method")),
+    );
   };
   const uploadHost = (request: Incoming): Reply => {
     const id = request.path.replace(/^\/upload\//u, "");

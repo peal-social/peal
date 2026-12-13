@@ -128,6 +128,7 @@ export const threadsInbox = (settings: { readonly hosts: MetaHosts; readonly pol
               refreshBy: null,
             } satisfies CommentsRead;
         }
+
         return { _tag: "Read", complete: false, comments, refreshBy: null } satisfies CommentsRead;
       }).pipe(
         Effect.catch((failed) => {
@@ -216,18 +217,15 @@ export const threadsInbox = (settings: { readonly hosts: MetaHosts; readonly pol
 
     const sendFailedReason = (failed: Parameters<typeof refusalOf>[0]) => {
       const refusal = refusalOf(failed);
-      return InboxRefused.make({
-        reason:
-          refusal._tag === "token" && !refusal.permission
-            ? "reconnectNeeded"
-            : refusal._tag === "rateLimited"
-              ? "rateLimited"
-              : refusal._tag === "unavailable"
-                ? "platformUnavailable"
-                : refusal._tag === "gone"
-                  ? "commentGone"
-                  : "refused",
-      });
+      if (refusal._tag === "token" && !refusal.permission) {
+        return InboxRefused.make({ reason: "reconnectNeeded" });
+      }
+      if (refusal._tag === "rateLimited") return InboxRefused.make({ reason: "rateLimited" });
+      if (refusal._tag === "unavailable") {
+        return InboxRefused.make({ reason: "platformUnavailable" });
+      }
+      if (refusal._tag === "gone") return InboxRefused.make({ reason: "commentGone" });
+      return InboxRefused.make({ reason: "refused" });
     };
 
     /** The account's own reply to the comment with the call's text since it began, among its latest replies. */

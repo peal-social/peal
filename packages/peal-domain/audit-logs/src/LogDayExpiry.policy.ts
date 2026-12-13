@@ -20,6 +20,7 @@ export class LogDayExpiry extends Domain.Policy(
 export const LogDayExpiryLive = LogDayExpiry.toLayer(
   Effect.gen(function* () {
     const days = yield* LogDay;
+
     return Effect.fn(function* ({ source, event }) {
       if (event.logsAfter !== 1) return;
       const { workspaceId, day } = logDayOf(source.id);

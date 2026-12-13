@@ -16,10 +16,10 @@ describe("the platforms this server counts", () => {
   it.effect("are those Peal counts that have a reader, in Peal's order", () =>
     Effect.gen(function* () {
       const reader = { post: () => Effect.never, socialAccount: () => Effect.never };
-      assert.deepStrictEqual(
-        yield* platformsWith(metricsAdaptersOf({ x: reader, mastodon: reader, discord: reader })),
-        ["mastodon", "x"],
+      const platforms = yield* platformsWith(
+        metricsAdaptersOf({ x: reader, mastodon: reader, discord: reader }),
       );
+      assert.deepStrictEqual(platforms, ["mastodon", "x"]);
     }),
   );
 });

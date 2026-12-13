@@ -6,7 +6,9 @@ import * as HttpBody from "effect/http/HttpBody";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import type { Endpoint } from "peal-ai/Models";
@@ -75,10 +77,13 @@ const send = (http: PublicHttp["Service"], asked: Asked) =>
       try: () => new URL(asked.url),
       catch: () => failed("addressRefused"),
     });
-    const body =
-      asked.json !== undefined
-        ? new TextEncoder().encode(yield* encodeJson(asked.json).pipe(Effect.orDie))
-        : (asked.body?.bytes ?? null);
+    let body: Uint8Array | null;
+    if (asked.json !== undefined) {
+      const encodedJson = yield* encodeJson(asked.json).pipe(Effect.orDie);
+      body = new TextEncoder().encode(encodedJson);
+    } else {
+      body = asked.body?.bytes ?? null;
+    }
     const contentType = asked.json !== undefined ? "application/json" : asked.body?.contentType;
     const answer = yield* http
       .send({
@@ -104,6 +109,7 @@ const send = (http: PublicHttp["Service"], asked: Asked) =>
       return yield* failed(reasonOfStatus(answer.status));
     if (answer.overflowed || answer.body.byteLength > asked.maxBytes)
       return yield* failed("unusableAnswer");
+
     return answer;
   });
 
@@ -161,7 +167,9 @@ const directHttp: PublicHttp["Service"] = {
         HttpClientRequest.setHeaders(headers),
       );
       const answer = yield* client.execute(request);
-      const bytes = new Uint8Array(yield* answer.arrayBuffer);
+      const buffer = yield* answer.arrayBuffer;
+      const bytes = new Uint8Array(buffer);
+
       return {
         status: answer.status,
         headers: { ...answer.headers },
@@ -184,18 +192,18 @@ const directHttp: PublicHttp["Service"] = {
 // Images ---------------------------------------------------------------
 
 /** The pixels asked for each aspect, as the images API names a size. */
-const sizes: { readonly [A in ImageAspect]: string } = {
+const sizes = {
   square: "1024x1024",
   landscape: "1536x1024",
   portrait: "1024x1536",
-};
+} satisfies Record<ImageAspect, string>;
 
 /** fal's names of the same shapes. */
-const falSizes: { readonly [A in ImageAspect]: string } = {
+const falSizes = {
   square: "square_hd",
   landscape: "landscape_16_9",
   portrait: "portrait_16_9",
-};
+} satisfies Record<ImageAspect, string>;
 
 const ImagesAnswer = Schema.Struct({
   data: Schema.Array(
@@ -225,6 +233,7 @@ const download = (
   Effect.gen(function* () {
     if (!url.startsWith("https://")) return yield* failed("unusableAnswer");
     const answer = yield* send(http, { url, headers, maxBytes });
+
     return {
       bytes: answer.body,
       contentType: answer.headers["content-type"]?.split(";")[0]?.trim(),
@@ -257,18 +266,19 @@ const draw = (
       );
     }
     // OpenAI's images API, which xAI, Together AI, Google (under `/openai`) and any compatible endpoint serve.
-    const shape =
-      endpoint.provider === "xai"
-        ? { response_format: "b64_json" }
-        : endpoint.provider === "togetherai"
-          ? {
-              width: Number(sizes[aspect].split("x")[0]),
-              height: Number(sizes[aspect].split("x")[1]),
-              response_format: "base64",
-            }
-          : endpoint.provider === "google"
-            ? { size: sizes[aspect], response_format: "b64_json" }
-            : { size: sizes[aspect] };
+    const imageShape = (provider: typeof endpoint.provider) => {
+      if (provider === "xai") return { response_format: "b64_json" };
+      if (provider === "togetherai") {
+        return {
+          width: Number(sizes[aspect].split("x")[0]),
+          height: Number(sizes[aspect].split("x")[1]),
+          response_format: "base64",
+        };
+      }
+      if (provider === "google") return { size: sizes[aspect], response_format: "b64_json" };
+      return { size: sizes[aspect] };
+    };
+    const shape = imageShape(endpoint.provider);
     const answer = yield* send(api, {
       url: `${compatibleBase(endpoint)}/images/generations`,
       headers: bearer(endpoint),
@@ -276,12 +286,13 @@ const draw = (
       maxBytes: limits.image,
     });
     const first = (yield* readJson(ImagesAnswer, answer.body)).data[0];
-    if (typeof first?.b64_json === "string") {
+    if (first === undefined) return yield* failed("unusableAnswer");
+    if (Predicate.isString(first.b64_json)) {
       const bytes = yield* decodeBase64(first.b64_json);
       // Base64 names no type: only bytes that read as an image are kept.
       return yield* madeOf(bytes, sniffImage(bytes) ?? "unknown", "image", "image/png");
     }
-    if (typeof first?.url === "string") {
+    if (Predicate.isString(first.url)) {
       const fetched = yield* download(http, first.url, maxByteSize.image);
       return yield* madeOf(
         fetched.bytes,
@@ -364,10 +375,10 @@ const speak = (
   text: string,
   voice: string | null,
 ) =>
-  Effect.gen(function* () {
-    switch (endpoint.provider) {
-      case "openai": {
-        const answer = yield* send(http, {
+  Match.value(endpoint.provider).pipe(
+    Match.literals({
+      openai: () =>
+        send(http, {
           url: `${endpoint.address}/audio/speech`,
           headers: bearer(endpoint),
           json: {
@@ -377,56 +388,58 @@ const speak = (
             response_format: "mp3",
           },
           maxBytes: limits.audio,
-        });
-        return yield* madeOf(
-          answer.body,
-          answer.headers["content-type"]?.split(";")[0],
-          "audio",
-          "audio/mpeg",
-        );
-      }
-      case "elevenlabs": {
+        }).pipe(
+          Effect.flatMap((answer) =>
+            madeOf(
+              answer.body,
+              answer.headers["content-type"]?.split(";")[0],
+              "audio",
+              "audio/mpeg",
+            ),
+          ),
+        ),
+      elevenlabs: () => {
         const voiceId = encodeURIComponent(voice ?? defaultVoices.elevenlabs);
-        const answer = yield* send(http, {
+        return send(http, {
           url: `${endpoint.address}/v1/text-to-speech/${voiceId}?output_format=mp3_44100_128`,
           headers: { "xi-api-key": Redacted.value(endpoint.key) },
           json: { text, model_id: endpoint.model },
           maxBytes: limits.audio,
-        });
-        return yield* madeOf(answer.body, "audio/mpeg", "audio", "audio/mpeg");
-      }
-      case "google": {
-        const answer = yield* send(http, {
-          url: `${endpoint.address}/models/${encodeURIComponent(endpoint.model)}:generateContent`,
-          headers: googleKey(endpoint),
-          json: {
-            contents: [{ parts: [{ text }] }],
-            generationConfig: {
-              responseModalities: ["AUDIO"],
-              speechConfig: {
-                voiceConfig: { prebuiltVoiceConfig: { voiceName: voice ?? defaultVoices.google } },
+        }).pipe(
+          Effect.flatMap((answer) => madeOf(answer.body, "audio/mpeg", "audio", "audio/mpeg")),
+        );
+      },
+      google: () =>
+        Effect.gen(function* () {
+          const answer = yield* send(http, {
+            url: `${endpoint.address}/models/${encodeURIComponent(endpoint.model)}:generateContent`,
+            headers: googleKey(endpoint),
+            json: {
+              contents: [{ parts: [{ text }] }],
+              generationConfig: {
+                responseModalities: ["AUDIO"],
+                speechConfig: {
+                  voiceConfig: {
+                    prebuiltVoiceConfig: { voiceName: voice ?? defaultVoices.google },
+                  },
+                },
               },
             },
-          },
-          maxBytes: limits.audio,
-        });
-        const decoded = yield* readJson(GoogleAudio, answer.body);
-        const data = decoded.candidates[0]?.content.parts.find(
-          (part) => part.inlineData !== undefined,
-        )?.inlineData?.data;
-        if (data === undefined) return yield* failed("unusableAnswer");
-        // Google answers 24 kHz 16-bit mono PCM, with no header.
-        return yield* madeOf(
-          wavOf(yield* decodeBase64(data), 24_000),
-          "audio/wav",
-          "audio",
-          "audio/wav",
-        );
-      }
-      default:
-        return yield* failed("notOffered");
-    }
-  });
+            maxBytes: limits.audio,
+          });
+          const decoded = yield* readJson(GoogleAudio, answer.body);
+          const data = decoded.candidates[0]?.content.parts.find(
+            (part) => part.inlineData !== undefined,
+          )?.inlineData?.data;
+          if (data === undefined) return yield* failed("unusableAnswer");
+          // Google answers 24 kHz 16-bit mono PCM, with no header.
+          const pcm = yield* decodeBase64(data);
+
+          return yield* madeOf(wavOf(pcm, 24_000), "audio/wav", "audio", "audio/wav");
+        }),
+    }),
+    Match.orElse(() => Effect.fail(failed("notOffered"))),
+  );
 
 /** One `multipart/form-data` body: text fields, then the file. */
 export const multipartOf = Effect.fn(function* (
@@ -434,6 +447,7 @@ export const multipartOf = Effect.fn(function* (
   file: { readonly name: string; readonly fileName: string; readonly given: Given },
 ) {
   const boundary = `peal-${yield* randomUuid}`;
+
   const encoder = new TextEncoder();
   const head = [
     ...Object.entries(fields).map(
@@ -490,6 +504,7 @@ const transcribe = (http: PublicHttp["Service"], endpoint: Endpoint, audio: Give
       maxBytes: limits.transcript,
     });
     const read = yield* readJson(OpenAiTranscript, answer.body);
+
     return { text: read.text, language: read.language ?? null } satisfies Transcript;
   });
 
@@ -577,6 +592,7 @@ const film = (
         const operation = yield* readJson(VeoOperation, read.body);
         if (operation.done !== true) return Option.none<string>();
         if (operation.error !== undefined) return yield* failed("refused");
+
         const found = operation.response?.generateVideoResponse?.generatedSamples?.[0]?.video?.uri;
         return found === undefined ? yield* failed("unusableAnswer") : Option.some(found);
       }),
@@ -626,8 +642,9 @@ const compose = (
         });
         const { status, url: made } = (yield* readJson(RenderStatus, read.body)).response;
         if (status === "failed") return yield* failed("refused");
+
         if (status !== "done") return Option.none<string>();
-        return typeof made === "string" ? Option.some(made) : yield* failed("unusableAnswer");
+        return Predicate.isString(made) ? Option.some(made) : yield* failed("unusableAnswer");
       }),
       every,
       callTimeouts.compose,
@@ -653,6 +670,7 @@ export const makersOver = (
     Makers,
     Effect.gen(function* () {
       const http = yield* PublicHttp;
+
       const direct = options.direct ?? directHttp;
       const every = options.pollEvery ?? {
         film: Duration.seconds(10),

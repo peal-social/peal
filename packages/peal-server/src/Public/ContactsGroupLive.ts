@@ -1,7 +1,9 @@
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import {
   defaultAutocompleteLimit,
@@ -97,24 +99,27 @@ const customFieldOf = (row: CustomFieldDefinition): PublicCustomField => ({
 const validateFieldValue = (
   definition: CustomFieldDefinition,
   value: CustomFieldValue,
-): Effect.Effect<CustomFieldValue, InvalidRequest> => {
-  switch (definition.type) {
-    case "text":
-      return typeof value === "string"
+): Effect.Effect<CustomFieldValue, InvalidRequest> =>
+  Match.value(definition.type).pipe(
+    Match.when("text", () =>
+      Predicate.isString(value)
         ? Effect.succeed(value)
-        : Effect.fail(invalid("value", `Custom field "${definition.slug}" requires a string.`));
-    case "number":
-      return typeof value === "number" && Number.isFinite(value)
+        : Effect.fail(invalid("value", `Custom field "${definition.slug}" requires a string.`)),
+    ),
+    Match.when("number", () =>
+      Predicate.isNumber(value) && Number.isFinite(value)
         ? Effect.succeed(value)
         : Effect.fail(
             invalid("value", `Custom field "${definition.slug}" requires a finite number.`),
-          );
-    case "boolean":
-      return typeof value === "boolean"
+          ),
+    ),
+    Match.when("boolean", () =>
+      Predicate.isBoolean(value)
         ? Effect.succeed(value)
-        : Effect.fail(invalid("value", `Custom field "${definition.slug}" requires a boolean.`));
-    case "date": {
-      if (typeof value !== "string" || Number.isNaN(Date.parse(value))) {
+        : Effect.fail(invalid("value", `Custom field "${definition.slug}" requires a boolean.`)),
+    ),
+    Match.when("date", () => {
+      if (!Predicate.isString(value) || Number.isNaN(Date.parse(value))) {
         return Effect.fail(
           invalid(
             "value",
@@ -123,9 +128,9 @@ const validateFieldValue = (
         );
       }
       return Effect.succeed(value);
-    }
-    case "select": {
-      if (typeof value !== "string" || !definition.options.includes(value)) {
+    }),
+    Match.when("select", () => {
+      if (!Predicate.isString(value) || !definition.options.includes(value)) {
         return Effect.fail(
           invalid(
             "value",
@@ -134,9 +139,9 @@ const validateFieldValue = (
         );
       }
       return Effect.succeed(value);
-    }
-  }
-};
+    }),
+    Match.exhaustive,
+  );
 
 const requireInboxPermission = Effect.fn(function* (
   requestHeaders: Parameters<typeof callerOf>[0],
@@ -157,6 +162,7 @@ const requireInboxPermission = Effect.fn(function* (
   ) {
     return yield* Forbidden.make({ reason: "missingPermission", permission });
   }
+
   return { actor, workspaceId };
 });
 
@@ -201,6 +207,7 @@ export const ContactsGroupLive = HttpApiBuilder.group(PublicApi, "contacts", (ha
             },
             { after, take: query.limit ?? defaultContactPageSize },
           );
+
           return {
             items: page.entries.map(contactOf),
             nextCursor: page.cursor,
@@ -271,6 +278,7 @@ export const ContactsGroupLive = HttpApiBuilder.group(PublicApi, "contacts", (ha
             createdAt: now,
             updatedAt: now,
           });
+
           return contactOf(created);
         }),
       )
@@ -288,6 +296,7 @@ export const ContactsGroupLive = HttpApiBuilder.group(PublicApi, "contacts", (ha
             query.q,
             query.limit ?? defaultAutocompleteLimit,
           );
+
           return { items: rows.map(contactOf) };
         }),
       )
@@ -302,38 +311,37 @@ export const ContactsGroupLive = HttpApiBuilder.group(PublicApi, "contacts", (ha
           );
           const now = yield* DateTime.now;
           const ids = payload.contactIds.map((id) => ContactId.make(id));
-          switch (payload.action) {
-            case "addTags": {
+          return yield* Match.value(payload.action).pipe(
+            Match.when("addTags", () => {
               const tags = normalizeTags(payload.tags ?? []);
               if (tags.length === 0) {
-                return yield* invalid("tags", "Provide at least one tag for `addTags`.");
+                return Effect.fail(invalid("tags", "Provide at least one tag for `addTags`."));
               }
-              return yield* store.bulk(workspaceId, ids, { _tag: "AddTags", tags }, now);
-            }
-            case "removeTags": {
+              return store.bulk(workspaceId, ids, { _tag: "AddTags", tags }, now);
+            }),
+            Match.when("removeTags", () => {
               const tags = normalizeTags(payload.tags ?? []);
               if (tags.length === 0) {
-                return yield* invalid("tags", "Provide at least one tag for `removeTags`.");
+                return Effect.fail(invalid("tags", "Provide at least one tag for `removeTags`."));
               }
-              return yield* store.bulk(workspaceId, ids, { _tag: "RemoveTags", tags }, now);
-            }
-            case "setSubscribed": {
+              return store.bulk(workspaceId, ids, { _tag: "RemoveTags", tags }, now);
+            }),
+            Match.when("setSubscribed", () => {
               if (payload.isSubscribed === undefined) {
-                return yield* invalid(
-                  "isSubscribed",
-                  "Provide `isSubscribed` for `setSubscribed`.",
+                return Effect.fail(
+                  invalid("isSubscribed", "Provide `isSubscribed` for `setSubscribed`."),
                 );
               }
-              return yield* store.bulk(
+              return store.bulk(
                 workspaceId,
                 ids,
                 { _tag: "SetSubscribed", isSubscribed: payload.isSubscribed },
                 now,
               );
-            }
-            case "delete":
-              return yield* store.bulk(workspaceId, ids, { _tag: "Delete" }, now);
-          }
+            }),
+            Match.when("delete", () => store.bulk(workspaceId, ids, { _tag: "Delete" }, now)),
+            Match.exhaustive,
+          );
         }),
       )
       .handle(
@@ -349,6 +357,7 @@ export const ContactsGroupLive = HttpApiBuilder.group(PublicApi, "contacts", (ha
           if (Option.isNone(found)) {
             return yield* ContactNotFound.make({ contactId: params.contactId });
           }
+
           return contactOf(found.value);
         }),
       )
@@ -378,6 +387,7 @@ export const ContactsGroupLive = HttpApiBuilder.group(PublicApi, "contacts", (ha
           if (Option.isNone(updated)) {
             return yield* ContactNotFound.make({ contactId: params.contactId });
           }
+
           return contactOf(updated.value);
         }),
       )
@@ -409,6 +419,7 @@ export const ContactsGroupLive = HttpApiBuilder.group(PublicApi, "contacts", (ha
           if (Option.isNone(found)) {
             return yield* ContactNotFound.make({ contactId: params.contactId });
           }
+
           return {
             contactId: found.value.contactId,
             items: found.value.channels.flatMap((ch) => {
@@ -443,6 +454,7 @@ export const ContactsGroupLive = HttpApiBuilder.group(PublicApi, "contacts", (ha
           if (Option.isNone(updated)) {
             return yield* ContactNotFound.make({ contactId: params.contactId });
           }
+
           return contactOf(updated.value);
         }),
       )
@@ -465,6 +477,7 @@ export const ContactsGroupLive = HttpApiBuilder.group(PublicApi, "contacts", (ha
           if (Option.isNone(updated)) {
             return yield* ContactNotFound.make({ contactId: params.contactId });
           }
+
           return contactOf(updated.value);
         }),
       );
@@ -489,6 +502,7 @@ export const CustomFieldsGroupLive = HttpApiBuilder.group(PublicApi, "customFiel
             false,
           );
           const rows = yield* store.listCustomFields(workspaceId);
+
           return { items: rows.map(customFieldOf) };
         }),
       )
@@ -523,6 +537,7 @@ export const CustomFieldsGroupLive = HttpApiBuilder.group(PublicApi, "customFiel
           if (Option.isNone(created)) {
             return yield* CustomFieldSlugExists.make({ slug: payload.slug });
           }
+
           return customFieldOf(created.value);
         }),
       )
@@ -561,6 +576,7 @@ export const CustomFieldsGroupLive = HttpApiBuilder.group(PublicApi, "customFiel
           if (Option.isNone(updated)) {
             return yield* CustomFieldNotFound.make({ fieldId: params.fieldId });
           }
+
           return customFieldOf(updated.value);
         }),
       )

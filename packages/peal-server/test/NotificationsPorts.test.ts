@@ -46,13 +46,14 @@ describe("the digest's unsubscribe links", () => {
       const digest = yield* DigestLinks;
       const token = yield* digest.tokenOf(ana, 3);
       assert.match(token, /^u-ports-ana\.3\.[A-Za-z0-9_-]+$/u);
-      assert.deepStrictEqual(
-        yield* digest.read(token),
-        Option.some({ userId: ana, generation: 3 }),
-      );
-      assert.isTrue(Option.isNone(yield* digest.read(token.replace(".3.", ".4."))));
-      assert.isTrue(Option.isNone(yield* digest.read(`${token}x`)));
-      assert.isTrue(Option.isNone(yield* digest.read("nothing")));
+      const valid = yield* digest.read(token);
+      assert.deepStrictEqual(valid, Option.some({ userId: ana, generation: 3 }));
+      const wrongGeneration = yield* digest.read(token.replace(".3.", ".4."));
+      assert.isTrue(Option.isNone(wrongGeneration));
+      const tampered = yield* digest.read(`${token}x`);
+      assert.isTrue(Option.isNone(tampered));
+      const malformed = yield* digest.read("nothing");
+      assert.isTrue(Option.isNone(malformed));
     }).pipe(Effect.provide(links("synthetic-secret-one"))),
   );
 
@@ -61,6 +62,7 @@ describe("the digest's unsubscribe links", () => {
       const signedWith = (secret: string) =>
         Effect.gen(function* () {
           const digest = yield* DigestLinks;
+
           return digest;
         }).pipe(Effect.provide(links(secret)));
       const token = yield* Effect.flatMap(signedWith("synthetic-secret-one"), (digest) =>

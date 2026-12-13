@@ -28,6 +28,7 @@ export const PlanStandingLive = Layer.effect(
     const access = yield* AccessInternalApi.Client;
     const socialAccounts = yield* SocialAccountIndex;
     const context = yield* Effect.context<PayerClients>();
+
     return PlanStanding.of({
       over: (workspaceId) =>
         Effect.gen(function* () {
@@ -41,6 +42,7 @@ export const PlanStandingLive = Layer.effect(
           const standing = yield* access.Standing.get(workspaceId, { atLeast: [] }).pipe(
             Effect.orDie,
           );
+
           return Object.keys(standing?.members ?? {}).length > limits.members;
         }).pipe(Effect.provide(context)),
     });
@@ -51,6 +53,7 @@ export const PlanStandingLive = Layer.effect(
 export const PlanLive = Plan.toLayer(
   Effect.gen(function* () {
     const plan = yield* PlanStanding;
+
     return {
       standing: ({ workspaceId }) =>
         Effect.map(plan.over(workspaceId), (over) =>

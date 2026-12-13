@@ -25,6 +25,7 @@ export const SilencingLive = Silencing.toLayer(
   Effect.gen(function* () {
     const store = yield* ConversationStore;
     const gate = yield* Gate;
+
     return Effect.fn(function* ({ source }) {
       yield* store.forgetSocialAccount(source.id);
       yield* gate.stopMessages({ socialAccountId: source.id }).pipe(Effect.ignore);

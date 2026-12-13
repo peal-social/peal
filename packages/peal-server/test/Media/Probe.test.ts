@@ -44,10 +44,14 @@ const nothing = { width: null, height: null, durationMs: null, codec: null, page
 describe("a file's first bytes", () => {
   it.effect("tell the container of every format Peal stores", () =>
     Effect.gen(function* () {
-      assert.strictEqual(containerOf(yield* Effect.promise(() => syntheticImage("png"))), "png");
-      assert.strictEqual(containerOf(yield* Effect.promise(() => syntheticImage("jpeg"))), "jpeg");
-      assert.strictEqual(containerOf(yield* Effect.promise(() => syntheticImage("gif"))), "gif");
-      assert.strictEqual(containerOf(yield* Effect.promise(() => syntheticImage("webp"))), "webp");
+      const png = yield* Effect.promise(() => syntheticImage("png"));
+      assert.strictEqual(containerOf(png), "png");
+      const jpeg = yield* Effect.promise(() => syntheticImage("jpeg"));
+      assert.strictEqual(containerOf(jpeg), "jpeg");
+      const gif = yield* Effect.promise(() => syntheticImage("gif"));
+      assert.strictEqual(containerOf(gif), "gif");
+      const webp = yield* Effect.promise(() => syntheticImage("webp"));
+      assert.strictEqual(containerOf(webp), "webp");
       assert.strictEqual(containerOf(syntheticPdf(1)), "pdf");
       assert.strictEqual(containerOf(new TextEncoder().encode("ID3\u0004\u0000")), "mp3");
       assert.strictEqual(containerOf(Uint8Array.of(0xff, 0xfb, 0x90, 0x00)), "mp3");
@@ -141,7 +145,8 @@ describe("the probe", () => {
     Effect.gen(function* () {
       for (const format of ["png", "jpeg", "gif", "webp"] as const) {
         const bytes = yield* Effect.promise(() => syntheticImage(format, 3, 2));
-        assert.deepStrictEqual(yield* probed(bytes, `image/${format}`), {
+        const reading = yield* probed(bytes, `image/${format}`);
+        assert.deepStrictEqual(reading, {
           _tag: "Read",
           metadata: { ...nothing, width: 3, height: 2 },
         });
@@ -153,7 +158,8 @@ describe("the probe", () => {
     Effect.gen(function* () {
       // Orientation 6: stored sideways, shown turned a quarter.
       const bytes = yield* Effect.promise(() => syntheticImage("jpeg", 4, 2, 6));
-      assert.deepStrictEqual(yield* probed(bytes, "image/jpeg"), {
+      const reading = yield* probed(bytes, "image/jpeg");
+      assert.deepStrictEqual(reading, {
         _tag: "Read",
         metadata: { ...nothing, width: 2, height: 4 },
       });
@@ -165,11 +171,14 @@ describe("the probe", () => {
     () =>
       Effect.gen(function* () {
         const jpeg = yield* Effect.promise(() => syntheticImage("jpeg"));
-        assert.deepStrictEqual(yield* probed(jpeg, "image/png"), { _tag: "Contradicted" });
-        assert.deepStrictEqual(yield* probed(syntheticSvg(), "image/png"), {
+        const jpegAsPng = yield* probed(jpeg, "image/png");
+        assert.deepStrictEqual(jpegAsPng, { _tag: "Contradicted" });
+        const svgAsPng = yield* probed(syntheticSvg(), "image/png");
+        assert.deepStrictEqual(svgAsPng, {
           _tag: "Contradicted",
         });
-        assert.deepStrictEqual(yield* probed(syntheticPdf(1), "image/webp"), {
+        const pdfAsWebp = yield* probed(syntheticPdf(1), "image/webp");
+        assert.deepStrictEqual(pdfAsWebp, {
           _tag: "Contradicted",
         });
       }).pipe(Effect.provide(probeWith())),
@@ -179,11 +188,13 @@ describe("the probe", () => {
     "finds a damaged image unreadable, and one larger than any image too large, unread",
     () =>
       Effect.gen(function* () {
-        assert.deepStrictEqual(yield* probed(damagedPng(64), "image/png"), {
+        const damaged = yield* probed(damagedPng(64), "image/png");
+        assert.deepStrictEqual(damaged, {
           _tag: "Failed",
           reason: "unreadable",
         });
-        assert.deepStrictEqual(yield* probed(damagedPng(16 * 1024 * 1024 + 1), "image/png"), {
+        const oversized = yield* probed(damagedPng(16 * 1024 * 1024 + 1), "image/png");
+        assert.deepStrictEqual(oversized, {
           _tag: "Failed",
           reason: "tooLarge",
         });
@@ -193,37 +204,42 @@ describe("the probe", () => {
   it.effect("finds a file no longer in the bucket unreadable", () =>
     Effect.gen(function* () {
       const probe = yield* Probe;
-      assert.deepStrictEqual(
-        yield* probe.read({ key: Key.make("media/ws-probe/gone.png"), contentType: "image/png" }),
-        {
-          _tag: "Failed",
-          reason: "unreadable",
-        },
-      );
+      const reading = yield* probe.read({
+        key: Key.make("media/ws-probe/gone.png"),
+        contentType: "image/png",
+      });
+      assert.deepStrictEqual(reading, {
+        _tag: "Failed",
+        reason: "unreadable",
+      });
     }).pipe(Effect.provide(probeWith())),
   );
 
   it.effect("counts a document's pages, and fails one of more pages than a platform shows", () =>
     Effect.gen(function* () {
-      assert.deepStrictEqual(yield* probed(compressedPdf(7), "application/pdf"), {
+      const valid = yield* probed(compressedPdf(7), "application/pdf");
+      assert.deepStrictEqual(valid, {
         _tag: "Read",
         metadata: { ...nothing, pages: 7 },
       });
-      assert.deepStrictEqual(yield* probed(syntheticPdf(301), "application/pdf"), {
+      const tooManyPages = yield* probed(syntheticPdf(301), "application/pdf");
+      assert.deepStrictEqual(tooManyPages, {
         _tag: "Failed",
         reason: "tooManyPages",
       });
-      assert.deepStrictEqual(yield* probed(syntheticBytes(64), "application/pdf"), {
+      const nonPdf = yield* probed(syntheticBytes(64), "application/pdf");
+      assert.deepStrictEqual(nonPdf, {
         _tag: "Contradicted",
       });
       // Pages that cannot be told are none, not a refusal.
-      assert.deepStrictEqual(
-        yield* probed(new TextEncoder().encode("%PDF-1.4\n%%EOF\n"), "application/pdf"),
-        {
-          _tag: "Read",
-          metadata: nothing,
-        },
+      const unknownPages = yield* probed(
+        new TextEncoder().encode("%PDF-1.4\n%%EOF\n"),
+        "application/pdf",
       );
+      assert.deepStrictEqual(unknownPages, {
+        _tag: "Read",
+        metadata: nothing,
+      });
     }).pipe(Effect.provide(probeWith())),
   );
 
@@ -232,8 +248,10 @@ describe("the probe", () => {
     () =>
       Effect.gen(function* () {
         const png = yield* Effect.promise(() => syntheticImage("png"));
-        assert.deepStrictEqual(yield* probed(png, "video/mp4"), { _tag: "Contradicted" });
-        assert.deepStrictEqual(yield* probed(png, "audio/mpeg"), { _tag: "Contradicted" });
+        const pngAsMp4 = yield* probed(png, "video/mp4");
+        assert.deepStrictEqual(pngAsMp4, { _tag: "Contradicted" });
+        const pngAsMp3 = yield* probed(png, "audio/mpeg");
+        assert.deepStrictEqual(pngAsMp3, { _tag: "Contradicted" });
       }).pipe(Effect.provide(probeWith("/nonexistent/ffprobe"))),
   );
 
@@ -242,7 +260,8 @@ describe("the probe", () => {
       const iso = new TextEncoder().encode(
         "\u0000\u0000\u0000\u0018ftypisom\u0000\u0000\u0000\u0000",
       );
-      assert.deepStrictEqual(yield* probed(iso, "video/mp4"), {
+      const reading = yield* probed(iso, "video/mp4");
+      assert.deepStrictEqual(reading, {
         _tag: "Failed",
         reason: "unavailable",
       });
@@ -297,7 +316,8 @@ describe("the probe", () => {
           "\u0000\u0000\u0000\u0018ftypisom\u0000\u0000\u0002\u0000isomiso2",
         );
         const bytes = new Uint8Array([...start, ...syntheticBytes(4096)]);
-        assert.deepStrictEqual(yield* probed(bytes, "video/mp4"), {
+        const reading = yield* probed(bytes, "video/mp4");
+        assert.deepStrictEqual(reading, {
           _tag: "Failed",
           reason: "unreadable",
         });

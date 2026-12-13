@@ -1,6 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as Schema from "effect/Schema";
 import { PostId } from "peal-domain-shared/Post.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
@@ -148,16 +149,13 @@ export class Thread extends Domain.Aggregate(
     decide: {
       RecordRead: (s, cmd, { now }) => {
         if (s._tag !== "Followed" || s.reading._tag !== "Reading") return [];
-        const result = cmd.result;
-        switch (result._tag) {
-          case "Missing":
-            return [ThreadEnded.make({ reason: "missing" })];
-          case "Unsupported":
-            return [ThreadEnded.make({ reason: "unsupported" })];
-          case "PutOff":
-            return [ReadPutOff.make({ nextReadAt: DateTime.addDuration(now, putOffFor) })];
-          case "Read": {
-            const known = new Set<string>(s.comments);
+        const followed = s;
+        return Match.valueTags(cmd.result, {
+          Missing: () => [ThreadEnded.make({ reason: "missing" })],
+          Unsupported: () => [ThreadEnded.make({ reason: "unsupported" })],
+          PutOff: () => [ReadPutOff.make({ nextReadAt: DateTime.addDuration(now, putOffFor) })],
+          Read: (result) => {
+            const known = new Set<string>(followed.comments);
             const received = result.seen.filter(
               (id, i) => !known.has(id) && result.seen.indexOf(id) === i,
             );
@@ -165,12 +163,14 @@ export class Thread extends Domain.Aggregate(
               ThreadRead.make({
                 complete: result.complete,
                 received,
-                nextReadAt: nextReadOf(s.publishedAt, now),
-                refreshBy: result.complete ? result.refreshBy : (s.refreshBy ?? result.refreshBy),
+                nextReadAt: nextReadOf(followed.publishedAt, now),
+                refreshBy: result.complete
+                  ? result.refreshBy
+                  : (followed.refreshBy ?? result.refreshBy),
               }),
             ];
-          }
-        }
+          },
+        });
       },
       NudgeThread: (s, _, { now }) =>
         s._tag === "Followed" && s.reading._tag === "Reading"
@@ -223,6 +223,7 @@ export class Thread extends Domain.Aggregate(
         }
         const waiting = (s.postComments ?? []).find(blocks);
         if (waiting !== undefined) return yield* ReplyPending.make({ replyId: waiting.replyId });
+
         return [
           PostCommentWritten.make({
             replyId: postCommentIdOf(cmd.threadId, (s.postComments ?? []).length + 1),
@@ -242,21 +243,21 @@ export class Thread extends Domain.Aggregate(
       },
       EndPostComment: (s, cmd) => {
         if (postCommentPending(s, cmd.replyId) === undefined) return [];
-        const outcome = cmd.outcome;
-        switch (outcome._tag) {
-          case "Sent":
-            return [
-              PostCommentSent.make({
-                replyId: cmd.replyId,
-                platformReplyId: outcome.platformReplyId,
-                permalink: webAddress(outcome.permalink),
-              }),
-            ];
-          case "Failed":
-            return [PostCommentFailed.make({ replyId: cmd.replyId, reason: outcome.reason })];
-          case "Unconfirmed":
-            return [PostCommentUnconfirmed.make({ replyId: cmd.replyId, reason: outcome.reason })];
-        }
+        return Match.valueTags(cmd.outcome, {
+          Sent: (outcome) => [
+            PostCommentSent.make({
+              replyId: cmd.replyId,
+              platformReplyId: outcome.platformReplyId,
+              permalink: webAddress(outcome.permalink),
+            }),
+          ],
+          Failed: (outcome) => [
+            PostCommentFailed.make({ replyId: cmd.replyId, reason: outcome.reason }),
+          ],
+          Unconfirmed: (outcome) => [
+            PostCommentUnconfirmed.make({ replyId: cmd.replyId, reason: outcome.reason }),
+          ],
+        });
       },
       HandOverPostComment: (s, cmd) => {
         const status = postCommentPending(s, cmd.replyId);
@@ -277,6 +278,7 @@ export class Thread extends Domain.Aggregate(
         if (found === undefined) return yield* ReplyNotFound.make({ replyId: cmd.replyId });
         if (found.status._tag !== "Unconfirmed")
           return yield* NotUnconfirmed.make({ status: found.status._tag });
+
         return [PostCommentConfirmed.make({ replyId: cmd.replyId, found: cmd.found })];
       }),
       ReactToPost: Effect.fn(function* (s, cmd) {
@@ -301,6 +303,7 @@ export class Thread extends Domain.Aggregate(
             ? []
             : yield* ReactionPending.make({ action: last.action });
         }
+
         if (
           (cmd.action === "like" && last?.status._tag === "Done" && last.action === "like") ||
           (cmd.action === "unlike" && last?.status._tag === "Done" && last.action === "unlike")
