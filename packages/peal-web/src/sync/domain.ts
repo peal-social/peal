@@ -19,7 +19,10 @@ import type { AssetRow } from "peal-domain-media/Asset/AssetIndex";
 import { altTextOf, maxAltTextLength } from "peal-domain-media/Asset/Text";
 import { MemberApi as MediaApi } from "peal-domain-media/MemberApi.api";
 import { MemberApi as NotificationsApi } from "peal-domain-notifications/MemberApi.api";
-import { changed as applyEmailChange } from "peal-domain-notifications/Preferences/Email";
+import {
+  changed as applyEmailChange,
+  defaultEmail,
+} from "peal-domain-notifications/Preferences/Email";
 import { hasChangeCallInFlight } from "peal-domain-publishing/Change/Change";
 import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
 import { PostRow } from "peal-domain-publishing/Post/PostIndex";
@@ -1085,16 +1088,22 @@ export const NotificationsUI = EffectUI.make(NotificationsApi, {
   commands: {
     ChoosePreferences: {
       optimistic: ({ input }, queries) => [
-        queries.Choices.patch({ key: input.userId }, (snap) => ({
-          ...snap,
-          state: Option.map(snap.state, (choice) => ({
-            email:
-              input.email === undefined
-                ? choice.email
-                : applyEmailChange(choice.email, input.email),
-            everyPost: input.everyPost ?? choice.everyPost,
-          })),
-        })),
+        queries.Choices.patch({ key: input.userId }, (snap) => {
+          const choice = Option.getOrElse(snap.state, () => ({
+            email: defaultEmail,
+            everyPost: false,
+          }));
+          return {
+            ...snap,
+            state: Option.some({
+              email:
+                input.email === undefined
+                  ? choice.email
+                  : applyEmailChange(choice.email, input.email),
+              everyPost: input.everyPost ?? choice.everyPost,
+            }),
+          };
+        }),
       ],
       invalidates: (_args, queries) => [queries.Choices],
     },

@@ -514,7 +514,7 @@ describe("peal-web render-first auth, session hints, refusal cleanup, and LoginS
           yield* Effect.yieldNow;
 
           expect(readSessionHint()?.user.id).toBe("user-alice");
-          yield* play.click(HtmlLocator.role("button", { name: "Workspace menu" }));
+          yield* play.click(HtmlLocator.role("button", { name: "Account menu" }));
           yield* play.expect(HtmlLocator.role("menuitem", { name: "Sign out" })).toHaveCount(1);
         }).pipe(
           Effect.provide([

@@ -4,7 +4,6 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { Command, type Component, Router, UiSchema } from "effect/ui";
 import { Html, HtmlSubscription } from "effect/ui/html";
-import { AlertCircle, X } from "lucide";
 import { RequestId } from "peal-domain-publishing/Approval/Request.id";
 import { type PostRow } from "peal-domain-publishing/Post/PostIndex";
 import { PostId } from "peal-domain-shared/Post.id";
@@ -45,7 +44,6 @@ import { SplitInspector } from "#collection/SplitInspector";
 import { formatIsoDate, parseIsoDate } from "#lib/calendar";
 import { cn } from "#lib/cn";
 import { t } from "#lib/i18n";
-import { icon } from "#lib/icons";
 import { formatShortDate } from "#lib/intl-cache";
 import { channelSummaryOf, shortEntityCode } from "#lib/platforms";
 import { AppRoute } from "#routes";
@@ -93,6 +91,7 @@ import { Badge, BadgeDot } from "#ui/badge";
 import { Button } from "#ui/button";
 import { Empty } from "#ui/empty";
 import { EmptyPostsIllustration } from "#ui/empty-illustrations";
+import { AlertBanner } from "#ui/feedback";
 
 const shortPostCode = shortEntityCode;
 
@@ -1173,34 +1172,6 @@ export const PostsScreen = Html.component({
     const alertDismissible = !showAlertInInspector && model.errorBanner !== null;
     const inspectorAlert = showAlertInInspector ? model.errorBanner : null;
 
-    const renderAlertBanner = (message: string, dismissible: boolean, marginClass: string) =>
-      h.div
-        .attrs({ role: "alert" })
-        .class(
-          cn(
-            "flex items-start justify-between gap-2 rounded-control " +
-              "bg-danger-soft px-3 py-1.5 text-xs text-danger-text",
-            marginClass,
-          ),
-        )
-        .children(
-          h.div
-            .class("flex min-w-0 flex-1 items-start gap-2")
-            .children(
-              icon(h, AlertCircle, { class: "mt-0.5 size-3.5 shrink-0" }),
-              h.span.class("min-w-0 break-words").children(message),
-            ),
-          dismissible
-            ? Button(h, {
-                variant: "pill-ghost",
-                size: "icon-xs",
-                onPress: PostsScreenMsg.DismissedError(),
-              })
-                .attr("aria-label", t("posts.error.dismiss"))
-                .children(icon(h, X, { class: "size-3" }))
-            : undefined,
-        );
-
     const renderListFooter = () =>
       h.div.class("flex flex-col").children(
         loadMoreState !== undefined && loadMoreState._tag !== "End"
@@ -1302,15 +1273,11 @@ export const PostsScreen = Html.component({
         inspectorOpen: model.inspectorOpen,
         onToggleInspector: PostsScreenMsg.ToggledInspector(),
       }),
-      // Persistent assertive live container so VoiceOver/WebKit reliably announces
-      // newly inserted error alerts without exposing an empty `role="alert"` node.
-      h.div
-        .attrs({ "aria-live": "assertive", "aria-atomic": "true" })
-        .children(
-          alertText === null
-            ? undefined
-            : renderAlertBanner(alertText, alertDismissible, "mx-2 mt-1.5"),
-        ),
+      AlertBanner(h, {
+        message: alertText,
+        onDismiss: alertDismissible ? PostsScreenMsg.DismissedError() : undefined,
+        class: "mx-2 mt-1.5",
+      }),
       // Main list / board / calendar body + collapsible split inspector
       h.div.class("flex min-h-0 flex-1 overflow-hidden").children(
         h.div.class("relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden").children(
@@ -1639,14 +1606,11 @@ export const PostsScreen = Html.component({
                     .class("m-0 py-8 text-center text-xs text-ink-tertiary")
                     .children(t("collection.inspector.empty"))
                 : h.div.class("flex flex-col gap-3").children(
-                    h.div
-                      .attrs({ "aria-live": "assertive", "aria-atomic": "true" })
-                      .class(inspectorAlert === null ? "sr-only" : undefined)
-                      .children(
-                        inspectorAlert === null
-                          ? undefined
-                          : renderAlertBanner(inspectorAlert, true, ""),
-                      ),
+                    AlertBanner(h, {
+                      message: inspectorAlert,
+                      onDismiss: PostsScreenMsg.DismissedError(),
+                      class: "mx-0 mt-0",
+                    }),
                     PostInspectorPanel(h, {
                       key: `post-inspector-${resolvedInspectedPostId}`,
                       props: {

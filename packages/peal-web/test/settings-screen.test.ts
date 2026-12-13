@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
@@ -515,7 +516,12 @@ describe("SettingsScreen live tabs (General, Members, API keys, Webhooks, Notifi
           yield* play.type(HtmlLocator.label("Endpoint URL"), "https://");
           yield* play.click(HtmlLocator.role("button", { name: "Create endpoint" }));
           yield* play
-            .expect(Locator.text("Enter a valid reachable HTTPS endpoint URL."))
+            .expect(
+              Locator.inside(
+                HtmlLocator.role("alertdialog"),
+                Locator.text("Enter a valid reachable HTTPS endpoint URL."),
+              ),
+            )
             .toHaveCount(1);
           expect(createdWebhookRequests).toEqual([]);
 
@@ -606,12 +612,17 @@ describe("SettingsScreen live tabs (General, Members, API keys, Webhooks, Notifi
             .toHaveCount(1);
           yield* play.expect(HtmlLocator.role("button", { name: "Create key" })).toHaveCount(0);
 
-          // Webhooks tab translates Forbidden + reason:"secondStepRequired" into 2FA banner (not generic permission error)
+          // Webhooks tab translates Forbidden + reason:"secondStepRequired" into a high-priority 2FA toast (not generic permission error)
           yield* play.click(HtmlLocator.role("tab", { name: "Webhooks" }));
           yield* play.type(HtmlLocator.label("Endpoint URL"), "https://hooks.example.com/2fa");
           yield* play.click(HtmlLocator.role("button", { name: "Create endpoint" }));
           yield* play
-            .expect(Locator.text("Additional verification is required to complete this action."))
+            .expect(
+              Locator.inside(
+                HtmlLocator.role("alertdialog"),
+                Locator.text("Additional verification is required to complete this action."),
+              ),
+            )
             .toHaveCount(1);
         }).pipe(
           Effect.provide([
@@ -827,6 +838,72 @@ describe("SettingsScreen live tabs (General, Members, API keys, Webhooks, Notifi
             TestHost.layer(),
             TestMediaQueries.layer,
             Router.memory({ routes: AppRoute, url: "/studio/settings?view=preferences" }),
+            makeSignedInAuthLayer(),
+            domains,
+          ]),
+        );
+      }),
+  );
+
+  it.effect(
+    "flips notification switches optimistically from state:null and delivers feedback via floating Toast outside <main>",
+    () =>
+      Effect.gen(function* () {
+        const studio: Belonging = {
+          workspaceId: wsId,
+          name: "North Studio",
+          slug: Schema.decodeSync(Slug)("studio"),
+          role: "owner",
+          twoStepRequired: false,
+        };
+        const gate = yield* Deferred.make<void>();
+
+        const domains = makeTestWorkspaceDomainsLayer({
+          accessClient: {
+            Workspaces: () => Effect.succeed({ workspaces: [studio] }),
+            BySlug: () => Effect.succeed(studio),
+          },
+          notificationsClient: {
+            Choices: {
+              // Fresh accounts return `state: null` (`Option.none()`).
+              snapshot: () => Effect.succeed({ state: null, cursor: 0 }),
+              watch: () => Stream.never,
+            },
+            ChoosePreferences: (input: { readonly everyPost?: boolean | undefined }) =>
+              Deferred.await(gate).pipe(
+                Effect.as({
+                  commandId: "cmd-fresh-prefs",
+                  reply: { email: defaultEmail, everyPost: input.everyPost ?? false },
+                  receipt: { stream: `Preferences/${userId}`, version: 1 },
+                  commits: [{ stream: `Preferences/${userId}`, version: 1 }],
+                }),
+              ),
+          },
+        });
+
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
+          const everyPostSwitch = HtmlLocator.role("switch", {
+            name: "Receive notices for every workspace post (not only your own)",
+          });
+
+          yield* play.expect(everyPostSwitch).toHaveAttribute("aria-checked", "false");
+
+          // Clicking flips optimistically immediately while mutation is still in flight
+          yield* play.click(everyPostSwitch);
+          yield* play.expect(everyPostSwitch).toHaveAttribute("aria-checked", "true");
+
+          // Settling the mutation surfaces a floating toast outside <main> (no inline banner jump)
+          yield* Deferred.succeed(gate, undefined);
+          yield* TestHost.settle;
+          yield* play.expect(Locator.text("Changes saved.")).toHaveCount(1);
+          yield* play
+            .expect(Locator.inside(HtmlLocator.role("main"), Locator.text("Changes saved.")))
+            .toHaveCount(0);
+        }).pipe(
+          Effect.provide([
+            TestHost.layer(),
+            Router.memory({ routes: AppRoute, url: "/studio/settings?view=notifications" }),
             makeSignedInAuthLayer(),
             domains,
           ]),

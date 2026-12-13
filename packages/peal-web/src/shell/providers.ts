@@ -11,6 +11,7 @@ import {
 
 const SIDEBAR_COLLAPSED_STORAGE_KEY = "peal.sidebarCollapsed";
 const SIDEBAR_CONFIG_STORAGE_KEY = "peal.sidebarConfig";
+const RAIL_EXPANDED_STORAGE_KEY = "peal.railExpanded";
 
 const SidebarConfigJson = Schema.fromJsonString(SidebarConfigSchema);
 const UnknownJson = Schema.fromJsonString(Schema.Unknown);
@@ -51,14 +52,25 @@ const PersistSidebarConfig = Command.make(
     ),
 );
 
-const readSidebarCollapsed = (): boolean => {
+const readBooleanStorage = (key: string): boolean => {
   if (typeof globalThis.localStorage === "undefined") {
     return false;
   }
   try {
-    return globalThis.localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY) === "true";
+    return globalThis.localStorage.getItem(key) === "true";
   } catch {
     return false;
+  }
+};
+
+const writeBooleanStorage = (key: string, value: boolean): void => {
+  if (typeof globalThis.localStorage === "undefined") {
+    return;
+  }
+  try {
+    globalThis.localStorage.setItem(key, value ? "true" : "false");
+  } catch {
+    // Ignore private-mode / quota rejections.
   }
 };
 
@@ -66,19 +78,13 @@ const PersistSidebarCollapsed = Command.make(
   "peal/shell/PersistSidebarCollapsed",
   { args: { collapsed: Schema.Boolean } },
   ({ collapsed }) =>
-    Effect.sync(() => {
-      if (typeof globalThis.localStorage === "undefined") {
-        return;
-      }
-      try {
-        globalThis.localStorage.setItem(
-          SIDEBAR_COLLAPSED_STORAGE_KEY,
-          collapsed ? "true" : "false",
-        );
-      } catch {
-        // Ignore private-mode / quota rejections.
-      }
-    }),
+    Effect.sync(() => writeBooleanStorage(SIDEBAR_COLLAPSED_STORAGE_KEY, collapsed)),
+);
+
+const PersistRailExpanded = Command.make(
+  "peal/shell/PersistRailExpanded",
+  { args: { expanded: Schema.Boolean } },
+  ({ expanded }) => Effect.sync(() => writeBooleanStorage(RAIL_EXPANDED_STORAGE_KEY, expanded)),
 );
 
 const DelayPeekHideCommand = Command.make("peal/shell/DelayPeekHide", { mode: "switch" }, () =>
@@ -131,6 +137,7 @@ export const ShellUiMessage = UiSchema.TaggedEnum({
   ToggleDesktopSidebar: {},
   SetDesktopSidebarCollapsed: { collapsed: Schema.Boolean },
   CollapseDesktopSidebarByDrag: {},
+  SetRailExpanded: { expanded: Schema.Boolean },
   ReleasePeekSuppression: {},
   PeekSidebarEntered: {},
   PeekSidebarLeft: {},
@@ -154,6 +161,7 @@ const ShellUiModel = Schema.Struct({
   desktopSidebarCollapsed: Schema.Boolean,
   desktopSidebarPeeking: Schema.Boolean,
   peekSuppressed: Schema.Boolean,
+  railExpanded: Schema.Boolean,
   paletteOpen: Schema.Boolean,
   paletteOpenSeq: Schema.Finite,
   shortcutsOpen: Schema.Boolean,
@@ -182,6 +190,7 @@ export const ShellUiProvider = Component.define({
       "ToggleDesktopSidebar",
       "SetDesktopSidebarCollapsed",
       "CollapseDesktopSidebarByDrag",
+      "SetRailExpanded",
       "ReleasePeekSuppression",
       "PeekSidebarEntered",
       "PeekSidebarLeft",
@@ -202,9 +211,10 @@ export const ShellUiProvider = Component.define({
 }).make({
   init: () => ({
     mobileDrawerOpen: false,
-    desktopSidebarCollapsed: readSidebarCollapsed(),
+    desktopSidebarCollapsed: readBooleanStorage(SIDEBAR_COLLAPSED_STORAGE_KEY),
     desktopSidebarPeeking: false,
     peekSuppressed: false,
+    railExpanded: readBooleanStorage(RAIL_EXPANDED_STORAGE_KEY),
     paletteOpen: false,
     paletteOpenSeq: 0,
     shortcutsOpen: false,
@@ -290,6 +300,24 @@ export const ShellUiProvider = Component.define({
         ),
         PersistSidebarCollapsed.make({ collapsed: true }).pipe(Command.asNoop),
       ),
+    SetRailExpanded: ($, { expanded }) => {
+      if (
+        $.model.railExpanded === expanded &&
+        !$.model.desktopSidebarPeeking &&
+        !$.model.peekSuppressed
+      ) {
+        return $.model;
+      }
+      return $.evolve({
+        railExpanded: expanded,
+        desktopSidebarPeeking: false,
+        peekSuppressed: false,
+      }).run(
+        Command.interrupt(DelayPeekHideCommand),
+        Command.interrupt(DelayPeekSuppressionReleaseCommand),
+        PersistRailExpanded.make({ expanded }).pipe(Command.asNoop),
+      );
+    },
     ReleasePeekSuppression: ($) =>
       $.model.peekSuppressed
         ? $.evolve({ peekSuppressed: false }).run(

@@ -898,17 +898,19 @@ export const QuickPostDialog = Html.component({
                           .attr("aria-hidden", "true")
                           .class(
                             cn(
-                              "inline-flex h-4 w-7 items-center rounded-full p-0.5 transition-colors duration-120",
+                              "inline-flex h-4 w-7 items-center rounded-full p-0.5 transition-[background-color,box-shadow] duration-120",
                               model.scheduleEnabled
                                 ? "bg-brand"
-                                : "bg-surface-overlay-active ring-1 ring-inset ring-control",
+                                : "bg-canvas ring-1 ring-inset ring-ink-tertiary",
                             ),
                           )
                           .children(
                             h.span.class(
                               cn(
-                                "size-3 rounded-full bg-white shadow-xs transition-transform duration-120",
-                                model.scheduleEnabled ? "translate-x-3" : "translate-x-0",
+                                "size-3 rounded-full transition-[translate,background-color] duration-120",
+                                model.scheduleEnabled
+                                  ? "translate-x-3 bg-white shadow-xs"
+                                  : "translate-x-0 bg-ink-tertiary",
                               ),
                             ),
                           ),

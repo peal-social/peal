@@ -193,6 +193,73 @@
   -webkit-backdrop-filter: saturate(1.8) blur(20px);
 }
 
+/* Stacked bottom-right Effect UI Kit toasts (smooth peek, expand-on-hover, swipe-out) */
+.peal-toast {
+  --peal-toast-gap: 8px;
+  --peal-toast-peek: 8px;
+  --peal-toast-scale: max(0.85, calc(1 - var(--toast-index, 0) * 0.05));
+  z-index: calc(100 - var(--toast-index, 0));
+  transform-origin: bottom center;
+  transform: translateX(var(--toast-swipe-movement-x, 0px))
+    translateY(
+      calc(
+        var(--toast-swipe-movement-y, 0px) - (var(--toast-index, 0) * var(--peal-toast-peek))
+      )
+    )
+    scale(var(--peal-toast-scale));
+  transition:
+    transform 220ms var(--peal-ease-out),
+    opacity 180ms var(--peal-ease-out),
+    height 220ms var(--peal-ease-out);
+}
+
+.peal-toast[data-expanded] {
+  transform: translateX(var(--toast-swipe-movement-x, 0px))
+    translateY(
+      calc(
+        var(--toast-swipe-movement-y, 0px) -
+          (var(--toast-offset-y, 0px) + var(--toast-index, 0) * var(--peal-toast-gap))
+      )
+    )
+    scale(1);
+}
+
+/* Hover bridge across the 8px gap between expanded toasts so hovering up the stack stays open */
+.peal-toast[data-expanded]::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  height: calc(var(--peal-toast-gap) + 2px);
+}
+
+.peal-toast[data-starting-style] {
+  opacity: 0;
+  transform: translateY(100%) scale(0.96);
+}
+
+.peal-toast[data-ending-style] {
+  opacity: 0;
+  transform: translateX(var(--toast-swipe-movement-x, 0px))
+    translateY(calc(var(--toast-swipe-movement-y, 0px) + 12px)) scale(0.96);
+}
+
+.peal-toast[data-ending-style][data-swipe-direction="right"] {
+  transform: translateX(calc(var(--toast-swipe-movement-x, 0px) + 100%))
+    translateY(var(--toast-swipe-movement-y, 0px));
+}
+
+.peal-toast[data-ending-style][data-swipe-direction="down"] {
+  transform: translateX(var(--toast-swipe-movement-x, 0px))
+    translateY(calc(var(--toast-swipe-movement-y, 0px) + 100%));
+}
+
+.peal-toast[data-limited] {
+  opacity: 0;
+  pointer-events: none;
+}
+
 /* Lazy-loaded TipTap ProseMirror editor surface inside QuickPostDialog */
 .peal-tiptap-surface .ProseMirror {
   min-height: 112px;

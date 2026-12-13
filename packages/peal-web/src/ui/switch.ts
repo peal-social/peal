@@ -26,8 +26,8 @@ export const Switch = <Msg>(
             .class(
               cn(
                 "relative inline-flex h-[16px] w-[28px] shrink-0 cursor-pointer items-center rounded-full " +
-                  "bg-surface-overlay-active p-[2px] transition-[background-color] duration-120 " +
-                  "data-[checked]:bg-brand data-[disabled]:cursor-not-allowed data-[disabled]:opacity-45",
+                  "bg-canvas p-[2px] ring-1 ring-inset ring-ink-tertiary transition-[background-color,box-shadow] duration-120 " +
+                  "data-[checked]:bg-brand data-[checked]:ring-0 data-[disabled]:cursor-not-allowed data-[disabled]:opacity-45",
                 options.class,
               ),
             ),
@@ -35,8 +35,9 @@ export const Switch = <Msg>(
         .children(
           parts.thumb(
             h.span.class(
-              "pointer-events-none block size-[12px] rounded-full bg-white shadow-xs " +
-                "transition-transform duration-120 data-[checked]:translate-x-[12px]",
+              "pointer-events-none block size-[12px] rounded-full bg-ink-tertiary " +
+                "transition-[translate,background-color] duration-120 " +
+                "data-[checked]:translate-x-[12px] data-[checked]:bg-white data-[checked]:shadow-xs",
             ),
           ),
         ),
