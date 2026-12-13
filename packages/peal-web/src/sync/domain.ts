@@ -19,6 +19,8 @@ import {
 } from "peal-domain-publishing/Post/Target";
 import { grace, isPast } from "peal-domain-publishing/Schedule/Schedule";
 import { workspaceHeader } from "peal-domain-shared/Session.middleware";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import { Entry as RosterEntrySchema } from "peal-domain-social-accounts/Account/Roster.view";
 import type { Entry as RosterEntry } from "peal-domain-social-accounts/Account/Roster.view";
 import { MemberApi as SocialAccountsApi } from "peal-domain-social-accounts/MemberApi.api";
 
@@ -508,6 +510,39 @@ export const PostPreviewProvider = Component.define({
   init: () => ({ preview: null }),
   update: {
     SetPreview: ($, { post }) => $.evolve({ preview: post }),
+    Cleared: ($) => $.evolve({ preview: null }),
+  },
+});
+
+export const ChannelPreviewSchema = Schema.Struct({
+  accountId: SocialAccountId,
+  entry: RosterEntrySchema,
+});
+export type ChannelPreview = typeof ChannelPreviewSchema.Type;
+
+export const ChannelPreviewMessage = UiSchema.TaggedEnum({
+  SetPreview: { channel: Schema.NullOr(ChannelPreviewSchema) },
+  Cleared: {},
+});
+
+/**
+ * Shared ephemeral preview state seeded from the Channels roster row so clicking
+ * a channel renders instant metadata in `SplitInspector` on frame 0 while
+ * `SocialAccountsUI.Details` resolves full scopes and token metadata.
+ */
+export const ChannelPreviewProvider = Component.define({
+  name: "ChannelPreviewProvider",
+  restore: false,
+  model: Schema.Struct({ preview: Schema.NullOr(ChannelPreviewSchema) }),
+  message: ChannelPreviewMessage,
+  shares: {
+    value: ({ model }) => model.preview,
+    receives: ["SetPreview", "Cleared"],
+  },
+}).make({
+  init: () => ({ preview: null }),
+  update: {
+    SetPreview: ($, { channel }) => $.evolve({ preview: channel }),
     Cleared: ($) => $.evolve({ preview: null }),
   },
 });

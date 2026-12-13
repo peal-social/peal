@@ -24,6 +24,7 @@ import {
   type SessionUser,
 } from "../src/auth/session.ts";
 import { AppRoute } from "../src/routes.ts";
+import { OfflineConnectCommandsLayer } from "../src/sync/connect.ts";
 import {
   DEFAULT_MAX_AGE_MS,
   makeIdbKeyValueStore,
@@ -32,6 +33,11 @@ import {
   workspaceCachePrefix,
 } from "../src/sync/idb-kvs.ts";
 import { DefaultTestWorkspaceDomainsLayer } from "../src/sync/workspace-layers.ts";
+
+const DefaultTestDomainsAndConnectLayer = Layer.merge(
+  DefaultTestWorkspaceDomainsLayer,
+  OfflineConnectCommandsLayer,
+);
 
 const sampleUser: SessionUser = {
   id: "user-alice",
@@ -382,7 +388,7 @@ describe("peal-web render-first auth, session hints, refusal cleanup, and LoginS
           TestHost.layer(),
           Router.memory({ routes: AppRoute, url: "/login" }),
           makeAuthCommandsLayer({ fetchImpl: mockFetch, backend }),
-          DefaultTestWorkspaceDomainsLayer,
+          DefaultTestDomainsAndConnectLayer,
         ]),
       );
     },
@@ -436,7 +442,7 @@ describe("peal-web render-first auth, session hints, refusal cleanup, and LoginS
             TestHost.layer(),
             Router.memory({ routes: AppRoute, url: "/login" }),
             customAuthLayer,
-            DefaultTestWorkspaceDomainsLayer,
+            DefaultTestDomainsAndConnectLayer,
           ]),
         );
 
@@ -471,7 +477,7 @@ describe("peal-web render-first auth, session hints, refusal cleanup, and LoginS
             TestHost.layer(),
             Router.memory({ routes: AppRoute, url: "/login" }),
             makeAuthCommandsLayer({ fetchImpl: twoFactorFetch }),
-            DefaultTestWorkspaceDomainsLayer,
+            DefaultTestDomainsAndConnectLayer,
           ]),
         );
       }),
@@ -505,7 +511,7 @@ describe("peal-web render-first auth, session hints, refusal cleanup, and LoginS
             TestHost.layer(),
             Router.memory({ routes: AppRoute, url: "/studio/posts" }),
             makeAuthCommandsLayer({ fetchImpl: unauthFetch, backend }),
-            DefaultTestWorkspaceDomainsLayer,
+            DefaultTestDomainsAndConnectLayer,
           ]),
         );
 
@@ -539,7 +545,7 @@ describe("peal-web render-first auth, session hints, refusal cleanup, and LoginS
               TestHost.layer(),
               Router.memory({ routes: AppRoute, url: "/studio/posts" }),
               makeAuthCommandsLayer({ fetchImpl: impFetch, backend }),
-              DefaultTestWorkspaceDomainsLayer,
+              DefaultTestDomainsAndConnectLayer,
             ]),
           ),
         );
@@ -641,7 +647,7 @@ describe("peal-web render-first auth, session hints, refusal cleanup, and LoginS
             TestHost.layer(),
             Router.memory({ routes: AppRoute, url: "/login" }),
             makeAuthCommandsLayer({ fetchImpl: switchFetch, backend }),
-            DefaultTestWorkspaceDomainsLayer,
+            DefaultTestDomainsAndConnectLayer,
           ]),
         );
       }),
@@ -684,7 +690,7 @@ describe("peal-web render-first auth, session hints, refusal cleanup, and LoginS
             TestHost.layer(),
             Router.memory({ routes: AppRoute, history }),
             makeAuthCommandsLayer({ fetchImpl: loginFetch }),
-            DefaultTestWorkspaceDomainsLayer,
+            DefaultTestDomainsAndConnectLayer,
           ]),
         );
 
@@ -708,7 +714,7 @@ describe("peal-web render-first auth, session hints, refusal cleanup, and LoginS
             TestHost.layer(),
             Router.memory({ routes: AppRoute, history }),
             makeAuthCommandsLayer({ fetchImpl: revokedFetch }),
-            DefaultTestWorkspaceDomainsLayer,
+            DefaultTestDomainsAndConnectLayer,
           ]),
         );
 
@@ -739,7 +745,7 @@ describe("peal-web render-first auth, session hints, refusal cleanup, and LoginS
             TestHost.layer(),
             Router.memory({ routes: AppRoute, url: "/studio/posts" }),
             makeAuthCommandsLayer({ fetchImpl: bobSwitchFetch }),
-            DefaultTestWorkspaceDomainsLayer,
+            DefaultTestDomainsAndConnectLayer,
           ]),
         );
       }),
@@ -775,7 +781,7 @@ describe("peal-web render-first auth, session hints, refusal cleanup, and LoginS
           TestHost.layer(),
           Router.memory({ routes: AppRoute, url: "/login" }),
           layer,
-          DefaultTestWorkspaceDomainsLayer,
+          DefaultTestDomainsAndConnectLayer,
         ]),
       );
     }),
