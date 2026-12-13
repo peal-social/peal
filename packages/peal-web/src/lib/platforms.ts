@@ -110,3 +110,24 @@ export const normalizeCallbackPlatform = (raw: string): Platform | null => {
   const decoded = Schema.decodeUnknownOption(Platform)(normalized);
   return Option.isSome(decoded) ? decoded.value : null;
 };
+
+/** Safe lookup of platform display metadata for any platform string. */
+export const platformMetaOf = (platform: string): PlatformMeta => {
+  const decoded = Schema.decodeUnknownOption(Platform)(platform);
+  return Option.isSome(decoded)
+    ? platformMeta[decoded.value]
+    : { label: platform, color: "#9699a3" };
+};
+
+/** Returns a safe `https:` or `http:` URL string, or `null` for any other scheme. */
+export const webAddress = (raw: string | null | undefined): string | null => {
+  if (raw === undefined || raw === null || raw.trim() === "") {
+    return null;
+  }
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.href : null;
+  } catch {
+    return null;
+  }
+};

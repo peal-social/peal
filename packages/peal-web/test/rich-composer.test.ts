@@ -1,0 +1,238 @@
+import { describe, expect, it } from "@effect/vitest";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import { Router, UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
+import { Locator, TestHost } from "effect/ui/testing";
+import type { Belonging } from "peal-domain-access/Workspace/Belonging";
+import { Slug } from "peal-domain-access/Workspace/Slug.id";
+import type { PostRow } from "peal-domain-publishing/Post/PostIndex";
+import { PostId } from "peal-domain-shared/Post.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { App } from "../src/App.ts";
+import { OfflineAuthCommandsLayer, VerifySessionCommand } from "../src/auth/commands.ts";
+import { AppRoute } from "../src/routes.ts";
+import {
+  PealTiptapSurface,
+  plainTextToTiptapDoc,
+  RichComposerEditor,
+} from "../src/screens/RichComposerEditor.ts";
+import { OfflineConnectCommandsLayer } from "../src/sync/connect.ts";
+import { makeTestWorkspaceDomainsLayer } from "../src/sync/workspace-layers.ts";
+
+const makeSignedInAuthLayer = () =>
+  Layer.mergeAll(
+    OfflineAuthCommandsLayer,
+    OfflineConnectCommandsLayer,
+    VerifySessionCommand.toLayer(() =>
+      Effect.succeed({
+        _tag: "Authenticated" as const,
+        user: {
+          id: "user-drafts",
+          email: "editor@example.com",
+          name: "Editor",
+          image: null,
+          impersonatedBy: null,
+        },
+      }),
+    ),
+  );
+
+describe("RichComposerEditor (lazy TipTap) & live Drafts route", () => {
+  it("converts plain text to structured ProseMirror JSON without raw HTML", () => {
+    expect(plainTextToTiptapDoc("")).toEqual({
+      type: "doc",
+      content: [{ type: "paragraph" }],
+    });
+    expect(plainTextToTiptapDoc("Hello <script>alert(1)</script>\nLine 2\n\nSecond para")).toEqual({
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            { type: "text", text: "Hello <script>alert(1)</script>" },
+            { type: "hardBreak" },
+            { type: "text", text: "Line 2" },
+          ],
+        },
+        {
+          type: "paragraph",
+          content: [{ type: "text", text: "Second para" }],
+        },
+      ],
+    });
+  });
+
+  it.effect(
+    "switches cleanly from fallback textarea to custom TipTap surface on peal-ready and syncs toolbar state",
+    () =>
+      Effect.gen(function* () {
+        const emitted: Array<string> = [];
+        const HostMsg = UiSchema.TaggedEnum({ Changed: { value: Schema.String } });
+        const Host = Html.component({
+          name: "RichComposerTestHost",
+          model: Schema.String,
+          message: HostMsg,
+        }).make({
+          init: () => "Hello world",
+          update: {
+            Changed: (_, { value }) => {
+              emitted.push(value);
+              return value;
+            },
+          },
+          view: (h, value) =>
+            RichComposerEditor(h, {
+              key: "composer",
+              props: {
+                inputId: "quick-post-body",
+                value,
+                placeholder: "Write…",
+                disabled: false,
+                invalid: false,
+              },
+              onEmit: {
+                Changed: ({ value: next }) => HostMsg.Changed({ value: next }),
+              },
+            }),
+        });
+
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(Host, {});
+
+          // Character counter and formatting toolbar render immediately
+          yield* play.expect(Locator.text("11 characters")).toHaveCount(1);
+          yield* play
+            .expect(HtmlLocator.role("toolbar", { name: "Text formatting" }))
+            .toHaveCount(1);
+          yield* play.expect(HtmlLocator.role("button", { name: "Bold" })).toHaveAttributes({
+            "aria-pressed": "false",
+          });
+
+          // Before peal-ready fires (SSR/headless), fallback textarea holds the id and accepts typing
+          yield* play.type(Locator.tag("textarea"), "Updated via fallback");
+          expect(emitted).toContain("Updated via fallback");
+
+          // Once browser <peal-tiptap-editor> mounts and emits peal-ready, fallback textarea unmounts
+          // and custom element events drive active toolbar formats + Changed emissions
+          yield* play.fireElement(
+            PealTiptapSurface,
+            Locator.tag("peal-tiptap-editor"),
+            "peal-ready",
+            {},
+          );
+          yield* play.expect(Locator.tag("textarea")).toHaveCount(0);
+
+          yield* play.fireElement(
+            PealTiptapSurface,
+            Locator.tag("peal-tiptap-editor"),
+            "peal-formats",
+            {
+              bold: true,
+              italic: false,
+              bulletList: true,
+              orderedList: false,
+              canUndo: true,
+              canRedo: false,
+            },
+          );
+          yield* play.expect(HtmlLocator.role("button", { name: "Bold" })).toHaveAttributes({
+            "aria-pressed": "true",
+          });
+          yield* play
+            .expect(HtmlLocator.role("button", { name: "Bulleted list" }))
+            .toHaveAttributes({ "aria-pressed": "true" });
+
+          yield* play.fireElement(
+            PealTiptapSurface,
+            Locator.tag("peal-tiptap-editor"),
+            "peal-input",
+            {
+              value: "Formatted launch update",
+            },
+          );
+          expect(emitted[emitted.length - 1]).toBe("Formatted launch update");
+        }).pipe(Effect.provide(TestHost.layer()));
+      }),
+  );
+
+  it.effect("renders live Drafts screen scoped strictly to status=draft posts", () =>
+    Effect.gen(function* () {
+      const wsId = Schema.decodeSync(WorkspaceId)("ws-drafts");
+      const when = DateTime.makeUnsafe("2026-12-10T10:00:00Z");
+      const studio: Belonging = {
+        workspaceId: wsId,
+        name: "North Studio",
+        slug: Schema.decodeSync(Slug)("studio"),
+        role: "owner",
+        twoStepRequired: false,
+      };
+      const allPosts: ReadonlyArray<PostRow> = [
+        {
+          postId: Schema.decodeSync(PostId)("post-draft-1"),
+          workspaceId: wsId,
+          status: "draft",
+          result: null,
+          scheduledAt: null,
+          createdAt: when,
+          socialAccountIds: [],
+          tagIds: [],
+          queueId: null,
+          firstLine: "Unfinished Q4 release draft",
+        },
+        {
+          postId: Schema.decodeSync(PostId)("post-sched-1"),
+          workspaceId: wsId,
+          status: "scheduled",
+          result: null,
+          scheduledAt: when,
+          createdAt: when,
+          socialAccountIds: [],
+          tagIds: [],
+          queueId: null,
+          firstLine: "Scheduled announcement",
+        },
+      ];
+      const listInputs: Array<{ readonly status?: string | undefined }> = [];
+
+      const domains = makeTestWorkspaceDomainsLayer({
+        accessClient: {
+          Workspaces: () => Effect.succeed({ workspaces: [studio] }),
+          BySlug: () => Effect.succeed(studio),
+        },
+        publishingClient: {
+          List: (input: { readonly status?: PostRow["status"] | undefined }) => {
+            listInputs.push(input);
+            const entries =
+              input.status === undefined
+                ? allPosts
+                : allPosts.filter((row) => row.status === input.status);
+            return Effect.succeed({ entries, cursor: null });
+          },
+        },
+      });
+
+      yield* Effect.gen(function* () {
+        const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
+        yield* play.expect(HtmlLocator.role("heading", { name: "Drafts" })).toHaveCount(1);
+        yield* play
+          .expect(HtmlLocator.role("button", { name: /Unfinished Q4 release draft/u }))
+          .toHaveCount(1);
+        yield* play
+          .expect(HtmlLocator.role("button", { name: /Scheduled announcement/u }))
+          .toHaveCount(0);
+        expect(listInputs.some((i) => i.status === "draft")).toBe(true);
+      }).pipe(
+        Effect.provide([
+          TestHost.layer(),
+          Router.memory({ routes: AppRoute, url: "/studio/drafts" }),
+          makeSignedInAuthLayer(),
+          domains,
+        ]),
+      );
+    }),
+  );
+});

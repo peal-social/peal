@@ -11,6 +11,9 @@ import { Html } from "effect/ui/html";
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
 import { TestHost } from "effect/ui/testing";
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
+import { MemberApi as AgentApi } from "peal-domain-agent/MemberApi.api";
+import { MemberApi as AnalyticsApi } from "peal-domain-analytics/MemberApi.api";
+import { MemberApi as BillingApi } from "peal-domain-billing/MemberApi.api";
 import { CommentId } from "peal-domain-inbox/Comment/Comment.id";
 import type { CommentRow } from "peal-domain-inbox/Comment/CommentStore";
 import { ConversationId } from "peal-domain-inbox/Conversation/Conversation.id";
@@ -19,6 +22,8 @@ import { MemberApi as InboxApi } from "peal-domain-inbox/MemberApi.api";
 import { ReviewId } from "peal-domain-inbox/Review/Review.id";
 import type { ReviewRow } from "peal-domain-inbox/Review/Reviews.query";
 import { ThreadId } from "peal-domain-inbox/Thread/Thread.id";
+import { MemberApi as MediaApi } from "peal-domain-media/MemberApi.api";
+import { MemberApi as NotificationsApi } from "peal-domain-notifications/MemberApi.api";
 import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
 import type { PostRow } from "peal-domain-publishing/Post/PostIndex";
 import type { PostState } from "peal-domain-publishing/Post/PostState";
@@ -31,13 +36,20 @@ import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import type { DetailsState as AccountDetailsState } from "peal-domain-social-accounts/Account/Details.view";
 import type { Entry as RosterEntry } from "peal-domain-social-accounts/Account/Roster.view";
 import { MemberApi as SocialAccountsApi } from "peal-domain-social-accounts/MemberApi.api";
+import { MemberApi as WebhooksApi } from "peal-domain-webhooks/MemberApi.api";
 import {
   AccessUI,
+  AgentUI,
+  AnalyticsUI,
+  BillingUI,
   headersForAccessOperation,
   InboxUI,
+  MediaUI,
+  NotificationsUI,
   PERSISTED_DOMAIN_ALLOWLIST,
   PublishingUI,
   SocialAccountsUI,
+  WebhooksUI,
 } from "../src/sync/domain.ts";
 
 const queryDefPersist = (svc: unknown): boolean => {
@@ -51,6 +63,18 @@ const queryDefPersist = (svc: unknown): boolean => {
     "persist" in def &&
     (def as { readonly persist?: unknown }).persist === true
   );
+};
+
+const queryDefIdleMs = (svc: unknown): number | undefined => {
+  if (typeof svc !== "function" && (typeof svc !== "object" || svc === null)) {
+    return undefined;
+  }
+  const def = (svc as Record<PropertyKey, unknown>)[Query.TypeId];
+  if (typeof def !== "object" || def === null || !("idleMs" in def)) {
+    return undefined;
+  }
+  const idleMs = (def as { readonly idleMs?: unknown }).idleMs;
+  return typeof idleMs === "number" ? idleMs : undefined;
 };
 
 const apiNamesByKind = (
@@ -130,6 +154,22 @@ describe("peal-web Alchemy Domain persistence allowlist, headers, & optimistic p
       [],
     );
 
+    // Agent, Media, Analytics, Webhooks, Notifications, and Billing must NEVER persist to IndexedDB
+    const nonPersistedDomains: ReadonlyArray<readonly [string, ReadonlyArray<unknown>, unknown]> = [
+      ["agent", AgentApi.serves, AgentUI],
+      ["media", MediaApi.serves, MediaUI],
+      ["analytics", AnalyticsApi.serves, AnalyticsUI],
+      ["webhooks", WebhooksApi.serves, WebhooksUI],
+      ["notifications", NotificationsApi.serves, NotificationsUI],
+      ["billing", BillingApi.serves, BillingUI],
+    ];
+    for (const [domainName, serves, ui] of nonPersistedDomains) {
+      expect(domainName in PERSISTED_DOMAIN_ALLOWLIST).toBe(false);
+      const names = apiNamesByKind(serves);
+      expect(persistedNamesIn(ui as Record<string, unknown>, names.queries)).toEqual([]);
+      expect(persistedNamesIn(ui as Record<string, unknown>, names.views)).toEqual([]);
+    }
+
     // Person-scoped AccessApi operations must never carry `peal-workspace`
     for (const op of ["Workspaces", "BySlug", "CreateWorkspace", "CloseAccount", "Closure"]) {
       expect(headersForAccessOperation(op, "ws-1")).toEqual({});
@@ -137,6 +177,29 @@ describe("peal-web Alchemy Domain persistence allowlist, headers, & optimistic p
     // Workspace-scoped AccessApi operations carry `peal-workspace`
     expect(headersForAccessOperation("Keys", "ws-1")).toEqual({ [workspaceHeader]: "ws-1" });
     expect(headersForAccessOperation("Members", "ws-1")).toEqual({ [workspaceHeader]: "ws-1" });
+
+    // Every mounted Domain.View stream closes promptly after unmount (short idleTimeToLive,
+    // never Effect UI's 5-minute default) so browser HTTP/1.1 connection pools stay unblocked.
+    const mountedViews: ReadonlyArray<unknown> = [
+      AccessUI.Members,
+      AccessUI.Keys,
+      PublishingUI.Details,
+      SocialAccountsUI.Roster,
+      SocialAccountsUI.Details,
+      AgentUI.History,
+      AgentUI.Details,
+      MediaUI.Usage,
+      MediaUI.Details,
+      WebhooksUI.Endpoints,
+      NotificationsUI.Choices,
+      BillingUI.Billed,
+      BillingUI.Standing,
+    ];
+    for (const view of mountedViews) {
+      const idleMs = queryDefIdleMs(view);
+      expect(idleMs).toBeGreaterThan(0);
+      expect(idleMs).toBeLessThanOrEqual(1000);
+    }
   });
 
   it.effect(
