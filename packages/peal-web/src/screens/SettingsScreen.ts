@@ -2581,7 +2581,7 @@ export const SettingsScreen = Html.component({
                           props: { value: model.searchQuery },
                           onUpdate: ({ value }) => SettingsScreenMsg.SearchChanged({ value }),
                           class:
-                            "rounded-full pr-8 pl-7 text-xs sidebar:h-7 [&::-webkit-search-cancel-button]:hidden",
+                            "rounded-full pr-7 pl-7 text-[13px] sidebar:h-7 [&::-webkit-search-cancel-button]:hidden",
                         }),
                         hasSearchInput &&
                           Button(h, {

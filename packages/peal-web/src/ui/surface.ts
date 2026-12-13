@@ -33,9 +33,10 @@ export const dialogPopupClass =
   "data-[ending-style]:duration-[var(--peal-duration-fast)]";
 
 export const fieldControlClass =
-  "w-full min-w-0 rounded-control border border-control bg-canvas px-2.5 " +
-  "text-[13px] text-ink-primary placeholder:text-ink-tertiary " +
+  "w-full min-w-0 rounded-control border-[0.5px] border-border-input bg-surface-input px-2.5 " +
+  "text-[13px] text-ink-primary placeholder:text-ink-tertiary shadow-canvas " +
   "transition-[border-color,background-color] duration-[var(--peal-duration-fast)] " +
+  "hover:border-overlay " +
   "focus-visible:border-brand focus-visible:outline-[1.5px] focus-visible:outline-solid " +
   "focus-visible:outline-offset-0 focus-visible:outline-[var(--peal-focus-ring)] " +
   "data-[invalid]:border-danger aria-[invalid=true]:border-danger " +

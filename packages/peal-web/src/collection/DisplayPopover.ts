@@ -340,30 +340,32 @@ export const DisplayPopover = Html.component({
       props.open,
       DisplayPopoverMsg.SetTipOpen({ open: false }),
     ),
-  view: (h, model) =>
-    Popover(h, {
-      key: "display-popover",
-      props: {
-        open: h.props.open,
-        modal: "trap-focus",
-        side: "bottom",
-        align: "end",
-        sideOffset: 6,
-      },
-      onEmit: {
-        RequestedOpen: () => DisplayPopoverMsg.SetOpen({ open: true }),
-        RequestedClose: () => DisplayPopoverMsg.SetOpen({ open: false }),
-        Settled: () => undefined,
-      },
-      view: (popover) =>
-        h.div.class("inline-flex").children(
-          PopoverTriggerTooltip(h, {
-            key: "display-header-tooltip",
-            open: model.tipOpen,
-            popoverOpen: h.props.open,
-            label: t("common.display"),
-            onTipOpenChange: (open) => DisplayPopoverMsg.SetTipOpen({ open }),
-            renderTrigger: (tooltip) =>
+  view: (h, model) => {
+    const triggerId = h.id("display-trigger");
+
+    return PopoverTriggerTooltip(h, {
+      key: "display-header-tooltip",
+      open: model.tipOpen,
+      popoverOpen: h.props.open,
+      label: t("common.display"),
+      onTipOpenChange: (open) => DisplayPopoverMsg.SetTipOpen({ open }),
+      renderPopover: (tooltip) =>
+        Popover(h, {
+          key: "display-popover",
+          props: {
+            open: h.props.open,
+            modal: "trap-focus",
+            side: "bottom",
+            align: "end",
+            sideOffset: 6,
+          },
+          onEmit: {
+            RequestedOpen: () => DisplayPopoverMsg.SetOpen({ open: true }),
+            RequestedClose: () => DisplayPopoverMsg.SetOpen({ open: false }),
+            Settled: () => undefined,
+          },
+          view: (popover) =>
+            h.div.class("inline-flex").children(
               popover
                 .trigger({
                   element: tooltip
@@ -373,6 +375,7 @@ export const DisplayPopover = Html.component({
                         "aria-label": t("common.display"),
                       }),
                     )
+                    .id(triggerId)
                     .class(
                       buttonVariants({
                         variant: h.props.open ? "pill-active" : "pill",
@@ -381,33 +384,36 @@ export const DisplayPopover = Html.component({
                     ),
                 })
                 .children(icon(h, SlidersHorizontal)),
-          }),
-          PopoverPortal(h, popover)?.children(
-            PopoverPositioner(h, popover).children(
-              PopoverPopup(h, popover, { size: "display" }).children(
-                DisplayPopoverBody(h, {
-                  key: "display-popover-body",
-                  props: {
-                    display: h.props.display,
-                    layouts: [...h.props.layouts],
-                    groupOptions: [...h.props.groupOptions],
-                    sortOptions: [...h.props.sortOptions],
-                    propertyOptions: [...h.props.propertyOptions],
-                  },
-                  onEmit: {
-                    ChangedLayout: ({ layout }) => DisplayPopoverMsg.ChangedLayout({ layout }),
-                    ChangedGroupBy: ({ groupBy }) => DisplayPopoverMsg.ChangedGroupBy({ groupBy }),
-                    ChangedOrderBy: ({ orderBy }) => DisplayPopoverMsg.ChangedOrderBy({ orderBy }),
-                    ToggledOrderDirection: () => DisplayPopoverMsg.ToggledOrderDirection(),
-                    SetShowEmptyGroups: ({ show }) =>
-                      DisplayPopoverMsg.SetShowEmptyGroups({ show }),
-                    ToggledProperty: ({ property }) =>
-                      DisplayPopoverMsg.ToggledProperty({ property }),
-                  },
-                }),
+              PopoverPortal(h, popover)?.children(
+                PopoverPositioner(h, popover).children(
+                  PopoverPopup(h, popover, { size: "display" }).children(
+                    DisplayPopoverBody(h, {
+                      key: "display-popover-body",
+                      props: {
+                        display: h.props.display,
+                        layouts: [...h.props.layouts],
+                        groupOptions: [...h.props.groupOptions],
+                        sortOptions: [...h.props.sortOptions],
+                        propertyOptions: [...h.props.propertyOptions],
+                      },
+                      onEmit: {
+                        ChangedLayout: ({ layout }) => DisplayPopoverMsg.ChangedLayout({ layout }),
+                        ChangedGroupBy: ({ groupBy }) =>
+                          DisplayPopoverMsg.ChangedGroupBy({ groupBy }),
+                        ChangedOrderBy: ({ orderBy }) =>
+                          DisplayPopoverMsg.ChangedOrderBy({ orderBy }),
+                        ToggledOrderDirection: () => DisplayPopoverMsg.ToggledOrderDirection(),
+                        SetShowEmptyGroups: ({ show }) =>
+                          DisplayPopoverMsg.SetShowEmptyGroups({ show }),
+                        ToggledProperty: ({ property }) =>
+                          DisplayPopoverMsg.ToggledProperty({ property }),
+                      },
+                    }),
+                  ),
+                ),
               ),
             ),
-          ),
-        ),
-    }),
+        }),
+    });
+  },
 });

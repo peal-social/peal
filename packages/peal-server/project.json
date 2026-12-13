@@ -62,6 +62,12 @@
       "options": {
         "cwd": "{projectRoot}"
       }
+    },
+    "seed": {
+      "command": "bun scripts/seed.ts",
+      "options": {
+        "cwd": "{projectRoot}"
+      }
     }
   }
 }

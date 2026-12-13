@@ -16,6 +16,7 @@
   --color-chrome: var(--peal-chrome);
   --color-canvas: var(--peal-canvas);
   --color-surface-subtle: var(--peal-surface-subtle);
+  --color-surface-input: var(--peal-surface-input);
   --color-surface-control: var(--peal-surface-control);
   --color-surface-active: var(--peal-surface-active);
   --color-surface-tab-active: var(--peal-surface-tab-active);
@@ -27,6 +28,7 @@
   /* Borders */
   --color-hairline: var(--peal-border-hairline);
   --color-subtle: var(--peal-border-subtle);
+  --color-border-input: var(--peal-border-input);
   --color-control: var(--peal-border-control);
   --color-overlay: var(--peal-border-overlay);
   --color-kbd: var(--peal-border-kbd);

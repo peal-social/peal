@@ -14,6 +14,7 @@
   --peal-chrome: lch(99.2% 0 282.863);
   --peal-canvas: lch(100% 0 282.863);
   --peal-surface-subtle: lch(97.667% 0 282.863);
+  --peal-surface-input: lch(100% 0 282.863);
   --peal-surface-control: lch(100% 0 282.863);
   --peal-surface-active: lch(95.917% 0 282.863);
   --peal-surface-tab-active: lch(97.029% 0 282.863);
@@ -25,6 +26,7 @@
   /* Borders (0.5px layout hairlines + >= 3:1 SC 1.4.11 form control border) */
   --peal-border-hairline: lch(94.6% 0 282.863);
   --peal-border-subtle: lch(91% 0 282.863);
+  --peal-border-input: lch(88% 0 282.863);
   --peal-border-control: #8c8e96;
   --peal-border-overlay: lch(88.5% 0 282.863);
   --peal-border-kbd: lch(86% 0 282.863);
@@ -123,6 +125,7 @@
   --peal-chrome: lch(6.221% 6.568 282.863);
   --peal-canvas: lch(9.471% 6.568 282.863);
   --peal-surface-subtle: lch(13.721% 7.068 282.863);
+  --peal-surface-input: lch(11.471% 7.068 282.863);
   --peal-surface-control: lch(14.614% 6.889 282.863);
   --peal-surface-active: lch(18.721% 7.568 282.863);
   --peal-surface-tab-active: lch(21.9% 7.21 282.863);
@@ -134,6 +137,7 @@
   /* Borders (0.5px layout hairlines + >= 3:1 SC 1.4.11 form control border) */
   --peal-border-hairline: lch(17.871% 7.768 282.863);
   --peal-border-subtle: lch(21.471% 7.768 282.863);
+  --peal-border-input: lch(23.871% 7.768 282.863);
   --peal-border-control: #717687;
   --peal-border-overlay: lch(31.871% 8.268 282.863);
   --peal-border-kbd: lch(25.871% 8.268 282.863);

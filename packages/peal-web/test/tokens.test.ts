@@ -109,13 +109,15 @@ describe("peal-web design tokens WCAG 2.1 AA contrast", () => {
 
     const canvas = parseColor(get("--peal-canvas"), [255, 255, 255]);
     const subtle = parseColor(get("--peal-surface-subtle"), canvas);
+    const input = parseColor(get("--peal-surface-input"), canvas);
     const overlay = parseColor(get("--peal-surface-overlay"), canvas);
 
-    // Body inks >= 4.5:1 on canvas, subtle cards, and overlay popovers
+    // Body inks >= 4.5:1 on canvas, subtle cards, inputs, and overlay popovers
     for (const inkKey of ["--peal-ink-primary", "--peal-ink-secondary", "--peal-ink-tertiary"]) {
       const ink = parseColor(get(inkKey), canvas);
       expect(contrastRatio(ink, canvas), `${name} ${inkKey} on canvas`).toBeGreaterThanOrEqual(4.5);
       expect(contrastRatio(ink, subtle), `${name} ${inkKey} on subtle`).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(ink, input), `${name} ${inkKey} on input`).toBeGreaterThanOrEqual(4.5);
       expect(contrastRatio(ink, overlay), `${name} ${inkKey} on overlay`).toBeGreaterThanOrEqual(
         4.5,
       );

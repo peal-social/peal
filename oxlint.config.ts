@@ -609,21 +609,25 @@ export default defineConfig({
       },
     },
     {
-      // Pure synchronous browser helpers ported from the previous web app.
-      files: [
-        "packages/peal-web/src/articles/article-draft.ts",
-        "packages/peal-web/src/inbox/inbox-query.ts",
-        "packages/peal-web/src/media/library-search.ts",
-        "packages/peal-web/src/media/upload-api.ts",
-        "packages/peal-web/src/publishing/listing.ts",
-        "packages/peal-web/src/webhooks/atoms.ts",
-        "packages/peal-web/test/media/upload-file.test.ts",
-      ],
+      // All Peal Web screens, shell, and collection code must consume Peal-styled
+      // wrappers from `#ui/*` rather than raw `effect/ui/kit` primitives.
+      excludeFiles: ["packages/peal-web/src/ui/**"],
+      files: ["packages/peal-web/src/**"],
       rules: {
-        "effecttsgo/any-unknown-in-error-context": "off",
-        "effecttsgo/crypto-random-uuid-in-effect": "off",
-        "effecttsgo/run-effect-inside-effect": "off",
-        "effecttsgo/schema-sync": "off",
+        "no-restricted-imports": [
+          "error",
+          {
+            paths: [
+              ...effectFirstPaths,
+              {
+                message:
+                  "Import Peal-styled UI primitives from `#ui/*` instead of `effect/ui/kit`.",
+                name: "effect/ui/kit",
+              },
+            ],
+            patterns: replacedScopes,
+          },
+        ],
       },
     },
     {

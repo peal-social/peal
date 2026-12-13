@@ -116,6 +116,7 @@ export interface CollectionHeaderOptions<Msg> {
  * header shared across Posts, Inbox, Channels, and Media screens.
  */
 export const CollectionHeader = <Msg>(h: Html.H<Msg>, options: CollectionHeaderOptions<Msg>) => {
+  const { primaryAction } = options;
   const tabs = options.tabs ?? [];
   const collapseTabsOnMobile = tabs.length > 2 && options.onSelectTab !== undefined;
 
@@ -181,15 +182,18 @@ export const CollectionHeader = <Msg>(h: Html.H<Msg>, options: CollectionHeaderO
                   onEmit: { Pressed: () => options.onNotifications },
                   slots: { icon: icon(h, Bell) },
                 }),
-              options.primaryAction !== undefined &&
-                Button(h, {
-                  variant: "pill-ghost",
-                  size: "pill",
-                  onPress: options.primaryAction.onPress,
-                }).children(
-                  icon(h, Plus),
-                  h.span.class("sr-only desktop:not-sr-only").children(options.primaryAction.label),
-                ),
+              primaryAction !== undefined &&
+                TooltipButton(h, {
+                  key: "header-primary-action-btn",
+                  props: {
+                    label: primaryAction.label,
+                    side: "bottom",
+                    variant: "pill",
+                    size: "icon-pill",
+                  },
+                  onEmit: { Pressed: () => primaryAction.onPress },
+                  slots: { icon: icon(h, Plus) },
+                }),
             ),
           ),
         // Row 2: 43.5px view tabs (left) + circular Filter / Display / Inspector pills (right)

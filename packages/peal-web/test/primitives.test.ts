@@ -34,6 +34,7 @@ import {
   Popover,
   PopoverDescription,
   PopoverPopup,
+  PopoverPortal,
   PopoverPositioner,
   PopoverTitle,
 } from "../src/ui/popover.ts";
@@ -427,10 +428,33 @@ describe("peal-web UI primitives", () => {
                 label: "Filter tooltip",
                 keys: ["F"],
                 onTipOpenChange: (open) => TipMsg.SetTipOpen({ open }),
-                renderTrigger: (tooltip) =>
-                  tooltip
-                    .trigger(h.button.attrs({ type: "button", "aria-label": "Filter trigger" }))
-                    .children("F"),
+                renderPopover: (tooltip) =>
+                  Popover(h, {
+                    key: "pop-tip-popover",
+                    props: { open: model.popoverOpen, side: "bottom", align: "end" },
+                    onEmit: {
+                      RequestedOpen: () => TipMsg.SetPopoverOpen({ open: true }),
+                      RequestedClose: () => TipMsg.SetPopoverOpen({ open: false }),
+                      Settled: () => undefined,
+                    },
+                    view: (popover) =>
+                      h.div.class("inline-flex").children(
+                        popover
+                          .trigger({
+                            element: tooltip
+                              .trigger(
+                                h.button.attrs({ type: "button", "aria-label": "Filter trigger" }),
+                              )
+                              .id(h.id("pop-tip-trigger")),
+                          })
+                          .children("F"),
+                        PopoverPortal(h, popover)?.children(
+                          PopoverPositioner(h, popover).children(
+                            PopoverPopup(h, popover).children("Filter body"),
+                          ),
+                        ),
+                      ),
+                  }),
               }),
               h.button
                 .attrs({ type: "button" })
@@ -462,15 +486,28 @@ describe("peal-web UI primitives", () => {
         yield* play.click(HtmlLocator.role("button", { name: "Toggle suppress" }));
         yield* play.expect(Locator.attr("data-open", "")).toHaveCount(0);
 
-        // 3. Hover PopoverTriggerTooltip -> open popover externally -> close externally -> tooltip does NOT resurrect
+        // 3. Hover PopoverTriggerTooltip -> open popover via click -> trigger keeps stable id & aria-controls
         const filterBtn = HtmlLocator.role("button", { name: "Filter trigger" });
         yield* play.fire(filterBtn, "pointerenter", { pointerType: "mouse" });
         yield* TestClock.adjust("400 millis");
         yield* play.expect(Locator.attr("data-open", "")).toHaveCount(2);
 
+        yield* play.click(filterBtn);
+        yield* play.expect(filterBtn).toHaveAttribute("aria-expanded", "true");
+        yield* play.expect(Locator.text("Filter body")).toHaveCount(1);
         yield* play.click(HtmlLocator.role("button", { name: "Toggle external popover" }));
+        yield* play.expect(Locator.text("Filter body")).toHaveCount(0);
         yield* play.expect(Locator.attr("data-open", "")).toHaveCount(0);
+
+        // 4. Hover PopoverTriggerTooltip -> open popover externally -> close externally -> tooltip does NOT resurrect
+        yield* play.fire(filterBtn, "pointerenter", { pointerType: "mouse" });
+        yield* TestClock.adjust("400 millis");
+        yield* play.expect(Locator.attr("data-open", "")).toHaveCount(2);
+
         yield* play.click(HtmlLocator.role("button", { name: "Toggle external popover" }));
+        yield* play.expect(Locator.text("Filter body")).toHaveCount(1);
+        yield* play.click(HtmlLocator.role("button", { name: "Toggle external popover" }));
+        yield* play.expect(Locator.text("Filter body")).toHaveCount(0);
         yield* play.expect(Locator.attr("data-open", "")).toHaveCount(0);
       }).pipe(Effect.provide(TestHost.layer())),
   );

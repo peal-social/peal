@@ -101,8 +101,10 @@ export const resetSuppressedTooltipSub = <Msg>(
 
 /**
  * Shared Tooltip wrapper for Popover triggers (such as Filter and Display header
- * buttons): suppresses the tooltip while the popover is open and renders the
- * Peal-styled popup with optional keyboard shortcut keycaps.
+ * buttons): renders `Tooltip` OUTSIDE the caller's `Popover` so independent
+ * hover re-renders never re-invoke `popover.trigger(...)` with a stale
+ * trigger-counter closure (which would drift the trigger's auto-generated ID
+ * and detach anchor positioning on first click).
  */
 export const PopoverTriggerTooltip = <Msg>(
   h: Html.H<Msg>,
@@ -115,7 +117,7 @@ export const PopoverTriggerTooltip = <Msg>(
     readonly side?: TooltipSide | undefined;
     readonly sideOffset?: number | undefined;
     readonly onTipOpenChange: (open: boolean) => Msg;
-    readonly renderTrigger: (tooltip: TooltipParts) => View.Content<Msg>;
+    readonly renderPopover: (tooltip: TooltipParts) => View.Content<Msg>;
   },
 ) =>
   Tooltip(h, {
@@ -134,7 +136,7 @@ export const PopoverTriggerTooltip = <Msg>(
     },
     view: (tooltip) =>
       h.span.class("inline-flex").children(
-        options.renderTrigger(tooltip),
+        options.renderPopover(tooltip),
         TooltipPositioner(h, tooltip).children(
           TooltipPopup(h, tooltip).children(
             TooltipContent(h, {
