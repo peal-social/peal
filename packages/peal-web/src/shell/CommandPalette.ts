@@ -10,6 +10,7 @@ import {
   Keyboard,
   LogOut,
   Moon,
+  PanelLeft,
   Search,
   SquarePen,
   Sun,
@@ -19,6 +20,7 @@ import { cn } from "#lib/cn";
 import { t } from "#lib/i18n";
 import { icon } from "#lib/icons";
 import { AppRoute, sectionRoute, WorkspaceSectionSchema, type WorkspaceSection } from "#routes";
+import { DESKTOP_SIDEBAR_QUERY } from "#shell/Navigation";
 import {
   ComposeUiMessage,
   ComposeUiProvider,
@@ -48,6 +50,7 @@ interface PaletteAction {
       }
     | { readonly _tag: "SwitchWorkspace"; readonly slug: string }
     | { readonly _tag: "Compose" }
+    | { readonly _tag: "ToggleSidebar" }
     | { readonly _tag: "ToggleTheme" }
     | { readonly _tag: "OpenShortcuts" }
     | { readonly _tag: "SignOut" };
@@ -76,7 +79,11 @@ const prepareActions = (actions: ReadonlyArray<PaletteAction>): ReadonlyArray<Pr
   return entries;
 };
 
-const buildActions = (isDark: boolean, isSignedIn: boolean): ReadonlyArray<PaletteAction> => [
+const buildActions = (
+  isDark: boolean,
+  isSignedIn: boolean,
+  canToggleSidebar: boolean,
+): ReadonlyArray<PaletteAction> => [
   {
     id: "action:compose",
     label: t("posts.new"),
@@ -113,6 +120,19 @@ const buildActions = (isDark: boolean, isSignedIn: boolean): ReadonlyArray<Palet
     iconNode: FileEdit,
     kind: { _tag: "OpenPostsView", view: "drafts" },
   },
+  ...(canToggleSidebar
+    ? [
+        {
+          id: "action:toggle-sidebar",
+          label: t("nav.toggleSidebar"),
+          keywords: "sidebar navigation collapse expand hide show panel left",
+          group: t("palette.group.actions"),
+          shortcut: ["["],
+          iconNode: PanelLeft,
+          kind: { _tag: "ToggleSidebar" as const },
+        },
+      ]
+    : []),
   {
     id: "action:shortcuts",
     label: t("help.shortcuts"),
@@ -144,27 +164,40 @@ const buildActions = (isDark: boolean, isSignedIn: boolean): ReadonlyArray<Palet
     : []),
 ];
 
-// Stable per-(theme, signedIn) base catalogs so WeakMap prepared targets stay hot.
+// Stable per-(theme, signedIn, canToggleSidebar) base catalogs so WeakMap prepared targets stay hot.
 const catalogs = {
-  darkSignedOut: buildActions(true, false),
-  darkSignedIn: buildActions(true, true),
-  lightSignedOut: buildActions(false, false),
-  lightSignedIn: buildActions(false, true),
+  darkSignedOutSidebar: buildActions(true, false, true),
+  darkSignedOutNoSidebar: buildActions(true, false, false),
+  darkSignedInSidebar: buildActions(true, true, true),
+  darkSignedInNoSidebar: buildActions(true, true, false),
+  lightSignedOutSidebar: buildActions(false, false, true),
+  lightSignedOutNoSidebar: buildActions(false, false, false),
+  lightSignedInSidebar: buildActions(false, true, true),
+  lightSignedInNoSidebar: buildActions(false, true, false),
 };
 
 const catalogFor = (
   isDark: boolean,
   isSignedIn: boolean,
+  canToggleSidebar: boolean,
   currentWorkspace: string,
   workspaces: ReadonlyArray<{ readonly slug: string; readonly name: string }>,
 ): ReadonlyArray<PaletteAction> => {
   const base = isDark
     ? isSignedIn
-      ? catalogs.darkSignedIn
-      : catalogs.darkSignedOut
+      ? canToggleSidebar
+        ? catalogs.darkSignedInSidebar
+        : catalogs.darkSignedInNoSidebar
+      : canToggleSidebar
+        ? catalogs.darkSignedOutSidebar
+        : catalogs.darkSignedOutNoSidebar
     : isSignedIn
-      ? catalogs.lightSignedIn
-      : catalogs.lightSignedOut;
+      ? canToggleSidebar
+        ? catalogs.lightSignedInSidebar
+        : catalogs.lightSignedInNoSidebar
+      : canToggleSidebar
+        ? catalogs.lightSignedOutSidebar
+        : catalogs.lightSignedOutNoSidebar;
   const others = workspaces.filter((ws) => ws.slug !== currentWorkspace);
   if (others.length === 0) {
     return base;
@@ -203,6 +236,7 @@ const PaletteBodyProps = Schema.Struct({
   workspaces: Schema.optionalKey(Schema.Array(WorkspaceSummarySchema)),
   isDark: Schema.Boolean,
   isSignedIn: Schema.Boolean,
+  canToggleSidebar: Schema.Boolean,
 });
 
 const PaletteBodyEvents = UiSchema.TaggedEnum({
@@ -214,6 +248,7 @@ const PaletteBodyEvents = UiSchema.TaggedEnum({
   },
   RequestedSwitchWorkspace: { slug: Schema.String },
   RequestedCompose: {},
+  RequestedToggleSidebar: {},
   RequestedToggleTheme: {},
   RequestedShortcuts: {},
   RequestedSignOut: {},
@@ -227,6 +262,7 @@ const PaletteBodyMessage = UiSchema.TaggedEnum({
 
 const PaletteBody = Html.component({
   name: "CommandPaletteBody",
+  restore: false,
   props: PaletteBodyProps,
   model: Schema.Struct({ query: Schema.String }),
   message: PaletteBodyMessage,
@@ -240,6 +276,7 @@ const PaletteBody = Html.component({
       const actions = catalogFor(
         $.props.isDark,
         $.props.isSignedIn,
+        $.props.canToggleSidebar,
         $.props.workspace,
         $.props.workspaces ?? [],
       );
@@ -250,6 +287,8 @@ const PaletteBody = Html.component({
       switch (found.kind._tag) {
         case "Compose":
           return $.emit(PaletteBodyEvents.RequestedCompose());
+        case "ToggleSidebar":
+          return $.emit(PaletteBodyEvents.RequestedToggleSidebar());
         case "SwitchWorkspace":
           return $.emit(PaletteBodyEvents.RequestedSwitchWorkspace({ slug: found.kind.slug }));
         case "ToggleTheme":
@@ -274,6 +313,7 @@ const PaletteBody = Html.component({
     const actions = catalogFor(
       h.props.isDark,
       h.props.isSignedIn,
+      h.props.canToggleSidebar,
       h.props.workspace,
       h.props.workspaces ?? [],
     );
@@ -429,10 +469,12 @@ const IslandProps = Schema.Struct({
 
 const IslandMessage = UiSchema.TaggedEnum({
   SyncedShellModal: { open: Schema.Boolean },
+  MediaChanged: { isDesktop: Schema.Boolean },
   OpenedPalette: {},
   ToggledPalette: {},
   ClosedPalette: {},
   ComposedFromPalette: {},
+  ToggledSidebarFromPalette: {},
   SwitchedWorkspaceFromPalette: { slug: Schema.String },
   ToggledThemeFromPalette: {},
   OpenedShortcutsFromPalette: {},
@@ -466,8 +508,9 @@ const sectionKeyBindings = [
  */
 export const CommandPaletteIsland = Html.component({
   name: "CommandPaletteIsland",
+  restore: false,
   props: IslandProps,
-  model: Schema.Struct({ shellModalOpen: Schema.Boolean }),
+  model: Schema.Struct({ shellModalOpen: Schema.Boolean, isDesktop: Schema.Boolean }),
   message: IslandMessage,
   reads: {
     shell: {
@@ -482,28 +525,37 @@ export const CommandPaletteIsland = Html.component({
     compose: { owner: ComposeUiProvider, optional: true },
   },
 }).make({
-  init: () => ({ shellModalOpen: false }),
+  init: () => ({ shellModalOpen: false, isDesktop: true }),
   update: {
     SyncedShellModal: ($, { open }) =>
       $.model.shellModalOpen === open ? $.model : $.evolve({ shellModalOpen: open }),
+    MediaChanged: ($, { isDesktop }) =>
+      $.model.isDesktop === isDesktop ? $.model : $.evolve({ isDesktop }),
     OpenedPalette: ($) => $.send(ShellUiProvider, ShellUiMessage.OpenPalette()),
     ToggledPalette: ($) => $.send(ShellUiProvider, ShellUiMessage.TogglePalette()),
     ClosedPalette: ($) => $.send(ShellUiProvider, ShellUiMessage.ClosePalette()),
     ComposedFromPalette: ($) => {
-      const step = $.send(ShellUiProvider, ShellUiMessage.ClosePalette()).send(
-        ComposeUiProvider,
-        ComposeUiMessage.RequestCompose(),
-      );
+      const step = $.send(ShellUiProvider, ShellUiMessage.ClosePalette())
+        .send(ShellUiProvider, ShellUiMessage.PeekSidebarDismissed())
+        .send(ComposeUiProvider, ComposeUiMessage.RequestCompose());
       return $.props.activeSection === "posts"
         ? step
         : step.run(
             Router.push(AppRoute, sectionRoute($.props.workspace, "posts")).pipe(Command.asNoop),
           );
     },
+    ToggledSidebarFromPalette: ($) => {
+      const closed = $.send(ShellUiProvider, ShellUiMessage.ClosePalette());
+      const canToggle =
+        $.model.isDesktop && $.props.activeSection !== "inbox" && $.props.activeSection !== "agent";
+      return canToggle
+        ? closed.send(ShellUiProvider, ShellUiMessage.ToggleDesktopSidebar())
+        : closed;
+    },
     SwitchedWorkspaceFromPalette: ($, { slug }) =>
-      $.send(ShellUiProvider, ShellUiMessage.ClosePalette()).run(
-        Router.push(AppRoute, sectionRoute(slug, "posts")).pipe(Command.asNoop),
-      ),
+      $.send(ShellUiProvider, ShellUiMessage.ClosePalette())
+        .send(ShellUiProvider, ShellUiMessage.PeekSidebarDismissed())
+        .run(Router.push(AppRoute, sectionRoute(slug, "posts")).pipe(Command.asNoop)),
     ToggledThemeFromPalette: ($) =>
       $.send(ThemeProvider, ThemeMessage.Toggled()).send(
         ShellUiProvider,
@@ -516,24 +568,29 @@ export const CommandPaletteIsland = Html.component({
         AuthMessage.SignOutRequested(),
       ),
     JumpedSection: ($, { section }) =>
-      $.send(ShellUiProvider, ShellUiMessage.ClosePalette()).run(
-        Router.push(AppRoute, sectionRoute($.props.workspace, section)).pipe(Command.asNoop),
-      ),
+      $.send(ShellUiProvider, ShellUiMessage.ClosePalette())
+        .send(ShellUiProvider, ShellUiMessage.PeekSidebarDismissed())
+        .run(Router.push(AppRoute, sectionRoute($.props.workspace, section)).pipe(Command.asNoop)),
     JumpedPostsView: ($, { view, layout }) =>
-      $.send(ShellUiProvider, ShellUiMessage.ClosePalette()).run(
-        Router.push(
-          AppRoute,
-          AppRoute.WorkspacePosts({
-            params: { workspace: $.props.workspace },
-            search: {
-              ...(view === null ? {} : { view }),
-              ...(layout === null ? {} : { layout }),
-            },
-          }),
-        ).pipe(Command.asNoop),
-      ),
+      $.send(ShellUiProvider, ShellUiMessage.ClosePalette())
+        .send(ShellUiProvider, ShellUiMessage.PeekSidebarDismissed())
+        .run(
+          Router.push(
+            AppRoute,
+            AppRoute.WorkspacePosts({
+              params: { workspace: $.props.workspace },
+              search: {
+                ...(view === null ? {} : { view }),
+                ...(layout === null ? {} : { layout }),
+              },
+            }),
+          ).pipe(Command.asNoop),
+        ),
   },
   subscriptions: ({ model }) => [
+    HtmlSubscription.onMediaQuery(DESKTOP_SIDEBAR_QUERY, (isDesktop) =>
+      IslandMessage.MediaChanged({ isDesktop }),
+    ),
     HtmlSubscription.keySequences(
       [
         {
@@ -550,10 +607,12 @@ export const CommandPaletteIsland = Html.component({
       { preventDefault: true },
     ),
   ],
-  view: (h) => {
+  view: (h, model) => {
     const { paletteOpen, paletteOpenSeq } = h.reads.shell;
     const isDark = h.reads.theme === "dark";
     const isSignedIn = h.reads.auth?.status === "signed-in";
+    const canToggleSidebar =
+      model.isDesktop && h.props.activeSection !== "inbox" && h.props.activeSection !== "agent";
 
     return Dialog(h, {
       key: "command-palette-dialog",
@@ -576,6 +635,7 @@ export const CommandPaletteIsland = Html.component({
                   ...(h.props.workspaces === undefined ? {} : { workspaces: h.props.workspaces }),
                   isDark,
                   isSignedIn,
+                  canToggleSidebar,
                 },
                 onEmit: {
                   Closed: () => IslandMessage.ClosedPalette(),
@@ -585,6 +645,7 @@ export const CommandPaletteIsland = Html.component({
                   RequestedSwitchWorkspace: ({ slug }) =>
                     IslandMessage.SwitchedWorkspaceFromPalette({ slug }),
                   RequestedCompose: () => IslandMessage.ComposedFromPalette(),
+                  RequestedToggleSidebar: () => IslandMessage.ToggledSidebarFromPalette(),
                   RequestedToggleTheme: () => IslandMessage.ToggledThemeFromPalette(),
                   RequestedShortcuts: () => IslandMessage.OpenedShortcutsFromPalette(),
                   RequestedSignOut: () => IslandMessage.SignedOutFromPalette(),

@@ -748,6 +748,7 @@ const AgentConversationPanel = Html.component({
                   Input(h, {
                     element: h.input.attrs({
                       type: "text",
+                      name: "agent-conversation-title",
                       "aria-label": t("agent.rename"),
                       placeholder: t("agent.renamePlaceholder"),
                     }),
@@ -929,6 +930,7 @@ const AgentConversationPanel = Html.component({
           h.div.class("flex items-end gap-2").children(
             h.textarea
               .attrs({
+                name: "agent-message-prompt",
                 rows: "2",
                 "aria-label": t("agent.promptLabel"),
                 placeholder: t("agent.promptPlaceholder"),
@@ -1253,7 +1255,10 @@ export const AgentScreen = Html.component({
         )
         .children(
           h.div.class("flex min-w-0 items-center gap-1.5").children(
-            SidebarDrawerTrigger(h, { key: "agent-sidebar-trigger" }),
+            SidebarDrawerTrigger(h, {
+              key: "agent-sidebar-trigger",
+              props: { desktopCollapsible: false },
+            }),
             Button(h, {
               variant: "pill-ghost",
               size: "icon-pill",
@@ -1267,7 +1272,7 @@ export const AgentScreen = Html.component({
               })
               .children(icon(h, PanelLeft)),
             h.h1
-              .class("m-0 truncate pl-1 text-[13px] font-medium text-ink-primary")
+              .class("m-0 truncate pl-1.5 text-[13px] font-medium text-ink-primary")
               .children(t("agent.title")),
           ),
           Button(h, {
@@ -1396,6 +1401,7 @@ export const AgentScreen = Html.component({
                     h.div.class("mx-auto flex max-w-2xl items-end gap-2").children(
                       h.textarea
                         .attrs({
+                          name: "agent-new-chat-prompt",
                           rows: "2",
                           "aria-label": t("agent.promptLabel"),
                           placeholder: t("agent.promptPlaceholder"),

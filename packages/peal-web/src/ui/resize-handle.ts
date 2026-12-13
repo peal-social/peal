@@ -4,6 +4,39 @@ import { cn } from "#lib/cn";
 
 export const RESIZE_HANDLE_TAG = "peal-resize-handle";
 
+interface ResettableResizeHandle extends HTMLElement {
+  readonly cssVar?: string;
+  readonly storageKey?: string;
+  resetToDefault?: (width?: number) => void;
+}
+
+/**
+ * Resets a resizable pane CSS variable and persisted storage width back to its
+ * default, syncing any mounted `<peal-resize-handle>` instance for that pane.
+ */
+export const resetResizeHandle = (
+  cssVar: string,
+  storageKey: string,
+  defaultWidth: number,
+): void => {
+  if (typeof globalThis.document === "undefined") {
+    return;
+  }
+  const rounded = Math.round(defaultWidth);
+  let synced = false;
+  for (const el of globalThis.document.querySelectorAll(RESIZE_HANDLE_TAG)) {
+    const handle = el as ResettableResizeHandle;
+    if (handle.cssVar === cssVar && (storageKey === "" || handle.storageKey === storageKey)) {
+      handle.resetToDefault?.(rounded);
+      synced = true;
+    }
+  }
+  if (!synced) {
+    globalThis.document.documentElement.style.setProperty(cssVar, `${rounded}px`);
+    writeStoredWidth(storageKey, rounded);
+  }
+};
+
 const clamp = (value: number, min: number, max: number): number =>
   Math.min(max, Math.max(min, Math.round(value)));
 
@@ -353,9 +386,15 @@ export const ensureResizeHandleRegistered = (): boolean => {
       }
     }
 
-    #onDoubleClick = (): void => {
+    resetToDefault(width?: number): void {
+      this.#finishDrag(false);
       this.#userAdjusted = true;
-      this.#applyWidth(this.#defaultWidth, true);
+      const target = width !== undefined && Number.isFinite(width) ? width : this.#defaultWidth;
+      this.#applyWidth(target, true);
+    }
+
+    #onDoubleClick = (): void => {
+      this.resetToDefault();
     };
 
     #onKeyDown = (event: KeyboardEvent): void => {
@@ -450,9 +489,9 @@ export const ResizeHandle = <Msg>(
       h.span
         .attr("aria-hidden", "true")
         .class(
-          "my-3 w-[1.5px] rounded-full bg-transparent transition-colors duration-120 " +
-            "group-hover/resize:bg-control group-focus-visible/resize:bg-brand " +
-            "group-data-[dragging=true]/resize:bg-brand",
+          "my-2.5 w-[1px] rounded-full bg-control opacity-0 transition-[background-color,opacity] duration-200 ease-[var(--peal-ease-out)] " +
+            "group-hover/resize:opacity-65 group-focus-visible/resize:w-[1.5px] group-focus-visible/resize:bg-brand group-focus-visible/resize:opacity-100 " +
+            "group-data-[dragging=true]/resize:w-[1.5px] group-data-[dragging=true]/resize:bg-brand group-data-[dragging=true]/resize:opacity-100",
         ),
     );
 };

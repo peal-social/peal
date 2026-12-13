@@ -1,7 +1,7 @@
 import * as Schema from "effect/Schema";
 import { UiSchema, type View } from "effect/ui";
 import { Html, HtmlSubscription } from "effect/ui/html";
-import { Drawer, Tabs } from "effect/ui/kit";
+import { Collapsible, Drawer, Tabs } from "effect/ui/kit";
 import { X } from "lucide";
 import { t } from "#lib/i18n";
 import { icon } from "#lib/icons";
@@ -39,9 +39,9 @@ const SplitInspectorEvents = UiSchema.TaggedEnum({
 /**
  * Responsive collapsible details inspector (`⌘I`):
  * - Wide Desktop (`> 1024px`): renders inline inside `<main>` below the header
- *   as a `420px` inset rounded card (`rounded-control`, `0.5px` hairline border,
- *   `bg-surface-subtle`) with zero backdrop or focus trap so list keyboard nav
- *   (`j`/`k`) updates the inspector live.
+ *   as a `420px` inset rounded card (`rounded-row`, `0.5px` subtle border,
+ *   `bg-surface-subtle`, `shadow-canvas`) with zero backdrop or focus trap so
+ *   list keyboard nav (`j`/`k`) updates the inspector live.
  * - Compact Desktop / Tablet / Mobile (`<= 1024px`): slides in as an accessible
  *   right-side `Drawer` overlay without squeezing the collection list.
  */
@@ -137,35 +137,51 @@ export const SplitInspector = Html.component({
       h.div.class("flex-1 overflow-y-auto px-3.5 py-3").children(h.slots.body);
 
     if (model.isDesktop) {
-      if (!h.props.open) {
-        return h.span.attr("aria-hidden", "true").class("hidden");
-      }
-      return h.div.class("flex min-h-0 max-w-[calc(100%-260px)] shrink-0 items-stretch").children(
-        ResizeHandle(h, {
-          cssVar: "--peal-inspector-width",
-          storageKey: "peal.inspectorWidth",
-          minWidth: 300,
-          maxWidth: 600,
-          defaultWidth: 420,
-          growDirection: "left",
-          label: t("nav.resizeInspector"),
-          class: "-mx-[2px]",
-        }),
-        h.aside
-          .attr("aria-label", h.props.title)
-          .class(
-            "mr-2 mb-2 flex w-[var(--peal-inspector-width,420px)] min-w-0 shrink flex-col overflow-hidden " +
-              "rounded-control border-[0.5px] border-hairline bg-surface-subtle",
-          )
-          .children(
-            renderHeader(
-              h.h2
-                .class("m-0 truncate text-[13px] font-medium text-ink-primary")
-                .children(h.props.title),
-            ),
-            renderBody(),
-          ),
-      );
+      return Collapsible(h, {
+        key: "desktop-inspector-collapsible",
+        props: { open: h.props.open },
+        onEmit: {
+          Toggled: () => undefined,
+          Settled: () => undefined,
+        },
+        view: (collapsible) =>
+          collapsible
+            .panel(
+              h.div.class(
+                "flex min-h-0 min-w-0 max-w-[calc(100%-260px)] shrink-0 items-stretch overflow-hidden " +
+                  "w-[var(--collapsible-panel-width)] " +
+                  "transition-[width,opacity,translate] duration-200 ease-[var(--peal-ease-out)] " +
+                  "data-[starting-style]:w-0 data-[starting-style]:translate-x-2 data-[starting-style]:opacity-0 " +
+                  "data-[ending-style]:w-0 data-[ending-style]:translate-x-2 data-[ending-style]:opacity-0",
+              ),
+            )
+            ?.children(
+              ResizeHandle(h, {
+                cssVar: "--peal-inspector-width",
+                storageKey: "peal.inspectorWidth",
+                minWidth: 300,
+                maxWidth: 600,
+                defaultWidth: 420,
+                growDirection: "left",
+                label: t("nav.resizeInspector"),
+                class: "-mr-[3px]",
+              }),
+              h.aside
+                .attr("aria-label", h.props.title)
+                .class(
+                  "mr-2 mb-2 flex w-[var(--peal-inspector-width,420px)] max-w-[min(600px,45vw)] shrink-0 flex-col overflow-hidden " +
+                    "rounded-row border-[0.5px] border-subtle bg-surface-subtle shadow-canvas",
+                )
+                .children(
+                  renderHeader(
+                    h.h2
+                      .class("m-0 truncate text-[13px] font-medium text-ink-primary")
+                      .children(h.props.title),
+                  ),
+                  renderBody(),
+                ),
+            ) ?? h.span.attr("aria-hidden", "true").class("hidden"),
+      });
     }
 
     return Drawer(h, {
