@@ -1,10 +1,10 @@
 import type { Component, View } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import { type Field as KitField, fieldValidationProps } from "effect/ui/kit";
+import { Field, fieldValidationProps } from "effect/ui/kit";
 import { cn } from "#lib/cn";
 
-export { fieldValidationProps };
-export type FieldParts = Component.Headless.Parts<typeof KitField>;
+export { Field, fieldValidationProps };
+export type FieldParts = Component.Headless.Parts<typeof Field>;
 
 interface ClassOption {
   readonly class?: string | undefined;

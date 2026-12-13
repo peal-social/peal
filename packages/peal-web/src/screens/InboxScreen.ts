@@ -94,6 +94,7 @@ import { Empty } from "#ui/empty";
 import { EmptyInboxIllustration } from "#ui/empty-illustrations";
 import { AlertBanner } from "#ui/feedback";
 import { Separator } from "#ui/separator";
+import { Textarea } from "#ui/textarea";
 
 const InboxTabSchema = Schema.Literals(["comments", "messages", "reviews"]);
 type InboxTab = typeof InboxTabSchema.Type;
@@ -840,23 +841,16 @@ const ThreadInspectorPanel = Html.component({
                                 { preventDefault: true },
                               )
                               .children(
-                                h.textarea
-                                  .attrs({
-                                    rows: "2",
-                                    "aria-label": t("inbox.comments.replyPlaceholder"),
-                                    placeholder: t("inbox.comments.replyPlaceholder"),
-                                    disabled: pending === "replyComment" ? "" : undefined,
-                                  })
-                                  .props({ value: model.replyDraft })
-                                  .class(
-                                    "w-full resize-y rounded-control border border-control bg-canvas px-2 py-1.5 " +
-                                      "text-xs leading-relaxed text-ink-primary placeholder:text-ink-tertiary " +
-                                      "focus-visible:border-brand focus-visible:outline-[1.5px] " +
-                                      "focus-visible:outline-offset-0 focus-visible:outline-[var(--peal-focus-ring)]",
-                                  )
-                                  .on("input", (event) =>
-                                    ThreadInspectorMsg.DraftChanged({ value: event.value }),
-                                  ),
+                                Textarea(h, {
+                                  value: model.replyDraft,
+                                  rows: 2,
+                                  label: t("inbox.comments.replyPlaceholder"),
+                                  placeholder: t("inbox.comments.replyPlaceholder"),
+                                  disabled: pending === "replyComment",
+                                  onUpdate: ({ value }) =>
+                                    ThreadInspectorMsg.DraftChanged({ value }),
+                                  class: "min-h-0 px-2 py-1.5 text-xs",
+                                }),
                                 h.div.class("flex items-center justify-end gap-1.5").children(
                                   Button(h, {
                                     variant: "ghost",
@@ -1226,23 +1220,15 @@ const ConversationInspectorPanel = Html.component({
                       )
                       .children(t("inbox.messages.windowClosedNotice"))
                   : undefined,
-                h.textarea
-                  .attrs({
-                    rows: "3",
-                    "aria-label": t("inbox.messages.replyPlaceholder"),
-                    placeholder: t("inbox.messages.replyPlaceholder"),
-                    disabled: anyPending ? "" : undefined,
-                  })
-                  .props({ value: model.draft })
-                  .class(
-                    "w-full resize-y rounded-control border border-control bg-canvas px-2.5 py-2 " +
-                      "text-xs leading-relaxed text-ink-primary placeholder:text-ink-tertiary " +
-                      "focus-visible:border-brand focus-visible:outline-[1.5px] " +
-                      "focus-visible:outline-offset-0 focus-visible:outline-[var(--peal-focus-ring)]",
-                  )
-                  .on("input", (event) =>
-                    ConversationInspectorMsg.DraftChanged({ value: event.value }),
-                  ),
+                Textarea(h, {
+                  value: model.draft,
+                  rows: 3,
+                  label: t("inbox.messages.replyPlaceholder"),
+                  placeholder: t("inbox.messages.replyPlaceholder"),
+                  disabled: anyPending,
+                  onUpdate: ({ value }) => ConversationInspectorMsg.DraftChanged({ value }),
+                  class: "min-h-0 text-xs",
+                }),
                 h.div.class("flex justify-end").children(
                   Button(h, {
                     variant: "default",
@@ -1515,21 +1501,15 @@ const ReviewInspectorPanel = Html.component({
         .class("flex flex-col gap-2")
         .on("submit", ReviewInspectorMsg.SubmittedReply(), { preventDefault: true })
         .children(
-          h.textarea
-            .attrs({
-              rows: "3",
-              "aria-label": t("inbox.reviews.replyPlaceholder"),
-              placeholder: t("inbox.reviews.replyPlaceholder"),
-              disabled: anyPending ? "" : undefined,
-            })
-            .props({ value: model.draft })
-            .class(
-              "w-full resize-y rounded-control border border-control bg-canvas px-2.5 py-2 " +
-                "text-xs leading-relaxed text-ink-primary placeholder:text-ink-tertiary " +
-                "focus-visible:border-brand focus-visible:outline-[1.5px] " +
-                "focus-visible:outline-offset-0 focus-visible:outline-[var(--peal-focus-ring)]",
-            )
-            .on("input", (event) => ReviewInspectorMsg.DraftChanged({ value: event.value })),
+          Textarea(h, {
+            value: model.draft,
+            rows: 3,
+            label: t("inbox.reviews.replyPlaceholder"),
+            placeholder: t("inbox.reviews.replyPlaceholder"),
+            disabled: anyPending,
+            onUpdate: ({ value }) => ReviewInspectorMsg.DraftChanged({ value }),
+            class: "min-h-0 text-xs",
+          }),
           h.div.class("flex justify-end").children(
             Button(h, {
               variant: "default",

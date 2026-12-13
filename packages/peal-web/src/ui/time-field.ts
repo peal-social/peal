@@ -1,10 +1,12 @@
 import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import type { InputElement, TimeField as KitTimeField } from "effect/ui/kit";
+import { type InputElement, TimeField } from "effect/ui/kit";
 import { cn } from "#lib/cn";
 import { definedAttrs, fieldControlClass } from "#ui/surface";
 
-export type TimeFieldParts = Component.Headless.Parts<typeof KitTimeField>;
+export { TimeField };
+
+export type TimeFieldParts = Component.Headless.Parts<typeof TimeField>;
 
 type InputBuilder<Msg, R = never> = InputElement<Msg, R>;
 

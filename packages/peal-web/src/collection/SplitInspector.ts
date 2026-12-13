@@ -1,14 +1,21 @@
 import * as Schema from "effect/Schema";
 import { UiSchema, type View } from "effect/ui";
 import { Html, HtmlSubscription } from "effect/ui/html";
-import { Collapsible, Drawer, Tabs } from "effect/ui/kit";
 import { X } from "lucide";
 import { t } from "#lib/i18n";
 import { icon } from "#lib/icons";
 import { Button } from "#ui/button";
-import { DrawerBackdrop, DrawerPopup, DrawerTitle, DrawerViewport } from "#ui/drawer";
+import { Collapsible } from "#ui/collapsible";
+import {
+  Drawer,
+  DrawerBackdrop,
+  DrawerPopup,
+  DrawerPortal,
+  DrawerTitle,
+  DrawerViewport,
+} from "#ui/drawer";
 import { ResizeHandle } from "#ui/resize-handle";
-import { TabsList, TabsTab } from "#ui/tabs";
+import { Tabs, TabsList, TabsRoot, TabsTab } from "#ui/tabs";
 
 export const DESKTOP_SPLIT_QUERY = "(width > 1024px)";
 
@@ -120,15 +127,13 @@ export const SplitInspector = Html.component({
                   Selected: ({ value }) => SplitInspectorMsg.SelectedTab({ id: value }),
                 },
                 view: (tabParts) =>
-                  tabParts
-                    .root(h.div.class("w-full"))
-                    .children(
-                      TabsList(h, tabParts, { class: "flex w-full" }).children(
-                        ...tabs.map((tab) =>
-                          TabsTab(h, tabParts, { value: tab.id }).children(tab.label),
-                        ),
+                  TabsRoot(h, tabParts).children(
+                    TabsList(h, tabParts, { class: "flex w-full" }).children(
+                      ...tabs.map((tab) =>
+                        TabsTab(h, tabParts, { value: tab.id }).children(tab.label),
                       ),
                     ),
+                  ),
               })
             : undefined,
         );
@@ -201,19 +206,17 @@ export const SplitInspector = Html.component({
         Settled: () => undefined,
       },
       view: (drawer) =>
-        drawer
-          .portal(h.div)
-          ?.children(
-            DrawerBackdrop(h, drawer),
-            DrawerViewport(h, drawer, { side: "right" }).children(
-              DrawerPopup(h, drawer, { side: "right", class: "w-[min(420px,92vw)]" }).children(
-                renderHeader(
-                  DrawerTitle(h, drawer, { class: "truncate text-[13px]" }).children(h.props.title),
-                ),
-                renderBody(),
+        DrawerPortal(h, drawer)?.children(
+          DrawerBackdrop(h, drawer),
+          DrawerViewport(h, drawer, { side: "right" }).children(
+            DrawerPopup(h, drawer, { side: "right", class: "w-[min(420px,92vw)]" }).children(
+              renderHeader(
+                DrawerTitle(h, drawer, { class: "truncate text-[13px]" }).children(h.props.title),
               ),
+              renderBody(),
             ),
-          ) ?? h.span.attr("aria-hidden", "true").class("hidden"),
+          ),
+        ) ?? h.span.attr("aria-hidden", "true").class("hidden"),
     });
   },
 });

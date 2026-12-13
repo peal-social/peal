@@ -6,7 +6,6 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { Command, Component, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Dialog } from "effect/ui/kit";
 import { Check, Clock, Trash2, X } from "lucide";
 import { RequestId } from "peal-domain-publishing/Approval/Request.id";
 import { type Listed, type PostRow } from "peal-domain-publishing/Post/PostIndex";
@@ -34,17 +33,23 @@ import {
   extractQueryDenialTag,
   isRejectionQueryCause,
 } from "#sync/refusals";
+import { Alert } from "#ui/alert";
 import { Badge, BadgeDot } from "#ui/badge";
 import { Button } from "#ui/button";
 import {
+  Dialog,
   DialogBackdrop,
   DialogDescription,
   DialogFooter,
   DialogPopup,
+  DialogPortal,
   DialogTitle,
   DialogViewport,
 } from "#ui/dialog";
+import { Input } from "#ui/input";
 import { Separator } from "#ui/separator";
+import { Switch } from "#ui/switch";
+import { Textarea } from "#ui/textarea";
 
 export const statusOrder: ReadonlyArray<Listed> = [
   "pendingApproval",
@@ -761,7 +766,7 @@ export const QuickPostDialog = Html.component({
         Settled: () => undefined,
       },
       view: (dialog) =>
-        dialog.portal(h.div)?.children(
+        DialogPortal(h, dialog)?.children(
           DialogBackdrop(h, dialog),
           DialogViewport(h, dialog).children(
             DialogPopup(h, dialog).children(
@@ -806,26 +811,18 @@ export const QuickPostDialog = Html.component({
                           .class("text-xs font-medium text-ink-secondary")
                           .children(t("posts.composer.bodyLabel")),
                         dialog.initialFocus(
-                          h.textarea
-                            .attrs({
-                              id: "quick-post-body",
-                              rows: "4",
-                              placeholder: t("posts.composer.bodyPlaceholder"),
-                              disabled: model.submitting ? "" : undefined,
-                              "aria-invalid": bodyInvalid ? "true" : undefined,
-                              "aria-describedby": bodyInvalid ? "quick-post-error" : undefined,
-                            })
-                            .props({ value: model.body })
-                            .class(
-                              "min-h-[146px] w-full resize-y rounded-control border border-control bg-canvas px-2.5 py-2 " +
-                                "text-[13px] leading-relaxed text-ink-primary placeholder:text-ink-tertiary " +
-                                "focus-visible:border-brand focus-visible:outline-[1.5px] " +
-                                "focus-visible:outline-offset-0 focus-visible:outline-[var(--peal-focus-ring)] " +
-                                "disabled:cursor-not-allowed disabled:opacity-50",
-                            )
-                            .on("input", (event) =>
-                              QuickPostDialogMsg.BodyChanged({ value: event.value }),
-                            ),
+                          Textarea(h, {
+                            value: model.body,
+                            rows: 4,
+                            placeholder: t("posts.composer.bodyPlaceholder"),
+                            disabled: model.submitting,
+                            invalid: bodyInvalid,
+                            onUpdate: ({ value }) => QuickPostDialogMsg.BodyChanged({ value }),
+                            class: "min-h-[146px]",
+                          }).attrs({
+                            id: "quick-post-body",
+                            "aria-describedby": bodyInvalid ? "quick-post-error" : undefined,
+                          }),
                         ),
                       ),
                   }),
@@ -877,71 +874,50 @@ export const QuickPostDialog = Html.component({
                           ),
                   ),
                   h.div.class("flex flex-col gap-2").children(
-                    h.button
-                      .attrs({
-                        type: "button",
-                        role: "switch",
-                        "aria-checked": model.scheduleEnabled ? "true" : "false",
-                        disabled:
-                          model.submitting || (!model.scheduleEnabled && !hasChannels)
-                            ? ""
-                            : undefined,
-                      })
-                      .class(
-                        "inline-flex w-fit cursor-pointer items-center gap-2 rounded-control " +
-                          "py-1 text-xs font-medium text-ink-secondary hover:text-ink-primary " +
-                          "disabled:cursor-not-allowed disabled:opacity-50",
-                      )
-                      .on("click", QuickPostDialogMsg.ToggledSchedule())
-                      .children(
-                        h.span
-                          .attr("aria-hidden", "true")
-                          .class(
-                            cn(
-                              "inline-flex h-4 w-7 items-center rounded-full p-0.5 transition-[background-color,box-shadow] duration-120",
-                              model.scheduleEnabled
-                                ? "bg-brand"
-                                : "bg-canvas ring-1 ring-inset ring-ink-tertiary",
-                            ),
-                          )
-                          .children(
-                            h.span.class(
-                              cn(
-                                "size-3 rounded-full transition-[translate,background-color] duration-120",
-                                model.scheduleEnabled
-                                  ? "translate-x-3 bg-white shadow-xs"
-                                  : "translate-x-0 bg-ink-tertiary",
-                              ),
-                            ),
+                    h.div.class("flex w-fit items-center gap-2 py-1").children(
+                      Switch(h, {
+                        size: "sm",
+                        label: t("posts.composer.scheduleToggle"),
+                        element: h.button.id("quick-post-schedule-toggle"),
+                        props: {
+                          checked: model.scheduleEnabled,
+                          disabled: model.submitting || (!model.scheduleEnabled && !hasChannels),
+                        },
+                        onToggle: () => QuickPostDialogMsg.ToggledSchedule(),
+                      }),
+                      h.label
+                        .attrs({ for: "quick-post-schedule-toggle" })
+                        .class(
+                          cn(
+                            "inline-flex items-center gap-1.5 text-xs font-medium text-ink-secondary select-none",
+                            model.submitting || (!model.scheduleEnabled && !hasChannels)
+                              ? "cursor-not-allowed opacity-50"
+                              : "cursor-pointer hover:text-ink-primary",
                           ),
-                        icon(h, Clock, { class: "size-3.5 text-ink-tertiary" }),
-                        t("posts.composer.scheduleToggle"),
-                      ),
+                        )
+                        .children(
+                          icon(h, Clock, { class: "size-3.5 text-ink-tertiary" }),
+                          t("posts.composer.scheduleToggle"),
+                        ),
+                    ),
                     model.scheduleEnabled
                       ? h.div.class("flex flex-col gap-1").children(
                           h.label
                             .attrs({ for: "quick-post-schedule-at" })
                             .class("text-xs font-medium text-ink-secondary")
                             .children(t("posts.composer.scheduleAtLabel")),
-                          h.input
-                            .attrs({
+                          Input(h, {
+                            element: h.input.attrs({
                               id: "quick-post-schedule-at",
                               type: "datetime-local",
-                              disabled: model.submitting ? "" : undefined,
                               "aria-invalid": scheduleInvalid ? "true" : undefined,
                               "aria-describedby": scheduleInvalid ? "quick-post-error" : undefined,
-                            })
-                            .props({ value: model.scheduleAt })
-                            .class(
-                              "h-8 w-full rounded-control border border-control bg-canvas px-2.5 " +
-                                "text-[13px] text-ink-primary tabular-nums " +
-                                "focus-visible:border-brand focus-visible:outline-[1.5px] " +
-                                "focus-visible:outline-offset-0 focus-visible:outline-[var(--peal-focus-ring)] " +
-                                "disabled:cursor-not-allowed disabled:opacity-50",
-                            )
-                            .on("input", (event) =>
-                              QuickPostDialogMsg.ScheduleAtChanged({ value: event.value }),
-                            ),
+                            }),
+                            props: { value: model.scheduleAt, disabled: model.submitting },
+                            onUpdate: ({ value }) =>
+                              QuickPostDialogMsg.ScheduleAtChanged({ value }),
+                            class: "tabular-nums",
+                          }),
                         )
                       : undefined,
                   ),
@@ -951,12 +927,12 @@ export const QuickPostDialog = Html.component({
                     .children(
                       model.error === null
                         ? undefined
-                        : h.div
+                        : Alert(h, {
+                            variant: "danger",
+                            role: "alert",
+                            class: "rounded-control border-0 px-3 py-2 text-xs break-words",
+                          })
                             .id("quick-post-error")
-                            .attrs({ role: "alert" })
-                            .class(
-                              "rounded-control bg-danger-soft px-3 py-2 text-xs break-words text-danger-text",
-                            )
                             .children(model.error),
                     ),
                   DialogFooter(h).children(

@@ -14,7 +14,9 @@ import { cn } from "#lib/cn";
 import { t } from "#lib/i18n";
 import { PealMark } from "#lib/icons";
 import { DEFAULT_WORKSPACE } from "#routes";
+import { Alert } from "#ui/alert";
 import { Button } from "#ui/button";
+import { Card } from "#ui/card";
 import { Input } from "#ui/input";
 
 const AuthModeSchema = Schema.Literals(["sign-in", "sign-up"]);
@@ -147,124 +149,116 @@ export const LoginScreen = Html.component({
       .attrs({ tabindex: "-1" })
       .class("flex h-dvh w-full overflow-y-auto bg-chrome p-6 outline-none")
       .children(
-        h.div
-          .class(
-            "m-auto w-full max-w-[360px] rounded-canvas border-[0.5px] border-hairline bg-canvas p-6 shadow-canvas",
-          )
-          .children(
-            h.div
-              .class("mb-5 flex flex-col gap-2")
-              .children(
-                PealMark(h, { class: "size-7" }),
-                h.h1
-                  .class("m-0 text-base font-medium text-ink-primary")
-                  .children(isSignUp ? t("auth.signUpTitle") : t("auth.signInTitle")),
-                h.p
-                  .class("m-0 text-[13px] text-ink-tertiary")
-                  .children(isSignUp ? t("auth.signUpDescription") : t("auth.signInDescription")),
-              ),
-            h.form
-              .attrs({ novalidate: "" })
-              .class("flex flex-col gap-3")
-              .on("submit", LoginScreenMsg.Submitted(), { preventDefault: true })
-              .children(
-                isSignUp
-                  ? h.label
-                      .key("name-field")
-                      .class("flex flex-col gap-1 text-xs text-ink-secondary")
-                      .children(
-                        t("auth.nameLabel"),
-                        Input(h, {
-                          element: h.input.attrs({
-                            type: "text",
-                            placeholder: t("auth.namePlaceholder"),
-                            autocomplete: "name",
-                            required: "",
-                            "aria-required": "true",
-                            autofocus: "",
-                            ...errorAttrs,
-                          }),
-                          props: { value: model.name, disabled: model.submitting },
-                          onUpdate: ({ value }) => LoginScreenMsg.UpdatedName({ value }),
-                        }),
-                      )
-                  : undefined,
-                h.label
-                  .key("email-field")
-                  .class("flex flex-col gap-1 text-xs text-ink-secondary")
-                  .children(
-                    t("auth.emailLabel"),
-                    Input(h, {
-                      element: h.input.attrs({
-                        type: "email",
-                        placeholder: t("auth.emailPlaceholder"),
-                        autocomplete: "email",
-                        required: "",
-                        "aria-required": "true",
-                        autofocus: isSignUp ? undefined : "",
-                        ...errorAttrs,
-                      }),
-                      props: { value: model.email, disabled: model.submitting },
-                      onUpdate: ({ value }) => LoginScreenMsg.UpdatedEmail({ value }),
-                    }),
-                  ),
-                h.label
-                  .key("password-field")
-                  .class("flex flex-col gap-1 text-xs text-ink-secondary")
-                  .children(
-                    t("auth.passwordLabel"),
-                    Input(h, {
-                      element: h.input.attrs({
-                        type: "password",
-                        placeholder: isSignUp
-                          ? t("auth.passwordSignUpPlaceholder")
-                          : t("auth.passwordSignInPlaceholder"),
-                        autocomplete: isSignUp ? "new-password" : "current-password",
-                        required: "",
-                        "aria-required": "true",
-                        ...errorAttrs,
-                      }),
-                      props: {
-                        value: Redacted.value(model.password),
-                        disabled: model.submitting,
-                      },
-                      onUpdate: ({ value }) =>
-                        LoginScreenMsg.UpdatedPassword({ value: Redacted.make(value) }),
-                    }),
-                  ),
-                h.p
-                  .key("auth-error")
-                  .id(ERROR_ALERT_ID)
-                  .attrs({ role: "alert", "aria-live": "assertive" })
-                  .class(
-                    cn(
-                      "m-0 rounded-control bg-danger-soft text-xs text-danger-text",
-                      hasError ? "px-2.5 py-2" : "sr-only",
-                    ),
-                  )
-                  .children(model.error ?? undefined),
-                Button(h, {
-                  variant: "default",
-                  size: "default",
-                  loading: model.submitting,
-                  props: { type: "submit" },
-                  class: "mt-1 w-full",
-                }).children(isSignUp ? t("auth.signUpButton") : t("auth.signInButton")),
-              ),
-            h.div.class("mt-4 text-center").children(
-              h.button
-                .attrs({
-                  type: "button",
-                  disabled: model.submitting ? "" : undefined,
-                })
-                .class(
-                  "cursor-pointer rounded-control border-0 bg-transparent px-2 py-1.5 text-xs " +
-                    "text-ink-tertiary hover:text-ink-primary disabled:pointer-events-none disabled:opacity-45",
-                )
-                .on("click", LoginScreenMsg.ToggledMode())
-                .children(isSignUp ? t("auth.switchToSignIn") : t("auth.switchToSignUp")),
+        Card(h, { class: "m-auto w-full max-w-[360px] p-6" }).children(
+          h.div
+            .class("mb-5 flex flex-col gap-2")
+            .children(
+              PealMark(h, { class: "size-7" }),
+              h.h1
+                .class("m-0 text-base font-medium text-ink-primary")
+                .children(isSignUp ? t("auth.signUpTitle") : t("auth.signInTitle")),
+              h.p
+                .class("m-0 text-[13px] text-ink-tertiary")
+                .children(isSignUp ? t("auth.signUpDescription") : t("auth.signInDescription")),
             ),
+          h.form
+            .attrs({ novalidate: "" })
+            .class("flex flex-col gap-3")
+            .on("submit", LoginScreenMsg.Submitted(), { preventDefault: true })
+            .children(
+              isSignUp
+                ? h.label
+                    .key("name-field")
+                    .class("flex flex-col gap-1 text-xs text-ink-secondary")
+                    .children(
+                      t("auth.nameLabel"),
+                      Input(h, {
+                        element: h.input.attrs({
+                          type: "text",
+                          placeholder: t("auth.namePlaceholder"),
+                          autocomplete: "name",
+                          required: "",
+                          "aria-required": "true",
+                          autofocus: "",
+                          ...errorAttrs,
+                        }),
+                        props: { value: model.name, disabled: model.submitting },
+                        onUpdate: ({ value }) => LoginScreenMsg.UpdatedName({ value }),
+                      }),
+                    )
+                : undefined,
+              h.label
+                .key("email-field")
+                .class("flex flex-col gap-1 text-xs text-ink-secondary")
+                .children(
+                  t("auth.emailLabel"),
+                  Input(h, {
+                    element: h.input.attrs({
+                      type: "email",
+                      placeholder: t("auth.emailPlaceholder"),
+                      autocomplete: "email",
+                      required: "",
+                      "aria-required": "true",
+                      autofocus: isSignUp ? undefined : "",
+                      ...errorAttrs,
+                    }),
+                    props: { value: model.email, disabled: model.submitting },
+                    onUpdate: ({ value }) => LoginScreenMsg.UpdatedEmail({ value }),
+                  }),
+                ),
+              h.label
+                .key("password-field")
+                .class("flex flex-col gap-1 text-xs text-ink-secondary")
+                .children(
+                  t("auth.passwordLabel"),
+                  Input(h, {
+                    element: h.input.attrs({
+                      type: "password",
+                      placeholder: isSignUp
+                        ? t("auth.passwordSignUpPlaceholder")
+                        : t("auth.passwordSignInPlaceholder"),
+                      autocomplete: isSignUp ? "new-password" : "current-password",
+                      required: "",
+                      "aria-required": "true",
+                      ...errorAttrs,
+                    }),
+                    props: {
+                      value: Redacted.value(model.password),
+                      disabled: model.submitting,
+                    },
+                    onUpdate: ({ value }) =>
+                      LoginScreenMsg.UpdatedPassword({ value: Redacted.make(value) }),
+                  }),
+                ),
+              Alert(h, {
+                variant: "danger",
+                role: "alert",
+                class: cn(
+                  "rounded-control border-0 text-xs",
+                  hasError ? "px-2.5 py-2" : "sr-only p-0",
+                ),
+              })
+                .key("auth-error")
+                .id(ERROR_ALERT_ID)
+                .attr("aria-live", "assertive")
+                .children(model.error ?? undefined),
+              Button(h, {
+                variant: "default",
+                size: "default",
+                loading: model.submitting,
+                props: { type: "submit" },
+                class: "mt-1 w-full",
+              }).children(isSignUp ? t("auth.signUpButton") : t("auth.signInButton")),
+            ),
+          h.div.class("mt-4 text-center").children(
+            Button(h, {
+              variant: "ghost",
+              size: "sm",
+              props: { disabled: model.submitting },
+              onPress: LoginScreenMsg.ToggledMode(),
+            }).children(isSignUp ? t("auth.switchToSignIn") : t("auth.switchToSignUp")),
           ),
+        ),
       );
   },
 });

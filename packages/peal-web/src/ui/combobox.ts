@@ -1,6 +1,6 @@
 import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import type { Combobox as KitCombobox, InputElement } from "effect/ui/kit";
+import { Combobox, type InputElement, makeCombobox, makeComboboxFilter } from "effect/ui/kit";
 import { Check, ChevronDown, X } from "lucide";
 import { cn } from "#lib/cn";
 import { icon } from "#lib/icons";
@@ -12,7 +12,9 @@ import {
   overlayPositionerClass,
 } from "#ui/surface";
 
-export type ComboboxParts = Component.Headless.Parts<typeof KitCombobox>;
+export { Combobox, makeCombobox, makeComboboxFilter };
+
+export type ComboboxParts = Component.Headless.Parts<typeof Combobox>;
 
 interface ClassOption {
   readonly class?: string | undefined;

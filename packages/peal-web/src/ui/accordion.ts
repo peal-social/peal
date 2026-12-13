@@ -1,13 +1,15 @@
 import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import type { Accordion as KitAccordion, AccordionItem as KitAccordionItem } from "effect/ui/kit";
+import { Accordion, AccordionItem } from "effect/ui/kit";
 import { ChevronDown } from "lucide";
 import { cn } from "#lib/cn";
 import { icon } from "#lib/icons";
 import { collapsiblePanelClass } from "#ui/surface";
 
-export type AccordionParts = Component.Headless.Parts<typeof KitAccordion>;
-export type AccordionItemParts = Component.Headless.Parts<typeof KitAccordionItem>;
+export { Accordion, AccordionItem };
+
+export type AccordionParts = Component.Headless.Parts<typeof Accordion>;
+export type AccordionItemParts = Component.Headless.Parts<typeof AccordionItem>;
 
 interface ClassOption {
   readonly class?: string | undefined;

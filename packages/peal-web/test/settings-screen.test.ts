@@ -8,7 +8,6 @@ import * as Stream from "effect/Stream";
 import { Router, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { HtmlLocator, HtmlPlay, TestMediaQueries } from "effect/ui/html/testing";
-import { ToastProvider } from "effect/ui/kit";
 import { Locator, TestHost } from "effect/ui/testing";
 import type { Belonging } from "peal-domain-access/Workspace/Belonging";
 import { Slug } from "peal-domain-access/Workspace/Slug.id";
@@ -24,7 +23,7 @@ import { DESKTOP_SIDEBAR_QUERY } from "../src/shell/Navigation.ts";
 import { OfflineConnectCommandsLayer } from "../src/sync/connect.ts";
 import { makeWorkspaceRestCommandsLayer } from "../src/sync/rest.ts";
 import { makeTestWorkspaceDomainsLayer } from "../src/sync/workspace-layers.ts";
-import { PealToastViewport, toastSuccess } from "../src/ui/toast.ts";
+import { PealToastViewport, ToastProvider, toastSuccess } from "../src/ui/toast.ts";
 
 const wsId = Schema.decodeSync(WorkspaceId)("ws-settings");
 const userId = Schema.decodeSync(UserId)("user-owner");
@@ -59,6 +58,8 @@ describe("SettingsScreen live tabs (General, Members, API keys, Webhooks, Notifi
         let invitedSubject: string | null = null;
         let invitedBox: string | null = null;
         let invitedId: string | null = null;
+        let invitedRole: string | null = null;
+        let changedRole: { readonly userId: UserId; readonly role: string } | null = null;
         let removedUserId: string | null = null;
         let revokedKeyId: string | null = null;
         let deletedWebhookId: string | null = null;
@@ -209,16 +210,27 @@ describe("SettingsScreen live tabs (General, Members, API keys, Webhooks, Notifi
             Invite: (input: {
               readonly invitationId: string;
               readonly invitee: { readonly subject: string; readonly box: string };
+              readonly role: string;
             }) => {
               invitedId = input.invitationId;
               invitedSubject = input.invitee.subject;
               invitedBox = input.invitee.box;
+              invitedRole = input.role;
               return Effect.succeed({
                 commandId: "cmd-invite",
                 reply: {
                   invitationId: input.invitationId,
                   expiresAt: DateTime.makeUnsafe("2099-01-01T00:00:00Z"),
                 },
+                receipt: { stream: `Workspace/${wsId}`, version: 3 },
+                commits: [{ stream: `Workspace/${wsId}`, version: 3 }],
+              });
+            },
+            ChangeRole: (input: { readonly userId: UserId; readonly role: string }) => {
+              changedRole = input;
+              return Effect.succeed({
+                commandId: "cmd-change-role",
+                reply: undefined,
                 receipt: { stream: `Workspace/${wsId}`, version: 3 },
                 commits: [{ stream: `Workspace/${wsId}`, version: 3 }],
               });
@@ -483,17 +495,27 @@ describe("SettingsScreen live tabs (General, Members, API keys, Webhooks, Notifi
             .toHaveCount(0);
           expect(directoryRequests).toBe(0);
 
-          // 2. Members tab: directory loads lazily, Invite sends inv_-prefixed id, 2-step member removal works
+          // 2. Members tab: directory loads lazily, custom #ui/select updates invite & member roles, Invite sends inv_-prefixed id, 2-step member removal works
           yield* play.click(HtmlLocator.role("tab", { name: "Members" }));
           expect(directoryRequests).toBe(1);
           expect(keysReads).toBe(0);
           yield* play.expect(Locator.text("Alex Owner")).toHaveCount(1);
           yield* play.expect(Locator.text("2FA on")).toHaveCount(1);
+          yield* play.click(HtmlLocator.role("combobox", { name: "Role" }));
+          yield* play.click(HtmlLocator.role("option", { name: "Admin" }));
           yield* play.type(HtmlLocator.label("Email address"), "teammate@example.com");
           yield* play.click(HtmlLocator.role("button", { name: "Send invite" }));
           expect(invitedId).toMatch(/^inv_/u);
           expect(invitedSubject).toBe(`invitation.${invitedId}`);
           expect(invitedBox).toContain("teammate@example.com");
+          expect(invitedRole).toBe("admin");
+          yield* play.click(HtmlLocator.role("combobox", { name: "Role Sam Editor" }));
+          yield* play.click(HtmlLocator.role("option", { name: "Contributor" }));
+          expect(changedRole).toEqual({
+            workspaceId: wsId,
+            userId: teammateId,
+            role: "contributor",
+          });
           const secondRemove = Locator.make("second Remove", (root) =>
             Locator.all(root, HtmlLocator.role("button", { name: "Remove" })).slice(1, 2),
           );

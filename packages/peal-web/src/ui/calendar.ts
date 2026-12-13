@@ -1,8 +1,10 @@
 import * as DateTime from "effect/DateTime";
 import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import type { Calendar as KitCalendar } from "effect/ui/kit";
+import { Calendar as KitCalendar } from "effect/ui/kit";
 import { ChevronLeft, ChevronRight } from "lucide";
+
+export { KitCalendar as Calendar };
 import { cn } from "#lib/cn";
 import { icon } from "#lib/icons";
 import { buttonVariants } from "#ui/button";

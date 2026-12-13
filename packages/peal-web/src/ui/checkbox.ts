@@ -1,12 +1,14 @@
 import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import type { Checkbox as KitCheckbox } from "effect/ui/kit";
+import { Checkbox } from "effect/ui/kit";
 import { Check, Minus } from "lucide";
 import { cn } from "#lib/cn";
 import { icon } from "#lib/icons";
 import { definedAttrs } from "#ui/surface";
 
-export type CheckboxParts = Component.Headless.Parts<typeof KitCheckbox>;
+export { Checkbox };
+
+export type CheckboxParts = Component.Headless.Parts<typeof Checkbox>;
 
 type ButtonBuilder<Msg, R = never> = Html.Element<
   Msg,

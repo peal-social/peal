@@ -1,5 +1,7 @@
 import type { Component } from "effect/ui";
-import type { RangeCalendar as KitRangeCalendar } from "effect/ui/kit";
+import { RangeCalendar as KitRangeCalendar } from "effect/ui/kit";
+
+export { KitRangeCalendar as RangeCalendar };
 import {
   CalendarCell,
   CalendarDay,

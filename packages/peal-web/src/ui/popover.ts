@@ -1,10 +1,12 @@
 import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import type { Popover as KitPopover } from "effect/ui/kit";
+import { Popover } from "effect/ui/kit";
 import { cn } from "#lib/cn";
 import { overlayPopupClass, overlayPositionerClass } from "#ui/surface";
 
-export type PopoverParts = Component.Headless.Parts<typeof KitPopover>;
+export { Popover };
+
+export type PopoverParts = Component.Headless.Parts<typeof Popover>;
 
 interface ClassOption {
   readonly class?: string | undefined;
@@ -19,6 +21,12 @@ const sizes = {
 } as const;
 
 export type PopoverSize = keyof typeof sizes;
+
+export const PopoverPortal = <Msg>(
+  h: Html.H<Msg>,
+  popover: PopoverParts,
+  options: ClassOption = {},
+) => popover.portal(h.div.class(cn(options.class)));
 
 export const PopoverPositioner = <Msg>(
   h: Html.H<Msg>,

@@ -1,7 +1,9 @@
 import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import type { InputElement, NumberField as KitNumberField } from "effect/ui/kit";
+import { type InputElement, NumberField as KitNumberField } from "effect/ui/kit";
 import { Minus, Plus } from "lucide";
+
+export { KitNumberField as NumberField };
 import { cn } from "#lib/cn";
 import { icon } from "#lib/icons";
 import { definedAttrs } from "#ui/surface";

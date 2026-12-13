@@ -1,10 +1,12 @@
 import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import type { RadioGroup as KitRadioGroup } from "effect/ui/kit";
+import { makeRadioGroup, RadioGroup } from "effect/ui/kit";
 import { cn } from "#lib/cn";
 import { definedAttrs } from "#ui/surface";
 
-export type RadioGroupParts = Component.Headless.Parts<typeof KitRadioGroup>;
+export { makeRadioGroup, RadioGroup };
+
+export type RadioGroupParts = Component.Headless.Parts<typeof RadioGroup>;
 
 interface ClassOption {
   readonly class?: string | undefined;

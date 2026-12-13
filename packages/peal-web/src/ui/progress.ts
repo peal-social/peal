@@ -1,9 +1,11 @@
 import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import type { Progress as KitProgress } from "effect/ui/kit";
+import { Progress } from "effect/ui/kit";
 import { cn } from "#lib/cn";
 
-export type ProgressParts = Component.Headless.Parts<typeof KitProgress>;
+export { Progress };
+
+export type ProgressParts = Component.Headless.Parts<typeof Progress>;
 
 interface ClassOption {
   readonly class?: string | undefined;

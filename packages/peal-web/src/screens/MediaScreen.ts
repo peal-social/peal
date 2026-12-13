@@ -7,7 +7,6 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { Command, Router, Subscription, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Dialog } from "effect/ui/kit";
 import { ExternalLink, FileText, Film, Image, Music, Trash2, Upload, X } from "lucide";
 import type { AssetRow, Listed } from "peal-domain-media/Asset/AssetIndex";
 import { kindOf, type Kind } from "peal-domain-media/Asset/Format";
@@ -62,20 +61,26 @@ import {
   releasePendingUploadFile,
   UploadSignedTargetCommand,
 } from "#sync/rest";
+import { Alert } from "#ui/alert";
 import { Badge, BadgeDot } from "#ui/badge";
 import { Button } from "#ui/button";
 import {
+  Dialog,
   DialogBackdrop,
   DialogDescription,
   DialogFooter,
   DialogPopup,
+  DialogPortal,
   DialogTitle,
   DialogViewport,
 } from "#ui/dialog";
 import { Empty } from "#ui/empty";
 import { EmptyMediaIllustration } from "#ui/empty-illustrations";
 import { AlertBanner, ToggleSwitchRow } from "#ui/feedback";
+import { Input } from "#ui/input";
 import { Separator } from "#ui/separator";
+import { fieldControlClass } from "#ui/surface";
+import { Textarea } from "#ui/textarea";
 
 const mediaTabs = [
   { id: "all", label: t("media.tab.all") },
@@ -628,7 +633,7 @@ const UploadMediaDialog = Html.component({
           Settled: () => undefined,
         },
         view: (dialog) =>
-          dialog.portal(h.div)?.children(
+          DialogPortal(h, dialog)?.children(
             DialogBackdrop(h, dialog),
             DialogViewport(h, dialog).children(
               DialogPopup(h, dialog).children(
@@ -667,9 +672,8 @@ const UploadMediaDialog = Html.component({
                           })
                           .value("")
                           .class(
-                            "block w-full cursor-pointer rounded-control border border-control bg-canvas px-2.5 py-2 " +
-                              "text-xs text-ink-primary file:mr-2.5 file:rounded-full file:border-0 " +
-                              "file:bg-surface-control file:px-2.5 file:py-1 file:text-xs file:font-medium file:text-ink-primary",
+                            `${fieldControlClass} block cursor-pointer py-2 text-xs file:mr-2.5 file:rounded-full ` +
+                              "file:border-0 file:bg-surface-control file:px-2.5 file:py-1 file:text-xs file:font-medium file:text-ink-primary",
                           )
                           .on("change", ({ files }) => {
                             const picked = files[0];
@@ -689,42 +693,33 @@ const UploadMediaDialog = Html.component({
                         .attrs({ for: "media-upload-alt" })
                         .class("text-xs font-medium text-ink-secondary")
                         .children(t("media.upload.altLabel")),
-                      h.input
-                        .attrs({
+                      Input(h, {
+                        element: h.input.attrs({
                           id: "media-upload-alt",
                           type: "text",
                           placeholder: t("media.inspector.altTextPlaceholder"),
-                          disabled: busy ? "" : undefined,
-                        })
-                        .props({ value: model.altText })
-                        .class(
-                          "h-8 w-full rounded-control border border-control bg-canvas px-2.5 text-xs " +
-                            "text-ink-primary placeholder:text-ink-tertiary " +
-                            "focus-visible:border-brand focus-visible:outline-[1.5px] focus-visible:outline-offset-0 " +
-                            "focus-visible:outline-[var(--peal-focus-ring)] disabled:cursor-not-allowed disabled:opacity-50",
-                        )
-                        .on("input", (event) =>
-                          UploadDialogMsg.AltTextChanged({ value: event.value }),
-                        ),
+                        }),
+                        props: { value: model.altText, disabled: busy },
+                        onUpdate: ({ value }) => UploadDialogMsg.AltTextChanged({ value }),
+                        class: "text-xs",
+                      }),
                     ),
                     ToggleSwitchRow(h, {
+                      id: "media-upload-ai",
                       label: t("media.upload.aiLabel"),
                       checked: model.aiGenerated,
                       disabled: busy,
                       onToggle: UploadDialogMsg.ToggledAi(),
                     }),
-                    h.div
-                      .attrs({ "aria-live": "assertive", "aria-atomic": "true" })
-                      .children(
-                        model.error === null
-                          ? undefined
-                          : h.div
-                              .attrs({ role: "alert" })
-                              .class(
-                                "rounded-control bg-danger-soft px-3 py-2 text-xs text-danger-text",
-                              )
-                              .children(model.error),
-                      ),
+                    h.div.attrs({ "aria-live": "assertive", "aria-atomic": "true" }).children(
+                      model.error === null
+                        ? undefined
+                        : Alert(h, {
+                            variant: "danger",
+                            role: "alert",
+                            class: "rounded-control border-0 px-3 py-2 text-xs",
+                          }).children(model.error),
+                    ),
                     DialogFooter(h).children(
                       Button(h, {
                         variant: "ghost",
@@ -1081,21 +1076,14 @@ const MediaInspectorPanel = Html.component({
             .attrs({ for: `media-alt-${h.props.assetId}` })
             .class("text-xs font-medium text-ink-secondary")
             .children(t("media.inspector.altTextLabel")),
-          h.textarea
-            .attrs({
-              id: `media-alt-${h.props.assetId}`,
-              rows: "2",
-              placeholder: t("media.inspector.altTextPlaceholder"),
-              disabled: model.savingAlt ? "" : undefined,
-            })
-            .props({ value: altValue })
-            .class(
-              "w-full resize-y rounded-control border border-control bg-canvas px-2.5 py-1.5 text-xs " +
-                "text-ink-primary placeholder:text-ink-tertiary " +
-                "focus-visible:border-brand focus-visible:outline-[1.5px] focus-visible:outline-offset-0 " +
-                "focus-visible:outline-[var(--peal-focus-ring)] disabled:cursor-not-allowed disabled:opacity-50",
-            )
-            .on("input", (event) => MediaInspectorMsg.AltChanged({ value: event.value })),
+          Textarea(h, {
+            value: altValue,
+            rows: 2,
+            placeholder: t("media.inspector.altTextPlaceholder"),
+            disabled: model.savingAlt,
+            onUpdate: ({ value }) => MediaInspectorMsg.AltChanged({ value }),
+            class: "min-h-0 py-1.5 text-xs",
+          }).attrs({ id: `media-alt-${h.props.assetId}` }),
           Button(h, {
             variant: "pill",
             size: "pill",
@@ -1105,6 +1093,7 @@ const MediaInspectorPanel = Html.component({
           }).children(t("media.inspector.saveAltText")),
         ),
       ToggleSwitchRow(h, {
+        id: `media-inspector-ai-${h.props.assetId}`,
         label: t("media.inspector.aiLabel"),
         hint: t("media.inspector.aiHint"),
         checked: aiGenerated,
@@ -1128,16 +1117,15 @@ const MediaInspectorPanel = Html.component({
                 ),
               ),
             ),
-      h.div
-        .attrs({ "aria-live": "assertive", "aria-atomic": "true" })
-        .children(
-          model.error === null
-            ? undefined
-            : h.div
-                .attrs({ role: "alert" })
-                .class("rounded-control bg-danger-soft px-3 py-2 text-xs text-danger-text")
-                .children(model.error),
-        ),
+      h.div.attrs({ "aria-live": "assertive", "aria-atomic": "true" }).children(
+        model.error === null
+          ? undefined
+          : Alert(h, {
+              variant: "danger",
+              role: "alert",
+              class: "rounded-control border-0 px-3 py-2 text-xs",
+            }).children(model.error),
+      ),
       Separator(h),
       model.confirmDelete && holders.length === 0
         ? h.div.class("flex items-center gap-1.5").children(

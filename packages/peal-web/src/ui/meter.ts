@@ -1,9 +1,11 @@
 import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import type { Meter as KitMeter } from "effect/ui/kit";
+import { Meter } from "effect/ui/kit";
 import { cn } from "#lib/cn";
 
-export type MeterParts = Component.Headless.Parts<typeof KitMeter>;
+export { Meter };
+
+export type MeterParts = Component.Headless.Parts<typeof Meter>;
 
 interface ClassOption {
   readonly class?: string | undefined;

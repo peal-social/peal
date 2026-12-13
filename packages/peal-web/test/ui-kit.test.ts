@@ -1,59 +1,29 @@
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
-import {
-  Accordion,
-  AccordionItem,
-  AlertDialog,
-  Autocomplete,
-  Calendar,
-  Checkbox,
-  CheckboxGroup,
-  Collapsible,
-  Combobox,
-  ContextMenu,
-  DateField,
-  DatePicker,
-  Field,
-  Fieldset,
-  FileDrop,
-  Form,
-  Menu,
-  Menubar,
-  Meter,
-  NavigationLinks,
-  NavigationMenu,
-  NumberField,
-  OTPField,
-  PreviewCard,
-  Progress,
-  RadioGroup,
-  RangeCalendar,
-  ScrollArea,
-  Select,
-  Slider,
-  TimeField,
-  ToggleGroup,
-  Toolbar,
-  VirtualGrid,
-  VirtualList,
-} from "effect/ui/kit";
 import { Locator, TestHost } from "effect/ui/testing";
 import { cn } from "../src/lib/cn.ts";
 import {
+  Accordion,
   AccordionChevron,
   AccordionHeader,
+  AccordionItem,
   AccordionItemRoot,
   AccordionPanel,
   AccordionRoot,
   AccordionTrigger,
   Alert,
   AlertDescription,
+  AlertDialog,
   AlertDialogAction,
   AlertDialogBackdrop,
   AlertDialogCancel,
@@ -65,6 +35,7 @@ import {
   AlertDialogTrigger,
   AlertDialogViewport,
   AlertTitle,
+  Autocomplete,
   AutocompleteActions,
   AutocompleteClear,
   AutocompleteEmpty,
@@ -85,6 +56,7 @@ import {
   Button,
   ButtonGroup,
   ButtonGroupSeparator,
+  Calendar,
   CalendarHeading,
   CalendarMonthGrid,
   CalendarNav,
@@ -97,11 +69,15 @@ import {
   CardFooter,
   CardHeader,
   CardTitle,
+  Checkbox,
+  CheckboxGroup,
   CheckboxGroupRoot,
   CheckboxRoot,
+  Collapsible,
   CollapsiblePanel,
   CollapsibleRoot,
   CollapsibleTrigger,
+  Combobox,
   ComboboxActions,
   ComboboxChip,
   ComboboxChips,
@@ -114,11 +90,14 @@ import {
   ComboboxPopup,
   ComboboxPositioner,
   ComboboxTrigger,
+  ContextMenu,
   ContextMenuItem,
   ContextMenuPopup,
   ContextMenuPositioner,
   ContextMenuTrigger,
+  DateField,
   DateFieldInput,
+  DatePicker,
   DatePickerCalendar,
   DatePickerControl,
   DatePickerInput,
@@ -126,32 +105,41 @@ import {
   DatePickerPositioner,
   DatePickerTrigger,
   DirectionProvider,
+  Field,
   FieldControl,
   FieldDescription,
   FieldError,
   FieldLabel,
   FieldMember,
   FieldRoot,
+  Fieldset,
   FieldsetLegend,
   FieldsetRoot,
+  FileDrop,
   FileDropRoot,
   FileDropTrigger,
+  Form,
   FormRoot,
   Input,
+  Menu,
+  Menubar,
   MenubarRoot,
   MenuItem,
   MenuPopup,
   MenuPositioner,
   MenuTrigger,
+  Meter,
   MeterIndicator,
   MeterLabel,
   MeterRoot,
   MeterTrack,
   MeterValue,
+  NavigationLinks,
   NavigationLinksItem,
   NavigationLinksLink,
   NavigationLinksList,
   NavigationLinksRoot,
+  NavigationMenu,
   NavigationMenuArrow,
   NavigationMenuChevron,
   NavigationMenuItem,
@@ -163,11 +151,13 @@ import {
   NavigationMenuRoot,
   NavigationMenuTrigger,
   NavigationMenuViewport,
+  NumberField,
   NumberFieldDecrement,
   NumberFieldGroup,
   NumberFieldIncrement,
   NumberFieldInput,
   NumberFieldRoot,
+  OTPField,
   OTPFieldRoot,
   OTPFieldSeparator,
   OTPFieldSlot,
@@ -178,28 +168,39 @@ import {
   PaginationItem,
   PaginationNext,
   PaginationPrevious,
+  PreviewCard,
   PreviewCardPopup,
   PreviewCardPortal,
   PreviewCardPositioner,
   PreviewCardTrigger,
+  Progress,
   ProgressIndicator,
   ProgressLabel,
   ProgressRoot,
   ProgressTrack,
   ProgressValue,
+  RadioGroup,
   RadioGroupItem,
   RadioGroupRoot,
+  RangeCalendar,
   RangeCalendarHeading,
   RangeCalendarMonthGrid,
   RangeCalendarNav,
   RangeCalendarRoot,
   Rating,
+  ScrollArea,
   ScrollAreaContent,
   ScrollAreaRoot,
   ScrollAreaScrollbar,
   ScrollAreaViewport,
+  Select,
+  SelectItem,
+  SelectLabel,
+  SelectPopup,
+  SelectPositioner,
   SelectTrigger,
   Skeleton,
+  Slider,
   SliderControl,
   SliderIndicator,
   SliderRoot,
@@ -217,6 +218,7 @@ import {
   TableHeader,
   TableRow,
   Textarea,
+  TimeField,
   TimeFieldInput,
   Timeline,
   TimelineContent,
@@ -227,19 +229,24 @@ import {
   TimelineTime,
   TimelineTitle,
   Toggle,
+  ToggleGroup,
   ToggleGroupItem,
   ToggleGroupRoot,
+  ToggleSwitchRow,
+  Toolbar,
   ToolbarButton,
   ToolbarGroup,
   ToolbarInput,
   ToolbarLink,
   ToolbarRoot,
   ToolbarSeparator,
+  VirtualGrid,
   VirtualGridBody,
   VirtualGridCell,
   VirtualGridRoot,
   VirtualGridRow,
   VirtualGridViewport,
+  VirtualList,
   VirtualListContent,
   VirtualListItem,
   VirtualListViewport,
@@ -1489,4 +1496,158 @@ describe("peal-web complete UI kit behavioral contracts", () => {
         }
       }).pipe(Effect.provide(TestHost.layer())),
   );
+
+  it.effect(
+    "drives field-variant SelectTrigger and ToggleSwitchRow with real Switch semantics, label association, aria-describedby, and disabled guards",
+    () =>
+      Effect.gen(function* () {
+        const Msg = UiSchema.TaggedEnum({
+          SetOpen: { open: Schema.Boolean },
+          SetRole: { value: Schema.String },
+          ToggledActive: {},
+          ToggledDisabled: {},
+        });
+
+        const Harness = Html.component({
+          name: "SelectAndSwitchRowHarness",
+          model: Schema.Struct({
+            open: Schema.Boolean,
+            role: Schema.String,
+            active: Schema.Boolean,
+            disabledToggleCount: Schema.Finite,
+          }),
+          message: Msg,
+        }).make({
+          init: () => ({ open: false, role: "editor", active: false, disabledToggleCount: 0 }),
+          update: {
+            SetOpen: ($, { open }) => $.evolve({ open }),
+            SetRole: ($, { value }) => $.evolve({ role: value, open: false }),
+            ToggledActive: ($) => $.evolve({ active: !$.model.active }),
+            ToggledDisabled: ($) =>
+              $.evolve({ disabledToggleCount: $.model.disabledToggleCount + 1 }),
+          },
+          view: (h, model) =>
+            h.div.children(
+              Select(h, {
+                key: "role-select",
+                props: {
+                  id: "role-field-select",
+                  open: model.open,
+                  value: model.role,
+                  items: [
+                    { value: "editor", label: "Editor" },
+                    { value: "admin", label: "Admin" },
+                  ],
+                },
+                onEmit: (event) => {
+                  if (event._tag === "RequestedOpen") return Msg.SetOpen({ open: true });
+                  if (event._tag === "RequestedClose") return Msg.SetOpen({ open: false });
+                  if (event._tag === "Picked" && typeof event.value === "string") {
+                    return Msg.SetRole({ value: event.value });
+                  }
+                  return undefined;
+                },
+                view: (select) =>
+                  h.div.children(
+                    SelectLabel(h, select).children("Member role"),
+                    SelectTrigger(h, select, {
+                      variant: "field",
+                      size: "default",
+                    }),
+                    select.mounted
+                      ? SelectPositioner(h, select).children(
+                          SelectPopup(h, select).children(
+                            SelectItem(h, select, { value: "editor", label: "Editor" }),
+                            SelectItem(h, select, { value: "admin", label: "Admin" }),
+                          ),
+                        )
+                      : undefined,
+                  ),
+              }),
+              ToggleSwitchRow(h, {
+                id: "two-step-switch",
+                label: "Require two-step",
+                hint: "Members must verify sign-in.",
+                checked: model.active,
+                variant: "row",
+                onToggle: Msg.ToggledActive(),
+              }),
+              ToggleSwitchRow(h, {
+                id: "locked-switch",
+                label: "Locked option",
+                checked: false,
+                disabled: true,
+                onToggle: Msg.ToggledDisabled(),
+              }),
+              h.span
+                .attr("data-testid", "disabled-count")
+                .children(String(model.disabledToggleCount)),
+            ),
+        });
+
+        const play = yield* HtmlPlay.make(Harness, {});
+
+        // Field-variant Select exposes explicit id via props, links SelectLabel via aria-labelledby, focuses trigger on label click, and updates on pick
+        const combo = HtmlLocator.role("combobox", { name: "Member role" });
+        yield* play.expect(combo).toHaveAttribute("id", "role-field-select");
+        yield* play.click(Locator.text("Member role"));
+        yield* play.expect(combo).toBeFocused();
+        yield* play.click(combo);
+        yield* play.click(HtmlLocator.role("option", { name: "Admin" }));
+        yield* play.expect(combo).toHaveText(/Admin/u);
+
+        // ToggleSwitchRow renders real Switch with id, linked aria-describedby hint, and toggles state
+        const activeSwitch = HtmlLocator.role("switch", { name: "Require two-step" });
+        yield* play.expect(activeSwitch).toHaveAttributes({
+          id: "two-step-switch",
+          "aria-checked": "false",
+          "aria-describedby": "two-step-switch-hint",
+        });
+        yield* play.click(activeSwitch);
+        yield* play.expect(activeSwitch).toHaveAttribute("aria-checked", "true");
+
+        // Disabled ToggleSwitchRow sets native disabled + data-disabled and rejects clicks
+        const lockedSwitch = HtmlLocator.role("switch", { name: "Locked option" });
+        yield* play.expect(lockedSwitch).toHaveAttributes({
+          disabled: "",
+          "data-disabled": "",
+        });
+        const disabledClick = yield* Effect.exit(play.click(lockedSwitch));
+        expect(Exit.isFailure(disabledClick)).toBe(true);
+        yield* play.expect(Locator.testId("disabled-count")).toHaveText("0");
+      }).pipe(Effect.provide(TestHost.layer())),
+  );
+
+  it("enforces #ui/* ownership boundary across packages/peal-web/src (zero direct effect/ui/kit or raw select/textarea/table/switch)", () => {
+    const srcRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../src");
+    const uiDir = path.join(srcRoot, "ui");
+    const violations: Array<string> = [];
+
+    const walk = (dir: string) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const fullPath = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          if (fullPath === uiDir) continue;
+          walk(fullPath);
+        } else if (entry.isFile() && entry.name.endsWith(".ts")) {
+          const rel = path.relative(srcRoot, fullPath);
+          const content = fs.readFileSync(fullPath, "utf8");
+          if (/from\s+["']effect\/ui\/kit["']/u.test(content)) {
+            violations.push(`${rel}: direct import from "effect/ui/kit" (use #ui/* instead)`);
+          }
+          if (/\bh\.(select|textarea|table)\b/u.test(content)) {
+            violations.push(`${rel}: raw h.select/h.textarea/h.table (use #ui/* instead)`);
+          }
+          if (/role\s*:\s*["']switch["']/u.test(content)) {
+            violations.push(
+              `${rel}: hand-rolled role="switch" (use #ui/switch or ToggleSwitchRow)`,
+            );
+          }
+        }
+      }
+    };
+
+    walk(srcRoot);
+    expect(violations).toEqual([]);
+  });
 });

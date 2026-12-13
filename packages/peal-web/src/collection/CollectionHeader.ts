@@ -1,15 +1,14 @@
 import * as Schema from "effect/Schema";
 import { UiSchema, type View } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Menu, TooltipProvider } from "effect/ui/kit";
 import { Bell, ChevronDown, PanelRight, Plus, Star } from "lucide";
 import { cn } from "#lib/cn";
 import { t } from "#lib/i18n";
 import { icon } from "#lib/icons";
 import { SidebarDrawerTrigger } from "#shell/Navigation";
 import { Button } from "#ui/button";
-import { MenuItem, MenuPopup, MenuPositioner } from "#ui/menu";
-import { TooltipButton } from "#ui/tooltip";
+import { Menu, MenuItem, MenuPopup, MenuPositioner, MenuTrigger } from "#ui/menu";
+import { TooltipButton, TooltipProvider } from "#ui/tooltip";
 
 const ViewTabItemSchema = Schema.Struct({
   id: Schema.String,
@@ -75,16 +74,12 @@ const MobileViewSelect = Html.component({
       },
       view: (menu) =>
         h.div.class("inline-flex min-w-0 max-w-full tablet:hidden").children(
-          menu
-            .trigger({
-              element: h.button
-                .attr("aria-label", t("collection.views.select"))
-                .class(
-                  "inline-flex h-8 min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-full " +
-                    "bg-surface-tab-active px-3 text-xs font-medium text-ink-primary " +
-                    "shadow-pill-ring-active",
-                ),
-            })
+          MenuTrigger(h, menu, {
+            variant: "pill-active",
+            size: "pill",
+            class: "min-w-0 max-w-full",
+          })
+            .attr("aria-label", t("collection.views.select"))
             .children(
               h.span.class("truncate").children(active.label),
               icon(h, ChevronDown, { class: "size-3 text-ink-tertiary" }),

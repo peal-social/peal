@@ -1,9 +1,11 @@
 import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import type { VirtualList as KitVirtualList } from "effect/ui/kit";
+import { VirtualList } from "effect/ui/kit";
 import { cn } from "#lib/cn";
 
-export type VirtualListParts = Component.Headless.Parts<typeof KitVirtualList>;
+export { VirtualList };
+
+export type VirtualListParts = Component.Headless.Parts<typeof VirtualList>;
 
 interface ClassOption {
   readonly class?: string | undefined;

@@ -1,6 +1,8 @@
 import type { Html } from "effect/ui/html";
-import type { AlertDialogParts } from "effect/ui/kit";
+import { AlertDialog, type AlertDialogParts } from "effect/ui/kit";
 import { cn } from "#lib/cn";
+
+export { AlertDialog };
 import { Button, type ButtonSize, type ButtonVariant, buttonVariants } from "#ui/button";
 import {
   DialogBackdrop,

@@ -53,6 +53,7 @@ import {
   extractInfiniteQueryDenialTag,
   extractQueryDenialTag,
 } from "#sync/refusals";
+import { Alert } from "#ui/alert";
 import { Badge, BadgeDot } from "#ui/badge";
 import { Button } from "#ui/button";
 import { Empty } from "#ui/empty";
@@ -849,12 +850,12 @@ export const PostsCalendarPane = Html.component({
         ),
       loadMoreAlert === null
         ? undefined
-        : h.div
-            .attrs({ role: "alert" })
-            .class(
-              "mx-2 mt-1.5 flex items-center gap-1.5 rounded-control bg-danger-soft px-3 py-1.5 text-xs text-danger-text",
-            )
-            .children(icon(h, AlertCircle, { class: "size-3.5 shrink-0" }), loadMoreAlert),
+        : Alert(h, {
+            variant: "danger",
+            role: "alert",
+            class:
+              "mx-2 mt-1.5 items-center gap-1.5 rounded-control border-0 py-1.5 text-xs [&_svg]:mt-0 [&_svg]:size-3.5",
+          }).children(icon(h, AlertCircle, { class: "size-3.5 shrink-0" }), loadMoreAlert),
       listLoadingInitial
         ? h.div
             .attrs({ role: "status", "aria-live": "polite" })

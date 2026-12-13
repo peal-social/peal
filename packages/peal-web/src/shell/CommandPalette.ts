@@ -1,7 +1,6 @@
 import * as Schema from "effect/Schema";
 import { Command, Router, UiSchema } from "effect/ui";
 import { Html, HtmlSubscription } from "effect/ui/html";
-import { Combobox, Dialog } from "effect/ui/kit";
 import fuzzysort from "fuzzysort";
 import {
   ArrowRightLeft,
@@ -31,7 +30,15 @@ import {
   WorkspaceSummarySchema,
 } from "#shell/providers";
 import { isHomeWorkspaceSection, workspaceSections } from "#shell/sections";
-import { DialogBackdrop, DialogPopup, DialogTitle, DialogViewport } from "#ui/dialog";
+import { Combobox, ComboboxGroup, ComboboxGroupLabel, ComboboxList } from "#ui/combobox";
+import {
+  Dialog,
+  DialogBackdrop,
+  DialogPopup,
+  DialogPortal,
+  DialogTitle,
+  DialogViewport,
+} from "#ui/dialog";
 import { Kbd } from "#ui/kbd";
 
 interface PaletteAction {
@@ -415,34 +422,24 @@ const PaletteBody = Html.component({
             ),
             Kbd(h, { class: "ml-2 shrink-0" }).children("Esc"),
           ),
-          cb
-            .list(
-              h.div
-                .attr("aria-label", t("palette.label"))
-                .class("flex-1 overflow-y-auto py-1.5 outline-none"),
-            )
+          ComboboxList(h, cb, { class: "flex-1 gap-0 overflow-y-auto py-1.5" })
+            .attr("aria-label", t("palette.label"))
             .children(
               ...cb.groups.flatMap((group) => {
                 if (group.key === undefined) {
                   return group.items.map((item) => renderItem(item.value));
                 }
                 return [
-                  cb
-                    .group({
+                  ComboboxGroup(h, cb, {
+                    group: group.key,
+                    class: "mb-1 gap-0 py-0",
+                  }).children(
+                    ComboboxGroupLabel(h, cb, {
                       group: group.key,
-                      element: h.div.class("mb-1"),
-                    })
-                    .children(
-                      cb
-                        .groupLabel({
-                          group: group.key,
-                          element: h.div.class(
-                            "px-4 pt-2 pb-1 text-[11px] font-medium text-ink-tertiary select-none",
-                          ),
-                        })
-                        .children(group.key),
-                      ...group.items.map((item) => renderItem(item.value)),
-                    ),
+                      class: "px-4 pt-2 pb-1",
+                    }).children(group.key),
+                    ...group.items.map((item) => renderItem(item.value)),
+                  ),
                 ];
               }),
             ),
@@ -625,7 +622,7 @@ export const CommandPaletteIsland = Html.component({
         Settled: () => undefined,
       },
       view: (dialog) =>
-        dialog.portal(h.div)?.children(
+        DialogPortal(h, dialog)?.children(
           DialogBackdrop(h, dialog, { subtle: true }),
           DialogViewport(h, dialog, { align: "top" }).children(
             DialogPopup(h, dialog, { variant: "palette" }).children(

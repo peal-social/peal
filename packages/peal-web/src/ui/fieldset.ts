@@ -1,9 +1,11 @@
 import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import type { Fieldset as KitFieldset } from "effect/ui/kit";
+import { Fieldset } from "effect/ui/kit";
 import { cn } from "#lib/cn";
 
-export type FieldsetParts = Component.Headless.Parts<typeof KitFieldset>;
+export { Fieldset };
+
+export type FieldsetParts = Component.Headless.Parts<typeof Fieldset>;
 
 interface ClassOption {
   readonly class?: string | undefined;

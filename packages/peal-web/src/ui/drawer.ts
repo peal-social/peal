@@ -1,15 +1,20 @@
 import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import type { Drawer as KitDrawer } from "effect/ui/kit";
+import { Drawer } from "effect/ui/kit";
 import { cn } from "#lib/cn";
 
-export type DrawerParts = Component.Headless.Parts<typeof KitDrawer>;
+export { Drawer };
+
+export type DrawerParts = Component.Headless.Parts<typeof Drawer>;
 
 interface ClassOption {
   readonly class?: string | undefined;
 }
 
 export type DrawerSide = "left" | "right" | "bottom";
+
+export const DrawerPortal = <Msg>(h: Html.H<Msg>, drawer: DrawerParts, options: ClassOption = {}) =>
+  drawer.portal(h.div.class(cn(options.class)));
 
 export const DrawerBackdrop = <Msg>(
   h: Html.H<Msg>,

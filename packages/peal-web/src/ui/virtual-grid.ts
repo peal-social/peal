@@ -1,9 +1,11 @@
 import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import type { VirtualGrid as KitVirtualGrid } from "effect/ui/kit";
+import { VirtualGrid } from "effect/ui/kit";
 import { cn } from "#lib/cn";
 
-export type VirtualGridParts = Component.Headless.Parts<typeof KitVirtualGrid>;
+export { VirtualGrid };
+
+export type VirtualGridParts = Component.Headless.Parts<typeof VirtualGrid>;
 
 interface ClassOption {
   readonly class?: string | undefined;

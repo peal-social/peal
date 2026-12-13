@@ -1,10 +1,12 @@
 import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import type { PreviewCard as KitPreviewCard } from "effect/ui/kit";
+import { PreviewCard } from "effect/ui/kit";
 import { cn } from "#lib/cn";
 import { overlayPopupClass, overlayPositionerClass } from "#ui/surface";
 
-export type PreviewCardParts = Component.Headless.Parts<typeof KitPreviewCard>;
+export { PreviewCard };
+
+export type PreviewCardParts = Component.Headless.Parts<typeof PreviewCard>;
 
 interface ClassOption {
   readonly class?: string | undefined;

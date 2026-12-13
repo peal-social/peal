@@ -1,6 +1,6 @@
 import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import type { Autocomplete as KitAutocomplete, InputElement } from "effect/ui/kit";
+import { Autocomplete, type InputElement, makeAutocompleteFilter } from "effect/ui/kit";
 import { ChevronDown, X } from "lucide";
 import { cn } from "#lib/cn";
 import { icon } from "#lib/icons";
@@ -12,7 +12,9 @@ import {
   overlayPositionerClass,
 } from "#ui/surface";
 
-export type AutocompleteParts = Component.Headless.Parts<typeof KitAutocomplete>;
+export { Autocomplete, makeAutocompleteFilter };
+
+export type AutocompleteParts = Component.Headless.Parts<typeof Autocomplete>;
 
 interface ClassOption {
   readonly class?: string | undefined;

@@ -1,5 +1,5 @@
 import type { Html } from "effect/ui/html";
-import type { ContextMenuParts } from "effect/ui/kit";
+import { ContextMenu, type ContextMenuParts } from "effect/ui/kit";
 import { cn } from "#lib/cn";
 import {
   MenuCheckboxItem,
@@ -14,6 +14,7 @@ import {
   MenuSeparator,
 } from "#ui/menu";
 
+export { ContextMenu };
 export type { ContextMenuParts };
 
 type DivBuilder<Msg, R = never> = Html.Element<Msg, R, Html.EventsOf<"div">, HTMLDivElement, "div">;

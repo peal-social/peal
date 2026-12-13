@@ -5,7 +5,6 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { Command, type Component, Router, UiSchema } from "effect/ui";
 import { Html, HtmlSubscription } from "effect/ui/html";
-import { Dialog } from "effect/ui/kit";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -92,13 +91,16 @@ import {
   extractQueryDenialTag,
   isRejectionQueryCause,
 } from "#sync/refusals";
+import { Alert } from "#ui/alert";
 import { Badge, BadgeDot, type BadgeVariant } from "#ui/badge";
 import { Button } from "#ui/button";
 import {
+  Dialog,
   DialogBackdrop,
   DialogDescription,
   DialogFooter,
   DialogPopup,
+  DialogPortal,
   DialogTitle,
   DialogViewport,
 } from "#ui/dialog";
@@ -649,12 +651,12 @@ const ConnectChannelDialog = Html.component({
       .children(
         model.error === null
           ? undefined
-          : h.div
+          : Alert(h, {
+              variant: "danger",
+              role: "alert",
+              class: "rounded-control border-0 px-3 py-2 text-xs break-words",
+            })
               .id("connect-channel-error")
-              .attrs({ role: "alert" })
-              .class(
-                "rounded-control bg-danger-soft px-3 py-2 text-xs break-words text-danger-text",
-              )
               .children(model.error),
       );
 
@@ -667,7 +669,7 @@ const ConnectChannelDialog = Html.component({
         Settled: () => undefined,
       },
       view: (dialog) =>
-        dialog.portal(h.div)?.children(
+        DialogPortal(h, dialog)?.children(
           h.props.open
             ? ConnectOpenObserver(h, {
                 key: `connect-open-${h.props.openSeq}`,
@@ -933,12 +935,12 @@ const ConnectChannelDialog = Html.component({
                         )
                     : reconnect !== null
                       ? h.div.class("mt-4 flex flex-col gap-3").children(
-                          h.div
+                          Alert(h, {
+                            variant: "danger",
+                            role: "alert",
+                            class: "rounded-control border-0 px-3 py-2 text-xs break-words",
+                          })
                             .id("connect-channel-error")
-                            .attrs({ role: "alert" })
-                            .class(
-                              "rounded-control bg-danger-soft px-3 py-2 text-xs break-words text-danger-text",
-                            )
                             .children(model.error ?? t("connect.error.notConnectable")),
                           DialogFooter(h).children(
                             dialog.initialFocus(

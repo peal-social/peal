@@ -1,10 +1,12 @@
 import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import type { FileDrop as KitFileDrop } from "effect/ui/kit";
+import { FileDrop } from "effect/ui/kit";
 import { cn } from "#lib/cn";
 import { buttonVariants, type ButtonSize, type ButtonVariant } from "#ui/button";
 
-export type FileDropParts = Component.Headless.Parts<typeof KitFileDrop>;
+export { FileDrop };
+
+export type FileDropParts = Component.Headless.Parts<typeof FileDrop>;
 
 interface ClassOption {
   readonly class?: string | undefined;

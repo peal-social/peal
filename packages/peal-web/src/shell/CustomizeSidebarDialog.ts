@@ -2,7 +2,6 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Dialog, Select } from "effect/ui/kit";
 import { ArrowDown, ArrowUp, GripVertical, RotateCcw, X } from "lucide";
 import { cn } from "#lib/cn";
 import { t } from "#lib/i18n";
@@ -22,14 +21,16 @@ import {
 } from "#shell/sections";
 import { Button } from "#ui/button";
 import {
+  Dialog,
   DialogBackdrop,
   DialogDescription,
   DialogFooter,
   DialogPopup,
+  DialogPortal,
   DialogTitle,
   DialogViewport,
 } from "#ui/dialog";
-import { SelectItem, SelectPopup, SelectPositioner, SelectTrigger } from "#ui/select";
+import { Select, SelectItem, SelectPopup, SelectPositioner, SelectTrigger } from "#ui/select";
 
 const ITEM_DRAG_MIME = "application/x-peal-sidebar-item";
 const GROUP_DRAG_MIME = "application/x-peal-sidebar-group";
@@ -239,7 +240,7 @@ export const CustomizeSidebarDialog = Html.component({
         Settled: () => undefined,
       },
       view: (dialog) =>
-        dialog.portal(h.div)?.children(
+        DialogPortal(h, dialog)?.children(
           DialogBackdrop(h, dialog),
           DialogViewport(h, dialog).children(
             DialogPopup(h, dialog, { class: "max-w-[460px] p-0" }).children(
@@ -498,9 +499,9 @@ export const CustomizeSidebarDialog = Html.component({
                                         view: (select) =>
                                           h.div.class("inline-flex").children(
                                             SelectTrigger(h, select, {
+                                              variant: "ghost",
                                               label: t("nav.visibilityFor", { item: label }),
-                                              class:
-                                                "min-w-[104px] bg-transparent text-ink-secondary hover:bg-surface-active",
+                                              class: "min-w-[104px]",
                                             }),
                                             select.mounted
                                               ? SelectPositioner(h, select).children(

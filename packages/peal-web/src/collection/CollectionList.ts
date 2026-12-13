@@ -1,21 +1,27 @@
 import * as Schema from "effect/Schema";
 import { UiSchema, type View } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Checkbox, ContextMenu, VirtualList } from "effect/ui/kit";
 import { ChevronDown, Plus, X } from "lucide";
 import type { ItemGroup } from "#collection/model";
 import { cn } from "#lib/cn";
 import { t } from "#lib/i18n";
 import { icon } from "#lib/icons";
 import { Button } from "#ui/button";
-import { CheckboxRoot } from "#ui/checkbox";
+import { Checkbox, CheckboxRoot } from "#ui/checkbox";
 import {
+  ContextMenu,
   ContextMenuItem,
   ContextMenuPopup,
   ContextMenuPositioner,
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from "#ui/context-menu";
+import {
+  VirtualList,
+  VirtualListContent,
+  VirtualListItem,
+  VirtualListViewport,
+} from "#ui/virtual-list";
 
 /** First (or adjacent collapsed) group header slot: `36px` bar + `2px` bottom gap. */
 export const FIRST_GROUP_HEADER_HEIGHT = 38;
@@ -246,14 +252,13 @@ export const CollectionList = <T, Msg>(h: Html.H<Msg>, options: CollectionListOp
       ...(scrollTo === undefined ? {} : { scrollTo }),
     },
     view: (vl) =>
-      vl
-        .viewport(
-          h.div.class(
-            "relative min-h-0 flex-1 overflow-y-auto pt-0 pb-[calc(5.5rem+env(safe-area-inset-bottom))] outline-none tablet:pb-16",
-          ),
-        )
-        .children(
-          vl.list(h.div.attr("aria-label", options.listLabel).class("flex flex-col")).children(
+      VirtualListViewport(h, vl, {
+        class:
+          "min-h-0 flex-1 pt-0 pb-[calc(5.5rem+env(safe-area-inset-bottom))] outline-none tablet:pb-16",
+      }).children(
+        VirtualListContent(h, vl, { class: "flex flex-col" })
+          .attr("aria-label", options.listLabel)
+          .children(
             ...vl.items.map((index) => {
               const entry = flattened.rows[index];
               if (entry === undefined) {
@@ -264,85 +269,80 @@ export const CollectionList = <T, Msg>(h: Html.H<Msg>, options: CollectionListOp
                 const { group, collapsed } = entry;
                 const prevEntry = index > 0 ? flattened.rows[index - 1] : undefined;
                 const needsTopGap = prevEntry !== undefined && prevEntry._tag === "Item";
-                return vl
-                  .item({
-                    index,
-                    element: h.div
-                      .key(`group:${group.id}`)
-                      .class(
-                        needsTopGap
-                          ? "flex items-center px-2 py-0.5"
-                          : "flex items-start px-2 pb-0.5",
-                      ),
-                  })
-                  .children(
-                    h.div
-                      .class(
-                        "group/group-hdr flex h-9 w-full items-center justify-between gap-2 rounded-control " +
-                          "bg-surface-subtle px-2 select-none",
-                      )
-                      .children(
-                        h.button
-                          .attrs({
-                            type: "button",
-                            "aria-expanded": collapsed ? "false" : "true",
-                            "aria-label": t("collection.group.toggle", { group: group.label }),
+                return VirtualListItem(h, vl, {
+                  index,
+                  key: `group:${group.id}`,
+                  class: needsTopGap
+                    ? "flex items-center px-2 py-0.5"
+                    : "flex items-start px-2 pb-0.5",
+                }).children(
+                  h.div
+                    .class(
+                      "group/group-hdr flex h-9 w-full items-center justify-between gap-2 rounded-control " +
+                        "bg-surface-subtle px-2 select-none",
+                    )
+                    .children(
+                      h.button
+                        .attrs({
+                          type: "button",
+                          "aria-expanded": collapsed ? "false" : "true",
+                          "aria-label": t("collection.group.toggle", { group: group.label }),
+                        })
+                        .class(
+                          "flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-control " +
+                            "py-1 text-left text-[13px] font-medium text-ink-primary",
+                        )
+                        .on("click", options.onToggleGroup(group.id))
+                        .children(
+                          h.span
+                            .attr("aria-hidden", "true")
+                            .class("inline-flex w-4 shrink-0 items-center justify-center")
+                            .children(
+                              icon(h, ChevronDown, {
+                                class: cn(
+                                  "size-3.5 text-ink-tertiary transition-[rotate] duration-150 ease-[var(--peal-ease-out)]",
+                                  collapsed && "-rotate-90",
+                                ),
+                              }),
+                            ),
+                          group.color === undefined
+                            ? undefined
+                            : h.span
+                                .attr("aria-hidden", "true")
+                                .class("inline-flex w-4 shrink-0 items-center justify-center")
+                                .children(
+                                  h.span
+                                    .class("size-2 rounded-full")
+                                    .style({ backgroundColor: group.color }),
+                                ),
+                          group.iconNode === undefined
+                            ? undefined
+                            : icon(h, group.iconNode, {
+                                class: "size-3.5 shrink-0 text-ink-tertiary",
+                              }),
+                          h.span.class("truncate").children(group.label),
+                          h.span
+                            .class("shrink-0 text-xs font-normal text-ink-tertiary tabular-nums")
+                            .children(String(group.items.length)),
+                        ),
+                      options.onQuickAddInGroup === undefined
+                        ? undefined
+                        : Button(h, {
+                            variant: "pill-ghost",
+                            size: "icon-xs",
+                            class:
+                              "opacity-60 transition-[opacity,background-color,border-color,color,scale] duration-150 " +
+                              "group-hover/group-hdr:opacity-100 hover:opacity-100 focus-visible:opacity-100 " +
+                              "[@media(hover:none)]:opacity-100",
+                            onPress: options.onQuickAddInGroup(group.id),
                           })
-                          .class(
-                            "flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-control " +
-                              "py-1 text-left text-[13px] font-medium text-ink-primary",
-                          )
-                          .on("click", options.onToggleGroup(group.id))
-                          .children(
-                            h.span
-                              .attr("aria-hidden", "true")
-                              .class("inline-flex w-4 shrink-0 items-center justify-center")
-                              .children(
-                                icon(h, ChevronDown, {
-                                  class: cn(
-                                    "size-3.5 text-ink-tertiary transition-[rotate] duration-150 ease-[var(--peal-ease-out)]",
-                                    collapsed && "-rotate-90",
-                                  ),
-                                }),
-                              ),
-                            group.color === undefined
-                              ? undefined
-                              : h.span
-                                  .attr("aria-hidden", "true")
-                                  .class("inline-flex w-4 shrink-0 items-center justify-center")
-                                  .children(
-                                    h.span
-                                      .class("size-2 rounded-full")
-                                      .style({ backgroundColor: group.color }),
-                                  ),
-                            group.iconNode === undefined
-                              ? undefined
-                              : icon(h, group.iconNode, {
-                                  class: "size-3.5 shrink-0 text-ink-tertiary",
-                                }),
-                            h.span.class("truncate").children(group.label),
-                            h.span
-                              .class("shrink-0 text-xs font-normal text-ink-tertiary tabular-nums")
-                              .children(String(group.items.length)),
-                          ),
-                        options.onQuickAddInGroup === undefined
-                          ? undefined
-                          : Button(h, {
-                              variant: "pill-ghost",
-                              size: "icon-xs",
-                              class:
-                                "opacity-60 transition-[opacity,background-color,border-color,color,scale] duration-150 " +
-                                "group-hover/group-hdr:opacity-100 hover:opacity-100 focus-visible:opacity-100 " +
-                                "[@media(hover:none)]:opacity-100",
-                              onPress: options.onQuickAddInGroup(group.id),
-                            })
-                              .attr(
-                                "aria-label",
-                                t("collection.group.quickAdd", { group: group.label }),
-                              )
-                              .children(icon(h, Plus, { class: "size-3.5" })),
-                      ),
-                  );
+                            .attr(
+                              "aria-label",
+                              t("collection.group.quickAdd", { group: group.label }),
+                            )
+                            .children(icon(h, Plus, { class: "size-3.5" })),
+                    ),
+                );
               }
 
               const { id, item } = entry;
@@ -418,16 +418,15 @@ export const CollectionList = <T, Msg>(h: Html.H<Msg>, options: CollectionListOp
                     })
                   : rowInner;
 
-              return vl
-                .item({
-                  index,
-                  element: h.div.key(`item:${id}`).class("flex items-center px-2"),
-                })
-                .children(content);
+              return VirtualListItem(h, vl, {
+                index,
+                key: `item:${id}`,
+                class: "flex items-center px-2",
+              }).children(content);
             }),
           ),
-          options.footer,
-        ),
+        options.footer,
+      ),
   });
 };
 

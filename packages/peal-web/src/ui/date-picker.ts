@@ -1,8 +1,10 @@
 import type * as DateTime from "effect/DateTime";
 import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import type { DatePicker as KitDatePicker, InputElement } from "effect/ui/kit";
+import { DatePicker as KitDatePicker, type InputElement } from "effect/ui/kit";
 import { Calendar as CalendarIcon } from "lucide";
+
+export { KitDatePicker as DatePicker };
 import { cn } from "#lib/cn";
 import { icon } from "#lib/icons";
 import {

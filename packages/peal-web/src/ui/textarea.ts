@@ -22,6 +22,7 @@ export const Textarea = <Msg, R = never>(
     readonly invalid?: boolean | undefined;
     readonly label?: string | undefined;
     readonly class?: string | undefined;
+    readonly onUpdate?: ((event: { readonly value: string }) => Msg) | undefined;
   } = {},
 ) => {
   const base = (options.element ?? h.textarea)
@@ -31,12 +32,15 @@ export const Textarea = <Msg, R = never>(
         placeholder: options.placeholder,
         rows: options.rows === undefined ? undefined : String(options.rows),
         disabled: options.disabled === true ? "" : undefined,
-        "aria-invalid":
-          options.invalid === undefined ? undefined : options.invalid ? "true" : "false",
+        "aria-invalid": options.invalid === true ? "true" : undefined,
         "aria-label": options.label,
       }),
     )
     .class(cn(fieldControlClass, "min-h-[84px] resize-y py-2 leading-relaxed", options.class));
 
-  return options.value === undefined ? base : base.prop("value", options.value);
+  const withValue = options.value === undefined ? base : base.prop("value", options.value);
+  const { onUpdate } = options;
+  return onUpdate === undefined
+    ? withValue
+    : withValue.on("input", (event) => onUpdate({ value: event.value }));
 };
