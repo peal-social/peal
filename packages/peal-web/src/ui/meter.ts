@@ -30,7 +30,10 @@ export const MeterValue = <Msg>(h: Html.H<Msg>, meter: MeterParts, options: Clas
 export const MeterTrack = <Msg>(h: Html.H<Msg>, meter: MeterParts, options: ClassOption = {}) =>
   meter.track(
     h.div.class(
-      cn("relative h-1.5 w-full overflow-hidden rounded-full bg-surface-active", options.class),
+      cn(
+        "relative h-1.5 w-full overflow-hidden rounded-full bg-canvas ring-1 ring-inset ring-control",
+        options.class,
+      ),
     ),
   );
 
@@ -42,7 +45,7 @@ export const MeterIndicator = <Msg>(
   meter.indicator(
     h.div.class(
       cn(
-        "rounded-full transition-[width] duration-[var(--peal-duration-layout)] ease-[var(--peal-ease-layout)]",
+        "h-full rounded-full transition-[width] duration-[var(--peal-duration-layout)] ease-[var(--peal-ease-layout)]",
         meterTones[options.tone ?? "brand"],
         options.class,
       ),

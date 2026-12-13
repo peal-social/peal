@@ -31,7 +31,7 @@ export const CalendarPrevious = <Msg>(
   calendar
     .previous(
       h.button
-        .attr("aria-label", options.label ?? "Previous month")
+        .attr("aria-label", options.label)
         .class(buttonVariants({ variant: "ghost", size: "icon-xs", class: options.class })),
     )
     .children(icon(h, ChevronLeft, { class: "size-3.5" }));
@@ -44,7 +44,7 @@ export const CalendarNext = <Msg>(
   calendar
     .next(
       h.button
-        .attr("aria-label", options.label ?? "Next month")
+        .attr("aria-label", options.label)
         .class(buttonVariants({ variant: "ghost", size: "icon-xs", class: options.class })),
     )
     .children(icon(h, ChevronRight, { class: "size-3.5" }));
@@ -118,9 +118,9 @@ export const CalendarDay = <Msg>(
           cn(
             "peal-motion-interactive inline-flex size-7 cursor-pointer items-center justify-center rounded-control " +
               "text-xs tabular-nums text-ink-primary hover:bg-surface-active " +
-              "data-[today]:font-semibold data-[today]:ring-1 data-[today]:ring-inset data-[today]:ring-brand/50 " +
-              "data-[outside-month]:text-ink-quaternary " +
-              "data-[selected]:bg-brand data-[selected]:font-medium data-[selected]:text-brand-foreground " +
+              "data-[today]:font-semibold data-[today]:ring-1 data-[today]:ring-inset data-[today]:ring-brand " +
+              "data-[outside-month]:text-ink-tertiary " +
+              "data-[selected]:not-data-[in-range]:bg-brand data-[selected]:not-data-[in-range]:font-medium data-[selected]:not-data-[in-range]:text-brand-foreground " +
               "data-[in-range]:rounded-none data-[in-range]:bg-brand-soft data-[in-range]:text-brand-soft-foreground " +
               "data-[range-start]:rounded-l-control data-[range-start]:bg-brand data-[range-start]:font-medium data-[range-start]:text-brand-foreground " +
               "data-[range-end]:rounded-r-control data-[range-end]:bg-brand data-[range-end]:font-medium data-[range-end]:text-brand-foreground " +
@@ -137,7 +137,9 @@ export const CalendarMonthGrid = <Msg>(
   h: Html.H<Msg>,
   calendar: Pick<CalendarParts, "weekday" | "weekdays">,
   month: Pick<CalendarMonthParts, "grid" | "cell" | "day" | "weeks">,
-  options: ClassOption = {},
+  options: ClassOption & {
+    readonly isUnavailable?: ((date: DateTime.Utc) => boolean) | undefined;
+  } = {},
 ) =>
   CalendarGrid(h, month, options).children(
     h.thead.children(
@@ -153,13 +155,16 @@ export const CalendarMonthGrid = <Msg>(
     ),
     h.tbody.children(
       ...month.weeks.map((week, weekIndex) =>
-        h.tr
-          .key(`week-${String(weekIndex)}`)
-          .children(
-            ...week.map((date) =>
-              CalendarCell(h, month, { date }).children(CalendarDay(h, month, { date })),
+        h.tr.key(`week-${String(weekIndex)}`).children(
+          ...week.map((date) =>
+            CalendarCell(h, month, { date }).children(
+              CalendarDay(h, month, {
+                date,
+                unavailable: options.isUnavailable?.(date),
+              }),
             ),
           ),
+        ),
       ),
     ),
   );

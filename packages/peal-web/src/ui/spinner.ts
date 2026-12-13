@@ -19,15 +19,15 @@ export const Spinner = <Msg>(
     readonly label?: string | undefined;
     readonly class?: string | undefined;
   } = {},
-) =>
-  h.span
-    .attrs({
-      role: "status",
-      "aria-label": options.label ?? "Loading",
-    })
+) => {
+  const label = options.label ?? "Loading";
+  return h.span
+    .attr("role", "status")
     .class(cn("inline-flex items-center justify-center text-ink-tertiary", options.class))
     .children(
       icon(h, Loader2, {
         class: cn("animate-spin", spinnerSizes[options.size ?? "md"]),
       }),
+      h.span.class("sr-only").children(label),
     );
+};

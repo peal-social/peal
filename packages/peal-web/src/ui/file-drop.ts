@@ -10,9 +10,23 @@ interface ClassOption {
   readonly class?: string | undefined;
 }
 
-export const FileDropRoot = <Msg>(h: Html.H<Msg>, drop: FileDropParts, options: ClassOption = {}) =>
+type DivBuilder<Msg, R = never> = Html.Element<Msg, R, Html.EventsOf<"div">, HTMLDivElement, "div">;
+
+type ButtonBuilder<Msg, R = never> = Html.Element<
+  Msg,
+  R,
+  Html.EventsOf<"button">,
+  HTMLButtonElement,
+  "button"
+>;
+
+export const FileDropRoot = <Msg, R = never>(
+  h: Html.H<Msg>,
+  drop: FileDropParts,
+  options: ClassOption & { readonly element?: DivBuilder<Msg, R> | undefined } = {},
+) =>
   drop.root(
-    h.div.class(
+    (options.element ?? h.div).class(
       cn(
         "flex flex-col items-center justify-center gap-2 rounded-canvas border border-dashed border-control " +
           "bg-surface-subtle/60 px-6 py-8 text-center text-[13px] text-ink-secondary " +
@@ -24,16 +38,17 @@ export const FileDropRoot = <Msg>(h: Html.H<Msg>, drop: FileDropParts, options: 
     ),
   );
 
-export const FileDropTrigger = <Msg>(
+export const FileDropTrigger = <Msg, R = never>(
   h: Html.H<Msg>,
   drop: FileDropParts,
   options: ClassOption & {
+    readonly element?: ButtonBuilder<Msg, R> | undefined;
     readonly variant?: ButtonVariant | undefined;
     readonly size?: ButtonSize | undefined;
   } = {},
 ) =>
   drop.trigger(
-    h.button.class(
+    (options.element ?? h.button).class(
       buttonVariants({
         variant: options.variant ?? "outline",
         size: options.size ?? "sm",

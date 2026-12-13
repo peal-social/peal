@@ -436,8 +436,69 @@ describe("peal-web <peal-resize-handle> behavioral contract", () => {
     win.dispatchEvent(new win.PointerEvent("pointermove", { clientX: 950, pointerId: 15 }));
     expect(inspectorCollapses).toBe(1);
     expect(doc.documentElement.getAttribute("data-resizing")).toBeNull();
+    expect(doc.documentElement.getAttribute("data-resizing-continuous")).toBeNull();
     expect(doc.documentElement.style.getPropertyValue("--peal-inspector-width")).toBe("360px");
     expect(win.localStorage.getItem("peal.inspectorWidth")).toBe("360");
     expect(inspectorHandle.getAttribute("aria-valuenow")).toBe("360");
+  });
+
+  it("refcounts :root resizing flags across concurrent handles and cancels window-fallback drags on window blur", () => {
+    const win = domWindow!;
+    const doc = win.document;
+
+    const sidebarHandle = doc.createElement(RESIZE_HANDLE_TAG) as unknown as ResizeHandleEl;
+    sidebarHandle.minWidth = 180;
+    sidebarHandle.maxWidth = 420;
+    sidebarHandle.defaultWidth = 244;
+    sidebarHandle.storageKey = "peal.sidebarWidth";
+    sidebarHandle.growDirection = "right";
+    sidebarHandle.cssVar = "--peal-sidebar-width";
+    sidebarHandle.setPointerCapture = () => {
+      throw new Error("no capture");
+    };
+
+    const railHandle = doc.createElement(RESIZE_HANDLE_TAG) as unknown as ResizeHandleEl;
+    railHandle.minWidth = 48;
+    railHandle.maxWidth = 88;
+    railHandle.defaultWidth = 48;
+    railHandle.snapThreshold = 68;
+    railHandle.storageKey = "";
+    railHandle.growDirection = "right";
+    railHandle.cssVar = "--peal-rail-width";
+    railHandle.setPointerCapture = () => {
+      throw new Error("no capture");
+    };
+
+    doc.body.append(sidebarHandle, railHandle);
+
+    // Start both a continuous drag (sidebar) and a snap drag (rail)
+    sidebarHandle.dispatchEvent(
+      new win.PointerEvent("pointerdown", { button: 0, clientX: 244, pointerId: 31 }),
+    );
+    railHandle.dispatchEvent(
+      new win.PointerEvent("pointerdown", { button: 0, clientX: 48, pointerId: 32 }),
+    );
+    expect(doc.documentElement.getAttribute("data-resizing")).toBe("true");
+    expect(doc.documentElement.getAttribute("data-resizing-continuous")).toBe("true");
+
+    // Finishing the continuous drag clears data-resizing-continuous while keeping data-resizing active for rail
+    win.dispatchEvent(new win.PointerEvent("pointerup", { clientX: 280, pointerId: 31 }));
+    expect(doc.documentElement.getAttribute("data-resizing-continuous")).toBeNull();
+    expect(doc.documentElement.getAttribute("data-resizing")).toBe("true");
+
+    // Finishing the rail drag clears data-resizing
+    win.dispatchEvent(new win.PointerEvent("pointerup", { clientX: 48, pointerId: 32 }));
+    expect(doc.documentElement.getAttribute("data-resizing")).toBeNull();
+
+    // Window blur during a window-fallback drag reverts width and clears :root flags
+    sidebarHandle.dispatchEvent(
+      new win.PointerEvent("pointerdown", { button: 0, clientX: 244, pointerId: 33 }),
+    );
+    win.dispatchEvent(new win.PointerEvent("pointermove", { clientX: 320, pointerId: 33 }));
+    expect(doc.documentElement.style.getPropertyValue("--peal-sidebar-width")).toBe("320px");
+    win.dispatchEvent(new win.Event("blur"));
+    expect(doc.documentElement.style.getPropertyValue("--peal-sidebar-width")).toBe("244px");
+    expect(doc.documentElement.getAttribute("data-resizing")).toBeNull();
+    expect(doc.documentElement.getAttribute("data-resizing-continuous")).toBeNull();
   });
 });

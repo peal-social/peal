@@ -93,7 +93,6 @@ export const PaginationEllipsis = <Msg>(
   options: ClassOption & { readonly label?: string | undefined } = {},
 ) =>
   h.span
-    .attr("aria-hidden", "true")
     .class(cn("inline-flex size-7 items-center justify-center text-ink-tertiary", options.class))
     .children(
       icon(h, MoreHorizontal, { class: "size-3.5" }),

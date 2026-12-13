@@ -1,6 +1,6 @@
 import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import type { Autocomplete as KitAutocomplete } from "effect/ui/kit";
+import type { Autocomplete as KitAutocomplete, InputElement } from "effect/ui/kit";
 import { ChevronDown, X } from "lucide";
 import { cn } from "#lib/cn";
 import { icon } from "#lib/icons";
@@ -17,41 +17,68 @@ interface ClassOption {
   readonly class?: string | undefined;
 }
 
+type InputBuilder<Msg, R = never> = InputElement<Msg, R>;
+
 export const AutocompleteInputGroup = <Msg>(
   h: Html.H<Msg>,
   autocomplete: AutocompleteParts,
   options: ClassOption = {},
 ) => autocomplete.inputGroup(h.div.class(cn("relative flex w-full items-center", options.class)));
 
-export const AutocompleteInput = <Msg>(
+/** Right-aligned inline slot holding `AutocompleteClear` and/or `AutocompleteTrigger` without overlap. */
+export const AutocompleteActions = <Msg>(h: Html.H<Msg>, options: ClassOption = {}) =>
+  h.div.class(cn("absolute right-1 flex items-center gap-0.5", options.class));
+
+export const AutocompleteInput = <Msg, R = never>(
   h: Html.H<Msg>,
   autocomplete: AutocompleteParts,
   options: ClassOption & {
+    readonly element?: InputBuilder<Msg, R> | undefined;
+    readonly name?: string | undefined;
     readonly placeholder?: string | undefined;
     readonly label?: string | undefined;
   } = {},
 ) =>
   autocomplete.input(
-    h.input
+    (options.element ?? h.input)
       .attrs({
+        name: options.name,
         placeholder: options.placeholder,
         "aria-label": options.label,
       })
-      .class(cn(fieldControlClass, "h-8 pr-8", options.class)),
+      .class(cn(fieldControlClass, "h-8 pr-14", options.class)),
   );
 
 export const AutocompleteTrigger = <Msg>(
   h: Html.H<Msg>,
   autocomplete: AutocompleteParts,
-  options: ClassOption & { readonly label?: string | undefined } = {},
-) =>
-  autocomplete
-    .trigger(
+  options: ClassOption & {
+    readonly label?: string | undefined;
+    readonly variant?: "icon" | "button" | undefined;
+  } = {},
+) => {
+  if (options.variant === "button") {
+    return autocomplete.trigger(
       h.button
-        .attr("aria-label", options.label ?? "Toggle suggestions")
+        .attr("aria-label", options.label)
         .class(
           cn(
-            "peal-motion-interactive absolute right-1 inline-flex size-6 cursor-pointer items-center justify-center " +
+            "peal-motion-interactive flex h-8 w-full cursor-pointer items-center justify-between gap-2 " +
+              "rounded-control border border-control bg-canvas px-2.5 text-[13px] text-ink-primary " +
+              "hover:bg-surface-subtle data-[disabled]:pointer-events-none data-[disabled]:opacity-45",
+            options.class,
+          ),
+        ),
+    );
+  }
+
+  return autocomplete
+    .trigger(
+      h.button
+        .attr("aria-label", options.label)
+        .class(
+          cn(
+            "peal-motion-interactive inline-flex size-6 cursor-pointer items-center justify-center " +
               "rounded-control text-ink-tertiary hover:bg-surface-active hover:text-ink-primary " +
               "data-[disabled]:pointer-events-none data-[disabled]:opacity-45",
             options.class,
@@ -63,6 +90,7 @@ export const AutocompleteTrigger = <Msg>(
         .icon(h.span.class("inline-flex"))
         .children(icon(h, ChevronDown, { class: "size-3.5" })),
     );
+};
 
 export const AutocompleteClear = <Msg>(
   h: Html.H<Msg>,
@@ -76,7 +104,7 @@ export const AutocompleteClear = <Msg>(
     .clear({
       keepMounted: options.keepMounted,
       element: h.button
-        .attr("aria-label", options.label ?? "Clear")
+        .attr("aria-label", options.label)
         .class(
           cn(
             "peal-motion-interactive inline-flex size-5 cursor-pointer items-center justify-center " +
@@ -158,5 +186,7 @@ export const AutocompleteEmpty = <Msg>(
   options: ClassOption = {},
 ) =>
   autocomplete.empty(
-    h.div.class(cn("px-2.5 py-4 text-center text-xs text-ink-tertiary", options.class)),
+    h.div.class(
+      cn("px-2.5 py-4 text-center text-xs text-ink-tertiary empty:hidden", options.class),
+    ),
   );

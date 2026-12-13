@@ -5,17 +5,20 @@ import { cn } from "#lib/cn";
 
 export type CheckboxGroupParts = Component.Headless.Parts<typeof KitCheckboxGroup>;
 
-export const CheckboxGroupRoot = <Msg>(
+type DivBuilder<Msg, R = never> = Html.Element<Msg, R, Html.EventsOf<"div">, HTMLDivElement, "div">;
+
+export const CheckboxGroupRoot = <Msg, R = never>(
   h: Html.H<Msg>,
   group: CheckboxGroupParts,
   options: {
+    readonly element?: DivBuilder<Msg, R> | undefined;
     readonly label?: string | undefined;
     readonly orientation?: "vertical" | "horizontal" | undefined;
     readonly class?: string | undefined;
   } = {},
 ) =>
   group.root(
-    h.div
+    (options.element ?? h.div)
       .attr("aria-label", options.label)
       .class(
         cn(

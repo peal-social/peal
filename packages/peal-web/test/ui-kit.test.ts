@@ -43,6 +43,7 @@ import {
   VirtualList,
 } from "effect/ui/kit";
 import { Locator, TestHost } from "effect/ui/testing";
+import { cn } from "../src/lib/cn.ts";
 import {
   AccordionChevron,
   AccordionHeader,
@@ -58,9 +59,13 @@ import {
   AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogPopup,
+  AlertDialogPortal,
   AlertDialogTitle,
+  AlertDialogTrigger,
   AlertDialogViewport,
   AlertTitle,
+  AutocompleteActions,
+  AutocompleteClear,
   AutocompleteEmpty,
   AutocompleteInput,
   AutocompleteInputGroup,
@@ -70,6 +75,7 @@ import {
   AutocompletePositioner,
   AutocompleteTrigger,
   Breadcrumb,
+  BreadcrumbEllipsis,
   BreadcrumbItem,
   BreadcrumbLink,
   BreadcrumbList,
@@ -95,8 +101,10 @@ import {
   CollapsiblePanel,
   CollapsibleRoot,
   CollapsibleTrigger,
+  ComboboxActions,
   ComboboxChip,
   ComboboxChips,
+  ComboboxClear,
   ComboboxEmpty,
   ComboboxInput,
   ComboboxInputGroup,
@@ -111,15 +119,17 @@ import {
   ContextMenuTrigger,
   DateFieldInput,
   DatePickerCalendar,
+  DatePickerControl,
   DatePickerInput,
   DatePickerPopup,
   DatePickerPositioner,
-  DatePickerRoot,
   DatePickerTrigger,
   DirectionProvider,
+  FieldControl,
   FieldDescription,
   FieldError,
   FieldLabel,
+  FieldMember,
   FieldRoot,
   FieldsetLegend,
   FieldsetRoot,
@@ -141,6 +151,7 @@ import {
   NavigationLinksLink,
   NavigationLinksList,
   NavigationLinksRoot,
+  NavigationMenuArrow,
   NavigationMenuChevron,
   NavigationMenuItem,
   NavigationMenuLink,
@@ -235,8 +246,14 @@ import {
 } from "../src/ui/index.ts";
 
 describe("peal-web complete UI kit behavioral contracts", () => {
+  it("merges custom Peal radius and shadow theme tokens cleanly in cn()", () => {
+    expect(cn("rounded-control", "rounded-full")).toBe("rounded-full");
+    expect(cn("shadow-canvas", "shadow-none")).toBe("shadow-none");
+    expect(cn("shadow-xs", "shadow-pill-ring")).toBe("shadow-pill-ring");
+  });
+
   it.effect(
-    "toggles Accordion panels, Collapsible disclosure, and AlertDialog actions cleanly",
+    "toggles Accordion panels, Collapsible disclosure, and AlertDialog via AlertDialogPortal cleanly",
     () =>
       Effect.gen(function* () {
         const Msg = UiSchema.TaggedEnum({
@@ -307,7 +324,6 @@ describe("peal-web complete UI kit behavioral contracts", () => {
                     CollapsiblePanel(h, col)?.children("Hidden setting body"),
                   ),
               }),
-              Button(h, { onPress: Msg.SetAlertOpen({ open: true }) }).children("Delete item"),
               AlertDialog(h, {
                 key: "confirm-delete",
                 props: { open: model.alertOpen },
@@ -318,25 +334,24 @@ describe("peal-web complete UI kit behavioral contracts", () => {
                 },
                 view: (dialog) =>
                   h.div.children(
-                    dialog.mounted
-                      ? h.div.children(
-                          AlertDialogBackdrop(h, dialog),
-                          AlertDialogViewport(h, dialog).children(
-                            AlertDialogPopup(h, dialog).children(
-                              AlertDialogTitle(h, dialog).children("Delete draft?"),
-                              AlertDialogDescription(h, dialog).children(
-                                "This action cannot be undone.",
-                              ),
-                              AlertDialogFooter(h).children(
-                                AlertDialogCancel(h, dialog).children("Cancel"),
-                                AlertDialogAction(h, {
-                                  onPress: Msg.ConfirmedDelete(),
-                                }).children("Confirm delete"),
-                              ),
-                            ),
+                    AlertDialogTrigger(h, dialog, { id: "delete-trigger" }).children("Delete item"),
+                    AlertDialogPortal(h, dialog)?.children(
+                      AlertDialogBackdrop(h, dialog),
+                      AlertDialogViewport(h, dialog).children(
+                        AlertDialogPopup(h, dialog).children(
+                          AlertDialogTitle(h, dialog).children("Delete draft?"),
+                          AlertDialogDescription(h, dialog).children(
+                            "This action cannot be undone.",
                           ),
-                        )
-                      : undefined,
+                          AlertDialogFooter(h).children(
+                            AlertDialogCancel(h, dialog).children("Cancel"),
+                            AlertDialogAction(h, {
+                              onPress: Msg.ConfirmedDelete(),
+                            }).children("Confirm delete"),
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
               }),
               model.confirmed ? h.p.children("Draft deleted") : undefined,
@@ -362,7 +377,7 @@ describe("peal-web complete UI kit behavioral contracts", () => {
         yield* play.click(HtmlLocator.role("button", { name: "Advanced options" }));
         yield* play.expect(Locator.text("Hidden setting body")).toHaveCount(1);
 
-        // AlertDialog: open, cancel closes cleanly, reopen and confirm executes action
+        // AlertDialog via AlertDialogPortal: open, cancel emits RequestedClose cleanly, reopen and confirm
         yield* play.click(HtmlLocator.role("button", { name: "Delete item" }));
         yield* play.expect(HtmlLocator.role("alertdialog")).toHaveCount(1);
         yield* play.click(HtmlLocator.role("button", { name: "Cancel" }));
@@ -376,7 +391,7 @@ describe("peal-web complete UI kit behavioral contracts", () => {
   );
 
   it.effect(
-    "drives Field, Fieldset, Form, Toggle, ToggleGroup, Toolbar, RadioGroup, CheckboxGroup, Combobox, and Autocomplete",
+    "drives Field composition, uncontrolled Textarea, Form submit, Toggle/Group, Toolbar, RadioGroup, CheckboxGroup, Combobox, and Autocomplete",
     () =>
       Effect.gen(function* () {
         const Msg = UiSchema.TaggedEnum({
@@ -390,7 +405,7 @@ describe("peal-web complete UI kit behavioral contracts", () => {
           SetComboQuery: { query: Schema.String },
           SetAutoOpen: { open: Schema.Boolean },
           SetAutoValue: { value: Schema.String },
-          Submitted: {},
+          Submitted: { title: Schema.String },
         });
 
         const tagItems = [
@@ -411,7 +426,7 @@ describe("peal-web complete UI kit behavioral contracts", () => {
             comboQuery: Schema.String,
             autoOpen: Schema.Boolean,
             autoValue: Schema.String,
-            submitted: Schema.Boolean,
+            submittedTitle: Schema.String,
           }),
           message: Msg,
         }).make({
@@ -426,7 +441,7 @@ describe("peal-web complete UI kit behavioral contracts", () => {
             comboQuery: "",
             autoOpen: true,
             autoValue: "",
-            submitted: false,
+            submittedTitle: "",
           }),
           update: {
             SetName: ($, { value }) => $.evolve({ name: value }),
@@ -439,13 +454,15 @@ describe("peal-web complete UI kit behavioral contracts", () => {
             SetComboQuery: ($, { query }) => $.evolve({ comboQuery: query }),
             SetAutoOpen: ($, { open }) => $.evolve({ autoOpen: open }),
             SetAutoValue: ($, { value }) => $.evolve({ autoValue: value }),
-            Submitted: ($) => $.evolve({ submitted: true }),
+            Submitted: ($, { title }) => $.evolve({ submittedTitle: title }),
           },
           view: (h, model) =>
             Form(h, {
               key: "form",
               props: {},
-              onEmit: { Submitted: () => Msg.Submitted() },
+              onEmit: {
+                Submitted: ({ fields }) => Msg.Submitted({ title: fields["title"] ?? "" }),
+              },
               view: (form) =>
                 FormRoot(h, form).children(
                   Fieldset(h, {
@@ -465,7 +482,7 @@ describe("peal-web complete UI kit behavioral contracts", () => {
                             FieldRoot(h, field).children(
                               FieldLabel(h, field).children("Title"),
                               Input(h, {
-                                element: field.control(h.input),
+                                element: FieldControl(field, h.input).attr("name", "title"),
                                 props: { value: model.name },
                                 onUpdate: ({ value }) => Msg.SetName({ value }),
                               }),
@@ -475,7 +492,7 @@ describe("peal-web complete UI kit behavioral contracts", () => {
                         }),
                         Textarea(h, {
                           label: "Campaign notes",
-                          value: "Initial notes",
+                          name: "notes",
                           rows: 3,
                         }),
                       ),
@@ -566,29 +583,35 @@ describe("peal-web complete UI kit behavioral contracts", () => {
                       return undefined;
                     },
                     view: (combo) =>
-                      h.div.children(
+                      h.div.attr("data-testid", "combo-box").children(
                         ComboboxChips(h, combo).children(
                           ...combo.selectedItems.map((item) =>
-                            ComboboxChip(h, combo, { value: item.value, label: item.label }),
+                            ComboboxChip(h, combo, {
+                              value: item.value,
+                              label: item.label,
+                              removeLabel: `Remove ${item.label}`,
+                            }),
                           ),
                         ),
                         ComboboxInputGroup(h, combo).children(
                           ComboboxInput(h, combo, { label: "Filter tags" }),
-                          ComboboxTrigger(h, combo),
+                          ComboboxActions(h).children(
+                            ComboboxClear(h, combo),
+                            ComboboxTrigger(h, combo),
+                          ),
                         ),
                         combo.mounted
                           ? ComboboxPositioner(h, combo).children(
                               ComboboxPopup(h, combo).children(
-                                combo.listEmpty
-                                  ? ComboboxEmpty(h, combo).children("No tags")
-                                  : ComboboxList(h, combo).children(
-                                      ...combo.items.map((item) =>
-                                        ComboboxItem(h, combo, {
-                                          value: item.value,
-                                          label: item.label,
-                                        }),
-                                      ),
-                                    ),
+                                ComboboxEmpty(h, combo).children("No tags"),
+                                ComboboxList(h, combo).children(
+                                  ...combo.items.map((item) =>
+                                    ComboboxItem(h, combo, {
+                                      value: item.value,
+                                      label: item.label,
+                                    }),
+                                  ),
+                                ),
                               ),
                             )
                           : undefined,
@@ -611,20 +634,22 @@ describe("peal-web complete UI kit behavioral contracts", () => {
                       h.div.children(
                         AutocompleteInputGroup(h, auto).children(
                           AutocompleteInput(h, auto, { label: "Quick suggest" }),
-                          AutocompleteTrigger(h, auto),
+                          AutocompleteActions(h).children(
+                            AutocompleteClear(h, auto),
+                            AutocompleteTrigger(h, auto),
+                          ),
                         ),
                         auto.mounted
                           ? AutocompletePositioner(h, auto).children(
                               AutocompletePopup(h, auto).children(
-                                auto.listEmpty
-                                  ? AutocompleteEmpty(h, auto).children("No matches")
-                                  : AutocompleteList(h, auto).children(
-                                      ...auto.items.map((item) =>
-                                        AutocompleteItem(h, auto, { value: item.value }).children(
-                                          item.label,
-                                        ),
-                                      ),
+                                AutocompleteEmpty(h, auto).children("No matches"),
+                                AutocompleteList(h, auto).children(
+                                  ...auto.items.map((item) =>
+                                    AutocompleteItem(h, auto, { value: item.value }).children(
+                                      item.label,
                                     ),
+                                  ),
+                                ),
                               ),
                             )
                           : undefined,
@@ -638,7 +663,8 @@ describe("peal-web complete UI kit behavioral contracts", () => {
                       plan: model.plan,
                       channels: model.channels,
                       comboValue: model.comboValue,
-                      submitted: model.submitted,
+                      autoValue: model.autoValue,
+                      submittedTitle: model.submittedTitle,
                     }),
                   ),
                 ),
@@ -651,6 +677,13 @@ describe("peal-web complete UI kit behavioral contracts", () => {
         yield* play.expect(Locator.text("Title is required")).toHaveCount(1);
         yield* play.type(HtmlLocator.role("textbox", { name: "Title" }), "Spring campaign");
         yield* play.expect(Locator.text("Title is required")).toHaveCount(0);
+
+        // Uncontrolled Textarea does NOT set a controlled value prop that snaps back user input
+        const notesNode = play.root.get(HtmlLocator.role("textbox", { name: "Campaign notes" }));
+        expect(notesNode._tag).toBe("Element");
+        if (notesNode._tag === "Element") {
+          expect(notesNode.props["value"]).toBeUndefined();
+        }
 
         // Toggle & ToggleGroup update pressed state
         yield* play.click(HtmlLocator.role("button", { name: "Pin post" }));
@@ -665,11 +698,20 @@ describe("peal-web complete UI kit behavioral contracts", () => {
         // CheckboxGroup appends LinkedIn
         yield* play.click(HtmlLocator.role("checkbox", { name: "LinkedIn" }));
 
-        // Combobox chip removal updates selected values
+        // Combobox chip removal updates selected values, and clicking an option picks it
         yield* play.click(HtmlLocator.role("button", { name: "Remove Launch" }));
+        yield* play.click(
+          Locator.inside(Locator.testId("combo-box"), HtmlLocator.role("option", { name: "Tips" })),
+        );
+
+        // Autocomplete typing filters & updates value
+        yield* play.type(HtmlLocator.role("combobox", { name: "Quick suggest" }), "Launch");
 
         // Toolbar landmark renders cleanly
         yield* play.expect(HtmlLocator.role("toolbar", { name: "Editor actions" })).toHaveCount(1);
+
+        // Submit Form via DOM form submit event
+        yield* play.submit(Locator.tag("form"));
 
         const summaryNode = play.root.get(Locator.attr("data-testid", "state-summary"));
         expect(summaryNode._tag).toBe("Element");
@@ -682,15 +724,16 @@ describe("peal-web complete UI kit behavioral contracts", () => {
             modes: ["bold", "italic"],
             plan: "pro",
             channels: ["ig", "li"],
-            comboValue: [],
-            submitted: false,
+            comboValue: ["tips"],
+            autoValue: "Launch",
+            submittedTitle: "Spring campaign",
           });
         }
       }).pipe(Effect.provide(TestHost.layer())),
   );
 
   it.effect(
-    "drives Date/Time, Calendar, RangeCalendar, NumberField, OTPField, Progress, Meter, Slider, FileDrop, Rating, Stepper, Navigation, Virtual, and Display primitives",
+    "drives Date/Time, Calendar, RangeCalendar, DatePicker, NumberField, OTPField, Progress, Meter, Slider, FileDrop, Rating, Stepper, Navigation, Virtual, and Display primitives",
     () =>
       Effect.gen(function* () {
         const anchorDate = DateTime.makeUnsafe("2026-06-15T00:00:00Z");
@@ -703,6 +746,10 @@ describe("peal-web complete UI kit behavioral contracts", () => {
           SetPage: { page: Schema.Finite },
           SetNavValue: { value: Schema.NullOr(Schema.String) },
           SetDate: { value: Schema.NullOr(Schema.String) },
+          SetPickerOpen: { open: Schema.Boolean },
+          SetPickerMonth: { monthIso: Schema.String },
+          SetOtp: { value: Schema.String },
+          SetSlider: { value: Schema.Finite },
         });
 
         const Harness = Html.component({
@@ -714,6 +761,10 @@ describe("peal-web complete UI kit behavioral contracts", () => {
             page: Schema.Finite,
             navValue: Schema.NullOr(Schema.String),
             pickedIso: Schema.NullOr(Schema.String),
+            pickerOpen: Schema.Boolean,
+            pickerMonthIso: Schema.String,
+            otp: Schema.String,
+            slider: Schema.Finite,
           }),
           message: Msg,
         }).make({
@@ -724,6 +775,10 @@ describe("peal-web complete UI kit behavioral contracts", () => {
             page: 1,
             navValue: null,
             pickedIso: null,
+            pickerOpen: false,
+            pickerMonthIso: "2026-06-01T00:00:00Z",
+            otp: "",
+            slider: 40,
           }),
           update: {
             SetCount: ($, { value }) => $.evolve({ count: value }),
@@ -732,6 +787,10 @@ describe("peal-web complete UI kit behavioral contracts", () => {
             SetPage: ($, { page }) => $.evolve({ page }),
             SetNavValue: ($, { value }) => $.evolve({ navValue: value }),
             SetDate: ($, { value }) => $.evolve({ pickedIso: value }),
+            SetPickerOpen: ($, { open }) => $.evolve({ pickerOpen: open }),
+            SetPickerMonth: ($, { monthIso }) => $.evolve({ pickerMonthIso: monthIso }),
+            SetOtp: ($, { value }) => $.evolve({ otp: value }),
+            SetSlider: ($, { value }) => $.evolve({ slider: value }),
           },
           view: (h, model) =>
             DirectionProvider(h, {
@@ -750,6 +809,8 @@ describe("peal-web complete UI kit behavioral contracts", () => {
                       BreadcrumbItem(h).children(
                         BreadcrumbLink(h, { href: "/studio/posts" }).children("Posts"),
                       ),
+                      BreadcrumbSeparator(h),
+                      BreadcrumbItem(h).children(BreadcrumbEllipsis(h)),
                       BreadcrumbSeparator(h),
                       BreadcrumbItem(h).children(BreadcrumbPage(h).children("Draft #42")),
                     ),
@@ -774,7 +835,7 @@ describe("peal-web complete UI kit behavioral contracts", () => {
                     props: { open: false, items: [{ value: "dup", label: "Duplicate" }] },
                     view: (ctx) =>
                       h.div.children(
-                        ContextMenuTrigger(h, ctx).children("Context target"),
+                        ContextMenuTrigger(h, ctx, { id: "row-ctx-1" }).children("Context target"),
                         ctx.mounted
                           ? ContextMenuPositioner(h, ctx).children(
                               ContextMenuPopup(h, ctx).children(
@@ -843,6 +904,7 @@ describe("peal-web complete UI kit behavioral contracts", () => {
                         NavigationMenuPortal(h, nm)?.children(
                           NavigationMenuPositioner(h, nm).children(
                             NavigationMenuPopup(h, nm).children(
+                              NavigationMenuArrow(h, nm),
                               NavigationMenuViewport(h, nm).children(
                                 NavigationMenuLink(h, nm, { href: "/docs" }).children("API docs"),
                               ),
@@ -856,7 +918,10 @@ describe("peal-web complete UI kit behavioral contracts", () => {
                     props: { open: false },
                     view: (pc) =>
                       h.div.children(
-                        PreviewCardTrigger(h, pc, { href: "/studio/channels" }).children("@peal"),
+                        PreviewCardTrigger(h, pc, {
+                          id: "handle-preview-1",
+                          href: "/studio/channels",
+                        }).children("@peal"),
                         PreviewCardPortal(h, pc)?.children(
                           PreviewCardPositioner(h, pc).children(
                             PreviewCardPopup(h, pc).children("Channel summary"),
@@ -872,7 +937,11 @@ describe("peal-web complete UI kit behavioral contracts", () => {
                         ScrollAreaViewport(h, sa).children(
                           ScrollAreaContent(h, sa).children("Scrollable content"),
                         ),
-                        ScrollAreaScrollbar(h, sa, { keepMounted: true }),
+                        ScrollAreaScrollbar(h, sa, { orientation: "vertical", keepMounted: true }),
+                        ScrollAreaScrollbar(h, sa, {
+                          orientation: "horizontal",
+                          keepMounted: true,
+                        }),
                       ),
                   }),
                   Calendar(h, {
@@ -888,14 +957,16 @@ describe("peal-web complete UI kit behavioral contracts", () => {
                     },
                     view: (cal) => {
                       const [month] = cal.months;
-                      return CalendarRoot(h, cal).children(
-                        CalendarNav(h).children(
-                          CalendarPrevious(h, cal),
-                          CalendarHeading(h, month),
-                          CalendarNext(h, cal),
-                        ),
-                        CalendarMonthGrid(h, cal, month),
-                      );
+                      return CalendarRoot(h, cal)
+                        .attr("data-testid", "single-cal")
+                        .children(
+                          CalendarNav(h).children(
+                            CalendarPrevious(h, cal),
+                            CalendarHeading(h, month),
+                            CalendarNext(h, cal),
+                          ),
+                          CalendarMonthGrid(h, cal, month),
+                        );
                     },
                   }),
                   RangeCalendar(h, {
@@ -913,10 +984,21 @@ describe("peal-web complete UI kit behavioral contracts", () => {
                       );
                     },
                   }),
-                  DateField(h, {
-                    key: "df",
-                    props: { value: anchorDate },
-                    view: (df) => DateFieldInput(h, df, { label: "Publish date" }),
+                  Field(h, {
+                    key: "publish-date-field",
+                    props: { filled: true },
+                    view: (field) =>
+                      FieldRoot(h, field).children(
+                        FieldLabel(h, field).children("Publish date"),
+                        DateField(h, {
+                          key: "df",
+                          props: { value: anchorDate },
+                          view: (df) =>
+                            DateFieldInput(h, df, {
+                              element: FieldControl(field, h.input),
+                            }),
+                        }),
+                      ),
                   }),
                   TimeField(h, {
                     key: "tf",
@@ -926,18 +1008,32 @@ describe("peal-web complete UI kit behavioral contracts", () => {
                   DatePicker(h, {
                     key: "dp",
                     props: {
-                      open: false,
+                      open: model.pickerOpen,
                       value: anchorDate,
-                      month: anchorDate,
+                      month: DateTime.makeUnsafe(model.pickerMonthIso),
                       today: anchorDate,
                     },
+                    onEmit: (event) => {
+                      if (event._tag === "RequestedOpen") return Msg.SetPickerOpen({ open: true });
+                      if (event._tag === "RequestedClose")
+                        return Msg.SetPickerOpen({ open: false });
+                      if (event._tag === "RequestedMonth")
+                        return Msg.SetPickerMonth({
+                          monthIso: DateTime.formatIso(event.month),
+                        });
+                      return undefined;
+                    },
                     view: (dp) =>
-                      DatePickerRoot(h, dp).children(
-                        DatePickerInput(h, dp, { label: "Schedule date" }),
-                        DatePickerTrigger(h, dp),
+                      h.div.children(
+                        DatePickerControl(h).children(
+                          DatePickerInput(h, dp, { label: "Schedule date" }),
+                          DatePickerTrigger(h, dp),
+                        ),
                         dp.open
                           ? DatePickerPositioner(h, dp).children(
-                              DatePickerPopup(h, dp).children(DatePickerCalendar(h, dp)),
+                              DatePickerPopup(h, dp, { label: "Schedule calendar" }).children(
+                                DatePickerCalendar(h, dp),
+                              ),
                             )
                           : undefined,
                       ),
@@ -958,16 +1054,33 @@ describe("peal-web complete UI kit behavioral contracts", () => {
                         ),
                       ),
                   }),
-                  OTPField(h, {
-                    key: "otp",
-                    props: { length: 4, value: Redacted.make("") },
-                    view: (otp) =>
-                      OTPFieldRoot(h, otp, { label: "Verification code" }).children(
-                        OTPFieldSlot(h, otp, { index: 0 }),
-                        OTPFieldSlot(h, otp, { index: 1 }),
-                        OTPFieldSeparator(h),
-                        OTPFieldSlot(h, otp, { index: 2 }),
-                        OTPFieldSlot(h, otp, { index: 3 }),
+                  Field(h, {
+                    key: "otp-field",
+                    props: { invalid: false },
+                    view: (field) =>
+                      FieldRoot(h, field).children(
+                        OTPField(h, {
+                          key: "otp",
+                          props: { length: 4, value: Redacted.make(model.otp) },
+                          onEmit: (event) =>
+                            event._tag === "Updated"
+                              ? Msg.SetOtp({ value: Redacted.value(event.value) })
+                              : undefined,
+                          view: (otp) =>
+                            OTPFieldRoot(h, otp, { label: "Verification code" }).children(
+                              OTPFieldSlot(h, otp, {
+                                index: 0,
+                                element: FieldMember(field, h.input).attr(
+                                  "data-testid",
+                                  "otp-slot-0",
+                                ),
+                              }),
+                              OTPFieldSlot(h, otp, { index: 1 }),
+                              OTPFieldSeparator(h),
+                              OTPFieldSlot(h, otp, { index: 2 }),
+                              OTPFieldSlot(h, otp, { index: 3 }),
+                            ),
+                        }),
                       ),
                   }),
                   FileDrop(h, {
@@ -996,21 +1109,39 @@ describe("peal-web complete UI kit behavioral contracts", () => {
                         ProgressTrack(h, progress).children(ProgressIndicator(h, progress)),
                       ),
                   }),
+                  Progress(h, {
+                    key: "progress-indeterminate",
+                    props: { value: null },
+                    view: (progress) =>
+                      ProgressRoot(h, progress).children(
+                        ProgressLabel(h, progress).children("Preparing export"),
+                        ProgressTrack(h, progress).children(ProgressIndicator(h, progress)),
+                      ),
+                  }),
                   Slider(h, {
                     key: "slider",
-                    props: { value: 40, min: 0, max: 100 },
+                    props: { value: model.slider, min: 0, max: 100, step: 5 },
+                    onEmit: (event) =>
+                      event._tag === "Moved" || event._tag === "Committed"
+                        ? Msg.SetSlider({
+                            value: Array.isArray(event.value)
+                              ? (event.value[0] ?? 40)
+                              : event.value,
+                          })
+                        : undefined,
                     view: (slider) =>
                       SliderRoot(h, slider, { label: "Image quality" }).children(
-                        SliderValue(h, slider).children("40%"),
+                        SliderValue(h, slider).children(`${String(model.slider)}%`),
                         SliderControl(h, slider).children(
                           SliderTrack(h, slider).children(
                             SliderIndicator(h, slider),
-                            SliderThumb(h, slider, { label: "Quality thumb" }),
+                            SliderThumb(h, slider, { label: "Quality thumb", name: "quality" }),
                           ),
                         ),
                       ),
                   }),
                   Rating(h, {
+                    key: "draft-rating",
                     value: model.rating,
                     max: 5,
                     label: "Draft score",
@@ -1025,10 +1156,19 @@ describe("peal-web complete UI kit behavioral contracts", () => {
                   Stepper(h, {
                     activeIndex: model.step,
                     onSelect: (index) => Msg.SetStep({ index }),
+                    label: "Publish flow",
                     steps: [
                       { id: "draft", label: "Draft" },
                       { id: "review", label: "Review" },
                       { id: "publish", label: "Publish" },
+                    ],
+                  }),
+                  Stepper(h, {
+                    activeIndex: 0,
+                    label: "Static status",
+                    steps: [
+                      { id: "queued", label: "Queued" },
+                      { id: "sent", label: "Sent" },
                     ],
                   }),
                   Pagination(h).children(
@@ -1053,7 +1193,7 @@ describe("peal-web complete UI kit behavioral contracts", () => {
                       ),
                     ),
                   ),
-                  TableContainer(h).children(
+                  TableContainer(h, { label: "Channels table" }).children(
                     Table(h).children(
                       TableCaption(h).children("Channel summary"),
                       TableHeader(h).children(
@@ -1119,6 +1259,11 @@ describe("peal-web complete UI kit behavioral contracts", () => {
                       rating: model.rating,
                       step: model.step,
                       page: model.page,
+                      pickedIso: model.pickedIso,
+                      pickerOpen: model.pickerOpen,
+                      pickerMonth: model.pickerMonthIso.slice(0, 7),
+                      otp: model.otp,
+                      slider: model.slider,
                     }),
                   ),
                 ),
@@ -1127,31 +1272,67 @@ describe("peal-web complete UI kit behavioral contracts", () => {
 
         const play = yield* HtmlPlay.make(Harness, {});
 
-        // Verify semantic landmarks & roles
+        // Verify semantic landmarks, roles & sr-only status text
         yield* play.expect(HtmlLocator.role("alert")).toHaveCount(1);
         yield* play.expect(HtmlLocator.role("navigation", { name: "Breadcrumb" })).toHaveCount(1);
         yield* play.expect(HtmlLocator.role("navigation", { name: "Pagination" })).toHaveCount(1);
+        yield* play.expect(HtmlLocator.role("navigation", { name: "Publish flow" })).toHaveCount(1);
+        yield* play.expect(HtmlLocator.role("region", { name: "Static status" })).toHaveCount(1);
         yield* play
           .expect(HtmlLocator.role("menubar", { name: "Workspace menu bar" }))
           .toHaveCount(1);
         yield* play.expect(HtmlLocator.role("meter")).toHaveCount(1);
-        yield* play.expect(HtmlLocator.role("progressbar")).toHaveCount(1);
+        yield* play.expect(HtmlLocator.role("progressbar")).toHaveCount(2);
+        yield* play.expect(Locator.attr("data-indeterminate", "")).toHaveCount(4);
         yield* play
-          .expect(HtmlLocator.role("status", { name: "Syncing workspace" }))
+          .expect(Locator.inside(HtmlLocator.role("status"), Locator.text("Syncing workspace")))
           .toHaveCount(1);
         yield* play.expect(HtmlLocator.role("img", { name: "4 out of 5 stars" })).toHaveCount(1);
         yield* play.expect(Locator.text("Row 2")).toHaveCount(1);
         yield* play.expect(Locator.text("1:1")).toHaveCount(1);
 
+        // Calendar date picking emits Picked with ISO date
+        yield* play.click(
+          Locator.inside(
+            Locator.testId("single-cal"),
+            HtmlLocator.role("button", { name: /June 17, 2026/u }),
+          ),
+        );
+
+        // DatePicker opens its calendar dialog with picker.root inside popup & navigates months without dismissing
+        yield* play.click(HtmlLocator.role("button", { name: "Choose date" }));
+        const pickerDialog = HtmlLocator.role("dialog", { name: "Schedule calendar" });
+        yield* play.expect(pickerDialog).toHaveCount(1);
+        yield* play.click(
+          Locator.inside(pickerDialog, HtmlLocator.role("button", { name: /Next/u })),
+        );
+        yield* play.expect(pickerDialog).toHaveCount(1);
+
+        // OTPField accepts digit input cleanly
+        yield* play.type(Locator.testId("otp-slot-0"), "7");
+
+        // NavigationMenu trigger opens its portal content
+        yield* play.click(HtmlLocator.role("button", { name: "Guides" }));
+        yield* play.expect(HtmlLocator.role("link", { name: "API docs" })).toHaveCount(1);
+
         // NumberField increment updates count (2 -> 3) via ArrowUp on spinbutton input
         yield* play.keydown(HtmlLocator.role("textbox", { name: "Retry count" }), "ArrowUp");
 
-        // Interactive Rating updates on click & keyboard ArrowRight (3 -> 4 -> 5)
+        // Slider adjusts on ArrowRight (40 -> 45)
+        yield* play.keydown(HtmlLocator.role("slider", { name: "Quality thumb" }), "ArrowRight");
+
+        // Interactive Rating uses roving tabindex (only active radio has tabindex="0") and advances via ArrowRight
+        const star3 = play.root.get(HtmlLocator.role("radio", { name: "3 of 5" }));
+        const star1 = play.root.get(HtmlLocator.role("radio", { name: "1 of 5" }));
+        expect(star3._tag === "Element" && star3.attrs["tabindex"]).toBe("0");
+        expect(star1._tag === "Element" && star1.attrs["tabindex"]).toBe("-1");
         yield* play.click(HtmlLocator.role("radio", { name: "4 of 5" }));
         yield* play.keydown(HtmlLocator.role("radio", { name: "4 of 5" }), "ArrowRight");
 
-        // Stepper interactive selection (1 -> 2)
+        // Stepper interactive selection (1 -> 2) marks active button aria-current="step"
         yield* play.click(HtmlLocator.role("button", { name: "Publish" }));
+        const publishBtn = play.root.get(HtmlLocator.role("button", { name: "Publish" }));
+        expect(publishBtn._tag === "Element" && publishBtn.attrs["aria-current"]).toBe("step");
 
         // Pagination Next button advances page (1 -> 2)
         yield* play.click(HtmlLocator.role("button", { name: "Next page" }));
@@ -1167,6 +1348,11 @@ describe("peal-web complete UI kit behavioral contracts", () => {
             rating: 5,
             step: 2,
             page: 2,
+            pickedIso: "2026-06-17",
+            pickerOpen: true,
+            pickerMonth: "2026-07",
+            otp: "7",
+            slider: 45,
           });
         }
 

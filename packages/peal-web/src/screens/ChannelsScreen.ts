@@ -1081,7 +1081,7 @@ const ChannelInspectorPanel = Html.component({
   message: ChannelInspectorMsg,
   events: ChannelInspectorEvents,
   reads: {
-    preview: { owner: ChannelPreviewProvider, optional: true },
+    preview: { provider: ChannelPreviewProvider, optional: true },
   },
   queries: {
     details: {

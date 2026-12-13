@@ -4,10 +4,11 @@ import { cn } from "#lib/cn";
 const toggleVariants = {
   default:
     "bg-transparent text-ink-secondary hover:bg-surface-active hover:text-ink-primary " +
-    "data-[pressed]:bg-surface-active data-[pressed]:text-ink-primary",
+    "data-[pressed]:bg-brand-soft data-[pressed]:text-brand-soft-foreground " +
+    "data-[pressed]:ring-1 data-[pressed]:ring-inset data-[pressed]:ring-brand",
   outline:
     "border border-control bg-transparent text-ink-secondary hover:bg-surface-active hover:text-ink-primary " +
-    "data-[pressed]:border-brand/40 data-[pressed]:bg-brand-soft data-[pressed]:text-brand-soft-foreground",
+    "data-[pressed]:border-brand data-[pressed]:bg-brand-soft data-[pressed]:text-brand-soft-foreground",
 } as const;
 
 const toggleSizes = {

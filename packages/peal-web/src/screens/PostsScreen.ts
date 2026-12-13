@@ -497,7 +497,7 @@ export const PostsScreen = Html.component({
   message: PostsScreenMsg,
   events: PostsScreenEvents,
   reads: {
-    compose: { owner: ComposeUiProvider, optional: true },
+    compose: { provider: ComposeUiProvider, optional: true },
   },
   queries: {
     list: {

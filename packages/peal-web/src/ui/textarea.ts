@@ -2,10 +2,20 @@ import type { Html } from "effect/ui/html";
 import { cn } from "#lib/cn";
 import { fieldControlClass } from "#ui/surface";
 
-export const Textarea = <Msg>(
+type TextareaBuilder<Msg, R = never> = Html.Element<
+  Msg,
+  R,
+  Html.EventsOf<"textarea">,
+  HTMLTextAreaElement,
+  "textarea"
+>;
+
+export const Textarea = <Msg, R = never>(
   h: Html.H<Msg>,
   options: {
+    readonly element?: TextareaBuilder<Msg, R> | undefined;
     readonly value?: string | undefined;
+    readonly name?: string | undefined;
     readonly placeholder?: string | undefined;
     readonly rows?: number | undefined;
     readonly disabled?: boolean | undefined;
@@ -13,14 +23,17 @@ export const Textarea = <Msg>(
     readonly label?: string | undefined;
     readonly class?: string | undefined;
   } = {},
-) =>
-  h.textarea
+) => {
+  const base = (options.element ?? h.textarea)
     .attrs({
+      name: options.name,
       placeholder: options.placeholder,
       rows: options.rows === undefined ? undefined : String(options.rows),
       disabled: options.disabled === true ? "" : undefined,
       "aria-invalid": options.invalid === true ? "true" : undefined,
       "aria-label": options.label,
     })
-    .prop("value", options.value ?? "")
     .class(cn(fieldControlClass, "min-h-[84px] resize-y py-2 leading-relaxed", options.class));
+
+  return options.value === undefined ? base : base.prop("value", options.value);
+};

@@ -43,18 +43,17 @@ export const ScrollAreaScrollbar = <Msg>(
     keepMounted: options.keepMounted,
     element: h.div.class(
       cn(
-        "pointer-events-auto flex touch-none select-none opacity-0 " +
+        "pointer-events-auto touch-none select-none opacity-0 " +
           "transition-opacity duration-[var(--peal-duration-normal)] ease-[var(--peal-ease-out)] " +
           "data-[hovering]:opacity-100 data-[scrolling]:opacity-100",
-        orientation === "vertical"
-          ? "absolute top-0 right-0 bottom-0 w-2 p-[2px]"
-          : "absolute right-0 bottom-0 left-0 h-2 p-[2px]",
+        orientation === "vertical" ? "w-2 p-[2px]" : "h-2 p-[2px]",
         options.class,
       ),
     ),
     thumb: h.div.class(
       cn(
-        "relative flex-1 rounded-full bg-ink-quaternary/80 hover:bg-ink-tertiary",
+        "relative rounded-full bg-control hover:bg-ink-tertiary",
+        orientation === "vertical" ? "w-full" : "h-full",
         options.thumbClass,
       ),
     ),

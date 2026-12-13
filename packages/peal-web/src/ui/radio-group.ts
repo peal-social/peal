@@ -9,16 +9,27 @@ interface ClassOption {
   readonly class?: string | undefined;
 }
 
-export const RadioGroupRoot = <Msg>(
+type DivBuilder<Msg, R = never> = Html.Element<Msg, R, Html.EventsOf<"div">, HTMLDivElement, "div">;
+
+type ButtonBuilder<Msg, R = never> = Html.Element<
+  Msg,
+  R,
+  Html.EventsOf<"button">,
+  HTMLButtonElement,
+  "button"
+>;
+
+export const RadioGroupRoot = <Msg, R = never>(
   h: Html.H<Msg>,
   group: RadioGroupParts,
   options: ClassOption & {
+    readonly element?: DivBuilder<Msg, R> | undefined;
     readonly label?: string | undefined;
     readonly orientation?: "vertical" | "horizontal" | undefined;
   } = {},
 ) =>
   group.root(
-    h.div
+    (options.element ?? h.div)
       .attr("aria-label", options.label)
       .class(
         cn(
@@ -31,18 +42,19 @@ export const RadioGroupRoot = <Msg>(
       ),
   );
 
-export const RadioGroupItem = <Msg>(
+export const RadioGroupItem = <Msg, R = never>(
   h: Html.H<Msg>,
   group: RadioGroupParts,
   options: ClassOption & {
     readonly value: string;
+    readonly element?: ButtonBuilder<Msg, R> | undefined;
     readonly label?: string | undefined;
   },
 ) =>
   group
     .radio({
       value: options.value,
-      element: h.button
+      element: (options.element ?? h.button)
         .key(options.value)
         .attr("aria-label", options.label)
         .class(

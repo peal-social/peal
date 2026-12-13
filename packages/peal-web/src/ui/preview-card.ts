@@ -15,22 +15,25 @@ export const PreviewCardTrigger = <Msg>(
   card: PreviewCardParts,
   options: ClassOption & {
     readonly href: string;
+    readonly id?: string | undefined;
     readonly delay?: number | undefined;
     readonly closeDelay?: number | undefined;
   },
-) =>
-  card.trigger({
+) => {
+  const base = h.a
+    .attr("href", options.href)
+    .class(
+      cn(
+        "peal-motion-interactive font-medium text-brand-soft-foreground underline-offset-2 hover:underline",
+        options.class,
+      ),
+    );
+  return card.trigger({
     delay: options.delay,
     closeDelay: options.closeDelay,
-    element: h.a
-      .attr("href", options.href)
-      .class(
-        cn(
-          "peal-motion-interactive font-medium text-brand-soft-foreground underline-offset-2 hover:underline",
-          options.class,
-        ),
-      ),
+    element: options.id === undefined ? base : base.id(options.id),
   });
+};
 
 export const PreviewCardPortal = <Msg>(
   h: Html.H<Msg>,
@@ -41,13 +44,8 @@ export const PreviewCardPortal = <Msg>(
 export const PreviewCardPositioner = <Msg>(
   h: Html.H<Msg>,
   card: PreviewCardParts,
-  options: ClassOption & { readonly key?: string | undefined } = {},
-) =>
-  card.positioner(
-    h.div
-      .key(options.key ?? "preview-card-positioner")
-      .class(cn(overlayPositionerClass, options.class)),
-  );
+  options: ClassOption = {},
+) => card.positioner(h.div.key("positioner").class(cn(overlayPositionerClass, options.class)));
 
 export const PreviewCardPopup = <Msg>(
   h: Html.H<Msg>,

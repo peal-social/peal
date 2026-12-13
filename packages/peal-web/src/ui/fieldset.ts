@@ -20,13 +20,17 @@ export const FieldsetRoot = <Msg>(
     ),
   );
 
+/**
+ * Renders a `<div>` wired via `aria-labelledby` by `effect/ui/kit` `Fieldset`,
+ * avoiding native `<legend>` flex-layout and `disabled` exemption quirks.
+ */
 export const FieldsetLegend = <Msg>(
   h: Html.H<Msg>,
   fieldset: FieldsetParts,
   options: ClassOption = {},
 ) =>
   fieldset.legend(
-    h.legend.class(
+    h.div.class(
       cn(
         "mb-1 block w-full border-b-[0.5px] border-hairline pb-2 text-[13px] font-medium text-ink-primary",
         options.class,

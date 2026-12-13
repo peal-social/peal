@@ -19,13 +19,13 @@
     "@alchemy.run/docker": "2.0.0-beta.88",
     "@alchemy.run/effect-cluster": "2.0.0-beta.88",
     "alchemy": "2.0.0-beta.88",
-    "effect": "4.2.0",
+    "effect": "4.2.1",
     "peal-server": "workspace:*",
     "peal-stacks-topology": "workspace:*"
   },
   "devDependencies": {
-    "@effect/platform-node": "4.2.0",
-    "@effect/vitest": "4.2.0",
+    "@effect/platform-node": "4.2.1",
+    "@effect/vitest": "4.2.1",
     "@types/node": "26.6.6",
     "peal-stacks-dev": "workspace:*",
     "typescript": "7.0.2",

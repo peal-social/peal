@@ -2,14 +2,23 @@ import type { Html } from "effect/ui/html";
 import { Switch as KitSwitch, type SwitchProps } from "effect/ui/kit";
 import { cn } from "#lib/cn";
 
+type ButtonBuilder<Msg, R = never> = Html.Element<
+  Msg,
+  R,
+  Html.EventsOf<"button">,
+  HTMLButtonElement,
+  "button"
+>;
+
 /**
  * Compact 28×16px Peal switch built on `effect/ui/kit` `Switch` (matching
  * popover display-option switches with Peal brand accent when checked).
  */
-export const Switch = <Msg>(
+export const Switch = <Msg, R = never>(
   h: Html.H<Msg>,
   options: {
     readonly props: SwitchProps;
+    readonly element?: ButtonBuilder<Msg, R> | undefined;
     readonly label?: string | undefined;
     readonly class?: string | undefined;
     readonly onToggle?: ((event: { readonly checked: boolean }) => Msg) | undefined;
@@ -21,7 +30,7 @@ export const Switch = <Msg>(
     view: (parts) =>
       parts
         .root(
-          h.button
+          (options.element ?? h.button)
             .attr("aria-label", options.label)
             .class(
               cn(

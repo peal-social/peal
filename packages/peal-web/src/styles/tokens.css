@@ -41,7 +41,7 @@
   --peal-accent-foreground: #ffffff;
   --peal-accent-soft: color-mix(in srgb, #415eee 12%, transparent);
   --peal-accent-text: #2e48c9;
-  --peal-focus-ring: color-mix(in srgb, #415eee 70%, transparent);
+  --peal-focus-ring: color-mix(in srgb, #415eee 80%, transparent);
 
   --peal-danger: #c93135;
   --peal-danger-soft: color-mix(in srgb, #d9383a 12%, transparent);

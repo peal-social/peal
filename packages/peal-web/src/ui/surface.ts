@@ -36,8 +36,8 @@ export const fieldControlClass =
   "w-full min-w-0 rounded-control border border-control bg-canvas px-2.5 " +
   "text-[13px] text-ink-primary placeholder:text-ink-tertiary " +
   "transition-[border-color,background-color] duration-[var(--peal-duration-fast)] " +
-  "focus-visible:border-brand focus-visible:outline-[1.5px] focus-visible:outline-offset-0 " +
-  "focus-visible:outline-[var(--peal-focus-ring)] " +
+  "focus-visible:border-brand focus-visible:outline-[1.5px] focus-visible:outline-solid " +
+  "focus-visible:outline-offset-0 focus-visible:outline-[var(--peal-focus-ring)] " +
   "data-[invalid]:border-danger aria-[invalid=true]:border-danger " +
   "disabled:cursor-not-allowed disabled:opacity-50 data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50";
 

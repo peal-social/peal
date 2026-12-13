@@ -78,7 +78,7 @@ export const ConnectCallbackScreen = Html.component({
   model: ConnectCallbackModel,
   message: ConnectCallbackMsg,
   reads: {
-    auth: { owner: AuthProvider, optional: true },
+    auth: { provider: AuthProvider, optional: true },
   },
 }).make({
   init: ($) => {

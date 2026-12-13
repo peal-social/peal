@@ -1,6 +1,6 @@
 import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import type { Combobox as KitCombobox } from "effect/ui/kit";
+import type { Combobox as KitCombobox, InputElement } from "effect/ui/kit";
 import { Check, ChevronDown, X } from "lucide";
 import { cn } from "#lib/cn";
 import { icon } from "#lib/icons";
@@ -17,41 +17,68 @@ interface ClassOption {
   readonly class?: string | undefined;
 }
 
+type InputBuilder<Msg, R = never> = InputElement<Msg, R>;
+
 export const ComboboxInputGroup = <Msg>(
   h: Html.H<Msg>,
   combobox: ComboboxParts,
   options: ClassOption = {},
 ) => combobox.inputGroup(h.div.class(cn("relative flex w-full items-center", options.class)));
 
-export const ComboboxInput = <Msg>(
+/** Right-aligned inline slot holding `ComboboxClear` and/or `ComboboxTrigger` without overlap. */
+export const ComboboxActions = <Msg>(h: Html.H<Msg>, options: ClassOption = {}) =>
+  h.div.class(cn("absolute right-1 flex items-center gap-0.5", options.class));
+
+export const ComboboxInput = <Msg, R = never>(
   h: Html.H<Msg>,
   combobox: ComboboxParts,
   options: ClassOption & {
+    readonly element?: InputBuilder<Msg, R> | undefined;
+    readonly name?: string | undefined;
     readonly placeholder?: string | undefined;
     readonly label?: string | undefined;
   } = {},
 ) =>
   combobox.input(
-    h.input
+    (options.element ?? h.input)
       .attrs({
+        name: options.name,
         placeholder: options.placeholder,
         "aria-label": options.label,
       })
-      .class(cn(fieldControlClass, "h-8 pr-8", options.class)),
+      .class(cn(fieldControlClass, "h-8 pr-14", options.class)),
   );
 
 export const ComboboxTrigger = <Msg>(
   h: Html.H<Msg>,
   combobox: ComboboxParts,
-  options: ClassOption & { readonly label?: string | undefined } = {},
-) =>
-  combobox
-    .trigger(
+  options: ClassOption & {
+    readonly label?: string | undefined;
+    readonly variant?: "icon" | "button" | undefined;
+  } = {},
+) => {
+  if (options.variant === "button") {
+    return combobox.trigger(
       h.button
-        .attr("aria-label", options.label ?? "Toggle options")
+        .attr("aria-label", options.label)
         .class(
           cn(
-            "peal-motion-interactive absolute right-1 inline-flex size-6 cursor-pointer items-center justify-center " +
+            "peal-motion-interactive flex h-8 w-full cursor-pointer items-center justify-between gap-2 " +
+              "rounded-control border border-control bg-canvas px-2.5 text-[13px] text-ink-primary " +
+              "hover:bg-surface-subtle data-[disabled]:pointer-events-none data-[disabled]:opacity-45",
+            options.class,
+          ),
+        ),
+    );
+  }
+
+  return combobox
+    .trigger(
+      h.button
+        .attr("aria-label", options.label)
+        .class(
+          cn(
+            "peal-motion-interactive inline-flex size-6 cursor-pointer items-center justify-center " +
               "rounded-control text-ink-tertiary hover:bg-surface-active hover:text-ink-primary " +
               "data-[disabled]:pointer-events-none data-[disabled]:opacity-45",
             options.class,
@@ -63,6 +90,7 @@ export const ComboboxTrigger = <Msg>(
         .icon(h.span.class("inline-flex"))
         .children(icon(h, ChevronDown, { class: "size-3.5" })),
     );
+};
 
 export const ComboboxClear = <Msg>(
   h: Html.H<Msg>,
@@ -76,7 +104,7 @@ export const ComboboxClear = <Msg>(
     .clear({
       keepMounted: options.keepMounted,
       element: h.button
-        .attr("aria-label", options.label ?? "Clear selection")
+        .attr("aria-label", options.label)
         .class(
           cn(
             "peal-motion-interactive inline-flex size-5 cursor-pointer items-center justify-center " +
@@ -131,7 +159,7 @@ export const ComboboxChip = <Msg>(
         .chipRemove({
           value: options.value,
           element: h.button
-            .attr("aria-label", options.removeLabel ?? `Remove ${options.label}`)
+            .attr("aria-label", options.removeLabel)
             .class(
               "peal-motion-interactive -mr-0.5 inline-flex size-3.5 cursor-pointer items-center justify-center " +
                 "rounded-full text-ink-tertiary hover:bg-surface-overlay-active hover:text-ink-primary",
@@ -221,5 +249,7 @@ export const ComboboxEmpty = <Msg>(
   options: ClassOption = {},
 ) =>
   combobox.empty(
-    h.div.class(cn("px-2.5 py-4 text-center text-xs text-ink-tertiary", options.class)),
+    h.div.class(
+      cn("px-2.5 py-4 text-center text-xs text-ink-tertiary empty:hidden", options.class),
+    ),
   );

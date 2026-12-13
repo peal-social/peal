@@ -1,4 +1,4 @@
-import type { Component } from "effect/ui";
+import type { Component, View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { type Field as KitField, fieldValidationProps } from "effect/ui/kit";
 import { cn } from "#lib/cn";
@@ -23,6 +23,22 @@ export const FieldLabel = <Msg>(h: Html.H<Msg>, field: FieldParts, options: Clas
       ),
     ),
   );
+
+export const FieldControl = <B extends View.PartTarget<"button" | "input" | "select" | "textarea">>(
+  field: FieldParts,
+  element: B,
+) => field.control(element);
+
+export const FieldMember = <B extends View.PartTarget<"button" | "input" | "select" | "textarea">>(
+  field: FieldParts,
+  element: B,
+) => field.member(element);
+
+export const FieldFocusWithin = <Msg>(
+  h: Html.H<Msg>,
+  field: FieldParts,
+  options: ClassOption = {},
+) => field.focusWithin(h.div.class(cn(options.class)));
 
 export const FieldDescription = <Msg>(
   h: Html.H<Msg>,

@@ -1,6 +1,6 @@
 import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import type { Slider as KitSlider } from "effect/ui/kit";
+import type { InputElement, Slider as KitSlider } from "effect/ui/kit";
 import { cn } from "#lib/cn";
 
 export type SliderParts = Component.Headless.Parts<typeof KitSlider>;
@@ -9,13 +9,20 @@ interface ClassOption {
   readonly class?: string | undefined;
 }
 
-export const SliderRoot = <Msg>(
+type DivBuilder<Msg, R = never> = Html.Element<Msg, R, Html.EventsOf<"div">, HTMLDivElement, "div">;
+
+type InputBuilder<Msg, R = never> = InputElement<Msg, R>;
+
+export const SliderRoot = <Msg, R = never>(
   h: Html.H<Msg>,
   slider: SliderParts,
-  options: ClassOption & { readonly label?: string | undefined } = {},
+  options: ClassOption & {
+    readonly label?: string | undefined;
+    readonly element?: DivBuilder<Msg, R> | undefined;
+  } = {},
 ) =>
   slider.root(
-    h.div
+    (options.element ?? h.div)
       .attr("aria-label", options.label)
       .class(
         cn(
@@ -49,7 +56,7 @@ export const SliderTrack = <Msg>(h: Html.H<Msg>, slider: SliderParts, options: C
   slider.track(
     h.div.class(
       cn(
-        "relative rounded-full bg-surface-active " +
+        "relative rounded-full bg-canvas ring-1 ring-inset ring-control " +
           "data-[orientation=horizontal]:h-1.5 data-[orientation=horizontal]:w-full " +
           "data-[orientation=vertical]:h-full data-[orientation=vertical]:w-1.5",
         options.class,
@@ -75,23 +82,25 @@ export const SliderIndicator = <Msg>(
     ),
   );
 
-export const SliderThumb = <Msg>(
+export const SliderThumb = <Msg, R = never>(
   h: Html.H<Msg>,
   slider: SliderParts,
   options: ClassOption & {
     readonly index?: number | undefined;
     readonly label?: string | undefined;
+    readonly name?: string | undefined;
+    readonly input?: InputBuilder<Msg, R> | undefined;
   } = {},
 ) =>
   slider.thumb({
     index: options.index,
     element: h.div.class(
       cn(
-        "absolute size-4 cursor-pointer rounded-full border border-control bg-canvas shadow-xs " +
+        "absolute size-4 cursor-pointer rounded-full border-2 border-brand bg-white shadow-xs " +
           "transition-[scale,border-color] duration-[var(--peal-duration-fast)] ease-[var(--peal-ease-out)] " +
-          "hover:scale-110 hover:border-brand " +
-          "focus-within:border-brand focus-within:ring-2 focus-within:ring-[var(--peal-focus-ring)] focus-within:ring-offset-1 focus-within:ring-offset-canvas " +
-          "data-[dragging]:scale-110 data-[dragging]:border-brand " +
+          "hover:scale-110 " +
+          "focus-within:ring-2 focus-within:ring-[var(--peal-focus-ring)] focus-within:ring-offset-1 focus-within:ring-offset-canvas " +
+          "data-[dragging]:scale-110 " +
           "data-[orientation=horizontal]:top-1/2 data-[orientation=horizontal]:left-[var(--slider-thumb-position)] " +
           "data-[orientation=horizontal]:-translate-x-1/2 data-[orientation=horizontal]:-translate-y-1/2 " +
           "data-[orientation=vertical]:bottom-[var(--slider-thumb-position)] data-[orientation=vertical]:left-1/2 " +
@@ -100,5 +109,8 @@ export const SliderThumb = <Msg>(
         options.class,
       ),
     ),
-    input: h.input.attr("aria-label", options.label),
+    input: (options.input ?? h.input).attrs({
+      "aria-label": options.label,
+      name: options.name,
+    }),
   });

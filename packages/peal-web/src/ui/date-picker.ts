@@ -1,6 +1,7 @@
+import type * as DateTime from "effect/DateTime";
 import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import type { DatePicker as KitDatePicker } from "effect/ui/kit";
+import type { DatePicker as KitDatePicker, InputElement } from "effect/ui/kit";
 import { Calendar as CalendarIcon } from "lucide";
 import { cn } from "#lib/cn";
 import { icon } from "#lib/icons";
@@ -11,7 +12,7 @@ import {
   CalendarNext,
   CalendarPrevious,
 } from "#ui/calendar";
-import { fieldControlClass, overlayPopupClass, overlayPositionerClass } from "#ui/surface";
+import { fieldControlClass, overlayPositionerClass } from "#ui/surface";
 
 export type DatePickerParts = Component.Headless.Parts<typeof KitDatePicker>;
 
@@ -19,25 +20,32 @@ interface ClassOption {
   readonly class?: string | undefined;
 }
 
-export const DatePickerRoot = <Msg>(
-  h: Html.H<Msg>,
-  picker: DatePickerParts,
-  options: ClassOption = {},
-) => picker.root(h.div.class(cn("relative flex items-center", options.class)));
+type InputBuilder<Msg, R = never> = InputElement<Msg, R>;
 
-export const DatePickerInput = <Msg>(
+/**
+ * Inline wrapper positioning `DatePickerInput` and `DatePickerTrigger` together.
+ * Note: `picker.root` belongs inside `DatePickerPopup` (applied by `DatePickerCalendar`)
+ * so keyboard month navigation keeps focus inside the popup's positioner boundary.
+ */
+export const DatePickerControl = <Msg>(h: Html.H<Msg>, options: ClassOption = {}) =>
+  h.div.class(cn("relative flex items-center", options.class));
+
+export const DatePickerInput = <Msg, R = never>(
   h: Html.H<Msg>,
   picker: DatePickerParts,
   options: ClassOption & {
     readonly placeholder?: string | undefined;
     readonly label?: string | undefined;
+    readonly name?: string | undefined;
+    readonly element?: InputBuilder<Msg, R> | undefined;
   } = {},
 ) =>
   picker.input(
-    h.input
+    (options.element ?? h.input)
       .attrs({
         placeholder: options.placeholder ?? picker.pattern,
         "aria-label": options.label,
+        name: options.name,
       })
       .class(cn(fieldControlClass, "h-8 pr-8 tabular-nums", options.class)),
   );
@@ -50,7 +58,7 @@ export const DatePickerTrigger = <Msg>(
   picker
     .trigger(
       h.button
-        .attr("aria-label", options.label ?? "Open calendar")
+        .attr("aria-label", options.label)
         .class(
           cn(
             "peal-motion-interactive absolute right-1 inline-flex size-6 cursor-pointer items-center justify-center " +
@@ -71,23 +79,53 @@ export const DatePickerPositioner = <Msg>(
 export const DatePickerPopup = <Msg>(
   h: Html.H<Msg>,
   picker: DatePickerParts,
-  options: ClassOption = {},
-) => picker.popup(h.div.class(cn(overlayPopupClass, "p-3", options.class)));
+  options: ClassOption & { readonly label?: string | undefined } = {},
+) =>
+  picker.popup(
+    h.div
+      .attr("aria-label", options.label)
+      .class(
+        cn(
+          "origin-[var(--transform-origin)] rounded-canvas border-[0.5px] border-overlay " +
+            "bg-surface-overlay p-3 text-[13px] text-ink-primary shadow-popover outline-none " +
+            "transition-[opacity,translate,scale] duration-[var(--peal-duration-normal)] ease-[var(--peal-ease-out)] " +
+            "starting:scale-[0.97] starting:opacity-0 " +
+            "data-[side=bottom]:starting:-translate-y-1 data-[side=top]:starting:translate-y-1",
+          options.class,
+        ),
+      ),
+  );
 
+/**
+ * Renders the calendar root (`picker.root`) and all visible months inside
+ * `DatePickerPopup`, preserving focus containment during month transitions.
+ */
 export const DatePickerCalendar = <Msg>(
   h: Html.H<Msg>,
   picker: DatePickerParts,
-  options: ClassOption = {},
-) => {
-  const [month] = picker.months;
-  return h.div
-    .class(cn("flex flex-col gap-2.5", options.class))
-    .children(
-      CalendarNav(h).children(
-        CalendarPrevious(h, picker),
-        CalendarHeading(h, month),
-        CalendarNext(h, picker),
+  options: ClassOption & {
+    readonly isUnavailable?: ((date: DateTime.Utc) => boolean) | undefined;
+  } = {},
+) =>
+  picker.root(h.div.class(cn("flex flex-col gap-3 select-none", options.class))).children(
+    CalendarNav(h).children(
+      CalendarPrevious(h, picker),
+      h.div
+        .class("flex flex-1 items-center justify-around gap-4")
+        .children(
+          ...picker.months.map((month, idx) =>
+            h.div.key(`heading-${String(idx)}`).children(CalendarHeading(h, month)),
+          ),
+        ),
+      CalendarNext(h, picker),
+    ),
+    h.div.class("flex flex-wrap items-start gap-4").children(
+      ...picker.months.map((month, idx) =>
+        h.div.key(`month-${String(idx)}`).children(
+          CalendarMonthGrid(h, picker, month, {
+            isUnavailable: options.isUnavailable,
+          }),
+        ),
       ),
-      CalendarMonthGrid(h, picker, month),
-    );
-};
+    ),
+  );

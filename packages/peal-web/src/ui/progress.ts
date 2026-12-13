@@ -34,7 +34,10 @@ export const ProgressTrack = <Msg>(
 ) =>
   progress.track(
     h.div.class(
-      cn("relative h-1.5 w-full overflow-hidden rounded-full bg-surface-active", options.class),
+      cn(
+        "relative h-1.5 w-full overflow-hidden rounded-full bg-canvas ring-1 ring-inset ring-control",
+        options.class,
+      ),
     ),
   );
 
@@ -46,7 +49,7 @@ export const ProgressIndicator = <Msg>(
   progress.indicator(
     h.div.class(
       cn(
-        "rounded-full bg-brand transition-[width] duration-[var(--peal-duration-layout)] ease-[var(--peal-ease-layout)] " +
+        "h-full rounded-full bg-brand transition-[width] duration-[var(--peal-duration-layout)] ease-[var(--peal-ease-layout)] " +
           "data-[complete]:bg-success data-[indeterminate]:w-1/3 data-[indeterminate]:animate-pulse",
         options.class,
       ),

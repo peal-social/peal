@@ -16,11 +16,20 @@ import {
 
 export type { ContextMenuParts };
 
-export const ContextMenuTrigger = <Msg>(
+type DivBuilder<Msg, R = never> = Html.Element<Msg, R, Html.EventsOf<"div">, HTMLDivElement, "div">;
+
+export const ContextMenuTrigger = <Msg, R = never>(
   h: Html.H<Msg>,
   menu: Pick<ContextMenuParts, "trigger">,
-  options: { readonly class?: string | undefined } = {},
-) => menu.trigger(h.div.class(cn(options.class)));
+  options: {
+    readonly id?: string | undefined;
+    readonly element?: DivBuilder<Msg, R> | undefined;
+    readonly class?: string | undefined;
+  } = {},
+) => {
+  const base = (options.element ?? h.div).class(cn(options.class));
+  return menu.trigger(options.id === undefined ? base : base.id(options.id));
+};
 
 export const ContextMenuPositioner = MenuPositioner;
 export const ContextMenuPopup = MenuPopup;

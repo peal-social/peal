@@ -183,9 +183,9 @@ export const DesktopRail = Html.component({
   model: Schema.Struct({ openMenu: RailMenuKindSchema, isDesktop: Schema.Boolean }),
   message: RailMessage,
   reads: {
-    auth: { owner: AuthProvider, optional: true },
-    inboxUnread: { owner: InboxUnreadProvider, optional: true },
-    shell: { owner: ShellUiProvider, optional: true },
+    auth: { provider: AuthProvider, optional: true },
+    inboxUnread: { provider: InboxUnreadProvider, optional: true },
+    shell: { provider: ShellUiProvider, optional: true },
   },
 }).make({
   init: () => ({ openMenu: "none", isDesktop: true }),
@@ -940,14 +940,14 @@ export const DesktopSidebar = Html.component({
   message: SidebarMessage,
   reads: {
     shell: {
-      owner: ShellUiProvider,
+      provider: ShellUiProvider,
       onChange: (shell) =>
         SidebarMessage.SyncedShellState({
           peeking: shell.desktopSidebarCollapsed && shell.desktopSidebarPeeking,
           peekSuppressed: shell.peekSuppressed,
         }),
     },
-    compose: { owner: ComposeUiProvider, optional: true },
+    compose: { provider: ComposeUiProvider, optional: true },
   },
 }).make({
   init: () => ({
@@ -1195,9 +1195,12 @@ export const DesktopSidebar = Html.component({
         )
         .children(
           h.nav
-            .attr("aria-label", t("nav.sidebar"))
+            .attrs({
+              "aria-label": t("nav.sidebar"),
+              "data-resize-continuous": "",
+            })
             .class(
-              "flex w-[var(--peal-sidebar-width,244px)] min-w-0 shrink flex-col bg-chrome select-none",
+              "peal-motion-pane flex w-[var(--peal-sidebar-width,244px)] min-w-0 shrink flex-col bg-chrome select-none",
             )
             .children(
               renderSidebarList(h, {
@@ -1316,8 +1319,8 @@ export const TabletSidebarDrawer = Html.component({
   message: DrawerMessage,
   reads: {
     shell: ShellUiProvider,
-    auth: { owner: AuthProvider, optional: true },
-    compose: { owner: ComposeUiProvider, optional: true },
+    auth: { provider: AuthProvider, optional: true },
+    compose: { provider: ComposeUiProvider, optional: true },
   },
 }).make({
   init: () => null,
@@ -1542,8 +1545,8 @@ export const MobileBottomDock = Html.component({
   model: Schema.Null,
   message: MobileDockMessage,
   reads: {
-    compose: { owner: ComposeUiProvider, optional: true },
-    inboxUnread: { owner: InboxUnreadProvider, optional: true },
+    compose: { provider: ComposeUiProvider, optional: true },
+    inboxUnread: { provider: InboxUnreadProvider, optional: true },
   },
 }).make({
   init: () => null,

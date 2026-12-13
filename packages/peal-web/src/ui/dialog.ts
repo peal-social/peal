@@ -10,6 +10,9 @@ interface ClassOption {
   readonly class?: string | undefined;
 }
 
+export const DialogPortal = <Msg>(h: Html.H<Msg>, dialog: DialogParts, options: ClassOption = {}) =>
+  dialog.portal(h.div.class(cn(options.class)));
+
 export const DialogBackdrop = <Msg>(
   h: Html.H<Msg>,
   dialog: DialogParts,

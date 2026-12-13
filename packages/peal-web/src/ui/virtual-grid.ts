@@ -15,7 +15,12 @@ export const VirtualGridViewport = <Msg>(
   options: ClassOption = {},
 ) =>
   grid.viewport(
-    h.div.class(cn("relative overflow-auto overscroll-contain outline-none", options.class)),
+    h.div.class(
+      cn(
+        "relative overflow-auto overscroll-contain focus-visible:outline-offset-[-1.5px]",
+        options.class,
+      ),
+    ),
   );
 
 export const VirtualGridRoot = <Msg>(
@@ -33,19 +38,29 @@ export const VirtualGridBody = <Msg>(
 export const VirtualGridRow = <Msg>(
   h: Html.H<Msg>,
   grid: VirtualGridParts,
-  options: ClassOption & { readonly index: number },
+  options: ClassOption & {
+    readonly index: number;
+    readonly key?: string | undefined;
+  },
 ) =>
   grid.row({
     index: options.index,
-    element: h.div.class(cn("flex items-stretch", options.class)),
+    element: h.div
+      .key(options.key ?? `row-${String(options.index)}`)
+      .class(cn("flex items-stretch", options.class)),
   });
 
 export const VirtualGridCell = <Msg>(
   h: Html.H<Msg>,
   grid: VirtualGridParts,
-  options: ClassOption & { readonly index: number },
+  options: ClassOption & {
+    readonly index: number;
+    readonly key?: string | undefined;
+  },
 ) =>
   grid.cell({
     index: options.index,
-    element: h.div.class(cn("min-w-0", options.class)),
+    element: h.div
+      .key(options.key ?? `cell-${String(options.index)}`)
+      .class(cn("min-w-0", options.class)),
   });

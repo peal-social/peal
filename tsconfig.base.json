@@ -51,7 +51,8 @@
           "@effect/ui-devtools/DevTools",
           "@effect/ui-devtools/node/DevToolsVite",
           "effect/ai/McpClient",
-          "effect/net/Dns"
+          "effect/net/Dns",
+          "effect/ui"
         ],
         // The distilled packages pinned to a pull request's build name their
         // own preview copy of `@distilled.cloud/core` (by URL, which Bun's

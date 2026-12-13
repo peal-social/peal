@@ -198,7 +198,9 @@
   @media (any-hover: hover) and (any-pointer: fine) {
     .peal-motion-interactive:not(.peal-motion-rail-tile):hover,
     .peal-motion-interactive:not(.peal-motion-rail-tile):active {
-      transition-duration: var(--peal-duration-hover-in);
+      transition-duration:
+        var(--peal-duration-hover-in), var(--peal-duration-hover-in), var(--peal-duration-hover-in),
+        var(--peal-duration-hover-in), var(--peal-duration-hover-in), var(--peal-duration-fast);
     }
 
     .peal-motion-rail-tile:hover,

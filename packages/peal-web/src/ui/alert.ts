@@ -36,7 +36,7 @@ export const Alert = <Msg>(
 export const AlertTitle = <Msg>(
   h: Html.H<Msg>,
   options: { readonly class?: string | undefined } = {},
-) => h.h5.class(cn("m-0 text-[13px] leading-snug font-medium", options.class));
+) => h.div.class(cn("text-[13px] leading-snug font-medium", options.class));
 
 export const AlertDescription = <Msg>(
   h: Html.H<Msg>,

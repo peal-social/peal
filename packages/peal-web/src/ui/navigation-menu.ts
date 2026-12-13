@@ -98,11 +98,8 @@ export const NavigationMenuPortal = <Msg>(
 export const NavigationMenuPositioner = <Msg>(
   h: Html.H<Msg>,
   nav: NavigationMenuParts,
-  options: ClassOption & { readonly key?: string | undefined } = {},
-) =>
-  nav.positioner(
-    h.div.key(options.key ?? "nav-positioner").class(cn(overlayPositionerClass, options.class)),
-  );
+  options: ClassOption = {},
+) => nav.positioner(h.div.key("positioner").class(cn(overlayPositionerClass, options.class)));
 
 export const NavigationMenuPopup = <Msg>(
   h: Html.H<Msg>,
@@ -113,7 +110,8 @@ export const NavigationMenuPopup = <Msg>(
     h.div.class(
       cn(
         overlayPopupClass,
-        "w-[var(--popup-width,auto)] max-w-[min(560px,var(--available-width))] overflow-hidden p-2",
+        "w-[var(--popup-width,auto)] max-w-[min(560px,var(--available-width))] overflow-hidden p-2 " +
+          "transition-[opacity,translate,scale,width,height]",
         options.class,
       ),
     ),
@@ -124,3 +122,17 @@ export const NavigationMenuViewport = <Msg>(
   nav: NavigationMenuParts,
   options: ClassOption = {},
 ) => nav.viewport(h.div.class(cn("relative overflow-hidden", options.class)));
+
+export const NavigationMenuArrow = <Msg>(
+  h: Html.H<Msg>,
+  nav: NavigationMenuParts,
+  options: ClassOption = {},
+) =>
+  nav.arrow(
+    h.div.class(
+      cn(
+        "size-2 rotate-45 border-t-[0.5px] border-l-[0.5px] border-overlay bg-surface-overlay",
+        options.class,
+      ),
+    ),
+  );
