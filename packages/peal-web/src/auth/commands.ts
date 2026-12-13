@@ -67,6 +67,7 @@ export class PurgeAuthCacheCommand extends Command.Service<PurgeAuthCacheCommand
     args: {
       userId: Schema.NullOr(Schema.String),
       clearHint: Schema.Boolean,
+      clearPendingOAuth: Schema.Boolean,
       broadcastSwitchTo: Schema.NullOr(Schema.String),
     },
     success: Schema.Void,
@@ -137,6 +138,7 @@ export const makeAuthCommandsLayer = (options?: {
     VerifySessionCommand.toLayer(({ purgeUserId }) =>
       Effect.gen(function* () {
         if (purgeUserId !== null) {
+          clearPendingOAuthContext();
           yield* forgetUserQueryCacheEffect(purgeUserId, options?.backend);
         }
         return yield* fetchCurrentSessionEffect(options);
@@ -145,9 +147,11 @@ export const makeAuthCommandsLayer = (options?: {
     SweepExpiredCacheCommand.toLayer(() =>
       sweepExpiredCacheEffect({ backend: options?.backend }).pipe(Effect.asVoid),
     ),
-    PurgeAuthCacheCommand.toLayer(({ userId, clearHint, broadcastSwitchTo }) =>
+    PurgeAuthCacheCommand.toLayer(({ userId, clearHint, clearPendingOAuth, broadcastSwitchTo }) =>
       Effect.gen(function* () {
-        clearPendingOAuthContext();
+        if (clearPendingOAuth) {
+          clearPendingOAuthContext();
+        }
         if (clearHint) {
           clearSessionHint();
         }

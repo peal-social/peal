@@ -139,6 +139,7 @@ export const AuthProvider = Component.define({
         const purge = PurgeAuthCacheCommand.make({
           userId: previousId,
           clearHint: true,
+          clearPendingOAuth: true,
           broadcastSwitchTo: null,
         });
         return $.evolve({
@@ -167,6 +168,7 @@ export const AuthProvider = Component.define({
           PurgeAuthCacheCommand.make({
             userId: switched ? previousId : null,
             clearHint: true,
+            clearPendingOAuth: switched,
             broadcastSwitchTo: switched ? outcome.user.id : null,
           }).pipe(Command.asNoop),
         );
@@ -183,6 +185,7 @@ export const AuthProvider = Component.define({
             PurgeAuthCacheCommand.make({
               userId: previousId,
               clearHint: false,
+              clearPendingOAuth: true,
               broadcastSwitchTo: outcome.user.id,
             }).pipe(Command.asNoop),
           )
@@ -210,6 +213,7 @@ export const AuthProvider = Component.define({
         const purge = PurgeAuthCacheCommand.make({
           userId: previousId,
           clearHint: impersonated,
+          clearPendingOAuth: true,
           broadcastSwitchTo: user.id,
         });
         return withHint.run(
@@ -231,6 +235,7 @@ export const AuthProvider = Component.define({
             PurgeAuthCacheCommand.make({
               userId: null,
               clearHint: true,
+              clearPendingOAuth: false,
               broadcastSwitchTo: null,
             }).pipe(Command.asNoop),
           )
@@ -301,6 +306,7 @@ export const AuthProvider = Component.define({
                 PurgeAuthCacheCommand.make({
                   userId: event.userId,
                   clearHint: true,
+                  clearPendingOAuth: true,
                   broadcastSwitchTo: null,
                 }).pipe(Command.asNoop),
               );
@@ -311,6 +317,7 @@ export const AuthProvider = Component.define({
         const purge = PurgeAuthCacheCommand.make({
           userId: event.userId ?? $.model.user?.id ?? null,
           clearHint: true,
+          clearPendingOAuth: true,
           broadcastSwitchTo: null,
         });
         return $.evolve({

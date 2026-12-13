@@ -24,7 +24,7 @@ import {
   type SessionUser,
 } from "../src/auth/session.ts";
 import { AppRoute } from "../src/routes.ts";
-import { OfflineConnectCommandsLayer } from "../src/sync/connect.ts";
+import { OfflineConnectCommandsLayer, PENDING_OAUTH_STORAGE_KEY } from "../src/sync/connect.ts";
 import {
   DEFAULT_MAX_AGE_MS,
   makeIdbKeyValueStore,
@@ -71,24 +71,26 @@ const installWindowShimIfNeeded = (): (() => void) => {
   if (typeof globalThis.window !== "undefined") {
     return () => {};
   }
-  const storageMap = new Map<string, string>();
+  const localMap = new Map<string, string>();
+  const sessionMap = new Map<string, string>();
   const target = new EventTarget();
-  const localStorageShim: Storage = {
+  const makeStorage = (map: Map<string, string>): Storage => ({
     get length() {
-      return storageMap.size;
+      return map.size;
     },
-    clear: () => storageMap.clear(),
-    getItem: (key) => storageMap.get(key) ?? null,
-    key: (index) => Array.from(storageMap.keys())[index] ?? null,
+    clear: () => map.clear(),
+    getItem: (key) => map.get(key) ?? null,
+    key: (index) => Array.from(map.keys())[index] ?? null,
     removeItem: (key) => {
-      storageMap.delete(key);
+      map.delete(key);
     },
     setItem: (key, value) => {
-      storageMap.set(key, String(value));
+      map.set(key, String(value));
     },
-  };
+  });
   const windowShim = {
-    localStorage: localStorageShim,
+    localStorage: makeStorage(localMap),
+    sessionStorage: makeStorage(sessionMap),
     addEventListener: target.addEventListener.bind(target),
     removeEventListener: target.removeEventListener.bind(target),
     dispatchEvent: target.dispatchEvent.bind(target),
@@ -275,7 +277,8 @@ describe("peal-web render-first auth, session hints, refusal cleanup, and LoginS
         expect(backend.entries.has(makeKvsKey("user-alice", "ws-2"))).toBe(true);
         expect(readSessionHint()).not.toBeNull();
 
-        // Unauthorized purges ALL remaining workspaces for user-alice and clears hint
+        // Unauthorized purges ALL remaining workspaces for user-alice, clears hint & pending OAuth context
+        window.sessionStorage.setItem(PENDING_OAUTH_STORAGE_KEY, '{"workspaceSlug":"studio"}');
         yield* handleDomainRefusalEffect({
           refusalTag: "Unauthorized",
           userId: "user-alice",
@@ -284,8 +287,10 @@ describe("peal-web render-first auth, session hints, refusal cleanup, and LoginS
         expect(backend.entries.has(makeKvsKey("user-alice", "ws-2"))).toBe(false);
         expect(backend.entries.has(makeKvsKey("user-bob", "ws-1"))).toBe(true);
         expect(readSessionHint()).toBeNull();
+        expect(window.sessionStorage.getItem(PENDING_OAUTH_STORAGE_KEY)).toBeNull();
 
-        // signOutEffect also purges user entries, arms write barrier, clears hint, and posts sign-out
+        // signOutEffect also purges user entries, arms write barrier, clears hint + pending OAuth, and posts sign-out
+        window.sessionStorage.setItem(PENDING_OAUTH_STORAGE_KEY, '{"workspaceSlug":"studio"}');
         const bobStore = makeIdbKeyValueStore(backend);
         const calledPaths: Array<string> = [];
         const mockFetch: typeof fetch = async (input) => {
@@ -295,7 +300,65 @@ describe("peal-web render-first auth, session hints, refusal cleanup, and LoginS
 
         yield* signOutEffect({ userId: "user-bob", backend, fetchImpl: mockFetch });
         expect(backend.entries.has(makeKvsKey("user-bob", "ws-1"))).toBe(false);
+        expect(window.sessionStorage.getItem(PENDING_OAUTH_STORAGE_KEY)).toBeNull();
         expect(calledPaths).toEqual(["/api/auth/sign-out"]);
+
+        // Active impersonated session verification (no prior user switch) preserves pending OAuth context,
+        // while cross-tab SwitchedUser clears pending OAuth context via VerifySessionCommand(purgeUserId)
+        clearSessionHint();
+        window.sessionStorage.setItem(PENDING_OAUTH_STORAGE_KEY, '{"workspaceSlug":"studio"}');
+        let sessionCalls = 0;
+        const impersonatedFetch: typeof fetch = async (input) => {
+          const url = requestUrlOf(input);
+          if (url.endsWith("/api/auth/get-session")) {
+            sessionCalls += 1;
+            if (sessionCalls === 1) {
+              return new Response(
+                JSON.stringify({
+                  session: { impersonatedBy: impersonatedUser.impersonatedBy },
+                  user: impersonatedUser,
+                }),
+                { status: 200, headers: { "content-type": "application/json" } },
+              );
+            }
+            return new Response("null", { status: 401 });
+          }
+          return new Response("{}", { status: 200 });
+        };
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
+          yield* play.expect(HtmlLocator.role("heading", { name: "Posts" })).toHaveText("Posts");
+          expect(readSessionHint()).toBeNull();
+          expect(window.sessionStorage.getItem(PENDING_OAUTH_STORAGE_KEY)).toBe(
+            '{"workspaceSlug":"studio"}',
+          );
+          // Cross-tab account switch clears pending OAuth context via VerifySessionCommand(purgeUserId)
+          window.dispatchEvent(
+            new StorageEvent("storage", {
+              key: "peal:auth:event",
+              newValue: JSON.stringify({
+                id: "ext-switch-oauth-1",
+                senderId: "other-tab",
+                event: {
+                  _tag: "SwitchedUser",
+                  previousUserId: impersonatedUser.id,
+                  nextUserId: sampleUser.id,
+                },
+              }),
+            }),
+          );
+          yield* play
+            .expect(HtmlLocator.role("heading", { name: "Sign in to Peal" }))
+            .toHaveText("Sign in to Peal");
+          expect(window.sessionStorage.getItem(PENDING_OAUTH_STORAGE_KEY)).toBeNull();
+        }).pipe(
+          Effect.provide([
+            TestHost.layer(),
+            Router.memory({ routes: AppRoute, url: "/studio/posts" }),
+            makeAuthCommandsLayer({ backend, fetchImpl: impersonatedFetch }),
+            DefaultTestDomainsAndConnectLayer,
+          ]),
+        );
 
         // Late flush from pre-sign-out stores cannot resurrect purged data
         yield* staleStore.set(makeKvsKey("user-alice", "ws-2"), "zombie");
