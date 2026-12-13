@@ -1,4 +1,3 @@
-import type { DatabaseInput } from "@alchemy.run/better-auth/Database";
 // The Better Auth instance the `auth` command line reads to generate
 // src/Auth/AuthSchema.ts (`nx run peal-server:auth:generate`): the server's
 // own options over the Drizzle adapter, in the Postgres schema `auth`. It
@@ -39,5 +38,5 @@ export const auth = betterAuth({
   database: drizzleAdapter(drizzle.mock(), {
     provider: "pg",
     schemaName: authSchemaName,
-  }) as unknown as DatabaseInput,
+  }),
 });

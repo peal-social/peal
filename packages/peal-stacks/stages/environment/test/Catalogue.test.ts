@@ -52,14 +52,13 @@ const recording: ProviderCollectionService = {
   kind: "ProviderCollection",
   // SAFETY: every type is answered with its props and synthetic ids, which
   // is all the catalogue reads of another resource.
-  get: <R extends ResourceLike>(type: string) =>
-    ({
-      list: () => Effect.succeed([]),
-      read: () => Effect.undefined,
-      reconcile: ({ id, news }: { readonly id: string; readonly news: Props }) =>
-        Effect.succeed(attributesOf(type, id, news)),
-      delete: () => Effect.void,
-    }) as unknown as ProviderService<R>,
+  get: <R extends ResourceLike>(type: string): ProviderService<R> => ({
+    list: () => Effect.succeed([]),
+    read: () => Effect.undefined,
+    reconcile: ({ id, news }) =>
+      Effect.succeed(attributesOf(type, id, (news ?? {}) as Props) as any),
+    delete: () => Effect.void,
+  }),
   providers: {},
 };
 

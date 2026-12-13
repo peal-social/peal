@@ -81,16 +81,22 @@ const harness = (initial: AccountState) => {
   const reserveCalls: Array<string> = [];
   const releaseCalls: Array<string> = [];
 
-  const accountLayer = Layer.succeed(Account, {
+  const accountLayer = Layer.mock(Account, {
     get: () => Effect.succeed(state),
-    send: (command: { readonly _tag: string }, options?: { readonly commandId?: string }) =>
+    send: ((command: { readonly _tag: string }, options?: { readonly commandId?: string }) =>
       Effect.sync(() => {
         const key = options?.commandId ?? "policy:0";
         const cached = receipts.get(key);
         if (cached !== undefined) {
-          return { stream: `Account/${a1}`, version: 2, events: cached, reply: undefined };
+          return {
+            stream: `Account/${a1}`,
+            version: 2,
+            commits: [{ stream: `Account/${a1}`, version: 2 }],
+            events: cached,
+            reply: undefined,
+          };
         }
-        let events: ReadonlyArray<unknown> = [];
+        let events: Array<any> = [];
         if (command._tag === "AdmitAccount" && state._tag === "Pending") {
           events = [
             AccountConnected.make({
@@ -106,27 +112,33 @@ const harness = (initial: AccountState) => {
           state = goneState();
         }
         receipts.set(key, events);
-        return { stream: `Account/${a1}`, version: 2, events, reply: undefined };
-      }),
-  } as unknown as Account["Service"]);
+        return {
+          stream: `Account/${a1}`,
+          version: 2,
+          commits: [{ stream: `Account/${a1}`, version: 2 }],
+          events,
+          reply: undefined,
+        };
+      })) as Account["Service"]["send"],
+  });
 
-  const allowanceLayer = Layer.succeed(Allowance, {
-    reserve: ({ reservation }: { readonly reservation: string }) =>
+  const allowanceLayer = Layer.mock(Allowance, {
+    reserve: ({ reservation }) =>
       Effect.sync(() => {
         reserveCalls.push(reservation);
         places.add(reservation);
-        return {};
+        return { _tag: "Reserved" as const };
       }),
-    transfer: () => Effect.succeed({}),
-    release: ({ reservation }: { readonly reservation: string }) =>
+    transfer: () => Effect.succeed({ _tag: "Transferred" as const }),
+    release: ({ reservation }) =>
       Effect.sync(() => {
         releaseCalls.push(reservation);
         places.delete(reservation);
         return {};
       }),
-  } as unknown as Allowance["Service"]);
+  });
 
-  const runtimeLayer = Layer.empty as unknown as Layer.Layer<
+  const runtimeLayer = Layer.empty as Layer.Layer<
     Effect.Services<ReturnType<Admission["Service"]>>
   >;
   const layer = Layer.mergeAll(

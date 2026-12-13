@@ -15,7 +15,6 @@ import {
 } from "../src/Hetzner/FirstBoot.ts";
 import { servers } from "../src/Servers.ts";
 import { type ServerSettings, serverSettings } from "../src/Settings.ts";
-import type { ServersOutputs } from "../src/Stack.ts";
 import { recordStack } from "./Recording.ts";
 
 /** The first boot as the stack builds it, read synchronously for the tests. */
@@ -30,12 +29,9 @@ const syntheticKey = "ssh-ed25519 AAAAsyntheticTestKeyNotARealKey000000000000000
  * outputs, one through a lookup's `Output`s and one through declared
  * resources', which the engine resolves alike: read back as the handle's.
  */
-const record = (settings: ServerSettings, stage: string) => {
-  // SAFETY: both programs resolve to ServersOutputs once applied; their
-  // providers are the recording collection.
-  const program = servers(settings) as unknown as Effect.Effect<ServersOutputs, unknown, never>;
-  return recordStack(
-    program.pipe(
+const record = (settings: ServerSettings, stage: string) =>
+  recordStack(
+    servers(settings).pipe(
       Effect.provideService(
         ConfigProvider.ConfigProvider,
         ConfigProvider.fromUnknown({ PEAL_ADMIN_SSH_PUBLIC_KEYS: syntheticKey }),
@@ -43,7 +39,6 @@ const record = (settings: ServerSettings, stage: string) => {
     ),
     { stack: "Servers", stage },
   );
-};
 
 describe("the sandbox's Hetzner server", () => {
   it.effect(

@@ -2,6 +2,7 @@ import { host } from "@anomaly/tear/host";
 import { EffectHostScheduler, labelTask } from "@anomaly/tear/host/effect";
 import { assert, type Choice, choice, expect, test } from "@anomaly/tear/mbt";
 import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
@@ -10,6 +11,7 @@ import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalA
 import type { PostState } from "peal-domain-publishing/Post/PostState";
 import { Month } from "peal-domain-publishing/Schedule/Schedule";
 import { PostId } from "peal-domain-shared/Post.id";
+import { TimeZone } from "peal-domain-shared/TimeZone";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { NoPartners } from "../../src/Billing/Partners.ts";
 import {
@@ -55,19 +57,34 @@ const ALL_POSTS: ReadonlyArray<PostKey> = ["p1", "p2", "p3"];
 const postIdOf = (post: PostKey): PostId => PostId.make(`post-tear-${post}`);
 const claimIdOf = (post: PostKey): string => `${postIdOf(post)}@${MONTH}`;
 
-const scheduledState = (): PostState =>
-  ({
-    _tag: "Created",
-    workspaceId: WORKSPACE_ID,
-    status: { _tag: "Scheduled", month: MONTH },
-  }) as unknown as PostState;
+const scheduledState = (): PostState => ({
+  _tag: "Created",
+  workspaceId: WORKSPACE_ID,
+  authorId: null,
+  content: { parts: [] },
+  targets: [],
+  revision: 1,
+  requests: 0,
+  approvedSubject: null,
+  status: {
+    _tag: "Scheduled",
+    schedule: { at: DateTime.makeUnsafe("2026-06-15T10:00:00Z"), timeZone: TimeZone.make("UTC") },
+    slot: null,
+    month: MONTH,
+  },
+});
 
-const draftState = (): PostState =>
-  ({
-    _tag: "Created",
-    workspaceId: WORKSPACE_ID,
-    status: { _tag: "Draft" },
-  }) as unknown as PostState;
+const draftState = (): PostState => ({
+  _tag: "Created",
+  workspaceId: WORKSPACE_ID,
+  authorId: null,
+  content: { parts: [] },
+  targets: [],
+  revision: 1,
+  requests: 0,
+  approvedSubject: null,
+  status: { _tag: "Draft" },
+});
 
 interface PostClaimsApp {
   readonly sched: EffectHostScheduler;

@@ -144,15 +144,20 @@ const attributesOf = (type: string, id: string, props: Props): Props => ({
  * before (no adoption), every reconcile answers with the identifiers above,
  * and a lookup finds what it is asked for.
  */
-const recordingProvider = (type: string) => ({
+const recordingProvider = <R extends ResourceLike>(type: string): ProviderService<R> => ({
   list: () => Effect.succeed([]),
   read: () => Effect.undefined,
-  lookup: (props: Props) =>
-    Effect.succeed(
-      attributesOf(type, `lookup-${type.split(".").at(-1)}-${String(props["name"])}`, props),
-    ),
-  reconcile: ({ id, news }: { readonly id: string; readonly news: Props }) =>
-    Effect.succeed(attributesOf(type, id, news)),
+  lookup: (props) => {
+    const record = (props ?? {}) as Props;
+    return Effect.succeed(
+      attributesOf(
+        type,
+        `lookup-${type.split(".").at(-1)}-${String(record["name"])}`,
+        record,
+      ) as any,
+    );
+  },
+  reconcile: ({ id, news }) => Effect.succeed(attributesOf(type, id, (news ?? {}) as Props) as any),
   delete: () => Effect.void,
 });
 
@@ -162,8 +167,7 @@ const recordingCollection: ProviderCollectionService = {
   // reads back attributes it only stores and resolves outputs from; a
   // recording provider answers every type with its props and identifiers,
   // which is all the stacks read, and the tests pin what they read.
-  get: <R extends ResourceLike>(type: string) =>
-    recordingProvider(type) as unknown as ProviderService<R>,
+  get: <R extends ResourceLike>(type: string) => recordingProvider<R>(type),
   providers: {},
 };
 

@@ -15,6 +15,7 @@ import { InMemoryService, State } from "alchemy/State";
 import type { ResourceState } from "alchemy/State/ResourceState";
 import { PlatformServices } from "alchemy/Util/PlatformServices";
 import * as Effect from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
@@ -51,28 +52,34 @@ export const syntheticServer = (hostname: string): ServerAttributes => ({
  * exists before, every reconcile answers with its props, and a server
  * lookup finds the synthetic server of that name.
  */
-const recordingProvider = (type: string) => ({
+const recordingProvider = <R extends ResourceLike>(type: string): ProviderService<R> => ({
   list: () => Effect.succeed([]),
   read: () => Effect.undefined,
-  lookup: (props: Props) =>
-    Effect.succeed(
-      type === "Peal.Dedibox.Server" ? syntheticServer(String(props["hostname"])) : undefined,
-    ),
-  reconcile: ({ news }: { readonly news: Props }) =>
-    Effect.succeed(
-      type === "Hetzner.Server"
+  lookup: (props) => {
+    const record = (props ?? {}) as Props;
+    return Effect.succeed(
+      (type === "Peal.Dedibox.Server"
+        ? syntheticServer(String(record["hostname"]))
+        : undefined) as any,
+    );
+  },
+  reconcile: ({ news }) => {
+    const record = (news ?? {}) as Props;
+    return Effect.succeed(
+      (type === "Hetzner.Server"
         ? {
-            ...news,
+            ...record,
             id: 3003,
             serverId: 3003,
             ipv4: "192.0.2.20",
             firewallIds: [],
-            labels: news["labels"],
+            labels: record["labels"],
           }
         : type === "Hetzner.Firewall" || type === "Hetzner.SshKey"
-          ? { ...news, id: type === "Hetzner.Firewall" ? 4004 : 5005 }
-          : news,
-    ),
+          ? { ...record, id: type === "Hetzner.Firewall" ? 4004 : 5005 }
+          : record) as any,
+    );
+  },
   delete: () => Effect.void,
 });
 
@@ -81,8 +88,7 @@ const recordingCollection: ProviderCollectionService = {
   // SAFETY: the engine hands each provider its own resource's props and
   // stores what it answers; a recording provider answers with the props,
   // or the synthetic server for a lookup, which is all the stack reads.
-  get: <R extends ResourceLike>(type: string) =>
-    recordingProvider(type) as unknown as ProviderService<R>,
+  get: <R extends ResourceLike>(type: string) => recordingProvider<R>(type),
   providers: {},
 };
 
@@ -105,7 +111,11 @@ const toRecorded = (row: ResourceState): Recorded => ({
  * declared and what it output. Nothing leaves the process.
  */
 export const recordStack = <A, E>(
-  program: Effect.Effect<A, E, Layer.Success<typeof recordingProviders> | Stage>,
+  program: Effect.Effect<
+    A,
+    E,
+    Layer.Success<typeof recordingProviders> | FileSystem.FileSystem | Stage
+  >,
   options: { readonly stack: string; readonly stage: string },
 ) => {
   const rows: Record<string, Record<string, Record<string, ResourceState>>> = {};

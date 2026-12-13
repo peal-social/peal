@@ -129,36 +129,30 @@ export const withFallbackLanguageModel = (
   primary: LanguageModel.LanguageModel,
   fallback: LanguageModel.LanguageModel,
 ): LanguageModel.LanguageModel => {
-  const generateText = ((options: never) =>
-    (primary.generateText(options) as Effect.Effect<unknown, AiError.AiError>).pipe(
-      Effect.catchIf(shouldRotateToFallback, (error) =>
-        Effect.logWarning("Primary AI writer unavailable; rotating to fallback writer", {
-          reason: error.reason._tag,
-        }).pipe(Effect.andThen(() => fallback.generateText(options))),
+  const rotate = <A, E, R>(
+    run: (model: LanguageModel.LanguageModel) => Effect.Effect<A, E, R>,
+  ): Effect.Effect<A, E, R> =>
+    run(primary).pipe(
+      Effect.catchIf(
+        (error): error is E & AiError.AiError => shouldRotateToFallback(error),
+        (error) =>
+          Effect.logWarning("Primary AI writer unavailable; rotating to fallback writer", {
+            reason: error.reason._tag,
+          }).pipe(Effect.flatMap(() => run(fallback))),
       ),
-    )) as unknown as LanguageModel.LanguageModel["generateText"];
+    );
 
-  const callGenerateObject = (
-    model: LanguageModel.LanguageModel,
-  ): ((options: unknown) => Effect.Effect<unknown, AiError.AiError>) =>
-    model.generateObject as unknown as (
-      options: unknown,
-    ) => Effect.Effect<unknown, AiError.AiError>;
+  const generateText: LanguageModel.LanguageModel["generateText"] = (options: any) =>
+    rotate((model) => model.generateText(options));
 
-  const generateObject = ((options: unknown) =>
-    callGenerateObject(primary)(options).pipe(
-      Effect.catchIf(shouldRotateToFallback, (error) =>
-        Effect.logWarning("Primary AI writer unavailable; rotating to fallback writer", {
-          reason: error.reason._tag,
-        }).pipe(Effect.andThen(() => callGenerateObject(fallback)(options))),
-      ),
-    )) as unknown as LanguageModel.LanguageModel["generateObject"];
+  const generateObject: LanguageModel.LanguageModel["generateObject"] = (options) =>
+    rotate((model) => model.generateObject(options));
 
-  const streamText = ((options: never) =>
+  const streamText: LanguageModel.LanguageModel["streamText"] = (options: any) =>
     Stream.unwrap(
       Effect.sync(() => {
         let emitted = false;
-        return (primary.streamText(options) as Stream.Stream<unknown, AiError.AiError>).pipe(
+        return primary.streamText(options).pipe(
           Stream.tap(() =>
             Effect.sync(() => {
               emitted = true;
@@ -175,7 +169,7 @@ export const withFallbackLanguageModel = (
           ),
         );
       }),
-    )) as unknown as LanguageModel.LanguageModel["streamText"];
+    );
 
   return {
     ...primary,

@@ -756,13 +756,6 @@ interface BaseToolOutcome {
   readonly encodedResult: unknown;
 }
 
-interface BaseHandle {
-  readonly handle: (
-    name: string,
-    params: unknown,
-  ) => Effect.Effect<Stream.Stream<BaseToolOutcome, AiError.AiError>, AiError.AiError>;
-}
-
 const parameterErrorMessage = (outcome: BaseToolOutcome): string => {
   const fromReason = (value: unknown): string | undefined => {
     if (!isRecord(value)) return undefined;
@@ -784,6 +777,13 @@ const parameterErrorMessage = (outcome: BaseToolOutcome): string => {
     fromReason(outcome.result) ?? fromReason(outcome.encodedResult) ?? "Invalid tool parameters."
   );
 };
+
+interface BaseHandle {
+  readonly handle: (
+    name: string,
+    params: unknown,
+  ) => Effect.Effect<Stream.Stream<BaseToolOutcome, AiError.AiError>, AiError.AiError>;
+}
 
 const invokeBase = (
   built: BaseHandle,
@@ -814,9 +814,7 @@ export const curateApiToolkit = <A extends DomainAi.Toolable, R = never>(
 
   const curatedTools = entries.map(({ rawTool, meta }) => makeCuratedTool(rawTool, meta));
 
-  const toolkit = Toolkit.make(...curatedTools) as unknown as Toolkit.Toolkit<
-    Record<string, CuratedTool>
-  >;
+  const toolkit = Toolkit.make(...curatedTools);
 
   const handlersEffect = Effect.gen(function* () {
     const built = (yield* base.toolkit) as unknown as BaseHandle;

@@ -69,4 +69,8 @@ const dediboxServer = (settings: DediboxSettings) =>
  * the App stack.
  */
 export const servers = (settings: ServerSettings) =>
-  settings.hosting === "hetzner" ? hetznerServer(settings) : dediboxServer(settings);
+  Effect.gen(function* () {
+    return settings.hosting === "hetzner"
+      ? yield* hetznerServer(settings)
+      : yield* dediboxServer(settings);
+  });

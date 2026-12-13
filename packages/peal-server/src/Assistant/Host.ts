@@ -11,7 +11,7 @@ import { GeneratorsLive } from "./GeneratorsLive.ts";
 import { makingOver } from "./Making.ts";
 import { MemoryNotices } from "./MemoryNotices.ts";
 import { KeysLive, ProviderKeysLive } from "./ProviderKeys.ts";
-import { AssistantHost, OwnersLive } from "./Rounds.ts";
+import { AssistantHost, type AssistantHostServices, OwnersLive } from "./Rounds.ts";
 import { TermsLive } from "./TermsLive.ts";
 
 /** The Apis the assistant's routes serve: its members' (the session judges it) and the in-process one. */
@@ -93,7 +93,9 @@ export const hostAssistant = <
     AssistantInternalApi.layerClientInProcess,
     AssistantApi.layerClientInProcess,
   ).pipe(Layer.provide(assistant));
-  const host = Layer.effect(AssistantHost, Effect.context<never>()).pipe(Layer.provide(assistant));
+  const host = Layer.effect(AssistantHost, Effect.context<AssistantHostServices>()).pipe(
+    Layer.provide(assistant),
+  );
   const making = makingOver(assistant).pipe(
     Layer.provide(Layer.mergeAll(keys, files)),
     Layer.provide(shared),

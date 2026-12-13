@@ -198,16 +198,13 @@ export const instrumentLanguageModel = (
       return yield* exit;
     }).pipe(Effect.withSpan(`gen_ai.${operation}`));
 
-  const generateText = ((options: never) =>
-    observeEffect(
-      "generate_text",
-      model.generateText(options),
-    )) as unknown as LanguageModel.LanguageModel["generateText"];
+  const generateText: LanguageModel.LanguageModel["generateText"] = (options: any) =>
+    observeEffect("generate_text", model.generateText(options));
 
   const generateObject: LanguageModel.LanguageModel["generateObject"] = (options) =>
     observeEffect("generate_object", model.generateObject(options));
 
-  const streamText = ((options: never) =>
+  const streamText: LanguageModel.LanguageModel["streamText"] = (options: any) =>
     Stream.unwrap(
       Effect.gen(function* () {
         const task = yield* CurrentAiTask;
@@ -249,9 +246,7 @@ export const instrumentLanguageModel = (
           ),
         );
       }),
-    ).pipe(
-      Stream.withSpan("gen_ai.stream_text"),
-    )) as unknown as LanguageModel.LanguageModel["streamText"];
+    ).pipe(Stream.withSpan("gen_ai.stream_text"));
 
   return {
     ...model,

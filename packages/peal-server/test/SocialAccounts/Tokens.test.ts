@@ -9,20 +9,17 @@ import * as Option from "effect/Option";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { MemoryGate } from "peal-domain-social-accounts/Gate";
+import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
 import { Generation } from "peal-domain-social-accounts/Token/Generation";
 import { Tokens } from "peal-domain-social-accounts/Tokens.external";
 import type { Grant, SiteAccountAdapter } from "../../src/Platforms/Adapter.ts";
 import { adaptersOf } from "../../src/Platforms/Registry.ts";
-import {
-  claimOf,
-  connectReached,
-  saveSignIn,
-  type SocialAccountsClient,
-} from "../../src/SocialAccounts/Connect.ts";
+import { claimOf, connectReached, saveSignIn } from "../../src/SocialAccounts/Connect.ts";
 import { tokenCipherOf } from "../../src/SocialAccounts/TokenCipher.ts";
 import { MemoryTokenRows } from "../../src/SocialAccounts/TokenRows.ts";
 import { TokensLive } from "../../src/SocialAccounts/TokensLive.ts";
 import { TokenVault, TokenVaultLive } from "../../src/SocialAccounts/TokenVault.ts";
+import { mockSocialAccountsClient, stubView } from "../stubs.ts";
 
 // The model's `Tokens` over the vault in memory, with a platform whose
 // renewal waits until the test lets it answer. Synthetic keys and tokens only.
@@ -176,40 +173,44 @@ describe("Tokens", () => {
           let aggGen = 3;
           let accessReads = 0;
           const recorded: Array<number> = [];
-          const fakeClient = {
-            Access: {
-              get: (_id: SocialAccountId) =>
-                Effect.sync(() => {
-                  accessReads += 1;
-                  // First read simulates lagging Access view returning Unknown; second read (caught up) returns gen 3.
-                  if (accessReads === 1) return { _tag: "Unknown" as const };
-                  return {
-                    _tag: "Connected" as const,
-                    workspaceId,
-                    platform: "devto" as const,
-                    login: null,
-                    claim,
-                    generation: aggGen,
-                    scopes: [],
-                    disabled: false,
-                    reconnectNeeded: false,
-                  };
-                }),
-            },
-            ReconnectAccount: (input: { readonly generation: number }) =>
-              Effect.sync(() => {
-                recorded.push(input.generation);
-                if (input.generation > aggGen) {
-                  aggGen = input.generation;
-                }
-                return {
-                  reply: { status: "active" as const, reconnectNeeded: false },
-                  stream: `Account/${to}`,
-                  version: 1,
-                  commits: [{ stream: `Account/${to}`, version: 1 }],
-                };
+          const fakeClient = yield* SocialAccountsInternalApi.Client.pipe(
+            Effect.provide(
+              mockSocialAccountsClient({
+                Access: stubView(() =>
+                  Effect.sync(() => {
+                    accessReads += 1;
+                    // First read simulates lagging Access view returning Unknown; second read (caught up) returns gen 3.
+                    if (accessReads === 1) return { _tag: "Unknown" as const };
+                    return {
+                      _tag: "Connected" as const,
+                      workspaceId,
+                      platform: "devto" as const,
+                      login: null,
+                      claim,
+                      generation: aggGen,
+                      scopes: [],
+                      disabled: false,
+                      reconnectNeeded: false,
+                    };
+                  }),
+                ),
+                ReconnectAccount: (input) =>
+                  Effect.sync(() => {
+                    recorded.push(input.generation);
+                    if (input.generation > aggGen) {
+                      aggGen = input.generation;
+                    }
+                    return {
+                      reply: { status: "active" as const, reconnectNeeded: false },
+                      stream: `Account/${to}`,
+                      version: 1,
+                      events: [],
+                      commits: [{ stream: `Account/${to}`, version: 1 }],
+                    };
+                  }),
               }),
-          } as unknown as SocialAccountsClient;
+            ),
+          );
 
           yield* connectReached(
             fakeClient,

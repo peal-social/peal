@@ -1,4 +1,5 @@
 import * as Domain from "@alchemy.run/domain";
+import type { Internals } from "@alchemy.run/domain/Model";
 import { AiError, LanguageModel, Prompt } from "effect/ai";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -13,6 +14,7 @@ import { languageModelOf, withFallbackLanguageModel, Writer, writerOptions } fro
 import { InternalApi as AssistantInternalApi } from "peal-domain-assistant/InternalApi.api";
 import type { Source } from "peal-domain-assistant/Request/Regime";
 import { RequestId } from "peal-domain-assistant/Request/Request.id";
+import type { Terms } from "peal-domain-assistant/Request/Terms.middleware";
 import type { Actor } from "peal-domain-shared/Actor";
 import { calendarDayOf } from "peal-domain-shared/CalendarDay";
 import { Session } from "peal-domain-shared/Session.middleware";
@@ -85,9 +87,12 @@ export const OwnersLive = Layer.sync(Owners, () => {
  * (its internals and its `Terms` middleware), for the requests `Rounds`
  * opens as each round's member.
  */
-export class AssistantHost extends Context.Service<AssistantHost, Context.Context<never>>()(
-  "Peal/Assistant/AssistantHost",
-) {}
+export type AssistantHostServices = Internals | Terms;
+
+export class AssistantHost extends Context.Service<
+  AssistantHost,
+  Context.Context<AssistantHostServices>
+>()("Peal/Assistant/AssistantHost") {}
 
 /**
  * The server's own text model, as a language model: from `ServerModels`
@@ -287,17 +292,16 @@ export const RoundsLive = Layer.effect(
         }),
       );
 
-    const service = {
+    const service: LanguageModel.LanguageModel = {
       [LanguageModel.TypeId]: LanguageModel.TypeId,
-      generateText: (options: LanguageModel.GenerateTextOptions<any>) =>
-        counted(options.prompt, (model) => model.generateText(options as never)),
-      generateObject: (options: LanguageModel.GenerateObjectOptions<any, any>) =>
-        counted(options.prompt, (model) => model.generateObject(options as never)),
-      streamText: (options: LanguageModel.GenerateTextOptions<any>) =>
-        countedStream(options.prompt, (model) => model.streamText(options as never)),
+      generateText: (options: any) =>
+        counted(options.prompt, (model) => model.generateText(options)),
+      generateObject: (options) =>
+        counted(options.prompt, (model) => model.generateObject(options)) as never,
+      streamText: (options: any) =>
+        countedStream(options.prompt, (model) => model.streamText(options)),
     };
-    // The service's methods are overloaded on their options; each one here hands its options on as given.
-    return service as unknown as LanguageModel.LanguageModel;
+    return service;
   }),
 );
 

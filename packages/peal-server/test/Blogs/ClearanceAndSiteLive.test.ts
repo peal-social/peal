@@ -5,20 +5,20 @@ import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
-import * as Headers from "effect/http/Headers";
 import * as Layer from "effect/Layer";
 import { ArticleId } from "peal-domain-blogs/Article/Article.id";
 import type { Content } from "peal-domain-blogs/Article/Content";
-import type { ArticleState } from "peal-domain-blogs/Article/State";
+import type { ArticleState, Written as WrittenArticle } from "peal-domain-blogs/Article/State";
 import {
   type ClearanceAnswer,
   CurrentClearance,
 } from "peal-domain-blogs/Clearance/Clearance.context";
 import { Clearance } from "peal-domain-blogs/Clearance/Clearance.middleware";
 import { Site } from "peal-domain-blogs/Send/Site.external";
-import { InternalApi as MediaInternalApi } from "peal-domain-media/InternalApi.api";
+import { Key } from "peal-domain-media/Asset/Key";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import { TimeZone } from "peal-domain-shared/TimeZone";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { ArticleReader } from "../../src/Blogs/ArticleReader.ts";
 import { ClearanceLive } from "../../src/Blogs/ClearanceLive.ts";
@@ -27,6 +27,7 @@ import { PlanStanding } from "../../src/Blogs/PlanLive.ts";
 import type { Granted, SiteAdapter } from "../../src/Blogs/SiteAdapters.ts";
 import { SiteGate, SiteLive } from "../../src/Blogs/SiteLive.ts";
 import { WorkspaceApprovals } from "../../src/Blogs/WorkspaceApprovals.ts";
+import { mockMediaClient, rpcMiddlewareOptions, stubReceipt } from "../stubs.ts";
 
 // Regression tests for C-07 (Blogs):
 // 1. `ClearanceLive` must mint a fresh per-attempt hold commandId so retrying
@@ -59,41 +60,76 @@ const contentOf = (title: string, coverId: MediaAssetId | null = assetId): Conte
   siteStatus: "publish",
 });
 
-const draftArticle = {
-  _tag: "Created",
-  workspaceId,
-  content: contentOf("Synthetic title"),
-  held: [],
-  change: null,
-  status: { _tag: "Draft" },
-} as unknown as ArticleState;
+const stubImageDelivery = (input: { readonly assetId: MediaAssetId }) =>
+  Effect.succeed({
+    assetId: input.assetId,
+    contentType: "image/png" as const,
+    kind: "image" as const,
+    byteSize: 1024,
+    metadata: { width: 100, height: 100, durationMs: null, codec: null, pages: null },
+    altText: null,
+    fileName: `${input.assetId}.png`,
+    key: Key.make(`${workspaceId}/${input.assetId}.png`),
+    download: {
+      method: "GET" as const,
+      url: `https://storage.example.invalid/${input.assetId}.png`,
+      headers: {},
+      expiresAt: scheduledAt,
+    },
+  });
 
-const publishingArticle = {
+const makeArticle = (
+  overrides: Partial<Omit<WrittenArticle, "_tag" | "workspaceId">>,
+): WrittenArticle => ({
   _tag: "Created",
   workspaceId,
+  socialAccountId,
+  platform: "wordpress",
+  authorId: null,
+  content: contentOf("Synthetic title"),
+  revision: 1,
+  round: 0,
+  status: { _tag: "Draft" },
+  held: [],
+  calls: [],
+  toCheck: null,
+  change: null,
+  changes: 0,
+  ...overrides,
+});
+
+const draftArticle: WrittenArticle = makeArticle({});
+
+const publishingArticle: WrittenArticle = makeArticle({
   content: contentOf("Immediate publish title"),
   held: [assetId],
-  change: null,
   status: {
     _tag: "Publishing",
-    schedule: { at: scheduledAt, timeZone: "Europe/Paris" },
+    schedule: { at: scheduledAt, timeZone: TimeZone.make("Europe/Paris") },
+    dueAt: scheduledAt,
+    since: scheduledAt,
   },
-} as unknown as ArticleState;
+});
 
-const updatingArticle = (change: number, updatedTitle: string) =>
-  ({
-    _tag: "Created",
-    workspaceId,
+const updatingArticle = (change: number, updatedTitle: string): WrittenArticle =>
+  makeArticle({
     content: contentOf("Original published title"),
-    held: [],
     change: {
       _tag: "Update",
       change,
       content: contentOf(updatedTitle, null),
       held: [],
     },
-    status: { _tag: "Published", platformPostId: "site-post-1", unpublishedAt: null },
-  }) as unknown as ArticleState;
+    status: {
+      _tag: "Published",
+      schedule: { at: scheduledAt, timeZone: TimeZone.make("Europe/Paris") },
+      platformPostId: "site-post-1",
+      permalink: null,
+      publishedAt: scheduledAt,
+      updatedAt: null,
+      unpublishedAt: null,
+    },
+  });
 
 describe("Blogs ClearanceLive per-attempt hold isolation (C-07)", () => {
   it.effect(
@@ -107,36 +143,31 @@ describe("Blogs ClearanceLive per-attempt hold isolation (C-07)", () => {
         const holdCommandIds: Array<string> = [];
         const releaseCommandIds: Array<string> = [];
 
-        const fakeMedia = {
-          HoldAsset: (_input: unknown, options?: { readonly commandId?: string }) =>
-            Effect.sync(() => {
-              const cid = options?.commandId ?? "";
-              holdCommandIds.push(cid);
-              if (!receipts.has(cid)) {
-                receipts.add(cid);
-                assetHeld = true;
-              }
-              return { events: [] };
-            }),
-          ReleaseAsset: (_input: unknown, options?: { readonly commandId?: string }) =>
-            Effect.sync(() => {
-              const cid = options?.commandId ?? "";
-              releaseCommandIds.push(cid);
-              if (!receipts.has(cid)) {
-                receipts.add(cid);
-                assetHeld = false;
-              }
-              return { events: [] };
-            }),
-          Delivery: () => Effect.succeed({ kind: "image" as const }),
-        };
-
         const holds = ArticleHoldsLive.pipe(
           Layer.provide(
-            Layer.succeed(
-              MediaInternalApi.Client,
-              fakeMedia as unknown as typeof MediaInternalApi.Client.Service,
-            ),
+            mockMediaClient({
+              HoldAsset: (_input, options) =>
+                Effect.sync(() => {
+                  const cid = options?.commandId ?? "";
+                  holdCommandIds.push(cid);
+                  if (!receipts.has(cid)) {
+                    receipts.add(cid);
+                    assetHeld = true;
+                  }
+                  return stubReceipt(`Asset:${assetId}`, undefined);
+                }),
+              ReleaseAsset: (_input, options) =>
+                Effect.sync(() => {
+                  const cid = options?.commandId ?? "";
+                  releaseCommandIds.push(cid);
+                  if (!receipts.has(cid)) {
+                    receipts.add(cid);
+                    assetHeld = false;
+                  }
+                  return stubReceipt(`Asset:${assetId}`, undefined);
+                }),
+              Delivery: stubImageDelivery,
+            }),
           ),
         );
         // Outgoing view lags (`Absent`), while authoritative ArticleSnapshot returns `draftArticle`.
@@ -158,10 +189,7 @@ describe("Blogs ClearanceLive per-attempt hold isolation (C-07)", () => {
 
         const middleware = yield* Clearance.pipe(Effect.provide(layer));
         const sameCommandId = "cmd-schedule-retry-same-id";
-        const options = {
-          payload: { commandId: sameCommandId, input: { articleId } },
-          headers: Headers.empty,
-        } as unknown as Parameters<typeof middleware>[1];
+        const options = rpcMiddlewareOptions({ commandId: sameCommandId, input: { articleId } });
 
         // Attempt 1: ClearanceLive holds asset A, then ScheduleArticle rejects -> rollback releases A
         const attempt1: unknown = yield* Effect.scoped(
@@ -197,41 +225,40 @@ describe("Blogs ClearanceLive per-attempt hold isolation (C-07)", () => {
         // Models Media's Asset.holders as a set per (assetId, articleId), not ref-counted.
         const heldAssets = new Set<MediaAssetId>();
         const releasedAssets: Array<MediaAssetId> = [];
-        let liveArticle: ArticleState = {
-          _tag: "Created",
-          workspaceId,
+        let liveArticle: WrittenArticle = makeArticle({
           content: contentOf("Original published title", null),
-          held: [],
-          change: null,
-          status: { _tag: "Published", platformPostId: "site-post-1", unpublishedAt: null },
-        } as unknown as ArticleState;
+          status: {
+            _tag: "Published",
+            schedule: { at: scheduledAt, timeZone: TimeZone.make("Europe/Paris") },
+            platformPostId: "site-post-1",
+            permalink: null,
+            publishedAt: scheduledAt,
+            updatedAt: null,
+            unpublishedAt: null,
+          },
+        });
 
         const req1Entered = yield* Deferred.make<void>();
         const req2Entered = yield* Deferred.make<void>();
         const allowReq1Commit = yield* Deferred.make<void>();
         const req1Committed = yield* Deferred.make<void>();
 
-        const fakeMedia = {
-          HoldAsset: (input: { readonly assetId: MediaAssetId }) =>
-            Effect.sync(() => {
-              heldAssets.add(input.assetId);
-              return { events: [] };
-            }),
-          ReleaseAsset: (input: { readonly assetId: MediaAssetId }) =>
-            Effect.sync(() => {
-              heldAssets.delete(input.assetId);
-              releasedAssets.push(input.assetId);
-              return { events: [] };
-            }),
-          Delivery: () => Effect.succeed({ kind: "image" as const }),
-        };
-
         const holds = ArticleHoldsLive.pipe(
           Layer.provide(
-            Layer.succeed(
-              MediaInternalApi.Client,
-              fakeMedia as unknown as typeof MediaInternalApi.Client.Service,
-            ),
+            mockMediaClient({
+              HoldAsset: (input) =>
+                Effect.sync(() => {
+                  heldAssets.add(input.assetId);
+                  return stubReceipt(`Asset:${input.assetId}`, undefined);
+                }),
+              ReleaseAsset: (input) =>
+                Effect.sync(() => {
+                  heldAssets.delete(input.assetId);
+                  releasedAssets.push(input.assetId);
+                  return stubReceipt(`Asset:${input.assetId}`, undefined);
+                }),
+              Delivery: stubImageDelivery,
+            }),
           ),
         );
         const reader = Layer.succeed(ArticleReader, {
@@ -260,14 +287,14 @@ describe("Blogs ClearanceLive per-attempt hold isolation (C-07)", () => {
           },
         };
 
-        const opts1 = {
-          payload: { commandId: "cmd-upd-1", input: { articleId, content: req1Content } },
-          headers: Headers.empty,
-        } as unknown as Parameters<typeof middleware>[1];
-        const opts2 = {
-          payload: { commandId: "cmd-upd-2", input: { articleId, content: req2Content } },
-          headers: Headers.empty,
-        } as unknown as Parameters<typeof middleware>[1];
+        const opts1 = rpcMiddlewareOptions({
+          commandId: "cmd-upd-1",
+          input: { articleId, content: req1Content },
+        });
+        const opts2 = rpcMiddlewareOptions({
+          commandId: "cmd-upd-2",
+          input: { articleId, content: req2Content },
+        });
 
         // Both requests read `before = []` concurrently and hold `assetId` (+ `secondAssetId` on req2).
         const f1 = yield* middleware(
@@ -277,7 +304,7 @@ describe("Blogs ClearanceLive per-attempt hold isolation (C-07)", () => {
             liveArticle = {
               ...liveArticle,
               change: { _tag: "Update", change: 1, content: req1Content, held: [assetId] },
-            } as unknown as ArticleState;
+            };
             yield* Deferred.succeed(req1Committed, undefined);
             return "committed" as const;
           }) as never,
@@ -316,27 +343,22 @@ describe("Blogs ClearanceLive per-attempt hold isolation (C-07)", () => {
         const releaseCommandIds: Array<string> = [];
         let liveArticle: ArticleState = draftArticle;
 
-        const fakeMedia = {
-          HoldAsset: () =>
-            Effect.sync(() => {
-              assetHeld = true;
-              return { events: [] };
-            }),
-          ReleaseAsset: (_input: unknown, options?: { readonly commandId?: string }) =>
-            Effect.sync(() => {
-              releaseCommandIds.push(options?.commandId ?? "");
-              assetHeld = false;
-              return { events: [] };
-            }),
-          Delivery: () => Effect.succeed({ kind: "image" as const }),
-        };
-
         const holds = ArticleHoldsLive.pipe(
           Layer.provide(
-            Layer.succeed(
-              MediaInternalApi.Client,
-              fakeMedia as unknown as typeof MediaInternalApi.Client.Service,
-            ),
+            mockMediaClient({
+              HoldAsset: () =>
+                Effect.sync(() => {
+                  assetHeld = true;
+                  return stubReceipt(`Asset:${assetId}`, undefined);
+                }),
+              ReleaseAsset: (_input, options) =>
+                Effect.sync(() => {
+                  releaseCommandIds.push(options?.commandId ?? "");
+                  assetHeld = false;
+                  return stubReceipt(`Asset:${assetId}`, undefined);
+                }),
+              Delivery: stubImageDelivery,
+            }),
           ),
         );
         const reader = Layer.succeed(ArticleReader, {
@@ -355,10 +377,10 @@ describe("Blogs ClearanceLive per-attempt hold isolation (C-07)", () => {
           Layer.provide(Layer.mergeAll(holds, reader, approvals, plan)),
         );
         const middleware = yield* Clearance.pipe(Effect.provide(layer));
-        const options = {
-          payload: { commandId: "cmd-schedule-timeout", input: { articleId } },
-          headers: Headers.empty,
-        } as unknown as Parameters<typeof middleware>[1];
+        const options = rpcMiddlewareOptions({
+          commandId: "cmd-schedule-timeout",
+          input: { articleId },
+        });
 
         // Command commits ScheduleArticle (article.held = [assetId]), then fails post-commit ConsistencyTimeout.
         const err = yield* Effect.scoped(

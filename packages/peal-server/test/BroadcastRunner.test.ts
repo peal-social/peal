@@ -6,7 +6,6 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalApi.api";
 import { BroadcastId } from "peal-domain-inbox/Broadcast/Broadcast.id";
 import { BroadcastStore, memoryBroadcastStore } from "peal-domain-inbox/Broadcast/BroadcastStore";
 import { ContactId } from "peal-domain-inbox/Contact/Contact.id";
@@ -19,6 +18,7 @@ import { executeBroadcast, sweepBroadcasts } from "../src/Inbox/BroadcastRunner.
 import { InboxGate } from "../src/Inbox/GateLive.ts";
 import type { InboxAdapter } from "../src/Inbox/InboxPlatforms.ts";
 import type { Secret } from "../src/SocialAccounts/TokenVault.ts";
+import { mockBillingClient, stubReceipt, stubView } from "./stubs.ts";
 
 // Regression tests for BroadcastRunner C-22:
 // - CancelledIsTerminal: concurrent cancel during delivery must never be overwritten.
@@ -38,13 +38,13 @@ const syntheticSecret: Secret = {
 };
 
 const makeBillingStub = () =>
-  Layer.succeed(BillingInternalApi.Client, {
-    Payer: {
-      get: (workspaceId: WorkspaceId) => Effect.succeed({ workspaceId, customerId: workspaceId }),
-    },
-    ClaimUsage: () => Effect.succeed({ events: [] }),
-    ReturnUsage: () => Effect.succeed({ events: [] }),
-  } as unknown as typeof BillingInternalApi.Client.Service);
+  mockBillingClient({
+    Payer: stubView((workspaceId: WorkspaceId) =>
+      Effect.succeed({ workspaceId, customerId: workspaceId }),
+    ),
+    ClaimUsage: () => Effect.succeed(stubReceipt("Billing:stub", { metered: false, used: 0 })),
+    ReturnUsage: () => Effect.succeed(stubReceipt("Billing:stub", undefined)),
+  });
 
 const makePartnersStub = () =>
   Layer.succeed(Partners, {
@@ -61,16 +61,18 @@ const makeGate = (
     through: (_socialAccountId, call) => {
       const adapter: InboxAdapter = {
         messages: {
-          send: (input: {
-            readonly platformConversationId: string;
-            readonly idempotencyKey: string;
-          }) =>
-            onSend({
-              platformConversationId: input.platformConversationId,
-              idempotencyKey: input.idempotencyKey,
-            }),
+          read: () => Effect.die(new Error("unused in BroadcastRunner test")),
+          send: (input) =>
+            Effect.map(
+              onSend({
+                platformConversationId: input.platformConversationId,
+                idempotencyKey: input.idempotencyKey,
+              }),
+              (sent) => ({ ...sent, permalink: null }),
+            ),
+          find: () => Effect.die(new Error("unused in BroadcastRunner test")),
         },
-      } as unknown as InboxAdapter;
+      };
       return call({
         adapter,
         secret: syntheticSecret,

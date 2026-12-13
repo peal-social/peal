@@ -31,7 +31,7 @@ import { AuthLive, inMemorySecret } from "../src/Auth/Auth.ts";
 import { servePeal } from "../src/Http.ts";
 import { outsideInMemory } from "../src/Outside.ts";
 import { hostPeal, MemoryStores } from "../src/PealLive.ts";
-import type { AnyAdapter, Grant } from "../src/Platforms/Adapter.ts";
+import type { AnyAdapter, Grant, PlatformAdapter } from "../src/Platforms/Adapter.ts";
 import { PlatformCalls } from "../src/Platforms/Calls.ts";
 import { Unavailable } from "../src/Platforms/Refusal/Unavailable.ts";
 import { Unusable } from "../src/Platforms/Refusal/Unusable.ts";
@@ -288,15 +288,46 @@ describe("the platforms' lookups, through the account's gate", () => {
       maxVideoDurationMs: 600_000,
     },
   };
-  const tiktok = (posting: TikTokPosting) =>
+  const unusedAdapter = {
+    capabilities: { server: false, threads: false, maxMedia: 1, lookUp: false },
+    signIn: {
+      _tag: "Redirect" as const,
+      start: () => Effect.die(new Error("unused in PublishingReads test")),
+      complete: () => Effect.die(new Error("unused in PublishingReads test")),
+    },
+    publish: () => Effect.die(new Error("unused in PublishingReads test")),
+    resume: () => Effect.die(new Error("unused in PublishingReads test")),
+  };
+  const tiktok = (posting: TikTokPosting): AnyAdapter =>
     ({
+      ...unusedAdapter,
       platform: "tiktok",
       takesPhotos: false,
       creator: () => Effect.succeed(posting),
-    }) as unknown as AnyAdapter;
-  const pinterest = {
+    }) as PlatformAdapter & {
+      readonly takesPhotos: boolean;
+      readonly creator: () => Effect.Effect<TikTokPosting>;
+    };
+  const pinterest: PlatformAdapter & {
+    readonly lookup: (
+      grant: Grant,
+      ask: { readonly _tag: string },
+    ) => Effect.Effect<
+      | {
+          readonly _tag: "PinterestBoards";
+          readonly boards: ReadonlyArray<{
+            readonly id: string;
+            readonly name: string;
+            readonly privacy: null;
+          }>;
+          readonly cursor: null;
+        }
+      | undefined
+    >;
+  } = {
+    ...unusedAdapter,
     platform: "pinterest",
-    lookup: (_: Grant, ask: { readonly _tag: string }) =>
+    lookup: (_, ask) =>
       Effect.succeed(
         ask._tag === "PinterestBoards"
           ? {
@@ -306,7 +337,7 @@ describe("the platforms' lookups, through the account's gate", () => {
             }
           : undefined,
       ),
-  } as unknown as AnyAdapter;
+  };
   /** A gate that hands every call a synthetic grant, or refuses as told. */
   const gate = (refusal?: Unusable | Unavailable) =>
     Layer.succeed(

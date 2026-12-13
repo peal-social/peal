@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
+import type * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Post, quiet, stays, startsOnce } from "../src/Post/Post.aggregate.ts";
 import { applyAll, type PostState } from "../src/Post/PostState.ts";
@@ -55,24 +56,17 @@ const outcomeOf = (kind: "live" | "unknown" | "unavailable" | "badRequest", n: n
           retryAfterMillis: null,
         };
 
-const decide = Post.definition.decide as unknown as {
-  readonly StartCall: (
-    s: PostState,
-    cmd: StartCall,
-    ctx: { readonly now: DateTime.Utc },
-  ) => ReadonlyArray<never>;
-  readonly EndCall: (
-    s: PostState,
-    cmd: EndCall,
-    ctx: { readonly now: DateTime.Utc },
-  ) => ReadonlyArray<never>;
-};
+const decide = Post.definition.decide;
+
+const eventsOf = <E>(
+  decision: ReadonlyArray<E> | Effect.Effect<ReadonlyArray<E>>,
+): ReadonlyArray<E> => (Array.isArray(decision) ? decision : []);
 
 type StartCallDecide = (
   s: PostState,
   cmd: StartCall,
-  ctx: { readonly now: DateTime.Utc },
-) => ReadonlyArray<never>;
+  ctx: Parameters<typeof decide.StartCall>[2],
+) => ReturnType<typeof decide.StartCall>;
 
 // Runs the steps on the post, and answers whether the rule held after each.
 const holds = (
@@ -108,7 +102,19 @@ const holds = (
         part: step.part,
         attempt: step.attempt,
       });
-      state = applyAll(state, startCall(state, command, { now }), now);
+      state = applyAll(
+        state,
+        eventsOf(
+          startCall(state, command, {
+            id: postId,
+            commandId: `start:${n}`,
+            stream: `Post:${postId}`,
+            version: n,
+            now,
+          }),
+        ),
+        now,
+      );
     } else {
       const command = EndCall.make({
         postId,
@@ -118,7 +124,19 @@ const holds = (
         attempt: step.attempt,
         outcome: outcomeOf(step.outcome, n),
       });
-      state = applyAll(state, decide.EndCall(state, command, { now }), now);
+      state = applyAll(
+        state,
+        eventsOf(
+          decide.EndCall(state, command, {
+            id: postId,
+            commandId: `end:${n}`,
+            stream: `Post:${postId}`,
+            version: n,
+            now,
+          }),
+        ),
+        now,
+      );
     }
     if (state._tag === "Created" && !state.targets.every((target) => startsOnce(target.calls)))
       return false;

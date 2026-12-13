@@ -130,20 +130,17 @@ const urlOf = (path: string) =>
     return `http://127.0.0.1:${address.port}${path}`;
   });
 
-/** Node's WebSocket, which takes headers as a server-side client does; a browser sends its cookies itself. */
-const NodeWebSocket = globalThis.WebSocket as unknown as new (
-  url: string,
-  init: { readonly headers: Record<string, string> },
-) => WebSocket;
-
 /** The access Api over the WebSocket protocol, at `path` on the served server, as `person`'s browser. */
 const overWebSocket = (person: Person, path: string) =>
   Effect.gen(function* () {
     const url = yield* urlOf(path);
     const sockets = Layer.succeed(
       Socket.WebSocketConstructor,
+      // Node's WebSocket takes `{ headers }` as its second argument; browsers send cookies automatically.
       (socketUrl: string) =>
-        new NodeWebSocket(socketUrl, { headers: { cookie: person.cookie, origin } }),
+        new globalThis.WebSocket(socketUrl, {
+          headers: { cookie: person.cookie, origin },
+        } as never),
     );
     return yield* AccessApi.clientWebSocket(url).pipe(
       Effect.provide([FetchHttpClient.layer, sockets]),

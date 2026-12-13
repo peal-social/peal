@@ -45,11 +45,10 @@ const attributesOf = (type: string, id: string, props: Props): Props => ({
   ...identifiers[type]?.(id, props),
 });
 
-const recordingProvider = (type: string) => ({
+const recordingProvider = <R extends ResourceLike>(type: string): ProviderService<R> => ({
   list: () => Effect.succeed([]),
   read: () => Effect.undefined,
-  reconcile: ({ id, news }: { readonly id: string; readonly news: Props }) =>
-    Effect.succeed(attributesOf(type, id, news)),
+  reconcile: ({ id, news }) => Effect.succeed(attributesOf(type, id, (news ?? {}) as Props) as any),
   delete: () => Effect.void,
 });
 
@@ -58,8 +57,7 @@ const recordingCollection: ProviderCollectionService = {
   // SAFETY: the engine hands each provider its own resource's props and
   // stores what it answers; a recording provider answers with the props
   // and the outputs the program reads, which the tests pin.
-  get: <R extends ResourceLike>(type: string) =>
-    recordingProvider(type) as unknown as ProviderService<R>,
+  get: <R extends ResourceLike>(type: string) => recordingProvider<R>(type),
   providers: {},
 };
 

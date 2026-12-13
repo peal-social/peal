@@ -21,17 +21,20 @@ const readFallback = (env: Record<string, string>) =>
   serverWriterFallback.pipe(Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown(env))));
 
 const makeStubModel = (handlers: {
-  readonly generateText?: () => Effect.Effect<unknown, AiError.AiError>;
-  readonly generateObject?: () => Effect.Effect<unknown, AiError.AiError>;
-  readonly streamText?: () => Stream.Stream<unknown, AiError.AiError>;
-}): LanguageModel.LanguageModel =>
-  ({
-    [LanguageModel.TypeId]: LanguageModel.TypeId,
-    generateText: () => handlers.generateText?.() ?? Effect.succeed({ text: "ok" }),
-    generateObject: () => handlers.generateObject?.() ?? Effect.succeed({ value: { ok: true } }),
-    streamText: () =>
-      handlers.streamText?.() ?? Stream.succeed({ type: "text-delta", delta: "ok" }),
-  }) as unknown as LanguageModel.LanguageModel;
+  readonly generateText?: (
+    options: LanguageModel.ProviderOptions,
+  ) => Effect.Effect<Array<any>, AiError.AiError>;
+  readonly streamText?: (
+    options: LanguageModel.ProviderOptions,
+  ) => Stream.Stream<any, AiError.AiError>;
+}) =>
+  LanguageModel.make({
+    generateText: (options) =>
+      handlers.generateText?.(options) ?? Effect.succeed([{ type: "text", text: "ok" }]),
+    streamText: (options) =>
+      handlers.streamText?.(options) ??
+      Stream.succeed({ type: "text-delta", id: "1", delta: "ok" }),
+  });
 
 const rateLimitError = AiError.make({
   module: "Anthropic",
@@ -134,27 +137,31 @@ describe("fallback writer rotation", () => {
     () =>
       Effect.gen(function* () {
         const fallbackCalls = yield* Ref.make(0);
-        const primary = makeStubModel({
-          generateText: () => Effect.fail(creditLowError),
-          generateObject: () => Effect.fail(rateLimitError),
+        const primary = yield* makeStubModel({
+          generateText: (options) =>
+            Effect.fail(options.responseFormat.type === "json" ? rateLimitError : creditLowError),
         });
-        const fallback = makeStubModel({
-          generateText: () =>
-            Ref.update(fallbackCalls, (n) => n + 1).pipe(Effect.as({ text: "from-google" })),
-          generateObject: () =>
+        const fallback = yield* makeStubModel({
+          generateText: (options) =>
             Ref.update(fallbackCalls, (n) => n + 1).pipe(
-              Effect.as({ value: { text: "from-google-obj" } }),
+              Effect.as([
+                {
+                  type: "text",
+                  text:
+                    options.responseFormat.type === "json"
+                      ? JSON.stringify({ text: "from-google-obj" })
+                      : "from-google",
+                },
+              ]),
             ),
         });
 
         const model = withFallbackLanguageModel(primary, fallback);
-        const textResult = (yield* model.generateText({ prompt: "hi" })) as unknown as {
-          readonly text: string;
-        };
-        const objResult = (yield* model.generateObject({
+        const textResult = yield* model.generateText({ prompt: "hi" });
+        const objResult = yield* model.generateObject({
           prompt: "hi",
           schema: Schema.Struct({ text: Schema.String }),
-        })) as unknown as { readonly value: { readonly text: string } };
+        });
 
         assert.strictEqual(textResult.text, "from-google");
         assert.strictEqual(objResult.value.text, "from-google-obj");
@@ -165,11 +172,12 @@ describe("fallback writer rotation", () => {
   it.effect("does not rotate on content policy errors", () =>
     Effect.gen(function* () {
       const fallbackCalls = yield* Ref.make(0);
-      const primary = makeStubModel({
+      const primary = yield* makeStubModel({
         generateText: () => Effect.fail(contentPolicyError),
       });
-      const fallback = makeStubModel({
-        generateText: () => Ref.update(fallbackCalls, (n) => n + 1).pipe(Effect.as({ text: "no" })),
+      const fallback = yield* makeStubModel({
+        generateText: () =>
+          Ref.update(fallbackCalls, (n) => n + 1).pipe(Effect.as([{ type: "text", text: "no" }])),
       });
 
       const model = withFallbackLanguageModel(primary, fallback);
@@ -181,22 +189,26 @@ describe("fallback writer rotation", () => {
 
   it.effect("rotates streamText only when primary fails before emitting chunks", () =>
     Effect.gen(function* () {
-      const primaryBeforeChunk = makeStubModel({
+      const primaryBeforeChunk = yield* makeStubModel({
         streamText: () => Stream.fail(quotaExhaustedError),
       });
-      const fallback = makeStubModel({
-        streamText: () => Stream.succeed({ type: "text-delta", delta: "fallback-chunk" }),
+      const fallback = yield* makeStubModel({
+        streamText: () => Stream.succeed({ type: "text-delta", id: "1", delta: "fallback-chunk" }),
       });
 
-      const rotated = (yield* withFallbackLanguageModel(primaryBeforeChunk, fallback)
+      const rotated = yield* withFallbackLanguageModel(primaryBeforeChunk, fallback)
         .streamText({ prompt: "hi" })
-        .pipe(Stream.runCollect)) as ReadonlyArray<unknown>;
-      assert.deepStrictEqual(rotated, [{ type: "text-delta", delta: "fallback-chunk" }]);
+        .pipe(Stream.runCollect);
+      assert.strictEqual(rotated.length, 1);
+      assert.strictEqual(rotated[0]?.type, "text-delta");
+      if (rotated[0]?.type === "text-delta") {
+        assert.strictEqual(rotated[0].delta, "fallback-chunk");
+      }
 
-      const primaryMidStream = makeStubModel({
+      const primaryMidStream = yield* makeStubModel({
         streamText: () =>
           Stream.concat(
-            Stream.succeed({ type: "text-delta", delta: "partial" }),
+            Stream.succeed({ type: "text-delta", id: "1", delta: "partial" }),
             Stream.fail(rateLimitError),
           ),
       });

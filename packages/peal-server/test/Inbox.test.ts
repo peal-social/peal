@@ -778,7 +778,7 @@ for (const [where, [store, available]] of Object.entries(stores)) {
               );
 
               // Meta delivery and read receipts emit MessageDelivered and MessageRead with IDs & instants only.
-              const receipts: Array<Record<string, unknown>> = [];
+              const receipts: Array<Parameters<typeof InboxAnnouncements.Service.announce>[0]> = [];
               const receiptBody = JSON.stringify({
                 object: "page",
                 entry: [
@@ -803,7 +803,7 @@ for (const [where, [store, available]] of Object.entries(stores)) {
                   InboxAnnouncements.of({
                     announce: (fact) =>
                       Effect.sync(() => {
-                        receipts.push(fact as unknown as Record<string, unknown>);
+                        receipts.push(fact);
                       }),
                   }),
                 ),
@@ -811,15 +811,13 @@ for (const [where, [store, available]] of Object.entries(stores)) {
               assert.isTrue(
                 receipts.some(
                   (fact) =>
-                    fact["_tag"] === "MessageDelivered" &&
-                    fact["messageId"] === `m-delivered-${name}`,
+                    fact._tag === "MessageDelivered" && fact.messageId === `m-delivered-${name}`,
                 ),
               );
               assert.isTrue(
                 receipts.some(
                   (fact) =>
-                    fact["_tag"] === "MessageRead" &&
-                    fact["messageId"] === "watermark:1764500001000",
+                    fact._tag === "MessageRead" && fact.messageId === "watermark:1764500001000",
                 ),
               );
 

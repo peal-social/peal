@@ -184,6 +184,7 @@ export default defineConfig({
     "peal-design/use-null-for-empty-model": "error",
     "oxc/no-accumulating-spread": "error",
     "anti-slop/no-array-filter-map": "error",
+    "anti-slop/no-chained-type-assertions": "error",
     "anti-slop/no-module-mocking": "error",
     "anti-slop/no-object-parameters": "error",
     "anti-slop/no-reduce-accumulator-copy": "error",
@@ -700,6 +701,27 @@ export default defineConfig({
       files: ["packages/peal-ui/**", "packages/peal-web/**"],
       rules: {
         "anti-slop/no-array-filter-map": "off",
+        "anti-slop/no-chained-type-assertions": "off",
+      },
+    },
+    {
+      // Three single-line upstream / type-erasure boundaries where TypeScript
+      // has no safe overlap without an intermediate `unknown`:
+      // - `Telemetry.ts`: `@distilled.cloud/axiom` types `customWebhook.url` and
+      //   `.body` as `string` while runtime `unwrapRedactedDeep` unwraps `Redacted`.
+      // - `ToolCatalog.ts`: `@alchemy.run/domain/Ai`'s `ApiToolkit` returns
+      //   `Toolkit<Record<string, Tool.Any>>`, whose `Tool.Any` leaks `any` into
+      //   `built.handle`'s Effect requirements channel.
+      // - `PealLive.ts`: `hostPeal` erases `RP | RS` on `shared` and restores it
+      //   via `outward` so 17 hosted models typecheck on concrete services instead
+      //   of blowing up generic `Layer` instantiation time.
+      files: [
+        "packages/peal-mcp/src/ToolCatalog.ts",
+        "packages/peal-server/src/PealLive.ts",
+        "packages/peal-stacks/stages/telemetry/src/Telemetry.ts",
+      ],
+      rules: {
+        "anti-slop/no-chained-type-assertions": "off",
       },
     },
   ],

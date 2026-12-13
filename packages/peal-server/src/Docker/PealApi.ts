@@ -1,10 +1,10 @@
 import * as Docker from "@alchemy.run/docker";
 import * as Http from "alchemy/Http";
+import * as Output from "alchemy/Output";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
-import type * as Redacted from "effect/Redacted";
 import { routesOf } from "../Http.ts";
 import { Ports } from "../Ports.ts";
 import { ProductAnalyticsLive } from "../ProductAnalytics/ProductAnalyticsLive.ts";
@@ -71,13 +71,13 @@ export default class PealApi extends Docker.Service<PealApi>()(
         { name: postgres.network.name },
         ...(edge === undefined ? [] : [{ name: edge.name, aliases: [edgeOrigins.api.alias] }]),
       ],
-      environment: {
-        INDEX_DATABASE_URL: postgres.url as unknown as Redacted.Redacted<string>,
+      environment: Output.map(postgres.url, (INDEX_DATABASE_URL) => ({
+        INDEX_DATABASE_URL,
         // Its heap, within its share of the server (`Memory.ts`): a swarm service takes no memory limit.
         NODE_OPTIONS: nodeMemoryOptions(budget, "api"),
         // The stage's own settings, which the server reads at start.
         ...serverEnvironment(settings),
-      },
+      })),
       // A read-only root, with /tmp the one writable place (the migrations
       // are unpacked there). A swarm service takes no tmpfs (Alchemy's
       // `Docker.Service` mounts volumes and binds only): a volume of its own.

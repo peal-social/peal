@@ -126,10 +126,7 @@ export const WebhooksLive = Layer.effect(
               type: payload.type,
               occurredAt: round.occurredAt,
               resourceId: round.postId,
-              facts: factsFromAnnouncement(
-                payload.type,
-                payload.data as unknown as Record<string, unknown>,
-              ),
+              facts: factsFromAnnouncement(payload.type, { ...payload.data }),
             });
           }
         }).pipe(Effect.provide(context)),

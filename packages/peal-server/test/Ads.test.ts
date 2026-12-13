@@ -28,6 +28,7 @@ import { Insights, MemoryInsights } from "peal-domain-ads/Reads/Insights";
 import { Syncing, SyncingLive } from "peal-domain-ads/Reads/Syncing.policy";
 import { TimeZone } from "peal-domain-ads/TimeZone";
 import type { PostState } from "peal-domain-publishing/Post/PostState";
+import type { Target as PostTarget } from "peal-domain-publishing/Post/Target";
 import { type Actor, member } from "peal-domain-shared/Actor";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
@@ -252,30 +253,29 @@ describe("what publishing holds for a boost", () => {
   const targetId = PostTargetId.make("target-synthetic");
   const socialAccountId = SocialAccountId.make("social-account-synthetic");
   const at = DateTime.makeUnsafe("2026-11-30T09:00:00Z");
-  const post = (status: unknown, options?: unknown): PostState =>
-    ({
-      _tag: "Created",
-      workspaceId: ws,
-      authorId: null,
-      content: { parts: [] },
-      targets: [
-        {
-          targetId,
-          socialAccountId,
-          round: 1,
-          liveParts: [],
-          calls: [],
-          dueAt: null,
-          status,
-          ...(options === undefined ? {} : { options }),
-        },
-      ],
-      revision: 1,
-      requests: 0,
-      approvedSubject: null,
-      status: { _tag: "Draft" },
-    }) as unknown as PostState;
-  const published = {
+  const post = (status: PostTarget["status"], options?: PostTarget["options"]): PostState => ({
+    _tag: "Created",
+    workspaceId: ws,
+    authorId: null,
+    content: { parts: [] },
+    targets: [
+      {
+        targetId,
+        socialAccountId,
+        round: 1,
+        liveParts: [],
+        calls: [],
+        dueAt: null,
+        status,
+        ...(options === undefined ? {} : { options }),
+      },
+    ],
+    revision: 1,
+    requests: 0,
+    approvedSubject: null,
+    status: { _tag: "Draft" },
+  });
+  const published: PostTarget["status"] = {
     _tag: "Published",
     publishedAt: at,
     platformPostId: "page-post-1",
@@ -310,7 +310,11 @@ describe("what publishing holds for a boost", () => {
       "notFeedPost",
     );
     assert.strictEqual(
-      reason(post(published, { platform: "instagram", format: "reel" })),
+      reason(post(published, { platform: "facebook", format: "reel" })),
+      "notFeedPost",
+    );
+    assert.strictEqual(
+      reason(post(published, { platform: "instagram", format: "story" })),
       "notFeedPost",
     );
   });
@@ -439,7 +443,7 @@ describe("ads sweep vs forgetting", () => {
           status: "active",
         });
         const stream = `AdAccount:${adAccountId}`;
-        const adAccountLayer = Layer.succeed(AdAccount, {
+        const adAccountLayer = Layer.mock(AdAccount, {
           get: () =>
             Effect.succeed({
               _tag: "Connected" as const,
@@ -451,7 +455,7 @@ describe("ads sweep vs forgetting", () => {
               timeZone: event.timeZone,
               status: event.status,
             }),
-        } as unknown as AdAccount["Service"]);
+        });
         const ledgerLayer = Layer.succeed(AccountLedger.Progress, {
           history: Effect.succeed({ complete: true }),
           caughtUp: (receipt) =>

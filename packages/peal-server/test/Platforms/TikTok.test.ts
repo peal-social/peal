@@ -9,7 +9,6 @@ import { Key } from "peal-domain-media/Asset/Key";
 import type { TikTokOptions } from "peal-domain-publishing/Rules/TargetOptions";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { MemoryGate } from "peal-domain-social-accounts/Gate";
-import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
 import type { File, PublishCall } from "../../src/Platforms/Adapter.ts";
 import { CallNotes, MemoryCallNotes } from "../../src/Platforms/CallNotes.ts";
 import { PlatformCalls, PlatformCallsLive } from "../../src/Platforms/Calls.ts";
@@ -29,6 +28,7 @@ import { tiktokMetrics } from "../../src/Platforms/TikTok/TikTokMetrics.ts";
 import { tokenCipherOf } from "../../src/SocialAccounts/TokenCipher.ts";
 import { MemoryTokenRows } from "../../src/SocialAccounts/TokenRows.ts";
 import { type Secret, TokenVault, TokenVaultLive } from "../../src/SocialAccounts/TokenVault.ts";
+import { connectedAccess, mockSocialAccountsClient, stubReceipt, stubView } from "../stubs.ts";
 import { fakeHttp } from "./fakeServers.ts";
 import { callOf, scripted, socialAccountId, workspaceId } from "./support.ts";
 import {
@@ -919,30 +919,24 @@ describe("TikTok", () => {
             Layer.provide(Layer.mergeAll(MemoryTokenRows, tokenCipherOf(keyring))),
           );
           let renewalsRecorded = 0;
-          const socialAccountsClient = Layer.succeed(SocialAccountsInternalApi.Client, {
-            Access: {
-              get: () =>
-                Effect.succeed({
-                  _tag: "Connected" as const,
+          const socialAccountsClient = mockSocialAccountsClient({
+            Access: stubView(() =>
+              Effect.succeed(
+                connectedAccess({
                   workspaceId,
-                  platform: "tiktok" as const,
-                  disabled: false,
-                  reconnectNeeded: false,
+                  platform: "tiktok",
                   scopes: ["user.info.basic", "user.info.profile", "video.publish"],
                   generation: 1,
-                  lifetime: {
-                    _tag: "Renewable" as const,
-                    expiresAt: DateTime.makeUnsafe("2099-01-01T00:00:00Z"),
-                  },
-                  accountId: socialAccountId,
                 }),
-            },
+              ),
+            ),
             RecordRenewal: () =>
               Effect.sync(() => {
                 renewalsRecorded += 1;
+                return stubReceipt(`Account:${socialAccountId}`, undefined, renewalsRecorded);
               }),
-            RejectToken: () => Effect.void,
-          } as unknown as typeof SocialAccountsInternalApi.Client.Service);
+            RejectToken: () => Effect.succeed(stubReceipt(`Account:${socialAccountId}`, undefined)),
+          });
           const base = Layer.mergeAll(
             withInt64s(http.layer),
             Files,

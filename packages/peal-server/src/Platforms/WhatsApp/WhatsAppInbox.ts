@@ -95,27 +95,35 @@ const buildTemplateComponents = (
   template: MessageTemplate,
 ): Array<TemplateComponent> | undefined => {
   if (template.components === undefined || template.components.length === 0) return undefined;
-  return template.components.map(
-    (comp) =>
-      ({
-        type: comp.type,
-        ...(comp.subType === undefined ? {} : { sub_type: comp.subType }),
-        ...(comp.index === undefined ? {} : { index: String(comp.index) }),
-        ...(comp.parameters === undefined
-          ? {}
-          : {
-              parameters: comp.parameters.map((param) => {
-                if (param.type === "text") {
-                  return { type: "text", text: param.text ?? "" };
-                }
-                if (param.type === "image" || param.type === "video" || param.type === "document") {
-                  return { type: param.type, [param.type]: { link: param.url ?? "" } };
-                }
-                return { type: param.type, text: param.text ?? "" };
-              }),
-            }),
-      }) as unknown as TemplateComponent,
-  );
+  return template.components.map((comp): TemplateComponent => {
+    const parameters = comp.parameters?.map((param) => {
+      if (param.type === "text") {
+        return { type: "text", text: param.text ?? "" };
+      }
+      if (param.type === "image" || param.type === "video" || param.type === "document") {
+        return { type: param.type, [param.type]: { link: param.url ?? "" } };
+      }
+      return { type: param.type, text: param.text ?? "" };
+    });
+    const shared = {
+      ...(comp.subType === undefined ? {} : { sub_type: comp.subType }),
+      ...(comp.index === undefined ? {} : { index: String(comp.index) }),
+      ...(parameters === undefined ? {} : { parameters }),
+    };
+    switch (comp.type) {
+      case "header":
+        return { type: "header", ...shared };
+      case "body":
+        return { type: "body", ...shared };
+      case "button":
+        return {
+          type: "button",
+          sub_type: comp.subType ?? "quick_reply",
+          index: String(comp.index ?? 0),
+          parameters: parameters ?? [],
+        };
+    }
+  });
 };
 
 /** Builds a WhatsApp Cloud API `sendMessage` request body from Peal's unified DM payload. */
