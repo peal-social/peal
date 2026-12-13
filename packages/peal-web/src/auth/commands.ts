@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 import { Command } from "effect/ui";
 import {
   broadcastAuthEvent,
+  clearPendingOAuthContext,
   clearSessionHint,
   fetchCurrentSessionEffect,
   handleDomainRefusalEffect,
@@ -146,6 +147,7 @@ export const makeAuthCommandsLayer = (options?: {
     ),
     PurgeAuthCacheCommand.toLayer(({ userId, clearHint, broadcastSwitchTo }) =>
       Effect.gen(function* () {
+        clearPendingOAuthContext();
         if (clearHint) {
           clearSessionHint();
         }

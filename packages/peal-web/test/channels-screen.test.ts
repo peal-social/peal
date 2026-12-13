@@ -718,10 +718,10 @@ describe("peal-web live ChannelsScreen and ConnectCallbackScreen", () => {
             "synthetic-reconnect-secret",
           );
           yield* play.click(HtmlLocator.role("button", { name: "Connect Bluesky" }));
-          // Submitting disables Cancel/Close and blocks Escape dismissal
+          // Submitting disables Cancel & Close and blocks Dialog RequestedClose (backdrop click)
           yield* play.expect(HtmlLocator.role("button", { name: "Cancel" })).toBeDisabled();
-          yield* play.press("Escape");
-          yield* play.expectIgnored();
+          yield* play.expect(HtmlLocator.role("button", { name: "Close" })).toBeDisabled();
+          yield* play.click(Locator.attr("data-dialog-backdrop"));
           yield* play
             .expect(HtmlLocator.role("heading", { name: "Reconnect Studio Primary" }))
             .toHaveCount(1);
@@ -729,7 +729,8 @@ describe("peal-web live ChannelsScreen and ConnectCallbackScreen", () => {
           yield* play
             .expect(Locator.inside(HtmlLocator.role("dialog"), HtmlLocator.role("alert")))
             .toHaveText("That account is already connected to a workspace.");
-          yield* play.click(HtmlLocator.role("button", { name: "Cancel" }));
+          // Once settled, backdrop click fires RequestedClose and dismisses the dialog
+          yield* play.click(Locator.attr("data-dialog-backdrop"));
           yield* play
             .expect(HtmlLocator.role("heading", { name: "Reconnect Studio Primary" }))
             .toHaveCount(0);

@@ -73,7 +73,6 @@ const en = {
   "auth.networkError": "Network error. Please try again.",
   "auth.verificationRequired": "Additional verification is required before signing in.",
   "route.callbackTitle": "Connecting channel",
-  "route.callbackDescription": "Completing social platform authorization for {platform}.",
   "route.reviewTitle": "Post review",
   "route.reviewDescription": "Review link ready for approval.",
   "route.dataDeletionTitle": "Data deletion status",

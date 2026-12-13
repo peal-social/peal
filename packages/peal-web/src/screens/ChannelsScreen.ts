@@ -259,6 +259,9 @@ const formatChannelDomainError = (failure: unknown): string => {
   if (typeof failure !== "object" || failure === null || !("_tag" in failure)) {
     return t("channels.error.action");
   }
+  if (extractDenialTagFromFailure(failure) === "SecondStepRequired") {
+    return t("connect.error.secondStep");
+  }
   const tagged = failure as {
     readonly _tag: unknown;
     readonly rejection?: { readonly _tag?: unknown } | undefined;
@@ -1272,11 +1275,11 @@ const ChannelInspectorPanel = Html.component({
               h.span
                 .class("min-w-0 break-words")
                 .children(
-                  present === null
-                    ? t("channels.inspector.reconnectReason.unknown")
-                    : reconnectReason === "tokenExpired"
-                      ? t("channels.inspector.reconnectReason.tokenExpired")
-                      : t("channels.inspector.reconnectReason.tokenRejected"),
+                  reconnectReason === "tokenExpired"
+                    ? t("channels.inspector.reconnectReason.tokenExpired")
+                    : reconnectReason === "tokenRejected"
+                      ? t("channels.inspector.reconnectReason.tokenRejected")
+                      : t("channels.inspector.reconnectReason.unknown"),
                 ),
             )
         : undefined,
