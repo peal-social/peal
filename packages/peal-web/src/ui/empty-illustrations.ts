@@ -197,3 +197,127 @@ export const EmptyCalendarIllustration = <Msg>(
         fill: "var(--peal-border-subtle)",
       }),
     );
+
+export const EmptyMediaIllustration = <Msg>(
+  h: Html.H<Msg>,
+  options: { readonly class?: string | undefined } = {},
+) =>
+  h
+    .el("svg")
+    .attrs({
+      class: cn("h-[84px] w-[112px] text-ink-tertiary", options.class),
+      viewBox: "0 0 112 84",
+      fill: "none",
+      "aria-hidden": "true",
+    })
+    .children(
+      h.el("rect").attrs({
+        x: "16",
+        y: "14",
+        width: "80",
+        height: "56",
+        rx: "10",
+        fill: "var(--peal-surface-subtle)",
+        stroke: "var(--peal-border-subtle)",
+        "stroke-width": "1",
+      }),
+      h.el("circle").attrs({
+        cx: "37",
+        cy: "32",
+        r: "6",
+        fill: "var(--peal-accent)",
+        "fill-opacity": "0.75",
+      }),
+      h.el("path").attrs({
+        d: "M24 60 L46 40 L60 52 L72 42 L88 60 H24 Z",
+        fill: "var(--peal-border-overlay)",
+      }),
+    );
+
+export const EmptyAnalyticsIllustration = <Msg>(
+  h: Html.H<Msg>,
+  options: { readonly class?: string | undefined } = {},
+) =>
+  h
+    .el("svg")
+    .attrs({
+      class: cn("h-[84px] w-[112px] text-ink-tertiary", options.class),
+      viewBox: "0 0 112 84",
+      fill: "none",
+      "aria-hidden": "true",
+    })
+    .children(
+      h.el("rect").attrs({
+        x: "16",
+        y: "14",
+        width: "80",
+        height: "56",
+        rx: "10",
+        fill: "var(--peal-surface-subtle)",
+        stroke: "var(--peal-border-subtle)",
+        "stroke-width": "1",
+      }),
+      h.el("rect").attrs({
+        x: "30",
+        y: "44",
+        width: "10",
+        height: "16",
+        rx: "3",
+        fill: "var(--peal-border-subtle)",
+      }),
+      h.el("rect").attrs({
+        x: "46",
+        y: "34",
+        width: "10",
+        height: "26",
+        rx: "3",
+        fill: "var(--peal-border-overlay)",
+      }),
+      h.el("rect").attrs({
+        x: "62",
+        y: "26",
+        width: "10",
+        height: "34",
+        rx: "3",
+        fill: "var(--peal-accent)",
+        "fill-opacity": "0.75",
+      }),
+      h.el("rect").attrs({
+        x: "78",
+        y: "38",
+        width: "10",
+        height: "22",
+        rx: "3",
+        fill: "var(--peal-border-overlay)",
+      }),
+    );
+
+export const EmptyAgentIllustration = <Msg>(
+  h: Html.H<Msg>,
+  options: { readonly class?: string | undefined } = {},
+) =>
+  h
+    .el("svg")
+    .attrs({
+      class: cn("h-[84px] w-[112px] text-ink-tertiary", options.class),
+      viewBox: "0 0 112 84",
+      fill: "none",
+      "aria-hidden": "true",
+    })
+    .children(
+      h.el("rect").attrs({
+        x: "16",
+        y: "14",
+        width: "80",
+        height: "56",
+        rx: "10",
+        fill: "var(--peal-surface-subtle)",
+        stroke: "var(--peal-border-subtle)",
+        "stroke-width": "1",
+      }),
+      h.el("path").attrs({
+        d: "M56 26 L60 38 L72 42 L60 46 L56 58 L52 46 L40 42 L52 38 Z",
+        fill: "var(--peal-accent)",
+        "fill-opacity": "0.75",
+      }),
+    );

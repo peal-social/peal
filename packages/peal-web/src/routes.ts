@@ -63,6 +63,9 @@ export const AppRoute = Route.union(
     }),
     WorkspaceDrafts: Route.make("/:workspace/drafts", {
       params: workspaceParam,
+      search: {
+        filter: Schema.optionalKey(Schema.String),
+      },
     }),
     WorkspaceChannels: Route.make("/:workspace/channels", {
       params: workspaceParam,
@@ -71,13 +74,25 @@ export const AppRoute = Route.union(
         filter: Schema.optionalKey(Schema.String),
       },
     }),
-    WorkspaceMedia: Route.make("/:workspace/media", { params: workspaceParam }),
+    WorkspaceMedia: Route.make("/:workspace/media", {
+      params: workspaceParam,
+      search: {
+        view: Schema.optionalKey(Schema.String),
+        filter: Schema.optionalKey(Schema.String),
+      },
+    }),
     WorkspaceAnalytics: Route.make("/:workspace/analytics", {
       params: workspaceParam,
+      search: {
+        view: Schema.optionalKey(Schema.String),
+      },
     }),
     WorkspaceAgent: Route.make("/:workspace/agent", { params: workspaceParam }),
     WorkspaceSettings: Route.make("/:workspace/settings", {
       params: workspaceParam,
+      search: {
+        view: Schema.optionalKey(Schema.String),
+      },
     }),
     NotFound: Route.make("/*"),
   },
@@ -144,17 +159,17 @@ export const sectionRoute = (workspace: string, section: WorkspaceSection): AppR
     case "calendar":
       return AppRoute.WorkspaceCalendar({ params, search: {} });
     case "drafts":
-      return AppRoute.WorkspaceDrafts({ params });
+      return AppRoute.WorkspaceDrafts({ params, search: {} });
     case "channels":
       return AppRoute.WorkspaceChannels({ params, search: {} });
     case "media":
-      return AppRoute.WorkspaceMedia({ params });
+      return AppRoute.WorkspaceMedia({ params, search: {} });
     case "analytics":
-      return AppRoute.WorkspaceAnalytics({ params });
+      return AppRoute.WorkspaceAnalytics({ params, search: {} });
     case "agent":
       return AppRoute.WorkspaceAgent({ params });
     case "settings":
-      return AppRoute.WorkspaceSettings({ params });
+      return AppRoute.WorkspaceSettings({ params, search: {} });
   }
 };
 

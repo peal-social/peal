@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import { Command, UiSchema } from "effect/ui";
+import { Command, Component, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Dialog } from "effect/ui/kit";
 import { Check, Clock, Trash2, X } from "lucide";
@@ -450,9 +450,14 @@ const emptyQuickPostState = (
   };
 };
 
+const LazyRichComposerEditor = Component.lazy("RichComposerEditor", () =>
+  import("#screens/RichComposerEditor").then((module) => module.RichComposerEditor),
+);
+
 /**
- * Shared quick-composer dialog used by both `PostsScreen` and `CalendarScreen`
+ * Shared quick-composer dialog used by `PostsScreen`, `Drafts`, and `CalendarScreen`
  * (optionally pre-filled with a civil date+time slot when opened from a day cell).
+ * Loads TipTap lazily via `Component.lazy` only when the dialog opens.
  */
 export const QuickPostDialog = Html.component({
   name: "QuickPostDialog",
@@ -779,34 +784,51 @@ export const QuickPostDialog = Html.component({
                 .class("mt-4 flex flex-col gap-3.5")
                 .on("submit", QuickPostDialogMsg.Submitted(), { preventDefault: true })
                 .children(
-                  h.div.class("flex flex-col gap-1.5").children(
-                    h.label
-                      .attrs({ for: "quick-post-body" })
-                      .class("text-xs font-medium text-ink-secondary")
-                      .children(t("posts.composer.bodyLabel")),
-                    dialog.initialFocus(
-                      h.textarea
-                        .attrs({
-                          id: "quick-post-body",
-                          rows: "4",
-                          placeholder: t("posts.composer.bodyPlaceholder"),
-                          disabled: model.submitting ? "" : undefined,
-                          "aria-invalid": bodyInvalid ? "true" : undefined,
-                          "aria-describedby": bodyInvalid ? "quick-post-error" : undefined,
-                        })
-                        .props({ value: model.body })
-                        .class(
-                          "w-full resize-y rounded-control border border-control bg-canvas px-2.5 py-2 " +
-                            "text-[13px] leading-relaxed text-ink-primary placeholder:text-ink-tertiary " +
-                            "focus-visible:border-brand focus-visible:outline-[1.5px] " +
-                            "focus-visible:outline-offset-0 focus-visible:outline-[var(--peal-focus-ring)] " +
-                            "disabled:cursor-not-allowed disabled:opacity-50",
-                        )
-                        .on("input", (event) =>
-                          QuickPostDialogMsg.BodyChanged({ value: event.value }),
+                  LazyRichComposerEditor(h, {
+                    key: `rich-composer-${h.props.openSeq}`,
+                    props: {
+                      inputId: "quick-post-body",
+                      label: t("posts.composer.bodyLabel"),
+                      value: model.body,
+                      placeholder: t("posts.composer.bodyPlaceholder"),
+                      disabled: model.submitting,
+                      invalid: bodyInvalid,
+                      autofocus: true,
+                      ...(bodyInvalid ? { describedBy: "quick-post-error" } : {}),
+                    },
+                    onEmit: {
+                      Changed: ({ value }) => QuickPostDialogMsg.BodyChanged({ value }),
+                    },
+                    fallback: () =>
+                      h.div.class("flex flex-col gap-1.5").children(
+                        h.label
+                          .attrs({ for: "quick-post-body" })
+                          .class("text-xs font-medium text-ink-secondary")
+                          .children(t("posts.composer.bodyLabel")),
+                        dialog.initialFocus(
+                          h.textarea
+                            .attrs({
+                              id: "quick-post-body",
+                              rows: "4",
+                              placeholder: t("posts.composer.bodyPlaceholder"),
+                              disabled: model.submitting ? "" : undefined,
+                              "aria-invalid": bodyInvalid ? "true" : undefined,
+                              "aria-describedby": bodyInvalid ? "quick-post-error" : undefined,
+                            })
+                            .props({ value: model.body })
+                            .class(
+                              "min-h-[146px] w-full resize-y rounded-control border border-control bg-canvas px-2.5 py-2 " +
+                                "text-[13px] leading-relaxed text-ink-primary placeholder:text-ink-tertiary " +
+                                "focus-visible:border-brand focus-visible:outline-[1.5px] " +
+                                "focus-visible:outline-offset-0 focus-visible:outline-[var(--peal-focus-ring)] " +
+                                "disabled:cursor-not-allowed disabled:opacity-50",
+                            )
+                            .on("input", (event) =>
+                              QuickPostDialogMsg.BodyChanged({ value: event.value }),
+                            ),
                         ),
-                    ),
-                  ),
+                      ),
+                  }),
                   h.div.class("flex flex-col gap-1.5").children(
                     h.span
                       .id("quick-post-channels-label")

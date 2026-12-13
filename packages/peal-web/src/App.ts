@@ -103,12 +103,24 @@ export const App = Html.component({
 
       const routeSlug = workspaceSlugOf(route);
       const activeSection = activeSectionOf(route) ?? "posts";
-      const sectionSearch =
+      const sectionView =
         route._tag === "WorkspacePosts" ||
         route._tag === "WorkspaceChannels" ||
         route._tag === "WorkspaceInbox" ||
-        route._tag === "WorkspaceCalendar"
-          ? route.search
+        route._tag === "WorkspaceCalendar" ||
+        route._tag === "WorkspaceMedia" ||
+        route._tag === "WorkspaceAnalytics" ||
+        route._tag === "WorkspaceSettings"
+          ? route.search.view
+          : undefined;
+      const sectionFilter =
+        route._tag === "WorkspacePosts" ||
+        route._tag === "WorkspaceDrafts" ||
+        route._tag === "WorkspaceChannels" ||
+        route._tag === "WorkspaceInbox" ||
+        route._tag === "WorkspaceCalendar" ||
+        route._tag === "WorkspaceMedia"
+          ? route.search.filter
           : undefined;
       const sectionDate = route._tag === "WorkspaceCalendar" ? route.search.date : undefined;
 
@@ -117,9 +129,9 @@ export const App = Html.component({
         props: {
           routeSlug,
           activeSection,
-          ...(sectionSearch?.view === undefined ? {} : { sectionView: sectionSearch.view }),
+          ...(sectionView === undefined ? {} : { sectionView }),
           ...(sectionDate === undefined ? {} : { sectionDate }),
-          ...(sectionSearch?.filter === undefined ? {} : { sectionFilter: sectionSearch.filter }),
+          ...(sectionFilter === undefined ? {} : { sectionFilter }),
         },
       });
     };

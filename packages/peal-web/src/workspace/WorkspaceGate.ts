@@ -7,28 +7,24 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { Command, Component, Router, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Bell, ListFilter, PanelRight, Plus, SlidersHorizontal, Sparkles } from "lucide";
 import { Slug, WorkspaceName } from "peal-domain-access/Workspace/Slug.id";
+import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { AuthMessage, AuthProvider } from "#auth/AuthProvider";
 import { PurgeWorkspaceCacheCommand } from "#auth/commands";
 import { t } from "#lib/i18n";
-import { icon, PealMark } from "#lib/icons";
+import { PealMark } from "#lib/icons";
 import { AppRoute, sectionRoute, WorkspaceSectionSchema } from "#routes";
+import { AgentScreen } from "#screens/AgentScreen";
+import { AnalyticsScreen } from "#screens/AnalyticsScreen";
 import { CalendarScreen } from "#screens/CalendarScreen";
 import { ChannelsScreen } from "#screens/ChannelsScreen";
 import { InboxScreen } from "#screens/InboxScreen";
+import { MediaScreen } from "#screens/MediaScreen";
 import { PostsScreen } from "#screens/PostsScreen";
+import { SettingsScreen } from "#screens/SettingsScreen";
 import { AppShell } from "#shell/AppShell";
-import { SidebarDrawerTrigger } from "#shell/Navigation";
-import {
-  ComposeUiMessage,
-  ComposeUiProvider,
-  ShellUiMessage,
-  ShellUiProvider,
-  WorkspaceSummarySchema,
-} from "#shell/providers";
-import { sectionSpecById } from "#shell/sections";
+import { ComposeUiProvider, ShellUiProvider, WorkspaceSummarySchema } from "#shell/providers";
 import {
   AccessUI,
   ChannelPreviewProvider,
@@ -38,10 +34,7 @@ import {
 import { extractQueryDenialTag, isRejectionQueryCause } from "#sync/refusals";
 import { WorkspaceDomains } from "#sync/workspace-layers";
 import { Button } from "#ui/button";
-import { Empty } from "#ui/empty";
-import { EmptyPostsIllustration } from "#ui/empty-illustrations";
 import { Input } from "#ui/input";
-import { Kbd } from "#ui/kbd";
 
 const PersonKeyCodec = Schema.fromJsonString(Schema.Tuple([Schema.String, Schema.Boolean]));
 const WorkspaceKeyCodec = Schema.fromJsonString(
@@ -364,118 +357,10 @@ const CreateWorkspaceCard = Html.component({
   },
 });
 
-const PlaceholderProps = Schema.Struct({
-  section: WorkspaceSectionSchema,
-  workspace: Schema.String,
-});
-
-const PlaceholderMessage = UiSchema.TaggedEnum({
-  OpenedPalette: {},
-  RequestedCompose: {},
-});
-
-/**
- * Clean inset workspace placeholder for remaining secondary sections
- * (Drafts, Media, Analytics, Agent, Settings) until Step 9 wires each live screen.
- */
-const WorkspacePlaceholderScreen = Html.component({
-  name: "WorkspacePlaceholderScreen",
-  props: PlaceholderProps,
-  model: Schema.Null,
-  message: PlaceholderMessage,
-  reads: {
-    compose: { owner: ComposeUiProvider, optional: true },
-  },
-}).make({
-  init: () => null,
-  update: {
-    OpenedPalette: ($) => $.send(ShellUiProvider, ShellUiMessage.OpenPalette()),
-    RequestedCompose: ($) =>
-      $.send(ComposeUiProvider, ComposeUiMessage.RequestCompose()).run(
-        Router.push(AppRoute, sectionRoute($.props.workspace, "posts")).pipe(Command.asNoop),
-      ),
-  },
-  view: (h) => {
-    const title = t(sectionSpecById[h.props.section].labelKey);
-    return h.div.class("flex min-h-0 flex-1 flex-col").children(
-      h.header.class("flex shrink-0 flex-col bg-canvas").children(
-        h.div
-          .class("flex h-[44px] items-center justify-between border-b-[0.5px] border-hairline px-2")
-          .children(
-            h.div
-              .class("flex items-center gap-1.5")
-              .children(
-                SidebarDrawerTrigger(h, { key: "sidebar-trigger" }),
-                h.h1.class("m-0 pl-1 text-[13px] font-medium text-ink-primary").children(title),
-              ),
-            h.div.class("flex items-center gap-1").children(
-              Button(h, { variant: "pill-ghost", size: "icon-pill" })
-                .attr("aria-label", t("nav.notifications"))
-                .children(icon(h, Bell)),
-              Button(h, {
-                variant: "pill-ghost",
-                size: "pill",
-                onPress: PlaceholderMessage.RequestedCompose(),
-              }).children(
-                icon(h, Plus),
-                h.span.class("sr-only desktop:not-sr-only").children(t("posts.new")),
-              ),
-            ),
-          ),
-        h.div.class("flex h-[43.5px] items-center justify-between gap-2 px-2").children(
-          h.div
-            .class("flex items-center gap-1")
-            .children(
-              Button(h, { variant: "pill-active", size: "pill" })
-                .attr("aria-pressed", "true")
-                .children(t("common.all")),
-            ),
-          h.div.class("flex items-center gap-1.5").children(
-            Button(h, { variant: "pill", size: "icon-pill" })
-              .attr("aria-label", t("common.filter"))
-              .children(icon(h, ListFilter)),
-            Button(h, { variant: "pill", size: "icon-pill" })
-              .attr("aria-label", t("common.display"))
-              .children(icon(h, SlidersHorizontal)),
-            Button(h, { variant: "pill", size: "icon-pill" })
-              .attr("aria-label", t("common.inspector"))
-              .children(icon(h, PanelRight)),
-            Button(h, {
-              variant: "pill",
-              size: "pill",
-              onPress: PlaceholderMessage.OpenedPalette(),
-            }).children(icon(h, Sparkles), t("nav.agent")),
-          ),
-        ),
-      ),
-      h.div
-        .class(
-          "flex flex-1 flex-col overflow-y-auto pb-[calc(5.5rem+env(safe-area-inset-bottom))] tablet:pb-8",
-        )
-        .children(
-          h.div
-            .class(
-              "mx-2 flex h-9 items-center justify-between rounded-control bg-surface-subtle px-3",
-            )
-            .children(
-              h.span.class("text-[13px] font-medium text-ink-primary").children(title),
-              h.div
-                .class("flex items-center gap-1")
-                .children(Kbd(h).children("⌘"), Kbd(h).children("K")),
-            ),
-          Empty(h, {
-            illustration: EmptyPostsIllustration(h),
-            title: t("workspace.placeholderTitle", { section: title }),
-            description: `/${h.props.workspace}/${h.props.section}`,
-          }),
-        ),
-    );
-  },
-});
-
 const WorkspaceShellViewProps = Schema.Struct({
   userId: Schema.String,
   workspaceId: WorkspaceId,
+  workspaceName: Schema.String,
   impersonated: Schema.Boolean,
   workspaceSlug: Schema.String,
   workspaces: Schema.Array(WorkspaceSummarySchema),
@@ -487,10 +372,12 @@ const WorkspaceShellViewProps = Schema.Struct({
 
 const WorkspaceShellViewMsg = UiSchema.TaggedEnum({
   ScreenWorkspaceRevoked: { workspaceId: WorkspaceId },
+  ScreenWorkspaceUpdated: {},
 });
 
 const WorkspaceShellViewEvents = UiSchema.TaggedEnum({
   WorkspaceRevoked: { workspaceId: WorkspaceId },
+  WorkspaceUpdated: {},
 });
 
 const WorkspaceShellViewInner = Html.component({
@@ -505,9 +392,135 @@ const WorkspaceShellViewInner = Html.component({
   update: {
     ScreenWorkspaceRevoked: ($, { workspaceId }) =>
       $.emit(WorkspaceShellViewEvents.WorkspaceRevoked({ workspaceId })),
+    ScreenWorkspaceUpdated: ($) => $.emit(WorkspaceShellViewEvents.WorkspaceUpdated()),
   },
-  view: (h) =>
-    ShellUiProvider(h, {
+  view: (h) => {
+    const onWorkspaceRevoked = {
+      WorkspaceRevoked: ({ workspaceId }: { readonly workspaceId: WorkspaceId }) =>
+        WorkspaceShellViewMsg.ScreenWorkspaceRevoked({ workspaceId }),
+    };
+
+    const renderActiveScreen = () => {
+      switch (h.props.activeSection) {
+        case "posts":
+          return PostsScreen(h, {
+            key: `screen-${h.props.workspaceId}-posts`,
+            props: {
+              workspace: h.props.workspaceSlug,
+              workspaceId: h.props.workspaceId,
+              mode: "all",
+              ...(h.props.sectionView === undefined ? {} : { initialView: h.props.sectionView }),
+              ...(h.props.sectionFilter === undefined
+                ? {}
+                : { initialFilter: h.props.sectionFilter }),
+            },
+            onEmit: onWorkspaceRevoked,
+          });
+        case "drafts":
+          return PostsScreen(h, {
+            key: `screen-${h.props.workspaceId}-drafts`,
+            props: {
+              workspace: h.props.workspaceSlug,
+              workspaceId: h.props.workspaceId,
+              mode: "drafts",
+              ...(h.props.sectionFilter === undefined
+                ? {}
+                : { initialFilter: h.props.sectionFilter }),
+            },
+            onEmit: onWorkspaceRevoked,
+          });
+        case "channels":
+          return ChannelsScreen(h, {
+            key: `screen-${h.props.workspaceId}-channels`,
+            props: {
+              workspace: h.props.workspaceSlug,
+              workspaceId: h.props.workspaceId,
+              ...(h.props.sectionView === undefined ? {} : { initialView: h.props.sectionView }),
+              ...(h.props.sectionFilter === undefined
+                ? {}
+                : { initialFilter: h.props.sectionFilter }),
+            },
+            onEmit: onWorkspaceRevoked,
+          });
+        case "inbox":
+          return InboxScreen(h, {
+            key: `screen-${h.props.workspaceId}-inbox`,
+            props: {
+              workspace: h.props.workspaceSlug,
+              workspaceId: h.props.workspaceId,
+              ...(h.props.sectionView === undefined ? {} : { initialView: h.props.sectionView }),
+              ...(h.props.sectionFilter === undefined
+                ? {}
+                : { initialFilter: h.props.sectionFilter }),
+            },
+            onEmit: onWorkspaceRevoked,
+          });
+        case "calendar":
+          return CalendarScreen(h, {
+            key: `screen-${h.props.workspaceId}-calendar`,
+            props: {
+              workspace: h.props.workspaceSlug,
+              workspaceId: h.props.workspaceId,
+              ...(h.props.sectionView === undefined ? {} : { initialView: h.props.sectionView }),
+              ...(h.props.sectionDate === undefined ? {} : { initialDate: h.props.sectionDate }),
+              ...(h.props.sectionFilter === undefined
+                ? {}
+                : { initialFilter: h.props.sectionFilter }),
+            },
+            onEmit: onWorkspaceRevoked,
+          });
+        case "media":
+          return MediaScreen(h, {
+            key: `screen-${h.props.workspaceId}-media`,
+            props: {
+              workspace: h.props.workspaceSlug,
+              workspaceId: h.props.workspaceId,
+              ...(h.props.sectionView === undefined ? {} : { initialView: h.props.sectionView }),
+              ...(h.props.sectionFilter === undefined
+                ? {}
+                : { initialFilter: h.props.sectionFilter }),
+            },
+            onEmit: onWorkspaceRevoked,
+          });
+        case "analytics":
+          return AnalyticsScreen(h, {
+            key: `screen-${h.props.workspaceId}-analytics`,
+            props: {
+              workspace: h.props.workspaceSlug,
+              workspaceId: h.props.workspaceId,
+              ...(h.props.sectionView === undefined ? {} : { initialView: h.props.sectionView }),
+            },
+            onEmit: onWorkspaceRevoked,
+          });
+        case "agent":
+          return AgentScreen(h, {
+            key: `screen-${h.props.workspaceId}-agent`,
+            props: {
+              workspace: h.props.workspaceSlug,
+              workspaceId: h.props.workspaceId,
+              userId: UserId.make(h.props.userId),
+            },
+            onEmit: onWorkspaceRevoked,
+          });
+        case "settings":
+          return SettingsScreen(h, {
+            key: `screen-${h.props.workspaceId}-settings`,
+            props: {
+              workspace: h.props.workspaceSlug,
+              workspaceId: h.props.workspaceId,
+              workspaceName: h.props.workspaceName,
+              userId: UserId.make(h.props.userId),
+              ...(h.props.sectionView === undefined ? {} : { initialView: h.props.sectionView }),
+            },
+            onEmit: {
+              ...onWorkspaceRevoked,
+              WorkspaceUpdated: () => WorkspaceShellViewMsg.ScreenWorkspaceUpdated(),
+            },
+          });
+      }
+    };
+
+    return ShellUiProvider(h, {
       key: "shell-ui-provider",
       view: () =>
         ComposeUiProvider(h, {
@@ -531,104 +544,15 @@ const WorkspaceShellViewInner = Html.component({
                             workspaces: h.props.workspaces,
                           },
                           slots: {
-                            main:
-                              h.props.activeSection === "posts"
-                                ? PostsScreen(h, {
-                                    key: `screen-${h.props.workspaceId}-posts`,
-                                    props: {
-                                      workspace: h.props.workspaceSlug,
-                                      workspaceId: h.props.workspaceId,
-                                      ...(h.props.sectionView === undefined
-                                        ? {}
-                                        : { initialView: h.props.sectionView }),
-                                      ...(h.props.sectionFilter === undefined
-                                        ? {}
-                                        : { initialFilter: h.props.sectionFilter }),
-                                    },
-                                    onEmit: {
-                                      WorkspaceRevoked: ({ workspaceId }) =>
-                                        WorkspaceShellViewMsg.ScreenWorkspaceRevoked({
-                                          workspaceId,
-                                        }),
-                                    },
-                                  })
-                                : h.props.activeSection === "channels"
-                                  ? ChannelsScreen(h, {
-                                      key: `screen-${h.props.workspaceId}-channels`,
-                                      props: {
-                                        workspace: h.props.workspaceSlug,
-                                        workspaceId: h.props.workspaceId,
-                                        ...(h.props.sectionView === undefined
-                                          ? {}
-                                          : { initialView: h.props.sectionView }),
-                                        ...(h.props.sectionFilter === undefined
-                                          ? {}
-                                          : { initialFilter: h.props.sectionFilter }),
-                                      },
-                                      onEmit: {
-                                        WorkspaceRevoked: ({ workspaceId }) =>
-                                          WorkspaceShellViewMsg.ScreenWorkspaceRevoked({
-                                            workspaceId,
-                                          }),
-                                      },
-                                    })
-                                  : h.props.activeSection === "inbox"
-                                    ? InboxScreen(h, {
-                                        key: `screen-${h.props.workspaceId}-inbox`,
-                                        props: {
-                                          workspace: h.props.workspaceSlug,
-                                          workspaceId: h.props.workspaceId,
-                                          ...(h.props.sectionView === undefined
-                                            ? {}
-                                            : { initialView: h.props.sectionView }),
-                                          ...(h.props.sectionFilter === undefined
-                                            ? {}
-                                            : { initialFilter: h.props.sectionFilter }),
-                                        },
-                                        onEmit: {
-                                          WorkspaceRevoked: ({ workspaceId }) =>
-                                            WorkspaceShellViewMsg.ScreenWorkspaceRevoked({
-                                              workspaceId,
-                                            }),
-                                        },
-                                      })
-                                    : h.props.activeSection === "calendar"
-                                      ? CalendarScreen(h, {
-                                          key: `screen-${h.props.workspaceId}-calendar`,
-                                          props: {
-                                            workspace: h.props.workspaceSlug,
-                                            workspaceId: h.props.workspaceId,
-                                            ...(h.props.sectionView === undefined
-                                              ? {}
-                                              : { initialView: h.props.sectionView }),
-                                            ...(h.props.sectionDate === undefined
-                                              ? {}
-                                              : { initialDate: h.props.sectionDate }),
-                                            ...(h.props.sectionFilter === undefined
-                                              ? {}
-                                              : { initialFilter: h.props.sectionFilter }),
-                                          },
-                                          onEmit: {
-                                            WorkspaceRevoked: ({ workspaceId }) =>
-                                              WorkspaceShellViewMsg.ScreenWorkspaceRevoked({
-                                                workspaceId,
-                                              }),
-                                          },
-                                        })
-                                      : WorkspacePlaceholderScreen(h, {
-                                          key: `screen-${h.props.workspaceId}-${h.props.activeSection}`,
-                                          props: {
-                                            workspace: h.props.workspaceSlug,
-                                            section: h.props.activeSection,
-                                          },
-                                        }),
+                            main: renderActiveScreen(),
                           },
                         }),
                     }),
                 }),
             }),
         }),
-    }),
+    });
+  },
 });
 
 /**
@@ -710,6 +634,7 @@ const WorkspaceResolverMsg = UiSchema.TaggedEnum({
   SignOutRequested: {},
   WorkspaceRevoked: { workspaceId: WorkspaceId },
   WorkspaceCachePurged: {},
+  WorkspaceUpdated: {},
 });
 
 const WorkspaceResolverInner = Html.component({
@@ -755,6 +680,7 @@ const WorkspaceResolverInner = Html.component({
         }).pipe(Command.map(() => WorkspaceResolverMsg.WorkspaceCachePurged())),
       ),
     WorkspaceCachePurged: ($) => $.run(InvalidateWorkspacesCommand.make({}).pipe(Command.asNoop)),
+    WorkspaceUpdated: ($) => $.run(InvalidateWorkspacesCommand.make({}).pipe(Command.asNoop)),
   },
   view: (h) => {
     const workspacesRes = h.queries.workspaces;
@@ -810,6 +736,7 @@ const WorkspaceResolverInner = Html.component({
         props: {
           userId: h.props.userId,
           workspaceId: matched.workspaceId,
+          workspaceName: matched.name,
           impersonated: h.props.impersonated,
           workspaceSlug: matched.slug,
           workspaces: summaries,
@@ -821,6 +748,7 @@ const WorkspaceResolverInner = Html.component({
         onEmit: {
           WorkspaceRevoked: ({ workspaceId }) =>
             WorkspaceResolverMsg.WorkspaceRevoked({ workspaceId }),
+          WorkspaceUpdated: () => WorkspaceResolverMsg.WorkspaceUpdated(),
         },
       }),
     );
