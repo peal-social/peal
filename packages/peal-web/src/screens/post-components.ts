@@ -784,25 +784,27 @@ export const QuickPostDialog = Html.component({
                 .class("mt-4 flex flex-col gap-3.5")
                 .on("submit", QuickPostDialogMsg.Submitted(), { preventDefault: true })
                 .children(
-                  h.div.class("flex flex-col gap-1.5").children(
-                    h.label
-                      .attrs({ for: "quick-post-body" })
-                      .class("text-xs font-medium text-ink-secondary")
-                      .children(t("posts.composer.bodyLabel")),
-                    LazyRichComposerEditor(h, {
-                      key: `rich-composer-${h.props.openSeq}`,
-                      props: {
-                        inputId: "quick-post-body",
-                        value: model.body,
-                        placeholder: t("posts.composer.bodyPlaceholder"),
-                        disabled: model.submitting,
-                        invalid: bodyInvalid,
-                        ...(bodyInvalid ? { describedBy: "quick-post-error" } : {}),
-                      },
-                      onEmit: {
-                        Changed: ({ value }) => QuickPostDialogMsg.BodyChanged({ value }),
-                      },
-                      fallback: () =>
+                  LazyRichComposerEditor(h, {
+                    key: `rich-composer-${h.props.openSeq}`,
+                    props: {
+                      inputId: "quick-post-body",
+                      label: t("posts.composer.bodyLabel"),
+                      value: model.body,
+                      placeholder: t("posts.composer.bodyPlaceholder"),
+                      disabled: model.submitting,
+                      invalid: bodyInvalid,
+                      autofocus: true,
+                      ...(bodyInvalid ? { describedBy: "quick-post-error" } : {}),
+                    },
+                    onEmit: {
+                      Changed: ({ value }) => QuickPostDialogMsg.BodyChanged({ value }),
+                    },
+                    fallback: () =>
+                      h.div.class("flex flex-col gap-1.5").children(
+                        h.label
+                          .attrs({ for: "quick-post-body" })
+                          .class("text-xs font-medium text-ink-secondary")
+                          .children(t("posts.composer.bodyLabel")),
                         dialog.initialFocus(
                           h.textarea
                             .attrs({
@@ -825,8 +827,8 @@ export const QuickPostDialog = Html.component({
                               QuickPostDialogMsg.BodyChanged({ value: event.value }),
                             ),
                         ),
-                    }),
-                  ),
+                      ),
+                  }),
                   h.div.class("flex flex-col gap-1.5").children(
                     h.span
                       .id("quick-post-channels-label")

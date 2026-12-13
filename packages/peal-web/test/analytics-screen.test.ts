@@ -61,7 +61,7 @@ describe("AnalyticsScreen null-vs-zero semantics & live queries", () => {
   });
 
   it.effect(
-    "renders null metrics as '—' (never 0), suppresses deltas when previousKept is false, renders SVG trend chart, and filters by channel",
+    "renders null metrics as '—' (never 0%), suppresses deltas when previousKept is false, blocks unsafe permalinks, switches Views/Reach, and filters by channel",
     () =>
       Effect.gen(function* () {
         const when = DateTime.makeUnsafe("2026-12-10T10:00:00Z");
@@ -200,6 +200,20 @@ describe("AnalyticsScreen null-vs-zero semantics & live queries", () => {
                       views: 3000,
                     },
                   },
+                  {
+                    targetId: Schema.decodeSync(PostTargetId)("tgt-an-2"),
+                    postId: Schema.decodeSync(PostId)("post-an-2"),
+                    workspaceId: wsId,
+                    socialAccountId: accIg,
+                    platform: "instagram",
+                    platformPostId: "ig-102",
+                    permalink: "javascript:alert(1)",
+                    publishedAt: when,
+                    source: "peal",
+                    untracked: null,
+                    refreshedAt: when,
+                    latest: null,
+                  },
                 ].filter(
                   (row) =>
                     input.socialAccountId === undefined ||
@@ -218,11 +232,22 @@ describe("AnalyticsScreen null-vs-zero semantics & live queries", () => {
           // Totals render and previousKept=false suppresses +100% delta badges
           yield* play.expect(Locator.text("2,900")).toHaveCount(3);
           yield* play.expect(Locator.text("+100%")).toHaveCount(0);
-          // SVG trend chart renders with accessible role="img"
+          // Safe HTTPS permalink renders with distinct accessible label; javascript: permalink is stripped
+          yield* play
+            .expect(HtmlLocator.role("link", { name: /Open post: Instagram POST-AN-/u }))
+            .toHaveCount(1);
+          yield* play.expect(HtmlLocator.role("link", { name: /POST-AN-2/u })).toHaveCount(0);
+
+          // SVG trend chart renders Views and switches cleanly to Reach
           yield* play.expect(HtmlLocator.role("img", { name: /Views: 2 days/u })).toHaveCount(1);
+          yield* play.click(HtmlLocator.role("button", { name: "Reach" }));
+          yield* play.expect(HtmlLocator.role("img", { name: /Reach: 2 days/u })).toHaveCount(1);
 
           // Narrowing to Bluesky channel (all null exposure) renders "—" instead of fabricating 0%
           yield* play.click(HtmlLocator.role("button", { name: /ACC-BSKY/u }));
+          yield* play.expect(Locator.text("—")).toHaveCount(5);
+          yield* play.expect(Locator.text("0%")).toHaveCount(0);
+          yield* play.expect(Locator.text("0.00%")).toHaveCount(0);
           yield* play
             .expect(Locator.text("No daily account snapshots in this period."))
             .toHaveCount(1);

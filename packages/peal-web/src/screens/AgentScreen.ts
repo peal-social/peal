@@ -7,18 +7,8 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { Command, Subscription, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import {
-  AlertCircle,
-  Check,
-  PanelLeft,
-  Pencil,
-  Plus,
-  Send,
-  Sparkles,
-  Star,
-  Trash2,
-  X,
-} from "lucide";
+import { Drawer } from "effect/ui/kit";
+import { Check, PanelLeft, Pencil, Plus, Send, Sparkles, Star, Trash2, X } from "lucide";
 import { ApprovalId } from "peal-domain-agent/Approval/Approval.id";
 import type { Approval, Change } from "peal-domain-agent/Approval/Change";
 import { ConversationId } from "peal-domain-agent/Conversation/Conversation.id";
@@ -48,8 +38,10 @@ import {
 } from "#sync/rest";
 import { Badge } from "#ui/badge";
 import { Button } from "#ui/button";
+import { DrawerBackdrop, DrawerPopup, DrawerTitle, DrawerViewport } from "#ui/drawer";
 import { Empty } from "#ui/empty";
 import { EmptyAgentIllustration } from "#ui/empty-illustrations";
+import { AlertBanner } from "#ui/feedback";
 import { Input } from "#ui/input";
 
 const NewConversationIdsCommand = Command.make("peal/agent/NewIds", {}, () =>
@@ -183,10 +175,23 @@ const interleaveTimeline = (
   return entries;
 };
 
+const MAX_NOTHING_WRITTEN_RETRIES = 10;
+
+const maxSeqOf = (messages: ReadonlyArray<TranscriptMessage>): number => {
+  let max = 0;
+  for (const item of messages) {
+    if (item.seq > max) {
+      max = item.seq;
+    }
+  }
+  return max;
+};
+
 const AgentConversationPanelProps = Schema.Struct({
   workspaceId: WorkspaceId,
   userId: UserId,
   conversationId: ConversationId,
+  initialAwaitingReply: Schema.Boolean,
 });
 
 const AgentConversationPanelModel = Schema.Struct({
@@ -194,12 +199,16 @@ const AgentConversationPanelModel = Schema.Struct({
   transcriptNext: Schema.NullOr(Schema.Int),
   transcriptStatus: Schema.Literals(["idle", "working"]),
   awaitingReply: Schema.Boolean,
+  replyAfterSeq: Schema.Int,
+  nothingWrittenRetries: Schema.Int,
+  fetchingTranscript: Schema.Boolean,
   draft: Schema.String,
   sending: Schema.Boolean,
   renaming: Schema.Boolean,
   renameDraft: Schema.String,
   confirmDelete: Schema.Boolean,
   busyApprovalId: Schema.NullOr(Schema.String),
+  busyApprovalAction: Schema.NullOr(Schema.Literals(["approve", "reject"])),
   errorBanner: Schema.NullOr(Schema.String),
 });
 
@@ -319,13 +328,17 @@ const AgentConversationPanel = Html.component({
       transcript: [],
       transcriptNext: null,
       transcriptStatus: "idle",
-      awaitingReply: false,
+      awaitingReply: $.props.initialAwaitingReply,
+      replyAfterSeq: 0,
+      nothingWrittenRetries: 0,
+      fetchingTranscript: true,
       draft: "",
       sending: false,
       renaming: false,
       renameDraft: "",
       confirmDelete: false,
       busyApprovalId: null,
+      busyApprovalAction: null,
       errorBanner: null,
     }).run(fetchTranscriptCmd($.props.workspaceId, $.props.conversationId, null)),
   subscriptions: ({ model, props }) =>
@@ -337,13 +350,18 @@ const AgentConversationPanel = Html.component({
         ]
       : [],
   update: {
-    PollTick: ($) =>
-      $.run(
+    PollTick: ($) => {
+      if ($.model.fetchingTranscript) {
+        return $.model;
+      }
+      return $.evolve({ fetchingTranscript: true }).run(
         fetchTranscriptCmd($.props.workspaceId, $.props.conversationId, $.model.transcriptNext),
-      ),
+      );
+    },
     TranscriptFetched: ($, { status, messages, next, nothingWritten, error, denial }) => {
       if (denial !== null) {
         return $.evolve({
+          fetchingTranscript: false,
           transcriptStatus: "idle",
           awaitingReply: false,
           errorBanner: error,
@@ -351,23 +369,49 @@ const AgentConversationPanel = Html.component({
       }
       if (error !== null) {
         return $.evolve({
+          fetchingTranscript: false,
           transcriptStatus: "idle",
           awaitingReply: false,
           errorBanner: error,
         });
       }
-      const merged = nothingWritten
-        ? $.model.transcript
-        : mergeTranscript($.model.transcript, messages);
-      const hasAgentAfterLast = merged.length > 0 && merged[merged.length - 1]?.role === "agent";
-      const stillAwaiting =
-        status === "working" || ($.model.awaitingReply && !hasAgentAfterLast && !nothingWritten);
-      return $.evolve({
+      if (nothingWritten) {
+        const nextRetries = $.model.awaitingReply
+          ? $.model.nothingWrittenRetries + 1
+          : $.model.nothingWrittenRetries;
+        const keepAwaiting = $.model.awaitingReply && nextRetries < MAX_NOTHING_WRITTEN_RETRIES;
+        return $.evolve({
+          fetchingTranscript: false,
+          transcriptStatus: "idle",
+          awaitingReply: keepAwaiting,
+          nothingWrittenRetries: nextRetries,
+        });
+      }
+      const merged = mergeTranscript($.model.transcript, messages);
+      const mergedMaxSeq = maxSeqOf(merged);
+      const prevCursor = $.model.transcriptNext ?? 0;
+      const nextCursor =
+        next !== null
+          ? Math.max(prevCursor, next, mergedMaxSeq)
+          : mergedMaxSeq > 0
+            ? Math.max(prevCursor, mergedMaxSeq)
+            : $.model.transcriptNext;
+      const hasNewAgentReply = merged.some(
+        (item) => item.role === "agent" && item.seq > $.model.replyAfterSeq,
+      );
+      const stillAwaiting = status === "working" || ($.model.awaitingReply && !hasNewAgentReply);
+      const shouldDrainNextPage = next !== null && next > prevCursor;
+      const evolved = $.evolve({
         transcript: merged,
-        transcriptNext: next ?? $.model.transcriptNext,
+        transcriptNext: nextCursor,
         transcriptStatus: status,
-        awaitingReply: status === "idle" && hasAgentAfterLast ? false : stillAwaiting,
+        awaitingReply: stillAwaiting,
+        nothingWrittenRetries: 0,
+        fetchingTranscript: shouldDrainNextPage,
       });
+      return shouldDrainNextPage
+        ? evolved.run(fetchTranscriptCmd($.props.workspaceId, $.props.conversationId, nextCursor))
+        : evolved;
     },
     DetailsDenial: ($, { tag }) => $.emit(AgentConversationPanelEvents.DomainDenied({ tag })),
     DraftChanged: ($, { value }) => $.evolve({ draft: value, errorBanner: null }),
@@ -419,10 +463,24 @@ const AgentConversationPanel = Html.component({
           ? base
           : base.emit(AgentConversationPanelEvents.DomainDenied({ tag: denial }));
       }
+      const baselineSeq = maxSeqOf($.model.transcript);
+      if ($.model.fetchingTranscript) {
+        return $.evolve({
+          draft: "",
+          sending: false,
+          awaitingReply: true,
+          replyAfterSeq: baselineSeq,
+          nothingWrittenRetries: 0,
+          errorBanner: null,
+        });
+      }
       return $.evolve({
         draft: "",
         sending: false,
         awaitingReply: true,
+        replyAfterSeq: baselineSeq,
+        nothingWrittenRetries: 0,
+        fetchingTranscript: true,
         errorBanner: null,
       }).run(
         fetchTranscriptCmd($.props.workspaceId, $.props.conversationId, $.model.transcriptNext),
@@ -525,7 +583,11 @@ const AgentConversationPanel = Html.component({
       if ($.model.busyApprovalId !== null) {
         return $.model;
       }
-      return $.evolve({ busyApprovalId: approvalId, errorBanner: null }).run(
+      return $.evolve({
+        busyApprovalId: approvalId,
+        busyApprovalAction: "approve",
+        errorBanner: null,
+      }).run(
         AgentUI.ApproveChange.make({
           input: { conversationId: $.props.conversationId, approvalId, digest },
         }).pipe(
@@ -554,7 +616,11 @@ const AgentConversationPanel = Html.component({
       if ($.model.busyApprovalId !== null) {
         return $.model;
       }
-      return $.evolve({ busyApprovalId: approvalId, errorBanner: null }).run(
+      return $.evolve({
+        busyApprovalId: approvalId,
+        busyApprovalAction: "reject",
+        errorBanner: null,
+      }).run(
         AgentUI.RejectChange.make({
           input: { conversationId: $.props.conversationId, approvalId },
         }).pipe(
@@ -582,6 +648,7 @@ const AgentConversationPanel = Html.component({
     MutationSettled: ($, { ok, deleted, renamed, error, denial }) => {
       const base = $.evolve({
         busyApprovalId: null,
+        busyApprovalAction: null,
         renaming: renamed ? false : $.model.renaming,
         errorBanner: ok ? null : error,
       });
@@ -652,7 +719,7 @@ const AgentConversationPanel = Html.component({
               onPress: AgentConversationPanelMsg.ToggledStar(),
             })
               .attrs({
-                "aria-label": starred ? t("agent.unstar") : t("agent.star"),
+                "aria-label": t("agent.star"),
                 "aria-pressed": starred ? "true" : "false",
               })
               .children(
@@ -691,31 +758,10 @@ const AgentConversationPanel = Html.component({
                   .children(icon(h, Trash2, { class: "size-3.5" })),
           ),
         ),
-      h.div.attrs({ "aria-live": "assertive", "aria-atomic": "true" }).children(
-        model.errorBanner === null
-          ? undefined
-          : h.div
-              .attrs({ role: "alert" })
-              .class(
-                "mx-3 mt-2 flex items-start justify-between gap-2 rounded-control " +
-                  "bg-danger-soft px-3 py-1.5 text-xs text-danger-text",
-              )
-              .children(
-                h.div
-                  .class("flex min-w-0 flex-1 items-start gap-2")
-                  .children(
-                    icon(h, AlertCircle, { class: "mt-0.5 size-3.5 shrink-0" }),
-                    h.span.class("min-w-0 break-words").children(model.errorBanner),
-                  ),
-                Button(h, {
-                  variant: "ghost",
-                  size: "icon-xs",
-                  onPress: AgentConversationPanelMsg.DismissedError(),
-                })
-                  .attr("aria-label", t("posts.error.dismiss"))
-                  .children(icon(h, X, { class: "size-3" })),
-              ),
-      ),
+      AlertBanner(h, {
+        message: model.errorBanner,
+        onDismiss: AgentConversationPanelMsg.DismissedError(),
+      }),
       h.div.class("flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-4").children(
         ...timeline.map((entry) =>
           h.article
@@ -783,7 +829,7 @@ const AgentConversationPanel = Html.component({
                         .class("flex flex-wrap items-center justify-between gap-2")
                         .children(
                           h.span
-                            .class("text-[13px] font-medium text-ink-primary")
+                            .class("min-w-0 break-words text-[13px] font-medium text-ink-primary")
                             .children(approval.summary ?? fallbackChangeSummary(approval.change)),
                           Badge(h).children(outcomeText ?? approvalStatusLabel(approval.status)),
                         ),
@@ -792,7 +838,7 @@ const AgentConversationPanel = Html.component({
                             Button(h, {
                               variant: "default",
                               size: "pill-compact",
-                              loading: busy,
+                              loading: busy && model.busyApprovalAction === "approve",
                               props: { disabled: model.busyApprovalId !== null },
                               onPress: AgentConversationPanelMsg.ApprovedChange({
                                 approvalId,
@@ -805,6 +851,7 @@ const AgentConversationPanel = Html.component({
                             Button(h, {
                               variant: "outline",
                               size: "pill-compact",
+                              loading: busy && model.busyApprovalAction === "reject",
                               props: { disabled: model.busyApprovalId !== null },
                               onPress: AgentConversationPanelMsg.RejectedChange({ approvalId }),
                             }).children(t("agent.approval.reject")),
@@ -869,6 +916,7 @@ const AgentScreenProps = Schema.Struct({
 
 const AgentScreenModel = Schema.Struct({
   selectedConversationId: Schema.NullOr(ConversationId),
+  newlyStartedConversationId: Schema.NullOr(ConversationId),
   historyDrawerOpen: Schema.Boolean,
   newDraft: Schema.String,
   starting: Schema.Boolean,
@@ -881,6 +929,7 @@ const AgentScreenMsg = UiSchema.TaggedEnum({
   SelectedConversation: { conversationId: ConversationId },
   StartedNewChat: {},
   ToggledHistoryDrawer: {},
+  ClosedHistoryDrawer: {},
   NewDraftChanged: { value: Schema.String },
   SubmittedNewChat: {},
   PreparedNewIds: { conversationId: ConversationId, messageId: MessageId },
@@ -935,6 +984,7 @@ export const AgentScreen = Html.component({
 }).make({
   init: () => ({
     selectedConversationId: null,
+    newlyStartedConversationId: null,
     historyDrawerOpen: false,
     newDraft: "",
     starting: false,
@@ -946,17 +996,20 @@ export const AgentScreen = Html.component({
     SelectedConversation: ($, { conversationId }) =>
       $.evolve({
         selectedConversationId: conversationId,
+        newlyStartedConversationId: null,
         historyDrawerOpen: false,
         errorBanner: null,
       }),
     StartedNewChat: ($) =>
       $.evolve({
         selectedConversationId: null,
+        newlyStartedConversationId: null,
         startedConversationId: null,
         historyDrawerOpen: false,
         errorBanner: null,
       }),
     ToggledHistoryDrawer: ($) => $.evolve({ historyDrawerOpen: (v) => !v }),
+    ClosedHistoryDrawer: ($) => $.evolve({ historyDrawerOpen: false }),
     NewDraftChanged: ($, { value }) => $.evolve({ newDraft: value, errorBanner: null }),
     SubmittedNewChat: ($) => {
       if ($.model.starting) {
@@ -1027,6 +1080,7 @@ export const AgentScreen = Html.component({
     FirstMessageSent: ($, { conversationId }) =>
       $.evolve({
         selectedConversationId: conversationId,
+        newlyStartedConversationId: conversationId,
         startedConversationId: null,
         newDraft: "",
         starting: false,
@@ -1046,6 +1100,10 @@ export const AgentScreen = Html.component({
       $.evolve({
         selectedConversationId:
           $.model.selectedConversationId === conversationId ? null : $.model.selectedConversationId,
+        newlyStartedConversationId:
+          $.model.newlyStartedConversationId === conversationId
+            ? null
+            : $.model.newlyStartedConversationId,
       }),
     DetectedDenial: ($, { tag }) => {
       if (tag === "SecondStepRequired") {
@@ -1080,10 +1138,15 @@ export const AgentScreen = Html.component({
     const historyFailed = AsyncResult.isFailure(historyRes) && historySnap === undefined;
     const alertText = model.errorBanner ?? (historyFailed ? t("agent.error.load") : null);
 
-    const renderHistoryList = () =>
+    const renderHistoryList = (mobile: boolean) =>
       h.nav
         .attr("aria-label", t("agent.historyHeading"))
-        .class("flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-2")
+        .class(
+          cn(
+            "flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-2",
+            mobile ? "pb-[calc(5.5rem+env(safe-area-inset-bottom))]" : undefined,
+          ),
+        )
         .children(
           sortedHistory.length === 0
             ? h.p.class("m-0 px-2 py-4 text-xs text-ink-tertiary").children(t("agent.historyEmpty"))
@@ -1134,6 +1197,7 @@ export const AgentScreen = Html.component({
             })
               .attrs({
                 "aria-label": t("agent.historyHeading"),
+                "aria-controls": "agent-history-drawer",
                 "aria-expanded": model.historyDrawerOpen ? "true" : "false",
               })
               .children(icon(h, PanelLeft)),
@@ -1147,40 +1211,15 @@ export const AgentScreen = Html.component({
             onPress: AgentScreenMsg.StartedNewChat(),
           }).children(icon(h, Plus), h.span.children(t("agent.newChat"))),
         ),
-      h.div.attrs({ "aria-live": "assertive", "aria-atomic": "true" }).children(
-        alertText === null
-          ? undefined
-          : h.div
-              .attrs({ role: "alert" })
-              .class(
-                "mx-2 mt-1.5 flex items-start justify-between gap-2 rounded-control " +
-                  "bg-danger-soft px-3 py-1.5 text-xs text-danger-text",
-              )
-              .children(
-                h.div
-                  .class("flex min-w-0 flex-1 items-start gap-2")
-                  .children(
-                    icon(h, AlertCircle, { class: "mt-0.5 size-3.5 shrink-0" }),
-                    h.span.class("min-w-0 break-words").children(alertText),
-                  ),
-                model.errorBanner === null
-                  ? undefined
-                  : Button(h, {
-                      variant: "ghost",
-                      size: "icon-xs",
-                      onPress: AgentScreenMsg.DismissedError(),
-                    })
-                      .attr("aria-label", t("posts.error.dismiss"))
-                      .children(icon(h, X, { class: "size-3" })),
-              ),
-      ),
+      AlertBanner(h, {
+        message: alertText,
+        onDismiss: model.errorBanner === null ? undefined : AgentScreenMsg.DismissedError(),
+        class: "mx-2 mt-1.5",
+      }),
       h.div.class("flex min-h-0 flex-1 overflow-hidden").children(
         h.aside
           .class(
-            cn(
-              "w-[232px] shrink-0 flex-col border-r-[0.5px] border-hairline bg-canvas",
-              model.historyDrawerOpen ? "flex" : "hidden tablet:flex",
-            ),
+            "hidden w-[232px] shrink-0 flex-col border-r-[0.5px] border-hairline bg-canvas tablet:flex",
           )
           .children(
             h.div
@@ -1193,8 +1232,55 @@ export const AgentScreen = Html.component({
                   .class("text-[11px] text-ink-tertiary tabular-nums")
                   .children(String(sortedHistory.length)),
               ),
-            renderHistoryList(),
+            renderHistoryList(false),
           ),
+        Drawer(h, {
+          key: "agent-mobile-history-drawer",
+          props: { open: model.historyDrawerOpen, swipeDirection: "left" },
+          onEmit: {
+            RequestedOpen: () => undefined,
+            RequestedClose: () => AgentScreenMsg.ClosedHistoryDrawer(),
+            Snapped: () => undefined,
+            Settled: () => undefined,
+          },
+          view: (drawer) =>
+            drawer.portal(h.div)?.children(
+              DrawerBackdrop(h, drawer, { class: "tablet:hidden" }),
+              DrawerViewport(h, drawer, { side: "left", class: "tablet:hidden" }).children(
+                DrawerPopup(h, drawer, {
+                  side: "left",
+                  class: "w-[min(280px,86vw)] bg-canvas",
+                })
+                  .id("agent-history-drawer")
+                  .children(
+                    h.div
+                      .class(
+                        "flex h-11 shrink-0 items-center justify-between border-b-[0.5px] border-hairline px-3",
+                      )
+                      .children(
+                        h.div
+                          .class("flex items-center gap-2")
+                          .children(
+                            DrawerTitle(h, drawer, { class: "text-[13px]" }).children(
+                              t("agent.historyHeading"),
+                            ),
+                            h.span
+                              .class("text-[11px] text-ink-tertiary tabular-nums")
+                              .children(String(sortedHistory.length)),
+                          ),
+                        Button(h, {
+                          variant: "pill-ghost",
+                          size: "icon-xs",
+                          onPress: AgentScreenMsg.ClosedHistoryDrawer(),
+                        })
+                          .attr("aria-label", t("common.close"))
+                          .children(icon(h, X, { class: "size-3.5" })),
+                      ),
+                    renderHistoryList(true),
+                  ),
+              ),
+            ) ?? h.span.attr("aria-hidden", "true").class("hidden"),
+        }),
         h.div.class("flex min-h-0 min-w-0 flex-1 flex-col bg-canvas").children(
           model.selectedConversationId !== null
             ? AgentConversationPanel(h, {
@@ -1203,6 +1289,8 @@ export const AgentScreen = Html.component({
                   workspaceId: h.props.workspaceId,
                   userId: h.props.userId,
                   conversationId: model.selectedConversationId,
+                  initialAwaitingReply:
+                    model.newlyStartedConversationId === model.selectedConversationId,
                 },
                 onEmit: {
                   DeletedConversation: ({ conversationId }) =>

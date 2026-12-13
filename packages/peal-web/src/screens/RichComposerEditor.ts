@@ -3,25 +3,16 @@ import StarterKit from "@tiptap/starter-kit";
 import * as Schema from "effect/Schema";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Bold, Italic, List, ListOrdered, Redo2, Undo2 } from "lucide";
+import { List, ListOrdered, Redo2, Undo2 } from "lucide";
 import { cn } from "#lib/cn";
 import { t } from "#lib/i18n";
 import { icon } from "#lib/icons";
 import { Button } from "#ui/button";
 
-const FormatActionSchema = Schema.Literals([
-  "bold",
-  "italic",
-  "bulletList",
-  "orderedList",
-  "undo",
-  "redo",
-]);
+const FormatActionSchema = Schema.Literals(["bulletList", "orderedList", "undo", "redo", "focus"]);
 type FormatAction = typeof FormatActionSchema.Type;
 
 const FormatStateSchema = Schema.Struct({
-  bold: Schema.Boolean,
-  italic: Schema.Boolean,
   bulletList: Schema.Boolean,
   orderedList: Schema.Boolean,
   canUndo: Schema.Boolean,
@@ -37,36 +28,125 @@ const EditorCommandSchema = Schema.NullOr(
 );
 type EditorCommand = typeof EditorCommandSchema.Type;
 
+const formatsEqual = (a: FormatState, b: FormatState): boolean =>
+  a.bulletList === b.bulletList &&
+  a.orderedList === b.orderedList &&
+  a.canUndo === b.canUndo &&
+  a.canRedo === b.canRedo;
+
+const inlineNodesOfLine = (line: string): Array<JSONContent> =>
+  line.length > 0 ? [{ type: "text", text: line }] : [];
+
+const paragraphOfLines = (lines: ReadonlyArray<string>): JSONContent => {
+  const content: Array<JSONContent> = [];
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i] ?? "";
+    if (line.length > 0) {
+      content.push({ type: "text", text: line });
+    }
+    if (i < lines.length - 1) {
+      content.push({ type: "hardBreak" });
+    }
+  }
+  return content.length === 0 ? { type: "paragraph" } : { type: "paragraph", content };
+};
+
 /**
  * Converts plain text into a ProseMirror JSON document without raw HTML
- * parsing, preserving paragraph breaks (`\n\n`) and line breaks (`\n`).
+ * parsing, preserving paragraph breaks (`\n\n`), line breaks (`\n`), bullet
+ * lists (`- item`), and numbered lists (`1. item`).
  */
 export const plainTextToTiptapDoc = (text: string): JSONContent => {
   if (text === "") {
     return { type: "doc", content: [{ type: "paragraph" }] };
   }
-  const paragraphs = text.split(/\n{2,}/u).map((para) => {
-    const lines = para.split("\n");
-    const content: Array<JSONContent> = [];
-    for (let i = 0; i < lines.length; i += 1) {
-      const line = lines[i] ?? "";
-      if (line.length > 0) {
-        content.push({ type: "text", text: line });
-      }
-      if (i < lines.length - 1) {
-        content.push({ type: "hardBreak" });
-      }
+  const blocks: Array<JSONContent> = text.split(/\n{2,}/u).map((block) => {
+    const lines = block.split("\n");
+    const nonEmpty = lines.filter((line) => line.length > 0);
+    if (nonEmpty.length > 0 && nonEmpty.every((line) => line.startsWith("- "))) {
+      return {
+        type: "bulletList",
+        content: nonEmpty.map((line) => ({
+          type: "listItem",
+          content: [{ type: "paragraph", content: inlineNodesOfLine(line.slice(2)) }],
+        })),
+      };
     }
-    return content.length === 0 ? { type: "paragraph" } : { type: "paragraph", content };
+    if (nonEmpty.length > 0 && nonEmpty.every((line) => /^\d+\.\s+/u.test(line))) {
+      return {
+        type: "orderedList",
+        content: nonEmpty.map((line) => ({
+          type: "listItem",
+          content: [
+            { type: "paragraph", content: inlineNodesOfLine(line.replace(/^\d+\.\s+/u, "")) },
+          ],
+        })),
+      };
+    }
+    return paragraphOfLines(lines);
   });
-  return { type: "doc", content: paragraphs };
+  return { type: "doc", content: blocks };
 };
 
-const extractPlainText = (editor: Editor): string => editor.getText({ blockSeparator: "\n\n" });
+const extractInlineText = (node: JSONContent): string => {
+  if (node.type === "text") {
+    return node.text ?? "";
+  }
+  if (node.type === "hardBreak") {
+    return "\n";
+  }
+  const children = node.content;
+  if (children === undefined || children.length === 0) {
+    return "";
+  }
+  return children.map(extractInlineText).join("");
+};
+
+const serializeListItem = (item: JSONContent, prefix: string): string => {
+  const children = item.content ?? [];
+  if (children.length === 0) {
+    return prefix;
+  }
+  const lines = children.map((child) => extractInlineText(child));
+  return `${prefix}${lines.join("\n")}`;
+};
+
+/**
+ * Serializes a TipTap ProseMirror JSON document into clean plain text suitable
+ * for social publishing: paragraphs separated by `\n\n`, bullet list items as
+ * `- item` and ordered list items as `1. item` separated by single `\n`.
+ */
+export const tiptapDocToPlainText = (doc: JSONContent): string => {
+  const blocks = doc.content;
+  if (blocks === undefined || blocks.length === 0) {
+    return "";
+  }
+  const parts: Array<string> = [];
+  for (const block of blocks) {
+    if (block.type === "bulletList") {
+      const items = (block.content ?? []).map((item) => serializeListItem(item, "- "));
+      parts.push(items.join("\n"));
+      continue;
+    }
+    if (block.type === "orderedList") {
+      const start =
+        typeof block.attrs?.["start"] === "number" && Number.isFinite(block.attrs["start"])
+          ? Math.max(1, Math.trunc(block.attrs["start"]))
+          : 1;
+      const items = (block.content ?? []).map((item, idx) =>
+        serializeListItem(item, `${start + idx}. `),
+      );
+      parts.push(items.join("\n"));
+      continue;
+    }
+    parts.push(extractInlineText(block));
+  }
+  return parts.join("\n\n");
+};
+
+const extractPlainText = (editor: Editor): string => tiptapDocToPlainText(editor.getJSON());
 
 const readFormatState = (editor: Editor): FormatState => ({
-  bold: editor.isActive("bold"),
-  italic: editor.isActive("italic"),
   bulletList: editor.isActive("bulletList"),
   orderedList: editor.isActive("orderedList"),
   canUndo: editor.can().undo(),
@@ -98,12 +178,14 @@ export const ensureTiptapElementRegistered = (): boolean => {
     #editor: Editor | null = null;
     #value = "";
     #disabled = false;
+    #autoFocus = false;
     #inputId = "quick-post-body";
     #placeholder = "";
     #invalid = false;
     #describedBy = "";
     #lastCommandSeq = 0;
     #syncingFromProp = false;
+    #lastFormats: FormatState | null = null;
 
     get value(): string {
       return this.#value;
@@ -131,6 +213,15 @@ export const ensureTiptapElementRegistered = (): boolean => {
     set disabled(next: boolean) {
       this.#disabled = Boolean(next);
       this.#editor?.setEditable(!this.#disabled, false);
+      this.#syncAttributes();
+    }
+
+    get autoFocus(): boolean {
+      return this.#autoFocus;
+    }
+
+    set autoFocus(next: boolean) {
+      this.#autoFocus = Boolean(next);
     }
 
     get inputId(): string {
@@ -178,14 +269,12 @@ export const ensureTiptapElementRegistered = (): boolean => {
       if (editor === null || this.#disabled) {
         return;
       }
+      if (cmd.action === "focus") {
+        editor.commands.focus("end");
+        return;
+      }
       const chain = editor.chain().focus();
       switch (cmd.action) {
-        case "bold":
-          chain.toggleBold().run();
-          break;
-        case "italic":
-          chain.toggleItalic().run();
-          break;
         case "bulletList":
           chain.toggleBulletList().run();
           break;
@@ -212,7 +301,19 @@ export const ensureTiptapElementRegistered = (): boolean => {
       try {
         const editor = new Editor({
           element: host,
-          extensions: [StarterKit],
+          extensions: [
+            StarterKit.configure({
+              bold: false,
+              italic: false,
+              strike: false,
+              code: false,
+              codeBlock: false,
+              blockquote: false,
+              heading: false,
+              horizontalRule: false,
+              link: { openOnClick: false },
+            }),
+          ],
           content: plainTextToTiptapDoc(this.#value),
           editable: !this.#disabled,
           editorProps: {
@@ -233,16 +334,24 @@ export const ensureTiptapElementRegistered = (): boolean => {
             this.#emitFormats(activeEditor);
           },
           onSelectionUpdate: ({ editor: activeEditor }) => {
-            this.#emitFormats(activeEditor);
+            if (!this.#syncingFromProp) {
+              this.#emitFormats(activeEditor);
+            }
           },
           onTransaction: ({ editor: activeEditor }) => {
-            this.#emitFormats(activeEditor);
+            if (!this.#syncingFromProp) {
+              this.#emitFormats(activeEditor);
+            }
           },
         });
         this.#editor = editor;
+        this.#lastFormats = null;
         this.#syncAttributes();
         this.dispatchEvent(new CustomEvent("peal-ready", { detail: {}, bubbles: false }));
         this.#emitFormats(editor);
+        if (this.#autoFocus && !this.#disabled) {
+          editor.commands.focus("end");
+        }
       } catch {
         this.#editor = null;
         this.replaceChildren();
@@ -252,6 +361,7 @@ export const ensureTiptapElementRegistered = (): boolean => {
     disconnectedCallback(): void {
       this.#editor?.destroy();
       this.#editor = null;
+      this.#lastFormats = null;
       this.replaceChildren();
     }
 
@@ -262,6 +372,7 @@ export const ensureTiptapElementRegistered = (): boolean => {
         "aria-multiline": "true",
         "aria-label": t("posts.composer.bodyLabel"),
         "aria-placeholder": this.#placeholder,
+        ...(this.#disabled ? { "aria-disabled": "true" } : {}),
         ...(this.#invalid ? { "aria-invalid": "true" } : {}),
         ...(this.#describedBy !== "" ? { "aria-describedby": this.#describedBy } : {}),
         "data-placeholder": this.#placeholder,
@@ -279,6 +390,12 @@ export const ensureTiptapElementRegistered = (): boolean => {
       dom.setAttribute("aria-label", t("posts.composer.bodyLabel"));
       dom.setAttribute("aria-placeholder", this.#placeholder);
       dom.setAttribute("data-placeholder", this.#placeholder);
+      dom.classList.toggle("peal-tiptap-disabled", this.#disabled);
+      if (this.#disabled) {
+        dom.setAttribute("aria-disabled", "true");
+      } else {
+        dom.removeAttribute("aria-disabled");
+      }
       if (this.#invalid) {
         dom.setAttribute("aria-invalid", "true");
       } else {
@@ -292,9 +409,14 @@ export const ensureTiptapElementRegistered = (): boolean => {
     }
 
     #emitFormats(editor: Editor): void {
+      const next = readFormatState(editor);
+      if (this.#lastFormats !== null && formatsEqual(this.#lastFormats, next)) {
+        return;
+      }
+      this.#lastFormats = next;
       this.dispatchEvent(
         new CustomEvent("peal-formats", {
-          detail: readFormatState(editor),
+          detail: next,
           bubbles: false,
         }),
       );
@@ -311,6 +433,7 @@ export const PealTiptapSurface = Html.customElement({
   properties: {
     value: Schema.String,
     disabled: Schema.Boolean,
+    autoFocus: Schema.Boolean,
     inputId: Schema.String,
     placeholder: Schema.String,
     invalid: Schema.Boolean,
@@ -326,10 +449,12 @@ export const PealTiptapSurface = Html.customElement({
 
 const RichComposerProps = Schema.Struct({
   inputId: Schema.String,
+  label: Schema.optionalKey(Schema.String),
   value: Schema.String,
   placeholder: Schema.String,
   disabled: Schema.Boolean,
   invalid: Schema.Boolean,
+  autofocus: Schema.optionalKey(Schema.Boolean),
   describedBy: Schema.optionalKey(Schema.String),
 });
 
@@ -352,8 +477,6 @@ const RichComposerEvents = UiSchema.TaggedEnum({
 });
 
 const initialFormats: FormatState = {
-  bold: false,
-  italic: false,
   bulletList: false,
   orderedList: false,
   canUndo: false,
@@ -363,8 +486,9 @@ const initialFormats: FormatState = {
 /**
  * Lazy-loaded TipTap rich-text composer mounted inside `QuickPostDialog` via
  * `Component.lazy`. In real browsers `<peal-tiptap-editor>` upgrades to a live
- * ProseMirror/TipTap instance with formatting toolbar; in headless/SSR hosts
- * it seamlessly serves the accessible `<textarea>` with zero duplicate IDs.
+ * ProseMirror/TipTap instance with plain-text-safe list/history formatting;
+ * in headless/SSR hosts it seamlessly serves the accessible `<textarea>` with
+ * zero duplicate IDs.
  */
 export const RichComposerEditor = Html.component({
   name: "RichComposerEditor",
@@ -386,7 +510,8 @@ export const RichComposerEditor = Html.component({
   update: {
     RichReady: ($) => $.evolve({ richMounted: true }),
     TextChanged: ($, { value }) => $.emit(RichComposerEvents.Changed({ value })),
-    FormatsUpdated: ($, { formats }) => $.evolve({ formats }),
+    FormatsUpdated: ($, { formats }) =>
+      formatsEqual($.model.formats, formats) ? $.model : $.evolve({ formats }),
     ToolbarAction: ($, { action }) =>
       $.evolve({
         commandSeq: (seq) => seq + 1,
@@ -402,16 +527,16 @@ export const RichComposerEditor = Html.component({
         : null;
 
     const toolbarButton = (
-      action: FormatAction,
+      action: Exclude<FormatAction, "focus">,
       label: string,
-      glyph: typeof Bold,
+      glyph: typeof List,
       pressed: boolean | undefined,
       disabled: boolean,
     ) =>
       Button(h, {
         variant: pressed === true ? "pill-active" : "pill-ghost",
         size: "icon-xs",
-        props: { disabled: h.props.disabled || disabled },
+        props: { disabled: h.props.disabled || !model.richMounted || disabled },
         onPress: RichComposerMsg.ToolbarAction({ action }),
       })
         .attrs({
@@ -421,97 +546,99 @@ export const RichComposerEditor = Html.component({
         })
         .children(icon(h, glyph, { class: "size-3.5" }));
 
-    return h.div
-      .class(
-        cn(
-          "overflow-hidden rounded-control border bg-canvas transition-[border-color,box-shadow] duration-120",
-          h.props.invalid
-            ? "border-danger-text"
-            : "border-control focus-within:border-brand focus-within:ring-2 focus-within:ring-[var(--peal-focus-ring)]",
-        ),
-      )
-      .children(
-        h.div
-          .attrs({ role: "toolbar", "aria-label": t("composer.toolbar.label") })
-          .class(
-            "flex items-center justify-between gap-1 border-b-[0.5px] border-hairline px-2 py-1",
-          )
-          .children(
-            h.div
-              .class("flex items-center gap-0.5")
-              .children(
-                toolbarButton("bold", t("composer.toolbar.bold"), Bold, model.formats.bold, false),
-                toolbarButton(
-                  "italic",
-                  t("composer.toolbar.italic"),
-                  Italic,
-                  model.formats.italic,
-                  false,
-                ),
-                toolbarButton(
-                  "bulletList",
-                  t("composer.toolbar.bulletList"),
-                  List,
-                  model.formats.bulletList,
-                  false,
-                ),
-                toolbarButton(
-                  "orderedList",
-                  t("composer.toolbar.orderedList"),
-                  ListOrdered,
-                  model.formats.orderedList,
-                  false,
-                ),
-                h.span.attr("aria-hidden", "true").class("mx-1 h-3.5 w-px bg-hairline"),
-                toolbarButton(
-                  "undo",
-                  t("composer.toolbar.undo"),
-                  Undo2,
-                  undefined,
-                  !model.formats.canUndo,
-                ),
-                toolbarButton(
-                  "redo",
-                  t("composer.toolbar.redo"),
-                  Redo2,
-                  undefined,
-                  !model.formats.canRedo,
-                ),
-              ),
-            h.span
-              .class("text-[11px] text-ink-tertiary tabular-nums")
-              .children(t("composer.charCount", { count: h.props.value.length })),
+    return h.div.class("flex flex-col gap-1.5").children(
+      h.props.label === undefined
+        ? undefined
+        : h.label
+            .attrs({ for: h.props.inputId })
+            .class("text-xs font-medium text-ink-secondary")
+            .on("click", RichComposerMsg.ToolbarAction({ action: "focus" }))
+            .children(h.props.label),
+      h.div
+        .class(
+          cn(
+            "overflow-hidden rounded-control border bg-canvas transition-[border-color,box-shadow] duration-120",
+            h.props.invalid
+              ? "border-danger-text focus-within:border-danger-text focus-within:ring-2 focus-within:ring-danger/25"
+              : "border-control focus-within:border-brand focus-within:ring-2 focus-within:ring-[var(--peal-focus-ring)]",
           ),
-        PealTiptapSurface(h)
-          .class(model.richMounted ? "block min-h-[112px] w-full" : "hidden")
-          .value(h.props.value)
-          .disabled(h.props.disabled)
-          .inputId(model.richMounted ? h.props.inputId : `${h.props.inputId}-rich`)
-          .placeholder(h.props.placeholder)
-          .invalid(h.props.invalid)
-          .describedBy(describedBy)
-          .editorCommand(editorCommand)
-          .on("peal-ready", () => RichComposerMsg.RichReady())
-          .on("peal-input", ({ value }) => RichComposerMsg.TextChanged({ value }))
-          .on("peal-formats", (formats) => RichComposerMsg.FormatsUpdated({ formats })),
-        model.richMounted
-          ? undefined
-          : h.textarea
-              .attrs({
-                id: h.props.inputId,
-                rows: "4",
-                placeholder: h.props.placeholder,
-                disabled: h.props.disabled ? "" : undefined,
-                "aria-invalid": h.props.invalid ? "true" : undefined,
-                "aria-describedby": describedBy !== "" ? describedBy : undefined,
-              })
-              .props({ value: h.props.value })
-              .class(
-                "block min-h-[112px] w-full resize-y border-0 bg-transparent px-2.5 py-2 " +
-                  "text-[13px] leading-relaxed text-ink-primary placeholder:text-ink-tertiary " +
-                  "outline-none disabled:cursor-not-allowed disabled:opacity-50",
-              )
-              .on("input", (event) => RichComposerMsg.TextChanged({ value: event.value })),
-      );
+        )
+        .children(
+          h.div
+            .attrs({ role: "toolbar", "aria-label": t("composer.toolbar.label") })
+            .class(
+              "flex items-center justify-between gap-1 border-b-[0.5px] border-hairline px-2 py-1",
+            )
+            .children(
+              h.div
+                .class("flex items-center gap-0.5")
+                .children(
+                  toolbarButton(
+                    "bulletList",
+                    t("composer.toolbar.bulletList"),
+                    List,
+                    model.formats.bulletList,
+                    false,
+                  ),
+                  toolbarButton(
+                    "orderedList",
+                    t("composer.toolbar.orderedList"),
+                    ListOrdered,
+                    model.formats.orderedList,
+                    false,
+                  ),
+                  h.span.attr("aria-hidden", "true").class("mx-1 h-3.5 w-px bg-hairline"),
+                  toolbarButton(
+                    "undo",
+                    t("composer.toolbar.undo"),
+                    Undo2,
+                    undefined,
+                    !model.formats.canUndo,
+                  ),
+                  toolbarButton(
+                    "redo",
+                    t("composer.toolbar.redo"),
+                    Redo2,
+                    undefined,
+                    !model.formats.canRedo,
+                  ),
+                ),
+              h.span
+                .class("text-[11px] text-ink-tertiary tabular-nums")
+                .children(t("composer.charCount", { count: h.props.value.length })),
+            ),
+          PealTiptapSurface(h)
+            .class(model.richMounted ? "block min-h-[112px] w-full" : "hidden")
+            .value(h.props.value)
+            .disabled(h.props.disabled)
+            .autoFocus(h.props.autofocus === true)
+            .inputId(model.richMounted ? h.props.inputId : `${h.props.inputId}-rich`)
+            .placeholder(h.props.placeholder)
+            .invalid(h.props.invalid)
+            .describedBy(describedBy)
+            .editorCommand(editorCommand)
+            .on("peal-ready", () => RichComposerMsg.RichReady())
+            .on("peal-input", ({ value }) => RichComposerMsg.TextChanged({ value }))
+            .on("peal-formats", (formats) => RichComposerMsg.FormatsUpdated({ formats })),
+          model.richMounted
+            ? undefined
+            : h.textarea
+                .attrs({
+                  id: h.props.inputId,
+                  rows: "4",
+                  placeholder: h.props.placeholder,
+                  disabled: h.props.disabled ? "" : undefined,
+                  "aria-invalid": h.props.invalid ? "true" : undefined,
+                  "aria-describedby": describedBy !== "" ? describedBy : undefined,
+                })
+                .props({ value: h.props.value })
+                .class(
+                  "block min-h-[112px] w-full resize-y border-0 bg-transparent px-2.5 py-2 " +
+                    "text-[13px] leading-relaxed text-ink-primary placeholder:text-ink-tertiary " +
+                    "outline-none disabled:cursor-not-allowed disabled:opacity-50",
+                )
+                .on("input", (event) => RichComposerMsg.TextChanged({ value: event.value })),
+        ),
+    );
   },
 });

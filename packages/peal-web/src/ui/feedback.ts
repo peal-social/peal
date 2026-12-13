@@ -1,0 +1,107 @@
+import type { Html } from "effect/ui/html";
+import { AlertCircle, X } from "lucide";
+import { cn } from "#lib/cn";
+import { t } from "#lib/i18n";
+import { icon } from "#lib/icons";
+import { Button } from "#ui/button";
+
+/**
+ * Shared accessible alert banner (`aria-live="assertive"` + `role="alert"`)
+ * with optional dismiss button, reused across workspace screens.
+ */
+export const AlertBanner = <Msg>(
+  h: Html.H<Msg>,
+  options: {
+    readonly message: string | null;
+    readonly onDismiss?: Msg | undefined;
+    readonly class?: string | undefined;
+  },
+) =>
+  h.div.attrs({ "aria-live": "assertive", "aria-atomic": "true" }).children(
+    options.message === null
+      ? undefined
+      : h.div
+          .attrs({ role: "alert" })
+          .class(
+            cn(
+              "mx-3 mt-2 flex items-start justify-between gap-2 rounded-control " +
+                "bg-danger-soft px-3 py-1.5 text-xs text-danger-text",
+              options.class,
+            ),
+          )
+          .children(
+            h.div
+              .class("flex min-w-0 flex-1 items-start gap-2")
+              .children(
+                icon(h, AlertCircle, { class: "mt-0.5 size-3.5 shrink-0" }),
+                h.span.class("min-w-0 break-words").children(options.message),
+              ),
+            options.onDismiss === undefined
+              ? undefined
+              : Button(h, {
+                  variant: "ghost",
+                  size: "icon-xs",
+                  onPress: options.onDismiss,
+                })
+                  .attr("aria-label", t("common.dismissError"))
+                  .children(icon(h, X, { class: "size-3" })),
+          ),
+  );
+
+/**
+ * Shared WCAG 1.4.11-compliant switch row (`role="switch"` + `aria-checked` +
+ * `ring-1 ring-inset ring-control` track contrast in Light & Dark modes).
+ */
+export const ToggleSwitchRow = <Msg>(
+  h: Html.H<Msg>,
+  options: {
+    readonly label: string;
+    readonly checked: boolean;
+    readonly onToggle: Msg;
+    readonly hint?: string | undefined;
+    readonly disabled?: boolean | undefined;
+    readonly class?: string | undefined;
+  },
+) =>
+  h.button
+    .attrs({
+      type: "button",
+      role: "switch",
+      "aria-checked": options.checked ? "true" : "false",
+      disabled: options.disabled ? "" : undefined,
+    })
+    .class(
+      cn(
+        "flex w-full cursor-pointer items-center justify-between gap-3 rounded-control " +
+          "border-[0.5px] border-hairline bg-surface-subtle px-3 py-2.5 text-left text-xs text-ink-primary " +
+          "hover:bg-surface-active disabled:cursor-not-allowed disabled:opacity-50",
+        options.class,
+      ),
+    )
+    .on("click", options.onToggle)
+    .children(
+      h.div
+        .class("flex min-w-0 flex-col gap-0.5")
+        .children(
+          h.span.class("font-medium text-ink-primary").children(options.label),
+          options.hint === undefined
+            ? undefined
+            : h.span.class("text-[11px] text-ink-tertiary").children(options.hint),
+        ),
+      h.span
+        .attr("aria-hidden", "true")
+        .class(
+          cn(
+            "relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors duration-120",
+            options.checked ? "bg-brand" : "bg-surface-active ring-1 ring-inset ring-control",
+          ),
+        )
+        .children(
+          h.span.class(
+            cn(
+              "size-3 rounded-full bg-white shadow-xs transition-transform duration-120",
+              options.checked ? "translate-x-3.5" : "translate-x-0.5",
+            ),
+          ),
+        ),
+    );

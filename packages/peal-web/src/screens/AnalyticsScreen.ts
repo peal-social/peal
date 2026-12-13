@@ -4,7 +4,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { Command, Router, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { AlertCircle, ExternalLink, X } from "lucide";
+import { ExternalLink } from "lucide";
 import { engagementOf, engagementRateOf } from "peal-domain-analytics/Metrics";
 import type { SocialAccountDayRow, Totals } from "peal-domain-analytics/Snapshots";
 import { CalendarDay } from "peal-domain-shared/CalendarDay";
@@ -17,6 +17,7 @@ import { t } from "#lib/i18n";
 import { icon } from "#lib/icons";
 import { formatShortDate } from "#lib/intl-cache";
 import { channelSummaryOf, platformMetaOf, shortEntityCode, webAddress } from "#lib/platforms";
+import { UrlSearchSync } from "#lib/url-search-sync";
 import { AppRoute } from "#routes";
 import { SidebarDrawerTrigger } from "#shell/Navigation";
 import { AnalyticsUI, SocialAccountsUI } from "#sync/domain";
@@ -25,6 +26,7 @@ import { Badge, BadgeDot } from "#ui/badge";
 import { Button } from "#ui/button";
 import { Empty } from "#ui/empty";
 import { EmptyAnalyticsIllustration } from "#ui/empty-illustrations";
+import { AlertBanner } from "#ui/feedback";
 
 const RangeKeySchema = Schema.Literals(["7d", "30d", "90d"]);
 type RangeKey = typeof RangeKeySchema.Type;
@@ -42,7 +44,8 @@ const rangeTabs: ReadonlyArray<{
 const normalizeRange = (raw: string | null | undefined): RangeKey =>
   raw === "7d" || raw === "30d" || raw === "90d" ? raw : "30d";
 
-const rangeDaysOf = (range: RangeKey): number => (range === "7d" ? 7 : range === "90d" ? 90 : 30);
+const rangeDaysOf = (range: RangeKey): number =>
+  rangeTabs.find((tab) => tab.id === range)?.days ?? 30;
 
 const utcDayRangeFor = (
   anchorMs: number,
@@ -149,7 +152,10 @@ const renderTrendSvg = <Msg>(
       .el("svg")
       .attrs({
         role: "img",
-        "aria-label": `${metricLabel}: ${present.length} days`,
+        "aria-label":
+          present.length === 1
+            ? t("analytics.chartSummaryOne", { metric: metricLabel })
+            : t("analytics.chartSummary", { metric: metricLabel, count: present.length }),
         viewBox: `0 0 ${width} ${height}`,
         class: "h-[150px] w-full overflow-visible",
       })
@@ -216,6 +222,7 @@ const AnalyticsScreenModel = Schema.Struct({
 });
 
 const AnalyticsScreenMsg = UiSchema.TaggedEnum({
+  SyncedExternalSearch: { view: Schema.NullOr(Schema.String) },
   SelectedRange: { range: RangeKeySchema },
   SelectedChannel: { accountId: Schema.NullOr(SocialAccountId) },
   SelectedChartMetric: { metric: Schema.Literals(["views", "reach"]) },
@@ -312,6 +319,10 @@ export const AnalyticsScreen = Html.component({
     handledDenial: null,
   }),
   update: {
+    SyncedExternalSearch: ($, { view }) => {
+      const nextRange = normalizeRange(view);
+      return $.model.range === nextRange ? $.model : $.evolve({ range: nextRange });
+    },
     SelectedRange: ($, { range }) =>
       $.evolve({ range, errorBanner: null }).run(
         Router.replace(
@@ -444,6 +455,13 @@ export const AnalyticsScreen = Html.component({
     };
 
     return h.div.class("flex min-h-0 flex-1 flex-col").children(
+      UrlSearchSync(h, {
+        key: `analytics-url-sync-${h.props.initialView ?? ""}`,
+        props: { view: h.props.initialView ?? null },
+        onEmit: {
+          Changed: ({ view }) => AnalyticsScreenMsg.SyncedExternalSearch({ view }),
+        },
+      }),
       h.header.class("flex shrink-0 flex-col bg-canvas").children(
         h.div
           .class(
@@ -501,33 +519,11 @@ export const AnalyticsScreen = Html.component({
                 }),
               ),
       ),
-      h.div.attrs({ "aria-live": "assertive", "aria-atomic": "true" }).children(
-        alertText === null
-          ? undefined
-          : h.div
-              .attrs({ role: "alert" })
-              .class(
-                "mx-2 mt-1.5 flex items-start justify-between gap-2 rounded-control " +
-                  "bg-danger-soft px-3 py-1.5 text-xs text-danger-text",
-              )
-              .children(
-                h.div
-                  .class("flex min-w-0 flex-1 items-start gap-2")
-                  .children(
-                    icon(h, AlertCircle, { class: "mt-0.5 size-3.5 shrink-0" }),
-                    h.span.class("min-w-0 break-words").children(alertText),
-                  ),
-                model.errorBanner === null
-                  ? undefined
-                  : Button(h, {
-                      variant: "ghost",
-                      size: "icon-xs",
-                      onPress: AnalyticsScreenMsg.DismissedError(),
-                    })
-                      .attr("aria-label", t("posts.error.dismiss"))
-                      .children(icon(h, X, { class: "size-3" })),
-              ),
-      ),
+      AlertBanner(h, {
+        message: alertText,
+        onDismiss: model.errorBanner === null ? undefined : AnalyticsScreenMsg.DismissedError(),
+        class: "mx-2 mt-1.5",
+      }),
       h.div
         .class(
           "flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-3 py-3 " +
@@ -603,18 +599,23 @@ export const AnalyticsScreen = Html.component({
                                   .class("border-b-[0.5px] border-hairline text-ink-tertiary")
                                   .children(
                                     h.th
+                                      .attr("scope", "col")
                                       .class("py-1.5 pr-3 font-medium")
                                       .children(t("analytics.channels.channel")),
                                     h.th
+                                      .attr("scope", "col")
                                       .class("py-1.5 px-2 text-right font-medium")
                                       .children(t("analytics.channels.followers")),
                                     h.th
+                                      .attr("scope", "col")
                                       .class("py-1.5 px-2 text-right font-medium")
                                       .children(t("analytics.channels.posts")),
                                     h.th
+                                      .attr("scope", "col")
                                       .class("py-1.5 px-2 text-right font-medium")
                                       .children(t("analytics.channels.impressions")),
                                     h.th
+                                      .attr("scope", "col")
                                       .class("py-1.5 pl-2 text-right font-medium")
                                       .children(t("analytics.channels.engagement")),
                                   ),
@@ -672,18 +673,23 @@ export const AnalyticsScreen = Html.component({
                                   .class("border-b-[0.5px] border-hairline text-ink-tertiary")
                                   .children(
                                     h.th
+                                      .attr("scope", "col")
                                       .class("py-1.5 pr-3 font-medium")
                                       .children(t("analytics.posts.post")),
                                     h.th
+                                      .attr("scope", "col")
                                       .class("py-1.5 px-2 font-medium")
                                       .children(t("analytics.posts.published")),
                                     h.th
+                                      .attr("scope", "col")
                                       .class("py-1.5 px-2 text-right font-medium")
                                       .children(t("analytics.posts.impressions")),
                                     h.th
+                                      .attr("scope", "col")
                                       .class("py-1.5 px-2 text-right font-medium")
                                       .children(t("analytics.posts.engagement")),
                                     h.th
+                                      .attr("scope", "col")
                                       .class("py-1.5 pl-2 text-right font-medium")
                                       .children(t("analytics.posts.rate")),
                                   ),
@@ -696,16 +702,14 @@ export const AnalyticsScreen = Html.component({
                                   const rate =
                                     row.latest === null ? null : engagementRateOf(row.latest);
                                   const eng = row.latest === null ? null : engagementOf(row.latest);
+                                  const postCode = shortEntityCode(row.postId ?? row.targetId);
                                   return h.tr
                                     .key(`post-an-${row.targetId}`)
                                     .class("border-b-[0.5px] border-hairline last:border-b-0")
                                     .children(
                                       h.td.class("py-2 pr-3").children(
-                                        h.div.class("flex items-center gap-2").children(
-                                          Badge(h).children(
-                                            BadgeDot(h, platform.color),
-                                            shortEntityCode(row.postId ?? row.targetId),
-                                          ),
+                                        h.div.class("flex items-center gap-1.5").children(
+                                          Badge(h).children(BadgeDot(h, platform.color), postCode),
                                           safeLink === null
                                             ? undefined
                                             : h.a
@@ -713,11 +717,16 @@ export const AnalyticsScreen = Html.component({
                                                   href: safeLink,
                                                   target: "_blank",
                                                   rel: "noopener noreferrer",
-                                                  "aria-label": t("analytics.posts.open"),
+                                                  "aria-label": t("analytics.posts.open", {
+                                                    title: `${platform.label} ${postCode}`,
+                                                  }),
                                                 })
-                                                .class("text-ink-tertiary hover:text-ink-primary")
+                                                .class(
+                                                  "inline-flex size-6 items-center justify-center rounded-control " +
+                                                    "text-ink-tertiary hover:bg-surface-active hover:text-ink-primary",
+                                                )
                                                 .children(
-                                                  icon(h, ExternalLink, { class: "size-3" }),
+                                                  icon(h, ExternalLink, { class: "size-3.5" }),
                                                 ),
                                         ),
                                       ),

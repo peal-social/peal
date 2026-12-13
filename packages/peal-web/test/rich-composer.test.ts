@@ -19,6 +19,7 @@ import {
   PealTiptapSurface,
   plainTextToTiptapDoc,
   RichComposerEditor,
+  tiptapDocToPlainText,
 } from "../src/screens/RichComposerEditor.ts";
 import { OfflineConnectCommandsLayer } from "../src/sync/connect.ts";
 import { makeTestWorkspaceDomainsLayer } from "../src/sync/workspace-layers.ts";
@@ -42,12 +43,14 @@ const makeSignedInAuthLayer = () =>
   );
 
 describe("RichComposerEditor (lazy TipTap) & live Drafts route", () => {
-  it("converts plain text to structured ProseMirror JSON without raw HTML", () => {
+  it("round-trips plain text, bullet lists, and ordered lists cleanly without HTML parsing or extra newlines", () => {
     expect(plainTextToTiptapDoc("")).toEqual({
       type: "doc",
       content: [{ type: "paragraph" }],
     });
-    expect(plainTextToTiptapDoc("Hello <script>alert(1)</script>\nLine 2\n\nSecond para")).toEqual({
+    const rawWithHtml = "Hello <script>alert(1)</script>\nLine 2\n\nSecond para";
+    const doc = plainTextToTiptapDoc(rawWithHtml);
+    expect(doc).toEqual({
       type: "doc",
       content: [
         {
@@ -64,10 +67,17 @@ describe("RichComposerEditor (lazy TipTap) & live Drafts route", () => {
         },
       ],
     });
+    expect(tiptapDocToPlainText(doc)).toBe(rawWithHtml);
+
+    // Bullet lists & numbered lists serialize with single newlines between items (never 4-6 newlines)
+    const listText = "Launch notes\n\n- First item\n- Second item\n\n1. Step one\n2. Step two";
+    const listDoc = plainTextToTiptapDoc(listText);
+    expect(listDoc.content?.map((b) => b.type)).toEqual(["paragraph", "bulletList", "orderedList"]);
+    expect(tiptapDocToPlainText(listDoc)).toBe(listText);
   });
 
   it.effect(
-    "switches cleanly from fallback textarea to custom TipTap surface on peal-ready and syncs toolbar state",
+    "disables toolbar before TipTap mounts, switches cleanly on peal-ready, and syncs list/history state",
     () =>
       Effect.gen(function* () {
         const emitted: Array<string> = [];
@@ -89,6 +99,7 @@ describe("RichComposerEditor (lazy TipTap) & live Drafts route", () => {
               key: "composer",
               props: {
                 inputId: "quick-post-body",
+                label: "Post content",
                 value,
                 placeholder: "Write…",
                 disabled: false,
@@ -103,21 +114,24 @@ describe("RichComposerEditor (lazy TipTap) & live Drafts route", () => {
         yield* Effect.gen(function* () {
           const play = yield* HtmlPlay.make(Host, {});
 
-          // Character counter and formatting toolbar render immediately
+          // Character counter and formatting toolbar render immediately, with buttons disabled until peal-ready
           yield* play.expect(Locator.text("11 characters")).toHaveCount(1);
           yield* play
             .expect(HtmlLocator.role("toolbar", { name: "Text formatting" }))
             .toHaveCount(1);
-          yield* play.expect(HtmlLocator.role("button", { name: "Bold" })).toHaveAttributes({
-            "aria-pressed": "false",
-          });
+          yield* play
+            .expect(HtmlLocator.role("button", { name: "Bulleted list" }))
+            .toHaveAttributes({
+              "aria-pressed": "false",
+              disabled: "",
+            });
 
           // Before peal-ready fires (SSR/headless), fallback textarea holds the id and accepts typing
           yield* play.type(Locator.tag("textarea"), "Updated via fallback");
           expect(emitted).toContain("Updated via fallback");
 
           // Once browser <peal-tiptap-editor> mounts and emits peal-ready, fallback textarea unmounts
-          // and custom element events drive active toolbar formats + Changed emissions
+          // and toolbar actions activate cleanly
           yield* play.fireElement(
             PealTiptapSurface,
             Locator.tag("peal-tiptap-editor"),
@@ -131,17 +145,12 @@ describe("RichComposerEditor (lazy TipTap) & live Drafts route", () => {
             Locator.tag("peal-tiptap-editor"),
             "peal-formats",
             {
-              bold: true,
-              italic: false,
               bulletList: true,
               orderedList: false,
               canUndo: true,
               canRedo: false,
             },
           );
-          yield* play.expect(HtmlLocator.role("button", { name: "Bold" })).toHaveAttributes({
-            "aria-pressed": "true",
-          });
           yield* play
             .expect(HtmlLocator.role("button", { name: "Bulleted list" }))
             .toHaveAttributes({ "aria-pressed": "true" });
@@ -151,88 +160,133 @@ describe("RichComposerEditor (lazy TipTap) & live Drafts route", () => {
             Locator.tag("peal-tiptap-editor"),
             "peal-input",
             {
-              value: "Formatted launch update",
+              value: "- Launch item one\n- Launch item two",
             },
           );
-          expect(emitted[emitted.length - 1]).toBe("Formatted launch update");
+          expect(emitted[emitted.length - 1]).toBe("- Launch item one\n- Launch item two");
         }).pipe(Effect.provide(TestHost.layer()));
       }),
   );
 
-  it.effect("renders live Drafts screen scoped strictly to status=draft posts", () =>
-    Effect.gen(function* () {
-      const wsId = Schema.decodeSync(WorkspaceId)("ws-drafts");
-      const when = DateTime.makeUnsafe("2026-12-10T10:00:00Z");
-      const studio: Belonging = {
-        workspaceId: wsId,
-        name: "North Studio",
-        slug: Schema.decodeSync(Slug)("studio"),
-        role: "owner",
-        twoStepRequired: false,
-      };
-      const allPosts: ReadonlyArray<PostRow> = [
-        {
-          postId: Schema.decodeSync(PostId)("post-draft-1"),
+  it.effect(
+    "renders live Drafts screen scoped to status=draft, opens lazy QuickPostDialog in-place with validation, and creates a draft",
+    () =>
+      Effect.gen(function* () {
+        const wsId = Schema.decodeSync(WorkspaceId)("ws-drafts");
+        const when = DateTime.makeUnsafe("2026-12-10T10:00:00Z");
+        const studio: Belonging = {
           workspaceId: wsId,
-          status: "draft",
-          result: null,
-          scheduledAt: null,
-          createdAt: when,
-          socialAccountIds: [],
-          tagIds: [],
-          queueId: null,
-          firstLine: "Unfinished Q4 release draft",
-        },
-        {
-          postId: Schema.decodeSync(PostId)("post-sched-1"),
-          workspaceId: wsId,
-          status: "scheduled",
-          result: null,
-          scheduledAt: when,
-          createdAt: when,
-          socialAccountIds: [],
-          tagIds: [],
-          queueId: null,
-          firstLine: "Scheduled announcement",
-        },
-      ];
-      const listInputs: Array<{ readonly status?: string | undefined }> = [];
-
-      const domains = makeTestWorkspaceDomainsLayer({
-        accessClient: {
-          Workspaces: () => Effect.succeed({ workspaces: [studio] }),
-          BySlug: () => Effect.succeed(studio),
-        },
-        publishingClient: {
-          List: (input: { readonly status?: PostRow["status"] | undefined }) => {
-            listInputs.push(input);
-            const entries =
-              input.status === undefined
-                ? allPosts
-                : allPosts.filter((row) => row.status === input.status);
-            return Effect.succeed({ entries, cursor: null });
+          name: "North Studio",
+          slug: Schema.decodeSync(Slug)("studio"),
+          role: "owner",
+          twoStepRequired: false,
+        };
+        let allPosts: Array<PostRow> = [
+          {
+            postId: Schema.decodeSync(PostId)("post-draft-1"),
+            workspaceId: wsId,
+            status: "draft",
+            result: null,
+            scheduledAt: null,
+            createdAt: when,
+            socialAccountIds: [],
+            tagIds: [],
+            queueId: null,
+            firstLine: "Unfinished Q4 release draft",
           },
-        },
-      });
+          {
+            postId: Schema.decodeSync(PostId)("post-sched-1"),
+            workspaceId: wsId,
+            status: "scheduled",
+            result: null,
+            scheduledAt: when,
+            createdAt: when,
+            socialAccountIds: [],
+            tagIds: [],
+            queueId: null,
+            firstLine: "Scheduled announcement",
+          },
+        ];
+        const listInputs: Array<{ readonly status?: string | undefined }> = [];
+        let createdBody: string | null = null;
 
-      yield* Effect.gen(function* () {
-        const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
-        yield* play.expect(HtmlLocator.role("heading", { name: "Drafts" })).toHaveCount(1);
-        yield* play
-          .expect(HtmlLocator.role("button", { name: /Unfinished Q4 release draft/u }))
-          .toHaveCount(1);
-        yield* play
-          .expect(HtmlLocator.role("button", { name: /Scheduled announcement/u }))
-          .toHaveCount(0);
-        expect(listInputs.some((i) => i.status === "draft")).toBe(true);
-      }).pipe(
-        Effect.provide([
-          TestHost.layer(),
-          Router.memory({ routes: AppRoute, url: "/studio/drafts" }),
-          makeSignedInAuthLayer(),
-          domains,
-        ]),
-      );
-    }),
+        const domains = makeTestWorkspaceDomainsLayer({
+          accessClient: {
+            Workspaces: () => Effect.succeed({ workspaces: [studio] }),
+            BySlug: () => Effect.succeed(studio),
+          },
+          publishingClient: {
+            List: (input: { readonly status?: PostRow["status"] | undefined }) => {
+              listInputs.push(input);
+              const entries =
+                input.status === undefined
+                  ? allPosts
+                  : allPosts.filter((row) => row.status === input.status);
+              return Effect.succeed({ entries, cursor: null });
+            },
+            CreatePost: (input: {
+              readonly postId: PostId;
+              readonly content: { readonly parts: ReadonlyArray<{ readonly text: string }> };
+            }) => {
+              createdBody = input.content.parts[0]?.text ?? null;
+              allPosts = [
+                {
+                  postId: input.postId,
+                  workspaceId: wsId,
+                  status: "draft",
+                  result: null,
+                  scheduledAt: null,
+                  createdAt: when,
+                  socialAccountIds: [],
+                  tagIds: [],
+                  queueId: null,
+                  firstLine: createdBody ?? "",
+                },
+                ...allPosts,
+              ];
+              return Effect.succeed({
+                commandId: "cmd-create-draft",
+                reply: undefined,
+                receipt: { stream: `Post/${input.postId}`, version: 1 },
+                commits: [{ stream: `Post/${input.postId}`, version: 1 }],
+              });
+            },
+          },
+        });
+
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
+          yield* play.expect(HtmlLocator.role("heading", { name: "Drafts" })).toHaveCount(1);
+          yield* play
+            .expect(HtmlLocator.role("button", { name: /Unfinished Q4 release draft/u }))
+            .toHaveCount(1);
+          yield* play
+            .expect(HtmlLocator.role("button", { name: /Scheduled announcement/u }))
+            .toHaveCount(0);
+          expect(listInputs.some((i) => i.status === "draft")).toBe(true);
+
+          // Opening "+ New post" from Drafts keeps us on /drafts and mounts QuickPostDialog + LazyRichComposerEditor
+          yield* play.click(
+            Locator.inside(Locator.tag("header"), HtmlLocator.role("button", { name: "New post" })),
+          );
+          yield* play.expect(HtmlLocator.role("heading", { name: "New post" })).toHaveCount(1);
+          // Empty submit triggers validation alert
+          yield* play.click(HtmlLocator.role("button", { name: "Save draft" }));
+          yield* play.expect(HtmlLocator.role("alert")).toHaveCount(1);
+          // Typing valid text and saving submits CreatePost cleanly
+          yield* play.type(HtmlLocator.label("Post copy"), "Fresh draft from Drafts view");
+          yield* play.click(HtmlLocator.role("button", { name: "Save draft" }));
+          expect(createdBody).toBe("Fresh draft from Drafts view");
+          // Still on Drafts screen (never redirected away to /posts)
+          yield* play.expect(HtmlLocator.role("heading", { name: "Drafts" })).toHaveCount(1);
+        }).pipe(
+          Effect.provide([
+            TestHost.layer(),
+            Router.memory({ routes: AppRoute, url: "/studio/drafts" }),
+            makeSignedInAuthLayer(),
+            domains,
+          ]),
+        );
+      }),
   );
 });

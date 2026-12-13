@@ -1017,6 +1017,15 @@ export const PostsScreen = Html.component({
 
     const urlSearchKey = `${h.props.initialView ?? ""}|${h.props.initialFilter ?? ""}`;
 
+    const isDrafts = h.props.mode === "drafts";
+    const visibleFacetViews = isDrafts
+      ? facetViews.filter((facet) => facet.id !== "status")
+      : [...facetViews];
+    const visibleGroupOptions = (
+      isDrafts ? groupsSpec.filter((g) => g.id !== "status") : groupsSpec
+    ).map((g) => ({ id: g.id, label: g.label }));
+    const boardFallbackLabel = isDrafts ? t("drafts.title") : t("posts.title");
+
     return h.div.class("flex min-h-0 flex-1 flex-col").children(
       h.reads.compose === true
         ? ComposeAutoOpener(h, {
@@ -1054,7 +1063,7 @@ export const PostsScreen = Html.component({
           key: "posts-filter-menu",
           props: {
             open: model.filterOpen,
-            facets: [...facetViews],
+            facets: visibleFacetViews,
             rules: [...model.rules],
             triggerMode: "header",
           },
@@ -1070,7 +1079,7 @@ export const PostsScreen = Html.component({
             open: model.displayOpen,
             display: model.display,
             layouts: layoutOptions,
-            groupOptions: groupsSpec.map((g) => ({ id: g.id, label: g.label })),
+            groupOptions: visibleGroupOptions,
             sortOptions: postSorts.map((s) => ({ id: s.id, label: s.label })),
             propertyOptions,
           },
@@ -1188,7 +1197,7 @@ export const PostsScreen = Html.component({
                           ...groups.map((group) =>
                             h.section
                               .key(`board-col-${group.id}`)
-                              .attr("aria-label", group.label || t("posts.title"))
+                              .attr("aria-label", group.label || boardFallbackLabel)
                               .class(
                                 "flex w-[280px] shrink-0 flex-col rounded-control border-[0.5px] " +
                                   "border-hairline bg-surface-subtle p-2",
@@ -1205,7 +1214,7 @@ export const PostsScreen = Html.component({
                                           .style({ backgroundColor: group.color }),
                                     h.h2
                                       .class("m-0 truncate text-xs font-medium text-ink-primary")
-                                      .children(group.label || t("posts.title")),
+                                      .children(group.label || boardFallbackLabel),
                                     h.span
                                       .class("text-xs text-ink-tertiary tabular-nums")
                                       .children(String(group.items.length)),

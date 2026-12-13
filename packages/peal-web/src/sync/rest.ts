@@ -10,6 +10,7 @@ import { workspaceHeader } from "peal-domain-shared/Session.middleware";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { SubscribableType } from "peal-domain-webhooks/Event/Catalogue";
 import { t } from "#lib/i18n";
+import { webAddress } from "#lib/platforms";
 import { DenialTagSchema, type DenialTag } from "#sync/refusals";
 
 const encodeJsonBody = Schema.encodeUnknownEffect(Schema.fromJsonString(Schema.Unknown));
@@ -23,6 +24,7 @@ const readJsonSafe = (response: Response): Effect.Effect<unknown> =>
 const RefusalSchema = Schema.Struct({
   _tag: Schema.optionalKey(Schema.String),
   code: Schema.optionalKey(Schema.String),
+  reason: Schema.optionalKey(Schema.String),
   message: Schema.optionalKey(Schema.String),
 });
 
@@ -32,14 +34,15 @@ const refusalTagOf = (
 ): { readonly tag: string | null; readonly denial: DenialTag | null } => {
   const decoded = Schema.decodeUnknownOption(RefusalSchema)(body);
   const tag = Option.isSome(decoded) ? (decoded.value._tag ?? decoded.value.code ?? null) : null;
+  const reason = Option.isSome(decoded) ? (decoded.value.reason ?? null) : null;
   if (tag === "Unauthorized" || tag === "Unauthenticated" || status === 401) {
     return { tag: tag ?? "Unauthorized", denial: "Unauthorized" };
   }
   if (tag === "WorkspaceNotFound") {
     return { tag, denial: "WorkspaceNotFound" };
   }
-  if (tag === "SecondStepRequired") {
-    return { tag, denial: "SecondStepRequired" };
+  if (tag === "SecondStepRequired" || (tag === "Forbidden" && reason === "secondStepRequired")) {
+    return { tag: "SecondStepRequired", denial: "SecondStepRequired" };
   }
   return { tag, denial: null };
 };
@@ -57,6 +60,8 @@ export const releasePendingUploadFile = (handle: string | null): void => {
     pendingUploadFiles.delete(handle);
   }
 };
+
+export const hasPendingUploadFile = (handle: string): boolean => pendingUploadFiles.has(handle);
 
 export const TranscriptMessageSchema = Schema.Union([
   Schema.Struct({
@@ -218,15 +223,6 @@ export interface WorkspaceRestCommandsOptions {
   readonly fetchImpl?: typeof fetch | undefined;
 }
 
-const isSafeUploadUrl = (raw: string): boolean => {
-  try {
-    const parsed = new URL(raw);
-    return parsed.protocol === "https:" || parsed.protocol === "http:";
-  } catch {
-    return false;
-  }
-};
-
 export const makeWorkspaceRestCommandsLayer = (options?: WorkspaceRestCommandsOptions) => {
   const fetchFn = options?.fetchImpl ?? globalThis.fetch;
 
@@ -292,7 +288,7 @@ export const makeWorkspaceRestCommandsLayer = (options?: WorkspaceRestCommandsOp
           body: Blob,
         ) =>
           Effect.gen(function* () {
-            if (!isSafeUploadUrl(url)) {
+            if (webAddress(url) === null) {
               return false;
             }
             const response = yield* Effect.tryPromise({
@@ -317,7 +313,6 @@ export const makeWorkspaceRestCommandsLayer = (options?: WorkspaceRestCommandsOp
           if (!ok) {
             return { _tag: "Error" as const, message: t("media.upload.failed") };
           }
-          releasePendingUploadFile(uploadHandle);
           return { _tag: "Uploaded" as const };
         }
 
@@ -335,7 +330,6 @@ export const makeWorkspaceRestCommandsLayer = (options?: WorkspaceRestCommandsOp
             return { _tag: "Error" as const, message: t("media.upload.failed") };
           }
         }
-        releasePendingUploadFile(uploadHandle);
         return { _tag: "Uploaded" as const };
       }),
     ),
@@ -370,11 +364,13 @@ export const makeWorkspaceRestCommandsLayer = (options?: WorkspaceRestCommandsOp
         if (!response.ok) {
           const refusal = refusalTagOf(response.status, body);
           const message =
-            refusal.tag === "MissingPermission" || refusal.tag === "PermissionNotGrantable"
-              ? t("settings.error.permission")
-              : refusal.tag === "InvalidExpiry"
-                ? t("settings.keys.invalidExpiry")
-                : t("settings.keys.errorCreate");
+            refusal.tag === "SecondStepRequired"
+              ? t("connect.error.secondStep")
+              : refusal.tag === "MissingPermission" || refusal.tag === "PermissionNotGrantable"
+                ? t("settings.error.permission")
+                : refusal.tag === "InvalidExpiry"
+                  ? t("settings.keys.invalidExpiry")
+                  : t("settings.keys.errorCreate");
           return { _tag: "Error" as const, message, denial: refusal.denial };
         }
         const decoded = Schema.decodeUnknownOption(CreatedKeyPayloadSchema)(body);
@@ -425,13 +421,15 @@ export const makeWorkspaceRestCommandsLayer = (options?: WorkspaceRestCommandsOp
         if (!response.ok) {
           const refusal = refusalTagOf(response.status, body);
           const message =
-            refusal.tag === "InvalidUrl" || refusal.tag === "UrlNotDeliverable"
-              ? t("settings.webhooks.invalidUrl")
-              : refusal.tag === "TooManyEndpoints"
-                ? t("settings.webhooks.tooMany")
-                : refusal.tag === "MissingPermission" || refusal.tag === "Forbidden"
-                  ? t("settings.error.permission")
-                  : t("settings.webhooks.errorCreate");
+            refusal.tag === "SecondStepRequired"
+              ? t("connect.error.secondStep")
+              : refusal.tag === "InvalidUrl" || refusal.tag === "UrlNotDeliverable"
+                ? t("settings.webhooks.invalidUrl")
+                : refusal.tag === "TooManyEndpoints"
+                  ? t("settings.webhooks.tooMany")
+                  : refusal.tag === "MissingPermission" || refusal.tag === "Forbidden"
+                    ? t("settings.error.permission")
+                    : t("settings.webhooks.errorCreate");
           return { _tag: "Error" as const, message, denial: refusal.denial };
         }
         const decoded = Schema.decodeUnknownOption(CreatedWebhookPayloadSchema)(body);

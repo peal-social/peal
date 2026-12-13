@@ -4,21 +4,11 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import { Command, Router, UiSchema } from "effect/ui";
+import * as Stream from "effect/Stream";
+import { Command, Router, Subscription, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Dialog } from "effect/ui/kit";
-import {
-  AlertCircle,
-  ExternalLink,
-  FileText,
-  Film,
-  Image,
-  Music,
-  Sparkles,
-  Trash2,
-  Upload,
-  X,
-} from "lucide";
+import { ExternalLink, FileText, Film, Image, Music, Trash2, Upload, X } from "lucide";
 import type { AssetRow, Listed } from "peal-domain-media/Asset/AssetIndex";
 import { kindOf, type Kind } from "peal-domain-media/Asset/Format";
 import { UploadTarget } from "peal-domain-media/Asset/Target.query";
@@ -52,11 +42,11 @@ import {
   type SortSpec,
 } from "#collection/model";
 import { SplitInspector } from "#collection/SplitInspector";
-import { cn } from "#lib/cn";
 import { t } from "#lib/i18n";
 import { icon } from "#lib/icons";
 import { formatDateTime, formatShortDate } from "#lib/intl-cache";
 import { shortEntityCode, webAddress } from "#lib/platforms";
+import { UrlSearchSync } from "#lib/url-search-sync";
 import { AppRoute } from "#routes";
 import { ShellUiMessage, ShellUiProvider } from "#shell/providers";
 import { MediaUI } from "#sync/domain";
@@ -65,6 +55,7 @@ import {
   extractDenialTagFromFailure,
   extractInfiniteQueryDenialTag,
   extractQueryDenialTag,
+  isRejectionQueryCause,
 } from "#sync/refusals";
 import {
   registerPendingUploadFile,
@@ -83,6 +74,7 @@ import {
 } from "#ui/dialog";
 import { Empty } from "#ui/empty";
 import { EmptyMediaIllustration } from "#ui/empty-illustrations";
+import { AlertBanner, ToggleSwitchRow } from "#ui/feedback";
 import { Separator } from "#ui/separator";
 
 const mediaTabs = [
@@ -96,10 +88,10 @@ const mediaTabs = [
 const mediaStatusMeta: Readonly<
   Record<Listed, { readonly label: string; readonly color: string }>
 > = {
-  ready: { label: t("media.status.ready"), color: "#36b37e" },
-  uploaded: { label: t("media.status.uploaded"), color: "#5874ff" },
-  pending: { label: t("media.status.pending"), color: "#e5a93c" },
-  rejected: { label: t("media.status.rejected"), color: "#e5484d" },
+  ready: { label: t("media.status.ready"), color: "var(--peal-success)" },
+  uploaded: { label: t("media.status.uploaded"), color: "var(--peal-accent)" },
+  pending: { label: t("media.status.pending"), color: "var(--peal-warning)" },
+  rejected: { label: t("media.status.rejected"), color: "var(--peal-danger)" },
 };
 
 const mediaKindLabel: Readonly<Record<Kind, string>> = {
@@ -169,8 +161,8 @@ const mediaFacets: ReadonlyArray<FacetSpec<AssetRow> & { readonly icon: Collecti
     label: t("media.facet.ai"),
     icon: "sparkles",
     options: [
-      { value: "yes", label: t("media.ai.yes"), color: "#5874ff" },
-      { value: "no", label: t("media.ai.no"), color: "#9699a3" },
+      { value: "yes", label: t("media.ai.yes"), color: "var(--peal-accent)" },
+      { value: "no", label: t("media.ai.no"), color: "var(--peal-ink-tertiary)" },
     ],
     extract: (row) => [row.aiGenerated ? "yes" : "no"],
   },
@@ -252,15 +244,17 @@ const RegisterFileCommand = Command.make(
     }),
 );
 
-const ReleaseFileCommand = Command.make(
-  "peal/media/ReleaseFile",
-  { args: { handle: Schema.NullOr(Schema.String) } },
-  ({ handle }) => Effect.sync(() => releasePendingUploadFile(handle)),
+const InvalidateTargetCommand = Command.make(
+  "peal/media/InvalidateTarget",
+  { args: { assetId: MediaAssetId } },
+  ({ assetId }) => MediaUI.Target.invalidate({ input: { assetId } }),
 );
 
 const NewAssetIdCommand = Command.make("peal/media/NewAssetId", {}, () =>
   Effect.sync(() => MediaAssetId.make(SecureRandom.uuidV4Unsafe())),
 );
+
+const MAX_PARTS_OPEN_RETRIES = 10;
 
 const MediaTargetFetcherProps = Schema.Struct({
   assetId: MediaAssetId,
@@ -274,16 +268,22 @@ const MediaTargetFetcherEvents = UiSchema.TaggedEnum({
 const MediaTargetFetcherMsg = UiSchema.TaggedEnum({
   TargetUpdated: {
     target: Schema.NullOr(UploadTarget),
+    partsNotOpen: Schema.Boolean,
     error: Schema.NullOr(Schema.String),
     denial: Schema.NullOr(DenialTagSchema),
   },
+  RetryPartsTick: {},
 });
 
 const MediaTargetFetcher = Html.component({
   name: "MediaTargetFetcher",
   restore: false,
   props: MediaTargetFetcherProps,
-  model: Schema.Struct({ emitted: Schema.Boolean }),
+  model: Schema.Struct({
+    emitted: Schema.Boolean,
+    retryingParts: Schema.Boolean,
+    partsRetries: Schema.Int,
+  }),
   message: MediaTargetFetcherMsg,
   events: MediaTargetFetcherEvents,
   queries: {
@@ -294,35 +294,95 @@ const MediaTargetFetcher = Html.component({
       onChange: (result) => {
         if (AsyncResult.isFailure(result)) {
           const denial = extractQueryDenialTag(result.cause);
+          if (denial !== null) {
+            return MediaTargetFetcherMsg.TargetUpdated({
+              target: null,
+              partsNotOpen: false,
+              error:
+                denial === "SecondStepRequired"
+                  ? t("connect.error.secondStep")
+                  : t("media.upload.failed"),
+              denial,
+            });
+          }
+          if (isRejectionQueryCause(result.cause, "PartsNotOpen")) {
+            return MediaTargetFetcherMsg.TargetUpdated({
+              target: null,
+              partsNotOpen: true,
+              error: null,
+              denial: null,
+            });
+          }
+          const message = isRejectionQueryCause(result.cause, "MissingPermission")
+            ? t("media.error.permission")
+            : t("media.upload.failed");
           return MediaTargetFetcherMsg.TargetUpdated({
             target: null,
-            error: t("media.upload.failed"),
-            denial,
+            partsNotOpen: false,
+            error: message,
+            denial: null,
           });
         }
         const value = Option.getOrUndefined(AsyncResult.value(result));
         return value === undefined
           ? undefined
-          : MediaTargetFetcherMsg.TargetUpdated({ target: value, error: null, denial: null });
+          : MediaTargetFetcherMsg.TargetUpdated({
+              target: value,
+              partsNotOpen: false,
+              error: null,
+              denial: null,
+            });
       },
     },
   },
 }).make({
-  init: () => ({ emitted: false }),
+  init: () => ({ emitted: false, retryingParts: false, partsRetries: 0 }),
+  subscriptions: ({ model, props }) =>
+    model.retryingParts && !model.emitted
+      ? [
+          Subscription.make(
+            "media-target-parts-retry",
+            `${props.assetId}:${model.partsRetries}`,
+            () =>
+              Stream.fromEffect(
+                Effect.sleep("500 millis").pipe(Effect.as(MediaTargetFetcherMsg.RetryPartsTick())),
+              ),
+          ),
+        ]
+      : [],
   update: {
-    TargetUpdated: ($, { target, error, denial }) => {
+    TargetUpdated: ($, { target, partsNotOpen, error, denial }) => {
       if ($.model.emitted) {
         return $.model;
       }
       if (target !== null) {
-        return $.evolve({ emitted: true }).emit(MediaTargetFetcherEvents.Resolved({ target }));
+        return $.evolve({ emitted: true, retryingParts: false }).emit(
+          MediaTargetFetcherEvents.Resolved({ target }),
+        );
+      }
+      if (partsNotOpen) {
+        if ($.model.partsRetries >= MAX_PARTS_OPEN_RETRIES) {
+          return $.evolve({ emitted: true, retryingParts: false }).emit(
+            MediaTargetFetcherEvents.Failed({ message: t("media.upload.failed"), denial: null }),
+          );
+        }
+        return $.evolve({ retryingParts: true });
       }
       if (error !== null) {
-        return $.evolve({ emitted: true }).emit(
+        return $.evolve({ emitted: true, retryingParts: false }).emit(
           MediaTargetFetcherEvents.Failed({ message: error, denial }),
         );
       }
       return $.model;
+    },
+    RetryPartsTick: ($) => {
+      if ($.model.emitted || !$.model.retryingParts) {
+        return $.model;
+      }
+      return $.evolve({
+        retryingParts: false,
+        partsRetries: (n) => n + 1,
+      }).run(InvalidateTargetCommand.make({ assetId: $.props.assetId }).pipe(Command.asNoop));
     },
   },
   view: (h) => h.span.attr("aria-hidden", "true").class("hidden"),
@@ -343,6 +403,8 @@ const UploadDialogModel = Schema.Struct({
   aiGenerated: Schema.Boolean,
   stage: Schema.Literals(["idle", "declaring", "signing", "uploading", "completing"]),
   assetId: Schema.NullOr(MediaAssetId),
+  bytesUploaded: Schema.Boolean,
+  targetSeq: Schema.Int,
   error: Schema.NullOr(Schema.String),
 });
 
@@ -381,6 +443,8 @@ const emptyUploadState = {
   aiGenerated: false,
   stage: "idle" as const,
   assetId: null,
+  bytesUploaded: false,
+  targetSeq: 0,
   error: null,
 };
 
@@ -393,11 +457,18 @@ const UploadMediaDialog = Html.component({
   events: UploadDialogEvents,
 }).make({
   init: () => emptyUploadState,
+  subscriptions: ({ model }) => {
+    const handle = model.uploadHandle;
+    return handle === null
+      ? []
+      : [
+          Subscription.make("media-pending-file", handle, () =>
+            Stream.never.pipe(Stream.ensuring(Effect.sync(() => releasePendingUploadFile(handle)))),
+          ),
+        ];
+  },
   update: {
-    Closed: ($) =>
-      $.set(emptyUploadState)
-        .run(ReleaseFileCommand.make({ handle: $.model.uploadHandle }).pipe(Command.asNoop))
-        .emit(UploadDialogEvents.RequestedClose()),
+    Closed: ($) => $.set(emptyUploadState).emit(UploadDialogEvents.RequestedClose()),
     PickedFile: ($, { file }) =>
       $.evolve({ error: null }).run(
         RegisterFileCommand.make({
@@ -411,6 +482,8 @@ const UploadMediaDialog = Html.component({
         fileName,
         contentType,
         byteSize,
+        assetId: null,
+        bytesUploaded: false,
         error: null,
       }),
     AltTextChanged: ($, { value }) => $.evolve({ altText: value, error: null }),
@@ -422,6 +495,30 @@ const UploadMediaDialog = Html.component({
       if ($.model.uploadHandle === null || $.model.contentType === null || $.model.byteSize <= 0) {
         return $.evolve({ error: t("media.upload.missingFile") });
       }
+      if ($.model.assetId !== null && $.model.bytesUploaded) {
+        const assetId = $.model.assetId;
+        return $.evolve({ stage: "completing", error: null }).run(
+          MediaUI.CompleteUpload.make({
+            input: { assetId, workspaceId: $.props.workspaceId },
+          }).pipe(
+            Command.match({
+              onSuccess: () => UploadDialogMsg.Completed({ assetId }),
+              onFailure: (failure) =>
+                UploadDialogMsg.Failed({
+                  message: formatMediaError(failure),
+                  denial: extractDenialTagFromFailure(failure),
+                }),
+            }),
+          ),
+        );
+      }
+      if ($.model.assetId !== null) {
+        return $.evolve({
+          stage: "signing",
+          targetSeq: (n) => n + 1,
+          error: null,
+        });
+      }
       return $.evolve({ stage: "declaring", error: null }).run(
         NewAssetIdCommand.make({}).pipe(
           Command.map((assetId) => UploadDialogMsg.PreparedAssetId({ assetId })),
@@ -429,7 +526,7 @@ const UploadMediaDialog = Html.component({
       );
     },
     PreparedAssetId: ($, { assetId }) =>
-      $.evolve({ assetId }).run(
+      $.run(
         MediaUI.CreateUpload.make({
           input: {
             assetId,
@@ -451,7 +548,7 @@ const UploadMediaDialog = Html.component({
           }),
         ),
       ),
-    Declared: ($, { assetId }) => $.evolve({ stage: "signing", assetId }),
+    Declared: ($, { assetId }) => $.evolve({ stage: "signing", assetId, targetSeq: (n) => n + 1 }),
     TargetResolved: ($, { target }) => {
       if ($.model.uploadHandle === null) {
         return $.evolve({ stage: "idle", error: t("media.upload.missingFile") });
@@ -474,7 +571,7 @@ const UploadMediaDialog = Html.component({
         return $.evolve({ stage: "idle", error: t("media.upload.failed") });
       }
       const assetId = $.model.assetId;
-      return $.evolve({ stage: "completing" }).run(
+      return $.evolve({ stage: "completing", bytesUploaded: true }).run(
         MediaUI.CompleteUpload.make({
           input: { assetId, workspaceId: $.props.workspaceId },
         }).pipe(
@@ -503,7 +600,7 @@ const UploadMediaDialog = Html.component({
     return h.div.children(
       model.stage === "signing" && model.assetId !== null
         ? MediaTargetFetcher(h, {
-            key: `target-fetcher-${model.assetId}`,
+            key: `target-fetcher-${model.assetId}-${model.targetSeq}`,
             props: { assetId: model.assetId },
             onEmit: {
               Resolved: ({ target }) => UploadDialogMsg.TargetResolved({ target }),
@@ -591,48 +688,20 @@ const UploadMediaDialog = Html.component({
                         .props({ value: model.altText })
                         .class(
                           "h-8 w-full rounded-control border border-control bg-canvas px-2.5 text-xs " +
-                            "text-ink-primary placeholder:text-ink-tertiary",
+                            "text-ink-primary placeholder:text-ink-tertiary " +
+                            "focus-visible:border-brand focus-visible:outline-[1.5px] focus-visible:outline-offset-0 " +
+                            "focus-visible:outline-[var(--peal-focus-ring)] disabled:cursor-not-allowed disabled:opacity-50",
                         )
                         .on("input", (event) =>
                           UploadDialogMsg.AltTextChanged({ value: event.value }),
                         ),
                     ),
-                    h.button
-                      .attrs({
-                        type: "button",
-                        role: "switch",
-                        "aria-checked": model.aiGenerated ? "true" : "false",
-                        disabled: busy ? "" : undefined,
-                      })
-                      .class(
-                        "flex w-full cursor-pointer items-center justify-between gap-2 rounded-control " +
-                          "border-[0.5px] border-hairline bg-surface-subtle px-3 py-2 text-left text-xs text-ink-primary",
-                      )
-                      .on("click", UploadDialogMsg.ToggledAi())
-                      .children(
-                        h.span
-                          .class("inline-flex items-center gap-1.5")
-                          .children(
-                            icon(h, Sparkles, { class: "size-3.5 text-ink-tertiary" }),
-                            t("media.upload.aiLabel"),
-                          ),
-                        h.span
-                          .attr("aria-hidden", "true")
-                          .class(
-                            cn(
-                              "relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors duration-120",
-                              model.aiGenerated ? "bg-brand" : "bg-surface-active",
-                            ),
-                          )
-                          .children(
-                            h.span.class(
-                              cn(
-                                "size-3 rounded-full bg-white shadow-xs transition-transform duration-120",
-                                model.aiGenerated ? "translate-x-3.5" : "translate-x-0.5",
-                              ),
-                            ),
-                          ),
-                      ),
+                    ToggleSwitchRow(h, {
+                      label: t("media.upload.aiLabel"),
+                      checked: model.aiGenerated,
+                      disabled: busy,
+                      onToggle: UploadDialogMsg.ToggledAi(),
+                    }),
                     h.div
                       .attrs({ "aria-live": "assertive", "aria-atomic": "true" })
                       .children(
@@ -668,6 +737,14 @@ const UploadMediaDialog = Html.component({
   },
 });
 
+const MediaDownloadPreviewMsg = UiSchema.TaggedEnum({
+  DetectedDenial: { tag: DenialTagSchema },
+});
+
+const MediaDownloadPreviewEvents = UiSchema.TaggedEnum({
+  DomainDenied: { tag: DenialTagSchema },
+});
+
 const MediaDownloadPreview = Html.component({
   name: "MediaDownloadPreview",
   restore: false,
@@ -677,20 +754,41 @@ const MediaDownloadPreview = Html.component({
     altText: Schema.String,
   }),
   model: Schema.Null,
-  message: Schema.Never,
+  message: MediaDownloadPreviewMsg,
+  events: MediaDownloadPreviewEvents,
   queries: {
     download: {
       query: MediaUI.Download,
       args: ({ props }) => ({ input: { assetId: props.assetId } }),
       restore: false,
+      onChange: (result) => {
+        if (!AsyncResult.isFailure(result)) {
+          return undefined;
+        }
+        const denial = extractQueryDenialTag(result.cause);
+        return denial === null
+          ? undefined
+          : MediaDownloadPreviewMsg.DetectedDenial({ tag: denial });
+      },
     },
   },
 }).make({
   init: () => null,
-  update: ($) => $.model,
+  update: {
+    DetectedDenial: ($, { tag }) => $.emit(MediaDownloadPreviewEvents.DomainDenied({ tag })),
+  },
   view: (h) => {
-    const val = Option.getOrUndefined(AsyncResult.value(h.queries.download));
+    const res = h.queries.download;
+    const val = Option.getOrUndefined(AsyncResult.value(res));
     const safeUrl = val === undefined ? null : webAddress(val.download.url);
+    const failed = AsyncResult.isFailure(res) || (val !== undefined && safeUrl === null);
+    if (failed) {
+      return h.div
+        .class(
+          "flex h-24 items-center justify-center rounded-control border-[0.5px] border-hairline bg-surface-subtle px-3 text-center text-xs text-ink-tertiary",
+        )
+        .children(t("media.inspector.previewUnavailable"));
+    }
     if (safeUrl === null) {
       return h.div
         .class(
@@ -720,6 +818,7 @@ const MediaDownloadPreview = Html.component({
 const MediaInspectorProps = Schema.Struct({
   workspaceId: WorkspaceId,
   assetId: MediaAssetId,
+  initialConfirmDelete: Schema.optionalKey(Schema.Boolean),
   fallbackKind: Schema.Literals(["image", "video", "document", "audio"]),
   fallbackContentType: Schema.String,
   fallbackByteSize: Schema.Int,
@@ -746,9 +845,8 @@ const MediaInspectorMsg = UiSchema.TaggedEnum({
   CancelledDelete: {},
   ConfirmedDelete: {},
   ActionSettled: {
+    action: Schema.Literals(["alt", "ai", "delete"]),
     ok: Schema.Boolean,
-    deleted: Schema.Boolean,
-    clearedAltDirty: Schema.Boolean,
     error: Schema.NullOr(Schema.String),
     denial: Schema.NullOr(DenialTagSchema),
   },
@@ -782,12 +880,12 @@ const MediaInspectorPanel = Html.component({
     },
   },
 }).make({
-  init: () => ({
+  init: ({ props }) => ({
     altDraft: "",
     altDirty: false,
     savingAlt: false,
     togglingAi: false,
-    confirmDelete: false,
+    confirmDelete: props.initialConfirmDelete === true,
     deleting: false,
     error: null,
   }),
@@ -808,17 +906,15 @@ const MediaInspectorPanel = Html.component({
           Command.match({
             onSuccess: () =>
               MediaInspectorMsg.ActionSettled({
+                action: "alt",
                 ok: true,
-                deleted: false,
-                clearedAltDirty: true,
                 error: null,
                 denial: null,
               }),
             onFailure: (failure) =>
               MediaInspectorMsg.ActionSettled({
+                action: "alt",
                 ok: false,
-                deleted: false,
-                clearedAltDirty: false,
                 error: formatMediaError(failure),
                 denial: extractDenialTagFromFailure(failure),
               }),
@@ -841,17 +937,15 @@ const MediaInspectorPanel = Html.component({
           Command.match({
             onSuccess: () =>
               MediaInspectorMsg.ActionSettled({
+                action: "ai",
                 ok: true,
-                deleted: false,
-                clearedAltDirty: false,
                 error: null,
                 denial: null,
               }),
             onFailure: (failure) =>
               MediaInspectorMsg.ActionSettled({
+                action: "ai",
                 ok: false,
-                deleted: false,
-                clearedAltDirty: false,
                 error: formatMediaError(failure),
                 denial: extractDenialTagFromFailure(failure),
               }),
@@ -872,17 +966,15 @@ const MediaInspectorPanel = Html.component({
           Command.match({
             onSuccess: () =>
               MediaInspectorMsg.ActionSettled({
+                action: "delete",
                 ok: true,
-                deleted: true,
-                clearedAltDirty: false,
                 error: null,
                 denial: null,
               }),
             onFailure: (failure) =>
               MediaInspectorMsg.ActionSettled({
+                action: "delete",
                 ok: false,
-                deleted: false,
-                clearedAltDirty: false,
                 error: formatMediaError(failure),
                 denial: extractDenialTagFromFailure(failure),
               }),
@@ -890,15 +982,15 @@ const MediaInspectorPanel = Html.component({
         ),
       );
     },
-    ActionSettled: ($, { ok, deleted, clearedAltDirty, error, denial }) => {
+    ActionSettled: ($, { action, ok, error, denial }) => {
       const next = $.evolve({
-        savingAlt: false,
-        togglingAi: false,
-        deleting: false,
-        altDirty: clearedAltDirty ? false : $.model.altDirty,
+        savingAlt: action === "alt" ? false : $.model.savingAlt,
+        togglingAi: action === "ai" ? false : $.model.togglingAi,
+        deleting: action === "delete" ? false : $.model.deleting,
+        altDirty: action === "alt" && ok ? false : $.model.altDirty,
         error: ok ? null : error,
       });
-      if (ok && deleted) {
+      if (ok && action === "delete") {
         return next.emit(MediaInspectorEvents.DeletedAsset({ assetId: $.props.assetId }));
       }
       return denial === null ? next : next.emit(MediaInspectorEvents.DomainDenied({ tag: denial }));
@@ -950,6 +1042,9 @@ const MediaInspectorPanel = Html.component({
         ? MediaDownloadPreview(h, {
             key: `media-dl-${h.props.assetId}`,
             props: { assetId: h.props.assetId, kind, altText: altValue || fileName },
+            onEmit: {
+              DomainDenied: ({ tag }) => MediaInspectorMsg.DetailsDenial({ tag }),
+            },
           })
         : h.div
             .class(
@@ -983,7 +1078,9 @@ const MediaInspectorPanel = Html.component({
             .props({ value: altValue })
             .class(
               "w-full resize-y rounded-control border border-control bg-canvas px-2.5 py-1.5 text-xs " +
-                "text-ink-primary placeholder:text-ink-tertiary",
+                "text-ink-primary placeholder:text-ink-tertiary " +
+                "focus-visible:border-brand focus-visible:outline-[1.5px] focus-visible:outline-offset-0 " +
+                "focus-visible:outline-[var(--peal-focus-ring)] disabled:cursor-not-allowed disabled:opacity-50",
             )
             .on("input", (event) => MediaInspectorMsg.AltChanged({ value: event.value })),
           Button(h, {
@@ -994,42 +1091,13 @@ const MediaInspectorPanel = Html.component({
             props: { type: "submit" },
           }).children(t("media.inspector.saveAltText")),
         ),
-      h.button
-        .attrs({
-          type: "button",
-          role: "switch",
-          "aria-checked": aiGenerated ? "true" : "false",
-          disabled: model.togglingAi ? "" : undefined,
-        })
-        .class(
-          "flex w-full cursor-pointer items-center justify-between gap-2 rounded-control " +
-            "border-[0.5px] border-hairline bg-surface-subtle px-3 py-2 text-left text-xs text-ink-primary",
-        )
-        .on("click", MediaInspectorMsg.ToggledAi({ nextValue: !aiGenerated }))
-        .children(
-          h.div
-            .class("flex flex-col gap-0.5")
-            .children(
-              h.span.class("font-medium").children(t("media.inspector.aiLabel")),
-              h.span.class("text-[11px] text-ink-tertiary").children(t("media.inspector.aiHint")),
-            ),
-          h.span
-            .attr("aria-hidden", "true")
-            .class(
-              cn(
-                "relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors duration-120",
-                aiGenerated ? "bg-brand" : "bg-surface-active",
-              ),
-            )
-            .children(
-              h.span.class(
-                cn(
-                  "size-3 rounded-full bg-white shadow-xs transition-transform duration-120",
-                  aiGenerated ? "translate-x-3.5" : "translate-x-0.5",
-                ),
-              ),
-            ),
-        ),
+      ToggleSwitchRow(h, {
+        label: t("media.inspector.aiLabel"),
+        hint: t("media.inspector.aiHint"),
+        checked: aiGenerated,
+        disabled: model.togglingAi,
+        onToggle: MediaInspectorMsg.ToggledAi({ nextValue: !aiGenerated }),
+      }),
       holders.length === 0
         ? undefined
         : h.div
@@ -1096,18 +1164,22 @@ const MediaScreenModel = Schema.Struct({
   filterOpen: Schema.Boolean,
   displayOpen: Schema.Boolean,
   inspectorOpen: Schema.Boolean,
+  confirmDeleteAssetId: Schema.NullOr(Schema.String),
   uploadOpen: Schema.Boolean,
   uploadSeq: Schema.Finite,
   rules: Schema.Array(FilterRuleSchema),
   display: CollectionDisplaySchema,
   collapsedGroups: Schema.Array(Schema.String),
   activeId: Schema.NullOr(Schema.String),
-  scrollSeq: Schema.Finite,
   errorBanner: Schema.NullOr(Schema.String),
   handledDenial: Schema.NullOr(DenialTagSchema),
 });
 
 const MediaScreenMsg = UiSchema.TaggedEnum({
+  SyncedExternalSearch: {
+    view: Schema.NullOr(Schema.String),
+    filter: Schema.NullOr(Schema.String),
+  },
   ToggledFavorite: {},
   SelectedTab: { id: Schema.String },
   SetFilterOpen: { open: Schema.Boolean },
@@ -1131,11 +1203,6 @@ const MediaScreenMsg = UiSchema.TaggedEnum({
   PickedContextAction: { id: Schema.String, action: Schema.String },
   LoadedMore: {},
   DeletedAsset: { assetId: MediaAssetId },
-  DeleteSettled: {
-    ok: Schema.Boolean,
-    error: Schema.NullOr(Schema.String),
-    denial: Schema.NullOr(DenialTagSchema),
-  },
   DetectedDenial: { tag: DenialTagSchema },
   ListRecovered: {},
   DismissedError: {},
@@ -1223,6 +1290,7 @@ export const MediaScreen = Html.component({
     filterOpen: false,
     displayOpen: false,
     inspectorOpen: false,
+    confirmDeleteAssetId: null,
     uploadOpen: false,
     uploadSeq: 0,
     rules: [...parseFilters(props.initialFilter ?? "", mediaFacets)],
@@ -1236,11 +1304,18 @@ export const MediaScreen = Html.component({
     },
     collapsedGroups: [],
     activeId: null,
-    scrollSeq: 0,
     errorBanner: null,
     handledDenial: null,
   }),
   update: {
+    SyncedExternalSearch: ($, { view, filter }) => {
+      const nextTab = normalizeMediaTab(view);
+      const nextRules = [...parseFilters(filter ?? "", mediaFacets)];
+      const sameTab = $.model.activeTab === nextTab;
+      const sameFilter =
+        (serializeFilters($.model.rules) ?? "") === (serializeFilters(nextRules) ?? "");
+      return sameTab && sameFilter ? $.model : $.evolve({ activeTab: nextTab, rules: nextRules });
+    },
     ToggledFavorite: ($) => $.evolve({ favorite: (v) => !v }),
     SelectedTab: ($, { id }) => {
       const nextTab = normalizeMediaTab(id);
@@ -1253,7 +1328,7 @@ export const MediaScreen = Html.component({
     SetDisplayOpen: ($, { open }) =>
       $.evolve({ displayOpen: open, filterOpen: open ? false : $.model.filterOpen }),
     ToggledInspector: ($) => $.evolve({ inspectorOpen: (v) => !v }),
-    ClosedInspector: ($) => $.evolve({ inspectorOpen: false }),
+    ClosedInspector: ($) => $.evolve({ inspectorOpen: false, confirmDeleteAssetId: null }),
     OpenedUpload: ($) =>
       $.evolve({
         uploadOpen: true,
@@ -1293,28 +1368,14 @@ export const MediaScreen = Html.component({
       }),
     ToggledGroup: ($, { groupId }) =>
       $.evolve({ collapsedGroups: (cur) => [...toggleArrayValue(cur, groupId)] }),
-    ActivatedRow: ($, { id }) => $.evolve({ activeId: id, inspectorOpen: true }),
+    ActivatedRow: ($, { id }) =>
+      $.evolve({ activeId: id, inspectorOpen: true, confirmDeleteAssetId: null }),
     PickedContextAction: ($, { id, action }) => {
       if (action === "inspect") {
-        return $.evolve({ activeId: id, inspectorOpen: true });
+        return $.evolve({ activeId: id, inspectorOpen: true, confirmDeleteAssetId: null });
       }
       if (action === "delete") {
-        return $.run(
-          MediaUI.DeleteAsset.make({
-            input: { assetId: MediaAssetId.make(id), workspaceId: $.props.workspaceId },
-          }).pipe(
-            Command.match({
-              onSuccess: () =>
-                MediaScreenMsg.DeleteSettled({ ok: true, error: null, denial: null }),
-              onFailure: (failure) =>
-                MediaScreenMsg.DeleteSettled({
-                  ok: false,
-                  error: formatMediaError(failure),
-                  denial: extractDenialTagFromFailure(failure),
-                }),
-            }),
-          ),
-        );
+        return $.evolve({ activeId: id, inspectorOpen: true, confirmDeleteAssetId: id });
       }
       return $.model;
     },
@@ -1323,17 +1384,9 @@ export const MediaScreen = Html.component({
       $.evolve({
         activeId: $.model.activeId === assetId ? null : $.model.activeId,
         inspectorOpen: $.model.activeId === assetId ? false : $.model.inspectorOpen,
+        confirmDeleteAssetId:
+          $.model.confirmDeleteAssetId === assetId ? null : $.model.confirmDeleteAssetId,
       }),
-    DeleteSettled: ($, { ok, error, denial }) => {
-      const next = $.evolve({ errorBanner: ok ? null : error });
-      if (denial === "Unauthorized") {
-        return next.send(AuthProvider, AuthMessage.SignOutRequested());
-      }
-      if (denial === "WorkspaceNotFound") {
-        return next.emit(MediaScreenEvents.WorkspaceRevoked({ workspaceId: $.props.workspaceId }));
-      }
-      return next;
-    },
     DetectedDenial: ($, { tag }) => {
       if (tag === "SecondStepRequired") {
         return $.evolve({ errorBanner: t("connect.error.secondStep") });
@@ -1404,7 +1457,19 @@ export const MediaScreen = Html.component({
         }),
       );
 
+    const urlSearchKey = `${h.props.initialView ?? ""}|${h.props.initialFilter ?? ""}`;
+
     return h.div.class("flex min-h-0 flex-1 flex-col").children(
+      UrlSearchSync(h, {
+        key: `media-url-sync-${urlSearchKey}`,
+        props: {
+          view: h.props.initialView ?? null,
+          filter: h.props.initialFilter ?? null,
+        },
+        onEmit: {
+          Changed: ({ view, filter }) => MediaScreenMsg.SyncedExternalSearch({ view, filter }),
+        },
+      }),
       CollectionHeader(h, {
         title: t("media.title"),
         count: filteredRows.length,
@@ -1468,33 +1533,11 @@ export const MediaScreen = Html.component({
                 .class("tabular-nums")
                 .children(t("media.storageUsed", { size: formatByteSize(usedBytes) })),
             ),
-      h.div.attrs({ "aria-live": "assertive", "aria-atomic": "true" }).children(
-        alertText === null
-          ? undefined
-          : h.div
-              .attrs({ role: "alert" })
-              .class(
-                "mx-2 mt-1.5 flex items-start justify-between gap-2 rounded-control " +
-                  "bg-danger-soft px-3 py-1.5 text-xs text-danger-text",
-              )
-              .children(
-                h.div
-                  .class("flex min-w-0 flex-1 items-start gap-2")
-                  .children(
-                    icon(h, AlertCircle, { class: "mt-0.5 size-3.5 shrink-0" }),
-                    h.span.class("min-w-0 break-words").children(alertText),
-                  ),
-                model.errorBanner === null
-                  ? undefined
-                  : Button(h, {
-                      variant: "ghost",
-                      size: "icon-xs",
-                      onPress: MediaScreenMsg.DismissedError(),
-                    })
-                      .attr("aria-label", t("posts.error.dismiss"))
-                      .children(icon(h, X, { class: "size-3" })),
-              ),
-      ),
+      AlertBanner(h, {
+        message: alertText,
+        onDismiss: model.errorBanner === null ? undefined : MediaScreenMsg.DismissedError(),
+        class: "mx-2 mt-1.5",
+      }),
       ActiveFilterCard(h, {
         key: "media-active-filters",
         props: {
@@ -1545,12 +1588,11 @@ export const MediaScreen = Html.component({
                   flattened,
                   activeId,
                   selectedIds: [],
-                  scrollSeq: model.scrollSeq,
+                  scrollSeq: 0,
                   listLabel: t("media.title"),
                   getRowLabel: (row) => `${shortEntityCode(row.assetId)} ${row.contentType}`,
                   onToggleGroup: (groupId) => MediaScreenMsg.ToggledGroup({ groupId }),
                   onActivateRow: (id) => MediaScreenMsg.ActivatedRow({ id }),
-                  onToggleSelectRow: (id) => MediaScreenMsg.ActivatedRow({ id }),
                   contextActions: mediaContextActions,
                   onContextAction: (id, action) =>
                     MediaScreenMsg.PickedContextAction({ id, action }),
@@ -1616,10 +1658,11 @@ export const MediaScreen = Html.component({
                     .class("m-0 text-xs text-ink-tertiary")
                     .children(t("collection.inspector.empty"))
                 : MediaInspectorPanel(h, {
-                    key: `media-inspector-${inspected.assetId}`,
+                    key: `media-inspector-${inspected.assetId}-${model.confirmDeleteAssetId === inspected.assetId ? "confirm" : "view"}`,
                     props: {
                       workspaceId: h.props.workspaceId,
                       assetId: inspected.assetId,
+                      initialConfirmDelete: model.confirmDeleteAssetId === inspected.assetId,
                       fallbackKind: kindOf(inspected.contentType),
                       fallbackContentType: inspected.contentType,
                       fallbackByteSize: inspected.byteSize,

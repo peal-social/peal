@@ -7,7 +7,8 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { Command, Router, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { AlertCircle, Check, KeyRound, Plus, Send, ShieldCheck, Trash2, Webhook, X } from "lucide";
+import { makeTabs } from "effect/ui/kit";
+import { Check, KeyRound, Plus, Send, ShieldCheck, Trash2, Webhook, X } from "lucide";
 import {
   Email as InviteEmailSchema,
   InvitationId,
@@ -17,6 +18,8 @@ import { Invitee, inviteeSubject } from "peal-domain-access/Invitation/Invitee";
 import { KeyId } from "peal-domain-access/Key/Key.id";
 import { WorkspaceName } from "peal-domain-access/Workspace/Slug.id";
 import { readAnalytics } from "peal-domain-analytics/Permissions";
+import type { Standing as BillingStanding } from "peal-domain-billing/Customer/Entitlements";
+import type { Plan as BillingPlan } from "peal-domain-billing/Plan";
 import { readMedia, uploadMedia } from "peal-domain-media/Grants";
 import {
   defaultEmail,
@@ -40,6 +43,7 @@ import { cn } from "#lib/cn";
 import { t, type MessageKey } from "#lib/i18n";
 import { icon } from "#lib/icons";
 import { formatShortDate } from "#lib/intl-cache";
+import { UrlSearchSync } from "#lib/url-search-sync";
 import { AppRoute } from "#routes";
 import { SidebarDrawerTrigger } from "#shell/Navigation";
 import { AccessUI, BillingUI, NotificationsUI, WebhooksUI } from "#sync/domain";
@@ -48,6 +52,7 @@ import {
   extractDenialTagFromFailure,
   extractQueryDenialTag,
   isRejectionQueryCause,
+  type DenialTag,
 } from "#sync/refusals";
 import {
   CreateApiKeyCommand,
@@ -57,6 +62,7 @@ import {
 } from "#sync/rest";
 import { Badge } from "#ui/badge";
 import { Button } from "#ui/button";
+import { AlertBanner, ToggleSwitchRow } from "#ui/feedback";
 import { Input } from "#ui/input";
 import { Separator } from "#ui/separator";
 
@@ -70,6 +76,8 @@ const SettingsTabSchema = Schema.Literals([
 ]);
 type SettingsTab = typeof SettingsTabSchema.Type;
 
+const SettingsTabs = makeTabs({ value: SettingsTabSchema });
+
 const settingsTabs: ReadonlyArray<{ readonly id: SettingsTab; readonly label: string }> = [
   { id: "general", label: t("settings.tab.general") },
   { id: "members", label: t("settings.tab.members") },
@@ -78,6 +86,8 @@ const settingsTabs: ReadonlyArray<{ readonly id: SettingsTab; readonly label: st
   { id: "notifications", label: t("settings.tab.notifications") },
   { id: "billing", label: t("settings.tab.billing") },
 ];
+
+const settingsTabItems = settingsTabs.map((tab) => ({ value: tab.id }));
 
 const normalizeSettingsTab = (raw: string | null | undefined): SettingsTab =>
   raw === "general" ||
@@ -95,6 +105,22 @@ const roleLabelKey: Readonly<Record<Role, MessageKey>> = {
   editor: "settings.role.editor",
   contributor: "settings.role.contributor",
   viewer: "settings.role.viewer",
+};
+
+const billingPlanLabelKey: Readonly<Record<BillingPlan, MessageKey>> = {
+  free: "settings.billing.plan.free",
+  starter: "settings.billing.plan.starter",
+  pro: "settings.billing.plan.pro",
+  business: "settings.billing.plan.business",
+  agency: "settings.billing.plan.agency",
+  payAsYouGo: "settings.billing.plan.payAsYouGo",
+};
+
+const billingStandingLabelKey: Readonly<Record<BillingStanding, MessageKey>> = {
+  free: "settings.billing.standing.free",
+  legacy: "settings.billing.standing.legacy",
+  pastDue: "settings.billing.standing.pastDue",
+  payAsYouGo: "settings.billing.standing.payAsYouGo",
 };
 
 const commonWebhookEvents: ReadonlyArray<SubscribableType> = [
@@ -151,6 +177,15 @@ const defaultApiKeyPermissions: ReadonlyArray<string> = [
   readAnalytics,
 ];
 
+const isValidHttpsWebhookUrl = (raw: string): boolean => {
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === "https:" && parsed.hostname !== "";
+  } catch {
+    return false;
+  }
+};
+
 const formatSettingsError = (failure: unknown): string => {
   if (typeof failure !== "object" || failure === null || !("_tag" in failure)) {
     return t("settings.error.action");
@@ -185,7 +220,7 @@ const isMissingPermissionResult = (result: AsyncResult.AsyncResult<unknown, unkn
 
 const queryDenialMsg = <M>(
   result: AsyncResult.AsyncResult<unknown, unknown>,
-  make: (tag: typeof DenialTagSchema.Type) => M,
+  make: (tag: DenialTag) => M,
 ): M | undefined => {
   if (!AsyncResult.isFailure(result)) {
     return undefined;
@@ -194,52 +229,36 @@ const queryDenialMsg = <M>(
   return denial === null ? undefined : make(denial);
 };
 
-const renderToggleRow = <M>(
-  h: Html.H<M>,
-  label: string,
-  checked: boolean,
-  onToggle: M,
-  options?: { readonly hint?: string | undefined; readonly disabled?: boolean | undefined },
+interface SettledOutcome {
+  readonly ok: boolean;
+  readonly status: string | null;
+  readonly error: string | null;
+  readonly denial: DenialTag | null;
+}
+
+const matchSettingsCommand = <A, E, R, K extends Command.Kind, M>(
+  cmd: Command.Unmatched<A, E, R, K>,
+  toMsg: (outcome: SettledOutcome) => M,
+  successStatus: string = t("settings.saved"),
 ) =>
-  h.button
-    .attrs({
-      type: "button",
-      role: "switch",
-      "aria-checked": checked ? "true" : "false",
-      disabled: options?.disabled ? "" : undefined,
-    })
-    .class(
-      "flex w-full cursor-pointer items-center justify-between gap-3 rounded-control " +
-        "border-[0.5px] border-hairline bg-surface-subtle px-3 py-2.5 text-left text-xs text-ink-primary " +
-        "hover:bg-surface-active disabled:cursor-not-allowed disabled:opacity-50",
-    )
-    .on("click", onToggle)
-    .children(
-      h.div
-        .class("flex min-w-0 flex-col gap-0.5")
-        .children(
-          h.span.class("font-medium text-ink-primary").children(label),
-          options?.hint === undefined
-            ? undefined
-            : h.span.class("text-[11px] text-ink-tertiary").children(options.hint),
-        ),
-      h.span
-        .attr("aria-hidden", "true")
-        .class(
-          cn(
-            "relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors duration-120",
-            checked ? "bg-brand" : "bg-surface-active ring-1 ring-inset ring-control",
-          ),
-        )
-        .children(
-          h.span.class(
-            cn(
-              "size-3 rounded-full bg-white shadow-xs transition-transform duration-120",
-              checked ? "translate-x-3.5" : "translate-x-0.5",
-            ),
-          ),
-        ),
-    );
+  cmd.pipe(
+    Command.match({
+      onSuccess: () =>
+        toMsg({
+          ok: true,
+          status: successStatus,
+          error: null,
+          denial: null,
+        }),
+      onFailure: (failure) =>
+        toMsg({
+          ok: false,
+          status: null,
+          error: formatSettingsError(failure),
+          denial: extractDenialTagFromFailure(failure),
+        }),
+    }),
+  );
 
 const NewInvitationIdCommand = Command.make("peal/settings/NewInvitationId", {}, () =>
   Effect.sync(() => InvitationId.make(`inv_${SecureRandom.uuidV4Unsafe().replaceAll("-", "")}`)),
@@ -281,7 +300,10 @@ const GeneralTabMsg = UiSchema.TaggedEnum({
   NameChanged: { value: Schema.String },
   SavedName: {},
   ToggledTwoStep: { nextRequired: Schema.Boolean },
-  MutationSettled: { ...SettledFields, workspaceUpdated: Schema.Boolean },
+  MutationSettled: {
+    ...SettledFields,
+    action: Schema.Literals(["name", "twoStep"]),
+  },
   DetectedDenial: { tag: DenialTagSchema },
 });
 
@@ -337,27 +359,11 @@ const SettingsGeneralTab = Html.component({
       return $.evolve({ savingName: true })
         .emit(SettingsTabEvents.BannerChanged({ status: null, error: null }))
         .run(
-          AccessUI.RenameWorkspace.make({
-            input: { workspaceId: $.props.workspaceId, name: decoded.value },
-          }).pipe(
-            Command.match({
-              onSuccess: () =>
-                GeneralTabMsg.MutationSettled({
-                  ok: true,
-                  workspaceUpdated: true,
-                  status: t("settings.saved"),
-                  error: null,
-                  denial: null,
-                }),
-              onFailure: (failure) =>
-                GeneralTabMsg.MutationSettled({
-                  ok: false,
-                  workspaceUpdated: false,
-                  status: null,
-                  error: formatSettingsError(failure),
-                  denial: extractDenialTagFromFailure(failure),
-                }),
+          matchSettingsCommand(
+            AccessUI.RenameWorkspace.make({
+              input: { workspaceId: $.props.workspaceId, name: decoded.value },
             }),
+            (outcome) => GeneralTabMsg.MutationSettled({ ...outcome, action: "name" }),
           ),
         );
     },
@@ -368,35 +374,19 @@ const SettingsGeneralTab = Html.component({
       return $.evolve({ savingTwoStep: true })
         .emit(SettingsTabEvents.BannerChanged({ status: null, error: null }))
         .run(
-          AccessUI.RequireTwoStep.make({
-            input: { workspaceId: $.props.workspaceId, required: nextRequired },
-          }).pipe(
-            Command.match({
-              onSuccess: () =>
-                GeneralTabMsg.MutationSettled({
-                  ok: true,
-                  workspaceUpdated: true,
-                  status: t("settings.saved"),
-                  error: null,
-                  denial: null,
-                }),
-              onFailure: (failure) =>
-                GeneralTabMsg.MutationSettled({
-                  ok: false,
-                  workspaceUpdated: false,
-                  status: null,
-                  error: formatSettingsError(failure),
-                  denial: extractDenialTagFromFailure(failure),
-                }),
+          matchSettingsCommand(
+            AccessUI.RequireTwoStep.make({
+              input: { workspaceId: $.props.workspaceId, required: nextRequired },
             }),
+            (outcome) => GeneralTabMsg.MutationSettled({ ...outcome, action: "twoStep" }),
           ),
         );
     },
-    MutationSettled: ($, { ok, workspaceUpdated, status, error, denial }) => {
+    MutationSettled: ($, { action, ok, status, error, denial }) => {
       const next = $.evolve({
-        savingName: false,
-        savingTwoStep: false,
-        nameDirty: ok && workspaceUpdated ? false : $.model.nameDirty,
+        savingName: action === "name" ? false : $.model.savingName,
+        savingTwoStep: action === "twoStep" ? false : $.model.savingTwoStep,
+        nameDirty: action === "name" && ok ? false : $.model.nameDirty,
       }).emit(
         SettingsTabEvents.BannerChanged({
           status: ok ? status : null,
@@ -406,7 +396,7 @@ const SettingsGeneralTab = Html.component({
       if (denial !== null) {
         return next.emit(SettingsTabEvents.DenialDetected({ tag: denial }));
       }
-      return ok && workspaceUpdated ? next.emit(SettingsTabEvents.WorkspaceUpdated()) : next;
+      return ok ? next.emit(SettingsTabEvents.WorkspaceUpdated()) : next;
     },
     DetectedDenial: ($, { tag }) => $.emit(SettingsTabEvents.DenialDetected({ tag })),
   },
@@ -460,20 +450,18 @@ const SettingsGeneralTab = Html.component({
             }).children(t("settings.general.saveName")),
           ),
       ),
-      h.section
-        .class("flex flex-col gap-3")
-        .children(
-          h.h2
-            .class("m-0 text-[13px] font-medium text-ink-primary")
-            .children(t("settings.general.securityHeading")),
-          renderToggleRow(
-            h,
-            t("settings.general.twoStepLabel"),
-            twoStepRequired,
-            GeneralTabMsg.ToggledTwoStep({ nextRequired: !twoStepRequired }),
-            { hint: t("settings.general.twoStepHint"), disabled: model.savingTwoStep },
-          ),
-        ),
+      h.section.class("flex flex-col gap-3").children(
+        h.h2
+          .class("m-0 text-[13px] font-medium text-ink-primary")
+          .children(t("settings.general.securityHeading")),
+        ToggleSwitchRow(h, {
+          label: t("settings.general.twoStepLabel"),
+          hint: t("settings.general.twoStepHint"),
+          checked: twoStepRequired,
+          disabled: model.savingTwoStep,
+          onToggle: GeneralTabMsg.ToggledTwoStep({ nextRequired: !twoStepRequired }),
+        }),
+      ),
     );
   },
 });
@@ -484,7 +472,9 @@ const SettingsGeneralTab = Html.component({
 
 const MembersTabMsg = UiSchema.TaggedEnum({
   DirectoryLoaded: {
+    ok: Schema.Boolean,
     items: Schema.Array(DirectoryMemberSchema),
+    error: Schema.NullOr(Schema.String),
     denial: Schema.NullOr(DenialTagSchema),
   },
   InviteEmailChanged: { value: Schema.String },
@@ -508,8 +498,18 @@ const fetchDirectoryCmd = (workspaceId: WorkspaceId) =>
   FetchMemberDirectoryCommand.make({ workspaceId }).pipe(
     Command.map((res) =>
       res._tag === "Loaded"
-        ? MembersTabMsg.DirectoryLoaded({ items: [...res.items], denial: null })
-        : MembersTabMsg.DirectoryLoaded({ items: [], denial: res.denial }),
+        ? MembersTabMsg.DirectoryLoaded({
+            ok: true,
+            items: [...res.items],
+            error: null,
+            denial: null,
+          })
+        : MembersTabMsg.DirectoryLoaded({
+            ok: false,
+            items: [],
+            error: res.message,
+            denial: res.denial,
+          }),
     ),
   );
 
@@ -550,9 +550,16 @@ const SettingsMembersTab = Html.component({
       confirmRemoveUserId: null,
     }).run(fetchDirectoryCmd($.props.workspaceId)),
   update: {
-    DirectoryLoaded: ($, { items, denial }) => {
-      const next = $.evolve({ directory: items });
-      return denial !== null ? next.emit(SettingsTabEvents.DenialDetected({ tag: denial })) : next;
+    DirectoryLoaded: ($, { ok, items, error, denial }) => {
+      if (ok) {
+        return $.evolve({ directory: items });
+      }
+      if (denial !== null) {
+        return $.emit(SettingsTabEvents.DenialDetected({ tag: denial }));
+      }
+      return error === null
+        ? $.model
+        : $.emit(SettingsTabEvents.BannerChanged({ status: null, error }));
     },
     InviteEmailChanged: ($, { value }) =>
       $.evolve({ inviteEmail: value }).emit(
@@ -584,89 +591,50 @@ const SettingsMembersTab = Html.component({
     PreparedInvitationId: ($, { invitationId }) => {
       const email = normalizeEmail($.model.inviteEmail);
       return $.run(
-        AccessUI.Invite.make({
-          input: {
-            workspaceId: $.props.workspaceId,
-            invitationId,
-            invitee: Invitee.plain(inviteeSubject(invitationId), email),
-            role: $.model.inviteRole,
-          },
-        }).pipe(
-          Command.match({
-            onSuccess: () =>
-              MembersTabMsg.MutationSettled({
-                ok: true,
-                refreshDirectory: false,
-                clearedInvite: true,
-                status: t("settings.saved"),
-                error: null,
-                denial: null,
-              }),
-            onFailure: (failure) =>
-              MembersTabMsg.MutationSettled({
-                ok: false,
-                refreshDirectory: false,
-                clearedInvite: false,
-                status: null,
-                error: formatSettingsError(failure),
-                denial: extractDenialTagFromFailure(failure),
-              }),
+        matchSettingsCommand(
+          AccessUI.Invite.make({
+            input: {
+              workspaceId: $.props.workspaceId,
+              invitationId,
+              invitee: Invitee.plain(inviteeSubject(invitationId), email),
+              role: $.model.inviteRole,
+            },
           }),
+          (outcome) =>
+            MembersTabMsg.MutationSettled({
+              ...outcome,
+              refreshDirectory: false,
+              clearedInvite: outcome.ok,
+            }),
         ),
       );
     },
     CancelledInvitation: ($, { invitationId }) =>
       $.emit(SettingsTabEvents.BannerChanged({ status: null, error: null })).run(
-        AccessUI.CancelInvitation.make({
-          input: { workspaceId: $.props.workspaceId, invitationId },
-        }).pipe(
-          Command.match({
-            onSuccess: () =>
-              MembersTabMsg.MutationSettled({
-                ok: true,
-                refreshDirectory: false,
-                clearedInvite: false,
-                status: t("settings.saved"),
-                error: null,
-                denial: null,
-              }),
-            onFailure: (failure) =>
-              MembersTabMsg.MutationSettled({
-                ok: false,
-                refreshDirectory: false,
-                clearedInvite: false,
-                status: null,
-                error: formatSettingsError(failure),
-                denial: extractDenialTagFromFailure(failure),
-              }),
+        matchSettingsCommand(
+          AccessUI.CancelInvitation.make({
+            input: { workspaceId: $.props.workspaceId, invitationId },
           }),
+          (outcome) =>
+            MembersTabMsg.MutationSettled({
+              ...outcome,
+              refreshDirectory: false,
+              clearedInvite: false,
+            }),
         ),
       ),
     ChangedMemberRole: ($, { userId, role }) =>
       $.emit(SettingsTabEvents.BannerChanged({ status: null, error: null })).run(
-        AccessUI.ChangeRole.make({
-          input: { workspaceId: $.props.workspaceId, userId, role },
-        }).pipe(
-          Command.match({
-            onSuccess: () =>
-              MembersTabMsg.MutationSettled({
-                ok: true,
-                refreshDirectory: true,
-                clearedInvite: false,
-                status: t("settings.saved"),
-                error: null,
-                denial: null,
-              }),
-            onFailure: (failure) =>
-              MembersTabMsg.MutationSettled({
-                ok: false,
-                refreshDirectory: false,
-                clearedInvite: false,
-                status: null,
-                error: formatSettingsError(failure),
-                denial: extractDenialTagFromFailure(failure),
-              }),
+        matchSettingsCommand(
+          AccessUI.ChangeRole.make({
+            input: { workspaceId: $.props.workspaceId, userId, role },
           }),
+          (outcome) =>
+            MembersTabMsg.MutationSettled({
+              ...outcome,
+              refreshDirectory: outcome.ok,
+              clearedInvite: false,
+            }),
         ),
       ),
     RequestedRemoveMember: ($, { userId }) => $.evolve({ confirmRemoveUserId: userId }),
@@ -675,29 +643,16 @@ const SettingsMembersTab = Html.component({
       $.evolve({ confirmRemoveUserId: null })
         .emit(SettingsTabEvents.BannerChanged({ status: null, error: null }))
         .run(
-          AccessUI.RemoveMember.make({
-            input: { workspaceId: $.props.workspaceId, userId },
-          }).pipe(
-            Command.match({
-              onSuccess: () =>
-                MembersTabMsg.MutationSettled({
-                  ok: true,
-                  refreshDirectory: true,
-                  clearedInvite: false,
-                  status: t("settings.saved"),
-                  error: null,
-                  denial: null,
-                }),
-              onFailure: (failure) =>
-                MembersTabMsg.MutationSettled({
-                  ok: false,
-                  refreshDirectory: false,
-                  clearedInvite: false,
-                  status: null,
-                  error: formatSettingsError(failure),
-                  denial: extractDenialTagFromFailure(failure),
-                }),
+          matchSettingsCommand(
+            AccessUI.RemoveMember.make({
+              input: { workspaceId: $.props.workspaceId, userId },
             }),
+            (outcome) =>
+              MembersTabMsg.MutationSettled({
+                ...outcome,
+                refreshDirectory: outcome.ok,
+                clearedInvite: false,
+              }),
           ),
         ),
     MutationSettled: ($, { ok, refreshDirectory, clearedInvite, status, error, denial }) => {
@@ -803,13 +758,13 @@ const SettingsMembersTab = Html.component({
                 .class("flex flex-wrap items-center justify-between gap-2 px-3 py-2.5")
                 .children(
                   h.div
-                    .class("flex min-w-0 flex-col gap-0.5")
+                    .class("flex min-w-0 flex-1 flex-col gap-0.5")
                     .children(
                       h.div
-                        .class("flex items-center gap-1.5")
+                        .class("flex min-w-0 items-center gap-1.5")
                         .children(
                           h.span
-                            .class("truncate text-[13px] font-medium text-ink-primary")
+                            .class("min-w-0 truncate text-[13px] font-medium text-ink-primary")
                             .children(dir?.name ?? dir?.email ?? rawUserId),
                           dir?.twoFactor
                             ? Badge(h).children(
@@ -822,7 +777,7 @@ const SettingsMembersTab = Html.component({
                         ? h.span.class("truncate text-xs text-ink-tertiary").children(dir.email)
                         : undefined,
                     ),
-                  h.div.class("flex items-center gap-2").children(
+                  h.div.class("flex shrink-0 items-center gap-2").children(
                     h.select
                       .attrs({
                         "aria-label": `${t("settings.members.roleLabel")} ${dir?.name ?? rawUserId}`,
@@ -892,10 +847,10 @@ const SettingsMembersTab = Html.component({
                       .class("flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs")
                       .children(
                         h.div
-                          .class("flex min-w-0 items-center gap-2")
+                          .class("flex min-w-0 flex-1 items-center gap-2")
                           .children(
                             h.span
-                              .class("truncate font-medium text-ink-primary")
+                              .class("min-w-0 truncate font-medium text-ink-primary")
                               .children(inv.email ?? inv.invitationId),
                             Badge(h).children(t(roleLabelKey[inv.role])),
                           ),
@@ -1019,23 +974,8 @@ const SettingsKeysTab = Html.component({
       $.evolve({ confirmRevokeKeyId: null })
         .emit(SettingsTabEvents.BannerChanged({ status: null, error: null }))
         .run(
-          AccessUI.RevokeKey.make({ input: { keyId } }).pipe(
-            Command.match({
-              onSuccess: () =>
-                KeysTabMsg.MutationSettled({
-                  ok: true,
-                  status: t("settings.saved"),
-                  error: null,
-                  denial: null,
-                }),
-              onFailure: (failure) =>
-                KeysTabMsg.MutationSettled({
-                  ok: false,
-                  status: null,
-                  error: formatSettingsError(failure),
-                  denial: extractDenialTagFromFailure(failure),
-                }),
-            }),
+          matchSettingsCommand(AccessUI.RevokeKey.make({ input: { keyId } }), (outcome) =>
+            KeysTabMsg.MutationSettled(outcome),
           ),
         ),
     MutationSettled: ($, { ok, status, error, denial }) => {
@@ -1077,12 +1017,12 @@ const SettingsKeysTab = Html.component({
       model.revealedKeySecret === null
         ? undefined
         : h.div
-            .attrs({ role: "status", "aria-live": "polite" })
             .class(
               "flex flex-col gap-2 rounded-control border border-brand bg-brand-soft p-3 text-xs",
             )
             .children(
               h.span
+                .attrs({ role: "status", "aria-live": "polite" })
                 .class("font-medium text-brand-soft-foreground")
                 .children(t("settings.keys.secretBanner")),
               h.code
@@ -1148,13 +1088,13 @@ const SettingsKeysTab = Html.component({
                     .class("flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-xs")
                     .children(
                       h.div
-                        .class("flex min-w-0 flex-col gap-0.5")
+                        .class("flex min-w-0 flex-1 flex-col gap-0.5")
                         .children(
                           h.div
-                            .class("flex items-center gap-2")
+                            .class("flex min-w-0 items-center gap-2")
                             .children(
                               h.span
-                                .class("truncate text-[13px] font-medium text-ink-primary")
+                                .class("min-w-0 truncate text-[13px] font-medium text-ink-primary")
                                 .children(item.name),
                               Badge(h).children(
                                 revoked ? t("settings.keys.revoked") : t("settings.keys.active"),
@@ -1169,7 +1109,7 @@ const SettingsKeysTab = Html.component({
                       revoked
                         ? undefined
                         : confirming
-                          ? h.div.class("flex items-center gap-1").children(
+                          ? h.div.class("flex shrink-0 items-center gap-1").children(
                               Button(h, {
                                 variant: "destructive",
                                 size: "pill-compact",
@@ -1266,7 +1206,7 @@ const SettingsWebhooksTab = Html.component({
         return $.model;
       }
       const url = $.model.webhookUrlDraft.trim();
-      if (!url.startsWith("https://")) {
+      if (!isValidHttpsWebhookUrl(url)) {
         return $.emit(
           SettingsTabEvents.BannerChanged({
             status: null,
@@ -1329,25 +1269,12 @@ const SettingsWebhooksTab = Html.component({
       ),
     PreparedTestEventId: ($, { endpointId, eventId }) =>
       $.run(
-        WebhooksUI.SendTest.make({
-          input: { endpointId, workspaceId: $.props.workspaceId, eventId },
-        }).pipe(
-          Command.match({
-            onSuccess: () =>
-              WebhooksTabMsg.MutationSettled({
-                ok: true,
-                status: t("settings.webhooks.testSent"),
-                error: null,
-                denial: null,
-              }),
-            onFailure: (failure) =>
-              WebhooksTabMsg.MutationSettled({
-                ok: false,
-                status: null,
-                error: formatSettingsError(failure),
-                denial: extractDenialTagFromFailure(failure),
-              }),
+        matchSettingsCommand(
+          WebhooksUI.SendTest.make({
+            input: { endpointId, workspaceId: $.props.workspaceId, eventId },
           }),
+          (outcome) => WebhooksTabMsg.MutationSettled(outcome),
+          t("settings.webhooks.testSent"),
         ),
       ),
     RequestedDeleteWebhook: ($, { endpointId }) => $.evolve({ confirmDeleteWebhookId: endpointId }),
@@ -1356,25 +1283,11 @@ const SettingsWebhooksTab = Html.component({
       $.evolve({ confirmDeleteWebhookId: null })
         .emit(SettingsTabEvents.BannerChanged({ status: null, error: null }))
         .run(
-          WebhooksUI.DeleteEndpoint.make({
-            input: { endpointId, workspaceId: $.props.workspaceId },
-          }).pipe(
-            Command.match({
-              onSuccess: () =>
-                WebhooksTabMsg.MutationSettled({
-                  ok: true,
-                  status: t("settings.saved"),
-                  error: null,
-                  denial: null,
-                }),
-              onFailure: (failure) =>
-                WebhooksTabMsg.MutationSettled({
-                  ok: false,
-                  status: null,
-                  error: formatSettingsError(failure),
-                  denial: extractDenialTagFromFailure(failure),
-                }),
+          matchSettingsCommand(
+            WebhooksUI.DeleteEndpoint.make({
+              input: { endpointId, workspaceId: $.props.workspaceId },
             }),
+            (outcome) => WebhooksTabMsg.MutationSettled(outcome),
           ),
         ),
     MutationSettled: ($, { ok, status, error, denial }) => {
@@ -1418,12 +1331,12 @@ const SettingsWebhooksTab = Html.component({
       model.revealedWebhookSecret === null
         ? undefined
         : h.div
-            .attrs({ role: "status", "aria-live": "polite" })
             .class(
               "flex flex-col gap-2 rounded-control border border-brand bg-brand-soft p-3 text-xs",
             )
             .children(
               h.span
+                .attrs({ role: "status", "aria-live": "polite" })
                 .class("font-medium text-brand-soft-foreground")
                 .children(t("settings.webhooks.secretBanner")),
               h.code
@@ -1479,33 +1392,40 @@ const SettingsWebhooksTab = Html.component({
               ),
               h.div.class("flex flex-col gap-1.5").children(
                 h.span
+                  .id("settings-webhook-events-label")
                   .class("text-xs font-medium text-ink-secondary")
                   .children(t("settings.webhooks.eventsLabel")),
-                h.div.class("flex flex-wrap gap-1.5").children(
-                  ...commonWebhookEvents.map((ev) => {
-                    const active = model.webhookEventsDraft.includes(ev);
-                    return h.button
-                      .key(`wh-ev-${ev}`)
-                      .attrs({
-                        type: "button",
-                        "aria-pressed": active ? "true" : "false",
-                        disabled: model.creatingWebhook ? "" : undefined,
-                      })
-                      .class(
-                        cn(
-                          "inline-flex h-6 cursor-pointer items-center gap-1 rounded-full px-2 text-[11px] font-medium transition-colors",
-                          active
-                            ? "bg-surface-tab-active text-ink-primary shadow-pill-ring-active"
-                            : "bg-surface-control text-ink-secondary shadow-pill-ring hover:text-ink-primary",
-                        ),
-                      )
-                      .on("click", WebhooksTabMsg.ToggledWebhookEvent({ eventType: ev }))
-                      .children(
-                        active ? icon(h, Check, { class: "size-3 text-brand" }) : undefined,
-                        ev,
-                      );
-                  }),
-                ),
+                h.div
+                  .attrs({
+                    role: "group",
+                    "aria-labelledby": "settings-webhook-events-label",
+                  })
+                  .class("flex flex-wrap gap-1.5")
+                  .children(
+                    ...commonWebhookEvents.map((ev) => {
+                      const active = model.webhookEventsDraft.includes(ev);
+                      return h.button
+                        .key(`wh-ev-${ev}`)
+                        .attrs({
+                          type: "button",
+                          "aria-pressed": active ? "true" : "false",
+                          disabled: model.creatingWebhook ? "" : undefined,
+                        })
+                        .class(
+                          cn(
+                            "inline-flex h-6 cursor-pointer items-center gap-1 rounded-full px-2 text-[11px] font-medium transition-colors",
+                            active
+                              ? "bg-surface-tab-active text-ink-primary shadow-pill-ring-active"
+                              : "bg-surface-control text-ink-secondary shadow-pill-ring hover:text-ink-primary",
+                          ),
+                        )
+                        .on("click", WebhooksTabMsg.ToggledWebhookEvent({ eventType: ev }))
+                        .children(
+                          active ? icon(h, Check, { class: "size-3 text-brand" }) : undefined,
+                          ev,
+                        );
+                    }),
+                  ),
               ),
               Button(h, {
                 variant: "default",
@@ -1535,13 +1455,15 @@ const SettingsWebhooksTab = Html.component({
                     .children(
                       h.div.class("flex flex-wrap items-center justify-between gap-2").children(
                         h.div
-                          .class("flex min-w-0 flex-col gap-0.5")
+                          .class("flex min-w-0 flex-1 flex-col gap-0.5")
                           .children(
                             h.div
-                              .class("flex items-center gap-2")
+                              .class("flex min-w-0 items-center gap-2")
                               .children(
                                 h.span
-                                  .class("truncate font-mono text-xs font-medium text-ink-primary")
+                                  .class(
+                                    "min-w-0 truncate font-mono text-xs font-medium text-ink-primary",
+                                  )
                                   .children(ep.url),
                                 Badge(h).children(
                                   ep.status._tag === "Enabled"
@@ -1551,9 +1473,11 @@ const SettingsWebhooksTab = Html.component({
                               ),
                             ep.description === ""
                               ? undefined
-                              : h.span.class("text-ink-tertiary").children(ep.description),
+                              : h.span
+                                  .class("break-words text-ink-tertiary")
+                                  .children(ep.description),
                           ),
-                        h.div.class("flex items-center gap-1.5").children(
+                        h.div.class("flex shrink-0 items-center gap-1.5").children(
                           Button(h, {
                             variant: "pill",
                             size: "pill",
@@ -1637,48 +1561,20 @@ const SettingsNotificationsTab = Html.component({
   update: {
     ToggledEveryPost: ($, { nextValue }) =>
       $.emit(SettingsTabEvents.BannerChanged({ status: null, error: null })).run(
-        NotificationsUI.ChoosePreferences.make({
-          input: { userId: $.props.userId, everyPost: nextValue },
-        }).pipe(
-          Command.match({
-            onSuccess: () =>
-              NotificationsTabMsg.MutationSettled({
-                ok: true,
-                status: t("settings.saved"),
-                error: null,
-                denial: null,
-              }),
-            onFailure: (failure) =>
-              NotificationsTabMsg.MutationSettled({
-                ok: false,
-                status: null,
-                error: formatSettingsError(failure),
-                denial: extractDenialTagFromFailure(failure),
-              }),
+        matchSettingsCommand(
+          NotificationsUI.ChoosePreferences.make({
+            input: { userId: $.props.userId, everyPost: nextValue },
           }),
+          (outcome) => NotificationsTabMsg.MutationSettled(outcome),
         ),
       ),
     ToggledEmail: ($, { category, nextValue }) =>
       $.emit(SettingsTabEvents.BannerChanged({ status: null, error: null })).run(
-        NotificationsUI.ChoosePreferences.make({
-          input: { userId: $.props.userId, email: { [category]: nextValue } },
-        }).pipe(
-          Command.match({
-            onSuccess: () =>
-              NotificationsTabMsg.MutationSettled({
-                ok: true,
-                status: t("settings.saved"),
-                error: null,
-                denial: null,
-              }),
-            onFailure: (failure) =>
-              NotificationsTabMsg.MutationSettled({
-                ok: false,
-                status: null,
-                error: formatSettingsError(failure),
-                denial: extractDenialTagFromFailure(failure),
-              }),
+        matchSettingsCommand(
+          NotificationsUI.ChoosePreferences.make({
+            input: { userId: $.props.userId, email: { [category]: nextValue } },
           }),
+          (outcome) => NotificationsTabMsg.MutationSettled(outcome),
         ),
       ),
     MutationSettled: ($, { ok, status, error, denial }) => {
@@ -1710,24 +1606,22 @@ const SettingsNotificationsTab = Html.component({
             .class("m-0 text-xs text-ink-tertiary")
             .children(t("settings.notifications.description")),
         ),
-      renderToggleRow(
-        h,
-        t("settings.notifications.everyPost"),
-        choices.everyPost,
-        NotificationsTabMsg.ToggledEveryPost({ nextValue: !choices.everyPost }),
-      ),
+      ToggleSwitchRow(h, {
+        label: t("settings.notifications.everyPost"),
+        checked: choices.everyPost,
+        onToggle: NotificationsTabMsg.ToggledEveryPost({ nextValue: !choices.everyPost }),
+      }),
       Separator(h),
       h.div.class("flex flex-col gap-2").children(
         ...notificationItems.map((item) =>
-          renderToggleRow(
-            h,
-            t(item.labelKey),
-            choices.email[item.key],
-            NotificationsTabMsg.ToggledEmail({
+          ToggleSwitchRow(h, {
+            label: t(item.labelKey),
+            checked: choices.email[item.key],
+            onToggle: NotificationsTabMsg.ToggledEmail({
               category: item.key,
               nextValue: !choices.email[item.key],
             }),
-          ),
+          }),
         ),
       ),
     );
@@ -1735,7 +1629,7 @@ const SettingsNotificationsTab = Html.component({
 });
 
 // ---------------------------------------------------------------------------
-// Billing tab (`BillingUI.Billed` -> conditionally `BillingUI.Standing`)
+// Billing tab (`BillingUI.Prices` + `BillingUI.Billed` -> `BillingUI.Standing`)
 // ---------------------------------------------------------------------------
 
 const BillingTabMsg = UiSchema.TaggedEnum({
@@ -1771,6 +1665,12 @@ const SettingsBillingStanding = Html.component({
         .children(t("settings.error.permission"));
     }
     const standingSnap = Option.getOrUndefined(AsyncResult.value(h.queries.standing));
+    if (AsyncResult.isFailure(h.queries.standing) && standingSnap === undefined) {
+      return h.p
+        .attrs({ role: "alert" })
+        .class("m-0 rounded-control bg-danger-soft p-3 text-xs text-danger-text")
+        .children(t("settings.billing.loadError"));
+    }
     if (standingSnap === undefined) {
       return h.p.class("m-0 text-xs text-ink-tertiary").children(t("settings.billing.loading"));
     }
@@ -1795,8 +1695,8 @@ const SettingsBillingStanding = Html.component({
     return h.div
       .class("grid grid-cols-2 gap-2.5 tablet:grid-cols-3")
       .children(
-        metricCard(t("settings.billing.plan"), standing.plan),
-        metricCard(t("settings.billing.standing"), standing.standing),
+        metricCard(t("settings.billing.plan"), t(billingPlanLabelKey[standing.plan])),
+        metricCard(t("settings.billing.standing"), t(billingStandingLabelKey[standing.standing])),
         metricCard(
           t("settings.billing.freeTier"),
           standing.freeTier ? t("settings.billing.freeTierYes") : t("settings.billing.freeTierNo"),
@@ -1837,6 +1737,10 @@ const SettingsBillingTab = Html.component({
     const prices = Option.getOrUndefined(AsyncResult.value(h.queries.prices));
     const forbidden = isMissingPermissionResult(h.queries.billed);
     const billedSnap = Option.getOrUndefined(AsyncResult.value(h.queries.billed));
+    const loadFailed =
+      !forbidden &&
+      ((AsyncResult.isFailure(h.queries.prices) && prices === undefined) ||
+        (AsyncResult.isFailure(h.queries.billed) && billedSnap === undefined));
     const billed = billedSnap === undefined ? undefined : Option.getOrUndefined(billedSnap.state);
     const billedElsewhere =
       billed !== undefined &&
@@ -1859,29 +1763,34 @@ const SettingsBillingTab = Html.component({
                 "m-0 rounded-control border-[0.5px] border-hairline bg-surface-subtle p-3 text-xs text-ink-secondary",
               )
               .children(t("settings.error.permission"))
-          : billedElsewhere
+          : loadFailed
             ? h.p
-                .class(
-                  "m-0 rounded-control border-[0.5px] border-hairline bg-surface-subtle p-3 text-xs text-ink-secondary",
-                )
-                .children(t("settings.billing.billedToOther"))
-            : prices === undefined || billedSnap === undefined
-              ? h.p.class("m-0 text-xs text-ink-tertiary").children(t("settings.billing.loading"))
-              : SettingsBillingStanding(h, {
-                  key: `billing-standing-${h.props.workspaceId}`,
-                  props: { workspaceId: h.props.workspaceId },
-                  onEmit: {
-                    BannerChanged: () => undefined,
-                    WorkspaceUpdated: () => undefined,
-                    DenialDetected: ({ tag }) => BillingTabMsg.DetectedDenial({ tag }),
-                  },
-                }),
+                .attrs({ role: "alert" })
+                .class("m-0 rounded-control bg-danger-soft p-3 text-xs text-danger-text")
+                .children(t("settings.billing.loadError"))
+            : billedElsewhere
+              ? h.p
+                  .class(
+                    "m-0 rounded-control border-[0.5px] border-hairline bg-surface-subtle p-3 text-xs text-ink-secondary",
+                  )
+                  .children(t("settings.billing.billedToOther"))
+              : prices === undefined || billedSnap === undefined
+                ? h.p.class("m-0 text-xs text-ink-tertiary").children(t("settings.billing.loading"))
+                : SettingsBillingStanding(h, {
+                    key: `billing-standing-${h.props.workspaceId}`,
+                    props: { workspaceId: h.props.workspaceId },
+                    onEmit: {
+                      BannerChanged: () => undefined,
+                      WorkspaceUpdated: () => undefined,
+                      DenialDetected: ({ tag }) => BillingTabMsg.DetectedDenial({ tag }),
+                    },
+                  }),
     );
   },
 });
 
 // ---------------------------------------------------------------------------
-// Settings screen shell (mounts ONLY the active tab component & its stream)
+// Settings screen shell (full WAI-ARIA APG Tabs + per-tab stream isolation)
 // ---------------------------------------------------------------------------
 
 const SettingsScreenProps = Schema.Struct({
@@ -1900,6 +1809,7 @@ const SettingsScreenModel = Schema.Struct({
 });
 
 const SettingsScreenMsg = UiSchema.TaggedEnum({
+  SyncedExternalSearch: { view: Schema.NullOr(Schema.String) },
   SelectedTab: { tab: SettingsTabSchema },
   BannerChanged: {
     status: Schema.NullOr(Schema.String),
@@ -1917,9 +1827,9 @@ const SettingsScreenEvents = UiSchema.TaggedEnum({
 
 /**
  * Live tabbed workspace Settings screen covering General, Members, API keys,
- * Webhooks, Notifications, and Billing. Each tab mounts its own isolated
- * `restore: false` component so only the active tab opens its Domain stream(s)
- * and one-time secrets clear automatically on tab switch.
+ * Webhooks, Notifications, and Billing. Uses `effect/ui/kit` `makeTabs` for
+ * full WAI-ARIA APG semantics + arrow-key navigation while mounting only the
+ * active tab's isolated `restore: false` component and Domain stream(s).
  */
 export const SettingsScreen = Html.component({
   name: "SettingsScreen",
@@ -1936,6 +1846,16 @@ export const SettingsScreen = Html.component({
     handledDenial: null,
   }),
   update: {
+    SyncedExternalSearch: ($, { view }) => {
+      const nextTab = normalizeSettingsTab(view);
+      return $.model.activeTab === nextTab
+        ? $.model
+        : $.evolve({
+            activeTab: nextTab,
+            errorBanner: null,
+            statusBanner: null,
+          });
+    },
     SelectedTab: ($, { tab }) =>
       $.evolve({
         activeTab: tab,
@@ -1976,12 +1896,12 @@ export const SettingsScreen = Html.component({
         readonly error: string | null;
       }) => SettingsScreenMsg.BannerChanged({ status, error }),
       WorkspaceUpdated: () => SettingsScreenMsg.WorkspaceUpdated(),
-      DenialDetected: ({ tag }: { readonly tag: typeof DenialTagSchema.Type }) =>
+      DenialDetected: ({ tag }: { readonly tag: DenialTag }) =>
         SettingsScreenMsg.DetectedDenial({ tag }),
     };
 
-    const renderActiveTab = () => {
-      switch (model.activeTab) {
+    const renderTabBody = (tabId: SettingsTab) => {
+      switch (tabId) {
         case "general":
           return SettingsGeneralTab(h, {
             key: `settings-general-${h.props.workspaceId}`,
@@ -2026,95 +1946,105 @@ export const SettingsScreen = Html.component({
     };
 
     return h.div.class("flex min-h-0 flex-1 flex-col").children(
-      h.header.class("flex shrink-0 flex-col bg-canvas").children(
-        h.div
-          .class(
-            "flex h-[44px] items-center justify-between gap-2 border-b-[0.5px] border-hairline px-2",
-          )
-          .children(
-            h.div
-              .class("flex min-w-0 items-center gap-1.5")
-              .children(
-                SidebarDrawerTrigger(h, { key: "settings-sidebar-trigger" }),
-                h.h1
-                  .class("m-0 truncate pl-1 text-[13px] font-medium text-ink-primary")
-                  .children(t("settings.title")),
-              ),
-          ),
-        h.div
-          .attrs({ role: "tablist", "aria-label": t("settings.title") })
-          .class(
-            "flex items-center gap-1 overflow-x-auto border-b-[0.5px] border-hairline px-2 py-2",
-          )
-          .children(
-            ...settingsTabs.map((tab) => {
-              const active = model.activeTab === tab.id;
-              return Button(h, {
-                variant: active ? "pill-active" : "pill-ghost",
-                size: "pill",
-                onPress: SettingsScreenMsg.SelectedTab({ tab: tab.id }),
-              })
-                .key(`settings-tab-${tab.id}`)
-                .attrs({
-                  role: "tab",
-                  "aria-selected": active ? "true" : "false",
-                })
-                .children(tab.label);
-            }),
-          ),
-      ),
-      h.div.attrs({ "aria-live": "assertive", "aria-atomic": "true" }).children(
-        model.errorBanner === null
-          ? undefined
-          : h.div
-              .attrs({ role: "alert" })
-              .class(
-                "mx-3 mt-2 flex items-start justify-between gap-2 rounded-control " +
-                  "bg-danger-soft px-3 py-1.5 text-xs text-danger-text",
-              )
-              .children(
-                h.div
-                  .class("flex min-w-0 flex-1 items-start gap-2")
-                  .children(
-                    icon(h, AlertCircle, { class: "mt-0.5 size-3.5 shrink-0" }),
-                    h.span.class("min-w-0 break-words").children(model.errorBanner),
+      UrlSearchSync(h, {
+        key: `settings-url-sync-${h.props.initialView ?? ""}`,
+        props: { view: h.props.initialView ?? null },
+        onEmit: {
+          Changed: ({ view }) => SettingsScreenMsg.SyncedExternalSearch({ view }),
+        },
+      }),
+      SettingsTabs(h, {
+        key: `settings-tabs-${h.props.workspaceId}`,
+        props: {
+          value: model.activeTab,
+          tabs: settingsTabItems,
+        },
+        onEmit: {
+          Selected: ({ value }) => SettingsScreenMsg.SelectedTab({ tab: value }),
+        },
+        view: (tabParts) =>
+          tabParts.root(h.div.class("flex min-h-0 flex-1 flex-col")).children(
+            h.header.class("flex shrink-0 flex-col bg-canvas").children(
+              h.div
+                .class(
+                  "flex h-[44px] items-center justify-between gap-2 border-b-[0.5px] border-hairline px-2",
+                )
+                .children(
+                  h.div
+                    .class("flex min-w-0 items-center gap-1.5")
+                    .children(
+                      SidebarDrawerTrigger(h, { key: "settings-sidebar-trigger" }),
+                      h.h1
+                        .class("m-0 truncate pl-1 text-[13px] font-medium text-ink-primary")
+                        .children(t("settings.title")),
+                    ),
+                ),
+              tabParts
+                .list(
+                  h.div
+                    .attr("aria-label", t("settings.title"))
+                    .class(
+                      "flex items-center gap-1 overflow-x-auto border-b-[0.5px] border-hairline px-2 py-2",
+                    ),
+                )
+                .children(
+                  ...settingsTabs.map((tab) =>
+                    tabParts
+                      .tab({
+                        value: tab.id,
+                        element: h.button
+                          .key(`settings-tab-${tab.id}`)
+                          .attrs({ type: "button" })
+                          .class(
+                            "inline-flex h-7 shrink-0 cursor-pointer items-center justify-center rounded-full px-2.5 " +
+                              "text-xs font-medium whitespace-nowrap text-ink-tertiary select-none " +
+                              "transition-[background-color,color,box-shadow] duration-120 " +
+                              "hover:bg-surface-active hover:text-ink-primary " +
+                              "data-[active]:bg-surface-tab-active data-[active]:text-ink-primary " +
+                              "data-[active]:shadow-pill-ring-active",
+                          ),
+                      })
+                      .children(tab.label),
                   ),
-                Button(h, {
-                  variant: "ghost",
-                  size: "icon-xs",
-                  onPress: SettingsScreenMsg.DismissedBanners(),
-                })
-                  .attr("aria-label", t("posts.error.dismiss"))
-                  .children(icon(h, X, { class: "size-3" })),
-              ),
-      ),
-      h.div.attrs({ "aria-live": "polite", "aria-atomic": "true" }).children(
-        model.statusBanner === null
-          ? undefined
-          : h.div
-              .attrs({ role: "status" })
-              .class(
-                "mx-3 mt-2 flex items-center justify-between gap-2 rounded-control " +
-                  "bg-success-soft px-3 py-1.5 text-xs text-success-text",
-              )
-              .children(
-                h.span.children(model.statusBanner),
-                Button(h, {
-                  variant: "ghost",
-                  size: "icon-xs",
-                  onPress: SettingsScreenMsg.DismissedBanners(),
-                })
-                  .attr("aria-label", t("common.close"))
-                  .children(icon(h, X, { class: "size-3" })),
-              ),
-      ),
-      h.div
-        .attrs({ role: "tabpanel" })
-        .class(
-          "flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-4 " +
-            "pb-[calc(5.5rem+env(safe-area-inset-bottom))] tablet:pb-6",
-        )
-        .children(renderActiveTab()),
+                ),
+            ),
+            AlertBanner(h, {
+              message: model.errorBanner,
+              onDismiss: SettingsScreenMsg.DismissedBanners(),
+            }),
+            h.div.attrs({ "aria-live": "polite", "aria-atomic": "true" }).children(
+              model.statusBanner === null
+                ? undefined
+                : h.div
+                    .attrs({ role: "status" })
+                    .class(
+                      "mx-3 mt-2 flex items-center justify-between gap-2 rounded-control " +
+                        "bg-success-soft px-3 py-1.5 text-xs text-success-text",
+                    )
+                    .children(
+                      h.span.children(model.statusBanner),
+                      Button(h, {
+                        variant: "ghost",
+                        size: "icon-xs",
+                        onPress: SettingsScreenMsg.DismissedBanners(),
+                      })
+                        .attr("aria-label", t("common.close"))
+                        .children(icon(h, X, { class: "size-3" })),
+                    ),
+            ),
+            tabParts
+              .panel({
+                value: model.activeTab,
+                element: h.div
+                  .key(`settings-panel-${model.activeTab}`)
+                  .class(
+                    "flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-4 " +
+                      "pb-[calc(5.5rem+env(safe-area-inset-bottom))] tablet:pb-6",
+                  ),
+              })
+              ?.children(renderTabBody(model.activeTab)),
+          ),
+      }),
     );
   },
 });

@@ -727,6 +727,15 @@ export const InboxUI = EffectUI.make(InboxApi, {
     Messages: { key: (row) => row.platformMessageId, take: 50 },
     Reviews: { key: (row) => row.reviewId, take: 50 },
   },
+  views: {
+    Handling: { idleTimeToLive: VIEW_IDLE_TTL },
+    ThreadHandling: { idleTimeToLive: VIEW_IDLE_TTL },
+    Details: { idleTimeToLive: VIEW_IDLE_TTL },
+    PrivateReplies: { idleTimeToLive: VIEW_IDLE_TTL },
+    Messaging: { idleTimeToLive: VIEW_IDLE_TTL },
+    Applications: { idleTimeToLive: VIEW_IDLE_TTL },
+    Outbox: { idleTimeToLive: VIEW_IDLE_TTL },
+  },
   commands: {
     ArchiveComment: {
       optimistic: ({ input }, queries) => [
@@ -865,6 +874,8 @@ export const AgentUI = EffectUI.make(AgentApi, {
   views: {
     Details: { idleTimeToLive: VIEW_IDLE_TTL },
     History: { idleTimeToLive: VIEW_IDLE_TTL },
+    PersonalSkills: { idleTimeToLive: VIEW_IDLE_TTL },
+    WorkspaceSkills: { idleTimeToLive: VIEW_IDLE_TTL },
   },
   commands: {
     StartConversation: {
@@ -1097,6 +1108,8 @@ export const BillingUI = EffectUI.make(BillingApi, {
     Standing: { idleTimeToLive: VIEW_IDLE_TTL },
     Usage: { idleTimeToLive: VIEW_IDLE_TTL },
     Billed: { idleTimeToLive: VIEW_IDLE_TTL },
+    AccountDays: { idleTimeToLive: VIEW_IDLE_TTL },
+    ContractRequests: { idleTimeToLive: VIEW_IDLE_TTL },
   },
 });
 
@@ -1280,8 +1293,10 @@ export const makeBrowserWorkspaceDomainLayers = (options?: {
     Layer.provide(browserHttpLayer),
   );
 
+  // NotificationsApi is person-scoped (`owner(userId)`), so omit `peal-workspace`
+  // so members can manage their email preferences even if a workspace requires 2FA.
   const notificationsLayer = NotificationsUI.layer.pipe(
-    Layer.provide(wsHeaders),
+    Layer.provide(workspaceHeadersLayer(undefined)),
     Layer.provide(NotificationsApi.layerClientHttp(`${baseUrl}/api/rpc/notifications`)),
     Layer.provide(browserHttpLayer),
   );

@@ -186,7 +186,11 @@
   list-style-type: decimal;
 }
 
-.peal-tiptap-surface .ProseMirror p.is-editor-empty:first-child::before,
+.peal-tiptap-surface .ProseMirror.peal-tiptap-disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
 .peal-tiptap-surface .ProseMirror:has(> p:only-child > br.ProseMirror-trailingBreak:only-child)::before {
   content: attr(data-placeholder);
   float: left;
