@@ -8,7 +8,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { Command, Router, Subscription, UiSchema, type View } from "effect/ui";
 import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html";
-import { makeTabs } from "effect/ui/kit";
+import { makeTabs, ToastProvider } from "effect/ui/kit";
 import {
   Bell,
   Check,
@@ -85,9 +85,10 @@ import {
 import { Avatar } from "#ui/avatar";
 import { Badge } from "#ui/badge";
 import { Button } from "#ui/button";
-import { AlertBanner, ToggleSwitchRow } from "#ui/feedback";
+import { ToggleSwitchRow } from "#ui/feedback";
 import { Input } from "#ui/input";
 import { Kbd } from "#ui/kbd";
+import { toastError, toastSuccess } from "#ui/toast";
 
 const SettingsTabSchema = Schema.Literals([
   "preferences",
@@ -210,14 +211,13 @@ const filterSettingsTabs = (query: string): ReadonlyArray<SettingsTabSpec> => {
   const tokens = query
     .trim()
     .toLowerCase()
-    .split(/\s+/u)
+    .split(/[\s-]+/u)
     .filter((token) => token !== "");
   if (tokens.length === 0) {
     return settingsTabs;
   }
   return settingsTabs.filter((tab) => {
-    const rawHaystack = `${t(tab.labelKey)} ${t(tab.descriptionKey)} ${tab.keywords}`.toLowerCase();
-    const haystack = `${rawHaystack} ${rawHaystack.replaceAll("-", " ")}`;
+    const haystack = `${t(tab.labelKey)} ${t(tab.descriptionKey)} ${tab.keywords}`.toLowerCase();
     return tokens.every((token) => haystack.includes(token));
   });
 };
@@ -433,10 +433,6 @@ const InvalidateWebhooksCommand = Command.make("peal/settings/InvalidateWebhooks
 );
 
 const SettingsTabEvents = UiSchema.TaggedEnum({
-  BannerChanged: {
-    status: Schema.NullOr(Schema.String),
-    error: Schema.NullOr(Schema.String),
-  },
   WorkspaceUpdated: {},
   DenialDetected: { tag: DenialTagSchema },
 });
@@ -447,6 +443,15 @@ const SettledFields = {
   error: Schema.NullOr(Schema.String),
   denial: Schema.NullOr(DenialTagSchema),
 };
+
+const outcomeToastMessage = (outcome: SettledOutcome) =>
+  outcome.denial !== null
+    ? null
+    : outcome.ok && outcome.status !== null
+      ? toastSuccess("settings-saved", outcome.status)
+      : !outcome.ok && outcome.error !== null
+        ? toastError("settings-error", outcome.error)
+        : null;
 
 // ---------------------------------------------------------------------------
 // Preferences tab (zero domain streams — Appearance & interface controls)
@@ -707,64 +712,52 @@ const SettingsGeneralTab = Html.component({
     savingTwoStep: false,
   }),
   update: {
-    NameChanged: ($, { value }) =>
-      $.evolve({ nameDraft: value, nameDirty: true }).emit(
-        SettingsTabEvents.BannerChanged({ status: null, error: null }),
-      ),
+    NameChanged: ($, { value }) => $.evolve({ nameDraft: value, nameDirty: true }),
     SavedName: ($) => {
       if ($.model.savingName) {
         return $.model;
       }
       const decoded = Schema.decodeOption(WorkspaceName)($.model.nameDraft);
       if (Option.isNone(decoded)) {
-        return $.emit(
-          SettingsTabEvents.BannerChanged({
-            status: null,
-            error: t("settings.general.invalidName"),
-          }),
+        return $.send(
+          ToastProvider,
+          toastError("settings-error", t("settings.general.invalidName")),
         );
       }
-      return $.evolve({ savingName: true })
-        .emit(SettingsTabEvents.BannerChanged({ status: null, error: null }))
-        .run(
-          matchSettingsCommand(
-            AccessUI.RenameWorkspace.make({
-              input: { workspaceId: $.props.workspaceId, name: decoded.value },
-            }),
-            (outcome) => GeneralTabMsg.MutationSettled({ ...outcome, action: "name" }),
-          ),
-        );
+      return $.evolve({ savingName: true }).run(
+        matchSettingsCommand(
+          AccessUI.RenameWorkspace.make({
+            input: { workspaceId: $.props.workspaceId, name: decoded.value },
+          }),
+          (outcome) => GeneralTabMsg.MutationSettled({ ...outcome, action: "name" }),
+        ),
+      );
     },
     ToggledTwoStep: ($, { nextRequired }) => {
       if ($.model.savingTwoStep) {
         return $.model;
       }
-      return $.evolve({ savingTwoStep: true })
-        .emit(SettingsTabEvents.BannerChanged({ status: null, error: null }))
-        .run(
-          matchSettingsCommand(
-            AccessUI.RequireTwoStep.make({
-              input: { workspaceId: $.props.workspaceId, required: nextRequired },
-            }),
-            (outcome) => GeneralTabMsg.MutationSettled({ ...outcome, action: "twoStep" }),
-          ),
-        );
+      return $.evolve({ savingTwoStep: true }).run(
+        matchSettingsCommand(
+          AccessUI.RequireTwoStep.make({
+            input: { workspaceId: $.props.workspaceId, required: nextRequired },
+          }),
+          (outcome) => GeneralTabMsg.MutationSettled({ ...outcome, action: "twoStep" }),
+        ),
+      );
     },
     MutationSettled: ($, { action, ok, status, error, denial }) => {
-      const next = $.evolve({
+      const base = $.evolve({
         savingName: action === "name" ? false : $.model.savingName,
         savingTwoStep: action === "twoStep" ? false : $.model.savingTwoStep,
         nameDirty: action === "name" && ok ? false : $.model.nameDirty,
-      }).emit(
-        SettingsTabEvents.BannerChanged({
-          status: ok ? status : null,
-          error: ok ? null : error,
-        }),
-      );
+      });
+      const toastMsg = outcomeToastMessage({ ok, status, error, denial });
+      const withToast = toastMsg === null ? base : base.send(ToastProvider, toastMsg);
       if (denial !== null) {
-        return next.emit(SettingsTabEvents.DenialDetected({ tag: denial }));
+        return withToast.emit(SettingsTabEvents.DenialDetected({ tag: denial }));
       }
-      return ok ? next.emit(SettingsTabEvents.WorkspaceUpdated()) : next;
+      return ok ? withToast.emit(SettingsTabEvents.WorkspaceUpdated()) : withToast;
     },
     DetectedDenial: ($, { tag }) => $.emit(SettingsTabEvents.DenialDetected({ tag })),
   },
@@ -946,14 +939,9 @@ const SettingsMembersTab = Html.component({
       if (denial !== null) {
         return $.emit(SettingsTabEvents.DenialDetected({ tag: denial }));
       }
-      return error === null
-        ? $.model
-        : $.emit(SettingsTabEvents.BannerChanged({ status: null, error }));
+      return error === null ? $.model : $.send(ToastProvider, toastError("settings-error", error));
     },
-    InviteEmailChanged: ($, { value }) =>
-      $.evolve({ inviteEmail: value }).emit(
-        SettingsTabEvents.BannerChanged({ status: null, error: null }),
-      ),
+    InviteEmailChanged: ($, { value }) => $.evolve({ inviteEmail: value }),
     InviteRoleChanged: ($, { role }) => $.evolve({ inviteRole: role }),
     SubmittedInvite: ($) => {
       if ($.model.inviting) {
@@ -962,20 +950,16 @@ const SettingsMembersTab = Html.component({
       const email = normalizeEmail($.model.inviteEmail);
       const valid = Schema.decodeOption(InviteEmailSchema)(email);
       if (Option.isNone(valid)) {
-        return $.emit(
-          SettingsTabEvents.BannerChanged({
-            status: null,
-            error: t("settings.members.invalidEmail"),
-          }),
+        return $.send(
+          ToastProvider,
+          toastError("settings-error", t("settings.members.invalidEmail")),
         );
       }
-      return $.evolve({ inviting: true })
-        .emit(SettingsTabEvents.BannerChanged({ status: null, error: null }))
-        .run(
-          NewInvitationIdCommand.make({}).pipe(
-            Command.map((invitationId) => MembersTabMsg.PreparedInvitationId({ invitationId })),
-          ),
-        );
+      return $.evolve({ inviting: true }).run(
+        NewInvitationIdCommand.make({}).pipe(
+          Command.map((invitationId) => MembersTabMsg.PreparedInvitationId({ invitationId })),
+        ),
+      );
     },
     PreparedInvitationId: ($, { invitationId }) => {
       const email = normalizeEmail($.model.inviteEmail);
@@ -1000,7 +984,7 @@ const SettingsMembersTab = Html.component({
       );
     },
     CancelledInvitation: ($, { invitationId }) =>
-      $.emit(SettingsTabEvents.BannerChanged({ status: null, error: null })).run(
+      $.run(
         matchSettingsCommand(
           AccessUI.CancelInvitation.make({
             input: { workspaceId: $.props.workspaceId, invitationId },
@@ -1015,7 +999,7 @@ const SettingsMembersTab = Html.component({
         ),
       ),
     ChangedMemberRole: ($, { userId, role }) =>
-      $.emit(SettingsTabEvents.BannerChanged({ status: null, error: null })).run(
+      $.run(
         matchSettingsCommand(
           AccessUI.ChangeRole.make({
             input: { workspaceId: $.props.workspaceId, userId, role },
@@ -1032,39 +1016,36 @@ const SettingsMembersTab = Html.component({
     RequestedRemoveMember: ($, { userId }) => $.evolve({ confirmRemoveUserId: userId }),
     CancelledRemoveMember: ($) => $.evolve({ confirmRemoveUserId: null }),
     ConfirmedRemoveMember: ($, { userId }) =>
-      $.evolve({ confirmRemoveUserId: null })
-        .emit(SettingsTabEvents.BannerChanged({ status: null, error: null }))
-        .run(
-          matchSettingsCommand(
-            AccessUI.RemoveMember.make({
-              input: { workspaceId: $.props.workspaceId, userId },
+      $.evolve({ confirmRemoveUserId: null }).run(
+        matchSettingsCommand(
+          AccessUI.RemoveMember.make({
+            input: { workspaceId: $.props.workspaceId, userId },
+          }),
+          (outcome) =>
+            MembersTabMsg.MutationSettled({
+              ...outcome,
+              fromInvite: false,
+              refreshDirectory: outcome.ok,
+              clearedInvite: false,
             }),
-            (outcome) =>
-              MembersTabMsg.MutationSettled({
-                ...outcome,
-                fromInvite: false,
-                refreshDirectory: outcome.ok,
-                clearedInvite: false,
-              }),
-          ),
         ),
+      ),
     MutationSettled: (
       $,
       { ok, fromInvite, refreshDirectory, clearedInvite, status, error, denial },
     ) => {
-      const next = $.evolve({
+      const base = $.evolve({
         inviting: fromInvite ? false : $.model.inviting,
         inviteEmail: ok && clearedInvite ? "" : $.model.inviteEmail,
-      }).emit(
-        SettingsTabEvents.BannerChanged({
-          status: ok ? status : null,
-          error: ok ? null : error,
-        }),
-      );
+      });
+      const toastMsg = outcomeToastMessage({ ok, status, error, denial });
+      const withToast = toastMsg === null ? base : base.send(ToastProvider, toastMsg);
       if (denial !== null) {
-        return next.emit(SettingsTabEvents.DenialDetected({ tag: denial }));
+        return withToast.emit(SettingsTabEvents.DenialDetected({ tag: denial }));
       }
-      return ok && refreshDirectory ? next.run(fetchDirectoryCmd($.props.workspaceId)) : next;
+      return ok && refreshDirectory
+        ? withToast.run(fetchDirectoryCmd($.props.workspaceId))
+        : withToast;
     },
     DetectedDenial: ($, { tag }) => $.emit(SettingsTabEvents.DenialDetected({ tag })),
   },
@@ -1327,40 +1308,33 @@ const SettingsKeysTab = Html.component({
     confirmRevokeKeyId: null,
   }),
   update: {
-    KeyNameChanged: ($, { value }) =>
-      $.evolve({ keyNameDraft: value }).emit(
-        SettingsTabEvents.BannerChanged({ status: null, error: null }),
-      ),
+    KeyNameChanged: ($, { value }) => $.evolve({ keyNameDraft: value }),
     SubmittedCreateKey: ($) => {
       if ($.model.creatingKey) {
         return $.model;
       }
       const name = $.model.keyNameDraft.trim();
       if (name === "") {
-        return $.emit(
-          SettingsTabEvents.BannerChanged({ status: null, error: t("settings.keys.invalidName") }),
-        );
+        return $.send(ToastProvider, toastError("settings-error", t("settings.keys.invalidName")));
       }
-      return $.evolve({ creatingKey: true })
-        .emit(SettingsTabEvents.BannerChanged({ status: null, error: null }))
-        .run(
-          CreateApiKeyCommand.make({
-            workspaceId: $.props.workspaceId,
-            name,
-            permissions: [...defaultApiKeyPermissions],
-            expiresAt: null,
-          }).pipe(
-            Command.map((res) =>
-              res._tag === "Created"
-                ? KeysTabMsg.KeyCreated({ secret: res.secret, error: null, denial: null })
-                : KeysTabMsg.KeyCreated({
-                    secret: null,
-                    error: res.message,
-                    denial: res.denial,
-                  }),
-            ),
+      return $.evolve({ creatingKey: true }).run(
+        CreateApiKeyCommand.make({
+          workspaceId: $.props.workspaceId,
+          name,
+          permissions: [...defaultApiKeyPermissions],
+          expiresAt: null,
+        }).pipe(
+          Command.map((res) =>
+            res._tag === "Created"
+              ? KeysTabMsg.KeyCreated({ secret: res.secret, error: null, denial: null })
+              : KeysTabMsg.KeyCreated({
+                  secret: null,
+                  error: res.message,
+                  denial: res.denial,
+                }),
           ),
-        );
+        ),
+      );
     },
     KeyCreated: ($, { secret, error, denial }) => {
       if (secret !== null) {
@@ -1368,34 +1342,29 @@ const SettingsKeysTab = Html.component({
           creatingKey: false,
           keyNameDraft: "",
           revealedKeySecret: secret,
-        })
-          .emit(SettingsTabEvents.BannerChanged({ status: null, error: null }))
-          .run(InvalidateKeysCommand.make({}).pipe(Command.asNoop));
+        }).run(InvalidateKeysCommand.make({}).pipe(Command.asNoop));
       }
-      const next = $.evolve({ creatingKey: false }).emit(
-        SettingsTabEvents.BannerChanged({ status: null, error }),
-      );
-      return denial !== null ? next.emit(SettingsTabEvents.DenialDetected({ tag: denial })) : next;
+      const base = $.evolve({ creatingKey: false });
+      if (denial !== null) {
+        return base.emit(SettingsTabEvents.DenialDetected({ tag: denial }));
+      }
+      return error === null ? base : base.send(ToastProvider, toastError("settings-error", error));
     },
     DismissedKeySecret: ($) => $.evolve({ revealedKeySecret: null }),
     RequestedRevokeKey: ($, { keyId }) => $.evolve({ confirmRevokeKeyId: keyId }),
     CancelledRevokeKey: ($) => $.evolve({ confirmRevokeKeyId: null }),
     ConfirmedRevokeKey: ($, { keyId }) =>
-      $.evolve({ confirmRevokeKeyId: null })
-        .emit(SettingsTabEvents.BannerChanged({ status: null, error: null }))
-        .run(
-          matchSettingsCommand(AccessUI.RevokeKey.make({ input: { keyId } }), (outcome) =>
-            KeysTabMsg.MutationSettled(outcome),
-          ),
+      $.evolve({ confirmRevokeKeyId: null }).run(
+        matchSettingsCommand(AccessUI.RevokeKey.make({ input: { keyId } }), (outcome) =>
+          KeysTabMsg.MutationSettled(outcome),
         ),
-    MutationSettled: ($, { ok, status, error, denial }) => {
-      const next = $.emit(
-        SettingsTabEvents.BannerChanged({
-          status: ok ? status : null,
-          error: ok ? null : error,
-        }),
-      );
-      return denial !== null ? next.emit(SettingsTabEvents.DenialDetected({ tag: denial })) : next;
+      ),
+    MutationSettled: ($, outcome) => {
+      if (outcome.denial !== null) {
+        return $.emit(SettingsTabEvents.DenialDetected({ tag: outcome.denial }));
+      }
+      const toastMsg = outcomeToastMessage(outcome);
+      return toastMsg === null ? $.model : $.send(ToastProvider, toastMsg);
     },
     DetectedDenial: ($, { tag }) => $.emit(SettingsTabEvents.DenialDetected({ tag })),
   },
@@ -1597,58 +1566,49 @@ const SettingsWebhooksTab = Html.component({
     confirmDeleteWebhookId: null,
   }),
   update: {
-    WebhookUrlChanged: ($, { value }) =>
-      $.evolve({ webhookUrlDraft: value }).emit(
-        SettingsTabEvents.BannerChanged({ status: null, error: null }),
-      ),
+    WebhookUrlChanged: ($, { value }) => $.evolve({ webhookUrlDraft: value }),
     WebhookDescChanged: ($, { value }) => $.evolve({ webhookDescDraft: value }),
     ToggledWebhookEvent: ($, { eventType }) =>
       $.evolve({
         webhookEventsDraft: (cur) =>
           cur.includes(eventType) ? cur.filter((item) => item !== eventType) : [...cur, eventType],
-      }).emit(SettingsTabEvents.BannerChanged({ status: null, error: null })),
+      }),
     SubmittedCreateWebhook: ($) => {
       if ($.model.creatingWebhook) {
         return $.model;
       }
       const url = $.model.webhookUrlDraft.trim();
       if (!isValidHttpsWebhookUrl(url)) {
-        return $.emit(
-          SettingsTabEvents.BannerChanged({
-            status: null,
-            error: t("settings.webhooks.invalidUrl"),
-          }),
+        return $.send(
+          ToastProvider,
+          toastError("settings-error", t("settings.webhooks.invalidUrl")),
         );
       }
       if ($.model.webhookEventsDraft.length === 0) {
-        return $.emit(
-          SettingsTabEvents.BannerChanged({
-            status: null,
-            error: t("settings.webhooks.missingEvents"),
-          }),
+        return $.send(
+          ToastProvider,
+          toastError("settings-error", t("settings.webhooks.missingEvents")),
         );
       }
-      return $.evolve({ creatingWebhook: true })
-        .emit(SettingsTabEvents.BannerChanged({ status: null, error: null }))
-        .run(
-          CreateWebhookEndpointCommand.make({
-            workspaceId: $.props.workspaceId,
-            url,
-            description: $.model.webhookDescDraft.trim(),
-            eventTypes: [...$.model.webhookEventsDraft],
-            enabled: true,
-          }).pipe(
-            Command.map((res) =>
-              res._tag === "Created"
-                ? WebhooksTabMsg.WebhookCreated({ secret: res.secret, error: null, denial: null })
-                : WebhooksTabMsg.WebhookCreated({
-                    secret: null,
-                    error: res.message,
-                    denial: res.denial,
-                  }),
-            ),
+      return $.evolve({ creatingWebhook: true }).run(
+        CreateWebhookEndpointCommand.make({
+          workspaceId: $.props.workspaceId,
+          url,
+          description: $.model.webhookDescDraft.trim(),
+          eventTypes: [...$.model.webhookEventsDraft],
+          enabled: true,
+        }).pipe(
+          Command.map((res) =>
+            res._tag === "Created"
+              ? WebhooksTabMsg.WebhookCreated({ secret: res.secret, error: null, denial: null })
+              : WebhooksTabMsg.WebhookCreated({
+                  secret: null,
+                  error: res.message,
+                  denial: res.denial,
+                }),
           ),
-        );
+        ),
+      );
     },
     WebhookCreated: ($, { secret, error, denial }) => {
       if (secret !== null) {
@@ -1657,18 +1617,17 @@ const SettingsWebhooksTab = Html.component({
           webhookUrlDraft: "",
           webhookDescDraft: "",
           revealedWebhookSecret: secret,
-        })
-          .emit(SettingsTabEvents.BannerChanged({ status: null, error: null }))
-          .run(InvalidateWebhooksCommand.make({}).pipe(Command.asNoop));
+        }).run(InvalidateWebhooksCommand.make({}).pipe(Command.asNoop));
       }
-      const next = $.evolve({ creatingWebhook: false }).emit(
-        SettingsTabEvents.BannerChanged({ status: null, error }),
-      );
-      return denial !== null ? next.emit(SettingsTabEvents.DenialDetected({ tag: denial })) : next;
+      const base = $.evolve({ creatingWebhook: false });
+      if (denial !== null) {
+        return base.emit(SettingsTabEvents.DenialDetected({ tag: denial }));
+      }
+      return error === null ? base : base.send(ToastProvider, toastError("settings-error", error));
     },
     DismissedWebhookSecret: ($) => $.evolve({ revealedWebhookSecret: null }),
     RequestedSendTestWebhook: ($, { endpointId }) =>
-      $.emit(SettingsTabEvents.BannerChanged({ status: null, error: null })).run(
+      $.run(
         NewWebhookTestEventIdCommand.make({}).pipe(
           Command.map((eventId) => WebhooksTabMsg.PreparedTestEventId({ endpointId, eventId })),
         ),
@@ -1686,24 +1645,20 @@ const SettingsWebhooksTab = Html.component({
     RequestedDeleteWebhook: ($, { endpointId }) => $.evolve({ confirmDeleteWebhookId: endpointId }),
     CancelledDeleteWebhook: ($) => $.evolve({ confirmDeleteWebhookId: null }),
     ConfirmedDeleteWebhook: ($, { endpointId }) =>
-      $.evolve({ confirmDeleteWebhookId: null })
-        .emit(SettingsTabEvents.BannerChanged({ status: null, error: null }))
-        .run(
-          matchSettingsCommand(
-            WebhooksUI.DeleteEndpoint.make({
-              input: { endpointId, workspaceId: $.props.workspaceId },
-            }),
-            (outcome) => WebhooksTabMsg.MutationSettled(outcome),
-          ),
+      $.evolve({ confirmDeleteWebhookId: null }).run(
+        matchSettingsCommand(
+          WebhooksUI.DeleteEndpoint.make({
+            input: { endpointId, workspaceId: $.props.workspaceId },
+          }),
+          (outcome) => WebhooksTabMsg.MutationSettled(outcome),
         ),
-    MutationSettled: ($, { ok, status, error, denial }) => {
-      const next = $.emit(
-        SettingsTabEvents.BannerChanged({
-          status: ok ? status : null,
-          error: ok ? null : error,
-        }),
-      );
-      return denial !== null ? next.emit(SettingsTabEvents.DenialDetected({ tag: denial })) : next;
+      ),
+    MutationSettled: ($, outcome) => {
+      if (outcome.denial !== null) {
+        return $.emit(SettingsTabEvents.DenialDetected({ tag: outcome.denial }));
+      }
+      const toastMsg = outcomeToastMessage(outcome);
+      return toastMsg === null ? $.model : $.send(ToastProvider, toastMsg);
     },
     DetectedDenial: ($, { tag }) => $.emit(SettingsTabEvents.DenialDetected({ tag })),
   },
@@ -1964,7 +1919,7 @@ const SettingsNotificationsTab = Html.component({
   init: () => ({}),
   update: {
     ToggledEveryPost: ($, { nextValue }) =>
-      $.emit(SettingsTabEvents.BannerChanged({ status: null, error: null })).run(
+      $.run(
         matchSettingsCommand(
           NotificationsUI.ChoosePreferences.make({
             input: { userId: $.props.userId, everyPost: nextValue },
@@ -1973,7 +1928,7 @@ const SettingsNotificationsTab = Html.component({
         ),
       ),
     ToggledEmail: ($, { category, nextValue }) =>
-      $.emit(SettingsTabEvents.BannerChanged({ status: null, error: null })).run(
+      $.run(
         matchSettingsCommand(
           NotificationsUI.ChoosePreferences.make({
             input: { userId: $.props.userId, email: { [category]: nextValue } },
@@ -1981,14 +1936,12 @@ const SettingsNotificationsTab = Html.component({
           (outcome) => NotificationsTabMsg.MutationSettled(outcome),
         ),
       ),
-    MutationSettled: ($, { ok, status, error, denial }) => {
-      const next = $.emit(
-        SettingsTabEvents.BannerChanged({
-          status: ok ? status : null,
-          error: ok ? null : error,
-        }),
-      );
-      return denial !== null ? next.emit(SettingsTabEvents.DenialDetected({ tag: denial })) : next;
+    MutationSettled: ($, outcome) => {
+      if (outcome.denial !== null) {
+        return $.emit(SettingsTabEvents.DenialDetected({ tag: outcome.denial }));
+      }
+      const toastMsg = outcomeToastMessage(outcome);
+      return toastMsg === null ? $.model : $.send(ToastProvider, toastMsg);
     },
     DetectedDenial: ($, { tag }) => $.emit(SettingsTabEvents.DenialDetected({ tag })),
   },
@@ -2007,7 +1960,7 @@ const SettingsNotificationsTab = Html.component({
           checked: choices.everyPost,
           variant: "row",
           onToggle: NotificationsTabMsg.ToggledEveryPost({ nextValue: !choices.everyPost }),
-        }),
+        }).key("notif-every-post"),
       ),
       settingsSection(
         h,
@@ -2024,7 +1977,7 @@ const SettingsNotificationsTab = Html.component({
                 category: item.key,
                 nextValue: !choices.email[item.key],
               }),
-            }),
+            }).key(`notif-${item.key}`),
           ),
         ),
       ),
@@ -2192,7 +2145,6 @@ const SettingsBillingTab = Html.component({
                     key: `billing-standing-${h.props.workspaceId}`,
                     props: { workspaceId: h.props.workspaceId },
                     onEmit: {
-                      BannerChanged: () => undefined,
                       WorkspaceUpdated: () => undefined,
                       DenialDetected: ({ tag }) => BillingTabMsg.DetectedDenial({ tag }),
                     },
@@ -2220,8 +2172,6 @@ const SettingsScreenModel = Schema.Struct({
   activeTab: SettingsTabSchema,
   searchQuery: Schema.String,
   isDesktop: Schema.Boolean,
-  statusBanner: Schema.NullOr(Schema.String),
-  errorBanner: Schema.NullOr(Schema.String),
   handledDenial: Schema.NullOr(DenialTagSchema),
 });
 
@@ -2235,13 +2185,8 @@ const SettingsScreenMsg = UiSchema.TaggedEnum({
   SearchChanged: { value: Schema.String },
   SearchSubmitted: {},
   SearchCleared: {},
-  BannerChanged: {
-    status: Schema.NullOr(Schema.String),
-    error: Schema.NullOr(Schema.String),
-  },
   WorkspaceUpdated: {},
   DetectedDenial: { tag: DenialTagSchema },
-  DismissedBanners: {},
 });
 
 const SettingsScreenEvents = UiSchema.TaggedEnum({
@@ -2267,8 +2212,6 @@ export const SettingsScreen = Html.component({
     activeTab: normalizeSettingsTab(props.initialView),
     searchQuery: "",
     isDesktop: true,
-    statusBanner: null,
-    errorBanner: null,
     handledDenial: null,
   }),
   update: {
@@ -2279,8 +2222,6 @@ export const SettingsScreen = Html.component({
         : $.evolve({
             activeTab: nextTab,
             searchQuery: "",
-            errorBanner: null,
-            statusBanner: null,
           });
     },
     MediaChanged: ($, { isDesktop }) =>
@@ -2305,8 +2246,6 @@ export const SettingsScreen = Html.component({
       const next = $.evolve({
         activeTab: tab,
         searchQuery: clearSearch ? "" : $.model.searchQuery,
-        errorBanner: null,
-        statusBanner: null,
       });
       return clearSearch
         ? next.run(navCmd, HtmlCommand.Focus.make({ ref: SettingsMainRef }).pipe(Command.asNoop))
@@ -2324,8 +2263,6 @@ export const SettingsScreen = Html.component({
       return $.evolve({
         activeTab: first.id,
         searchQuery: "",
-        errorBanner: null,
-        statusBanner: null,
       }).run(
         Router.replace(
           AppRoute,
@@ -2343,11 +2280,10 @@ export const SettingsScreen = Html.component({
         : $.evolve({ searchQuery: "" }).run(
             HtmlCommand.Focus.make({ ref: SettingsSearchInputRef }).pipe(Command.asNoop),
           ),
-    BannerChanged: ($, { status, error }) => $.evolve({ statusBanner: status, errorBanner: error }),
     WorkspaceUpdated: ($) => $.emit(SettingsScreenEvents.WorkspaceUpdated()),
     DetectedDenial: ($, { tag }) => {
       if (tag === "SecondStepRequired") {
-        return $.evolve({ errorBanner: t("common.secondStepRequired") });
+        return $.send(ToastProvider, toastError("settings-2fa", t("common.secondStepRequired")));
       }
       if ($.model.handledDenial === tag) {
         return $.model;
@@ -2357,7 +2293,6 @@ export const SettingsScreen = Html.component({
         ? next.send(AuthProvider, AuthMessage.SignOutRequested())
         : next.emit(SettingsScreenEvents.WorkspaceRevoked({ workspaceId: $.props.workspaceId }));
     },
-    DismissedBanners: ($) => $.evolve({ errorBanner: null, statusBanner: null }),
   },
   subscriptions: () => [
     Subscription.make(
@@ -2370,13 +2305,6 @@ export const SettingsScreen = Html.component({
   ],
   view: (h, model) => {
     const tabEvents = {
-      BannerChanged: ({
-        status,
-        error,
-      }: {
-        readonly status: string | null;
-        readonly error: string | null;
-      }) => SettingsScreenMsg.BannerChanged({ status, error }),
       WorkspaceUpdated: () => SettingsScreenMsg.WorkspaceUpdated(),
       DenialDetected: ({ tag }: { readonly tag: DenialTag }) =>
         SettingsScreenMsg.DetectedDenial({ tag }),
@@ -2713,31 +2641,6 @@ export const SettingsScreen = Html.component({
                               .class("m-0 text-[13px] text-ink-tertiary")
                               .children(t(activeSpec.descriptionKey)),
                           ),
-                        AlertBanner(h, {
-                          message: model.errorBanner,
-                          class: "mx-0 mt-0",
-                          onDismiss: SettingsScreenMsg.DismissedBanners(),
-                        }),
-                        h.div.attrs({ "aria-live": "polite", "aria-atomic": "true" }).children(
-                          model.statusBanner === null
-                            ? undefined
-                            : h.div
-                                .attrs({ role: "status" })
-                                .class(
-                                  "flex items-center justify-between gap-2 rounded-control " +
-                                    "bg-success-soft px-3 py-2 text-xs text-success-text",
-                                )
-                                .children(
-                                  h.span.children(model.statusBanner),
-                                  Button(h, {
-                                    variant: "ghost",
-                                    size: "icon-xs",
-                                    onPress: SettingsScreenMsg.DismissedBanners(),
-                                  })
-                                    .attr("aria-label", t("common.close"))
-                                    .children(icon(h, X, { class: "size-3" })),
-                                ),
-                        ),
                         renderTabBody(model.activeTab),
                       ),
                   ),

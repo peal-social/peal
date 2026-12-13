@@ -754,7 +754,7 @@ describe("peal-web WorkspaceGate and live PostsScreen", () => {
           yield* play.expect(HtmlLocator.role("heading", { name: "Posts" })).toHaveText("Posts");
 
           // 6. Gated SignOut holds WorkspaceGate off /login until SignOutCommand resolves (deduping concurrent sign-out)
-          yield* play.click(HtmlLocator.role("button", { name: "Workspace menu" }));
+          yield* play.click(HtmlLocator.role("button", { name: "Account menu" }));
           yield* play.click(HtmlLocator.role("menuitem", { name: "Sign out" }));
           yield* play
             .expect(HtmlLocator.role("heading", { name: "Sign in to Peal" }))

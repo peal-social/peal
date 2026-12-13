@@ -1,10 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "@effect/vitest";
 import { Window } from "happy-dom";
-import {
-  ensureResizeHandleRegistered,
-  RESIZE_HANDLE_TAG,
-  resetResizeHandle,
-} from "../src/ui/resize-handle.ts";
+import { ensureResizeHandleRegistered, RESIZE_HANDLE_TAG } from "../src/ui/resize-handle.ts";
 
 type ResizeHandleEl = InstanceType<Window["HTMLElement"]> & {
   cssVar: string;
@@ -13,6 +9,7 @@ type ResizeHandleEl = InstanceType<Window["HTMLElement"]> & {
   maxWidth: number;
   defaultWidth: number;
   collapseThreshold: number;
+  snapThreshold: number;
   growDirection: "right" | "left";
 };
 
@@ -246,20 +243,112 @@ describe("peal-web <peal-resize-handle> behavioral contract", () => {
 
     handle.dispatchEvent(new win.MouseEvent("dblclick"));
     expect(doc.documentElement.style.getPropertyValue("--peal-sidebar-width")).toBe("248px");
+  });
 
-    // resetResizeHandle syncs CSS var, aria-valuenow, and internal drag baseline cleanly (and cancels active drags)
-    handle.dispatchEvent(new win.KeyboardEvent("keydown", { key: "End" }));
-    expect(doc.documentElement.style.getPropertyValue("--peal-sidebar-width")).toBe("420px");
-    handle.dispatchEvent(
-      new win.PointerEvent("pointerdown", { button: 0, clientX: 250, pointerId: 9 }),
+  it("supports two-position snap-resizing via pointer drag, cancel revert, double-click, keyboard, and external defaultWidth sync", () => {
+    const win = domWindow!;
+    const doc = win.document;
+
+    const railHandle = doc.createElement(RESIZE_HANDLE_TAG) as unknown as ResizeHandleEl;
+    railHandle.minWidth = 48;
+    railHandle.maxWidth = 88;
+    railHandle.defaultWidth = 48;
+    railHandle.snapThreshold = 68;
+    railHandle.storageKey = "";
+    railHandle.growDirection = "right";
+    railHandle.cssVar = "--peal-rail-width";
+    railHandle.setPointerCapture = () => {
+      throw new Error("no capture");
+    };
+    doc.body.append(railHandle);
+
+    const snaps: Array<boolean> = [];
+    railHandle.addEventListener("peal-snap", (event) => {
+      const detail = (event as unknown as { readonly detail: { readonly expanded: boolean } })
+        .detail;
+      snaps.push(detail.expanded);
+    });
+
+    expect(doc.documentElement.style.getPropertyValue("--peal-rail-width")).toBe("48px");
+    expect(railHandle.getAttribute("aria-valuenow")).toBe("48");
+
+    // Partial drag below snapThreshold (48 + 10 = 58 < 68) does not snap
+    railHandle.dispatchEvent(
+      new win.PointerEvent("pointerdown", { button: 0, clientX: 48, pointerId: 21 }),
+    );
+    win.dispatchEvent(new win.PointerEvent("pointermove", { clientX: 58, pointerId: 21 }));
+    expect(snaps).toEqual([]);
+    expect(doc.documentElement.style.getPropertyValue("--peal-rail-width")).toBe("48px");
+
+    // Crossing snapThreshold (48 + 25 = 73 >= 68) snaps immediately to 88px
+    win.dispatchEvent(new win.PointerEvent("pointermove", { clientX: 73, pointerId: 21 }));
+    expect(snaps).toEqual([true]);
+    expect(doc.documentElement.style.getPropertyValue("--peal-rail-width")).toBe("88px");
+    expect(railHandle.getAttribute("aria-valuenow")).toBe("88");
+
+    // Dragging back left below threshold during the same drag snaps back to 48px
+    win.dispatchEvent(new win.PointerEvent("pointermove", { clientX: 54, pointerId: 21 }));
+    expect(snaps).toEqual([true, false]);
+    expect(doc.documentElement.style.getPropertyValue("--peal-rail-width")).toBe("48px");
+    win.dispatchEvent(new win.PointerEvent("pointerup", { clientX: 54, pointerId: 21 }));
+    expect(doc.documentElement.getAttribute("data-resizing")).toBeNull();
+
+    // pointercancel after crossing threshold reverts both CSS var and emitted state
+    railHandle.dispatchEvent(
+      new win.PointerEvent("pointerdown", { button: 0, clientX: 48, pointerId: 22 }),
+    );
+    win.dispatchEvent(new win.PointerEvent("pointermove", { clientX: 80, pointerId: 22 }));
+    expect(snaps).toEqual([true, false, true]);
+    win.dispatchEvent(new win.PointerEvent("pointercancel", { pointerId: 22 }));
+    expect(snaps).toEqual([true, false, true, false]);
+    expect(doc.documentElement.style.getPropertyValue("--peal-rail-width")).toBe("48px");
+    expect(doc.documentElement.getAttribute("data-resizing")).toBeNull();
+
+    // Double-click and keyboard ArrowRight / ArrowLeft / End / Home / Enter / Space snap cleanly
+    railHandle.dispatchEvent(new win.MouseEvent("dblclick"));
+    expect(snaps).toEqual([true, false, true, false, true]);
+    expect(doc.documentElement.style.getPropertyValue("--peal-rail-width")).toBe("88px");
+
+    railHandle.dispatchEvent(new win.KeyboardEvent("keydown", { key: "ArrowLeft" }));
+    expect(snaps).toEqual([true, false, true, false, true, false]);
+    expect(doc.documentElement.style.getPropertyValue("--peal-rail-width")).toBe("48px");
+
+    railHandle.dispatchEvent(new win.KeyboardEvent("keydown", { key: "ArrowRight" }));
+    expect(snaps).toEqual([true, false, true, false, true, false, true]);
+
+    railHandle.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Home" }));
+    expect(snaps).toEqual([true, false, true, false, true, false, true, false]);
+
+    railHandle.dispatchEvent(new win.KeyboardEvent("keydown", { key: "End" }));
+    expect(snaps).toEqual([true, false, true, false, true, false, true, false, true]);
+
+    railHandle.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Enter" }));
+    expect(snaps).toEqual([true, false, true, false, true, false, true, false, true, false]);
+
+    railHandle.dispatchEvent(new win.KeyboardEvent("keydown", { key: " " }));
+    expect(snaps).toEqual([true, false, true, false, true, false, true, false, true, false, true]);
+
+    // Modifier chords are never hijacked
+    railHandle.dispatchEvent(new win.KeyboardEvent("keydown", { key: "ArrowLeft", metaKey: true }));
+    expect(doc.documentElement.style.getPropertyValue("--peal-rail-width")).toBe("88px");
+
+    // External defaultWidth update syncs snap state cleanly without emitting, even if storageKey holds stale data
+    win.localStorage.setItem("peal.staleRailWidth", "88");
+    railHandle.storageKey = "peal.staleRailWidth";
+    railHandle.defaultWidth = 48;
+    expect(doc.documentElement.style.getPropertyValue("--peal-rail-width")).toBe("48px");
+    expect(railHandle.getAttribute("aria-valuenow")).toBe("48");
+    expect(snaps).toHaveLength(11);
+
+    // Keyboard snap mid-drag cleanly terminates the active drag and clears data-resizing
+    railHandle.dispatchEvent(
+      new win.PointerEvent("pointerdown", { button: 0, clientX: 48, pointerId: 23 }),
     );
     expect(doc.documentElement.getAttribute("data-resizing")).toBe("true");
-    resetResizeHandle("--peal-sidebar-width", "peal.sidebarWidth", 244);
+    railHandle.dispatchEvent(new win.KeyboardEvent("keydown", { key: "ArrowRight" }));
     expect(doc.documentElement.getAttribute("data-resizing")).toBeNull();
-    expect(doc.documentElement.style.getPropertyValue("--peal-sidebar-width")).toBe("244px");
-    expect(handle.getAttribute("aria-valuenow")).toBe("244");
-    handle.dispatchEvent(new win.KeyboardEvent("keydown", { key: "ArrowRight" }));
-    expect(doc.documentElement.style.getPropertyValue("--peal-sidebar-width")).toBe("260px");
+    expect(doc.documentElement.style.getPropertyValue("--peal-rail-width")).toBe("88px");
+    expect(snaps).toHaveLength(12);
   });
 
   it("restores pre-drag width and localStorage, ends drag, and dispatches peal-collapse past collapseThreshold for both grow directions", () => {

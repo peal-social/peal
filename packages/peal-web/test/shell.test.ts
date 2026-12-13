@@ -6,7 +6,13 @@ import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 import { Router, UiSchema } from "effect/ui";
 import { Html, HtmlSubscription } from "effect/ui/html";
-import { HtmlLocator, HtmlPlay, TestGlobalEvents, TestMediaQueries } from "effect/ui/html/testing";
+import {
+  HtmlLocator,
+  HtmlPlay,
+  TestGlobalEvents,
+  TestImages,
+  TestMediaQueries,
+} from "effect/ui/html/testing";
 import { Dialog } from "effect/ui/kit";
 import { Locator, TestHost } from "effect/ui/testing";
 import { App, defaultRoute } from "../src/App.ts";
@@ -27,6 +33,7 @@ import {
 import { OfflineConnectCommandsLayer } from "../src/sync/connect.ts";
 import { DefaultTestWorkspaceDomainsLayer } from "../src/sync/workspace-layers.ts";
 import { DialogBackdrop, DialogPopup, DialogTitle, DialogViewport } from "../src/ui/dialog.ts";
+import { ResizeHandleSurface } from "../src/ui/resize-handle.ts";
 
 const DefaultTestDomainsAndConnectLayer = Layer.merge(
   DefaultTestWorkspaceDomainsLayer,
@@ -42,7 +49,7 @@ const SignedInTestAuthLayer = Layer.merge(
         id: "user-shell-test",
         email: "shell@example.com",
         name: "Shell Tester",
-        image: null,
+        image: "https://cdn.example.com/shell-avatar.png",
         impersonatedBy: null,
       },
     }),
@@ -54,6 +61,8 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
     if (typeof globalThis.localStorage !== "undefined") {
       globalThis.localStorage.removeItem("peal.sidebarCollapsed");
       globalThis.localStorage.removeItem("peal.sidebarConfig");
+      globalThis.localStorage.removeItem("peal.railExpanded");
+      globalThis.localStorage.removeItem("peal:session-hint");
     }
   });
 
@@ -61,6 +70,8 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
     if (typeof globalThis.localStorage !== "undefined") {
       globalThis.localStorage.removeItem("peal.sidebarCollapsed");
       globalThis.localStorage.removeItem("peal.sidebarConfig");
+      globalThis.localStorage.removeItem("peal.railExpanded");
+      globalThis.localStorage.removeItem("peal:session-hint");
     }
   });
 
@@ -259,17 +270,34 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
         yield* play.keydown(input, "Escape");
         yield* play.expect(HtmlLocator.role("heading", { name: "Agent" })).toHaveText("Agent");
 
-        // Top workspace menu owns Workspace settings, labeled workspace switcher group, and Sign out; bottom rail has no separate Account menu
-        yield* play.expect(HtmlLocator.role("button", { name: "Account menu" })).toHaveCount(0);
+        // Top workspace menu owns Workspace settings and Switch workspace (no user email or Sign out)
         yield* play.click(HtmlLocator.role("button", { name: "Workspace menu" }));
         yield* play
           .expect(HtmlLocator.role("menuitem", { name: "Workspace settings" }))
           .toHaveCount(1);
-        yield* play.expect(HtmlLocator.role("group", { name: "shell@example.com" })).toHaveCount(1);
+        yield* play.expect(HtmlLocator.role("group", { name: "Switch workspace" })).toHaveCount(1);
         yield* play
           .expect(HtmlLocator.role("menuitem", { name: "Peal Studio" }))
           .toHaveAttribute("aria-current", "true");
+        yield* play.expect(HtmlLocator.role("menuitem", { name: "Sign out" })).toHaveCount(0);
+
+        // Bottom Account avatar sits above the Peal logo, renders initials fallback before image loads, displays the user picture once loaded, and owns Preferences, Notifications, and Sign out
+        const accountButton = HtmlLocator.role("button", { name: "Account menu" });
+        yield* play.expect(accountButton).toHaveCount(1);
+        yield* play.expect(Locator.inside(accountButton, Locator.text("ST"))).toHaveCount(1);
+        yield* TestImages.load({ src: "https://cdn.example.com/shell-avatar.png" });
+        yield* TestHost.settle;
+        yield* play.expect(Locator.inside(accountButton, Locator.tag("img"))).toHaveAttributes({
+          src: "https://cdn.example.com/shell-avatar.png",
+          alt: "Shell Tester",
+        });
+        yield* play.click(accountButton);
+        yield* play.expect(Locator.text("Shell Tester")).toHaveCount(1);
+        yield* play.expect(Locator.text("shell@example.com")).toHaveCount(1);
+        yield* play.expect(HtmlLocator.role("menuitem", { name: "Preferences" })).toHaveCount(1);
+        yield* play.expect(HtmlLocator.role("menuitem", { name: "Notifications" })).toHaveCount(1);
         yield* play.expect(HtmlLocator.role("menuitem", { name: "Sign out" })).toHaveCount(1);
+
         // Bottom Peal logo opens Help & resources (Docs, Support, Keyboard shortcuts, Status, Discord, Changelog) with no Sign out
         yield* play.click(HtmlLocator.role("button", { name: "Help and resources" }));
         yield* play.expect(HtmlLocator.role("menuitem", { name: "Sign out" })).toHaveCount(0);
@@ -300,7 +328,16 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
           .expect(HtmlLocator.role("dialog", { name: "Keyboard shortcuts" }))
           .toHaveCount(0);
 
-        // Workspace switcher menu keeps only Workspace settings / Switch workspace / Sign out
+        // Account menu -> Notifications deep-links directly into Settings Notifications tab
+        yield* play.click(accountButton);
+        yield* play.click(HtmlLocator.role("menuitem", { name: "Notifications" }));
+        yield* play
+          .expect(HtmlLocator.role("heading", { name: "Notifications" }))
+          .toHaveText("Notifications");
+        yield* play.click(HtmlLocator.role("link", { name: "Back to app" }));
+        yield* play.expect(HtmlLocator.role("heading", { name: "Posts" })).toHaveText("Posts");
+
+        // Workspace switcher menu keeps only Workspace settings & Switch workspace
         yield* play.click(HtmlLocator.role("button", { name: "Workspace menu" }));
         yield* play
           .expect(HtmlLocator.role("menuitem", { name: "Command palette" }))
@@ -329,6 +366,7 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
       }).pipe(
         Effect.provide([
           TestHost.layer(),
+          TestImages.layer,
           Router.memory({ routes: AppRoute, url: "/studio/posts" }),
           SignedInTestAuthLayer,
           DefaultTestDomainsAndConnectLayer,
@@ -594,7 +632,7 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
           .toHaveCount(1);
         yield* play.expect(HtmlLocator.role("button", { name: "Show sidebar" })).toHaveCount(0);
 
-        // Sidebar header has no Hide/Pin sidebar button; Sidebar options opens Customize sidebar & Reset width
+        // Sidebar header has no Hide/Pin sidebar button; offline/signed-out rail omits Account menu; Sidebar options opens Customize sidebar only (no Reset sidebar width)
         yield* play.expect(HtmlLocator.role("button", { name: "Hide sidebar" })).toHaveCount(0);
         yield* play.expect(HtmlLocator.role("button", { name: "Account menu" })).toHaveCount(0);
         yield* play.click(HtmlLocator.role("button", { name: "Workspace" }));
@@ -605,7 +643,7 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
           .toHaveCount(1);
         yield* play
           .expect(HtmlLocator.role("menuitem", { name: "Reset sidebar width" }))
-          .toHaveCount(1);
+          .toHaveCount(0);
         yield* play.click(HtmlLocator.role("menuitem", { name: "Customize sidebar…" }));
         yield* play
           .expect(HtmlLocator.role("dialog", { name: "Customize sidebar" }))
@@ -678,10 +716,32 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
           .expect(HtmlLocator.role("dialog", { name: "Customize sidebar" }))
           .toHaveCount(0);
 
+        // Snap-resizing the primary navigation rail reveals labels under icons and collapses back with zero <main> re-renders
+        const mainNav = HtmlLocator.role("navigation", { name: "Main navigation" });
+        const railResize = HtmlLocator.role("separator", { name: "Resize navigation rail" });
+        const railHomeLink = Locator.inside(mainNav, HtmlLocator.role("link", { name: "Home" }));
+        const railInboxLink = Locator.inside(mainNav, HtmlLocator.role("link", { name: "Inbox" }));
+        const railAgentLink = Locator.inside(mainNav, HtmlLocator.role("link", { name: "Agent" }));
+        const railSearchBtn = Locator.inside(
+          mainNav,
+          HtmlLocator.role("button", { name: "Search" }),
+        );
+        yield* play.expect(mainNav).toHaveAttribute("data-rail-expanded", "false");
+        yield* play.expect(Locator.inside(railInboxLink, Locator.text("Inbox"))).toHaveCount(0);
+        yield* play.fireElement(ResizeHandleSurface, railResize, "peal-snap", { expanded: true });
+        yield* play.expect(mainNav).toHaveAttribute("data-rail-expanded", "true");
+        yield* play.expect(Locator.inside(railHomeLink, Locator.text("Home"))).toHaveCount(1);
+        yield* play.expect(Locator.inside(railInboxLink, Locator.text("Inbox"))).toHaveCount(1);
+        yield* play.expect(Locator.inside(railAgentLink, Locator.text("Agent"))).toHaveCount(1);
+        yield* play.expect(Locator.inside(railSearchBtn, Locator.text("Search"))).toHaveCount(1);
+        yield* play.fireElement(ResizeHandleSurface, railResize, "peal-snap", { expanded: false });
+        yield* play.expect(mainNav).toHaveAttribute("data-rail-expanded", "false");
+        yield* play.expect(Locator.inside(railInboxLink, Locator.text("Inbox"))).toHaveCount(0);
+
         // Toggle tablet sidebar drawer
         yield* play.click(HtmlLocator.role("button", { name: "Open navigation menu" }));
 
-        // Main screen never re-rendered during AuthProvider verify, palette, shortcuts, customize dialog, drawer, collapse, or peek
+        // Main screen never re-rendered during AuthProvider verify, palette, shortcuts, customize dialog, rail snap, drawer, collapse, or peek
         expect(mainCanvasRenders).toBe(1);
       }).pipe(
         Effect.provide([

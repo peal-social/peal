@@ -1,5 +1,6 @@
+import { DevToolsVite } from "@effect/ui-devtools/node";
 import tailwindcss from "@tailwindcss/vite";
-import { defineConfig, loadEnv, type Plugin } from "vite";
+import { defineConfig, loadEnv, type Plugin, type PluginOption } from "vite";
 import { normalizeCrispWebsiteId } from "./src/lib/support.ts";
 
 const injectDevCrispMeta = (crispWebsiteId: string | null): Plugin => ({
@@ -59,8 +60,15 @@ export default defineConfig(({ mode }) => {
   const apiTarget = env["PEAL_API_URL"] ?? "http://127.0.0.1:8787";
   const crispWebsiteId = normalizeCrispWebsiteId(env["PEAL_CRISP_WEBSITE_ID"]);
 
+  const plugins: Array<PluginOption> = [
+    DevToolsVite.plugin({ dispatch: true }),
+    tailwindcss(),
+    preloadInterLatin(),
+    injectDevCrispMeta(crispWebsiteId),
+  ];
+
   return {
-    plugins: [tailwindcss(), preloadInterLatin(), injectDevCrispMeta(crispWebsiteId)],
+    plugins,
     build: {
       outDir: "dist/client",
       emptyOutDir: true,

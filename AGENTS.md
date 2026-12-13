@@ -3,7 +3,7 @@
 Open-source social media scheduling platform. Work from the repository root.
 
 - Licences: `AGPL-3.0-only` (root `LICENSE.md` and `NOTICE`) for everything but the integration packages, which carry their own `LICENSE` and `NOTICE`: `peal-contract`, `peal-sdk`, `peal-skills` and `peal-domain/shared` are `Apache-2.0`, `peal-n8n` is MIT (`LICENSE.md`). A permissive package never depends on an `AGPL-3.0-only` one, and a new package is `AGPL-3.0-only` unless the owner says otherwise (`scripts/repo-invariants.test.ts`); README's "Licensing" says the same for readers.
-- Stack: Effect 4, Alchemy (`@alchemy.run/*`), distilled (`@distilled.cloud/*`). Agent skill & plugin changes follow `packages/peal-skills/AGENTS.md`.
+- Stack: Effect 4, Alchemy (`@alchemy.run/*`), distilled (`@distilled.cloud/*`). Agent skill & plugin changes follow `packages/peal-skills/AGENTS.md`. When debugging `peal-web` state, renders, or message flows during `peal-web:dev`, inspect live sessions via the `effect-ui` MCP server configured in `.mcp.json` (`http://127.0.0.1:4774/mcp`).
 - Verify changes with `bun run check`, `bun run typecheck`, `bun run test`, and `bun run build` (`oxlint.effect.config.ts` governs Effect packages including `peal-server`, `peal-domain`, and `peal-stacks`). Never add inline lint suppressions.
 - Tests: ban pure change-detectors (literal Tailwind strings outside `design-tokens.ts`, engine-specific `Intl`/ICU formatting, static re-export identity checks, full HTML/DOM snapshots); log test-failure fixes in `.github/test-failure-log.md`; never delete authorization, privacy, migration, or concurrency tests.
 - Contract changes must regenerate the SDK (`bun nx run peal-sdk:generate`).

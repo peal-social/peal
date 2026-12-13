@@ -17,36 +17,39 @@ export const AlertBanner = <Msg>(
     readonly class?: string | undefined;
   },
 ) =>
-  h.div.attrs({ "aria-live": "assertive", "aria-atomic": "true" }).children(
-    options.message === null
-      ? undefined
-      : h.div
-          .attrs({ role: "alert" })
-          .class(
-            cn(
-              "mx-3 mt-2 flex items-start justify-between gap-2 rounded-control " +
-                "bg-danger-soft px-3 py-1.5 text-xs text-danger-text",
-              options.class,
-            ),
-          )
-          .children(
-            h.div
-              .class("flex min-w-0 flex-1 items-start gap-2")
-              .children(
-                icon(h, AlertCircle, { class: "mt-0.5 size-3.5 shrink-0" }),
-                h.span.class("min-w-0 break-words").children(options.message),
+  h.div
+    .attrs({ "aria-live": "assertive", "aria-atomic": "true" })
+    .class(options.message === null ? "sr-only" : undefined)
+    .children(
+      options.message === null
+        ? undefined
+        : h.div
+            .attrs({ role: "alert" })
+            .class(
+              cn(
+                "mx-3 mt-2 flex items-start justify-between gap-2 rounded-control " +
+                  "bg-danger-soft px-3 py-1.5 text-xs text-danger-text",
+                options.class,
               ),
-            options.onDismiss === undefined
-              ? undefined
-              : Button(h, {
-                  variant: "ghost",
-                  size: "icon-xs",
-                  onPress: options.onDismiss,
-                })
-                  .attr("aria-label", t("common.dismissError"))
-                  .children(icon(h, X, { class: "size-3" })),
-          ),
-  );
+            )
+            .children(
+              h.div
+                .class("flex min-w-0 flex-1 items-start gap-2")
+                .children(
+                  icon(h, AlertCircle, { class: "mt-0.5 size-3.5 shrink-0" }),
+                  h.span.class("min-w-0 break-words").children(options.message),
+                ),
+              options.onDismiss === undefined
+                ? undefined
+                : Button(h, {
+                    variant: "ghost",
+                    size: "icon-xs",
+                    onPress: options.onDismiss,
+                  })
+                    .attr("aria-label", t("common.dismissError"))
+                    .children(icon(h, X, { class: "size-3" })),
+            ),
+    );
 
 /**
  * Shared WCAG 1.4.11-compliant switch row (`role="switch"` + `aria-checked`).
@@ -107,14 +110,14 @@ export const ToggleSwitchRow = <Msg>(
         .attr("aria-hidden", "true")
         .class(
           cn(
-            "relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors duration-120",
+            "relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-[background-color,box-shadow] duration-120",
             options.checked ? "bg-brand" : "bg-canvas ring-1 ring-inset ring-ink-tertiary",
           ),
         )
         .children(
           h.span.class(
             cn(
-              "size-3 rounded-full transition-transform duration-120",
+              "size-3 rounded-full transition-[translate,background-color] duration-120",
               options.checked
                 ? "translate-x-3.5 bg-white shadow-xs"
                 : "translate-x-0.5 bg-ink-tertiary",

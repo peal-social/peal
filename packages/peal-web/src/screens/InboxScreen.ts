@@ -6,7 +6,6 @@ import * as Schema from "effect/Schema";
 import { Command, Router, UiSchema, type View } from "effect/ui";
 import { Html, HtmlSubscription } from "effect/ui/html";
 import {
-  AlertCircle,
   Archive,
   Check,
   ExternalLink,
@@ -16,7 +15,6 @@ import {
   Send,
   Star,
   Trash2,
-  X,
 } from "lucide";
 import { CommentId } from "peal-domain-inbox/Comment/Comment.id";
 import type { CommentRow } from "peal-domain-inbox/Comment/CommentStore";
@@ -94,6 +92,7 @@ import { Badge, BadgeDot, type BadgeVariant } from "#ui/badge";
 import { Button } from "#ui/button";
 import { Empty } from "#ui/empty";
 import { EmptyInboxIllustration } from "#ui/empty-illustrations";
+import { AlertBanner } from "#ui/feedback";
 import { Separator } from "#ui/separator";
 
 const InboxTabSchema = Schema.Literals(["comments", "messages", "reviews"]);
@@ -2968,30 +2967,6 @@ export const InboxScreen = Html.component({
     const mainAlertDismissible = !model.inspectorOpen && model.errorBanner !== null;
     const inspectorAlert = model.inspectorOpen ? model.errorBanner : null;
 
-    const renderAlertBanner = (message: string, dismissible: boolean, marginClass: string) =>
-      h.div
-        .attrs({ role: "alert" })
-        .class(
-          cn(
-            "flex items-center justify-between gap-2 rounded-control bg-danger-soft px-3 py-2 text-xs text-danger-text",
-            marginClass,
-          ),
-        )
-        .children(
-          h.span
-            .class("flex min-w-0 items-center gap-1.5 break-words")
-            .children(icon(h, AlertCircle, { class: "size-3.5 shrink-0" }), message),
-          dismissible
-            ? Button(h, {
-                variant: "pill-ghost",
-                size: "icon-xs",
-                onPress: InboxScreenMsg.DismissedError(),
-              })
-                .attr("aria-label", t("posts.error.dismiss"))
-                .children(icon(h, X, { class: "size-3" }))
-            : undefined,
-        );
-
     const wrapEmptyState = (
       node: View.Content<typeof InboxScreenMsg.Type>,
       footerNode?: View.Content<typeof InboxScreenMsg.Type>,
@@ -3060,14 +3035,11 @@ export const InboxScreen = Html.component({
         inspectorOpen: model.inspectorOpen,
         onToggleInspector: InboxScreenMsg.ToggledInspector(),
       }),
-      h.div
-        .attrs({ "aria-live": "assertive", "aria-atomic": "true" })
-        .class(mainAlert === null ? "sr-only" : undefined)
-        .children(
-          mainAlert === null
-            ? undefined
-            : renderAlertBanner(mainAlert, mainAlertDismissible, "mx-2 mb-1.5"),
-        ),
+      AlertBanner(h, {
+        message: mainAlert,
+        onDismiss: mainAlertDismissible ? InboxScreenMsg.DismissedError() : undefined,
+        class: "mx-2 mt-0 mb-1.5",
+      }),
       ActiveFilterCard(h, {
         key: `inbox-active-filters-${model.activeTab}`,
         props: { facets: [...facetViews], rules: [...model.rules] },
@@ -3177,12 +3149,11 @@ export const InboxScreen = Html.component({
           },
           slots: {
             body: h.div.class("flex flex-col").children(
-              h.div
-                .attrs({ "aria-live": "assertive", "aria-atomic": "true" })
-                .class(inspectorAlert === null ? "sr-only" : "mb-3")
-                .children(
-                  inspectorAlert === null ? undefined : renderAlertBanner(inspectorAlert, true, ""),
-                ),
+              AlertBanner(h, {
+                message: inspectorAlert,
+                onDismiss: InboxScreenMsg.DismissedError(),
+                class: "mx-0 mt-0 mb-3",
+              }),
               renderInspectorBody(),
             ),
           },

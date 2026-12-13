@@ -330,7 +330,11 @@ export const TooltipLink = Html.component({
           h.props.trackPointer === true
             ? baseLink
                 .on("pointerenter", (event) =>
-                  event.pointerType === "touch" ? undefined : TooltipLinkMsg.PointerEntered(),
+                  event.pointerType === "touch" ||
+                  (typeof globalThis.document !== "undefined" &&
+                    globalThis.document.documentElement.hasAttribute("data-resizing"))
+                    ? undefined
+                    : TooltipLinkMsg.PointerEntered(),
                 )
                 .on("pointerleave", (event) =>
                   event.pointerType === "touch" ? undefined : TooltipLinkMsg.PointerLeft(),
