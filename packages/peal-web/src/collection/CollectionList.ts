@@ -292,7 +292,7 @@ export const CollectionList = <T, Msg>(h: Html.H<Msg>, options: CollectionListOp
                               .children(
                                 icon(h, ChevronDown, {
                                   class: cn(
-                                    "size-3.5 text-ink-tertiary transition-transform duration-150 ease-[var(--peal-ease-out)]",
+                                    "size-3.5 text-ink-tertiary transition-[rotate] duration-150 ease-[var(--peal-ease-out)]",
                                     collapsed && "-rotate-90",
                                   ),
                                 }),

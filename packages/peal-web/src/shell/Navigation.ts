@@ -6,6 +6,7 @@ import { Html, HtmlSubscription } from "effect/ui/html";
 import { Collapsible, Drawer, Menu, TooltipProvider } from "effect/ui/kit";
 import {
   Activity,
+  Bell,
   BookOpen,
   Check,
   ChevronDown,
@@ -20,7 +21,6 @@ import {
   MessageSquare,
   Orbit,
   PanelLeft,
-  RotateCcw,
   ScrollText,
   Search,
   Settings,
@@ -31,6 +31,7 @@ import { AuthMessage, AuthProvider } from "#auth/AuthProvider";
 import { cn } from "#lib/cn";
 import { t } from "#lib/i18n";
 import { icon, PealMark } from "#lib/icons";
+import { webAddress } from "#lib/platforms";
 import { HELP_LINKS, openSupportChat } from "#lib/support";
 import {
   AppRoute,
@@ -54,7 +55,7 @@ import {
   type WorkspaceSectionSpec,
 } from "#shell/sections";
 import { InboxUnreadProvider } from "#sync/domain";
-import { initialsOf } from "#ui/avatar";
+import { Avatar, initialsOf } from "#ui/avatar";
 import { Button } from "#ui/button";
 import { DrawerBackdrop, DrawerPopup, DrawerTitle, DrawerViewport } from "#ui/drawer";
 import { Kbd } from "#ui/kbd";
@@ -67,10 +68,15 @@ import {
   MenuPositioner,
   MenuSeparator,
 } from "#ui/menu";
-import { ResizeHandle, resetResizeHandle } from "#ui/resize-handle";
+import { ResizeHandle } from "#ui/resize-handle";
 import { TooltipButton, TooltipLink } from "#ui/tooltip";
 
 export const DESKTOP_SIDEBAR_QUERY = "(width > 880px)";
+
+const RAIL_WIDTH_CSS_VAR = "--peal-rail-width";
+const RAIL_COMPACT_WIDTH = 48;
+const RAIL_EXPANDED_WIDTH = 88;
+const RAIL_SNAP_THRESHOLD = 68;
 
 const SIDEBAR_WIDTH_CSS_VAR = "--peal-sidebar-width";
 const SIDEBAR_WIDTH_STORAGE_KEY = "peal.sidebarWidth";
@@ -90,12 +96,6 @@ const OpenSupportChatCommand = Command.make(
   "peal/shell/OpenSupportChat",
   { args: { person: Schema.NullOr(SupportIdentitySchema) } },
   ({ person }) => Effect.sync(() => openSupportChat(person)),
-);
-
-const ResetSidebarWidthCommand = Command.make("peal/shell/ResetSidebarWidth", {}, () =>
-  Effect.sync(() =>
-    resetResizeHandle(SIDEBAR_WIDTH_CSS_VAR, SIDEBAR_WIDTH_STORAGE_KEY, SIDEBAR_DEFAULT_WIDTH),
-  ),
 );
 
 const FocusExpandSidebarButtonCommand = Command.make(
@@ -136,24 +136,44 @@ const NavProps = Schema.Struct({
   workspaces: Schema.optionalKey(Schema.Array(WorkspaceSummarySchema)),
 });
 
-const RailMenuKindSchema = Schema.Literals(["none", "workspace", "help"]);
+const RailMenuKindSchema = Schema.Literals(["none", "workspace", "account", "help"]);
 
 const RailMessage = UiSchema.TaggedEnum({
   SetMenuOpen: { menu: RailMenuKindSchema, open: Schema.Boolean },
   MediaChanged: { isDesktop: Schema.Boolean },
   PickedWorkspaceMenu: { value: Schema.String },
+  PickedAccountMenu: { value: Schema.String },
   PickedHelpMenu: { value: Schema.String },
+  SetRailExpanded: { expanded: Schema.Boolean },
   OpenedPalette: {},
   HomePointerEntered: {},
   HomePointerLeft: {},
   DismissedPeek: {},
 });
 
+const safeAvatarSrc = (raw: string | null | undefined): string | undefined => {
+  if (raw === null || raw === undefined) {
+    return undefined;
+  }
+  const trimmed = raw.trim();
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) {
+    return trimmed;
+  }
+  return /^https?:\/\//i.test(trimmed) ? (webAddress(trimmed) ?? undefined) : undefined;
+};
+
+const isResizingDocument = (): boolean =>
+  typeof globalThis.document !== "undefined" &&
+  globalThis.document.documentElement.hasAttribute("data-resizing");
+
 /**
- * Far-left `48px` primary icon rail visible at `> 640px` (`tablet:` & desktop).
- * Top: workspace monogram badge menu (settings, workspace switcher, sign out).
- * Middle: core destination shortcuts (Home, Inbox, Agent, Search).
- * Bottom: Peal mark opening the Help & resources menu.
+ * Far-left primary navigation rail visible at `> 640px` (`tablet:` & desktop).
+ * Draggable right-edge seam snaps cleanly between `48px` compact icon-only mode
+ * and `88px` expanded icon-plus-label mode.
+ * - Top: workspace monogram badge menu (Workspace settings, Switch workspace).
+ * - Middle: core destination shortcuts (Home, Inbox, Agent, Search).
+ * - Bottom: signed-in user avatar account menu stacked above the Peal mark
+ *   opening Help & resources.
  */
 export const DesktopRail = Html.component({
   name: "DesktopRail",
@@ -164,6 +184,7 @@ export const DesktopRail = Html.component({
   reads: {
     auth: { owner: AuthProvider, optional: true },
     inboxUnread: { owner: InboxUnreadProvider, optional: true },
+    shell: { owner: ShellUiProvider, optional: true },
   },
 }).make({
   init: () => ({ openMenu: "none", isDesktop: true }),
@@ -188,15 +209,40 @@ export const DesktopRail = Html.component({
           ),
         );
       }
+      if (value === "settings") {
+        return $.evolve({ openMenu: "none" }).run(
+          Router.push(AppRoute, sectionRoute($.props.workspace, "settings")).pipe(Command.asNoop),
+        );
+      }
+      return $.evolve({ openMenu: "none" });
+    },
+    PickedAccountMenu: ($, { value }) => {
+      const closed = $.evolve({ openMenu: "none" });
       switch (value) {
-        case "settings":
-          return $.evolve({ openMenu: "none" }).run(
-            Router.push(AppRoute, sectionRoute($.props.workspace, "settings")).pipe(Command.asNoop),
+        case "preferences":
+          return closed.run(
+            Router.push(
+              AppRoute,
+              AppRoute.WorkspaceSettings({
+                params: { workspace: $.props.workspace },
+                search: { view: "preferences" },
+              }),
+            ).pipe(Command.asNoop),
+          );
+        case "notifications":
+          return closed.run(
+            Router.push(
+              AppRoute,
+              AppRoute.WorkspaceSettings({
+                params: { workspace: $.props.workspace },
+                search: { view: "notifications" },
+              }),
+            ).pipe(Command.asNoop),
           );
         case "sign-out":
-          return $.evolve({ openMenu: "none" }).send(AuthProvider, AuthMessage.SignOutRequested());
+          return closed.send(AuthProvider, AuthMessage.SignOutRequested());
         default:
-          return $.evolve({ openMenu: "none" });
+          return closed;
       }
     },
     PickedHelpMenu: ($, { value }) => {
@@ -222,6 +268,11 @@ export const DesktopRail = Html.component({
           return closed;
       }
     },
+    SetRailExpanded: ($, { expanded }) =>
+      $.evolve({ openMenu: "none" }).send(
+        ShellUiProvider,
+        ShellUiMessage.SetRailExpanded({ expanded }),
+      ),
     OpenedPalette: ($) =>
       $.evolve({ openMenu: "none" }).send(ShellUiProvider, ShellUiMessage.OpenPalette()),
     HomePointerEntered: ($) =>
@@ -246,28 +297,54 @@ export const DesktopRail = Html.component({
     const { workspace, activeSection, workspaces } = h.props;
     const unreadInbox = h.props.unreadInbox || h.reads.inboxUnread === true;
     const authUser = h.reads.auth?.status === "signed-in" ? h.reads.auth.user : null;
-    const isSignedIn = authUser !== null;
+    const userAvatarSrc = safeAvatarSrc(authUser?.image);
+    const railExpanded = h.reads.shell?.railExpanded === true;
     const isHomeSection = isHomeWorkspaceSection(activeSection);
     const workspaceList = workspaces ?? [];
     const currentWorkspaceName =
       workspaceList.find((ws) => ws.slug === workspace)?.name ?? workspace;
     const workspaceMonogram = initialsOf(currentWorkspaceName);
+    const railIconClass = railExpanded ? "size-[18px]" : "size-4";
     const railLinkClass = (active: boolean) =>
       cn(
-        "relative flex size-8 items-center justify-center rounded-control no-underline " +
+        "relative flex items-center justify-center no-underline " +
           "transition-[background-color,color,scale] duration-150 ease-[var(--peal-ease-out)] active:scale-[0.96]",
+        railExpanded
+          ? "w-[72px] flex-col gap-1 rounded-[12px] px-1 py-2"
+          : "size-8 rounded-control",
         active
           ? "bg-surface-active text-ink-primary"
           : "text-ink-tertiary hover:bg-surface-active/60 hover:text-ink-secondary",
       );
+    const renderRailTileContent = (
+      iconNode: View.Content<typeof RailMessage.Type>,
+      label: string,
+    ) =>
+      railExpanded
+        ? h.span
+            .class("flex max-w-full flex-col items-center justify-center gap-1")
+            .children(
+              iconNode,
+              h.span
+                .class("max-w-full truncate text-[11px] leading-[14px] font-medium")
+                .children(label),
+            )
+        : iconNode;
 
     return h.nav
-      .attr("aria-label", t("nav.main"))
+      .attrs({
+        "aria-label": t("nav.main"),
+        "data-rail-expanded": railExpanded ? "true" : "false",
+      })
       .class(
-        "relative z-30 hidden w-[48px] shrink-0 flex-col items-center bg-chrome pt-3.5 pb-3 select-none tablet:flex",
+        cn(
+          "relative z-30 hidden shrink-0 flex-col items-center bg-chrome pt-3.5 pb-3 select-none " +
+            "transition-[width] duration-180 ease-[var(--peal-ease-out)] tablet:flex",
+          railExpanded ? "w-[88px]" : "w-[48px]",
+        ),
       )
       .children(
-        // Top workspace monogram badge: Workspace settings, Switch workspace, Sign out
+        // Top workspace monogram badge: Workspace settings & Switch workspace
         Menu(h, {
           key: "workspace-menu",
           props: {
@@ -281,7 +358,6 @@ export const DesktopRail = Html.component({
                 value: `ws:${ws.slug}`,
                 label: ws.name,
               })),
-              ...(isSignedIn ? [{ value: "sign-out", label: t("auth.signOut") }] : []),
             ],
           },
           onEmit: (event) => {
@@ -337,22 +413,13 @@ export const DesktopRail = Html.component({
                             Kbd(h, { class: "h-[18px] min-w-[18px] text-[10px]" }).children("S"),
                           ),
                       ),
-                      workspaceList.length > 0 || authUser !== null
-                        ? MenuSeparator(h, menu)
-                        : undefined,
-                      authUser !== null && workspaceList.length === 0
-                        ? h.div
-                            .class("truncate px-2.5 pt-1 pb-1 text-[11px] text-ink-tertiary")
-                            .children(authUser.email)
-                        : undefined,
+                      workspaceList.length > 0 ? MenuSeparator(h, menu) : undefined,
                       workspaceList.length > 0
                         ? MenuGroup(h, menu, { group: "switch-workspace" }).children(
                             MenuGroupLabel(h, menu, {
                               group: "switch-workspace",
                               class: "truncate pt-1",
-                            }).children(
-                              authUser !== null ? authUser.email : t("workspace.switchHeading"),
-                            ),
+                            }).children(t("workspace.switchHeading")),
                             ...workspaceList.map((ws) =>
                               MenuItem(h, menu, { value: `ws:${ws.slug}` })
                                 .attr("aria-current", ws.slug === workspace ? "true" : undefined)
@@ -374,13 +441,6 @@ export const DesktopRail = Html.component({
                             ),
                           )
                         : undefined,
-                      isSignedIn ? MenuSeparator(h, menu) : undefined,
-                      isSignedIn
-                        ? MenuItem(h, menu, { value: "sign-out", variant: "destructive" }).children(
-                            icon(h, LogOut),
-                            t("auth.signOut"),
-                          )
-                        : undefined,
                     ),
                   )
                 : undefined,
@@ -399,9 +459,8 @@ export const DesktopRail = Html.component({
                   label: t("nav.home"),
                   side: "right",
                   current: activeSection === "posts",
-                  // On Home screens, hovering Home peeks the collapsed sidebar directly
-                  // (or sits beside the open Home sidebar), so suppress a redundant tooltip.
-                  tooltipDisabled: isHomeSection,
+                  // Suppress tooltip when Home sidebar is active or labels are already visible.
+                  tooltipDisabled: isHomeSection || railExpanded,
                   trackPointer: true,
                   class: railLinkClass(isHomeSection),
                 },
@@ -410,7 +469,12 @@ export const DesktopRail = Html.component({
                   PointerLeft: () => RailMessage.HomePointerLeft(),
                   Clicked: () => RailMessage.DismissedPeek(),
                 },
-                slots: { icon: icon(h, Home) },
+                slots: {
+                  icon: renderRailTileContent(
+                    icon(h, Home, { class: railIconClass }),
+                    t("nav.home"),
+                  ),
+                },
               }),
               TooltipLink(h, {
                 key: "rail-inbox",
@@ -421,6 +485,7 @@ export const DesktopRail = Html.component({
                   keys: ["G", "I"],
                   side: "right",
                   current: activeSection === "inbox",
+                  tooltipDisabled: railExpanded,
                   class: railLinkClass(activeSection === "inbox"),
                 },
                 onEmit: {
@@ -429,16 +494,19 @@ export const DesktopRail = Html.component({
                   Clicked: () => RailMessage.DismissedPeek(),
                 },
                 slots: {
-                  icon: h.span
-                    .class("relative inline-flex items-center justify-center")
-                    .children(
-                      icon(h, Inbox),
-                      unreadInbox
-                        ? h.span
-                            .attr("aria-hidden", "true")
-                            .class("absolute -top-0.5 -right-0.5 size-1.5 rounded-full bg-brand")
-                        : undefined,
-                    ),
+                  icon: renderRailTileContent(
+                    h.span
+                      .class("relative inline-flex items-center justify-center")
+                      .children(
+                        icon(h, Inbox, { class: railIconClass }),
+                        unreadInbox
+                          ? h.span
+                              .attr("aria-hidden", "true")
+                              .class("absolute -top-0.5 -right-1 size-1.5 rounded-full bg-brand")
+                          : undefined,
+                      ),
+                    t("nav.inbox"),
+                  ),
                 },
               }),
               TooltipLink(h, {
@@ -449,6 +517,7 @@ export const DesktopRail = Html.component({
                   keys: ["G", "A"],
                   side: "right",
                   current: activeSection === "agent",
+                  tooltipDisabled: railExpanded,
                   class: railLinkClass(activeSection === "agent"),
                 },
                 onEmit: {
@@ -456,7 +525,12 @@ export const DesktopRail = Html.component({
                   PointerLeft: () => undefined,
                   Clicked: () => RailMessage.DismissedPeek(),
                 },
-                slots: { icon: icon(h, Orbit) },
+                slots: {
+                  icon: renderRailTileContent(
+                    icon(h, Orbit, { class: railIconClass }),
+                    t("nav.agent"),
+                  ),
+                },
               }),
               TooltipButton(h, {
                 key: "rail-search",
@@ -467,15 +541,121 @@ export const DesktopRail = Html.component({
                   sideOffset: 8,
                   variant: "ghost",
                   size: "icon",
-                  class: "text-ink-tertiary hover:bg-surface-active/60 hover:text-ink-secondary",
+                  tooltipDisabled: railExpanded,
+                  class: cn(
+                    "border-0 text-ink-tertiary hover:bg-surface-active/60 hover:text-ink-secondary active:scale-[0.96]",
+                    railExpanded
+                      ? "h-auto w-[72px] rounded-[12px] px-1 py-2 [&_svg]:size-[18px]"
+                      : "size-8 rounded-control [&_svg]:size-4",
+                  ),
                 },
                 onEmit: { Pressed: () => RailMessage.OpenedPalette() },
-                slots: { icon: icon(h, Search) },
+                slots: {
+                  icon: renderRailTileContent(
+                    icon(h, Search, { class: railIconClass }),
+                    t("common.search"),
+                  ),
+                },
               }),
             ),
         }),
-        // Bottom Peal logo button opening combined Help & resources menu
-        h.div.class("mt-auto flex flex-col items-center").children(
+        // Bottom stack: signed-in user avatar account menu above the Peal Help & resources mark
+        h.div.class("mt-auto flex flex-col items-center gap-1.5").children(
+          authUser !== null
+            ? Menu(h, {
+                key: "account-menu",
+                props: {
+                  open: model.openMenu === "account",
+                  side: "top",
+                  align: "start",
+                  sideOffset: 8,
+                  items: [
+                    { value: "preferences", label: t("settings.tab.preferences") },
+                    { value: "notifications", label: t("settings.tab.notifications") },
+                    { value: "sign-out", label: t("auth.signOut") },
+                  ],
+                },
+                onEmit: (event) => {
+                  switch (event._tag) {
+                    case "RequestedOpen":
+                      return RailMessage.SetMenuOpen({ menu: "account", open: true });
+                    case "RequestedClose":
+                      return RailMessage.SetMenuOpen({ menu: "account", open: false });
+                    case "Picked":
+                      return RailMessage.PickedAccountMenu({ value: event.value });
+                    default:
+                      return undefined;
+                  }
+                },
+                view: (menu) =>
+                  h.div.children(
+                    menu
+                      .trigger({
+                        element: h.button
+                          .attr("aria-label", t("nav.accountMenu"))
+                          .class(
+                            cn(
+                              "flex size-8 cursor-pointer items-center justify-center rounded-full " +
+                                "transition-[background-color,box-shadow,scale] duration-150 ease-[var(--peal-ease-out)] active:scale-[0.96]",
+                              model.openMenu === "account"
+                                ? "bg-surface-active ring-1 ring-control"
+                                : "hover:bg-surface-active/70",
+                            ),
+                          ),
+                      })
+                      .children(
+                        Avatar(h, {
+                          key: "rail-account-avatar",
+                          name: authUser.name || authUser.email,
+                          src: userAvatarSrc,
+                          size: "sm",
+                        }),
+                      ),
+                    menu.mounted
+                      ? MenuPositioner(h, menu).children(
+                          MenuPopup(h, menu, { class: "min-w-[228px]" }).children(
+                            h.div.class("flex items-center gap-2.5 px-2.5 py-2").children(
+                              Avatar(h, {
+                                key: "rail-account-menu-avatar",
+                                name: authUser.name || authUser.email,
+                                src: userAvatarSrc,
+                                size: "md",
+                              }),
+                              h.div
+                                .class("min-w-0 flex-1")
+                                .children(
+                                  authUser.name.trim() !== ""
+                                    ? h.p
+                                        .class(
+                                          "m-0 truncate text-[13px] font-medium text-ink-primary",
+                                        )
+                                        .children(authUser.name)
+                                    : undefined,
+                                  h.p
+                                    .class("m-0 truncate text-[11px] text-ink-tertiary")
+                                    .children(authUser.email),
+                                ),
+                            ),
+                            MenuSeparator(h, menu),
+                            MenuItem(h, menu, { value: "preferences" }).children(
+                              icon(h, SlidersHorizontal),
+                              t("settings.tab.preferences"),
+                            ),
+                            MenuItem(h, menu, { value: "notifications" }).children(
+                              icon(h, Bell),
+                              t("settings.tab.notifications"),
+                            ),
+                            MenuSeparator(h, menu),
+                            MenuItem(h, menu, {
+                              value: "sign-out",
+                              variant: "destructive",
+                            }).children(icon(h, LogOut), t("auth.signOut")),
+                          ),
+                        )
+                      : undefined,
+                  ),
+              })
+            : undefined,
           Menu(h, {
             key: "help-menu",
             props: {
@@ -558,6 +738,19 @@ export const DesktopRail = Html.component({
               ),
           }),
         ),
+        // Draggable snap-resize seam on the rail's right edge (48px compact <-> 88px expanded)
+        ResizeHandle(h, {
+          cssVar: RAIL_WIDTH_CSS_VAR,
+          storageKey: "",
+          minWidth: RAIL_COMPACT_WIDTH,
+          maxWidth: RAIL_EXPANDED_WIDTH,
+          defaultWidth: railExpanded ? RAIL_EXPANDED_WIDTH : RAIL_COMPACT_WIDTH,
+          snapThreshold: RAIL_SNAP_THRESHOLD,
+          growDirection: "right",
+          label: t("nav.resizeRail"),
+          onSnap: ({ expanded }) => RailMessage.SetRailExpanded({ expanded }),
+          class: "absolute top-0 -right-[3px] bottom-0 z-30",
+        }),
       );
   },
 });
@@ -657,7 +850,7 @@ const renderSidebarList = <Msg>(
                 h.span.children(label),
                 icon(h, ChevronDown, {
                   class: cn(
-                    "size-3 text-ink-tertiary transition-transform duration-150 ease-[var(--peal-ease-out)]",
+                    "size-3 text-ink-tertiary transition-[rotate] duration-150 ease-[var(--peal-ease-out)]",
                     collapsed && "-rotate-90",
                   ),
                 }),
@@ -846,16 +1039,12 @@ export const DesktopSidebar = Html.component({
     },
     PickedSidebarOption: ($, { value }) => {
       const closed = $.evolve({ optionsMenuOpen: false });
-      switch (value) {
-        case "customize":
-          return closed
-            .evolve({ pointerInsidePeek: false })
-            .send(ShellUiProvider, ShellUiMessage.OpenCustomizeSidebar());
-        case "reset-width":
-          return closed.run(ResetSidebarWidthCommand.make().pipe(Command.asNoop));
-        default:
-          return closed;
+      if (value === "customize") {
+        return closed
+          .evolve({ pointerInsidePeek: false })
+          .send(ShellUiProvider, ShellUiMessage.OpenCustomizeSidebar());
       }
+      return closed;
     },
     RequestedCompose: ($) => {
       const triggered = $.evolve({ optionsMenuOpen: false, pointerInsidePeek: false })
@@ -932,8 +1121,13 @@ export const DesktopSidebar = Html.component({
       : []),
   ],
   view: (h, model) => {
-    const { desktopSidebarCollapsed, desktopSidebarPeeking, collapsedSections, sidebarConfig } =
-      h.reads.shell;
+    const {
+      desktopSidebarCollapsed,
+      desktopSidebarPeeking,
+      railExpanded,
+      collapsedSections,
+      sidebarConfig,
+    } = h.reads.shell;
     const isPeeking = model.isDesktop && desktopSidebarCollapsed && desktopSidebarPeeking;
 
     const renderOptionsMenu = (keySuffix: string, isPeekMode: boolean) => {
@@ -945,10 +1139,7 @@ export const DesktopSidebar = Html.component({
           side: "bottom",
           align: "end",
           sideOffset: 6,
-          items: [
-            { value: "customize", label: t("nav.customizeSidebar") },
-            { value: "reset-width", label: t("nav.resetSidebarWidth") },
-          ],
+          items: [{ value: "customize", label: t("nav.customizeSidebar") }],
         },
         onEmit: (event) => {
           switch (event._tag) {
@@ -986,10 +1177,6 @@ export const DesktopSidebar = Html.component({
                     MenuItem(h, menu, { value: "customize" }).children(
                       icon(h, SlidersHorizontal),
                       t("nav.customizeSidebar"),
-                    ),
-                    MenuItem(h, menu, { value: "reset-width" }).children(
-                      icon(h, RotateCcw),
-                      t("nav.resetSidebarWidth"),
                     ),
                   ),
                 )
@@ -1047,20 +1234,24 @@ export const DesktopSidebar = Html.component({
             class: "-mx-[3px]",
           }),
         ),
-      // Collapsed left-edge hover trigger strip (`8px`, strictly inside `<main>`'s 8.5px left gutter)
+      // Collapsed left-edge hover trigger strip (`8px`, cleared of the 3px rail resize overhang)
       desktopSidebarCollapsed
         ? h.div
             .attr("aria-hidden", "true")
             .attr("data-sidebar-peek-hotzone", "true")
-            .class("fixed top-0 bottom-0 left-[48px] z-30 w-2")
+            .class(
+              cn("fixed top-0 bottom-0 z-20 w-2", railExpanded ? "left-[91px]" : "left-[51px]"),
+            )
             .on("pointerenter", (event) =>
-              event.pointerType === "touch" ? undefined : SidebarMessage.PeekEntered(),
+              event.pointerType === "touch" || isResizingDocument()
+                ? undefined
+                : SidebarMessage.PeekEntered(),
             )
             .on("pointerleave", (event) =>
               event.pointerType === "touch" ? undefined : SidebarMessage.PeekLeft(),
             )
         : undefined,
-      // Floating hover-to-peek sidebar sheet when collapsed (flush at left-[48px] over `<main>`'s left edge)
+      // Floating hover-to-peek sidebar sheet when collapsed (flush against the active rail edge)
       desktopSidebarCollapsed
         ? h.div
             .attrs({
@@ -1070,16 +1261,19 @@ export const DesktopSidebar = Html.component({
             })
             .class(
               cn(
-                "fixed top-2 bottom-2 left-[48px] z-40 flex w-[var(--peal-sidebar-width,244px)] max-w-[40vw] " +
+                "fixed top-2 bottom-2 z-40 flex w-[var(--peal-sidebar-width,244px)] max-w-[40vw] " +
                   "flex-col rounded-canvas border-[0.5px] border-overlay bg-chrome shadow-palette select-none " +
                   "transition-[translate,opacity] duration-180 ease-[var(--peal-ease-out)]",
+                railExpanded ? "left-[88px]" : "left-[48px]",
                 isPeeking
                   ? "pointer-events-auto translate-x-0 opacity-100"
                   : "pointer-events-none -translate-x-3 opacity-0",
               ),
             )
             .on("pointerenter", (event) =>
-              event.pointerType === "touch" ? undefined : SidebarMessage.PeekEntered(),
+              event.pointerType === "touch" || isResizingDocument()
+                ? undefined
+                : SidebarMessage.PeekEntered(),
             )
             .on("pointerleave", (event) =>
               event.pointerType === "touch" ? undefined : SidebarMessage.PeekLeft(),
@@ -1456,7 +1650,7 @@ export const MobileBottomDock = Html.component({
         .class(
           "peal-glass fixed right-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 " +
             "flex size-[56px] cursor-pointer items-center justify-center rounded-full border-[0.5px] " +
-            "border-overlay text-ink-primary shadow-glass transition-transform duration-150 active:scale-95",
+            "border-overlay text-ink-primary shadow-glass transition-[scale] duration-150 active:scale-95",
         )
         .on("click", MobileDockMessage.RequestedCompose())
         .children(icon(h, SquarePen, { class: "size-5" })),

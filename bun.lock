@@ -827,6 +827,7 @@
         "tailwind-merge": "3.7.3",
       },
       "devDependencies": {
+        "@effect/ui-devtools": "4.2.0",
         "@effect/vitest": "4.2.0",
         "@tailwindcss/vite": "4.3.5",
         "@types/node": "26.6.6",
@@ -1320,6 +1321,8 @@
     "@effect/tsgo-win32-arm64": ["@effect/tsgo-win32-arm64@0.77.1", "", { "os": "win32", "cpu": "arm64" }, "sha512-4nBFIiCkmgLthEWdIhGtb6ZC7LP24yIdKdS4yeBns59xw6MVetgmAX0IS5UkMfIvXad/tprYrP8qbdN+Qm5/7A=="],
 
     "@effect/tsgo-win32-x64": ["@effect/tsgo-win32-x64@0.77.1", "", { "os": "win32", "cpu": "x64" }, "sha512-anhR1adD4fdeWDEo9A61tT1rATZhfcuHSmD940FgauJJcTcTH2ldluNJpT1MMS5Jtw0JpQjScm5qrdfrTwZwvA=="],
+
+    "@effect/ui-devtools": ["@effect/ui-devtools@4.2.0", "", { "peerDependencies": { "@effect/platform-node": "^4.2.0", "effect": "^4.2.0" }, "optionalPeers": ["@effect/platform-node"], "bin": { "effect-ui-devtools": "./dist/node/internal/bin.js" } }, "sha512-E830ux0P0YtfYFI/GgDSc3jY4J+QECp1WRvcCPzGYjxnLCIkxTJlgwuNM9V72WQOsn1L8TCLjuxEpI+c/l1BLw=="],
 
     "@effect/vitest": ["@effect/vitest@4.2.0", "", { "peerDependencies": { "effect": "^4.2.0", "vitest": ">=5.0.0 <6.0.0" } }, "sha512-Aifs7PrGY+6tSYrUjHsnWsdA/DY3RmPiwom0kIbF4U7pf3KwVPe5OllrBhUTQabdFiS4+trc76rPbPEwQBWIfA=="],
 

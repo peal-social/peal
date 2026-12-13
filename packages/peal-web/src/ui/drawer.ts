@@ -75,7 +75,7 @@ export const DrawerPopup = <Msg>(
     h.div.class(
       cn(
         "relative flex flex-col overflow-hidden text-[13px] text-ink-primary shadow-palette outline-none " +
-          "transition-transform duration-200 ease-[var(--peal-ease-out)]",
+          "transition-[transform,translate] duration-200 ease-[var(--peal-ease-out)]",
         popupBySide[options.side ?? "right"],
         options.class,
       ),

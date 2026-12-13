@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 import { Router, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
+import { ToastProvider } from "effect/ui/kit";
 import { AuthProvider } from "#auth/AuthProvider";
 import { t } from "#lib/i18n";
 import {
@@ -14,6 +15,7 @@ import {
 import { ConnectCallbackScreen } from "#screens/ConnectCallbackScreen";
 import { LoginScreen } from "#screens/LoginScreen";
 import { ThemeProvider } from "#shell/providers";
+import { PealToastViewport } from "#ui/toast";
 import { WorkspaceGate } from "#workspace/WorkspaceGate";
 
 const AppRootProps = Schema.Struct({
@@ -24,21 +26,20 @@ const AppRootMessage = UiSchema.TaggedEnum({
   Navigated: { route: AppRoute },
 });
 
-export const App = Html.component({
-  name: "PealAppRoot",
+/**
+ * Isolated app body mounted as a single normal component inside `ToastProvider`
+ * so adding, hovering, or dismissing toasts never re-renders the active screen.
+ */
+const AppContent = Html.component({
+  name: "PealAppContent",
   props: AppRootProps,
-  model: Schema.Struct({ route: AppRoute }),
-  message: AppRootMessage,
+  model: Schema.Null,
+  message: Schema.Never,
 }).make({
-  init: ({ props }) => ({ route: props.route }),
-  update: {
-    Navigated: ($, { route }) => $.evolve({ route }),
-  },
-  subscriptions: ({ model }) => [
-    Router.subscription(AppRoute, model.route, (route) => AppRootMessage.Navigated({ route })),
-  ],
-  view: (h, model) => {
-    const route: AppRouteValue = model.route;
+  init: () => null,
+  update: ($) => $.model,
+  view: (h) => {
+    const route: AppRouteValue = h.props.route;
 
     const standaloneCard = (
       title: string,
@@ -70,82 +71,110 @@ export const App = Html.component({
             ),
         );
 
-    const renderRoute = () => {
-      switch (route._tag) {
-        case "Login":
-          return LoginScreen(h, { key: "login-screen" });
-        case "ConnectCallback":
-          return ConnectCallbackScreen(h, {
-            key: `connect-callback-${route.params.platform}-${route.search.state ?? "none"}`,
-            props: {
-              platform: route.params.platform,
-              ...(route.search.state === undefined ? {} : { state: route.search.state }),
-              ...(route.search.code === undefined ? {} : { code: route.search.code }),
-              ...(route.search.error === undefined ? {} : { error: route.search.error }),
-              ...(route.search.iss === undefined ? {} : { iss: route.search.iss }),
-            },
-          });
-        case "Review":
-          return standaloneCard(t("route.reviewTitle"), t("route.reviewDescription"));
-        case "DataDeletion":
-          return standaloneCard(
-            t("route.dataDeletionTitle"),
-            t("route.dataDeletionDescription", { code: route.params.code }),
-          );
-        case "NotFound":
-          return standaloneCard(t("notFound.title"), t("notFound.description"), {
-            href: sectionHref(DEFAULT_WORKSPACE, "posts"),
-            label: t("notFound.backHome"),
-          });
-        default:
-          break;
-      }
+    switch (route._tag) {
+      case "Login":
+        return LoginScreen(h, { key: "login-screen" });
+      case "ConnectCallback":
+        return ConnectCallbackScreen(h, {
+          key: `connect-callback-${route.params.platform}-${route.search.state ?? "none"}`,
+          props: {
+            platform: route.params.platform,
+            ...(route.search.state === undefined ? {} : { state: route.search.state }),
+            ...(route.search.code === undefined ? {} : { code: route.search.code }),
+            ...(route.search.error === undefined ? {} : { error: route.search.error }),
+            ...(route.search.iss === undefined ? {} : { iss: route.search.iss }),
+          },
+        });
+      case "Review":
+        return standaloneCard(t("route.reviewTitle"), t("route.reviewDescription"));
+      case "DataDeletion":
+        return standaloneCard(
+          t("route.dataDeletionTitle"),
+          t("route.dataDeletionDescription", { code: route.params.code }),
+        );
+      case "NotFound":
+        return standaloneCard(t("notFound.title"), t("notFound.description"), {
+          href: sectionHref(DEFAULT_WORKSPACE, "posts"),
+          label: t("notFound.backHome"),
+        });
+      default:
+        break;
+    }
 
-      const routeSlug = workspaceSlugOf(route);
-      const activeSection = activeSectionOf(route) ?? "posts";
-      const sectionView =
-        route._tag === "WorkspacePosts" ||
-        route._tag === "WorkspaceChannels" ||
-        route._tag === "WorkspaceInbox" ||
-        route._tag === "WorkspaceMedia" ||
-        route._tag === "WorkspaceAnalytics" ||
-        route._tag === "WorkspaceSettings"
-          ? route.search.view
-          : undefined;
-      const sectionFilter =
-        route._tag === "WorkspacePosts" ||
-        route._tag === "WorkspaceChannels" ||
-        route._tag === "WorkspaceInbox" ||
-        route._tag === "WorkspaceMedia"
-          ? route.search.filter
-          : undefined;
-      const sectionLayout = route._tag === "WorkspacePosts" ? route.search.layout : undefined;
-      const sectionCalView = route._tag === "WorkspacePosts" ? route.search.calView : undefined;
-      const sectionDate = route._tag === "WorkspacePosts" ? route.search.date : undefined;
+    const routeSlug = workspaceSlugOf(route);
+    const activeSection = activeSectionOf(route) ?? "posts";
+    const sectionView =
+      route._tag === "WorkspacePosts" ||
+      route._tag === "WorkspaceChannels" ||
+      route._tag === "WorkspaceInbox" ||
+      route._tag === "WorkspaceMedia" ||
+      route._tag === "WorkspaceAnalytics" ||
+      route._tag === "WorkspaceSettings"
+        ? route.search.view
+        : undefined;
+    const sectionFilter =
+      route._tag === "WorkspacePosts" ||
+      route._tag === "WorkspaceChannels" ||
+      route._tag === "WorkspaceInbox" ||
+      route._tag === "WorkspaceMedia"
+        ? route.search.filter
+        : undefined;
+    const sectionLayout = route._tag === "WorkspacePosts" ? route.search.layout : undefined;
+    const sectionCalView = route._tag === "WorkspacePosts" ? route.search.calView : undefined;
+    const sectionDate = route._tag === "WorkspacePosts" ? route.search.date : undefined;
 
-      return WorkspaceGate(h, {
-        key: "workspace-gate",
-        props: {
-          routeSlug,
-          activeSection,
-          ...(sectionView === undefined ? {} : { sectionView }),
-          ...(sectionLayout === undefined ? {} : { sectionLayout }),
-          ...(sectionCalView === undefined ? {} : { sectionCalView }),
-          ...(sectionDate === undefined ? {} : { sectionDate }),
-          ...(sectionFilter === undefined ? {} : { sectionFilter }),
-        },
-      });
-    };
+    return WorkspaceGate(h, {
+      key: "workspace-gate",
+      props: {
+        routeSlug,
+        activeSection,
+        ...(sectionView === undefined ? {} : { sectionView }),
+        ...(sectionLayout === undefined ? {} : { sectionLayout }),
+        ...(sectionCalView === undefined ? {} : { sectionCalView }),
+        ...(sectionDate === undefined ? {} : { sectionDate }),
+        ...(sectionFilter === undefined ? {} : { sectionFilter }),
+      },
+    });
+  },
+});
 
-    return ThemeProvider(h, {
+export const App = Html.component({
+  name: "PealAppRoot",
+  props: AppRootProps,
+  model: Schema.Struct({ route: AppRoute }),
+  message: AppRootMessage,
+}).make({
+  init: ({ props }) => ({ route: props.route }),
+  update: {
+    Navigated: ($, { route }) => $.evolve({ route }),
+  },
+  subscriptions: ({ model }) => [
+    Router.subscription(AppRoute, model.route, (route) => AppRootMessage.Navigated({ route })),
+  ],
+  view: (h, model) =>
+    ThemeProvider(h, {
       key: "theme-provider",
       view: () =>
         AuthProvider(h, {
           key: "auth-provider",
-          view: () => h.div.class("h-dvh w-full").children(renderRoute()),
+          view: () =>
+            ToastProvider(h, {
+              key: "toast-provider",
+              props: {
+                timeout: 4000,
+                limit: 3,
+                swipeDirections: ["right", "down"],
+              },
+              view: (toastProvider) =>
+                h.div
+                  .class("h-dvh w-full")
+                  .children(
+                    AppContent(h, { key: "app-content", props: { route: model.route } }),
+                    PealToastViewport(h, toastProvider),
+                  ),
+            }),
         }),
-    });
-  },
+    }),
 });
 
 export const defaultRoute: AppRouteValue = AppRoute.WorkspacePosts({

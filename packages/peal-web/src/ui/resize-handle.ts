@@ -4,39 +4,6 @@ import { cn } from "#lib/cn";
 
 export const RESIZE_HANDLE_TAG = "peal-resize-handle";
 
-interface ResettableResizeHandle extends HTMLElement {
-  readonly cssVar?: string;
-  readonly storageKey?: string;
-  resetToDefault?: (width?: number) => void;
-}
-
-/**
- * Resets a resizable pane CSS variable and persisted storage width back to its
- * default, syncing any mounted `<peal-resize-handle>` instance for that pane.
- */
-export const resetResizeHandle = (
-  cssVar: string,
-  storageKey: string,
-  defaultWidth: number,
-): void => {
-  if (typeof globalThis.document === "undefined") {
-    return;
-  }
-  const rounded = Math.round(defaultWidth);
-  let synced = false;
-  for (const el of globalThis.document.querySelectorAll(RESIZE_HANDLE_TAG)) {
-    const handle = el as ResettableResizeHandle;
-    if (handle.cssVar === cssVar && (storageKey === "" || handle.storageKey === storageKey)) {
-      handle.resetToDefault?.(rounded);
-      synced = true;
-    }
-  }
-  if (!synced) {
-    globalThis.document.documentElement.style.setProperty(cssVar, `${rounded}px`);
-    writeStoredWidth(storageKey, rounded);
-  }
-};
-
 const clamp = (value: number, min: number, max: number): number =>
   Math.min(max, Math.max(min, Math.round(value)));
 
@@ -90,8 +57,12 @@ export const ensureResizeHandleRegistered = (): boolean => {
     #maxWidth = 420;
     #defaultWidth = 244;
     #collapseThreshold = 0;
+    #snapThreshold = 0;
     #growDirection: "right" | "left" = "right";
     #currentWidth = 244;
+    #snapExpanded = false;
+    #dragStartExpanded = false;
+    #pendingDefaultSync = false;
     #userAdjusted = false;
     #syncedKey: string | null = null;
     #dragging = false;
@@ -161,7 +132,20 @@ export const ensureResizeHandleRegistered = (): boolean => {
     }
 
     set defaultWidth(next: number) {
-      if (!Number.isFinite(next) || next === this.#defaultWidth) {
+      if (!Number.isFinite(next)) {
+        return;
+      }
+      if (this.#snapThreshold > 0) {
+        const clamped = clamp(next, this.#minWidth, this.#maxWidth);
+        this.#defaultWidth = next;
+        if (this.#dragging) {
+          this.#pendingDefaultSync = true;
+        } else if (this.#currentWidth !== clamped) {
+          this.#applyWidth(clamped, false);
+        }
+        return;
+      }
+      if (next === this.#defaultWidth) {
         return;
       }
       this.#defaultWidth = next;
@@ -176,6 +160,21 @@ export const ensureResizeHandleRegistered = (): boolean => {
 
     set collapseThreshold(next: number) {
       this.#collapseThreshold = Number.isFinite(next) && next > 0 ? next : 0;
+    }
+
+    get snapThreshold(): number {
+      return this.#snapThreshold;
+    }
+
+    set snapThreshold(next: number) {
+      const normalized = Number.isFinite(next) && next > 0 ? next : 0;
+      if (normalized === this.#snapThreshold) {
+        return;
+      }
+      this.#snapThreshold = normalized;
+      if (normalized > 0) {
+        this.#snapExpanded = this.#currentWidth >= normalized;
+      }
     }
 
     get growDirection(): "right" | "left" {
@@ -235,6 +234,10 @@ export const ensureResizeHandleRegistered = (): boolean => {
       if (!this.isConnected || this.#cssVar === "" || this.#dragging) {
         return;
       }
+      if (this.#snapThreshold > 0) {
+        this.#applyWidth(this.#defaultWidth, false);
+        return;
+      }
       const syncId = `${this.#cssVar}|${this.#storageKey}`;
       if (!force && this.#userAdjusted && this.#syncedKey === syncId) {
         this.#applyWidth(this.#currentWidth, false);
@@ -256,6 +259,9 @@ export const ensureResizeHandleRegistered = (): boolean => {
       }
       const clamped = clamp(width, this.#minWidth, this.#maxWidth);
       this.#currentWidth = clamped;
+      if (this.#snapThreshold > 0) {
+        this.#snapExpanded = clamped >= this.#snapThreshold;
+      }
       this.setAttribute("aria-valuenow", String(clamped));
       const root = this.#rootElement();
       if (root !== null) {
@@ -263,6 +269,25 @@ export const ensureResizeHandleRegistered = (): boolean => {
       }
       if (persist) {
         writeStoredWidth(this.#storageKey, clamped);
+      }
+    }
+
+    #dispatchCustomEvent(name: string, detail: Record<string, unknown>): void {
+      const CustomEventCtor =
+        this.ownerDocument?.defaultView?.CustomEvent ?? globalThis.CustomEvent;
+      if (typeof CustomEventCtor === "function") {
+        this.dispatchEvent(new CustomEventCtor(name, { detail }));
+      }
+    }
+
+    #applySnap(expanded: boolean, emit: boolean): void {
+      const target = expanded ? this.#maxWidth : this.#minWidth;
+      const changed = this.#snapExpanded !== expanded;
+      this.#pendingDefaultSync = false;
+      this.#applyWidth(target, false);
+      this.#snapExpanded = expanded;
+      if (emit && changed) {
+        this.#dispatchCustomEvent("peal-snap", { expanded });
       }
     }
 
@@ -299,6 +324,10 @@ export const ensureResizeHandleRegistered = (): boolean => {
       this.#activePointerId = event.pointerId;
       this.#dragStartX = event.clientX;
       this.#dragStartWidth = this.#currentWidth;
+      this.#dragStartExpanded =
+        this.#snapThreshold > 0 ? this.#currentWidth >= this.#snapThreshold : false;
+      this.#snapExpanded = this.#dragStartExpanded;
+      this.#pendingDefaultSync = false;
       this.setAttribute("data-dragging", "true");
       this.#rootElement()?.setAttribute("data-resizing", "true");
       let captured = false;
@@ -322,15 +351,18 @@ export const ensureResizeHandleRegistered = (): boolean => {
         this.#growDirection === "right"
           ? this.#dragStartWidth + delta
           : this.#dragStartWidth - delta;
+      if (this.#snapThreshold > 0) {
+        const nextExpanded = nextWidth >= this.#snapThreshold;
+        if (nextExpanded !== this.#snapExpanded) {
+          this.#applySnap(nextExpanded, true);
+        }
+        return;
+      }
       if (this.#collapseThreshold > 0 && nextWidth <= this.#collapseThreshold) {
         // Restore the pre-drag width so re-expanding returns to a comfortable size.
         this.#applyWidth(this.#dragStartWidth, true);
         this.#finishDrag(false);
-        const CustomEventCtor =
-          this.ownerDocument?.defaultView?.CustomEvent ?? globalThis.CustomEvent;
-        if (typeof CustomEventCtor === "function") {
-          this.dispatchEvent(new CustomEventCtor("peal-collapse", { detail: {} }));
-        }
+        this.#dispatchCustomEvent("peal-collapse", {});
         return;
       }
       this.#userAdjusted = true;
@@ -349,37 +381,44 @@ export const ensureResizeHandleRegistered = (): boolean => {
       if (!this.#dragging || event.pointerId !== this.#activePointerId) {
         return;
       }
-      this.#finishDrag(true);
+      this.#finishDrag(this.#snapThreshold <= 0);
     };
 
     #onWindowPointerUp = (event: PointerEvent): void => {
       if (!this.#dragging || event.pointerId !== this.#activePointerId) {
         return;
       }
-      this.#finishDrag(true);
+      this.#finishDrag(this.#snapThreshold <= 0);
     };
+
+    #cancelActiveDrag(): void {
+      if (this.#snapThreshold > 0) {
+        this.#applySnap(this.#dragStartExpanded, true);
+      } else {
+        this.#applyWidth(this.#dragStartWidth, false);
+      }
+      this.#finishDrag(false);
+    }
 
     #onPointerCancel = (event: PointerEvent): void => {
       if (!this.#dragging || event.pointerId !== this.#activePointerId) {
         return;
       }
-      this.#applyWidth(this.#dragStartWidth, false);
-      this.#finishDrag(false);
+      this.#cancelActiveDrag();
     };
 
     #onWindowPointerCancel = (event: PointerEvent): void => {
       if (!this.#dragging || event.pointerId !== this.#activePointerId) {
         return;
       }
-      this.#applyWidth(this.#dragStartWidth, false);
-      this.#finishDrag(false);
+      this.#cancelActiveDrag();
     };
 
     #onLostPointerCapture = (event: PointerEvent): void => {
       if (!this.#dragging || event.pointerId !== this.#activePointerId) {
         return;
       }
-      this.#finishDrag(true);
+      this.#finishDrag(this.#snapThreshold <= 0);
     };
 
     #finishDrag(persist: boolean): void {
@@ -404,43 +443,69 @@ export const ensureResizeHandleRegistered = (): boolean => {
       if (persist) {
         writeStoredWidth(this.#storageKey, this.#currentWidth);
       }
-    }
-
-    resetToDefault(width?: number): void {
-      this.#finishDrag(false);
-      this.#userAdjusted = true;
-      const target = width !== undefined && Number.isFinite(width) ? width : this.#defaultWidth;
-      this.#applyWidth(target, true);
+      if (this.#snapThreshold > 0 && this.#pendingDefaultSync) {
+        this.#pendingDefaultSync = false;
+        this.#applyWidth(this.#defaultWidth, false);
+      }
     }
 
     #onDoubleClick = (): void => {
-      this.resetToDefault();
+      this.#finishDrag(false);
+      if (this.#snapThreshold > 0) {
+        this.#applySnap(!this.#snapExpanded, true);
+        return;
+      }
+      this.#userAdjusted = true;
+      this.#applyWidth(this.#defaultWidth, true);
     };
 
     #onKeyDown = (event: KeyboardEvent): void => {
       if (event.metaKey || event.ctrlKey || event.altKey) {
         return;
       }
+      if (this.#snapThreshold > 0) {
+        const expandKey = this.#growDirection === "right" ? "ArrowRight" : "ArrowLeft";
+        const collapseKey = this.#growDirection === "right" ? "ArrowLeft" : "ArrowRight";
+        if (event.key === expandKey || event.key === "End") {
+          event.preventDefault();
+          this.#finishDrag(false);
+          this.#applySnap(true, true);
+        } else if (event.key === collapseKey || event.key === "Home") {
+          event.preventDefault();
+          this.#finishDrag(false);
+          this.#applySnap(false, true);
+        } else if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          this.#finishDrag(false);
+          this.#applySnap(!this.#snapExpanded, true);
+        }
+        return;
+      }
       const step = event.shiftKey ? 48 : 16;
       const sign = this.#growDirection === "right" ? 1 : -1;
       if (event.key === "ArrowRight") {
         event.preventDefault();
+        this.#finishDrag(false);
         this.#userAdjusted = true;
         this.#applyWidth(this.#currentWidth + step * sign, true);
       } else if (event.key === "ArrowLeft") {
         event.preventDefault();
+        this.#finishDrag(false);
         this.#userAdjusted = true;
         this.#applyWidth(this.#currentWidth - step * sign, true);
       } else if (event.key === "Home") {
         event.preventDefault();
+        this.#finishDrag(false);
         this.#userAdjusted = true;
         this.#applyWidth(this.#minWidth, true);
       } else if (event.key === "End") {
         event.preventDefault();
+        this.#finishDrag(false);
         this.#userAdjusted = true;
         this.#applyWidth(this.#maxWidth, true);
       } else if (event.key === "Enter") {
         event.preventDefault();
+        this.#finishDrag(false);
         this.#userAdjusted = true;
         this.#applyWidth(this.#defaultWidth, true);
       }
@@ -451,7 +516,7 @@ export const ensureResizeHandleRegistered = (): boolean => {
   return true;
 };
 
-const ResizeHandleSurface = Html.customElement({
+export const ResizeHandleSurface = Html.customElement({
   tag: RESIZE_HANDLE_TAG,
   properties: {
     cssVar: Schema.String,
@@ -460,17 +525,20 @@ const ResizeHandleSurface = Html.customElement({
     maxWidth: Schema.Finite,
     defaultWidth: Schema.Finite,
     collapseThreshold: Schema.Finite,
+    snapThreshold: Schema.Finite,
     growDirection: Schema.Literals(["right", "left"]),
   },
   events: {
     "peal-collapse": Schema.Struct({}),
+    "peal-snap": Schema.Struct({ expanded: Schema.Boolean }),
   },
 });
 
 /**
  * Accessible `7px` draggable vertical resize separator (`role="separator"`,
- * `cursor: col-resize`) positioned along pane-border seams. Optionally triggers
- * `onCollapse` when dragged past `collapseThreshold`.
+ * `cursor: col-resize`) positioned along pane-border seams. Supports continuous
+ * CSS-variable resizing, optional drag-to-collapse (`collapseThreshold`), and
+ * two-position snap-resizing (`snapThreshold` + `onSnap`).
  */
 export const ResizeHandle = <Msg>(
   h: Html.H<Msg>,
@@ -481,9 +549,11 @@ export const ResizeHandle = <Msg>(
     readonly maxWidth: number;
     readonly defaultWidth: number;
     readonly collapseThreshold?: number | undefined;
+    readonly snapThreshold?: number | undefined;
     readonly growDirection?: "right" | "left" | undefined;
     readonly label: string;
     readonly onCollapse?: Msg | undefined;
+    readonly onSnap?: ((event: { readonly expanded: boolean }) => Msg) | undefined;
     readonly class?: string | undefined;
   },
 ) => {
@@ -502,6 +572,7 @@ export const ResizeHandle = <Msg>(
     .maxWidth(options.maxWidth)
     .defaultWidth(options.defaultWidth)
     .collapseThreshold(options.collapseThreshold ?? 0)
+    .snapThreshold(options.snapThreshold ?? 0)
     .storageKey(options.storageKey)
     .growDirection(options.growDirection ?? "right")
     .cssVar(options.cssVar)
@@ -521,5 +592,7 @@ export const ResizeHandle = <Msg>(
             "group-data-[dragging=true]/resize:w-[1.5px] group-data-[dragging=true]/resize:bg-brand group-data-[dragging=true]/resize:opacity-100",
         ),
     );
-  return options.onCollapse === undefined ? base : base.on("peal-collapse", options.onCollapse);
+  const withCollapse =
+    options.onCollapse === undefined ? base : base.on("peal-collapse", options.onCollapse);
+  return options.onSnap === undefined ? withCollapse : withCollapse.on("peal-snap", options.onSnap);
 };

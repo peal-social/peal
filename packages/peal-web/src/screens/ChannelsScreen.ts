@@ -7,7 +7,6 @@ import { Command, type Component, Router, UiSchema } from "effect/ui";
 import { Html, HtmlSubscription } from "effect/ui/html";
 import { Dialog } from "effect/ui/kit";
 import {
-  AlertCircle,
   AlertTriangle,
   ArrowLeft,
   ExternalLink,
@@ -105,6 +104,7 @@ import {
 } from "#ui/dialog";
 import { Empty } from "#ui/empty";
 import { EmptyChannelsIllustration } from "#ui/empty-illustrations";
+import { AlertBanner } from "#ui/feedback";
 import { Input } from "#ui/input";
 import { Separator } from "#ui/separator";
 
@@ -2397,37 +2397,11 @@ export const ChannelsScreen = Html.component({
         inspectorOpen: model.inspectorOpen,
         onToggleInspector: ChannelsScreenMsg.ToggledInspector(),
       }),
-      // Persistent assertive live container so VoiceOver/WebKit reliably announces errors
-      h.div
-        .attrs({ "aria-live": "assertive", "aria-atomic": "true" })
-        .class(alertText === null ? "sr-only" : undefined)
-        .children(
-          alertText === null
-            ? undefined
-            : h.div
-                .attrs({ role: "alert" })
-                .class(
-                  "mx-2 mt-1.5 flex items-start justify-between gap-2 rounded-control " +
-                    "bg-danger-soft px-3 py-1.5 text-xs text-danger-text",
-                )
-                .children(
-                  h.div
-                    .class("flex min-w-0 flex-1 items-start gap-2")
-                    .children(
-                      icon(h, AlertCircle, { class: "mt-0.5 size-3.5 shrink-0" }),
-                      h.span.class("min-w-0 break-words").children(alertText),
-                    ),
-                  model.errorBanner !== null
-                    ? Button(h, {
-                        variant: "pill-ghost",
-                        size: "icon-xs",
-                        onPress: ChannelsScreenMsg.DismissedError(),
-                      })
-                        .attr("aria-label", t("posts.error.dismiss"))
-                        .children(icon(h, X, { class: "size-3" }))
-                    : undefined,
-                ),
-        ),
+      AlertBanner(h, {
+        message: alertText,
+        onDismiss: model.errorBanner !== null ? ChannelsScreenMsg.DismissedError() : undefined,
+        class: "mx-2 mt-1.5",
+      }),
       // Main list/board body + collapsible split inspector
       h.div.class("flex min-h-0 flex-1 overflow-hidden").children(
         h.div.class("relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden").children(
