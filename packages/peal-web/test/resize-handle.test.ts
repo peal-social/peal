@@ -12,6 +12,7 @@ type ResizeHandleEl = InstanceType<Window["HTMLElement"]> & {
   minWidth: number;
   maxWidth: number;
   defaultWidth: number;
+  collapseThreshold: number;
   growDirection: "right" | "left";
 };
 
@@ -259,5 +260,84 @@ describe("peal-web <peal-resize-handle> behavioral contract", () => {
     expect(handle.getAttribute("aria-valuenow")).toBe("244");
     handle.dispatchEvent(new win.KeyboardEvent("keydown", { key: "ArrowRight" }));
     expect(doc.documentElement.style.getPropertyValue("--peal-sidebar-width")).toBe("260px");
+  });
+
+  it("restores pre-drag width and localStorage, ends drag, and dispatches peal-collapse past collapseThreshold for both grow directions", () => {
+    const win = domWindow!;
+    const doc = win.document;
+
+    // 1. growDirection="right" (sidebar): dragging left past 110px collapses & restores 260px
+    const sidebarHandle = doc.createElement(RESIZE_HANDLE_TAG) as unknown as ResizeHandleEl;
+    sidebarHandle.minWidth = 180;
+    sidebarHandle.maxWidth = 420;
+    sidebarHandle.defaultWidth = 260;
+    sidebarHandle.collapseThreshold = 110;
+    sidebarHandle.storageKey = "peal.sidebarWidth";
+    sidebarHandle.growDirection = "right";
+    sidebarHandle.cssVar = "--peal-sidebar-width";
+    sidebarHandle.setPointerCapture = () => {
+      throw new Error("no capture");
+    };
+    doc.body.append(sidebarHandle);
+
+    let sidebarCollapses = 0;
+    sidebarHandle.addEventListener("peal-collapse", () => {
+      sidebarCollapses += 1;
+    });
+
+    sidebarHandle.dispatchEvent(
+      new win.PointerEvent("pointerdown", { button: 0, clientX: 260, pointerId: 12 }),
+    );
+    expect(doc.documentElement.getAttribute("data-resizing")).toBe("true");
+
+    // Dragging within bounds resizes without collapsing
+    win.dispatchEvent(new win.PointerEvent("pointermove", { clientX: 200, pointerId: 12 }));
+    expect(doc.documentElement.style.getPropertyValue("--peal-sidebar-width")).toBe("200px");
+    expect(sidebarCollapses).toBe(0);
+
+    // Dragging past collapseThreshold (260 + (100 - 260) = 100 <= 110) collapses and restores pre-drag 260px
+    win.dispatchEvent(new win.PointerEvent("pointermove", { clientX: 100, pointerId: 12 }));
+    expect(sidebarCollapses).toBe(1);
+    expect(doc.documentElement.getAttribute("data-resizing")).toBeNull();
+    expect(doc.documentElement.style.getPropertyValue("--peal-sidebar-width")).toBe("260px");
+    expect(win.localStorage.getItem("peal.sidebarWidth")).toBe("260");
+    expect(sidebarHandle.getAttribute("aria-valuenow")).toBe("260");
+
+    // Subsequent pointermove/pointerup for the finished drag are ignored cleanly
+    win.dispatchEvent(new win.PointerEvent("pointermove", { clientX: 60, pointerId: 12 }));
+    win.dispatchEvent(new win.PointerEvent("pointerup", { clientX: 60, pointerId: 12 }));
+    expect(sidebarCollapses).toBe(1);
+    expect(doc.documentElement.style.getPropertyValue("--peal-sidebar-width")).toBe("260px");
+    expect(win.localStorage.getItem("peal.sidebarWidth")).toBe("260");
+
+    // 2. growDirection="left" (right inspector): dragging right past 120px collapses & restores 360px
+    const inspectorHandle = doc.createElement(RESIZE_HANDLE_TAG) as unknown as ResizeHandleEl;
+    inspectorHandle.minWidth = 280;
+    inspectorHandle.maxWidth = 560;
+    inspectorHandle.defaultWidth = 360;
+    inspectorHandle.collapseThreshold = 120;
+    inspectorHandle.storageKey = "peal.inspectorWidth";
+    inspectorHandle.growDirection = "left";
+    inspectorHandle.cssVar = "--peal-inspector-width";
+    inspectorHandle.setPointerCapture = () => {
+      throw new Error("no capture");
+    };
+    doc.body.append(inspectorHandle);
+
+    let inspectorCollapses = 0;
+    inspectorHandle.addEventListener("peal-collapse", () => {
+      inspectorCollapses += 1;
+    });
+
+    inspectorHandle.dispatchEvent(
+      new win.PointerEvent("pointerdown", { button: 0, clientX: 700, pointerId: 15 }),
+    );
+    // Moving right by +250 shrinks width to 360 - 250 = 110 <= 120
+    win.dispatchEvent(new win.PointerEvent("pointermove", { clientX: 950, pointerId: 15 }));
+    expect(inspectorCollapses).toBe(1);
+    expect(doc.documentElement.getAttribute("data-resizing")).toBeNull();
+    expect(doc.documentElement.style.getPropertyValue("--peal-inspector-width")).toBe("360px");
+    expect(win.localStorage.getItem("peal.inspectorWidth")).toBe("360");
+    expect(inspectorHandle.getAttribute("aria-valuenow")).toBe("360");
   });
 });

@@ -4,6 +4,7 @@ import { Html, HtmlCommand } from "effect/ui/html";
 import { t } from "#lib/i18n";
 import { WorkspaceSectionSchema } from "#routes";
 import { CommandPaletteIsland } from "#shell/CommandPalette";
+import { CustomizeSidebarDialog } from "#shell/CustomizeSidebarDialog";
 import {
   DesktopRail,
   DesktopSidebar,
@@ -85,6 +86,7 @@ export const AppShell = Html.component({
         },
       }),
       ShortcutSheet(h, { key: "shortcut-sheet" }),
+      CustomizeSidebarDialog(h, { key: "customize-sidebar-dialog" }),
       h.main
         .ref(MainContentRef)
         .id("main-content")

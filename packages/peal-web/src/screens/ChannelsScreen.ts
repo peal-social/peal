@@ -1667,7 +1667,9 @@ const reconcileChannelVisibility = (
   const activeId =
     next.activeId !== null && visibleIds.includes(next.activeId)
       ? next.activeId
-      : (visibleIds[0] ?? null);
+      : next.inspectorOpen
+        ? (visibleIds[0] ?? null)
+        : null;
   const state: ChannelsScreenState = { ...next, selectedIds, activeId };
 
   if (activeId === null && prevActiveId !== null) {
@@ -2319,6 +2321,11 @@ export const ChannelsScreen = Html.component({
       model.activeId !== null && flattened.visibleItemIds.includes(model.activeId)
         ? model.activeId
         : (flattened.visibleItemIds[0] ?? null);
+    const highlightedChannelId = model.inspectorOpen
+      ? activeChannelId
+      : model.activeId !== null && flattened.visibleItemIds.includes(model.activeId)
+        ? model.activeId
+        : null;
     const inspectedChannel =
       activeChannelId === null ? undefined : rows.find((row) => row.accountId === activeChannelId);
     const hiddenByFilters = Math.max(0, tabRows.length - filteredRows.length);
@@ -2516,7 +2523,7 @@ export const ChannelsScreen = Html.component({
                                       const status = statusMeta[row.entry.status];
                                       const title = channelTitleOfEntry(row.entry);
                                       const handle = formatHandle(row.entry.handle);
-                                      const active = activeChannelId === row.accountId;
+                                      const active = highlightedChannelId === row.accountId;
                                       return h.button
                                         .key(`board-channel-${row.accountId}`)
                                         .attrs({
@@ -2582,7 +2589,7 @@ export const ChannelsScreen = Html.component({
                 : CollectionList(h, {
                     key: "channels-virtual-list",
                     flattened,
-                    activeId: activeChannelId,
+                    activeId: highlightedChannelId,
                     selectedIds: visibleSelected,
                     scrollSeq: model.scrollSeq,
                     listLabel: t("channels.title"),
@@ -2610,29 +2617,31 @@ export const ChannelsScreen = Html.component({
                         model.display.groupBy !== "status";
 
                       return rowH.div
-                        .class("flex min-w-0 flex-1 items-center justify-between gap-3")
+                        .class("flex min-w-0 flex-1 items-center justify-between gap-2")
                         .children(
-                          rowH.div
-                            .class("flex min-w-0 flex-1 items-center gap-2.5")
-                            .children(
-                              rowH.span
-                                .attr("aria-hidden", "true")
-                                .class("size-2 shrink-0 rounded-full")
-                                .style({ backgroundColor: meta.color }),
-                              showStatusPill
-                                ? undefined
-                                : rowH.span.class("sr-only").children(status.label),
-                              rowH.span
-                                .class("min-w-0 truncate text-[13px] font-medium text-ink-primary")
-                                .children(title),
-                              visibleProps.has("handle") && handle !== "" && handle !== title
-                                ? rowH.span
-                                    .class(
-                                      "hidden min-w-0 truncate text-xs text-ink-tertiary tablet:inline",
-                                    )
-                                    .children(handle)
-                                : undefined,
-                            ),
+                          rowH.div.class("flex min-w-0 flex-1 items-center gap-2").children(
+                            rowH.span
+                              .attr("aria-hidden", "true")
+                              .class("inline-flex w-4 shrink-0 items-center justify-center")
+                              .children(
+                                rowH.span
+                                  .class("size-2 rounded-full")
+                                  .style({ backgroundColor: meta.color }),
+                              ),
+                            showStatusPill
+                              ? undefined
+                              : rowH.span.class("sr-only").children(status.label),
+                            rowH.span
+                              .class("min-w-0 truncate text-[13px] font-medium text-ink-primary")
+                              .children(title),
+                            visibleProps.has("handle") && handle !== "" && handle !== title
+                              ? rowH.span
+                                  .class(
+                                    "hidden min-w-0 truncate text-xs text-ink-tertiary tablet:inline",
+                                  )
+                                  .children(handle)
+                              : undefined,
+                          ),
                           rowH.div
                             .class("flex shrink-0 items-center gap-2")
                             .children(
@@ -2655,7 +2664,9 @@ export const ChannelsScreen = Html.component({
                                 : undefined,
                               visibleProps.has("date") && row.entry.connectedAt !== null
                                 ? rowH.span
-                                    .class("shrink-0 text-xs text-ink-tertiary tabular-nums")
+                                    .class(
+                                      "min-w-[3rem] shrink-0 whitespace-nowrap text-right text-xs text-ink-tertiary tabular-nums",
+                                    )
                                     .children(
                                       formatShortDate(
                                         DateTime.toEpochMillis(row.entry.connectedAt),

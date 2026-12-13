@@ -89,6 +89,7 @@ export const ensureResizeHandleRegistered = (): boolean => {
     #minWidth = 180;
     #maxWidth = 420;
     #defaultWidth = 244;
+    #collapseThreshold = 0;
     #growDirection: "right" | "left" = "right";
     #currentWidth = 244;
     #userAdjusted = false;
@@ -167,6 +168,14 @@ export const ensureResizeHandleRegistered = (): boolean => {
       if (!this.#userAdjusted) {
         this.#syncFromStorage(true);
       }
+    }
+
+    get collapseThreshold(): number {
+      return this.#collapseThreshold;
+    }
+
+    set collapseThreshold(next: number) {
+      this.#collapseThreshold = Number.isFinite(next) && next > 0 ? next : 0;
     }
 
     get growDirection(): "right" | "left" {
@@ -313,6 +322,17 @@ export const ensureResizeHandleRegistered = (): boolean => {
         this.#growDirection === "right"
           ? this.#dragStartWidth + delta
           : this.#dragStartWidth - delta;
+      if (this.#collapseThreshold > 0 && nextWidth <= this.#collapseThreshold) {
+        // Restore the pre-drag width so re-expanding returns to a comfortable size.
+        this.#applyWidth(this.#dragStartWidth, true);
+        this.#finishDrag(false);
+        const CustomEventCtor =
+          this.ownerDocument?.defaultView?.CustomEvent ?? globalThis.CustomEvent;
+        if (typeof CustomEventCtor === "function") {
+          this.dispatchEvent(new CustomEventCtor("peal-collapse", { detail: {} }));
+        }
+        return;
+      }
       this.#userAdjusted = true;
       this.#applyWidth(nextWidth, false);
     }
@@ -439,14 +459,18 @@ const ResizeHandleSurface = Html.customElement({
     minWidth: Schema.Finite,
     maxWidth: Schema.Finite,
     defaultWidth: Schema.Finite,
+    collapseThreshold: Schema.Finite,
     growDirection: Schema.Literals(["right", "left"]),
   },
-  events: {},
+  events: {
+    "peal-collapse": Schema.Struct({}),
+  },
 });
 
 /**
  * Accessible `7px` draggable vertical resize separator (`role="separator"`,
- * `cursor: col-resize`) positioned along pane-border seams.
+ * `cursor: col-resize`) positioned along pane-border seams. Optionally triggers
+ * `onCollapse` when dragged past `collapseThreshold`.
  */
 export const ResizeHandle = <Msg>(
   h: Html.H<Msg>,
@@ -456,13 +480,15 @@ export const ResizeHandle = <Msg>(
     readonly minWidth: number;
     readonly maxWidth: number;
     readonly defaultWidth: number;
+    readonly collapseThreshold?: number | undefined;
     readonly growDirection?: "right" | "left" | undefined;
     readonly label: string;
+    readonly onCollapse?: Msg | undefined;
     readonly class?: string | undefined;
   },
 ) => {
   ensureResizeHandleRegistered();
-  return ResizeHandleSurface(h)
+  const base = ResizeHandleSurface(h)
     .attrs({
       role: "separator",
       "aria-orientation": "vertical",
@@ -475,6 +501,7 @@ export const ResizeHandle = <Msg>(
     .minWidth(options.minWidth)
     .maxWidth(options.maxWidth)
     .defaultWidth(options.defaultWidth)
+    .collapseThreshold(options.collapseThreshold ?? 0)
     .storageKey(options.storageKey)
     .growDirection(options.growDirection ?? "right")
     .cssVar(options.cssVar)
@@ -494,4 +521,5 @@ export const ResizeHandle = <Msg>(
             "group-data-[dragging=true]/resize:w-[1.5px] group-data-[dragging=true]/resize:bg-brand group-data-[dragging=true]/resize:opacity-100",
         ),
     );
+  return options.onCollapse === undefined ? base : base.on("peal-collapse", options.onCollapse);
 };
