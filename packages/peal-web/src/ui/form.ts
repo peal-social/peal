@@ -1,10 +1,10 @@
 import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import { FormFocusInvalid, type Form as KitForm } from "effect/ui/kit";
+import { Form, FormFocusInvalid } from "effect/ui/kit";
 import { cn } from "#lib/cn";
 
-export { FormFocusInvalid };
-export type FormParts = Component.Headless.Parts<typeof KitForm>;
+export { Form, FormFocusInvalid };
+export type FormParts = Component.Headless.Parts<typeof Form>;
 
 export const FormRoot = <Msg>(
   h: Html.H<Msg>,

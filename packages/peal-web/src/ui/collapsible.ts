@@ -1,10 +1,12 @@
 import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import type { Collapsible as KitCollapsible } from "effect/ui/kit";
+import { Collapsible } from "effect/ui/kit";
 import { cn } from "#lib/cn";
 import { collapsiblePanelClass } from "#ui/surface";
 
-export type CollapsibleParts = Component.Headless.Parts<typeof KitCollapsible>;
+export { Collapsible };
+
+export type CollapsibleParts = Component.Headless.Parts<typeof Collapsible>;
 
 interface ClassOption {
   readonly class?: string | undefined;

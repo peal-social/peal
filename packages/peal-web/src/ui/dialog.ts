@@ -1,10 +1,12 @@
 import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import type { Dialog as KitDialog } from "effect/ui/kit";
+import { Dialog } from "effect/ui/kit";
 import { cn } from "#lib/cn";
 import { dialogBackdropClass, dialogPopupClass, dialogViewportClass } from "#ui/surface";
 
-export type DialogParts = Component.Headless.Parts<typeof KitDialog>;
+export { Dialog };
+
+export type DialogParts = Component.Headless.Parts<typeof Dialog>;
 
 interface ClassOption {
   readonly class?: string | undefined;

@@ -1,9 +1,11 @@
 import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import type { NavigationLinks as KitNavigationLinks } from "effect/ui/kit";
+import { NavigationLinks } from "effect/ui/kit";
 import { cn } from "#lib/cn";
 
-export type NavigationLinksParts = Component.Headless.Parts<typeof KitNavigationLinks>;
+export { NavigationLinks };
+
+export type NavigationLinksParts = Component.Headless.Parts<typeof NavigationLinks>;
 
 interface ClassOption {
   readonly class?: string | undefined;

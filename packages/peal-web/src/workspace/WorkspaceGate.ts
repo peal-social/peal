@@ -32,7 +32,9 @@ import {
 } from "#sync/domain";
 import { extractQueryDenialTag, isRejectionQueryCause } from "#sync/refusals";
 import { WorkspaceDomains } from "#sync/workspace-layers";
+import { Alert } from "#ui/alert";
 import { Button } from "#ui/button";
+import { Card } from "#ui/card";
 import { Input } from "#ui/input";
 
 const PersonKeyCodec = Schema.fromJsonString(Schema.Tuple([Schema.String, Schema.Boolean]));
@@ -85,32 +87,28 @@ const renderOfflineCard = <Msg>(
     .attrs({ tabindex: "-1" })
     .class("flex h-dvh w-full overflow-y-auto bg-chrome p-6 outline-none")
     .children(
-      h.div
-        .class(
-          "m-auto w-full max-w-sm rounded-canvas border-[0.5px] border-hairline bg-canvas p-6 shadow-canvas",
-        )
-        .children(
-          h.h1
-            .class("m-0 text-base font-medium text-ink-primary")
-            .children(t("workspace.offlineTitle")),
-          h.p
-            .class("mt-1.5 text-[13px] text-ink-tertiary")
-            .children(t("workspace.offlineDescription")),
-          h.div.class("mt-4 flex flex-wrap items-center gap-2").children(
-            Button(h, {
-              variant: "default",
-              size: "sm",
-              onPress: options.onRetry,
-            }).children(t("workspace.retry")),
-            options.onSignOut === undefined
-              ? undefined
-              : Button(h, {
-                  variant: "ghost",
-                  size: "sm",
-                  onPress: options.onSignOut,
-                }).children(t("auth.signOut")),
-          ),
+      Card(h, { class: "m-auto w-full max-w-sm p-6" }).children(
+        h.h1
+          .class("m-0 text-base font-medium text-ink-primary")
+          .children(t("workspace.offlineTitle")),
+        h.p
+          .class("mt-1.5 text-[13px] text-ink-tertiary")
+          .children(t("workspace.offlineDescription")),
+        h.div.class("mt-4 flex flex-wrap items-center gap-2").children(
+          Button(h, {
+            variant: "default",
+            size: "sm",
+            onPress: options.onRetry,
+          }).children(t("workspace.retry")),
+          options.onSignOut === undefined
+            ? undefined
+            : Button(h, {
+                variant: "ghost",
+                size: "sm",
+                onPress: options.onSignOut,
+              }).children(t("auth.signOut")),
         ),
+      ),
     );
 
 const CreateWorkspaceErrorFieldSchema = Schema.Literals(["name", "slug", "general"]);
@@ -248,110 +246,101 @@ const CreateWorkspaceCard = Html.component({
       .attrs({ tabindex: "-1" })
       .class("flex h-dvh w-full overflow-y-auto bg-chrome px-4 py-8 text-ink-primary outline-none")
       .children(
-        h.div
-          .class(
-            "m-auto w-full max-w-[380px] rounded-canvas border-[0.5px] border-hairline " +
-              "bg-canvas p-6 shadow-canvas",
-          )
-          .children(
-            h.div
-              .class("mb-5 flex flex-col gap-1.5")
-              .children(
-                PealMark(h, { class: "mb-1 size-7" }),
-                h.h1
-                  .class("m-0 text-base font-medium tracking-[-0.01em] text-ink-primary")
-                  .children(t("workspace.onboardingTitle")),
-                h.p
-                  .class("m-0 text-[13px] leading-normal text-ink-tertiary")
-                  .children(t("workspace.onboardingDescription")),
-              ),
-            h.form
-              .attrs({ novalidate: "" })
-              .class("flex flex-col gap-3")
-              .on("submit", CreateWorkspaceCardMsg.Submitted(), { preventDefault: true })
-              .children(
-                h.div
-                  .key("workspace-name-field")
-                  .class("flex flex-col gap-1")
-                  .children(
-                    h.label
-                      .attrs({ for: "workspace-name" })
-                      .class("text-xs font-medium text-ink-secondary")
-                      .children(t("workspace.nameLabel")),
-                    Input(h, {
-                      element: h.input.attrs({
-                        id: "workspace-name",
-                        type: "text",
-                        required: "",
-                        autofocus: "",
-                        "aria-required": "true",
-                        placeholder: t("workspace.namePlaceholder"),
-                        "aria-invalid": nameInvalid ? "true" : undefined,
-                        "aria-describedby": nameInvalid ? "workspace-form-error" : undefined,
-                      }),
-                      props: {
-                        value: model.name,
-                        disabled: model.submitting,
-                      },
-                      onUpdate: ({ value }) => CreateWorkspaceCardMsg.NameChanged({ value }),
-                    }),
-                  ),
-                h.div
-                  .key("workspace-slug-field")
-                  .class("flex flex-col gap-1")
-                  .children(
-                    h.label
-                      .attrs({ for: "workspace-slug" })
-                      .class("text-xs font-medium text-ink-secondary")
-                      .children(t("workspace.slugLabel")),
-                    Input(h, {
-                      element: h.input.attrs({
-                        id: "workspace-slug",
-                        type: "text",
-                        required: "",
-                        "aria-required": "true",
-                        placeholder: t("workspace.slugPlaceholder"),
-                        "aria-invalid": slugInvalid ? "true" : undefined,
-                        "aria-describedby": slugInvalid ? "workspace-form-error" : undefined,
-                      }),
-                      props: {
-                        value: model.slug,
-                        disabled: model.submitting,
-                      },
-                      onUpdate: ({ value }) => CreateWorkspaceCardMsg.SlugChanged({ value }),
-                    }),
-                  ),
-                h.div
-                  .attrs({ "aria-live": "assertive", "aria-atomic": "true" })
-                  .class(model.error === null ? "sr-only" : undefined)
-                  .children(
-                    model.error === null
-                      ? undefined
-                      : h.div
-                          .id("workspace-form-error")
-                          .attrs({ role: "alert" })
-                          .class(
-                            "rounded-control bg-danger-soft px-3 py-2 text-xs break-words text-danger-text",
-                          )
-                          .children(model.error),
-                  ),
-                Button(h, {
-                  variant: "default",
-                  size: "lg",
-                  class: "mt-1 w-full",
-                  loading: model.submitting,
-                  props: { type: "submit" },
-                }).children(t("workspace.createButton")),
-              ),
-            h.div.class("mt-4 flex justify-center").children(
-              Button(h, {
-                variant: "ghost",
-                size: "sm",
-                props: { disabled: model.submitting },
-                onPress: CreateWorkspaceCardMsg.SignedOut(),
-              }).children(t("auth.signOut")),
+        Card(h, { class: "m-auto w-full max-w-[380px] p-6" }).children(
+          h.div
+            .class("mb-5 flex flex-col gap-1.5")
+            .children(
+              PealMark(h, { class: "mb-1 size-7" }),
+              h.h1
+                .class("m-0 text-base font-medium tracking-[-0.01em] text-ink-primary")
+                .children(t("workspace.onboardingTitle")),
+              h.p
+                .class("m-0 text-[13px] leading-normal text-ink-tertiary")
+                .children(t("workspace.onboardingDescription")),
             ),
+          h.form
+            .attrs({ novalidate: "" })
+            .class("flex flex-col gap-3")
+            .on("submit", CreateWorkspaceCardMsg.Submitted(), { preventDefault: true })
+            .children(
+              h.div
+                .key("workspace-name-field")
+                .class("flex flex-col gap-1")
+                .children(
+                  h.label
+                    .attrs({ for: "workspace-name" })
+                    .class("text-xs font-medium text-ink-secondary")
+                    .children(t("workspace.nameLabel")),
+                  Input(h, {
+                    element: h.input.attrs({
+                      id: "workspace-name",
+                      type: "text",
+                      required: "",
+                      autofocus: "",
+                      "aria-required": "true",
+                      placeholder: t("workspace.namePlaceholder"),
+                      "aria-invalid": nameInvalid ? "true" : undefined,
+                      "aria-describedby": nameInvalid ? "workspace-form-error" : undefined,
+                    }),
+                    props: {
+                      value: model.name,
+                      disabled: model.submitting,
+                    },
+                    onUpdate: ({ value }) => CreateWorkspaceCardMsg.NameChanged({ value }),
+                  }),
+                ),
+              h.div
+                .key("workspace-slug-field")
+                .class("flex flex-col gap-1")
+                .children(
+                  h.label
+                    .attrs({ for: "workspace-slug" })
+                    .class("text-xs font-medium text-ink-secondary")
+                    .children(t("workspace.slugLabel")),
+                  Input(h, {
+                    element: h.input.attrs({
+                      id: "workspace-slug",
+                      type: "text",
+                      required: "",
+                      "aria-required": "true",
+                      placeholder: t("workspace.slugPlaceholder"),
+                      "aria-invalid": slugInvalid ? "true" : undefined,
+                      "aria-describedby": slugInvalid ? "workspace-form-error" : undefined,
+                    }),
+                    props: {
+                      value: model.slug,
+                      disabled: model.submitting,
+                    },
+                    onUpdate: ({ value }) => CreateWorkspaceCardMsg.SlugChanged({ value }),
+                  }),
+                ),
+              model.error === null
+                ? undefined
+                : Alert(h, {
+                    variant: "danger",
+                    role: "alert",
+                    class: "rounded-control border-0 px-3 py-2 text-xs break-words",
+                  })
+                    .key("workspace-form-error")
+                    .id("workspace-form-error")
+                    .children(model.error),
+              Button(h, {
+                variant: "default",
+                size: "lg",
+                class: "mt-1 w-full",
+                loading: model.submitting,
+                props: { type: "submit" },
+              }).children(t("workspace.createButton")),
+            ),
+          h.div.class("mt-4 flex justify-center").children(
+            Button(h, {
+              variant: "ghost",
+              size: "sm",
+              props: { disabled: model.submitting },
+              onPress: CreateWorkspaceCardMsg.SignedOut(),
+            }).children(t("auth.signOut")),
           ),
+        ),
       );
   },
 });

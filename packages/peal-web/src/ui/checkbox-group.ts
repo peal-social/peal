@@ -1,10 +1,12 @@
 import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import type { CheckboxGroup as KitCheckboxGroup } from "effect/ui/kit";
+import { CheckboxGroup } from "effect/ui/kit";
 import { cn } from "#lib/cn";
 import { definedAttrs } from "#ui/surface";
 
-export type CheckboxGroupParts = Component.Headless.Parts<typeof KitCheckboxGroup>;
+export { CheckboxGroup };
+
+export type CheckboxGroupParts = Component.Headless.Parts<typeof CheckboxGroup>;
 
 type DivBuilder<Msg, R = never> = Html.Element<Msg, R, Html.EventsOf<"div">, HTMLDivElement, "div">;
 

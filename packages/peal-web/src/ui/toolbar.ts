@@ -1,11 +1,13 @@
 import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import type { Toolbar as KitToolbar } from "effect/ui/kit";
+import { Toolbar } from "effect/ui/kit";
 import { cn } from "#lib/cn";
 import { buttonVariants, type ButtonSize, type ButtonVariant } from "#ui/button";
 import { fieldControlClass } from "#ui/surface";
 
-export type ToolbarParts = Component.Headless.Parts<typeof KitToolbar>;
+export { Toolbar };
+
+export type ToolbarParts = Component.Headless.Parts<typeof Toolbar>;
 
 interface ClassOption {
   readonly class?: string | undefined;

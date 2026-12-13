@@ -1,7 +1,6 @@
 import * as Schema from "effect/Schema";
 import { UiSchema } from "effect/ui";
 import { Html, HtmlSubscription } from "effect/ui/html";
-import { Dialog } from "effect/ui/kit";
 import { X } from "lucide";
 import { t, type MessageKey } from "#lib/i18n";
 import { icon } from "#lib/icons";
@@ -9,9 +8,11 @@ import { ShellUiMessage, ShellUiProvider } from "#shell/providers";
 import { workspaceSections } from "#shell/sections";
 import { Button } from "#ui/button";
 import {
+  Dialog,
   DialogBackdrop,
   DialogDescription,
   DialogPopup,
+  DialogPortal,
   DialogTitle,
   DialogViewport,
 } from "#ui/dialog";
@@ -124,7 +125,7 @@ export const ShortcutSheet = Html.component({
         Settled: () => undefined,
       },
       view: (dialog) =>
-        dialog.portal(h.div)?.children(
+        DialogPortal(h, dialog)?.children(
           DialogBackdrop(h, dialog, { subtle: true }),
           DialogViewport(h, dialog).children(
             DialogPopup(h, dialog, { class: "max-w-[500px] p-0" }).children(

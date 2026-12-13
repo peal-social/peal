@@ -1,7 +1,6 @@
 import * as Schema from "effect/Schema";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Popover, Select, Tabs } from "effect/ui/kit";
 import { ArrowDownWideNarrow, ArrowUpNarrowWide, SlidersHorizontal } from "lucide";
 import { CollectionIconSchema, resolveCollectionIcon } from "#collection/icons";
 import { CollectionDisplaySchema } from "#collection/model";
@@ -9,11 +8,11 @@ import { cn } from "#lib/cn";
 import { t } from "#lib/i18n";
 import { icon } from "#lib/icons";
 import { buttonVariants } from "#ui/button";
-import { PopoverPopup, PopoverPositioner } from "#ui/popover";
-import { SelectItem, SelectPopup, SelectPositioner, SelectTrigger } from "#ui/select";
+import { Popover, PopoverPopup, PopoverPortal, PopoverPositioner } from "#ui/popover";
+import { Select, SelectItem, SelectPopup, SelectPositioner, SelectTrigger } from "#ui/select";
 import { Separator } from "#ui/separator";
 import { Switch } from "#ui/switch";
-import { TabsList, TabsTab } from "#ui/tabs";
+import { Tabs, TabsList, TabsRoot, TabsTab } from "#ui/tabs";
 import { PopoverTriggerTooltip, resetSuppressedTooltipSub } from "#ui/tooltip";
 
 const OptionItemSchema = Schema.Struct({
@@ -162,7 +161,7 @@ const DisplayPopoverBody = Html.component({
                 Selected: ({ value }) => DisplayBodyMsg.SelectedLayout({ layout: value }),
               },
               view: (tabs) =>
-                tabs.root(h.div.class("w-full")).children(
+                TabsRoot(h, tabs).children(
                   TabsList(h, tabs, { class: "flex w-full" })
                     .attr("aria-label", t("collection.display.layout"))
                     .children(
@@ -238,6 +237,7 @@ const DisplayPopoverBody = Html.component({
                 .class("text-xs text-ink-secondary")
                 .children(t("collection.display.showEmptyGroups")),
               Switch(h, {
+                size: "sm",
                 label: t("collection.display.showEmptyGroups"),
                 props: { checked: display.showEmptyGroups },
                 onToggle: ({ checked }) => DisplayBodyMsg.ToggledShowEmptyGroups({ checked }),
@@ -382,7 +382,7 @@ export const DisplayPopover = Html.component({
                 })
                 .children(icon(h, SlidersHorizontal)),
           }),
-          popover.portal(h.div)?.children(
+          PopoverPortal(h, popover)?.children(
             PopoverPositioner(h, popover).children(
               PopoverPopup(h, popover, { size: "display" }).children(
                 DisplayPopoverBody(h, {

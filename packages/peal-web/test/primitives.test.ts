@@ -5,14 +5,14 @@ import * as TestClock from "effect/testing/TestClock";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
-import { Checkbox, Dialog, Drawer, Menu, Popover, Tooltip } from "effect/ui/kit";
 import { Locator, Story, TestHost } from "effect/ui/testing";
 import { PersistTheme } from "../src/lib/theme.ts";
 import { ThemeMessage, ThemeProvider } from "../src/shell/providers.ts";
 import { Avatar, initialsOf } from "../src/ui/avatar.ts";
 import { Button } from "../src/ui/button.ts";
-import { CheckboxRoot } from "../src/ui/checkbox.ts";
+import { Checkbox, CheckboxRoot } from "../src/ui/checkbox.ts";
 import {
+  Dialog,
   DialogBackdrop,
   DialogDescription,
   DialogFooter,
@@ -20,10 +20,17 @@ import {
   DialogTitle,
   DialogViewport,
 } from "../src/ui/dialog.ts";
-import { DrawerBackdrop, DrawerPopup, DrawerTitle, DrawerViewport } from "../src/ui/drawer.ts";
-import { Input } from "../src/ui/input.ts";
-import { MenuItem, MenuPopup, MenuPositioner, MenuTrigger } from "../src/ui/menu.ts";
 import {
+  Drawer,
+  DrawerBackdrop,
+  DrawerPopup,
+  DrawerTitle,
+  DrawerViewport,
+} from "../src/ui/drawer.ts";
+import { Input } from "../src/ui/input.ts";
+import { Menu, MenuItem, MenuPopup, MenuPositioner, MenuTrigger } from "../src/ui/menu.ts";
+import {
+  Popover,
   PopoverDescription,
   PopoverPopup,
   PopoverPositioner,
@@ -33,6 +40,7 @@ import { Separator } from "../src/ui/separator.ts";
 import { Switch } from "../src/ui/switch.ts";
 import {
   PopoverTriggerTooltip,
+  Tooltip,
   resetSuppressedTooltipSub,
   TooltipButton,
   TooltipPopup,

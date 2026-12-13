@@ -1,13 +1,21 @@
 import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import type { Tabs as KitTabs } from "effect/ui/kit";
+import { makeTabs, Tabs } from "effect/ui/kit";
 import { cn } from "#lib/cn";
 
-export type TabsParts = Component.Headless.Parts<typeof KitTabs>;
+export { makeTabs, Tabs };
+
+export type TabsParts = Component.Headless.Parts<typeof Tabs>;
 
 interface ClassOption {
   readonly class?: string | undefined;
 }
+
+export const TabsRoot = <Msg>(
+  h: Html.H<Msg>,
+  tabs: Pick<TabsParts, "root">,
+  options: ClassOption = {},
+) => tabs.root(h.div.class(cn("w-full", options.class)));
 
 /**
  * Full-pill segmented tab rail used inside Display popovers and Split Inspector.

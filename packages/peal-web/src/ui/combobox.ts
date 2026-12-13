@@ -1,6 +1,6 @@
 import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import type { Combobox as KitCombobox, InputElement } from "effect/ui/kit";
+import { Combobox, type InputElement, makeCombobox, makeComboboxFilter } from "effect/ui/kit";
 import { Check, ChevronDown, X } from "lucide";
 import { cn } from "#lib/cn";
 import { icon } from "#lib/icons";
@@ -12,7 +12,9 @@ import {
   overlayPositionerClass,
 } from "#ui/surface";
 
-export type ComboboxParts = Component.Headless.Parts<typeof KitCombobox>;
+export { Combobox, makeCombobox, makeComboboxFilter };
+
+export type ComboboxParts = Component.Headless.Parts<typeof Combobox>;
 
 interface ClassOption {
   readonly class?: string | undefined;
@@ -232,7 +234,7 @@ export const ComboboxGroup = <Msg>(
 ) =>
   combobox.group({
     group: options.group,
-    element: h.div.class(cn("flex flex-col gap-0.5 py-0.5", options.class)),
+    element: h.div.class(cn("flex shrink-0 flex-col gap-0.5 py-0.5", options.class)),
   });
 
 export const ComboboxGroupLabel = <Msg>(
@@ -243,7 +245,10 @@ export const ComboboxGroupLabel = <Msg>(
   combobox.groupLabel({
     group: options.group,
     element: h.div.class(
-      cn("px-2 pt-1.5 pb-0.5 text-[11px] font-medium text-ink-tertiary select-none", options.class),
+      cn(
+        "shrink-0 px-2 pt-1.5 pb-0.5 text-[11px] font-medium text-ink-tertiary select-none",
+        options.class,
+      ),
     ),
   });
 

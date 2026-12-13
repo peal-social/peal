@@ -1,10 +1,12 @@
 import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import type { InputElement, Slider as KitSlider } from "effect/ui/kit";
+import { type InputElement, Slider } from "effect/ui/kit";
 import { cn } from "#lib/cn";
 import { definedAttrs } from "#ui/surface";
 
-export type SliderParts = Component.Headless.Parts<typeof KitSlider>;
+export { Slider };
+
+export type SliderParts = Component.Headless.Parts<typeof Slider>;
 
 interface ClassOption {
   readonly class?: string | undefined;

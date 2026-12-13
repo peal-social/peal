@@ -7,7 +7,6 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { Command, Subscription, UiSchema } from "effect/ui";
 import { Html, HtmlSubscription } from "effect/ui/html";
-import { Drawer } from "effect/ui/kit";
 import { Check, Orbit, PanelLeft, Pencil, Plus, Send, Star, Trash2, X } from "lucide";
 import { ApprovalId } from "peal-domain-agent/Approval/Approval.id";
 import type { Approval, Change } from "peal-domain-agent/Approval/Change";
@@ -38,12 +37,20 @@ import {
 } from "#sync/rest";
 import { Badge } from "#ui/badge";
 import { Button } from "#ui/button";
-import { DrawerBackdrop, DrawerPopup, DrawerTitle, DrawerViewport } from "#ui/drawer";
+import {
+  Drawer,
+  DrawerBackdrop,
+  DrawerPopup,
+  DrawerPortal,
+  DrawerTitle,
+  DrawerViewport,
+} from "#ui/drawer";
 import { Empty } from "#ui/empty";
 import { EmptyAgentIllustration } from "#ui/empty-illustrations";
 import { AlertBanner } from "#ui/feedback";
 import { Input } from "#ui/input";
 import { ResizeHandle } from "#ui/resize-handle";
+import { Textarea } from "#ui/textarea";
 
 const NewConversationIdsCommand = Command.make("peal/agent/NewIds", {}, () =>
   Effect.sync(() => ({
@@ -928,33 +935,23 @@ const AgentConversationPanel = Html.component({
         .on("submit", AgentConversationPanelMsg.SubmitMessage(), { preventDefault: true })
         .children(
           h.div.class("flex items-end gap-2").children(
-            h.textarea
-              .attrs({
-                name: "agent-message-prompt",
-                rows: "2",
-                "aria-label": t("agent.promptLabel"),
-                placeholder: t("agent.promptPlaceholder"),
-                disabled: model.sending ? "" : undefined,
-              })
-              .props({ value: model.draft })
-              .class(
-                "min-w-0 flex-1 resize-none rounded-control border border-control bg-surface-subtle px-2.5 py-2 " +
-                  "text-[13px] leading-relaxed text-ink-primary placeholder:text-ink-tertiary " +
-                  "focus-visible:border-brand focus-visible:outline-[1.5px] " +
-                  "focus-visible:outline-offset-0 focus-visible:outline-[var(--peal-focus-ring)] " +
-                  "disabled:cursor-not-allowed disabled:opacity-50",
-              )
-              .on("input", (event) =>
-                AgentConversationPanelMsg.DraftChanged({ value: event.value }),
-              )
-              .on(
-                "keydown",
-                ({ key, shift, composing }) =>
-                  key === "Enter" && !shift && !composing
-                    ? AgentConversationPanelMsg.SubmitMessage()
-                    : undefined,
-                { preventDefault: true },
-              ),
+            Textarea(h, {
+              name: "agent-message-prompt",
+              rows: 2,
+              label: t("agent.promptLabel"),
+              placeholder: t("agent.promptPlaceholder"),
+              disabled: model.sending,
+              value: model.draft,
+              onUpdate: ({ value }) => AgentConversationPanelMsg.DraftChanged({ value }),
+              class: "min-h-0 flex-1 resize-none bg-surface-subtle",
+            }).on(
+              "keydown",
+              ({ key, shift, composing }) =>
+                key === "Enter" && !shift && !composing
+                  ? AgentConversationPanelMsg.SubmitMessage()
+                  : undefined,
+              { preventDefault: true },
+            ),
             Button(h, {
               variant: "default",
               size: "sm",
@@ -1325,7 +1322,7 @@ export const AgentScreen = Html.component({
             Settled: () => undefined,
           },
           view: (drawer) =>
-            drawer.portal(h.div)?.children(
+            DrawerPortal(h, drawer)?.children(
               DrawerBackdrop(h, drawer),
               DrawerViewport(h, drawer, { side: "left" }).children(
                 DrawerPopup(h, drawer, {
@@ -1400,33 +1397,23 @@ export const AgentScreen = Html.component({
                   .on("submit", AgentScreenMsg.SubmittedNewChat(), { preventDefault: true })
                   .children(
                     h.div.class("mx-auto flex max-w-2xl items-end gap-2").children(
-                      h.textarea
-                        .attrs({
-                          name: "agent-new-chat-prompt",
-                          rows: "2",
-                          "aria-label": t("agent.promptLabel"),
-                          placeholder: t("agent.promptPlaceholder"),
-                          disabled: model.starting ? "" : undefined,
-                        })
-                        .props({ value: model.newDraft })
-                        .class(
-                          "min-w-0 flex-1 resize-none rounded-control border border-control bg-surface-subtle px-2.5 py-2 " +
-                            "text-[13px] leading-relaxed text-ink-primary placeholder:text-ink-tertiary " +
-                            "focus-visible:border-brand focus-visible:outline-[1.5px] " +
-                            "focus-visible:outline-offset-0 focus-visible:outline-[var(--peal-focus-ring)] " +
-                            "disabled:cursor-not-allowed disabled:opacity-50",
-                        )
-                        .on("input", (event) =>
-                          AgentScreenMsg.NewDraftChanged({ value: event.value }),
-                        )
-                        .on(
-                          "keydown",
-                          ({ key, shift, composing }) =>
-                            key === "Enter" && !shift && !composing
-                              ? AgentScreenMsg.SubmittedNewChat()
-                              : undefined,
-                          { preventDefault: true },
-                        ),
+                      Textarea(h, {
+                        name: "agent-new-chat-prompt",
+                        rows: 2,
+                        label: t("agent.promptLabel"),
+                        placeholder: t("agent.promptPlaceholder"),
+                        disabled: model.starting,
+                        value: model.newDraft,
+                        onUpdate: ({ value }) => AgentScreenMsg.NewDraftChanged({ value }),
+                        class: "min-h-0 flex-1 resize-none bg-surface-subtle",
+                      }).on(
+                        "keydown",
+                        ({ key, shift, composing }) =>
+                          key === "Enter" && !shift && !composing
+                            ? AgentScreenMsg.SubmittedNewChat()
+                            : undefined,
+                        { preventDefault: true },
+                      ),
                       Button(h, {
                         variant: "default",
                         size: "sm",

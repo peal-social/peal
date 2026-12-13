@@ -8,7 +8,6 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { Command, Router, Subscription, UiSchema, type View } from "effect/ui";
 import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html";
-import { makeTabs, ToastProvider } from "effect/ui/kit";
 import {
   Bell,
   Check,
@@ -82,13 +81,26 @@ import {
   DirectoryMemberSchema,
   FetchMemberDirectoryCommand,
 } from "#sync/rest";
+import { Alert } from "#ui/alert";
 import { Avatar } from "#ui/avatar";
 import { Badge } from "#ui/badge";
 import { Button } from "#ui/button";
+import { Card } from "#ui/card";
 import { ToggleSwitchRow } from "#ui/feedback";
 import { Input } from "#ui/input";
 import { Kbd } from "#ui/kbd";
-import { toastError, toastSuccess } from "#ui/toast";
+import { withPealPositioning } from "#ui/positioning";
+import {
+  Select,
+  SelectItem,
+  SelectLabel,
+  SelectPopup,
+  SelectPositioner,
+  SelectTrigger,
+} from "#ui/select";
+import { makeTabs, TabsRoot } from "#ui/tabs";
+import { ToastProvider, toastError, toastSuccess } from "#ui/toast";
+import { Toggle } from "#ui/toggle";
 
 const SettingsTabSchema = Schema.Literals([
   "preferences",
@@ -224,11 +236,9 @@ const filterSettingsTabs = (query: string): ReadonlyArray<SettingsTabSpec> => {
 
 /** Shared elevated Settings card surface (`bg-surface-subtle` with 0.5px hairlines). */
 const settingsCard = <Msg>(h: Html.H<Msg>, ...children: ReadonlyArray<View.Content<Msg>>) =>
-  h.div
-    .class(
-      "overflow-hidden rounded-canvas border-[0.5px] border-hairline bg-surface-subtle divide-y-[0.5px] divide-hairline",
-    )
-    .children(...children);
+  Card(h, {
+    class: "overflow-hidden bg-surface-subtle shadow-none divide-y-[0.5px] divide-hairline",
+  }).children(...children);
 
 const settingsSection = <Msg>(
   h: Html.H<Msg>,
@@ -834,6 +844,7 @@ const SettingsGeneralTab = Html.component({
         settingsCard(
           h,
           ToggleSwitchRow(h, {
+            id: "settings-two-step",
             label: t("settings.general.twoStepLabel"),
             hint: t("settings.general.twoStepHint"),
             checked: twoStepRequired,
@@ -860,6 +871,7 @@ const MembersTabMsg = UiSchema.TaggedEnum({
   },
   InviteEmailChanged: { value: Schema.String },
   InviteRoleChanged: { role: Role },
+  SetOpenSelect: { key: Schema.String, open: Schema.Boolean },
   SubmittedInvite: {},
   PreparedInvitationId: { invitationId: InvitationId },
   CancelledInvitation: { invitationId: InvitationId },
@@ -903,6 +915,7 @@ const SettingsMembersTab = Html.component({
     directory: Schema.Array(DirectoryMemberSchema),
     inviteEmail: Schema.String,
     inviteRole: Role,
+    openSelectKey: Schema.NullOr(Schema.String),
     inviting: Schema.Boolean,
     confirmRemoveUserId: Schema.NullOr(Schema.String),
   }),
@@ -928,6 +941,7 @@ const SettingsMembersTab = Html.component({
       directory: [],
       inviteEmail: "",
       inviteRole: "editor",
+      openSelectKey: null,
       inviting: false,
       confirmRemoveUserId: null,
     }).run(fetchDirectoryCmd($.props.workspaceId)),
@@ -942,7 +956,13 @@ const SettingsMembersTab = Html.component({
       return error === null ? $.model : $.send(ToastProvider, toastError("settings-error", error));
     },
     InviteEmailChanged: ($, { value }) => $.evolve({ inviteEmail: value }),
-    InviteRoleChanged: ($, { role }) => $.evolve({ inviteRole: role }),
+    InviteRoleChanged: ($, { role }) => $.evolve({ inviteRole: role, openSelectKey: null }),
+    SetOpenSelect: ($, { key, open }) => {
+      if (open) {
+        return $.model.openSelectKey === key ? $.model : $.evolve({ openSelectKey: key });
+      }
+      return $.model.openSelectKey === key ? $.evolve({ openSelectKey: null }) : $.model;
+    },
     SubmittedInvite: ($) => {
       if ($.model.inviting) {
         return $.model;
@@ -999,7 +1019,7 @@ const SettingsMembersTab = Html.component({
         ),
       ),
     ChangedMemberRole: ($, { userId, role }) =>
-      $.run(
+      $.evolve({ openSelectKey: null }).run(
         matchSettingsCommand(
           AccessUI.ChangeRole.make({
             input: { workspaceId: $.props.workspaceId, userId, role },
@@ -1058,6 +1078,71 @@ const SettingsMembersTab = Html.component({
       a.localeCompare(b),
     );
     const pendingList = pendingVal?.invitations ?? [];
+    const roleItems = roles.map((r) => ({ value: r, label: t(roleLabelKey[r]) }));
+    const renderRoleSelect = (options: {
+      readonly selectKey: string;
+      readonly id?: string | undefined;
+      readonly value: Role;
+      readonly label: string;
+      readonly visibleLabel?: string | undefined;
+      readonly size: "sm" | "default";
+      readonly align: "start" | "end";
+      readonly minWidthClass: string;
+      readonly disabled?: boolean | undefined;
+      readonly onPick: (role: Role) => typeof MembersTabMsg.Type;
+    }) =>
+      Select(h, {
+        key: `role-select-${options.selectKey}`,
+        props: {
+          ...(options.id === undefined ? {} : { id: options.id }),
+          open: model.openSelectKey === options.selectKey,
+          modal: false,
+          alignItemWithTrigger: false,
+          value: options.value,
+          disabled: options.disabled,
+          items: roleItems,
+          ...withPealPositioning({ side: "bottom", align: options.align, sideOffset: 4 }),
+        },
+        onEmit: (event) => {
+          switch (event._tag) {
+            case "RequestedOpen":
+              return MembersTabMsg.SetOpenSelect({ key: options.selectKey, open: true });
+            case "RequestedClose":
+              return MembersTabMsg.SetOpenSelect({ key: options.selectKey, open: false });
+            case "Picked": {
+              const decoded = Schema.decodeUnknownOption(Role)(event.value);
+              return Option.isSome(decoded) ? options.onPick(decoded.value) : undefined;
+            }
+            default:
+              return undefined;
+          }
+        },
+        view: (select) =>
+          h.div
+            .class(options.visibleLabel === undefined ? "inline-flex" : "flex flex-col gap-1")
+            .children(
+              options.visibleLabel === undefined
+                ? undefined
+                : SelectLabel(h, select).children(options.visibleLabel),
+              SelectTrigger(h, select, {
+                variant: "field",
+                size: options.size,
+                label: options.visibleLabel === undefined ? options.label : undefined,
+                class: options.minWidthClass,
+              }),
+              select.mounted
+                ? SelectPositioner(h, select).children(
+                    SelectPopup(h, select, {
+                      label: options.visibleLabel === undefined ? options.label : undefined,
+                    }).children(
+                      ...roleItems.map((item) =>
+                        SelectItem(h, select, { value: item.value, label: item.label }),
+                      ),
+                    ),
+                  )
+                : undefined,
+            ),
+      });
 
     return h.div.class("flex flex-col gap-6").children(
       settingsSection(
@@ -1086,32 +1171,18 @@ const SettingsMembersTab = Html.component({
                   onUpdate: ({ value }) => MembersTabMsg.InviteEmailChanged({ value }),
                 }),
               ),
-              h.div.class("flex flex-col gap-1").children(
-                h.label
-                  .attrs({ for: "settings-invite-role" })
-                  .class("text-xs font-medium text-ink-secondary")
-                  .children(t("settings.members.roleLabel")),
-                h.select
-                  .attrs({ id: "settings-invite-role", disabled: model.inviting ? "" : undefined })
-                  .value(model.inviteRole)
-                  .class(
-                    "h-8 rounded-control border border-control bg-canvas px-2 text-xs text-ink-primary",
-                  )
-                  .on("change", ({ value }) => {
-                    const decoded = Schema.decodeUnknownOption(Role)(value);
-                    return Option.isSome(decoded)
-                      ? MembersTabMsg.InviteRoleChanged({ role: decoded.value })
-                      : undefined;
-                  })
-                  .children(
-                    ...roles.map((r) =>
-                      h.option
-                        .key(`inv-role-${r}`)
-                        .attrs({ value: r })
-                        .children(t(roleLabelKey[r])),
-                    ),
-                  ),
-              ),
+              renderRoleSelect({
+                selectKey: "invite",
+                id: "settings-invite-role",
+                value: model.inviteRole,
+                label: t("settings.members.roleLabel"),
+                visibleLabel: t("settings.members.roleLabel"),
+                size: "default",
+                align: "start",
+                minWidthClass: "min-w-[136px]",
+                disabled: model.inviting,
+                onPick: (role) => MembersTabMsg.InviteRoleChanged({ role }),
+              }),
               Button(h, {
                 variant: "default",
                 size: "default",
@@ -1163,32 +1234,19 @@ const SettingsMembersTab = Html.component({
                         : undefined,
                     ),
                 ),
-                h.div.class("flex shrink-0 items-center gap-2").children(
-                  h.select
-                    .attrs({
-                      "aria-label": `${t("settings.members.roleLabel")} ${displayName}`,
-                    })
-                    .value(memberRole)
-                    .class(
-                      "h-7 rounded-control border border-control bg-canvas px-2 text-xs text-ink-primary",
-                    )
-                    .on("change", ({ value }) => {
-                      const decoded = Schema.decodeUnknownOption(Role)(value);
-                      return Option.isSome(decoded)
-                        ? MembersTabMsg.ChangedMemberRole({
-                            userId: typedUserId,
-                            role: decoded.value,
-                          })
-                        : undefined;
-                    })
-                    .children(
-                      ...roles.map((r) =>
-                        h.option
-                          .key(`role-${rawUserId}-${r}`)
-                          .attrs({ value: r })
-                          .children(t(roleLabelKey[r])),
-                      ),
-                    ),
+                h.div.class("flex max-w-full shrink-0 flex-wrap items-center gap-2").children(
+                  renderRoleSelect({
+                    selectKey: `member:${rawUserId}`,
+                    value: memberRole,
+                    label: `${t("settings.members.roleLabel")} ${displayName}`,
+                    size: "sm",
+                    align: "end",
+                    minWidthClass: "min-w-[124px]",
+                    onPick: (role) =>
+                      role === memberRole
+                        ? MembersTabMsg.SetOpenSelect({ key: `member:${rawUserId}`, open: false })
+                        : MembersTabMsg.ChangedMemberRole({ userId: typedUserId, role }),
+                  }),
                   confirming
                     ? h.div.class("flex items-center gap-1").children(
                         Button(h, {
@@ -1388,10 +1446,12 @@ const SettingsKeysTab = Html.component({
         : undefined,
       model.revealedKeySecret === null
         ? undefined
-        : h.div
-            .class(
-              "flex flex-col gap-2 rounded-canvas border border-brand bg-brand-soft p-4 text-xs",
-            )
+        : Alert(h, {
+            variant: "info",
+            role: "none",
+            class: "flex-col items-stretch gap-2 rounded-canvas border border-brand p-4 text-xs",
+          })
+            .key("revealed-key-secret")
             .children(
               h.span
                 .attrs({ role: "status", "aria-live": "polite" })
@@ -1684,10 +1744,12 @@ const SettingsWebhooksTab = Html.component({
         : undefined,
       model.revealedWebhookSecret === null
         ? undefined
-        : h.div
-            .class(
-              "flex flex-col gap-2 rounded-canvas border border-brand bg-brand-soft p-4 text-xs",
-            )
+        : Alert(h, {
+            variant: "info",
+            role: "none",
+            class: "flex-col items-stretch gap-2 rounded-canvas border border-brand p-4 text-xs",
+          })
+            .key("revealed-webhook-secret")
             .children(
               h.span
                 .attrs({ role: "status", "aria-live": "polite" })
@@ -1758,22 +1820,14 @@ const SettingsWebhooksTab = Html.component({
                     .children(
                       ...commonWebhookEvents.map((ev) => {
                         const active = model.webhookEventsDraft.includes(ev);
-                        return h.button
+                        return Toggle(h, {
+                          variant: "outline",
+                          size: "xs",
+                          class: "rounded-full text-[11px]",
+                          props: { pressed: active, disabled: model.creatingWebhook },
+                          onToggle: () => WebhooksTabMsg.ToggledWebhookEvent({ eventType: ev }),
+                        })
                           .key(`wh-ev-${ev}`)
-                          .attrs({
-                            type: "button",
-                            "aria-pressed": active ? "true" : "false",
-                            disabled: model.creatingWebhook ? "" : undefined,
-                          })
-                          .class(
-                            cn(
-                              "inline-flex h-6 cursor-pointer items-center gap-1 rounded-full px-2 text-[11px] font-medium transition-colors",
-                              active
-                                ? "bg-surface-tab-active text-ink-primary shadow-pill-ring-active"
-                                : "bg-surface-control text-ink-secondary shadow-pill-ring hover:text-ink-primary",
-                            ),
-                          )
-                          .on("click", WebhooksTabMsg.ToggledWebhookEvent({ eventType: ev }))
                           .children(
                             active
                               ? icon(h, Check, { class: "size-3 text-brand-soft-foreground" })
@@ -1956,6 +2010,7 @@ const SettingsNotificationsTab = Html.component({
       settingsCard(
         h,
         ToggleSwitchRow(h, {
+          id: "settings-notif-every-post",
           label: t("settings.notifications.everyPost"),
           checked: choices.everyPost,
           variant: "row",
@@ -1970,6 +2025,7 @@ const SettingsNotificationsTab = Html.component({
           h,
           ...notificationItems.map((item) =>
             ToggleSwitchRow(h, {
+              id: `settings-notif-${item.key}`,
               label: t(item.labelKey),
               checked: choices.email[item.key],
               variant: "row",
@@ -2024,10 +2080,11 @@ const SettingsBillingStanding = Html.component({
     }
     const standingSnap = Option.getOrUndefined(AsyncResult.value(h.queries.standing));
     if (AsyncResult.isFailure(h.queries.standing) && standingSnap === undefined) {
-      return h.p
-        .attrs({ role: "alert" })
-        .class("m-0 rounded-canvas bg-danger-soft px-4 py-3.5 text-xs text-danger-text")
-        .children(t("settings.billing.loadError"));
+      return Alert(h, {
+        variant: "danger",
+        role: "alert",
+        class: "rounded-canvas border-0 px-4 py-3.5 text-xs",
+      }).children(t("settings.billing.loadError"));
     }
     if (standingSnap === undefined) {
       return settingsCard(
@@ -2123,10 +2180,11 @@ const SettingsBillingTab = Html.component({
                 .children(t("settings.error.permission")),
             )
           : loadFailed
-            ? h.p
-                .attrs({ role: "alert" })
-                .class("m-0 rounded-canvas bg-danger-soft px-4 py-3.5 text-xs text-danger-text")
-                .children(t("settings.billing.loadError"))
+            ? Alert(h, {
+                variant: "danger",
+                role: "alert",
+                class: "rounded-canvas border-0 px-4 py-3.5 text-xs",
+              }).children(t("settings.billing.loadError"))
             : billedElsewhere
               ? settingsCard(
                   h,
@@ -2388,7 +2446,9 @@ export const SettingsScreen = Html.component({
             SettingsScreenMsg.SelectedTab({ tab: value, clearSearch: false }),
         },
         view: (tabParts) =>
-          tabParts.root(h.div.class("flex min-h-0 flex-1 flex-col sidebar:flex-row")).children(
+          TabsRoot(h, tabParts, {
+            class: "flex min-h-0 flex-1 flex-col sidebar:flex-row",
+          }).children(
             // Dedicated Settings navigation (`200px` sidebar on desktop, compact top header on narrow viewports)
             h.nav
               .attr("aria-label", t("settings.title"))
@@ -2434,42 +2494,36 @@ export const SettingsScreen = Html.component({
                         icon(h, Search, {
                           class: "pointer-events-none absolute left-2.5 size-3.5 text-ink-tertiary",
                         }),
-                        h.input
-                          .ref(SettingsSearchInputRef)
-                          .attrs({
-                            type: "search",
-                            name: "settings-search",
-                            placeholder: t("settings.searchPlaceholder"),
-                            "aria-label": t("settings.searchPlaceholder"),
-                          })
-                          .value(model.searchQuery)
-                          .class(
-                            "h-8 w-full min-w-0 rounded-full border border-control bg-canvas " +
-                              "pr-8 pl-7 text-xs text-ink-primary placeholder:text-ink-tertiary " +
-                              "transition-[border-color,background-color] duration-120 " +
-                              "focus-visible:border-brand focus-visible:outline-[1.5px] focus-visible:outline-offset-0 " +
-                              "focus-visible:outline-[var(--peal-focus-ring)] sidebar:h-7 [&::-webkit-search-cancel-button]:hidden",
-                          )
-                          .on("input", ({ value }) => SettingsScreenMsg.SearchChanged({ value }))
-                          .on(
-                            "keydown",
-                            (event) =>
-                              event.key === "Escape" && hasSearchInput
-                                ? SettingsScreenMsg.SearchCleared()
-                                : undefined,
-                            { preventDefault: true },
-                          ),
+                        Input(h, {
+                          element: h.input
+                            .ref(SettingsSearchInputRef)
+                            .attrs({
+                              type: "search",
+                              name: "settings-search",
+                              placeholder: t("settings.searchPlaceholder"),
+                              "aria-label": t("settings.searchPlaceholder"),
+                            })
+                            .on(
+                              "keydown",
+                              (event) =>
+                                event.key === "Escape" && hasSearchInput
+                                  ? SettingsScreenMsg.SearchCleared()
+                                  : undefined,
+                              { preventDefault: true },
+                            ),
+                          props: { value: model.searchQuery },
+                          onUpdate: ({ value }) => SettingsScreenMsg.SearchChanged({ value }),
+                          class:
+                            "rounded-full pr-8 pl-7 text-xs sidebar:h-7 [&::-webkit-search-cancel-button]:hidden",
+                        }),
                         hasSearchInput
-                          ? h.button
-                              .attrs({
-                                type: "button",
-                                "aria-label": t("settings.searchClear"),
-                              })
-                              .class(
-                                "absolute right-0.5 inline-flex size-6 cursor-pointer items-center justify-center " +
-                                  "rounded-full text-ink-tertiary hover:bg-surface-active hover:text-ink-primary",
-                              )
-                              .on("click", SettingsScreenMsg.SearchCleared())
+                          ? Button(h, {
+                              variant: "pill-ghost",
+                              size: "icon-xs",
+                              class: "absolute right-0.5",
+                              onPress: SettingsScreenMsg.SearchCleared(),
+                            })
+                              .attr("aria-label", t("settings.searchClear"))
                               .children(icon(h, X, { class: "size-3" }))
                           : undefined,
                       ),

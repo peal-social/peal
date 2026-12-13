@@ -8,6 +8,7 @@ import { cn } from "#lib/cn";
 import { t } from "#lib/i18n";
 import { icon } from "#lib/icons";
 import { Button } from "#ui/button";
+import { Textarea } from "#ui/textarea";
 
 const FormatActionSchema = Schema.Literals(["bulletList", "orderedList", "undo", "redo", "focus"]);
 type FormatAction = typeof FormatActionSchema.Type;
@@ -714,23 +715,19 @@ export const RichComposerEditor = Html.component({
             .on("peal-formats", (formats) => RichComposerMsg.FormatsUpdated({ formats })),
           model.richMounted
             ? undefined
-            : h.textarea
-                .attrs({
-                  id: h.props.inputId,
-                  rows: "4",
-                  placeholder: h.props.placeholder,
-                  autofocus: h.props.autofocus === true ? "" : undefined,
-                  disabled: h.props.disabled ? "" : undefined,
-                  "aria-invalid": h.props.invalid ? "true" : undefined,
-                  "aria-describedby": describedBy !== "" ? describedBy : undefined,
-                })
-                .props({ value: h.props.value })
-                .class(
-                  "block min-h-[112px] w-full resize-y border-0 bg-transparent px-2.5 py-2 " +
-                    "text-[13px] leading-relaxed text-ink-primary placeholder:text-ink-tertiary " +
-                    "outline-none disabled:cursor-not-allowed disabled:opacity-50",
-                )
-                .on("input", (event) => RichComposerMsg.TextChanged({ value: event.value })),
+            : Textarea(h, {
+                variant: "embedded",
+                value: h.props.value,
+                rows: 4,
+                placeholder: h.props.placeholder,
+                disabled: h.props.disabled,
+                invalid: h.props.invalid,
+                onUpdate: ({ value }) => RichComposerMsg.TextChanged({ value }),
+              }).attrs({
+                id: h.props.inputId,
+                autofocus: h.props.autofocus === true ? "" : undefined,
+                "aria-describedby": describedBy !== "" ? describedBy : undefined,
+              }),
         ),
     );
   },

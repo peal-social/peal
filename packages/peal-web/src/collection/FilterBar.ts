@@ -1,7 +1,6 @@
 import * as Schema from "effect/Schema";
 import { Command, UiSchema, type View } from "effect/ui";
 import { Html, HtmlCommand } from "effect/ui/html";
-import { Popover } from "effect/ui/kit";
 import { ArrowLeft, Check, ChevronRight, ListFilter, Plus, Search, X } from "lucide";
 import {
   CollectionIconSchema,
@@ -19,7 +18,7 @@ import { t } from "#lib/i18n";
 import { icon } from "#lib/icons";
 import { Button, buttonVariants } from "#ui/button";
 import { Kbd } from "#ui/kbd";
-import { PopoverPopup, PopoverPositioner } from "#ui/popover";
+import { Popover, PopoverPopup, PopoverPortal, PopoverPositioner } from "#ui/popover";
 import { PopoverTriggerTooltip, resetSuppressedTooltipSub } from "#ui/tooltip";
 
 export const FilterOptionViewSchema = Schema.Struct({
@@ -430,7 +429,7 @@ export const FilterMenuPopover = Html.component({
                     ),
                 })
                 .children(icon(h, Plus, { class: "size-3" })),
-          popover.portal(h.div)?.children(
+          PopoverPortal(h, popover)?.children(
             PopoverPositioner(h, popover).children(
               PopoverPopup(h, popover, { size: "filter" }).children(
                 FilterMenuBody(h, {
@@ -575,7 +574,7 @@ const FilterChip = Html.component({
                   renderOptionBadge(h, firstColor),
                   h.span.class("max-w-[160px] truncate").children(summaryLabel),
                 ),
-              popover.portal(h.div)?.children(
+              PopoverPortal(h, popover)?.children(
                 PopoverPositioner(h, popover).children(
                   PopoverPopup(h, popover, { size: "filter" }).children(
                     h.div

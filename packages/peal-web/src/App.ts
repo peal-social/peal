@@ -1,7 +1,6 @@
 import * as Schema from "effect/Schema";
 import { Router, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { ToastProvider } from "effect/ui/kit";
 import { AuthProvider } from "#auth/AuthProvider";
 import { t } from "#lib/i18n";
 import {
@@ -15,7 +14,9 @@ import {
 import { ConnectCallbackScreen } from "#screens/ConnectCallbackScreen";
 import { LoginScreen } from "#screens/LoginScreen";
 import { ThemeProvider } from "#shell/providers";
-import { PealToastViewport } from "#ui/toast";
+import { buttonVariants } from "#ui/button";
+import { Card } from "#ui/card";
+import { PealToastViewport, ToastProvider } from "#ui/toast";
 import { WorkspaceGate } from "#workspace/WorkspaceGate";
 
 const AppRootProps = Schema.Struct({
@@ -51,24 +52,22 @@ const AppContent = Html.component({
         .attrs({ tabindex: "-1" })
         .class("flex h-dvh w-full items-center justify-center bg-chrome p-6 outline-none")
         .children(
-          h.div
-            .class(
-              "w-full max-w-sm rounded-canvas border-[0.5px] border-hairline bg-canvas p-6 shadow-canvas",
-            )
-            .children(
-              h.h1.class("m-0 text-base font-medium text-ink-primary").children(title),
-              h.p.class("mt-1.5 text-[13px] text-ink-tertiary").children(description),
-              action === undefined
-                ? undefined
-                : h.a
-                    .attrs({ href: action.href })
-                    .class(
-                      "mt-4 inline-flex h-7 items-center rounded-full bg-surface-control px-3 " +
-                        "text-xs font-medium text-ink-primary no-underline shadow-pill-ring " +
-                        "hover:bg-surface-active",
-                    )
-                    .children(action.label),
-            ),
+          Card(h, { class: "w-full max-w-sm p-6" }).children(
+            h.h1.class("m-0 text-base font-medium text-ink-primary").children(title),
+            h.p.class("mt-1.5 text-[13px] text-ink-tertiary").children(description),
+            action === undefined
+              ? undefined
+              : h.a
+                  .attrs({ href: action.href })
+                  .class(
+                    buttonVariants({
+                      variant: "pill",
+                      size: "pill",
+                      class: "mt-4 self-start text-ink-primary",
+                    }),
+                  )
+                  .children(action.label),
+          ),
         );
 
     switch (route._tag) {

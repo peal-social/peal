@@ -20,7 +20,9 @@ import {
   ConnectEndResultSchema,
   ConnectedAccountSummarySchema,
 } from "#sync/connect";
+import { Alert } from "#ui/alert";
 import { Button } from "#ui/button";
+import { Card } from "#ui/card";
 
 const ConnectCallbackProps = Schema.Struct({
   platform: Schema.String,
@@ -256,160 +258,150 @@ export const ConnectCallbackScreen = Html.component({
       .attrs({ tabindex: "-1" })
       .class("flex h-dvh w-full overflow-y-auto bg-chrome px-4 py-8 text-ink-primary outline-none")
       .children(
-        h.div
-          .class(
-            "m-auto w-full max-w-[420px] rounded-canvas border-[0.5px] border-hairline " +
-              "bg-canvas p-6 shadow-canvas",
-          )
-          .children(
-            PealMark(h, { class: "mb-3 size-7" }),
-            phase._tag === "Completing"
-              ? h.div.attrs({ role: "status", "aria-live": "polite" }).children(
-                  h.h1
-                    .class("m-0 text-base font-medium tracking-[-0.01em] text-ink-primary")
-                    .children(t("route.callbackTitle")),
-                  h.p.class("mt-1.5 text-[13px] leading-normal text-ink-tertiary").children(
-                    t("connect.callback.completing", {
-                      platform: platformMeta[phase.platform].label,
-                    }),
+        Card(h, { class: "m-auto w-full max-w-[420px] p-6" }).children(
+          PealMark(h, { class: "mb-3 size-7" }),
+          phase._tag === "Completing"
+            ? h.div.attrs({ role: "status", "aria-live": "polite" }).children(
+                h.h1
+                  .class("m-0 text-base font-medium tracking-[-0.01em] text-ink-primary")
+                  .children(t("route.callbackTitle")),
+                h.p.class("mt-1.5 text-[13px] leading-normal text-ink-tertiary").children(
+                  t("connect.callback.completing", {
+                    platform: platformMeta[phase.platform].label,
+                  }),
+                ),
+              )
+            : phase._tag === "Connected"
+              ? h.div.class("flex flex-col gap-3").children(
+                  h.div
+                    .class("flex items-center gap-2 text-success-text")
+                    .children(
+                      icon(h, CheckCircle2, { class: "size-4 shrink-0" }),
+                      h.h1
+                        .class("m-0 text-base font-medium tracking-[-0.01em] text-ink-primary")
+                        .children(t("connect.callback.connectedTitle")),
+                    ),
+                  h.p.class("m-0 text-[13px] leading-normal text-ink-tertiary").children(
+                    phase.accounts.length === 1
+                      ? t("connect.callback.connectedSingular")
+                      : t("connect.callback.connectedPlural", {
+                          count: phase.accounts.length,
+                        }),
+                  ),
+                  phase.accounts.length > 0
+                    ? h.ul
+                        .class(
+                          "m-0 flex list-none flex-col gap-1.5 rounded-control bg-surface-subtle p-2.5",
+                        )
+                        .children(
+                          ...phase.accounts.map((acc) => {
+                            const handleText = formatHandle(acc.handle);
+                            const primaryLabel = acc.displayName ?? handleText;
+                            const showSecondaryHandle =
+                              acc.displayName !== null &&
+                              handleText !== "" &&
+                              handleText !== acc.displayName;
+                            return h.li
+                              .key(acc.socialAccountId)
+                              .class("flex items-center justify-between gap-2 text-xs")
+                              .children(
+                                h.span
+                                  .class("min-w-0 truncate font-medium text-ink-primary")
+                                  .children(primaryLabel),
+                                showSecondaryHandle
+                                  ? h.span
+                                      .class("min-w-0 max-w-[50%] truncate text-ink-tertiary")
+                                      .children(handleText)
+                                  : undefined,
+                              );
+                          }),
+                        )
+                    : undefined,
+                  h.div.class("mt-1 flex items-center gap-2").children(
+                    Button(h, {
+                      variant: "default",
+                      size: "sm",
+                      onPress: ConnectCallbackMsg.ReturnedToChannels(),
+                    }).children(t("connect.callback.backToChannels")),
                   ),
                 )
-              : phase._tag === "Connected"
-                ? h.div.class("flex flex-col gap-3").children(
-                    h.div
-                      .class("flex items-center gap-2 text-success-text")
-                      .children(
-                        icon(h, CheckCircle2, { class: "size-4 shrink-0" }),
+              : phase._tag === "Choose"
+                ? h.form
+                    .attrs({ novalidate: "" })
+                    .class("flex flex-col gap-3")
+                    .on("submit", ConnectCallbackMsg.SubmittedChoice(), { preventDefault: true })
+                    .children(
+                      h.div.children(
                         h.h1
                           .class("m-0 text-base font-medium tracking-[-0.01em] text-ink-primary")
-                          .children(t("connect.callback.connectedTitle")),
+                          .children(t("connect.dialog.chooseHeading")),
+                        h.p
+                          .class("mt-1 text-[13px] leading-normal text-ink-tertiary")
+                          .children(t("connect.dialog.chooseDescription")),
                       ),
-                    h.p.class("m-0 text-[13px] leading-normal text-ink-tertiary").children(
-                      phase.accounts.length === 1
-                        ? t("connect.callback.connectedSingular")
-                        : t("connect.callback.connectedPlural", {
-                            count: phase.accounts.length,
-                          }),
-                    ),
-                    phase.accounts.length > 0
-                      ? h.ul
-                          .class(
-                            "m-0 flex list-none flex-col gap-1.5 rounded-control bg-surface-subtle p-2.5",
-                          )
-                          .children(
-                            ...phase.accounts.map((acc) => {
-                              const handleText = formatHandle(acc.handle);
-                              const primaryLabel = acc.displayName ?? handleText;
-                              const showSecondaryHandle =
-                                acc.displayName !== null &&
-                                handleText !== "" &&
-                                handleText !== acc.displayName;
-                              return h.li
-                                .key(acc.socialAccountId)
-                                .class("flex items-center justify-between gap-2 text-xs")
-                                .children(
-                                  h.span
-                                    .class("min-w-0 truncate font-medium text-ink-primary")
-                                    .children(primaryLabel),
-                                  showSecondaryHandle
-                                    ? h.span
-                                        .class("min-w-0 max-w-[50%] truncate text-ink-tertiary")
-                                        .children(handleText)
-                                    : undefined,
-                                );
-                            }),
-                          )
-                      : undefined,
-                    h.div.class("mt-1 flex items-center gap-2").children(
-                      Button(h, {
-                        variant: "default",
-                        size: "sm",
-                        onPress: ConnectCallbackMsg.ReturnedToChannels(),
-                      }).children(t("connect.callback.backToChannels")),
-                    ),
-                  )
-                : phase._tag === "Choose"
-                  ? h.form
-                      .attrs({ novalidate: "" })
-                      .class("flex flex-col gap-3")
-                      .on("submit", ConnectCallbackMsg.SubmittedChoice(), { preventDefault: true })
+                      renderChooseAccountsList(h, {
+                        options: phase.options,
+                        pickedIds: phase.pickedIds,
+                        disabled: phase.submitting,
+                        errorId: phase.error !== null ? "connect-callback-error" : undefined,
+                        maxHeightClass: "max-h-[40dvh]",
+                        onToggle: (platformAccountId) =>
+                          ConnectCallbackMsg.ToggledOption({ platformAccountId }),
+                      }),
+                      phase.error === null
+                        ? undefined
+                        : Alert(h, {
+                            variant: "danger",
+                            role: "alert",
+                            class: "rounded-control border-0 px-3 py-2 text-xs break-words",
+                          })
+                            .key("connect-callback-error")
+                            .id("connect-callback-error")
+                            .children(phase.error),
+                      h.div.class("mt-1 flex items-center justify-end gap-2").children(
+                        Button(h, {
+                          variant: "secondary",
+                          size: "sm",
+                          props: { disabled: phase.submitting },
+                          onPress: ConnectCallbackMsg.ReturnedToChannels(),
+                        }).children(t("common.cancel")),
+                        Button(h, {
+                          variant: "default",
+                          size: "sm",
+                          loading: phase.submitting,
+                          props: { type: "submit" },
+                        }).children(t("connect.dialog.chooseConfirm")),
+                      ),
+                    )
+                : h.div.class("flex flex-col gap-3").children(
+                    h.div
+                      .class("flex items-center gap-2 text-danger-text")
                       .children(
-                        h.div.children(
-                          h.h1
-                            .class("m-0 text-base font-medium tracking-[-0.01em] text-ink-primary")
-                            .children(t("connect.dialog.chooseHeading")),
-                          h.p
-                            .class("mt-1 text-[13px] leading-normal text-ink-tertiary")
-                            .children(t("connect.dialog.chooseDescription")),
-                        ),
-                        renderChooseAccountsList(h, {
-                          options: phase.options,
-                          pickedIds: phase.pickedIds,
-                          disabled: phase.submitting,
-                          errorId: phase.error !== null ? "connect-callback-error" : undefined,
-                          maxHeightClass: "max-h-[40dvh]",
-                          onToggle: (platformAccountId) =>
-                            ConnectCallbackMsg.ToggledOption({ platformAccountId }),
-                        }),
-                        h.div
-                          .attrs({ "aria-live": "assertive", "aria-atomic": "true" })
-                          .class(phase.error === null ? "sr-only" : undefined)
-                          .children(
-                            phase.error === null
-                              ? undefined
-                              : h.div
-                                  .id("connect-callback-error")
-                                  .attrs({ role: "alert" })
-                                  .class(
-                                    "rounded-control bg-danger-soft px-3 py-2 text-xs break-words text-danger-text",
-                                  )
-                                  .children(phase.error),
-                          ),
-                        h.div.class("mt-1 flex items-center justify-end gap-2").children(
-                          Button(h, {
-                            variant: "secondary",
-                            size: "sm",
-                            props: { disabled: phase.submitting },
-                            onPress: ConnectCallbackMsg.ReturnedToChannels(),
-                          }).children(t("common.cancel")),
-                          Button(h, {
+                        icon(h, AlertCircle, { class: "size-4 shrink-0" }),
+                        h.h1
+                          .class("m-0 text-base font-medium tracking-[-0.01em] text-ink-primary")
+                          .children(t("connect.callback.failedTitle")),
+                      ),
+                    Alert(h, {
+                      variant: "danger",
+                      role: "alert",
+                      class: "rounded-control border-0 px-3 py-2 text-xs break-words",
+                    }).children(phase.message),
+                    h.div.class("mt-1 flex flex-wrap items-center gap-2").children(
+                      phase.unauthorized
+                        ? Button(h, {
                             variant: "default",
                             size: "sm",
-                            loading: phase.submitting,
-                            props: { type: "submit" },
-                          }).children(t("connect.dialog.chooseConfirm")),
-                        ),
-                      )
-                  : h.div.class("flex flex-col gap-3").children(
-                      h.div
-                        .class("flex items-center gap-2 text-danger-text")
-                        .children(
-                          icon(h, AlertCircle, { class: "size-4 shrink-0" }),
-                          h.h1
-                            .class("m-0 text-base font-medium tracking-[-0.01em] text-ink-primary")
-                            .children(t("connect.callback.failedTitle")),
-                        ),
-                      h.div
-                        .attrs({ role: "alert" })
-                        .class(
-                          "rounded-control bg-danger-soft px-3 py-2 text-xs break-words text-danger-text",
-                        )
-                        .children(phase.message),
-                      h.div.class("mt-1 flex flex-wrap items-center gap-2").children(
-                        phase.unauthorized
-                          ? Button(h, {
-                              variant: "default",
-                              size: "sm",
-                              onPress: ConnectCallbackMsg.WentToLogin(),
-                            }).children(t("connect.callback.signInAgain"))
-                          : Button(h, {
-                              variant: "secondary",
-                              size: "sm",
-                              onPress: ConnectCallbackMsg.ReturnedToChannels(),
-                            }).children(t("connect.callback.backToChannels")),
-                      ),
+                            onPress: ConnectCallbackMsg.WentToLogin(),
+                          }).children(t("connect.callback.signInAgain"))
+                        : Button(h, {
+                            variant: "secondary",
+                            size: "sm",
+                            onPress: ConnectCallbackMsg.ReturnedToChannels(),
+                          }).children(t("connect.callback.backToChannels")),
                     ),
-          ),
+                  ),
+        ),
       );
   },
 });

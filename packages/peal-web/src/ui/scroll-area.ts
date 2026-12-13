@@ -1,9 +1,11 @@
 import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import type { ScrollArea as KitScrollArea, ScrollAreaOrientation } from "effect/ui/kit";
+import { ScrollArea, type ScrollAreaOrientation } from "effect/ui/kit";
 import { cn } from "#lib/cn";
 
-export type ScrollAreaParts = Component.Headless.Parts<typeof KitScrollArea>;
+export { ScrollArea };
+
+export type ScrollAreaParts = Component.Headless.Parts<typeof ScrollArea>;
 
 interface ClassOption {
   readonly class?: string | undefined;

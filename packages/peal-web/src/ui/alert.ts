@@ -15,22 +15,21 @@ export const Alert = <Msg>(
   h: Html.H<Msg>,
   options: {
     readonly variant?: AlertVariant | undefined;
-    readonly role?: "alert" | "status" | undefined;
+    readonly role?: "alert" | "status" | "none" | undefined;
     readonly class?: string | undefined;
   } = {},
 ) => {
   const variant = options.variant ?? "neutral";
   const role = options.role ?? (variant === "danger" || variant === "warning" ? "alert" : "status");
-  return h.div
-    .attr("role", role)
-    .class(
-      cn(
-        "relative flex items-start gap-2.5 rounded-row border-[0.5px] px-3 py-2.5 text-[13px] leading-snug " +
-          "[&_svg]:mt-0.5 [&_svg]:size-4 [&_svg]:shrink-0",
-        alertVariants[variant],
-        options.class,
-      ),
-    );
+  const base = h.div.class(
+    cn(
+      "relative flex items-start gap-2.5 rounded-row border-[0.5px] px-3 py-2.5 text-[13px] leading-snug " +
+        "[&>svg]:mt-0.5 [&>svg:not([class*='size-'])]:size-4 [&>svg]:shrink-0",
+      alertVariants[variant],
+      options.class,
+    ),
+  );
+  return role === "none" ? base : base.attr("role", role);
 };
 
 export const AlertTitle = <Msg>(

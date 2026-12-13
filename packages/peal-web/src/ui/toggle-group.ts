@@ -1,10 +1,12 @@
 import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import type { ToggleGroup as KitToggleGroup } from "effect/ui/kit";
+import { makeToggleGroup, ToggleGroup } from "effect/ui/kit";
 import { cn } from "#lib/cn";
 import { toggleClass, type ToggleSize, type ToggleVariant } from "#ui/toggle";
 
-export type ToggleGroupParts = Component.Headless.Parts<typeof KitToggleGroup>;
+export { makeToggleGroup, ToggleGroup };
+
+export type ToggleGroupParts = Component.Headless.Parts<typeof ToggleGroup>;
 
 interface ClassOption {
   readonly class?: string | undefined;

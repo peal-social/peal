@@ -1,11 +1,13 @@
 import * as DateTime from "effect/DateTime";
 import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import type { Calendar as KitCalendar } from "effect/ui/kit";
+import { Calendar as KitCalendar } from "effect/ui/kit";
 import { ChevronLeft, ChevronRight } from "lucide";
 import { cn } from "#lib/cn";
 import { icon } from "#lib/icons";
 import { buttonVariants } from "#ui/button";
+
+export { KitCalendar as Calendar };
 
 export type CalendarParts = Component.Headless.Parts<typeof KitCalendar>;
 export type CalendarMonthParts = CalendarParts["months"][number];

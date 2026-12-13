@@ -1,5 +1,5 @@
 import type { Component } from "effect/ui";
-import type { RangeCalendar as KitRangeCalendar } from "effect/ui/kit";
+import { RangeCalendar as KitRangeCalendar } from "effect/ui/kit";
 import {
   CalendarCell,
   CalendarDay,
@@ -12,6 +12,8 @@ import {
   CalendarRoot,
   CalendarWeekday,
 } from "#ui/calendar";
+
+export { KitRangeCalendar as RangeCalendar };
 
 export type RangeCalendarParts = Component.Headless.Parts<typeof KitRangeCalendar>;
 export type RangeCalendarMonthParts = RangeCalendarParts["months"][number];

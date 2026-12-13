@@ -1,9 +1,11 @@
 import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import type { Menubar as KitMenubar } from "effect/ui/kit";
+import { Menubar } from "effect/ui/kit";
 import { cn } from "#lib/cn";
 
-export type MenubarParts = Component.Headless.Parts<typeof KitMenubar>;
+export { Menubar };
+
+export type MenubarParts = Component.Headless.Parts<typeof Menubar>;
 
 export const MenubarRoot = <Msg>(
   h: Html.H<Msg>,

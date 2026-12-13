@@ -1,10 +1,12 @@
 import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import type { DateField as KitDateField, InputElement } from "effect/ui/kit";
+import { DateField, type InputElement } from "effect/ui/kit";
 import { cn } from "#lib/cn";
 import { definedAttrs, fieldControlClass } from "#ui/surface";
 
-export type DateFieldParts = Component.Headless.Parts<typeof KitDateField>;
+export { DateField };
+
+export type DateFieldParts = Component.Headless.Parts<typeof DateField>;
 
 type InputBuilder<Msg, R = never> = InputElement<Msg, R>;
 

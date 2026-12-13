@@ -150,7 +150,7 @@ describe("peal-web design tokens WCAG 2.1 AA contrast", () => {
 
     const chrome = parseColor(get("--peal-chrome"), canvas);
 
-    // Form control border >= 3:1 against canvas, subtle cards, and chrome (WCAG SC 1.4.11)
+    // Form control border & Switch track >= 3:1 against canvas, subtle, chrome, overlay, and white thumb (WCAG SC 1.4.11)
     const controlBorder = parseColor(get("--peal-border-control"), canvas);
     expect(
       contrastRatio(controlBorder, canvas),
@@ -163,6 +163,18 @@ describe("peal-web design tokens WCAG 2.1 AA contrast", () => {
     expect(
       contrastRatio(controlBorder, chrome),
       `${name} control border on chrome`,
+    ).toBeGreaterThanOrEqual(3);
+    expect(
+      contrastRatio(controlBorder, overlay),
+      `${name} control border on overlay`,
+    ).toBeGreaterThanOrEqual(3);
+    expect(
+      contrastRatio([255, 255, 255], controlBorder),
+      `${name} switch white thumb on control track`,
+    ).toBeGreaterThanOrEqual(3);
+    expect(
+      contrastRatio(accentBg, overlay),
+      `${name} brand accent on overlay`,
     ).toBeGreaterThanOrEqual(3);
   };
 

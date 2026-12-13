@@ -42,7 +42,7 @@ export const fieldControlClass =
   "disabled:cursor-not-allowed disabled:opacity-50 data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50";
 
 export const optionItemClass =
-  "flex h-7 cursor-default items-center justify-between gap-2 rounded-control px-2 " +
+  "flex h-7 shrink-0 cursor-default items-center justify-between gap-2 rounded-control px-2 " +
   "text-xs text-ink-secondary outline-none select-none " +
   "data-[highlighted]:bg-surface-overlay-control data-[highlighted]:text-ink-primary " +
   "data-[selected]:font-medium data-[selected]:text-ink-primary " +

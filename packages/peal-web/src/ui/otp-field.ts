@@ -1,10 +1,12 @@
 import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import type { InputElement, OTPField as KitOTPField } from "effect/ui/kit";
+import { type InputElement, OTPField } from "effect/ui/kit";
 import { cn } from "#lib/cn";
 import { definedAttrs } from "#ui/surface";
 
-export type OTPFieldParts = Component.Headless.Parts<typeof KitOTPField>;
+export { OTPField };
+
+export type OTPFieldParts = Component.Headless.Parts<typeof OTPField>;
 
 interface ClassOption {
   readonly class?: string | undefined;

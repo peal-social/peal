@@ -24,9 +24,19 @@ import { AnalyticsUI, SocialAccountsUI } from "#sync/domain";
 import { DenialTagSchema, extractQueryDenialTag, isRejectionQueryCause } from "#sync/refusals";
 import { Badge, BadgeDot } from "#ui/badge";
 import { Button } from "#ui/button";
+import { Card } from "#ui/card";
 import { Empty } from "#ui/empty";
 import { EmptyAnalyticsIllustration } from "#ui/empty-illustrations";
 import { AlertBanner } from "#ui/feedback";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "#ui/table";
 
 const RangeKeySchema = Schema.Literals(["7d", "30d", "90d"]);
 type RangeKey = typeof RangeKeySchema.Type;
@@ -395,32 +405,30 @@ export const AnalyticsScreen = Html.component({
       value: string,
       delta: { readonly text: string; readonly positive: boolean } | null,
     ) =>
-      h.div
-        .class(
-          "flex flex-col gap-1 rounded-control border-[0.5px] border-hairline bg-surface-subtle p-3",
-        )
-        .children(
-          h.span.class("text-[11px] font-medium text-ink-tertiary").children(label),
-          h.div
-            .class("flex items-baseline justify-between gap-2")
-            .children(
-              h.span
-                .class("text-lg font-semibold tracking-[-0.02em] text-ink-primary tabular-nums")
-                .children(value),
-              delta === null
-                ? undefined
-                : h.span
-                    .class(
-                      cn(
-                        "rounded-full px-1.5 py-0.5 text-[11px] font-medium tabular-nums",
-                        delta.positive
-                          ? "bg-success-soft text-success-text"
-                          : "bg-danger-soft text-danger-text",
-                      ),
-                    )
-                    .children(delta.text),
-            ),
-        );
+      Card(h, {
+        class: "flex flex-col gap-1 rounded-control bg-surface-subtle p-3 shadow-none",
+      }).children(
+        h.span.class("text-[11px] font-medium text-ink-tertiary").children(label),
+        h.div
+          .class("flex items-baseline justify-between gap-2")
+          .children(
+            h.span
+              .class("text-lg font-semibold tracking-[-0.02em] text-ink-primary tabular-nums")
+              .children(value),
+            delta === null
+              ? undefined
+              : h.span
+                  .class(
+                    cn(
+                      "rounded-full px-1.5 py-0.5 text-[11px] font-medium tabular-nums",
+                      delta.positive
+                        ? "bg-success-soft text-success-text"
+                        : "bg-danger-soft text-danger-text",
+                    ),
+                  )
+                  .children(delta.text),
+          ),
+      );
 
     const buildKpis = (current: Totals, previous: Totals | undefined) => {
       const curEngagement = engagementOf(current);
@@ -548,11 +556,10 @@ export const AnalyticsScreen = Html.component({
                         .attr("aria-label", t("analytics.title"))
                         .class("grid grid-cols-2 gap-2.5 tablet:grid-cols-3 desktop:grid-cols-5")
                         .children(...buildKpis(selectedCurrent, selectedPrevious)),
-                  h.section
-                    .class(
-                      "flex flex-col gap-2 rounded-control border-[0.5px] border-hairline bg-canvas p-3",
-                    )
-                    .children(
+                  h.section.class("flex flex-col gap-2").children(
+                    Card(h, {
+                      class: "flex flex-col gap-2 rounded-control p-3 shadow-none",
+                    }).children(
                       h.div.class("flex flex-wrap items-center justify-between gap-2").children(
                         h.h2
                           .class("m-0 text-[13px] font-medium text-ink-primary")
@@ -582,83 +589,76 @@ export const AnalyticsScreen = Html.component({
                           : t("analytics.chartMetricReach"),
                       ),
                     ),
+                  ),
                   accounts.length === 0
                     ? undefined
-                    : h.section
-                        .class(
-                          "flex flex-col gap-2 rounded-control border-[0.5px] border-hairline bg-canvas p-3",
-                        )
-                        .children(
+                    : h.section.class("flex flex-col gap-2").children(
+                        Card(h, {
+                          class: "flex flex-col gap-2 rounded-control p-3 shadow-none",
+                        }).children(
                           h.h2
                             .class("m-0 text-[13px] font-medium text-ink-primary")
                             .children(t("analytics.channelsTitle")),
-                          h.div.class("w-full overflow-x-auto").children(
-                            h.table.class("w-full border-collapse text-left text-xs").children(
-                              h.thead.children(
-                                h.tr
-                                  .class("border-b-[0.5px] border-hairline text-ink-tertiary")
-                                  .children(
-                                    h.th
-                                      .attr("scope", "col")
-                                      .class("py-1.5 pr-3 font-medium")
-                                      .children(t("analytics.channels.channel")),
-                                    h.th
-                                      .attr("scope", "col")
-                                      .class("py-1.5 px-2 text-right font-medium")
-                                      .children(t("analytics.channels.followers")),
-                                    h.th
-                                      .attr("scope", "col")
-                                      .class("py-1.5 px-2 text-right font-medium")
-                                      .children(t("analytics.channels.posts")),
-                                    h.th
-                                      .attr("scope", "col")
-                                      .class("py-1.5 px-2 text-right font-medium")
-                                      .children(t("analytics.channels.impressions")),
-                                    h.th
-                                      .attr("scope", "col")
-                                      .class("py-1.5 pl-2 text-right font-medium")
-                                      .children(t("analytics.channels.engagement")),
+                          TableContainer(h, {
+                            label: t("analytics.channelsTitle"),
+                            class: "rounded-none border-0 bg-transparent",
+                          }).children(
+                            Table(h, { class: "text-xs" }).children(
+                              TableHeader(h).children(
+                                TableRow(h, { class: "hover:bg-transparent" }).children(
+                                  TableHead(h, { class: "h-7 px-0 pr-3" }).children(
+                                    t("analytics.channels.channel"),
                                   ),
+                                  TableHead(h, { class: "h-7 px-2 text-right" }).children(
+                                    t("analytics.channels.followers"),
+                                  ),
+                                  TableHead(h, { class: "h-7 px-2 text-right" }).children(
+                                    t("analytics.channels.posts"),
+                                  ),
+                                  TableHead(h, { class: "h-7 px-2 text-right" }).children(
+                                    t("analytics.channels.impressions"),
+                                  ),
+                                  TableHead(h, { class: "h-7 pr-0 pl-2 text-right" }).children(
+                                    t("analytics.channels.engagement"),
+                                  ),
+                                ),
                               ),
-                              h.tbody.children(
+                              TableBody(h).children(
                                 ...accounts.map((line) => {
                                   const summary = channelSummaryOf(line.socialAccountId, roster);
                                   const platform = platformMetaOf(line.platform);
-                                  return h.tr
+                                  return TableRow(h)
                                     .key(`ch-row-${line.socialAccountId}`)
-                                    .class("border-b-[0.5px] border-hairline last:border-b-0")
                                     .children(
-                                      h.td
-                                        .class("py-2 pr-3")
-                                        .children(
-                                          Badge(h).children(
-                                            BadgeDot(h, platform.color),
-                                            summary.label,
-                                          ),
+                                      TableCell(h, { class: "px-0 pr-3 text-xs" }).children(
+                                        Badge(h).children(
+                                          BadgeDot(h, platform.color),
+                                          summary.label,
                                         ),
-                                      h.td
-                                        .class("py-2 px-2 text-right text-ink-primary tabular-nums")
-                                        .children(formatCount(line.followers)),
-                                      h.td
-                                        .class("py-2 px-2 text-right text-ink-primary tabular-nums")
-                                        .children(formatCount(line.totals.posts)),
-                                      h.td
-                                        .class("py-2 px-2 text-right text-ink-primary tabular-nums")
-                                        .children(formatCount(line.totals.impressions)),
-                                      h.td
-                                        .class("py-2 pl-2 text-right text-ink-primary tabular-nums")
-                                        .children(formatCount(engagementOf(line.totals))),
+                                      ),
+                                      TableCell(h, {
+                                        class: "px-2 text-right text-xs",
+                                      }).children(formatCount(line.followers)),
+                                      TableCell(h, {
+                                        class: "px-2 text-right text-xs",
+                                      }).children(formatCount(line.totals.posts)),
+                                      TableCell(h, {
+                                        class: "px-2 text-right text-xs",
+                                      }).children(formatCount(line.totals.impressions)),
+                                      TableCell(h, {
+                                        class: "pr-0 pl-2 text-right text-xs",
+                                      }).children(formatCount(engagementOf(line.totals))),
                                     );
                                 }),
                               ),
                             ),
                           ),
                         ),
-                  h.section
-                    .class(
-                      "flex flex-col gap-2 rounded-control border-[0.5px] border-hairline bg-canvas p-3",
-                    )
-                    .children(
+                      ),
+                  h.section.class("flex flex-col gap-2").children(
+                    Card(h, {
+                      class: "flex flex-col gap-2 rounded-control p-3 shadow-none",
+                    }).children(
                       h.h2
                         .class("m-0 text-[13px] font-medium text-ink-primary")
                         .children(t("analytics.postsTitle")),
@@ -666,35 +666,31 @@ export const AnalyticsScreen = Html.component({
                         ? h.p
                             .class("m-0 py-4 text-xs text-ink-tertiary")
                             .children(t("analytics.postsEmpty"))
-                        : h.div.class("w-full overflow-x-auto").children(
-                            h.table.class("w-full border-collapse text-left text-xs").children(
-                              h.thead.children(
-                                h.tr
-                                  .class("border-b-[0.5px] border-hairline text-ink-tertiary")
-                                  .children(
-                                    h.th
-                                      .attr("scope", "col")
-                                      .class("py-1.5 pr-3 font-medium")
-                                      .children(t("analytics.posts.post")),
-                                    h.th
-                                      .attr("scope", "col")
-                                      .class("py-1.5 px-2 font-medium")
-                                      .children(t("analytics.posts.published")),
-                                    h.th
-                                      .attr("scope", "col")
-                                      .class("py-1.5 px-2 text-right font-medium")
-                                      .children(t("analytics.posts.impressions")),
-                                    h.th
-                                      .attr("scope", "col")
-                                      .class("py-1.5 px-2 text-right font-medium")
-                                      .children(t("analytics.posts.engagement")),
-                                    h.th
-                                      .attr("scope", "col")
-                                      .class("py-1.5 pl-2 text-right font-medium")
-                                      .children(t("analytics.posts.rate")),
+                        : TableContainer(h, {
+                            label: t("analytics.postsTitle"),
+                            class: "rounded-none border-0 bg-transparent",
+                          }).children(
+                            Table(h, { class: "text-xs" }).children(
+                              TableHeader(h).children(
+                                TableRow(h, { class: "hover:bg-transparent" }).children(
+                                  TableHead(h, { class: "h-7 px-0 pr-3" }).children(
+                                    t("analytics.posts.post"),
                                   ),
+                                  TableHead(h, { class: "h-7 px-2" }).children(
+                                    t("analytics.posts.published"),
+                                  ),
+                                  TableHead(h, { class: "h-7 px-2 text-right" }).children(
+                                    t("analytics.posts.impressions"),
+                                  ),
+                                  TableHead(h, { class: "h-7 px-2 text-right" }).children(
+                                    t("analytics.posts.engagement"),
+                                  ),
+                                  TableHead(h, { class: "h-7 pr-0 pl-2 text-right" }).children(
+                                    t("analytics.posts.rate"),
+                                  ),
+                                ),
                               ),
-                              h.tbody.children(
+                              TableBody(h).children(
                                 ...publishedPosts.map((row) => {
                                   const platform = platformMetaOf(row.platform);
                                   const safeLink =
@@ -703,11 +699,10 @@ export const AnalyticsScreen = Html.component({
                                     row.latest === null ? null : engagementRateOf(row.latest);
                                   const eng = row.latest === null ? null : engagementOf(row.latest);
                                   const postCode = shortEntityCode(row.postId ?? row.targetId);
-                                  return h.tr
+                                  return TableRow(h)
                                     .key(`post-an-${row.targetId}`)
-                                    .class("border-b-[0.5px] border-hairline last:border-b-0")
                                     .children(
-                                      h.td.class("py-2 pr-3").children(
+                                      TableCell(h, { class: "px-0 pr-3 text-xs" }).children(
                                         h.div.class("flex items-center gap-1.5").children(
                                           Badge(h).children(BadgeDot(h, platform.color), postCode),
                                           safeLink === null
@@ -730,26 +725,27 @@ export const AnalyticsScreen = Html.component({
                                                 ),
                                         ),
                                       ),
-                                      h.td
-                                        .class("py-2 px-2 text-ink-secondary tabular-nums")
-                                        .children(
-                                          formatShortDate(DateTime.toEpochMillis(row.publishedAt)),
-                                        ),
-                                      h.td
-                                        .class("py-2 px-2 text-right text-ink-primary tabular-nums")
-                                        .children(formatCount(row.latest?.impressions ?? null)),
-                                      h.td
-                                        .class("py-2 px-2 text-right text-ink-primary tabular-nums")
-                                        .children(formatCount(eng)),
-                                      h.td
-                                        .class("py-2 pl-2 text-right text-ink-primary tabular-nums")
-                                        .children(formatRate(rate)),
+                                      TableCell(h, {
+                                        class: "px-2 text-xs text-ink-secondary",
+                                      }).children(
+                                        formatShortDate(DateTime.toEpochMillis(row.publishedAt)),
+                                      ),
+                                      TableCell(h, {
+                                        class: "px-2 text-right text-xs",
+                                      }).children(formatCount(row.latest?.impressions ?? null)),
+                                      TableCell(h, {
+                                        class: "px-2 text-right text-xs",
+                                      }).children(formatCount(eng)),
+                                      TableCell(h, {
+                                        class: "pr-0 pl-2 text-right text-xs",
+                                      }).children(formatRate(rate)),
                                     );
                                 }),
                               ),
                             ),
                           ),
                     ),
+                  ),
                 ),
         ),
     );

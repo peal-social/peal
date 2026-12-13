@@ -11,21 +11,29 @@ type ButtonBuilder<Msg, R = never> = Html.Element<
   "button"
 >;
 
+export type SwitchSize = "sm" | "default";
+
 /**
- * Compact 28×16px Peal switch built on `effect/ui/kit` `Switch` (matching
- * popover display-option switches with Peal brand accent when checked).
+ * Peal switch built on `effect/ui/kit` `Switch`:
+ * - Filled WCAG 1.4.11-compliant pill track (`bg-control` unchecked >= 3.08:1,
+ *   `bg-brand` checked >= 3.04:1 across canvas, subtle, and overlay surfaces)
+ *   with a crisp pure-white sliding thumb.
+ * - `size: "default"` (`32×18px`, `14px` thumb) for Settings & forms.
+ * - `size: "sm"` (`28×16px`, `12px` thumb) for compact popovers (`DisplayPopover`).
  */
 export const Switch = <Msg, R = never>(
   h: Html.H<Msg>,
   options: {
     readonly props: SwitchProps;
+    readonly size?: SwitchSize | undefined;
     readonly element?: ButtonBuilder<Msg, R> | undefined;
     readonly label?: string | undefined;
     readonly class?: string | undefined;
     readonly onToggle?: ((event: { readonly checked: boolean }) => Msg) | undefined;
   },
-) =>
-  KitSwitch(h, {
+) => {
+  const isSm = options.size === "sm";
+  return KitSwitch(h, {
     props: options.props,
     onToggle: options.onToggle,
     view: (parts) =>
@@ -35,9 +43,14 @@ export const Switch = <Msg, R = never>(
             .attrs(definedAttrs({ "aria-label": options.label }))
             .class(
               cn(
-                "relative inline-flex h-[16px] w-[28px] shrink-0 cursor-pointer items-center rounded-full " +
-                  "bg-canvas p-[2px] ring-1 ring-inset ring-ink-tertiary transition-[background-color,box-shadow] duration-[var(--peal-duration-fast)] " +
-                  "data-[checked]:bg-brand data-[checked]:ring-0 data-[disabled]:cursor-not-allowed data-[disabled]:opacity-45",
+                "relative inline-flex shrink-0 cursor-pointer items-center rounded-full bg-control p-[2px] " +
+                  "transition-[background-color] duration-[var(--peal-duration-fast)] ease-[var(--peal-ease-out)] " +
+                  "enabled:hover:bg-[color-mix(in_srgb,var(--peal-border-control)_88%,black)] " +
+                  "dark:enabled:hover:bg-[color-mix(in_srgb,var(--peal-border-control)_88%,white)] " +
+                  "data-[checked]:bg-brand data-[checked]:enabled:hover:bg-brand-hover " +
+                  "dark:data-[checked]:enabled:hover:bg-[color-mix(in_srgb,var(--peal-accent)_88%,white)] " +
+                  "data-[disabled]:cursor-not-allowed data-[disabled]:opacity-45",
+                isSm ? "h-[16px] w-[28px]" : "h-[18px] w-[32px]",
                 options.class,
               ),
             ),
@@ -45,10 +58,15 @@ export const Switch = <Msg, R = never>(
         .children(
           parts.thumb(
             h.span.class(
-              "pointer-events-none block size-[12px] rounded-full bg-ink-tertiary " +
-                "transition-[translate,background-color] duration-[var(--peal-duration-fast)] ease-[var(--peal-ease-out)] " +
-                "data-[checked]:translate-x-[12px] data-[checked]:bg-white data-[checked]:shadow-xs",
+              cn(
+                "pointer-events-none block rounded-full bg-white shadow-xs " +
+                  "transition-[translate] duration-[var(--peal-duration-fast)] ease-[var(--peal-ease-out)]",
+                isSm
+                  ? "size-[12px] data-[checked]:translate-x-[12px]"
+                  : "size-[14px] data-[checked]:translate-x-[14px]",
+              ),
             ),
           ),
         ),
   });
+};

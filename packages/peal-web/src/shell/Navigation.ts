@@ -3,7 +3,6 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { Command, Router, Subscription, UiSchema, type View } from "effect/ui";
 import { Html, HtmlSubscription } from "effect/ui/html";
-import { Collapsible, Drawer, Menu, TooltipProvider } from "effect/ui/kit";
 import {
   Activity,
   Bell,
@@ -57,10 +56,23 @@ import {
 import { InboxUnreadProvider } from "#sync/domain";
 import { Avatar, initialsOf } from "#ui/avatar";
 import { Button } from "#ui/button";
-import { CollapsiblePanel, CollapsibleRoot, CollapsibleTrigger } from "#ui/collapsible";
-import { DrawerBackdrop, DrawerPopup, DrawerTitle, DrawerViewport } from "#ui/drawer";
+import {
+  Collapsible,
+  CollapsiblePanel,
+  CollapsibleRoot,
+  CollapsibleTrigger,
+} from "#ui/collapsible";
+import {
+  Drawer,
+  DrawerBackdrop,
+  DrawerPopup,
+  DrawerPortal,
+  DrawerTitle,
+  DrawerViewport,
+} from "#ui/drawer";
 import { Kbd } from "#ui/kbd";
 import {
+  Menu,
   MenuGroup,
   MenuGroupLabel,
   MenuItem,
@@ -70,7 +82,7 @@ import {
   MenuSeparator,
 } from "#ui/menu";
 import { ResizeHandle } from "#ui/resize-handle";
-import { TooltipButton, TooltipLink } from "#ui/tooltip";
+import { TooltipButton, TooltipLink, TooltipProvider } from "#ui/tooltip";
 
 export const DESKTOP_SIDEBAR_QUERY = "(width > 880px)";
 
@@ -1367,7 +1379,7 @@ export const TabletSidebarDrawer = Html.component({
         Settled: () => undefined,
       },
       view: (drawer) =>
-        drawer.portal(h.div)?.children(
+        DrawerPortal(h, drawer)?.children(
           DrawerBackdrop(h, drawer),
           DrawerViewport(h, drawer, { side: "left" }).children(
             DrawerPopup(h, drawer, { side: "left" }).children(

@@ -2,7 +2,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { Subscription, UiSchema, type Component, type View } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Tooltip as KitTooltip, type TooltipSide } from "effect/ui/kit";
+import { Tooltip, TooltipProvider, type TooltipSide } from "effect/ui/kit";
 import { cn } from "#lib/cn";
 import {
   Button,
@@ -14,7 +14,10 @@ import {
 import { Kbd } from "#ui/kbd";
 import { overlayPositionerClass } from "#ui/surface";
 
-export type TooltipParts = Component.Headless.Parts<typeof KitTooltip>;
+export { Tooltip, TooltipProvider };
+export type { TooltipSide };
+
+export type TooltipParts = Component.Headless.Parts<typeof Tooltip>;
 
 interface ClassOption {
   readonly class?: string | undefined;
@@ -115,7 +118,7 @@ export const PopoverTriggerTooltip = <Msg>(
     readonly renderTrigger: (tooltip: TooltipParts) => View.Content<Msg>;
   },
 ) =>
-  KitTooltip(h, {
+  Tooltip(h, {
     key: options.key,
     props: {
       open: options.open && !options.popoverOpen,
@@ -203,7 +206,7 @@ export const TooltipButton = Html.component({
     const size: ButtonSize = h.props.size ?? "icon-pill";
     const buttonDisabled = h.props.disabled === true;
     const tipDisabled = buttonDisabled || h.props.tooltipDisabled === true;
-    return KitTooltip(h, {
+    return Tooltip(h, {
       key: "btn-tooltip",
       props: {
         open: model.open && !tipDisabled,
@@ -304,7 +307,7 @@ export const TooltipLink = Html.component({
   view: (h, model) => {
     const side: TooltipSide = h.props.side ?? "right";
     const tipDisabled = h.props.tooltipDisabled === true;
-    return KitTooltip(h, {
+    return Tooltip(h, {
       key: "link-tooltip",
       props: {
         open: model.open && !tipDisabled,
