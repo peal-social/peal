@@ -2,11 +2,11 @@ import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { NavigationMenu as KitNavigationMenu } from "effect/ui/kit";
 import { ChevronDown } from "lucide";
-
-export { KitNavigationMenu as NavigationMenu };
 import { cn } from "#lib/cn";
 import { icon } from "#lib/icons";
 import { overlayPopupClass, overlayPositionerClass } from "#ui/surface";
+
+export { KitNavigationMenu as NavigationMenu };
 
 export type NavigationMenuParts = Component.Headless.Parts<typeof KitNavigationMenu>;
 

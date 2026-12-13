@@ -136,7 +136,7 @@ const RowContextMenuEvents = UiSchema.TaggedEnum({
 
 /**
  * Reusable row-level `ContextMenu` (right-click & `Shift+F10`) built on
- * `effect/ui/kit` `ContextMenu` and `#ui/menu`.
+ * `#ui/context-menu` and `#ui/menu`.
  */
 export const RowContextMenu = Html.component({
   name: "RowContextMenu",
@@ -221,7 +221,7 @@ export interface CollectionListOptions<T, Msg> {
 }
 
 /**
- * Dense grouped virtualized list built directly on `effect/ui/kit` `VirtualList`:
+ * Dense grouped virtualized list built on `#ui/virtual-list`:
  * - Inset collapsible group headers (`mx-2`, `h-9`, `rounded-control`, `bg-surface-subtle`)
  * - Inset `44px` rows (`mx-2`, `rounded-control`) with sibling Checkbox + Row button
  *   (valid non-nested interactive HTML, zero event-bubbling collisions)

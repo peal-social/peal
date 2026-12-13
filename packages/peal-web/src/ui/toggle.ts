@@ -32,7 +32,7 @@ export const toggleClass = (
     "peal-motion-interactive inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 " +
       "rounded-control font-medium whitespace-nowrap select-none " +
       "disabled:pointer-events-none disabled:opacity-45 data-[disabled]:pointer-events-none data-[disabled]:opacity-45 " +
-      "[&_svg]:size-3.5 [&_svg]:shrink-0",
+      "[&_svg:not([class*='size-'])]:size-3.5 [&_svg]:shrink-0",
     toggleVariants[options.variant ?? "default"],
     toggleSizes[options.size ?? "sm"],
     options.class,

@@ -13,7 +13,6 @@ import {
   TestImages,
   TestMediaQueries,
 } from "effect/ui/html/testing";
-import { Dialog } from "effect/ui/kit";
 import { Locator, TestHost } from "effect/ui/testing";
 import { App, defaultRoute } from "../src/App.ts";
 import { AuthProvider } from "../src/auth/AuthProvider.ts";
@@ -32,7 +31,13 @@ import {
 } from "../src/shell/sections.ts";
 import { OfflineConnectCommandsLayer } from "../src/sync/connect.ts";
 import { DefaultTestWorkspaceDomainsLayer } from "../src/sync/workspace-layers.ts";
-import { DialogBackdrop, DialogPopup, DialogTitle, DialogViewport } from "../src/ui/dialog.ts";
+import {
+  Dialog,
+  DialogBackdrop,
+  DialogPopup,
+  DialogTitle,
+  DialogViewport,
+} from "../src/ui/dialog.ts";
 import { ResizeHandleSurface } from "../src/ui/resize-handle.ts";
 
 const DefaultTestDomainsAndConnectLayer = Layer.merge(

@@ -98,7 +98,7 @@ import {
   SelectPositioner,
   SelectTrigger,
 } from "#ui/select";
-import { makeTabs } from "#ui/tabs";
+import { makeTabs, TabsRoot } from "#ui/tabs";
 import { ToastProvider, toastError, toastSuccess } from "#ui/toast";
 import { Toggle } from "#ui/toggle";
 
@@ -1234,7 +1234,7 @@ const SettingsMembersTab = Html.component({
                         : undefined,
                     ),
                 ),
-                h.div.class("flex shrink-0 items-center gap-2").children(
+                h.div.class("flex flex-wrap shrink-0 items-center gap-2").children(
                   renderRoleSelect({
                     selectKey: `member:${rawUserId}`,
                     value: memberRole,
@@ -1448,26 +1448,25 @@ const SettingsKeysTab = Html.component({
         ? undefined
         : Alert(h, {
             variant: "info",
-            role: "status",
+            role: "none",
             class: "flex-col items-stretch gap-2 rounded-canvas border border-brand p-4 text-xs",
-          })
-            .attr("aria-live", "polite")
-            .children(
-              h.span
-                .class("font-medium text-brand-soft-foreground")
-                .children(t("settings.keys.secretBanner")),
-              h.code
-                .class(
-                  "break-all rounded-control bg-canvas px-2.5 py-1.5 font-mono text-xs text-ink-primary",
-                )
-                .children(Redacted.value(model.revealedKeySecret)),
-              Button(h, {
-                variant: "pill",
-                size: "pill",
-                class: "self-start text-ink-primary",
-                onPress: KeysTabMsg.DismissedKeySecret(),
-              }).children(t("settings.keys.dismissSecret")),
-            ),
+          }).children(
+            h.span
+              .attrs({ role: "status", "aria-live": "polite" })
+              .class("font-medium text-brand-soft-foreground")
+              .children(t("settings.keys.secretBanner")),
+            h.code
+              .class(
+                "break-all rounded-control bg-canvas px-2.5 py-1.5 font-mono text-xs text-ink-primary",
+              )
+              .children(Redacted.value(model.revealedKeySecret)),
+            Button(h, {
+              variant: "pill",
+              size: "pill",
+              class: "self-start text-ink-primary",
+              onPress: KeysTabMsg.DismissedKeySecret(),
+            }).children(t("settings.keys.dismissSecret")),
+          ),
       forbidden
         ? undefined
         : settingsCard(
@@ -1745,26 +1744,25 @@ const SettingsWebhooksTab = Html.component({
         ? undefined
         : Alert(h, {
             variant: "info",
-            role: "status",
+            role: "none",
             class: "flex-col items-stretch gap-2 rounded-canvas border border-brand p-4 text-xs",
-          })
-            .attr("aria-live", "polite")
-            .children(
-              h.span
-                .class("font-medium text-brand-soft-foreground")
-                .children(t("settings.webhooks.secretBanner")),
-              h.code
-                .class(
-                  "break-all rounded-control bg-canvas px-2.5 py-1.5 font-mono text-xs text-ink-primary",
-                )
-                .children(Redacted.value(model.revealedWebhookSecret)),
-              Button(h, {
-                variant: "pill",
-                size: "pill",
-                class: "self-start text-ink-primary",
-                onPress: WebhooksTabMsg.DismissedWebhookSecret(),
-              }).children(t("settings.keys.dismissSecret")),
-            ),
+          }).children(
+            h.span
+              .attrs({ role: "status", "aria-live": "polite" })
+              .class("font-medium text-brand-soft-foreground")
+              .children(t("settings.webhooks.secretBanner")),
+            h.code
+              .class(
+                "break-all rounded-control bg-canvas px-2.5 py-1.5 font-mono text-xs text-ink-primary",
+              )
+              .children(Redacted.value(model.revealedWebhookSecret)),
+            Button(h, {
+              variant: "pill",
+              size: "pill",
+              class: "self-start text-ink-primary",
+              onPress: WebhooksTabMsg.DismissedWebhookSecret(),
+            }).children(t("settings.keys.dismissSecret")),
+          ),
       forbidden
         ? undefined
         : settingsCard(
@@ -2444,7 +2442,9 @@ export const SettingsScreen = Html.component({
             SettingsScreenMsg.SelectedTab({ tab: value, clearSearch: false }),
         },
         view: (tabParts) =>
-          tabParts.root(h.div.class("flex min-h-0 flex-1 flex-col sidebar:flex-row")).children(
+          TabsRoot(h, tabParts, {
+            class: "flex min-h-0 flex-1 flex-col sidebar:flex-row",
+          }).children(
             // Dedicated Settings navigation (`200px` sidebar on desktop, compact top header on narrow viewports)
             h.nav
               .attr("aria-label", t("settings.title"))

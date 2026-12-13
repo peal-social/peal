@@ -877,7 +877,6 @@ export const QuickPostDialog = Html.component({
                     h.div.class("flex w-fit items-center gap-2 py-1").children(
                       Switch(h, {
                         size: "sm",
-                        label: t("posts.composer.scheduleToggle"),
                         element: h.button.id("quick-post-schedule-toggle"),
                         props: {
                           checked: model.scheduleEnabled,
@@ -891,7 +890,7 @@ export const QuickPostDialog = Html.component({
                           cn(
                             "inline-flex items-center gap-1.5 text-xs font-medium text-ink-secondary select-none",
                             model.submitting || (!model.scheduleEnabled && !hasChannels)
-                              ? "cursor-not-allowed opacity-50"
+                              ? "cursor-not-allowed opacity-45"
                               : "cursor-pointer hover:text-ink-primary",
                           ),
                         )
@@ -921,20 +920,15 @@ export const QuickPostDialog = Html.component({
                         )
                       : undefined,
                   ),
-                  h.div
-                    .attrs({ "aria-live": "assertive", "aria-atomic": "true" })
-                    .class(model.error === null ? "sr-only" : undefined)
-                    .children(
-                      model.error === null
-                        ? undefined
-                        : Alert(h, {
-                            variant: "danger",
-                            role: "alert",
-                            class: "rounded-control border-0 px-3 py-2 text-xs break-words",
-                          })
-                            .id("quick-post-error")
-                            .children(model.error),
-                    ),
+                  model.error === null
+                    ? undefined
+                    : Alert(h, {
+                        variant: "danger",
+                        role: "alert",
+                        class: "rounded-control border-0 px-3 py-2 text-xs break-words",
+                      })
+                        .id("quick-post-error")
+                        .children(model.error),
                   DialogFooter(h).children(
                     Button(h, {
                       variant: "secondary",

@@ -8,7 +8,7 @@ const base =
   "font-medium whitespace-nowrap no-underline select-none cursor-pointer peal-motion-interactive " +
   "active:scale-[0.98] disabled:pointer-events-none disabled:opacity-45 " +
   "data-[disabled]:pointer-events-none data-[disabled]:opacity-45 " +
-  "[&_svg]:size-3.5 [&_svg]:shrink-0 " +
+  "[&_svg:not([class*='size-'])]:size-3.5 [&_svg]:shrink-0 " +
   "data-[loading]:before:size-3 data-[loading]:before:animate-spin data-[loading]:before:rounded-full " +
   "data-[loading]:before:border-2 data-[loading]:before:border-current data-[loading]:before:border-r-transparent";
 

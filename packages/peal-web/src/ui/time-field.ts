@@ -1,10 +1,16 @@
 import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import { type InputElement, TimeField } from "effect/ui/kit";
+import {
+  formatTimeOfDay,
+  type InputElement,
+  TimeField,
+  TimeOfDay,
+  timeOfDayParts,
+} from "effect/ui/kit";
 import { cn } from "#lib/cn";
 import { definedAttrs, fieldControlClass } from "#ui/surface";
 
-export { TimeField };
+export { formatTimeOfDay, TimeField, TimeOfDay, timeOfDayParts };
 
 export type TimeFieldParts = Component.Headless.Parts<typeof TimeField>;
 

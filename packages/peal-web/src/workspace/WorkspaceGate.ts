@@ -314,20 +314,15 @@ const CreateWorkspaceCard = Html.component({
                     onUpdate: ({ value }) => CreateWorkspaceCardMsg.SlugChanged({ value }),
                   }),
                 ),
-              h.div
-                .attrs({ "aria-live": "assertive", "aria-atomic": "true" })
-                .class(model.error === null ? "sr-only" : undefined)
-                .children(
-                  model.error === null
-                    ? undefined
-                    : Alert(h, {
-                        variant: "danger",
-                        role: "alert",
-                        class: "rounded-control border-0 px-3 py-2 text-xs break-words",
-                      })
-                        .id("workspace-form-error")
-                        .children(model.error),
-                ),
+              model.error === null
+                ? undefined
+                : Alert(h, {
+                    variant: "danger",
+                    role: "alert",
+                    class: "rounded-control border-0 px-3 py-2 text-xs break-words",
+                  })
+                    .id("workspace-form-error")
+                    .children(model.error),
               Button(h, {
                 variant: "default",
                 size: "lg",

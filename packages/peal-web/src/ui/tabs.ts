@@ -11,8 +11,11 @@ interface ClassOption {
   readonly class?: string | undefined;
 }
 
-export const TabsRoot = <Msg>(h: Html.H<Msg>, tabs: TabsParts, options: ClassOption = {}) =>
-  tabs.root(h.div.class(cn("w-full", options.class)));
+export const TabsRoot = <Msg>(
+  h: Html.H<Msg>,
+  tabs: Pick<TabsParts, "root">,
+  options: ClassOption = {},
+) => tabs.root(h.div.class(cn("w-full", options.class)));
 
 /**
  * Full-pill segmented tab rail used inside Display popovers and Split Inspector.

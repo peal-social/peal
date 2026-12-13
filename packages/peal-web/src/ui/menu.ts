@@ -1,11 +1,11 @@
 import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import { Menu, type MenuTriggerOptions } from "effect/ui/kit";
+import { Menu, menuFilter, type MenuTriggerOptions } from "effect/ui/kit";
 import { cn } from "#lib/cn";
 import { type ButtonSize, type ButtonVariant, buttonVariants } from "#ui/button";
 import { overlayPopupClass, overlayPositionerClass } from "#ui/surface";
 
-export { Menu };
+export { Menu, menuFilter };
 
 /** Shared styling helpers for both `Menu` and `ContextMenu` from `effect/ui/kit`. */
 export type MenuParts = Component.Headless.Parts<typeof Menu>;

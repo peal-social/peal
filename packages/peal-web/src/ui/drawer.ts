@@ -1,9 +1,9 @@
 import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import { Drawer } from "effect/ui/kit";
+import { Drawer, DrawerProvider } from "effect/ui/kit";
 import { cn } from "#lib/cn";
 
-export { Drawer };
+export { Drawer, DrawerProvider };
 
 export type DrawerParts = Component.Headless.Parts<typeof Drawer>;
 

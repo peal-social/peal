@@ -3,8 +3,6 @@ import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { DatePicker as KitDatePicker, type InputElement } from "effect/ui/kit";
 import { Calendar as CalendarIcon } from "lucide";
-
-export { KitDatePicker as DatePicker };
 import { cn } from "#lib/cn";
 import { icon } from "#lib/icons";
 import {
@@ -15,6 +13,8 @@ import {
   CalendarPrevious,
 } from "#ui/calendar";
 import { definedAttrs, fieldControlClass, overlayPositionerClass } from "#ui/surface";
+
+export { KitDatePicker as DatePicker };
 
 export type DatePickerParts = Component.Headless.Parts<typeof KitDatePicker>;
 

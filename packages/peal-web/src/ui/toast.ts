@@ -1,12 +1,12 @@
 import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import { type ToastData, ToastProvider } from "effect/ui/kit";
+import { type ToastData, Toaster, ToasterRelay, ToastProvider } from "effect/ui/kit";
 import { AlertCircle, CheckCircle2, Info, X } from "lucide";
 import { cn } from "#lib/cn";
 import { t } from "#lib/i18n";
 import { icon } from "#lib/icons";
 
-export { ToastProvider };
+export { Toaster, ToasterRelay, ToastProvider };
 
 export type ToastProviderParts = Component.Headless.Parts<typeof ToastProvider>;
 export type ToastRequestMessage = Component.Shared.Receives<typeof ToastProvider>;

@@ -716,14 +716,13 @@ export const RichComposerEditor = Html.component({
           model.richMounted
             ? undefined
             : Textarea(h, {
+                variant: "embedded",
                 value: h.props.value,
                 rows: 4,
                 placeholder: h.props.placeholder,
                 disabled: h.props.disabled,
                 invalid: h.props.invalid,
                 onUpdate: ({ value }) => RichComposerMsg.TextChanged({ value }),
-                class:
-                  "block min-h-[112px] rounded-none border-0 bg-transparent outline-none focus-visible:outline-none",
               }).attrs({
                 id: h.props.inputId,
                 autofocus: h.props.autofocus === true ? "" : undefined,

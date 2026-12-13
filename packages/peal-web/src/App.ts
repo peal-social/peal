@@ -63,7 +63,7 @@ const AppContent = Html.component({
                     buttonVariants({
                       variant: "pill",
                       size: "pill",
-                      class: "mt-4 text-ink-primary",
+                      class: "mt-4 self-start text-ink-primary",
                     }),
                   )
                   .children(action.label),

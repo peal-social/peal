@@ -77,9 +77,8 @@ import {
 import { Empty } from "#ui/empty";
 import { EmptyMediaIllustration } from "#ui/empty-illustrations";
 import { AlertBanner, ToggleSwitchRow } from "#ui/feedback";
-import { Input } from "#ui/input";
+import { fileInputClass, Input } from "#ui/input";
 import { Separator } from "#ui/separator";
-import { fieldControlClass } from "#ui/surface";
 import { Textarea } from "#ui/textarea";
 
 const mediaTabs = [
@@ -671,10 +670,7 @@ const UploadMediaDialog = Html.component({
                             disabled: busy ? "" : undefined,
                           })
                           .value("")
-                          .class(
-                            `${fieldControlClass} block cursor-pointer py-2 text-xs file:mr-2.5 file:rounded-full ` +
-                              "file:border-0 file:bg-surface-control file:px-2.5 file:py-1 file:text-xs file:font-medium file:text-ink-primary",
-                          )
+                          .class(fileInputClass)
                           .on("change", ({ files }) => {
                             const picked = files[0];
                             return picked === undefined
@@ -711,15 +707,13 @@ const UploadMediaDialog = Html.component({
                       disabled: busy,
                       onToggle: UploadDialogMsg.ToggledAi(),
                     }),
-                    h.div.attrs({ "aria-live": "assertive", "aria-atomic": "true" }).children(
-                      model.error === null
-                        ? undefined
-                        : Alert(h, {
-                            variant: "danger",
-                            role: "alert",
-                            class: "rounded-control border-0 px-3 py-2 text-xs",
-                          }).children(model.error),
-                    ),
+                    model.error === null
+                      ? undefined
+                      : Alert(h, {
+                          variant: "danger",
+                          role: "alert",
+                          class: "rounded-control border-0 px-3 py-2 text-xs",
+                        }).children(model.error),
                     DialogFooter(h).children(
                       Button(h, {
                         variant: "ghost",
@@ -1117,15 +1111,13 @@ const MediaInspectorPanel = Html.component({
                 ),
               ),
             ),
-      h.div.attrs({ "aria-live": "assertive", "aria-atomic": "true" }).children(
-        model.error === null
-          ? undefined
-          : Alert(h, {
-              variant: "danger",
-              role: "alert",
-              class: "rounded-control border-0 px-3 py-2 text-xs",
-            }).children(model.error),
-      ),
+      model.error === null
+        ? undefined
+        : Alert(h, {
+            variant: "danger",
+            role: "alert",
+            class: "rounded-control border-0 px-3 py-2 text-xs",
+          }).children(model.error),
       Separator(h),
       model.confirmDelete && holders.length === 0
         ? h.div.class("flex items-center gap-1.5").children(

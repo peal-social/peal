@@ -645,20 +645,16 @@ const ConnectChannelDialog = Html.component({
     const chooseInvalid =
       model.error !== null && (model.errorField === "choose" || model.errorField === "general");
 
-    const alertRegion = h.div
-      .attrs({ "aria-live": "assertive", "aria-atomic": "true" })
-      .class(model.error === null ? "sr-only" : undefined)
-      .children(
-        model.error === null
-          ? undefined
-          : Alert(h, {
-              variant: "danger",
-              role: "alert",
-              class: "rounded-control border-0 px-3 py-2 text-xs break-words",
-            })
-              .id("connect-channel-error")
-              .children(model.error),
-      );
+    const alertRegion =
+      model.error === null
+        ? undefined
+        : Alert(h, {
+            variant: "danger",
+            role: "alert",
+            class: "rounded-control border-0 px-3 py-2 text-xs break-words",
+          })
+            .id("connect-channel-error")
+            .children(model.error);
 
     return Dialog(h, {
       key: `connect-channel-dialog-${h.props.openSeq}`,

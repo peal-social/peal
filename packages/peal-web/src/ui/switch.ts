@@ -16,7 +16,8 @@ export type SwitchSize = "sm" | "default";
 /**
  * Peal switch built on `effect/ui/kit` `Switch`:
  * - Filled WCAG 1.4.11-compliant pill track (`bg-control` unchecked >= 3.08:1,
- *   `bg-brand` checked) with a crisp pure-white sliding thumb.
+ *   `bg-brand` checked >= 3.04:1 across canvas, subtle, and overlay surfaces)
+ *   with a crisp pure-white sliding thumb.
  * - `size: "default"` (`32×18px`, `14px` thumb) for Settings & forms.
  * - `size: "sm"` (`28×16px`, `12px` thumb) for compact popovers (`DisplayPopover`).
  */
@@ -43,10 +44,12 @@ export const Switch = <Msg, R = never>(
             .class(
               cn(
                 "relative inline-flex shrink-0 cursor-pointer items-center rounded-full bg-control p-[2px] " +
-                  "transition-[background-color,filter] duration-[var(--peal-duration-fast)] ease-[var(--peal-ease-out)] " +
-                  "hover:brightness-95 dark:hover:brightness-110 " +
-                  "data-[checked]:bg-brand data-[disabled]:cursor-not-allowed data-[disabled]:opacity-45 " +
-                  "data-[disabled]:hover:brightness-100",
+                  "transition-[background-color] duration-[var(--peal-duration-fast)] ease-[var(--peal-ease-out)] " +
+                  "enabled:hover:bg-[color-mix(in_srgb,var(--peal-border-control)_88%,black)] " +
+                  "dark:enabled:hover:bg-[color-mix(in_srgb,var(--peal-border-control)_88%,white)] " +
+                  "data-[checked]:bg-brand data-[checked]:enabled:hover:bg-brand-hover " +
+                  "dark:data-[checked]:enabled:hover:bg-[color-mix(in_srgb,var(--peal-accent)_88%,white)] " +
+                  "data-[disabled]:cursor-not-allowed data-[disabled]:opacity-45",
                 isSm ? "h-[16px] w-[28px]" : "h-[18px] w-[32px]",
                 options.class,
               ),

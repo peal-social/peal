@@ -234,7 +234,7 @@ export const ComboboxGroup = <Msg>(
 ) =>
   combobox.group({
     group: options.group,
-    element: h.div.class(cn("flex flex-col gap-0.5 py-0.5", options.class)),
+    element: h.div.class(cn("flex shrink-0 flex-col gap-0.5 py-0.5", options.class)),
   });
 
 export const ComboboxGroupLabel = <Msg>(
@@ -245,7 +245,10 @@ export const ComboboxGroupLabel = <Msg>(
   combobox.groupLabel({
     group: options.group,
     element: h.div.class(
-      cn("px-2 pt-1.5 pb-0.5 text-[11px] font-medium text-ink-tertiary select-none", options.class),
+      cn(
+        "shrink-0 px-2 pt-1.5 pb-0.5 text-[11px] font-medium text-ink-tertiary select-none",
+        options.class,
+      ),
     ),
   });
 

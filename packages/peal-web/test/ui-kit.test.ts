@@ -1498,7 +1498,7 @@ describe("peal-web complete UI kit behavioral contracts", () => {
   );
 
   it.effect(
-    "drives field-variant SelectTrigger and ToggleSwitchRow with real Switch semantics, label association, aria-describedby, and disabled guards",
+    "drives field-variant SelectTrigger, ToggleSwitchRow, disabled Textarea gating, and non-live Alert role='none'",
     () =>
       Effect.gen(function* () {
         const Msg = UiSchema.TaggedEnum({
@@ -1506,6 +1506,7 @@ describe("peal-web complete UI kit behavioral contracts", () => {
           SetRole: { value: Schema.String },
           ToggledActive: {},
           ToggledDisabled: {},
+          UpdatedLockedNotes: { value: Schema.String },
         });
 
         const Harness = Html.component({
@@ -1515,16 +1516,24 @@ describe("peal-web complete UI kit behavioral contracts", () => {
             role: Schema.String,
             active: Schema.Boolean,
             disabledToggleCount: Schema.Finite,
+            lockedNotes: Schema.String,
           }),
           message: Msg,
         }).make({
-          init: () => ({ open: false, role: "editor", active: false, disabledToggleCount: 0 }),
+          init: () => ({
+            open: false,
+            role: "editor",
+            active: false,
+            disabledToggleCount: 0,
+            lockedNotes: "Initial note",
+          }),
           update: {
             SetOpen: ($, { open }) => $.evolve({ open }),
             SetRole: ($, { value }) => $.evolve({ role: value, open: false }),
             ToggledActive: ($) => $.evolve({ active: !$.model.active }),
             ToggledDisabled: ($) =>
               $.evolve({ disabledToggleCount: $.model.disabledToggleCount + 1 }),
+            UpdatedLockedNotes: ($, { value }) => $.evolve({ lockedNotes: value }),
           },
           view: (h, model) =>
             h.div.children(
@@ -1579,9 +1588,22 @@ describe("peal-web complete UI kit behavioral contracts", () => {
                 disabled: true,
                 onToggle: Msg.ToggledDisabled(),
               }),
+              Textarea(h, {
+                label: "Locked notes",
+                value: model.lockedNotes,
+                disabled: true,
+                onUpdate: ({ value }) => Msg.UpdatedLockedNotes({ value }),
+              }),
+              Alert(h, { variant: "info", role: "none" })
+                .attr("data-testid", "secret-box")
+                .children(
+                  h.span.attrs({ role: "status" }).children("Copy your secret now."),
+                  h.code.children("secret_synthetic_token"),
+                ),
               h.span
                 .attr("data-testid", "disabled-count")
                 .children(String(model.disabledToggleCount)),
+              h.span.attr("data-testid", "locked-notes").children(model.lockedNotes),
             ),
         });
 
@@ -1596,12 +1618,14 @@ describe("peal-web complete UI kit behavioral contracts", () => {
         yield* play.click(HtmlLocator.role("option", { name: "Admin" }));
         yield* play.expect(combo).toHaveText(/Admin/u);
 
-        // ToggleSwitchRow renders real Switch with id, linked aria-describedby hint, and toggles state
+        // ToggleSwitchRow renders real Switch with aria-labelledby + aria-describedby hint (no duplicate aria-label) and toggles state
         const activeSwitch = HtmlLocator.role("switch", { name: "Require two-step" });
         yield* play.expect(activeSwitch).toHaveAttributes({
           id: "two-step-switch",
           "aria-checked": "false",
+          "aria-labelledby": "two-step-switch-label",
           "aria-describedby": "two-step-switch-hint",
+          "aria-label": false,
         });
         yield* play.click(activeSwitch);
         yield* play.expect(activeSwitch).toHaveAttribute("aria-checked", "true");
@@ -1615,6 +1639,20 @@ describe("peal-web complete UI kit behavioral contracts", () => {
         const disabledClick = yield* Effect.exit(play.click(lockedSwitch));
         expect(Exit.isFailure(disabledClick)).toBe(true);
         yield* play.expect(Locator.testId("disabled-count")).toHaveText("0");
+
+        // Disabled Textarea sets native disabled + data-disabled and omits input handler (matching Input)
+        const lockedTextarea = HtmlLocator.role("textbox", { name: "Locked notes" });
+        yield* play.expect(lockedTextarea).toHaveAttributes({
+          disabled: "",
+          "data-disabled": "",
+        });
+        const disabledType = yield* Effect.exit(play.type(lockedTextarea, "Mutated"));
+        expect(Exit.isFailure(disabledType)).toBe(true);
+        yield* play.expect(Locator.testId("locked-notes")).toHaveText("Initial note");
+
+        // Alert with role="none" omits live-region role on the outer box so secret tokens stay outside role="status"
+        yield* play.expect(Locator.testId("secret-box")).toHaveAttribute("role", false);
+        yield* play.expect(HtmlLocator.role("status")).toHaveText("Copy your secret now.");
       }).pipe(Effect.provide(TestHost.layer())),
   );
 
@@ -1632,13 +1670,23 @@ describe("peal-web complete UI kit behavioral contracts", () => {
         } else if (entry.isFile() && entry.name.endsWith(".ts")) {
           const rel = path.relative(srcRoot, fullPath);
           const content = fs.readFileSync(fullPath, "utf8");
-          if (/from\s+["']effect\/ui\/kit["']/u.test(content)) {
-            violations.push(`${rel}: direct import from "effect/ui/kit" (use #ui/* instead)`);
+          if (/["']effect\/ui\/kit(?:\/[^"']*)?["']/u.test(content)) {
+            violations.push(`${rel}: direct reference to "effect/ui/kit" (use #ui/* instead)`);
           }
-          if (/\bh\.(select|textarea|table)\b/u.test(content)) {
-            violations.push(`${rel}: raw h.select/h.textarea/h.table (use #ui/* instead)`);
+          if (
+            /\bh\.(select|option|optgroup|textarea|table|thead|tbody|tfoot|tr|th|td|caption)\b/u.test(
+              content,
+            ) ||
+            /\bh\.el\(\s*["'](select|option|optgroup|textarea|table|thead|tbody|tfoot|tr|th|td|caption)["']/u.test(
+              content,
+            )
+          ) {
+            violations.push(`${rel}: raw select/textarea/table element (use #ui/* instead)`);
           }
-          if (/role\s*:\s*["']switch["']/u.test(content)) {
+          if (
+            /["']?role["']?\s*:\s*["']switch["']/u.test(content) ||
+            /\.attr\(\s*["']role["']\s*,\s*["']switch["']/u.test(content)
+          ) {
             violations.push(
               `${rel}: hand-rolled role="switch" (use #ui/switch or ToggleSwitchRow)`,
             );

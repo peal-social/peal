@@ -8,16 +8,25 @@ import { Button } from "#ui/button";
 import { definedAttrs } from "#ui/surface";
 import { Switch } from "#ui/switch";
 
+const hashLabelFallback = (label: string): string => {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < label.length; i += 1) {
+    hash ^= label.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(36);
+};
+
 const slugifySwitchId = (label: string): string => {
   const slug = label
     .toLowerCase()
     .replaceAll(/[^a-z0-9]+/gu, "-")
     .replaceAll(/^-+|-+$/gu, "");
-  return `peal-switch-${slug || "toggle"}`;
+  return `peal-switch-${slug || hashLabelFallback(label)}`;
 };
 
 /**
- * Shared accessible alert banner (`aria-live="assertive"` + `role="alert"`)
+ * Shared accessible alert banner (`role="alert"`, single live region)
  * built on `#ui/alert` with optional dismiss button, reused across workspace screens.
  */
 export const AlertBanner = <Msg>(
@@ -28,42 +37,38 @@ export const AlertBanner = <Msg>(
     readonly class?: string | undefined;
   },
 ) =>
-  h.div
-    .attrs({ "aria-live": "assertive", "aria-atomic": "true" })
-    .class(options.message === null ? "sr-only" : undefined)
-    .children(
-      options.message === null
-        ? undefined
-        : Alert(h, {
-            variant: "danger",
-            role: "alert",
-            class: cn(
-              "mx-3 mt-2 items-start justify-between rounded-control border-0 px-3 py-1.5 text-xs [&_svg]:size-3.5",
-              options.class,
-            ),
-          }).children(
-            h.div
-              .class("flex min-w-0 flex-1 items-start gap-2")
-              .children(
-                icon(h, AlertCircle, { class: "mt-0.5 size-3.5 shrink-0" }),
-                h.span.class("min-w-0 break-words").children(options.message),
-              ),
-            options.onDismiss === undefined
-              ? undefined
-              : Button(h, {
-                  variant: "ghost",
-                  size: "icon-xs",
-                  onPress: options.onDismiss,
-                })
-                  .attr("aria-label", t("common.dismissError"))
-                  .children(icon(h, X, { class: "size-3" })),
+  options.message === null
+    ? undefined
+    : Alert(h, {
+        variant: "danger",
+        role: "alert",
+        class: cn(
+          "mx-3 mt-2 items-start justify-between rounded-control border-0 px-3 py-1.5 text-xs",
+          options.class,
+        ),
+      }).children(
+        h.div
+          .class("flex min-w-0 flex-1 items-start gap-2")
+          .children(
+            icon(h, AlertCircle, { class: "mt-0.5 size-3.5 shrink-0" }),
+            h.span.class("min-w-0 break-words").children(options.message),
           ),
-    );
+        options.onDismiss === undefined
+          ? undefined
+          : Button(h, {
+              variant: "ghost",
+              size: "icon-xs",
+              onPress: options.onDismiss,
+            })
+              .attr("aria-label", t("common.dismissError"))
+              .children(icon(h, X, { class: "size-3" })),
+      );
 
 /**
  * Shared labeled switch row built on `#ui/switch` (`Switch` from `effect/ui/kit`):
- * - Semantic row container with clickable `<label for={id}>` + optional `hint`
- *   linked via `aria-describedby` and an isolated Peal `Switch` on the right.
+ * - Semantic row container with clickable `<label for={id}>`, title linked via
+ *   `aria-labelledby`, optional `hint` linked via `aria-describedby`, and an
+ *   isolated Peal `Switch` on the right.
  * - `variant: "card"` (default): standalone bordered subtle card (`sm` switch).
  * - `variant: "row"`: borderless inset row meant for `divide-y-[0.5px]` Settings
  *   cards (`default` `32×18px` switch).
@@ -83,6 +88,7 @@ export const ToggleSwitchRow = <Msg>(
 ) => {
   const isRow = options.variant === "row";
   const switchId = options.id ?? slugifySwitchId(options.label);
+  const titleId = `${switchId}-label`;
   const hintId = options.hint === undefined ? undefined : `${switchId}-hint`;
   return h.div
     .class(
@@ -100,11 +106,11 @@ export const ToggleSwitchRow = <Msg>(
         .class(
           cn(
             "flex min-w-0 flex-1 flex-col gap-0.5 select-none",
-            options.disabled === true ? "cursor-not-allowed opacity-50" : "cursor-pointer",
+            options.disabled === true ? "cursor-not-allowed opacity-45" : "cursor-pointer",
           ),
         )
         .children(
-          h.span.class("font-medium text-ink-primary").children(options.label),
+          h.span.id(titleId).class("font-medium text-ink-primary").children(options.label),
           options.hint === undefined
             ? undefined
             : h.span
@@ -114,8 +120,13 @@ export const ToggleSwitchRow = <Msg>(
         ),
       Switch(h, {
         size: isRow ? "default" : "sm",
-        label: options.label,
-        element: h.button.attrs(definedAttrs({ id: switchId, "aria-describedby": hintId })),
+        element: h.button.attrs(
+          definedAttrs({
+            id: switchId,
+            "aria-labelledby": titleId,
+            "aria-describedby": hintId,
+          }),
+        ),
         props: {
           checked: options.checked,
           disabled: options.disabled,

@@ -378,7 +378,7 @@ const PaletteBody = Html.component({
             .item({
               value,
               element: h.div.class(
-                "mx-1.5 flex h-10 cursor-default items-center gap-2.5 rounded-control px-2.5 " +
+                "mx-1.5 flex h-10 shrink-0 cursor-default items-center gap-2.5 rounded-control px-2.5 " +
                   "text-[13px] text-ink-secondary outline-none select-none " +
                   "data-[highlighted]:bg-surface-overlay-control data-[highlighted]:text-ink-primary",
               ),
