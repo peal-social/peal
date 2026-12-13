@@ -28,6 +28,7 @@ import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { Entry as RosterEntrySchema } from "peal-domain-social-accounts/Account/Roster.view";
 import type { Entry as RosterEntry } from "peal-domain-social-accounts/Account/Roster.view";
 import { MemberApi as SocialAccountsApi } from "peal-domain-social-accounts/MemberApi.api";
+import { extractQueryDenialTag, isRejectionQueryCause } from "#sync/refusals";
 
 /**
  * Explicit PII-safe IndexedDB persistence allowlist audited by tests.
@@ -732,6 +733,14 @@ export const InboxUnreadProvider = Component.define({
       args: () => ({ input: {} }),
       restore: false,
       onChange: (result) => {
+        if (
+          AsyncResult.isFailure(result) &&
+          (isRejectionQueryCause(result.cause, "MissingPermission") ||
+            isRejectionQueryCause(result.cause, "ConsentNeeded") ||
+            extractQueryDenialTag(result.cause) !== null)
+        ) {
+          return InboxUnreadMsg.SyncedUnread({ hasUnread: false });
+        }
         const value = Option.getOrUndefined(AsyncResult.value(result));
         return InboxUnreadMsg.SyncedUnread({ hasUnread: value !== undefined && value.total > 0 });
       },

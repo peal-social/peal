@@ -26,20 +26,17 @@ import {
   FilteredFooter,
   FilterMenuPopover,
 } from "#collection/FilterBar";
-import type { CollectionIcon } from "#collection/icons";
 import {
   applyFilters,
   CollectionDisplaySchema,
   FilterRuleSchema,
   groupAndSortItems,
-  parseFilters,
   pruneSelection,
   removeFilterFacet,
   serializeFilters,
   toggleArrayValue,
   toggleFilterOperator,
   toggleFilterValue,
-  type FacetSpec,
   type FilterRule,
   type GroupSpec,
   type SortSpec,
@@ -53,9 +50,12 @@ import { channelSummaryOf, shortEntityCode } from "#lib/platforms";
 import { AppRoute } from "#routes";
 import {
   activeChannelsOfRoster,
+  buildPostFacets,
+  channelOptionsOfPosts,
   ComposeAutoOpener,
   displayStatusOf,
   formatPostDomainError,
+  parsePostUrlFilters,
   PendingPostActionSchema,
   PostInspectorPanel,
   QuickPostDialog,
@@ -241,76 +241,12 @@ const filterByTab = (items: ReadonlyArray<PostRow>, tab: string): ReadonlyArray<
   }
 };
 
-const channelOptionsOf = (
-  rows: ReadonlyArray<PostRow>,
-  roster: Readonly<Record<string, RosterEntry>>,
-  extraIds: ReadonlyArray<string> = [],
-): ReadonlyArray<{ readonly id: string; readonly label: string; readonly color: string }> => {
-  const ids = new Set<string>(Object.keys(roster));
-  for (const row of rows) {
-    for (const id of row.socialAccountIds) {
-      ids.add(id);
-    }
-  }
-  for (const id of extraIds) {
-    ids.add(id);
-  }
-  return [...ids]
-    .map((id) => {
-      const summary = channelSummaryOf(id, roster);
-      return { id, label: summary.label, color: summary.color };
-    })
-    .toSorted((a, b) => a.label.localeCompare(b.label));
-};
-
-const statusUrlFacet: FacetSpec<PostRow> & { readonly icon: CollectionIcon } = {
-  id: "status",
-  label: t("posts.facet.status"),
-  icon: "status",
-  options: statusOrder.map((key) => ({
-    value: key,
-    label: statusMeta[key].label,
-    color: statusMeta[key].color,
-  })),
-  extract: (row) => [row.status],
-};
-
-const buildDynamicFacets = (
-  rows: ReadonlyArray<PostRow>,
-  roster: Readonly<Record<string, RosterEntry>>,
-  rules: ReadonlyArray<FilterRule>,
-): ReadonlyArray<FacetSpec<PostRow> & { readonly icon: CollectionIcon }> => {
-  const ruleChannelIds = rules
-    .filter((rule) => rule.facet === "channel")
-    .flatMap((rule) => rule.values);
-  const channelOptions = channelOptionsOf(rows, roster, ruleChannelIds).map((opt) => ({
-    value: opt.id,
-    label: opt.label,
-    color: opt.color,
-  }));
-
-  return [
-    statusUrlFacet,
-    ...(channelOptions.length > 0
-      ? [
-          {
-            id: "channel",
-            label: t("posts.facet.channel"),
-            icon: "channel" as const,
-            options: channelOptions,
-            extract: (row: PostRow) => row.socialAccountIds,
-          },
-        ]
-      : []),
-  ];
-};
-
 const buildDynamicGroups = (
   rows: ReadonlyArray<PostRow>,
   roster: Readonly<Record<string, RosterEntry>>,
 ): ReadonlyArray<GroupSpec<PostRow>> => {
   const channelBuckets = [
-    ...channelOptionsOf(rows, roster),
+    ...channelOptionsOfPosts(rows, roster),
     { id: "__unassigned__", label: t("posts.group.noChannel"), color: "#9699a3" },
   ];
 
@@ -364,7 +300,7 @@ const computePostsView = (
   rows: ReadonlyArray<PostRow>,
   roster: Readonly<Record<string, RosterEntry>>,
 ) => {
-  const facets = buildDynamicFacets(rows, roster, model.rules);
+  const facets = buildPostFacets(rows, roster, model.rules);
   const groupsSpec = buildDynamicGroups(rows, roster);
   const tabPosts = filterByTab(rows, model.activeTab);
   const filteredPosts = applyFilters(tabPosts, model.rules, facets);
@@ -456,66 +392,6 @@ const syncSearchUrl = (workspace: string, activeTab: string, rules: ReadonlyArra
       },
     }),
   ).pipe(Command.asNoop);
-};
-
-const safeDecodeSegment = (raw: string): string => {
-  try {
-    return decodeURIComponent(raw);
-  } catch {
-    return raw;
-  }
-};
-
-/**
- * Parses URL `?filter=` preserving both known `status` rules and dynamic
- * `channel:is:<socialAccountId>` / `channel:is_not:<socialAccountId>` rules
- * before `SocialAccountsUI.Roster` finishes loading.
- */
-const parsePostUrlFilters = (raw: string | undefined): ReadonlyArray<FilterRule> => {
-  if (raw === undefined || raw.trim() === "") {
-    return [];
-  }
-  const rules: Array<FilterRule> = [];
-  const seenFacets = new Set<string>();
-  for (const rawSegment of raw.split(";")) {
-    const segment = rawSegment.trim();
-    if (segment === "") {
-      continue;
-    }
-    if (segment.startsWith("channel:")) {
-      if (seenFacets.has("channel")) {
-        continue;
-      }
-      const pieces = segment.split(":");
-      if (pieces.length !== 3) {
-        continue;
-      }
-      const [facet, op, rawValues] = pieces;
-      if (facet !== "channel" || (op !== "is" && op !== "is_not") || rawValues === undefined) {
-        continue;
-      }
-      const values = [
-        ...new Set(
-          rawValues
-            .split(",")
-            .map((value) => safeDecodeSegment(value.trim()))
-            .filter((value) => value !== ""),
-        ),
-      ];
-      if (values.length > 0) {
-        seenFacets.add("channel");
-        rules.push({ facet: "channel", operator: op, values });
-      }
-      continue;
-    }
-    for (const rule of parseFilters(segment, [statusUrlFacet])) {
-      if (!seenFacets.has(rule.facet)) {
-        seenFacets.add(rule.facet);
-        rules.push(rule);
-      }
-    }
-  }
-  return rules;
 };
 
 const matchPostMutation = <R, A, E>(

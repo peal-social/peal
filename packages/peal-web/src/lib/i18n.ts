@@ -33,6 +33,7 @@ const en = {
   "nav.home": "Home",
   "nav.posts": "Posts",
   "nav.inbox": "Inbox",
+  "nav.inboxUnread": "Inbox, unread messages",
   "nav.drafts": "Drafts",
   "nav.channels": "Channels",
   "nav.calendar": "Calendar",
@@ -336,7 +337,6 @@ const en = {
   "inbox.status.request": "Request",
   "inbox.status.replied": "Replied",
   "inbox.status.answered": "Answered",
-  "inbox.status.ended": "Ended",
   "inbox.comments.loading": "Loading comment threads…",
   "inbox.comments.loadingItems": "Loading comments…",
   "inbox.comments.emptyTitle": "No comment threads yet",
@@ -401,6 +401,7 @@ const en = {
   "inbox.reviews.anonymous": "Anonymous reviewer",
   "inbox.reviews.noText": "No written comment provided.",
   "inbox.reviews.stars": "{stars} ★",
+  "inbox.reviews.starsAccessible": "{stars} stars",
   "inbox.reviews.recommends": "Recommends",
   "inbox.reviews.notRecommends": "Doesn't recommend",
   "inbox.reviews.photosSingular": "1 photo",
@@ -420,6 +421,7 @@ const en = {
   "inbox.reviews.loadMore": "Load more reviews",
   "inbox.action.inspect": "Inspect details",
   "inbox.error.load": "Unable to load inbox items right now.",
+  "inbox.error.loadMore": "Unable to load more inbox items. Try again.",
   "inbox.error.permission": "You don't have permission to access or reply in this inbox.",
   "inbox.error.consent": "Workspace consent is required before accessing direct messages.",
   "inbox.error.emptyReply": "Write a message before sending.",
@@ -451,6 +453,7 @@ const en = {
   "calendar.filteredEmptyDescription": "Adjust or clear your active filters to see hidden posts.",
   "calendar.agendaEmptyDay": "No posts scheduled",
   "calendar.error.load": "Unable to load scheduled posts right now.",
+  "calendar.error.loadMore": "Unable to load more posts in this period. Try again.",
 } as const;
 
 export type MessageKey = keyof typeof en;

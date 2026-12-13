@@ -15,16 +15,13 @@ import type { Entry as RosterEntry } from "peal-domain-social-accounts/Account/R
 import { AuthMessage, AuthProvider } from "#auth/AuthProvider";
 import { CollectionHeader } from "#collection/CollectionHeader";
 import { ActiveFilterCard, buildFacetViews, FilterMenuPopover } from "#collection/FilterBar";
-import type { CollectionIcon } from "#collection/icons";
 import {
   applyFilters,
   FilterRuleSchema,
-  parseFilters,
   removeFilterFacet,
   serializeFilters,
   toggleFilterOperator,
   toggleFilterValue,
-  type FacetSpec,
   type FilterRule,
 } from "#collection/model";
 import { SplitInspector } from "#collection/SplitInspector";
@@ -36,6 +33,7 @@ import {
   formatIsoDate,
   formatPeriodHeading,
   localDateKeyOfUtc,
+  pad2,
   parseIsoDate,
   periodQueryRange,
   WEEKDAY_HEADER_MS,
@@ -54,17 +52,16 @@ import { channelSummaryOf, shortEntityCode } from "#lib/platforms";
 import { AppRoute } from "#routes";
 import {
   activeChannelsOfRoster,
+  buildPostFacets,
   ComposeAutoOpener,
   detectBrowserTimeZone,
   displayStatusOf,
   formatPostDomainError,
-  pad2,
+  parsePostUrlFilters,
   PendingPostActionSchema,
   PostInspectorPanel,
   QuickPostDialog,
   rosterSummaryMapOf,
-  statusMeta,
-  statusOrder,
   titleOfRow,
 } from "#screens/post-components";
 import {
@@ -82,6 +79,7 @@ import {
 import {
   DenialTagSchema,
   extractDenialTagFromFailure,
+  extractInfiniteQueryDenialTag,
   extractQueryDenialTag,
 } from "#sync/refusals";
 import { Badge, BadgeDot } from "#ui/badge";
@@ -101,75 +99,8 @@ const MAX_MONTH_PILLS_PER_DAY = 3;
 const FALLBACK_ANCHOR_ISO = "2026-01-01";
 const CALENDAR_WIDE_QUERY = "(width > 640px)";
 
-const statusUrlFacet: FacetSpec<PostRow> & { readonly icon: CollectionIcon } = {
-  id: "status",
-  label: t("posts.facet.status"),
-  icon: "status",
-  options: statusOrder.map((st) => ({
-    value: st,
-    label: statusMeta[st].label,
-    color: statusMeta[st].color,
-  })),
-  extract: (row) => [row.status],
-};
-
-const safeDecodeSegment = (raw: string): string => {
-  try {
-    return decodeURIComponent(raw);
-  } catch {
-    return raw;
-  }
-};
-
 const normalizeCalendarView = (raw: string | null | undefined): CalendarViewMode =>
   raw === "week" ? "week" : "month";
-
-const parseCalendarUrlFilters = (raw: string | null | undefined): ReadonlyArray<FilterRule> => {
-  if (raw === undefined || raw === null || raw.trim() === "") {
-    return [];
-  }
-  const seen = new Set<string>();
-  const rules: Array<FilterRule> = [];
-  for (const rawSegment of raw.split(";")) {
-    const segment = rawSegment.trim();
-    if (segment === "") {
-      continue;
-    }
-    if (segment.startsWith("channel:")) {
-      if (seen.has("channel")) {
-        continue;
-      }
-      const pieces = segment.split(":");
-      if (pieces.length !== 3) {
-        continue;
-      }
-      const [facet, op, rawValues] = pieces;
-      if (facet !== "channel" || (op !== "is" && op !== "is_not") || rawValues === undefined) {
-        continue;
-      }
-      const values = [
-        ...new Set(
-          rawValues
-            .split(",")
-            .map((value) => safeDecodeSegment(value.trim()))
-            .filter((value) => value !== ""),
-        ),
-      ];
-      if (values.length > 0) {
-        seen.add("channel");
-        rules.push({ facet: "channel", operator: op, values });
-      }
-      continue;
-    }
-    for (const rule of parseFilters(segment, [statusUrlFacet])) {
-      if (!seen.has(rule.facet)) {
-        seen.add(rule.facet);
-        rules.push(rule);
-      }
-    }
-  }
-  return rules;
-};
 
 const TodayDateCommand = Command.make("peal/calendar/TodayDate", {}, () =>
   Effect.map(DateTime.now, (now) => {
@@ -250,6 +181,7 @@ type CalendarScreenState = typeof CalendarScreenModel.Type;
 
 const CalendarScreenMsg = UiSchema.TaggedEnum({
   TodayLoaded: { todayIso: Schema.String, timeZone: TimeZone },
+  TodayJumpLoaded: { todayIso: Schema.String, timeZone: TimeZone },
   ViewportChanged: { isWide: Schema.Boolean },
   ToggledFavorite: {},
   SelectedView: { view: Schema.String },
@@ -288,29 +220,12 @@ const CalendarScreenMsg = UiSchema.TaggedEnum({
   OpenedPalette: {},
   PressedEscape: {},
   DetectedDenial: { tag: DenialTagSchema },
+  ListRecovered: {},
 });
 
 const CalendarScreenEvents = UiSchema.TaggedEnum({
   WorkspaceRevoked: { workspaceId: WorkspaceId },
 });
-
-const buildCalendarFacets = (
-  roster: Readonly<Record<string, RosterEntry>>,
-): ReadonlyArray<FacetSpec<PostRow> & { readonly icon: CollectionIcon }> => [
-  statusUrlFacet,
-  {
-    id: "channel",
-    label: t("posts.facet.channel"),
-    icon: "channel",
-    options: Object.keys(roster)
-      .map((id) => {
-        const summary = channelSummaryOf(id, roster);
-        return { value: id, label: summary.label, color: summary.color };
-      })
-      .toSorted((a, b) => a.label.localeCompare(b.label)),
-    extract: (row) => row.socialAccountIds,
-  },
-];
 
 const daysForModel = (model: Pick<CalendarScreenState, "viewMode" | "anchorIso">) => {
   const anchor = parseIsoDate(model.anchorIso) ?? { year: 2026, month: 1, day: 1 };
@@ -436,11 +351,14 @@ export const CalendarScreen = Html.component({
       },
       restore: false,
       onChange: (result) => {
-        if (!AsyncResult.isFailure(result)) {
-          return undefined;
+        const denial = extractInfiniteQueryDenialTag(result);
+        if (denial !== null) {
+          return CalendarScreenMsg.DetectedDenial({ tag: denial });
         }
-        const denial = extractQueryDenialTag(result.cause);
-        return denial === null ? undefined : CalendarScreenMsg.DetectedDenial({ tag: denial });
+        if (result._tag === "Success" && result.value.more._tag !== "Failed") {
+          return CalendarScreenMsg.ListRecovered();
+        }
+        return undefined;
       },
     },
     roster: {
@@ -468,7 +386,7 @@ export const CalendarScreen = Html.component({
       todayIso: null,
       timeZone: Schema.decodeSync(TimeZone)("UTC"),
       filterOpen: false,
-      rules: [...parseCalendarUrlFilters($.props.initialFilter)],
+      rules: [...parsePostUrlFilters($.props.initialFilter)],
       inspectorOpen: false,
       activeId: null,
       composerOpen: false,
@@ -495,6 +413,23 @@ export const CalendarScreen = Html.component({
         anchorIso: $.model.anchorReady ? $.model.anchorIso : todayIso,
         anchorReady: true,
       }),
+    TodayJumpLoaded: ($, { todayIso, timeZone }) => {
+      if (
+        $.model.todayIso === todayIso &&
+        $.model.timeZone === timeZone &&
+        $.model.anchorIso === todayIso &&
+        $.model.anchorReady
+      ) {
+        return $.model;
+      }
+      return $.evolve({
+        todayIso,
+        timeZone,
+        anchorIso: todayIso,
+        anchorReady: true,
+        errorBanner: null,
+      }).run(syncCalendarUrl($.props.workspace, $.model.viewMode, todayIso, true, $.model.rules));
+    },
     ViewportChanged: ($, { isWide }) =>
       $.model.isWide === isWide ? $.model : $.evolve({ isWide }),
     ToggledFavorite: ($) => $.evolve({ favorite: (value) => !value }),
@@ -514,6 +449,9 @@ export const CalendarScreen = Html.component({
       );
     },
     SteppedPeriod: ($, { delta }) => {
+      if (!$.model.anchorReady) {
+        return $.model;
+      }
       const current = parseIsoDate($.model.anchorIso) ?? { year: 2026, month: 1, day: 1 };
       const nextDate =
         $.model.viewMode === "week" ? addDays(current, delta * 7) : addMonths(current, delta);
@@ -522,24 +460,14 @@ export const CalendarScreen = Html.component({
         syncCalendarUrl($.props.workspace, $.model.viewMode, nextIso, true, $.model.rules),
       );
     },
-    JumpedToday: ($) => {
-      if ($.model.todayIso === null) {
-        return $.run(
-          TodayDateCommand.make({}).pipe(
-            Command.map(({ todayIso, timeZone }) =>
-              CalendarScreenMsg.TodayLoaded({ todayIso, timeZone }),
-            ),
+    JumpedToday: ($) =>
+      $.run(
+        TodayDateCommand.make({}).pipe(
+          Command.map(({ todayIso, timeZone }) =>
+            CalendarScreenMsg.TodayJumpLoaded({ todayIso, timeZone }),
           ),
-        );
-      }
-      const nextIso = $.model.todayIso;
-      if (nextIso === $.model.anchorIso && $.model.anchorReady) {
-        return $.model;
-      }
-      return $.evolve({ anchorIso: nextIso, anchorReady: true, errorBanner: null }).run(
-        syncCalendarUrl($.props.workspace, $.model.viewMode, nextIso, true, $.model.rules),
-      );
-    },
+        ),
+      ),
     FocusedWeekDay: ($, { iso }) => {
       const parsed = parseIsoDate(iso);
       if (parsed === null) {
@@ -559,7 +487,7 @@ export const CalendarScreen = Html.component({
       const nextAnchorIso =
         parsedDate !== null ? formatIsoDate(parsedDate) : ($.model.todayIso ?? $.model.anchorIso);
       const nextAnchorReady = parsedDate !== null || $.model.todayIso !== null;
-      const nextRules = parseCalendarUrlFilters(filter);
+      const nextRules = parsePostUrlFilters(filter);
       const sameView = nextView === $.model.viewMode;
       const sameAnchor =
         nextAnchorIso === $.model.anchorIso && nextAnchorReady === $.model.anchorReady;
@@ -630,14 +558,23 @@ export const CalendarScreen = Html.component({
           PostPreviewMessage.Cleared(),
         );
       }
-      const { rows } = extractRowsAndRoster($.queries);
+      const { rows, roster } = extractRowsAndRoster($.queries);
+      const { days } = daysForModel($.model);
+      const dayIsoSet = new Set(days.map((day) => day.iso));
+      const periodRows = rows.filter(
+        (row) =>
+          row.scheduledAt !== null &&
+          dayIsoSet.has(localDateKeyOfUtc(row.scheduledAt, $.model.timeZone)),
+      );
+      const facets = buildPostFacets(periodRows, roster, $.model.rules);
+      const filteredRows = applyFilters(periodRows, $.model.rules, facets);
       const selected =
         ($.model.activeId !== null
-          ? rows.find((row) => row.postId === $.model.activeId)
-          : undefined) ?? rows[0];
+          ? filteredRows.find((row) => row.postId === $.model.activeId)
+          : undefined) ?? filteredRows[0];
       const base = $.evolve({
         inspectorOpen: true,
-        activeId: selected?.postId ?? $.model.activeId,
+        activeId: selected?.postId ?? null,
       });
       return selected === undefined
         ? base
@@ -669,7 +606,6 @@ export const CalendarScreen = Html.component({
     CreatedPost: ($, { postId }) =>
       $.evolve({
         activeId: postId,
-        inspectorOpen: true,
         errorBanner: null,
       }),
     LoadedMore: ($) => $.loadMore("list"),
@@ -743,7 +679,11 @@ export const CalendarScreen = Html.component({
         pendingActionSeq: seq,
         pendingInspectorActions: (entries) => [...entries, pending],
         errorBanner: null,
-      }).run(matchCalendarMutation(PublishingUI.DeletePost.make({ input: { postId } }), pending));
+        inspectorOpen: false,
+        activeId: $.model.activeId === postId ? null : $.model.activeId,
+      })
+        .send(PostPreviewProvider, PostPreviewMessage.Cleared())
+        .run(matchCalendarMutation(PublishingUI.DeletePost.make({ input: { postId } }), pending));
     },
     MutationSettled: ($, { ok, error, denial, pending }) => {
       const cleared =
@@ -770,9 +710,13 @@ export const CalendarScreen = Html.component({
         }
         return next.evolve({ errorBanner: t("auth.verificationRequired") });
       }
-      return $.set({ ...cleared, errorBanner: ok ? null : error });
+      return ok
+        ? $.set({ ...cleared, errorBanner: null, handledDenial: null })
+        : $.set({ ...cleared, errorBanner: error });
     },
-    DismissedError: ($) => $.evolve({ errorBanner: null }),
+    DismissedError: ($) => $.evolve({ errorBanner: null, handledDenial: null }),
+    ListRecovered: ($) =>
+      $.model.handledDenial === null ? $.model : $.evolve({ handledDenial: null }),
     OpenedPalette: ($) => $.send(ShellUiProvider, ShellUiMessage.OpenPalette()),
     PressedEscape: ($) => {
       if ($.model.filterOpen) {
@@ -818,10 +762,11 @@ export const CalendarScreen = Html.component({
               { key: "t", message: CalendarScreenMsg.JumpedToday() },
               { key: "m", message: CalendarScreenMsg.SelectedView({ view: "month" }) },
               { key: "w", message: CalendarScreenMsg.SelectedView({ view: "week" }) },
+              { key: "f", message: CalendarScreenMsg.SetFilterOpen({ open: true }) },
               {
                 key: "i",
                 mod: true,
-                whileModal: model.inspectorOpen,
+                whileModal: model.inspectorOpen && !model.filterOpen,
                 whileTyping: true,
                 message: CalendarScreenMsg.ToggledInspector(),
               },
@@ -850,7 +795,7 @@ export const CalendarScreen = Html.component({
         dayIsoSet.has(localDateKeyOfUtc(row.scheduledAt, model.timeZone)),
     );
 
-    const facets = buildCalendarFacets(roster);
+    const facets = buildPostFacets(periodRows, roster, model.rules);
     const filteredRows = applyFilters(periodRows, model.rules, facets);
     const facetViews = buildFacetViews(periodRows, model.rules, facets);
 
@@ -945,7 +890,7 @@ export const CalendarScreen = Html.component({
         .on("click", CalendarScreenMsg.SelectedPost({ postId: row.postId }))
         .children(
           h.div
-            .class("flex items-center justify-between gap-1.5")
+            .class("flex flex-wrap items-center justify-between gap-1.5")
             .children(
               Badge(h).children(BadgeDot(h, status.color), status.label),
               timeLabel === ""
@@ -960,7 +905,7 @@ export const CalendarScreen = Html.component({
           channel === null
             ? undefined
             : h.div
-                .class("flex items-center gap-1 text-[11px] text-ink-tertiary")
+                .class("flex min-w-0 items-center gap-1 text-[11px] text-ink-tertiary")
                 .children(
                   BadgeDot(h, channel.color),
                   h.span.class("min-w-0 truncate").children(channel.label),
@@ -981,10 +926,13 @@ export const CalendarScreen = Html.component({
         })
         .class(
           cn(
-            "inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-full " +
+            "inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full " +
+              "mobile:size-8 [@media(pointer:coarse)]:size-8 " +
               "text-ink-tertiary transition-[opacity,background-color,color] duration-120 " +
               "hover:bg-surface-active hover:text-ink-primary focus-visible:opacity-100",
-            alwaysVisible ? "opacity-100" : "opacity-0 group-hover/day:opacity-100",
+            alwaysVisible
+              ? "opacity-100"
+              : "opacity-0 group-hover/day:opacity-100 group-focus-within/day:opacity-100 [@media(hover:none)]:opacity-100",
           ),
         )
         .on("click", CalendarScreenMsg.OpenedComposer({ defaultScheduleAt: `${day.iso}T09:00` }))
@@ -993,80 +941,84 @@ export const CalendarScreen = Html.component({
     const renderMonthGrid = () =>
       h.div
         .attrs({ role: "region", "aria-label": periodHeading })
-        .class("flex min-h-0 flex-1 flex-col overflow-hidden")
+        .class("flex min-h-0 flex-1 flex-col overflow-x-auto")
         .children(
-          h.div
-            .class("grid shrink-0 grid-cols-7 border-b-[0.5px] border-hairline bg-canvas")
-            .children(
-              ...WEEKDAY_HEADER_MS.map((ms, index) =>
-                h.div
-                  .key(`weekday-${index}`)
-                  .class("px-2.5 py-1.5 text-[11px] font-medium text-ink-tertiary select-none")
-                  .children(formatWeekdayShort(ms)),
-              ),
-            ),
-          h.div.class("grid min-h-0 flex-1 auto-rows-fr grid-cols-7 overflow-y-auto").children(
-            ...days.map((day, index) => {
-              const dayPosts = postsByDay.get(day.iso) ?? [];
-              const visiblePills = dayPosts.slice(0, MAX_MONTH_PILLS_PER_DAY);
-              const overflowCount = dayPosts.length - visiblePills.length;
-              const isToday = model.todayIso === day.iso;
-              const isLastCol = (index + 1) % 7 === 0;
-
-              return h.div
-                .key(`month-day-${day.iso}`)
-                .attrs({ "data-calendar-day": day.iso })
-                .class(
-                  cn(
-                    "group/day flex min-h-[112px] min-w-0 flex-col gap-1 border-b-[0.5px] border-hairline p-1.5",
-                    isLastCol ? undefined : "border-r-[0.5px]",
-                    day.inCurrentMonth ? "bg-canvas" : "bg-surface-subtle/40",
-                  ),
-                )
-                .children(
+          h.div.class("flex min-h-0 min-w-[700px] flex-1 flex-col overflow-hidden").children(
+            h.div
+              .class("grid shrink-0 grid-cols-7 border-b-[0.5px] border-hairline bg-canvas")
+              .children(
+                ...WEEKDAY_HEADER_MS.map((ms, index) =>
                   h.div
-                    .class("flex items-center justify-between gap-1 px-0.5")
-                    .children(
-                      h.span
-                        .class(
-                          cn(
-                            "inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[11px] font-medium tabular-nums select-none",
-                            isToday
-                              ? "bg-brand text-brand-foreground"
-                              : day.inCurrentMonth
-                                ? "text-ink-secondary"
-                                : "text-ink-tertiary/70",
-                          ),
-                        )
-                        .children(
-                          day.day === 1 ? formatCivilShortDate(day.utcMidnightMs) : String(day.day),
-                        ),
-                      renderDayAddButton(day),
+                    .key(`weekday-${index}`)
+                    .class("px-2.5 py-1.5 text-[11px] font-medium text-ink-tertiary select-none")
+                    .children(formatWeekdayShort(ms)),
+                ),
+              ),
+            h.div.class("grid min-h-0 flex-1 auto-rows-fr grid-cols-7 overflow-y-auto").children(
+              ...days.map((day, index) => {
+                const dayPosts = postsByDay.get(day.iso) ?? [];
+                const visiblePills = dayPosts.slice(0, MAX_MONTH_PILLS_PER_DAY);
+                const overflowCount = dayPosts.length - visiblePills.length;
+                const isToday = model.todayIso === day.iso;
+                const isLastCol = (index + 1) % 7 === 0;
+
+                return h.div
+                  .key(`month-day-${day.iso}`)
+                  .attrs({ "data-calendar-day": day.iso })
+                  .class(
+                    cn(
+                      "group/day flex min-h-[112px] min-w-0 flex-col gap-1 border-b-[0.5px] border-hairline p-1.5",
+                      isLastCol ? undefined : "border-r-[0.5px]",
+                      day.inCurrentMonth ? "bg-canvas" : "bg-surface-subtle/40",
                     ),
-                  h.div.class("flex min-w-0 flex-1 flex-col gap-1").children(
-                    ...visiblePills.map((post) => renderPostPill(post, true)),
-                    overflowCount > 0
-                      ? h.button
-                          .attrs({ type: "button" })
+                  )
+                  .children(
+                    h.div
+                      .class("flex items-center justify-between gap-1 px-0.5")
+                      .children(
+                        h.span
                           .class(
-                            "w-fit cursor-pointer rounded px-1.5 py-0.5 text-[11px] font-medium " +
-                              "text-ink-tertiary hover:bg-surface-active hover:text-ink-primary",
+                            cn(
+                              "inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[11px] font-medium tabular-nums select-none",
+                              isToday
+                                ? "bg-brand text-brand-foreground"
+                                : day.inCurrentMonth
+                                  ? "text-ink-secondary"
+                                  : "text-ink-tertiary",
+                            ),
                           )
-                          .on("click", CalendarScreenMsg.FocusedWeekDay({ iso: day.iso }))
-                          .children(t("calendar.morePosts", { count: overflowCount }))
-                      : undefined,
-                  ),
-                );
-            }),
+                          .children(
+                            day.day === 1
+                              ? formatCivilShortDate(day.utcMidnightMs)
+                              : String(day.day),
+                          ),
+                        renderDayAddButton(day),
+                      ),
+                    h.div.class("flex min-w-0 flex-1 flex-col gap-1").children(
+                      ...visiblePills.map((post) => renderPostPill(post, true)),
+                      overflowCount > 0
+                        ? h.button
+                            .attrs({ type: "button" })
+                            .class(
+                              "w-fit cursor-pointer rounded px-1.5 py-0.5 text-[11px] font-medium " +
+                                "text-ink-tertiary hover:bg-surface-active hover:text-ink-primary",
+                            )
+                            .on("click", CalendarScreenMsg.FocusedWeekDay({ iso: day.iso }))
+                            .children(t("calendar.morePosts", { count: overflowCount }))
+                        : undefined,
+                    ),
+                  );
+              }),
+            ),
           ),
         );
 
     const renderWeekGrid = () =>
       h.div
         .attrs({ role: "region", "aria-label": periodHeading })
-        .class("flex min-h-0 flex-1 flex-col overflow-hidden")
+        .class("flex min-h-0 flex-1 flex-col overflow-x-auto")
         .children(
-          h.div.class("grid min-h-0 flex-1 grid-cols-7 overflow-y-auto").children(
+          h.div.class("grid min-h-0 min-w-[840px] flex-1 grid-cols-7 overflow-y-auto").children(
             ...days.map((day, index) => {
               const dayPosts = postsByDay.get(day.iso) ?? [];
               const isToday = model.todayIso === day.iso;
@@ -1111,7 +1063,8 @@ export const CalendarScreen = Html.component({
                         ? dayPosts.map((post) => renderPostPill(post, false))
                         : [
                             h.p
-                              .class("m-0 py-4 text-center text-[11px] text-ink-tertiary/60")
+                              .attr("aria-hidden", "true")
+                              .class("m-0 py-4 text-center text-[11px] text-ink-tertiary")
                               .children("—"),
                           ]),
                     ),
@@ -1181,7 +1134,10 @@ export const CalendarScreen = Html.component({
                       .children(
                         h.span
                           .class(
-                            cn("text-xs font-medium", isToday ? "text-brand" : "text-ink-primary"),
+                            cn(
+                              "text-xs font-medium",
+                              isToday ? "text-brand-soft-foreground" : "text-ink-primary",
+                            ),
                           )
                           .children(formatFullDate(day.utcMidnightMs)),
                         isToday
@@ -1239,6 +1195,35 @@ export const CalendarScreen = Html.component({
         ? t("calendar.postsInPeriodSingular")
         : t("calendar.postsInPeriodPlural", { count: filteredRows.length });
 
+    const loadMoreAlert = loadMoreState?._tag === "Failed" ? t("calendar.error.loadMore") : null;
+    const mainAlert = model.inspectorOpen ? loadMoreAlert : (model.errorBanner ?? loadMoreAlert);
+    const mainAlertDismissible = !model.inspectorOpen && model.errorBanner !== null;
+    const inspectorAlert = model.inspectorOpen ? model.errorBanner : null;
+
+    const renderAlertBanner = (message: string, dismissible: boolean, marginClass: string) =>
+      h.div
+        .attrs({ role: "alert" })
+        .class(
+          cn(
+            "flex items-center justify-between gap-2 rounded-control bg-danger-soft px-3 py-2 text-xs text-danger-text",
+            marginClass,
+          ),
+        )
+        .children(
+          h.span
+            .class("flex min-w-0 items-center gap-1.5 break-words")
+            .children(icon(h, AlertCircle, { class: "size-3.5 shrink-0" }), message),
+          dismissible
+            ? Button(h, {
+                variant: "pill-ghost",
+                size: "icon-xs",
+                onPress: CalendarScreenMsg.DismissedError(),
+              })
+                .attr("aria-label", t("posts.error.dismiss"))
+                .children(icon(h, X, { class: "size-3" }))
+            : undefined,
+        );
+
     return h.div.class("flex min-h-0 flex-1 flex-col overflow-hidden").children(
       CalendarUrlSync(h, {
         key: `calendar-url-sync-${externalSyncKey}`,
@@ -1292,26 +1277,14 @@ export const CalendarScreen = Html.component({
         onOpenAgent: CalendarScreenMsg.OpenedPalette(),
       }),
       periodBar,
-      model.errorBanner === null
-        ? undefined
-        : h.div
-            .attrs({ role: "alert" })
-            .class(
-              "mx-2 mb-1.5 flex items-center justify-between gap-2 rounded-control " +
-                "bg-danger-soft px-3 py-2 text-xs text-danger-text",
-            )
-            .children(
-              h.span
-                .class("flex min-w-0 items-center gap-1.5 break-words")
-                .children(icon(h, AlertCircle, { class: "size-3.5 shrink-0" }), model.errorBanner),
-              Button(h, {
-                variant: "pill-ghost",
-                size: "icon-xs",
-                onPress: CalendarScreenMsg.DismissedError(),
-              })
-                .attr("aria-label", t("posts.error.dismiss"))
-                .children(icon(h, X, { class: "size-3" })),
-            ),
+      h.div
+        .attrs({ "aria-live": "assertive", "aria-atomic": "true" })
+        .class(mainAlert === null ? "sr-only" : undefined)
+        .children(
+          mainAlert === null
+            ? undefined
+            : renderAlertBanner(mainAlert, mainAlertDismissible, "mx-2 mb-1.5"),
+        ),
       ActiveFilterCard(h, {
         key: "calendar-active-filters",
         props: { facets: [...facetViews], rules: [...model.rules] },
@@ -1328,11 +1301,17 @@ export const CalendarScreen = Html.component({
         .children(
           h.div.class("flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden").children(
             listFailedWithoutCache
-              ? Empty(h, {
-                  illustration: EmptyCalendarIllustration(h),
-                  title: t("calendar.error.load"),
-                  description: t("workspace.offlineDescription"),
-                })
+              ? h.div
+                  .class(
+                    "flex flex-1 flex-col overflow-y-auto pb-[calc(5.5rem+env(safe-area-inset-bottom))] tablet:pb-6",
+                  )
+                  .children(
+                    Empty(h, {
+                      illustration: EmptyCalendarIllustration(h),
+                      title: t("calendar.error.load"),
+                      description: t("workspace.offlineDescription"),
+                    }),
+                  )
               : listLoadingInitial
                 ? h.div
                     .attrs({ role: "status", "aria-live": "polite" })
@@ -1348,7 +1327,8 @@ export const CalendarScreen = Html.component({
                       ? h.div
                           .class(
                             "flex shrink-0 items-center justify-between gap-2 border-t-[0.5px] " +
-                              "border-hairline bg-canvas px-3 py-1.5 text-xs text-ink-tertiary",
+                              "border-hairline bg-canvas px-3 py-1.5 text-xs text-ink-tertiary " +
+                              "mobile:pb-[calc(5.25rem+env(safe-area-inset-bottom))]",
                           )
                           .children(
                             h.span
@@ -1383,7 +1363,15 @@ export const CalendarScreen = Html.component({
               SelectedTab: () => undefined,
             },
             slots: {
-              body:
+              body: h.div.class("flex flex-col").children(
+                h.div
+                  .attrs({ "aria-live": "assertive", "aria-atomic": "true" })
+                  .class(inspectorAlert === null ? "sr-only" : "mb-3")
+                  .children(
+                    inspectorAlert === null
+                      ? undefined
+                      : renderAlertBanner(inspectorAlert, true, ""),
+                  ),
                 !model.inspectorOpen || inspectedPost === undefined
                   ? h.p
                       .class("m-0 py-8 text-center text-xs text-ink-tertiary")
@@ -1420,6 +1408,7 @@ export const CalendarScreen = Html.component({
                         DomainDenied: ({ tag }) => CalendarScreenMsg.DetectedDenial({ tag }),
                       },
                     }),
+              ),
             },
           }),
         ),

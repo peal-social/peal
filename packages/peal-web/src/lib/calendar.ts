@@ -1,7 +1,8 @@
 import * as DateTime from "effect/DateTime";
 import { type TimeZone, zoneOf } from "peal-domain-shared/TimeZone";
 import { formatCivilShortDate, formatMonthYear } from "#lib/intl-cache";
-import { pad2 } from "#screens/post-components";
+
+export const pad2 = (value: number): string => String(value).padStart(2, "0");
 
 export interface CivilDate {
   readonly year: number;

@@ -1,5 +1,6 @@
 import * as Cause from "effect/Cause";
 import * as Option from "effect/Option";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 
 export const DenialTagSchema = Schema.Literals([
@@ -36,6 +37,30 @@ export const extractDenialTagFromFailure = (failure: unknown): DenialTag | null 
 export const extractQueryDenialTag = <E>(cause: Cause.Cause<E>): DenialTag | null => {
   const err = Cause.findErrorOption(cause);
   return Option.isSome(err) ? extractDenialTagFromFailure(err.value) : null;
+};
+
+/**
+ * Extracts a session/workspace denial tag from an EffectUI infinite query result,
+ * covering both initial/refetch failures (`Failure`) and page 2+ pagination
+ * failures (`Success` with `more._tag === "Failed"`).
+ */
+export const extractInfiniteQueryDenialTag = <
+  A extends { readonly more: { readonly _tag: string } },
+  E,
+>(
+  result: AsyncResult.AsyncResult<A, E>,
+): DenialTag | null => {
+  if (AsyncResult.isFailure(result)) {
+    return extractQueryDenialTag(result.cause);
+  }
+  if (
+    result._tag === "Success" &&
+    result.value.more._tag === "Failed" &&
+    "error" in result.value.more
+  ) {
+    return extractDenialTagFromFailure(result.value.more.error);
+  }
+  return null;
 };
 
 /** Checks whether an EffectUI query failure `Cause` is a domain `Rejected` with the given `_tag`. */

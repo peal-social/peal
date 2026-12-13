@@ -19,6 +19,9 @@ import { TimeZone, zoneOf } from "peal-domain-shared/TimeZone";
 import { LocalDate, LocalTime } from "peal-domain-shared/WallClock";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import type { Entry as RosterEntry } from "peal-domain-social-accounts/Account/Roster.view";
+import type { CollectionIcon } from "#collection/icons";
+import { parseFilters, type FacetSpec, type FilterRule } from "#collection/model";
+import { pad2 } from "#lib/calendar";
 import { cn } from "#lib/cn";
 import { t, type MessageKey } from "#lib/i18n";
 import { icon } from "#lib/icons";
@@ -87,7 +90,7 @@ export const displayStatusOf = (
   return statusMeta[row.status];
 };
 
-export const displayStatusOfWritten = (
+const displayStatusOfWritten = (
   status: Written["status"],
 ): { readonly label: string; readonly color: string } => {
   switch (status._tag) {
@@ -146,8 +149,6 @@ export const formatPostDomainError = (failure: unknown): string => {
   return t("posts.error.action");
 };
 
-export const pad2 = (value: number): string => String(value).padStart(2, "0");
-
 export const detectBrowserTimeZone = (): TimeZone => {
   try {
     const resolved = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -184,6 +185,129 @@ export const rosterSummaryMapOf = (
   roster: Readonly<Record<string, RosterEntry>>,
 ): Readonly<Record<string, { readonly label: string; readonly color: string }>> =>
   Object.fromEntries(Object.keys(roster).map((id) => [id, channelSummaryOf(id, roster)]));
+
+export const channelOptionsOfPosts = (
+  rows: ReadonlyArray<PostRow>,
+  roster: Readonly<Record<string, RosterEntry>>,
+  extraIds: ReadonlyArray<string> = [],
+): ReadonlyArray<{ readonly id: string; readonly label: string; readonly color: string }> => {
+  const ids = new Set<string>(Object.keys(roster));
+  for (const row of rows) {
+    for (const id of row.socialAccountIds) {
+      ids.add(id);
+    }
+  }
+  for (const id of extraIds) {
+    ids.add(id);
+  }
+  return [...ids]
+    .map((id) => {
+      const summary = channelSummaryOf(id, roster);
+      return { id, label: summary.label, color: summary.color };
+    })
+    .toSorted((a, b) => a.label.localeCompare(b.label));
+};
+
+export const statusUrlFacet: FacetSpec<PostRow> & { readonly icon: CollectionIcon } = {
+  id: "status",
+  label: t("posts.facet.status"),
+  icon: "status",
+  options: statusOrder.map((key) => ({
+    value: key,
+    label: statusMeta[key].label,
+    color: statusMeta[key].color,
+  })),
+  extract: (row) => [row.status],
+};
+
+export const buildPostFacets = (
+  rows: ReadonlyArray<PostRow>,
+  roster: Readonly<Record<string, RosterEntry>>,
+  rules: ReadonlyArray<FilterRule>,
+): ReadonlyArray<FacetSpec<PostRow> & { readonly icon: CollectionIcon }> => {
+  const ruleChannelIds = rules
+    .filter((rule) => rule.facet === "channel")
+    .flatMap((rule) => rule.values);
+  const channelOptions = channelOptionsOfPosts(rows, roster, ruleChannelIds).map((opt) => ({
+    value: opt.id,
+    label: opt.label,
+    color: opt.color,
+  }));
+  return [
+    statusUrlFacet,
+    ...(channelOptions.length > 0
+      ? [
+          {
+            id: "channel",
+            label: t("posts.facet.channel"),
+            icon: "channel" as const,
+            options: channelOptions,
+            extract: (row: PostRow) => row.socialAccountIds,
+          },
+        ]
+      : []),
+  ];
+};
+
+const safeDecodeSegment = (raw: string): string => {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+};
+
+/**
+ * Parses URL `?filter=` preserving both known `status` rules and dynamic
+ * `channel:is:<socialAccountId>` / `channel:is_not:<socialAccountId>` rules
+ * before `SocialAccountsUI.Roster` finishes loading.
+ */
+export const parsePostUrlFilters = (raw: string | null | undefined): ReadonlyArray<FilterRule> => {
+  if (raw === undefined || raw === null || raw.trim() === "") {
+    return [];
+  }
+  const rules: Array<FilterRule> = [];
+  const seenFacets = new Set<string>();
+  for (const rawSegment of raw.split(";")) {
+    const segment = rawSegment.trim();
+    if (segment === "") {
+      continue;
+    }
+    if (segment.startsWith("channel:")) {
+      if (seenFacets.has("channel")) {
+        continue;
+      }
+      const pieces = segment.split(":");
+      if (pieces.length !== 3) {
+        continue;
+      }
+      const [facet, op, rawValues] = pieces;
+      if (facet !== "channel" || (op !== "is" && op !== "is_not") || rawValues === undefined) {
+        continue;
+      }
+      const values = [
+        ...new Set(
+          rawValues
+            .split(",")
+            .map((value) => safeDecodeSegment(value.trim()))
+            .filter((value) => value !== ""),
+        ),
+      ];
+      if (values.length > 0) {
+        seenFacets.add("channel");
+        rules.push({ facet: "channel", operator: op, values });
+      }
+      continue;
+    }
+    for (const rule of parseFilters(segment, [statusUrlFacet])) {
+      if (!seenFacets.has(rule.facet)) {
+        seenFacets.add(rule.facet);
+        rules.push(rule);
+      }
+    }
+  }
+  return rules;
+};
 
 const parseWallClockInput = (
   raw: string,
@@ -233,7 +357,7 @@ const NewDraftIdentifiersCommand = Command.make(
     })),
 );
 
-export const ChannelChoiceSchema = Schema.Struct({
+const ChannelChoiceSchema = Schema.Struct({
   id: SocialAccountId,
   label: Schema.String,
   color: Schema.String,
@@ -837,15 +961,13 @@ export const QuickPostDialog = Html.component({
   },
 });
 
-export const InspectorActionSchema = Schema.Literals([
+const InspectorActionSchema = Schema.Literals([
   "approve",
   "reject",
   "unschedule",
   "cancel",
   "delete",
 ]);
-
-export type InspectorAction = typeof InspectorActionSchema.Type;
 
 export const PendingPostActionSchema = Schema.Struct({
   postId: PostId,

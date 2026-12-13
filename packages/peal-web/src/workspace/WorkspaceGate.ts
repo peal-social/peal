@@ -375,8 +375,8 @@ const PlaceholderMessage = UiSchema.TaggedEnum({
 });
 
 /**
- * Clean inset workspace placeholder for secondary sections (Inbox, Channels,
- * Calendar, Media, Analytics, Agent, Settings) until Step 8 wires each live screen.
+ * Clean inset workspace placeholder for remaining secondary sections
+ * (Drafts, Media, Analytics, Agent, Settings) until Step 9 wires each live screen.
  */
 const WorkspacePlaceholderScreen = Html.component({
   name: "WorkspacePlaceholderScreen",

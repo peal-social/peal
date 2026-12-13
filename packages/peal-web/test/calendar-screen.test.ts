@@ -6,12 +6,13 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { Router } from "effect/ui";
-import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
+import { HtmlLocator, HtmlPlay, TestMediaQueries } from "effect/ui/html/testing";
 import { Locator, TestHost } from "effect/ui/testing";
 import type { Belonging } from "peal-domain-access/Workspace/Belonging";
 import { Slug } from "peal-domain-access/Workspace/Slug.id";
 import type { PostRow } from "peal-domain-publishing/Post/PostIndex";
 import type { PostState } from "peal-domain-publishing/Post/PostState";
+import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
@@ -500,6 +501,324 @@ describe("peal-web CalendarScreen live schedule, day quick-add, & inspector", ()
           // After WorkspaceNotFound on north-studio, AccessUI.Workspaces refetches and navigates to south-brand
           yield* play.expect(Locator.attr("href", "/south-brand/calendar")).toHaveCount(1);
           yield* play.expect(HtmlLocator.role("heading", { name: "Calendar" })).toHaveCount(1);
+        }).pipe(Effect.provide(layer));
+      }),
+  );
+
+  it.effect(
+    "supports Mobile Agenda, URL ?filter= boot, keyboard shortcuts (f/m/w/t/c), Drawer-visible mutation alerts, and InspectorRequestedDelete",
+    () =>
+      Effect.gen(function* () {
+        const postBsky = Schema.decodeSync(PostId)("post-cal-bsky");
+        const postIg = Schema.decodeSync(PostId)("post-cal-ig");
+        const postDone = Schema.decodeSync(PostId)("post-cal-done");
+
+        let posts: ReadonlyArray<PostRow> = [
+          {
+            postId: postBsky,
+            workspaceId: wsId,
+            status: "scheduled",
+            result: null,
+            scheduledAt: DateTime.makeUnsafe("2026-06-15T09:00:00Z"),
+            createdAt: DateTime.makeUnsafe("2026-06-01T08:00:00Z"),
+            socialAccountIds: [accBsky],
+            tagIds: [],
+            queueId: null,
+            firstLine: "Bluesky launch note",
+          },
+          {
+            postId: postIg,
+            workspaceId: wsId,
+            status: "scheduled",
+            result: null,
+            scheduledAt: DateTime.makeUnsafe("2026-06-16T11:00:00Z"),
+            createdAt: DateTime.makeUnsafe("2026-06-01T08:00:00Z"),
+            socialAccountIds: [accIg],
+            tagIds: [],
+            queueId: null,
+            firstLine: "Instagram story drop",
+          },
+          {
+            postId: postDone,
+            workspaceId: wsId,
+            status: "finished",
+            result: "published",
+            scheduledAt: DateTime.makeUnsafe("2026-06-15T15:00:00Z"),
+            createdAt: DateTime.makeUnsafe("2026-06-01T08:00:00Z"),
+            socialAccountIds: [accBsky],
+            tagIds: [],
+            queueId: null,
+            firstLine: "Published recap",
+          },
+        ];
+
+        const deletedIds: Array<string> = [];
+
+        const mockPublishingClient = {
+          List: () => Effect.succeed({ entries: posts, cursor: null }),
+          Details: {
+            snapshot: (key: string) => {
+              const row = posts.find((p) => p.postId === key);
+              const state: PostState =
+                row === undefined
+                  ? { _tag: "Absent" }
+                  : {
+                      _tag: "Created",
+                      workspaceId: wsId,
+                      authorId: userId,
+                      content: {
+                        parts: [{ text: row.firstLine ?? "", media: [], delaySeconds: 0 }],
+                      },
+                      targets: [
+                        {
+                          targetId: Schema.decodeSync(PostTargetId)("tgt-cal-1"),
+                          socialAccountId: row.socialAccountIds[0] ?? accBsky,
+                          round: 1,
+                          liveParts: [],
+                          calls: [],
+                          dueAt: null,
+                          status:
+                            row.status === "finished"
+                              ? {
+                                  _tag: "Published",
+                                  publishedAt: row.scheduledAt!,
+                                  platformPostId: "bsky-1",
+                                  permalink: null,
+                                  keptPrivate: false,
+                                  thumbnailNotSet: false,
+                                }
+                              : { _tag: "Pending" },
+                        },
+                      ],
+                      revision: 1,
+                      requests: 0,
+                      approvedSubject: null,
+                      status:
+                        row.status === "finished"
+                          ? {
+                              _tag: "Finished",
+                              schedule: {
+                                at: row.scheduledAt!,
+                                timeZone: Schema.decodeSync(TimeZone)("UTC"),
+                              },
+                              startedAt: row.scheduledAt!,
+                              finishedAt: row.scheduledAt!,
+                              month: "2026-06" as never,
+                              result: "published",
+                            }
+                          : {
+                              _tag: "Scheduled",
+                              schedule: {
+                                at: row.scheduledAt!,
+                                timeZone: Schema.decodeSync(TimeZone)("UTC"),
+                              },
+                              slot: null,
+                              month: "2026-06" as never,
+                            },
+                    };
+              return Effect.succeed({ state, cursor: 1 });
+            },
+            watch: () => Stream.never,
+          },
+          UnschedulePost: () =>
+            Effect.fail(MissingPermission.make({ permission: "posts.schedule" })),
+          DeletePost: (input: { readonly postId: string }) =>
+            Effect.sync(() => {
+              deletedIds.push(input.postId);
+              posts = posts.filter((row) => row.postId !== input.postId);
+              return {
+                commandId: "cmd-del-cal",
+                reply: undefined,
+                receipt: { stream: `Post/${input.postId}`, version: 2 },
+                commits: [{ stream: `Post/${input.postId}`, version: 2 }],
+              };
+            }),
+        };
+
+        const mockSocialClient = {
+          Roster: {
+            snapshot: () => Effect.succeed({ state: { accounts: sampleRoster }, cursor: 1 }),
+            watch: () => Stream.never,
+          },
+          Details: {
+            snapshot: () => Effect.succeed({ state: { _tag: "Unknown" }, cursor: 0 }),
+            watch: () => Stream.never,
+          },
+        };
+
+        const mockAccessClient = {
+          Workspaces: () => Effect.succeed({ workspaces: [northWorkspace] }),
+          BySlug: () => Effect.succeed(northWorkspace),
+        };
+
+        const layer = Layer.mergeAll(
+          TestHost.layer(),
+          TestMediaQueries.layer,
+          Router.memory({
+            routes: AppRoute,
+            url: "/north-studio/calendar?date=2026-06-15&filter=channel:is:acc-bsky",
+          }),
+          makeSignedInAuth(),
+          OfflineConnectCommandsLayer,
+          makeTestWorkspaceDomainsLayer({
+            accessClient: mockAccessClient,
+            publishingClient: mockPublishingClient,
+            socialAccountsClient: mockSocialClient,
+          }),
+        );
+
+        yield* Effect.gen(function* () {
+          // Mobile viewport (`(width > 640px)` = false, `(width > 1024px)` = false)
+          const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
+
+          // URL filter hides Instagram post; Mobile Agenda shows Bluesky posts
+          yield* play.expect(Locator.text("Bluesky launch note")).toHaveCount(1);
+          yield* play.expect(Locator.text("Published recap")).toHaveCount(1);
+          yield* play.expect(Locator.text("Instagram story drop")).toHaveCount(0);
+
+          // Press `w` -> Week agenda shows empty days ("No posts scheduled")
+          yield* play.press("w");
+          yield* play.expect(Locator.text("No posts scheduled")).toHaveCount(6);
+
+          // Clear filters -> Instagram post appears!
+          yield* play.click(HtmlLocator.role("button", { name: "Clear" }));
+          yield* play.expect(Locator.text("Instagram story drop")).toHaveCount(1);
+
+          // Click scheduled post -> Drawer inspector opens on mobile (`<= 1024px`)
+          yield* play.click(HtmlLocator.role("button", { name: /Bluesky launch note/u }));
+          const drawer = HtmlLocator.role("dialog");
+          yield* play.expect(drawer).toHaveCount(1);
+
+          // Unschedule rejects -> error alert renders INSIDE Drawer and strictly 1 alert exists
+          yield* play.click(HtmlLocator.role("button", { name: "Unschedule" }));
+          yield* play
+            .expect(Locator.inside(drawer, HtmlLocator.role("alert")))
+            .toHaveText("You don't have permission for this action.");
+          yield* play.expect(HtmlLocator.role("alert")).toHaveCount(1);
+
+          // Close Drawer, switch to wide month grid, test `m`, `f`, and `c` shortcuts
+          yield* play.click(HtmlLocator.role("button", { name: "Close details" }));
+          yield* TestMediaQueries.set("(width > 640px)", true);
+          yield* TestMediaQueries.set("(width > 1024px)", true);
+          yield* TestHost.settle;
+          yield* play.press("m");
+          yield* play.expect(Locator.text("June 2026")).toHaveCount(1);
+
+          yield* play.press("f");
+          yield* play.expect(HtmlLocator.role("textbox", { name: "Add filter…" })).toHaveCount(1);
+          yield* play.click(HtmlLocator.role("button", { name: "Filter" }));
+          yield* play.expect(HtmlLocator.role("textbox", { name: "Add filter…" })).toHaveCount(0);
+
+          yield* play.press("c");
+          yield* play.expect(HtmlLocator.role("textbox", { name: "Post copy" })).toHaveCount(1);
+          yield* play.click(HtmlLocator.role("button", { name: "Cancel" }));
+          yield* play.expect(HtmlLocator.role("textbox", { name: "Post copy" })).toHaveCount(0);
+
+          // Delete finished post from inspector -> closes inspector cleanly!
+          yield* play.click(HtmlLocator.role("button", { name: /Published recap/u }));
+          yield* play.expect(HtmlLocator.role("complementary")).toHaveCount(1);
+          yield* play.click(HtmlLocator.role("button", { name: "Delete post" }));
+          yield* play.expect(HtmlLocator.role("complementary")).toHaveCount(0);
+          expect(deletedIds).toEqual([postDone]);
+        }).pipe(Effect.provide(layer));
+      }),
+  );
+
+  it.effect(
+    "surfaces load-more failure alert on Calendar pagination and recovers on retry or load-more WorkspaceNotFound",
+    () =>
+      Effect.gen(function* () {
+        const postPage1 = Schema.decodeSync(PostId)("post-page-1");
+        const postPage2 = Schema.decodeSync(PostId)("post-page-2");
+        const page1Row: PostRow = {
+          postId: postPage1,
+          workspaceId: wsId,
+          status: "scheduled",
+          result: null,
+          scheduledAt: DateTime.makeUnsafe("2026-06-15T09:00:00Z"),
+          createdAt: DateTime.makeUnsafe("2026-06-01T08:00:00Z"),
+          socialAccountIds: [accBsky],
+          tagIds: [],
+          queueId: null,
+          firstLine: "Page one launch",
+        };
+        const page2Row: PostRow = {
+          ...page1Row,
+          postId: postPage2,
+          scheduledAt: DateTime.makeUnsafe("2026-06-16T09:00:00Z"),
+          firstLine: "Page two launch",
+        };
+
+        let page2Attempt = 0;
+        let workspacesCalls = 0;
+
+        const mockAccessClient = {
+          Workspaces: () =>
+            Effect.sync(() => {
+              workspacesCalls += 1;
+              return {
+                workspaces:
+                  workspacesCalls === 1 ? [northWorkspace, southWorkspace] : [southWorkspace],
+              };
+            }),
+          BySlug: () => Effect.succeed(southWorkspace),
+        };
+
+        const mockPublishingClient = {
+          List: (_input: unknown, options?: { readonly after?: string | undefined }) => {
+            if (options?.after === undefined) {
+              return Effect.succeed({
+                entries: workspacesCalls === 1 ? [page1Row] : [],
+                cursor: workspacesCalls === 1 ? "p2" : null,
+              });
+            }
+            page2Attempt += 1;
+            if (page2Attempt === 1) {
+              return Effect.fail({ _tag: "TemporaryOutage" as const });
+            }
+            if (page2Attempt === 2) {
+              return Effect.succeed({ entries: [page2Row], cursor: "p3" });
+            }
+            return Effect.fail(WorkspaceNotFound.make({}));
+          },
+          Details: {
+            snapshot: () => Effect.succeed({ state: { _tag: "Absent" }, cursor: 0 }),
+            watch: () => Stream.never,
+          },
+        };
+
+        const layer = Layer.mergeAll(
+          TestHost.layer(),
+          Router.memory({ routes: AppRoute, url: "/north-studio/calendar?date=2026-06-15" }),
+          makeSignedInAuth(),
+          OfflineConnectCommandsLayer,
+          makeTestWorkspaceDomainsLayer({
+            accessClient: mockAccessClient,
+            publishingClient: mockPublishingClient,
+          }),
+        );
+
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
+
+          yield* play.expect(Locator.text("Page one launch")).toHaveCount(1);
+          const loadMoreBtn = HtmlLocator.role("button", { name: "Load more posts in period" });
+          yield* play.expect(loadMoreBtn).toHaveCount(1);
+
+          // 1st Load more fails -> alert appears cleanly
+          yield* play.click(loadMoreBtn);
+          yield* play
+            .expect(HtmlLocator.role("alert"))
+            .toHaveText("Unable to load more posts in this period. Try again.");
+
+          // 2nd Load more succeeds -> page 2 post renders and alert clears
+          yield* play.click(loadMoreBtn);
+          yield* play.expect(Locator.text("Page two launch")).toHaveCount(1);
+          yield* play.expect(HtmlLocator.role("alert")).toHaveCount(0);
+
+          // 3rd Load more fails with WorkspaceNotFound -> switches to remaining workspace!
+          yield* play.click(loadMoreBtn);
+          yield* play.expect(Locator.attr("href", "/south-brand/calendar")).toHaveCount(1);
         }).pipe(Effect.provide(layer));
       }),
   );

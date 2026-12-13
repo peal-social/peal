@@ -5,8 +5,9 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 import { Router } from "effect/ui";
-import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
+import { HtmlLocator, HtmlPlay, TestMediaQueries } from "effect/ui/html/testing";
 import { Locator, TestHost } from "effect/ui/testing";
 import type { Belonging } from "peal-domain-access/Workspace/Belonging";
 import { Slug } from "peal-domain-access/Workspace/Slug.id";
@@ -14,6 +15,7 @@ import { CommentId } from "peal-domain-inbox/Comment/Comment.id";
 import type { CommentRow } from "peal-domain-inbox/Comment/CommentStore";
 import { ReplyId } from "peal-domain-inbox/Comment/Reply.id";
 import { ReplyTooLong } from "peal-domain-inbox/Comment/ReplyTooLong.rejection";
+import { ConsentNeeded } from "peal-domain-inbox/Conversation/ConsentNeeded.rejection";
 import { ConversationId } from "peal-domain-inbox/Conversation/Conversation.id";
 import type { ConversationRow, MessageRow } from "peal-domain-inbox/Conversation/ConversationStore";
 import { MessageId } from "peal-domain-inbox/Conversation/Message.id";
@@ -22,6 +24,7 @@ import { ReviewId } from "peal-domain-inbox/Review/Review.id";
 import type { ReviewRow } from "peal-domain-inbox/Review/Reviews.query";
 import { ThreadId } from "peal-domain-inbox/Thread/Thread.id";
 import type { ThreadRow } from "peal-domain-inbox/Thread/ThreadIndex";
+import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { PostId } from "peal-domain-shared/Post.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
@@ -631,6 +634,495 @@ describe("peal-web InboxScreen (Comments, Messages, Reviews, & Zero-IDB Privacy)
         yield* Effect.gen(function* () {
           const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
           yield* play.expect(Locator.attr("href", "/south-brand/inbox")).toHaveCount(3);
+        }).pipe(Effect.provide(layer));
+      }),
+  );
+
+  it.effect(
+    "renders single No grouping option, supports Filter + j/k/o/Escape + reply typing isolation, and handles expired, removed, and own YouTube comments",
+    () =>
+      Effect.gen(function* () {
+        const when = DateTime.makeUnsafe("2026-06-15T10:00:00Z");
+        const cmtExpired = Schema.decodeSync(CommentId)("cmt-yt-expired");
+        const cmtRemoved = Schema.decodeSync(CommentId)("cmt-yt-removed");
+        const cmtOwn = Schema.decodeSync(CommentId)("cmt-yt-own");
+        const cmtOpen = Schema.decodeSync(CommentId)("cmt-yt-open");
+
+        const threads: ReadonlyArray<ThreadRow> = [
+          {
+            threadId: threadIg,
+            socialAccountId: accIg,
+            platform: "instagram",
+            postId: postId1,
+            platformPostId: "ig-post-1",
+            isAd: false,
+            adId: null,
+            publishedAt: when,
+            status: "reading",
+            comments: 1,
+            openComments: 1,
+            unanswered: 1,
+            lastCommentAt: when,
+          },
+          {
+            threadId: threadYt,
+            socialAccountId: accYt,
+            platform: "youtube",
+            postId: null,
+            platformPostId: "yt-video-9",
+            isAd: false,
+            adId: null,
+            publishedAt: DateTime.makeUnsafe("2026-06-14T10:00:00Z"),
+            status: "reading",
+            comments: 4,
+            openComments: 1,
+            unanswered: 1,
+            lastCommentAt: DateTime.makeUnsafe("2026-06-14T11:00:00Z"),
+          },
+        ];
+
+        const ytComments: ReadonlyArray<CommentRow> = [
+          {
+            commentId: cmtExpired,
+            platformCommentId: "p-exp",
+            parentId: null,
+            author: { platformId: "u-exp", handle: "old", displayName: "Old Commenter" },
+            fromSocialAccount: false,
+            text: "",
+            permalink: null,
+            writtenAt: when,
+            shown: true,
+            expired: true,
+            answered: false,
+            archived: false,
+          },
+          {
+            commentId: cmtRemoved,
+            platformCommentId: "p-rem",
+            parentId: null,
+            author: { platformId: "u-rem", handle: "rem", displayName: "Removed User" },
+            fromSocialAccount: false,
+            text: "",
+            permalink: null,
+            writtenAt: when,
+            shown: false,
+            expired: false,
+            answered: false,
+            archived: false,
+          },
+          {
+            commentId: cmtOwn,
+            platformCommentId: "p-own",
+            parentId: null,
+            author: null,
+            fromSocialAccount: true,
+            text: "Pinned channel update",
+            permalink: null,
+            writtenAt: when,
+            shown: true,
+            expired: false,
+            answered: true,
+            archived: false,
+          },
+          {
+            commentId: cmtOpen,
+            platformCommentId: "p-open",
+            parentId: null,
+            author: { platformId: "u-open", handle: "viewer", displayName: "Viewer One" },
+            fromSocialAccount: false,
+            text: "Great video!",
+            permalink: null,
+            writtenAt: when,
+            shown: true,
+            expired: false,
+            answered: false,
+            archived: false,
+          },
+        ];
+
+        const moderated: Array<{ readonly commentId: string; readonly action: string }> = [];
+
+        const mockInboxClient = {
+          Threads: () => Effect.succeed({ entries: threads, cursor: null }),
+          Comments: (input: { readonly threadId: string }) =>
+            Effect.succeed({
+              entries: input.threadId === threadYt ? ytComments : [],
+              cursor: null,
+            }),
+          Conversations: () => Effect.succeed({ entries: [], cursor: null }),
+          Messages: () => Effect.succeed({ entries: [], cursor: null }),
+          UnreadCount: () => Effect.succeed({ total: 0, bySocialAccount: [] }),
+          Reviews: () => Effect.succeed({ entries: [], cursor: null }),
+          ModerateComment: (input: { readonly commentId: string; readonly action: string }) =>
+            Effect.sync(() => {
+              moderated.push(input);
+              return {
+                commandId: "cmd-mod-own",
+                reply: undefined,
+                receipt: { stream: `Comment/${input.commentId}`, version: 1 },
+                commits: [{ stream: `Comment/${input.commentId}`, version: 1 }],
+              };
+            }),
+        };
+
+        const mockSocialClient = {
+          Roster: {
+            snapshot: () => Effect.succeed({ state: { accounts: sampleRoster }, cursor: 1 }),
+            watch: () => Stream.never,
+          },
+          Details: {
+            snapshot: () => Effect.succeed({ state: { _tag: "Unknown" }, cursor: 0 }),
+            watch: () => Stream.never,
+          },
+        };
+
+        const mockAccessClient = {
+          Workspaces: () => Effect.succeed({ workspaces: [northWorkspace] }),
+          BySlug: () => Effect.succeed(northWorkspace),
+        };
+
+        const layer = Layer.mergeAll(
+          TestHost.layer(),
+          Router.memory({ routes: AppRoute, url: "/north-studio/inbox" }),
+          makeSignedInAuth(),
+          OfflineConnectCommandsLayer,
+          makeTestWorkspaceDomainsLayer({
+            accessClient: mockAccessClient,
+            socialAccountsClient: mockSocialClient,
+            inboxClient: mockInboxClient,
+          }),
+        );
+
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
+
+          // Display -> Grouping must have strictly ONE "No grouping" option
+          yield* play.click(HtmlLocator.role("button", { name: "Display" }));
+          yield* play.click(Locator.attr("aria-label", "Grouping"));
+          yield* play.expect(HtmlLocator.role("option", { name: "No grouping" })).toHaveCount(1);
+          yield* play.click(HtmlLocator.role("option", { name: "No grouping" }));
+          yield* play.click(HtmlLocator.role("button", { name: "Display" }));
+
+          // Press `j` twice (first selects row 0, second steps to row 1 = YouTube), `k` then `j`, then `o` to open inspector
+          yield* play.press("j");
+          yield* play.press("j");
+          yield* play.press("k");
+          yield* play.press("j");
+          yield* play.press("o");
+          const inspector = HtmlLocator.role("complementary");
+          yield* play.expect(inspector).toHaveCount(1);
+
+          // Expired & removed comments show fallback notices; own YouTube comment exposes Delete (deleteOwn)
+          yield* play
+            .expect(Locator.text("Comment text expired under platform retention limits."))
+            .toHaveCount(1);
+          yield* play
+            .expect(Locator.text("This comment is no longer shown on the platform."))
+            .toHaveCount(1);
+          yield* play.expect(Locator.text("Pinned channel update")).toHaveCount(1);
+          // Exactly 1 Delete button (for own YouTube comment; other's comment has Hide only)
+          yield* play.expect(HtmlLocator.role("button", { name: "Delete" })).toHaveCount(1);
+          yield* play.click(HtmlLocator.role("button", { name: "Delete" }));
+          yield* play.click(HtmlLocator.role("button", { name: "Confirm delete" }));
+          expect(moderated).toEqual([{ commentId: cmtOwn, action: "delete" }]);
+
+          // Open reply textarea on regular comment -> aria-expanded="true" and typing j/k/o/f does NOT fire shortcuts
+          const replyToggle = HtmlLocator.role("button", { name: "Reply" });
+          yield* play.expect(replyToggle).toHaveAttribute("aria-expanded", "false");
+          yield* play.click(replyToggle);
+          yield* play.expect(replyToggle).toHaveAttribute("aria-expanded", "true");
+          const replyBox = HtmlLocator.role("textbox", { name: "Write a public reply…" });
+          yield* play.type(replyBox, "jko f reply text");
+          yield* play.expect(replyBox).toHaveValue("jko f reply text");
+          yield* play.expect(HtmlLocator.role("menu")).toHaveCount(0);
+          yield* play.expect(inspector).toHaveCount(1);
+
+          // Close reply form, then press Escape to close inspector, then `f` to open Filter popover
+          yield* play.click(HtmlLocator.role("button", { name: "Cancel" }));
+          yield* play.press("Escape");
+          yield* play.expect(inspector).toHaveCount(0);
+          yield* play.press("f");
+          yield* play.expect(Locator.attr("placeholder", "Add filter…")).toHaveCount(1);
+        }).pipe(Effect.provide(layer));
+      }),
+  );
+
+  it.effect(
+    "isolates concurrent DM reply clears per target, enforces archived lockout, shows Drawer alerts once, and surfaces load-more failure",
+    () =>
+      Effect.gen(function* () {
+        const when = DateTime.makeUnsafe("2026-06-15T10:00:00Z");
+        const convTwo = Schema.decodeSync(ConversationId)("conv-ig-2");
+        const convArch = Schema.decodeSync(ConversationId)("conv-ig-arch");
+
+        const conversations: ReadonlyArray<ConversationRow> = [
+          {
+            conversationId: convIg,
+            socialAccountId: accIg,
+            platform: "instagram",
+            participants: [{ platformId: "u-maya", handle: "maya", displayName: "Maya Lin" }],
+            status: "active",
+            request: false,
+            lastMessageAt: DateTime.makeUnsafe("2026-06-15T10:05:00Z"),
+            lastFromOthersAt: when,
+            readAt: when,
+            unread: false,
+          },
+          {
+            conversationId: convTwo,
+            socialAccountId: accIg,
+            platform: "instagram",
+            participants: [{ platformId: "u-devon", handle: "devon", displayName: "Devon Park" }],
+            status: "active",
+            request: false,
+            lastMessageAt: DateTime.makeUnsafe("2026-06-15T10:04:00Z"),
+            lastFromOthersAt: when,
+            readAt: when,
+            unread: false,
+          },
+          {
+            conversationId: convArch,
+            socialAccountId: accIg,
+            platform: "instagram",
+            participants: [{ platformId: "u-pat", handle: "pat", displayName: "Pat Archive" }],
+            status: "archived",
+            request: false,
+            lastMessageAt: DateTime.makeUnsafe("2026-06-15T10:00:00Z"),
+            lastFromOthersAt: when,
+            readAt: when,
+            unread: false,
+          },
+        ];
+
+        const gate1 = yield* Deferred.make<void>();
+        const gate2 = yield* Deferred.make<void>();
+        let send2Attempt = 0;
+
+        const mockInboxClient = {
+          Threads: () => Effect.succeed({ entries: [], cursor: null }),
+          Comments: () => Effect.succeed({ entries: [], cursor: null }),
+          Conversations: (_input: unknown, options?: { readonly after?: string | undefined }) =>
+            options?.after === undefined
+              ? Effect.succeed({ entries: conversations, cursor: "next-dm-page" })
+              : Effect.fail({ _tag: "PageOutage" as const }),
+          Messages: () => Effect.succeed({ entries: [], cursor: null }),
+          UnreadCount: () => Effect.succeed({ total: 0, bySocialAccount: [] }),
+          Reviews: () => Effect.succeed({ entries: [], cursor: null }),
+          SendMessage: (input: { readonly conversationId: string; readonly text: string }) => {
+            if (input.conversationId === convIg) {
+              return Deferred.await(gate1).pipe(
+                Effect.as({
+                  commandId: "cmd-dm-1",
+                  reply: { messageId: Schema.decodeSync(MessageId)("msg-1") },
+                  receipt: { stream: `Conversation/${convIg}`, version: 1 },
+                  commits: [{ stream: `Conversation/${convIg}`, version: 1 }],
+                }),
+              );
+            }
+            send2Attempt += 1;
+            if (send2Attempt === 1) {
+              return Deferred.await(gate2).pipe(
+                Effect.as({
+                  commandId: "cmd-dm-2",
+                  reply: { messageId: Schema.decodeSync(MessageId)("msg-2") },
+                  receipt: { stream: `Conversation/${convTwo}`, version: 1 },
+                  commits: [{ stream: `Conversation/${convTwo}`, version: 1 }],
+                }),
+              );
+            }
+            return Effect.fail(WindowClosed.make({ closedAt: when }));
+          },
+        };
+
+        const mockSocialClient = {
+          Roster: {
+            snapshot: () => Effect.succeed({ state: { accounts: sampleRoster }, cursor: 1 }),
+            watch: () => Stream.never,
+          },
+          Details: {
+            snapshot: () => Effect.succeed({ state: { _tag: "Unknown" }, cursor: 0 }),
+            watch: () => Stream.never,
+          },
+        };
+
+        const mockAccessClient = {
+          Workspaces: () => Effect.succeed({ workspaces: [northWorkspace] }),
+          BySlug: () => Effect.succeed(northWorkspace),
+        };
+
+        const layer = Layer.mergeAll(
+          TestHost.layer(),
+          TestMediaQueries.layer,
+          Router.memory({ routes: AppRoute, url: "/north-studio/inbox?view=messages" }),
+          makeSignedInAuth(),
+          OfflineConnectCommandsLayer,
+          makeTestWorkspaceDomainsLayer({
+            accessClient: mockAccessClient,
+            socialAccountsClient: mockSocialClient,
+            inboxClient: mockInboxClient,
+          }),
+        );
+
+        yield* Effect.gen(function* () {
+          // Drawer mode (`(width > 1024px)` = false)
+          const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
+
+          // 1. Load more failure alert on Inbox list
+          yield* play.click(HtmlLocator.role("button", { name: "Load more conversations" }));
+          yield* play
+            .expect(HtmlLocator.role("alert"))
+            .toHaveText("Unable to load more inbox items. Try again.");
+
+          // 2. Archived conversation hides composer and shows reopen notice
+          yield* play.click(HtmlLocator.role("button", { name: /Pat Archive/u }));
+          yield* play
+            .expect(Locator.text("Reopen this conversation to send a message."))
+            .toHaveCount(1);
+          yield* play
+            .expect(HtmlLocator.role("textbox", { name: "Write a message…" }))
+            .toHaveCount(0);
+          yield* play.click(HtmlLocator.role("button", { name: "Close details" }));
+
+          // 3. Concurrent DM replies: conv-1 stays in flight while user switches to conv-2 and sends
+          yield* play.click(HtmlLocator.role("button", { name: /Maya Lin/u }));
+          yield* play.type(
+            HtmlLocator.role("textbox", { name: "Write a message…" }),
+            "Reply one to Maya",
+          );
+          yield* play.click(HtmlLocator.role("button", { name: "Send" }));
+          yield* play.click(HtmlLocator.role("button", { name: "Close details" }));
+
+          yield* play.click(HtmlLocator.role("button", { name: /Devon Park/u }));
+          const dmBox = HtmlLocator.role("textbox", { name: "Write a message…" });
+          yield* play.type(dmBox, "Reply two to Devon");
+          yield* play.click(HtmlLocator.role("button", { name: "Send" }));
+
+          // conv-1 settles FIRST -> must NOT clear or clobber conv-2's pending draft!
+          yield* Deferred.succeed(gate1, undefined);
+          yield* TestHost.settle;
+          yield* play.expect(dmBox).toHaveValue("Reply two to Devon");
+
+          // conv-2 settles -> conv-2's draft clears cleanly via per-target seq!
+          yield* Deferred.succeed(gate2, undefined);
+          yield* play.expect(dmBox).toHaveValue("");
+
+          // 4. Drawer mutation rejection renders inside the Drawer dialog without duplicating alert
+          yield* play.type(dmBox, "Follow-up after window closes");
+          yield* play.click(HtmlLocator.role("button", { name: "Send" }));
+          const drawer = HtmlLocator.role("dialog");
+          yield* play
+            .expect(Locator.inside(drawer, HtmlLocator.role("alert")))
+            .toHaveText("The platform's reply window has closed for this conversation.");
+        }).pipe(Effect.provide(layer));
+      }),
+  );
+
+  it.effect(
+    "clears unread navigation state and wipes third-party Inbox rows on ConsentNeeded and MissingPermission",
+    () =>
+      Effect.gen(function* () {
+        const when = DateTime.makeUnsafe("2026-06-15T10:00:00Z");
+        let revoked = false;
+
+        const conversation: ConversationRow = {
+          conversationId: convIg,
+          socialAccountId: accIg,
+          platform: "instagram",
+          participants: [{ platformId: "u-maya", handle: "maya", displayName: "Maya Sensitive" }],
+          status: "active",
+          request: false,
+          lastMessageAt: when,
+          lastFromOthersAt: when,
+          readAt: null,
+          unread: true,
+        };
+
+        const mockInboxClient = {
+          Threads: () =>
+            revoked
+              ? Effect.fail(MissingPermission.make({ permission: "inbox.read" }))
+              : Effect.succeed({ entries: [], cursor: null }),
+          Comments: () => Effect.succeed({ entries: [], cursor: null }),
+          Conversations: () =>
+            revoked
+              ? Effect.fail(ConsentNeeded.make({ clientId: "client-1" }))
+              : Effect.succeed({ entries: [conversation], cursor: null }),
+          Messages: () => Effect.succeed({ entries: [], cursor: null }),
+          UnreadCount: () =>
+            revoked
+              ? Effect.fail(MissingPermission.make({ permission: "inbox.read" }))
+              : Effect.succeed({ total: 2, bySocialAccount: [] }),
+          Reviews: () => Effect.succeed({ entries: [], cursor: null }),
+          MarkConversationRead: () =>
+            Effect.succeed({
+              commandId: "cmd-read-revoke",
+              reply: undefined,
+              receipt: { stream: `Conversation/${convIg}`, version: 1 },
+              commits: [{ stream: `Conversation/${convIg}`, version: 1 }],
+            }),
+        };
+
+        const mockSocialClient = {
+          Roster: {
+            snapshot: () => Effect.succeed({ state: { accounts: sampleRoster }, cursor: 1 }),
+            watch: () => Stream.never,
+          },
+          Details: {
+            snapshot: () => Effect.succeed({ state: { _tag: "Unknown" }, cursor: 0 }),
+            watch: () => Stream.never,
+          },
+        };
+
+        const mockAccessClient = {
+          Workspaces: () => Effect.succeed({ workspaces: [northWorkspace] }),
+          BySlug: () => Effect.succeed(northWorkspace),
+        };
+
+        const layer = Layer.mergeAll(
+          TestHost.layer(),
+          Router.memory({ routes: AppRoute, url: "/north-studio/inbox?view=messages" }),
+          makeSignedInAuth(),
+          OfflineConnectCommandsLayer,
+          makeTestWorkspaceDomainsLayer({
+            accessClient: mockAccessClient,
+            socialAccountsClient: mockSocialClient,
+            inboxClient: mockInboxClient,
+          }),
+        );
+
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
+
+          // Initially unread count is 2 -> tab shows "Messages (2)" and rail/dock announces unread messages
+          yield* play.expect(HtmlLocator.role("button", { name: "Messages (2)" })).toHaveCount(1);
+          yield* play
+            .expect(HtmlLocator.role("link", { name: "Inbox, unread messages" }))
+            .toHaveCount(2);
+          yield* play.click(HtmlLocator.role("button", { name: /Maya Sensitive/u }));
+          yield* play.expect(HtmlLocator.role("complementary")).toHaveCount(1);
+
+          // Revoke consent/permission and trigger live invalidation via Mark read -> UnreadCount & Conversations refetch and fail
+          revoked = true;
+          yield* TestClock.adjust("15 seconds");
+          yield* play.click(HtmlLocator.role("button", { name: "Mark read" }));
+          // Unread indicator clears once UnreadCount fails with MissingPermission
+          yield* play.expect(HtmlLocator.role("button", { name: "Messages" })).toHaveCount(1);
+          yield* play
+            .expect(HtmlLocator.role("link", { name: "Inbox, unread messages" }))
+            .toHaveCount(0);
+
+          // Switch to Comments -> MissingPermission shown
+          yield* play.click(HtmlLocator.role("button", { name: "Comments" }));
+          yield* play
+            .expect(Locator.text("You don't have permission to access or reply in this inbox."))
+            .toHaveCount(1);
+
+          // Switch back to Messages -> ConsentNeeded shown AND sensitive contact name is wiped!
+          yield* play.click(HtmlLocator.role("button", { name: "Messages" }));
+          yield* play
+            .expect(Locator.text("Workspace consent is required before accessing direct messages."))
+            .toHaveCount(1);
+          yield* play.expect(Locator.text("Maya Sensitive")).toHaveCount(0);
         }).pipe(Effect.provide(layer));
       }),
   );

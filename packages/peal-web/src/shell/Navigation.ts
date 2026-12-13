@@ -239,7 +239,7 @@ export const DesktopRail = Html.component({
           h.a
             .attrs({
               href: sectionHref(workspace, "inbox"),
-              "aria-label": t("nav.inbox"),
+              "aria-label": unreadInbox ? t("nav.inboxUnread") : t("nav.inbox"),
               "aria-current": activeSection === "inbox" ? "page" : undefined,
             })
             .class(railLinkClass(activeSection === "inbox"))
@@ -324,7 +324,12 @@ const renderSidebarList = <Msg>(
         }),
         h.span.class("min-w-0 flex-1 truncate").children(t(spec.labelKey)),
         spec.section === "inbox" && options.unreadInbox
-          ? h.span.attr("aria-hidden", "true").class("size-1.5 shrink-0 rounded-full bg-brand")
+          ? h.span
+              .class("inline-flex shrink-0 items-center")
+              .children(
+                h.span.attr("aria-hidden", "true").class("size-1.5 rounded-full bg-brand"),
+                h.span.class("sr-only").children(` (${t("inbox.status.unread")})`),
+              )
           : undefined,
       );
 
@@ -683,7 +688,7 @@ export const MobileBottomDock = Html.component({
           h.a
             .attrs({
               href: sectionHref(workspace, "inbox"),
-              "aria-label": t("nav.inbox"),
+              "aria-label": unreadInbox ? t("nav.inboxUnread") : t("nav.inbox"),
               "aria-current": activeSection === "inbox" ? "page" : undefined,
             })
             .class(dockBtn(activeSection === "inbox"))

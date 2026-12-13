@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import { Command, Router, UiSchema } from "effect/ui";
+import { Command, Router, UiSchema, type View } from "effect/ui";
 import { Html, HtmlSubscription } from "effect/ui/html";
 import {
   AlertCircle,
@@ -86,6 +86,7 @@ import { InboxUI, SocialAccountsUI } from "#sync/domain";
 import {
   DenialTagSchema,
   extractDenialTagFromFailure,
+  extractInfiniteQueryDenialTag,
   extractQueryDenialTag,
   isRejectionQueryCause,
 } from "#sync/refusals";
@@ -118,11 +119,6 @@ const InboxActionKindSchema = Schema.Literals([
 const PendingInboxActionSchema = Schema.Struct({
   targetId: Schema.String,
   action: InboxActionKindSchema,
-  seq: Schema.Finite,
-});
-
-const ReplyClearSchema = Schema.Struct({
-  targetId: Schema.String,
   seq: Schema.Finite,
 });
 
@@ -438,7 +434,7 @@ const ReplyClearObserverProps = Schema.Struct({
 });
 
 const ReplyClearObserverEvents = UiSchema.TaggedEnum({
-  Cleared: { targetId: Schema.String },
+  Cleared: { targetId: Schema.String, seq: Schema.Finite },
 });
 
 /**
@@ -453,7 +449,10 @@ const ReplyClearObserver = Html.component({
   message: Schema.Never,
   events: ReplyClearObserverEvents,
 }).make({
-  init: ($) => $.set(null).emit(ReplyClearObserverEvents.Cleared({ targetId: $.props.targetId })),
+  init: ($) =>
+    $.set(null).emit(
+      ReplyClearObserverEvents.Cleared({ targetId: $.props.targetId, seq: $.props.seq }),
+    ),
   update: ($) => $.model,
   view: (h) => h.span.attr("aria-hidden", "true").class("hidden"),
 });
@@ -467,12 +466,13 @@ const ThreadInspectorProps = Schema.Struct({
   channelLabel: Schema.String,
   channelColor: Schema.String,
   pendingActions: Schema.Array(PendingInboxActionSchema),
-  lastReplyClear: Schema.NullOr(ReplyClearSchema),
+  replyClearSeqByTarget: Schema.Record(Schema.String, Schema.Finite),
 });
 
 const ThreadInspectorModel = Schema.Struct({
   replyingCommentId: Schema.NullOr(CommentId),
   replyDraft: Schema.String,
+  replyStartClearSeq: Schema.Finite,
   confirmDeleteCommentId: Schema.NullOr(CommentId),
 });
 
@@ -515,10 +515,7 @@ const ThreadInspectorPanel = Html.component({
       }),
       restore: false,
       onChange: (result) => {
-        if (!AsyncResult.isFailure(result)) {
-          return undefined;
-        }
-        const denial = extractQueryDenialTag(result.cause);
+        const denial = extractInfiniteQueryDenialTag(result);
         return denial === null ? undefined : ThreadInspectorMsg.CommentsDenied({ tag: denial });
       },
     },
@@ -527,6 +524,7 @@ const ThreadInspectorPanel = Html.component({
   init: () => ({
     replyingCommentId: null,
     replyDraft: "",
+    replyStartClearSeq: 0,
     confirmDeleteCommentId: null,
   }),
   update: {
@@ -534,9 +532,11 @@ const ThreadInspectorPanel = Html.component({
       $.evolve({
         replyingCommentId: commentId,
         replyDraft: $.model.replyingCommentId === commentId ? $.model.replyDraft : "",
+        replyStartClearSeq: $.props.replyClearSeqByTarget[commentId] ?? 0,
         confirmDeleteCommentId: null,
       }),
-    CancelledReply: ($) => $.evolve({ replyingCommentId: null, replyDraft: "" }),
+    CancelledReply: ($) =>
+      $.evolve({ replyingCommentId: null, replyDraft: "", replyStartClearSeq: 0 }),
     DraftChanged: ($, { value }) => $.evolve({ replyDraft: value }),
     SubmittedReply: ($, { commentId }) => {
       const trimmed = $.model.replyDraft.trim();
@@ -547,7 +547,7 @@ const ThreadInspectorPanel = Html.component({
     },
     ReplyCleared: ($, { targetId }) =>
       $.model.replyingCommentId === targetId
-        ? $.evolve({ replyingCommentId: null, replyDraft: "" })
+        ? $.evolve({ replyingCommentId: null, replyDraft: "", replyStartClearSeq: 0 })
         : $.model,
     ClickedArchive: ($, { commentId }) =>
       $.props.pendingActions.some((entry) => entry.targetId === commentId)
@@ -595,18 +595,31 @@ const ThreadInspectorPanel = Html.component({
 
     const status = threadStatusOf(thread);
     const statusInfo = statusBadgeMeta[status]!;
-    const clear = h.props.lastReplyClear;
+    const activeReplyClearSeq =
+      model.replyingCommentId === null
+        ? 0
+        : (h.props.replyClearSeqByTarget[model.replyingCommentId] ?? 0);
+    const shouldClearReply =
+      model.replyingCommentId !== null && activeReplyClearSeq > model.replyStartClearSeq;
+    const commentsLoadMoreFailed = !notFound && !permissionDenied && data?.more._tag === "Failed";
+    const queryAlert = permissionDenied
+      ? { text: t("inbox.error.permission"), box: true }
+      : failedWithoutData
+        ? { text: t("inbox.error.load"), box: false }
+        : commentsLoadMoreFailed
+          ? { text: t("inbox.error.loadMore"), box: true }
+          : null;
 
     return h.div.class("flex flex-col gap-3.5 text-[13px]").children(
-      clear === null
-        ? undefined
-        : ReplyClearObserver(h, {
-            key: `comment-reply-clear-${clear.seq}`,
-            props: clear,
+      shouldClearReply && model.replyingCommentId !== null
+        ? ReplyClearObserver(h, {
+            key: `comment-reply-clear-${model.replyingCommentId}-${activeReplyClearSeq}`,
+            props: { targetId: model.replyingCommentId, seq: activeReplyClearSeq },
             onEmit: {
               Cleared: ({ targetId }) => ThreadInspectorMsg.ReplyCleared({ targetId }),
             },
-          }),
+          })
+        : undefined,
       h.div
         .class("flex flex-wrap items-center gap-1.5")
         .children(
@@ -614,261 +627,270 @@ const ThreadInspectorPanel = Html.component({
             BadgeDot(h, statusInfo.color),
             statusInfo.label,
           ),
-          Badge(h).children(BadgeDot(h, h.props.channelColor), h.props.channelLabel),
+          Badge(h, { class: "max-w-full" }).children(
+            BadgeDot(h, h.props.channelColor),
+            h.span.class("min-w-0 truncate").children(h.props.channelLabel),
+          ),
           Badge(h).children(platformMeta[thread.platform].label),
           thread.isAd
             ? Badge(h, { variant: "warning" }).children(t("inbox.comments.adBadge"))
             : undefined,
         ),
       Separator(h),
+      h.div
+        .attrs({ "aria-live": "assertive", "aria-atomic": "true" })
+        .class(queryAlert === null ? "sr-only" : undefined)
+        .children(
+          queryAlert === null
+            ? undefined
+            : h.p
+                .attrs({ role: "alert" })
+                .class(
+                  queryAlert.box
+                    ? "m-0 rounded-control bg-danger-soft px-3 py-2 text-xs text-danger-text"
+                    : "m-0 text-xs text-danger-text",
+                )
+                .children(queryAlert.text),
+        ),
       notFound
         ? h.p
             .class("m-0 py-6 text-center text-xs text-ink-tertiary")
             .children(t("inbox.comments.notFound"))
-        : permissionDenied
-          ? h.p
-              .attrs({ role: "alert" })
-              .class("m-0 rounded-control bg-danger-soft px-3 py-2 text-xs text-danger-text")
-              .children(t("inbox.error.permission"))
-          : failedWithoutData
+        : permissionDenied || failedWithoutData
+          ? undefined
+          : commentsRes._tag === "Initial" && commentsRes.waiting
             ? h.p
-                .attrs({ role: "alert" })
-                .class("m-0 text-xs text-danger-text")
-                .children(t("inbox.error.load"))
-            : commentsRes._tag === "Initial" && commentsRes.waiting
+                .attrs({ role: "status", "aria-live": "polite" })
+                .class("m-0 py-6 text-center text-xs text-ink-tertiary")
+                .children(t("inbox.comments.loadingItems"))
+            : comments.length === 0
               ? h.p
-                  .attrs({ role: "status", "aria-live": "polite" })
                   .class("m-0 py-6 text-center text-xs text-ink-tertiary")
-                  .children(t("inbox.comments.loadingItems"))
-              : comments.length === 0
-                ? h.p
-                    .class("m-0 py-6 text-center text-xs text-ink-tertiary")
-                    .children(t("inbox.comments.emptyThread"))
-                : h.div.class("flex flex-col gap-2.5").children(
-                    ...comments.map((comment) => {
-                      const pending = pendingByTarget.get(comment.commentId);
-                      const isReplying = model.replyingCommentId === comment.commentId;
-                      const isConfirmingDelete = model.confirmDeleteCommentId === comment.commentId;
-                      const safeLink = webAddress(comment.permalink);
-                      const canDeleteThis = comment.fromSocialAccount ? canDeleteOwn : canDeleteAny;
-                      const actionable =
-                        comment.shown && !comment.expired && !comment.fromSocialAccount;
+                  .children(t("inbox.comments.emptyThread"))
+              : h.div.class("flex flex-col gap-2.5").children(
+                  ...comments.map((comment) => {
+                    const pending = pendingByTarget.get(comment.commentId);
+                    const isReplying = model.replyingCommentId === comment.commentId;
+                    const isConfirmingDelete = model.confirmDeleteCommentId === comment.commentId;
+                    const safeLink = webAddress(comment.permalink);
+                    const canDeleteThis = comment.fromSocialAccount ? canDeleteOwn : canDeleteAny;
+                    const actionable =
+                      comment.shown && !comment.expired && !comment.fromSocialAccount;
 
-                      return h.article
-                        .key(`comment-${comment.commentId}`)
-                        .class(
-                          cn(
-                            "flex flex-col gap-2 rounded-control border-[0.5px] border-hairline p-2.5",
-                            comment.fromSocialAccount ? "bg-brand-soft/40" : "bg-canvas",
+                    return h.article
+                      .key(`comment-${comment.commentId}`)
+                      .class(
+                        cn(
+                          "flex flex-col gap-2 rounded-control border-[0.5px] border-hairline p-2.5",
+                          comment.fromSocialAccount ? "bg-brand-soft/40" : "bg-canvas",
+                        ),
+                      )
+                      .children(
+                        h.div
+                          .class("flex items-center justify-between gap-2")
+                          .children(
+                            h.div
+                              .class("flex min-w-0 items-center gap-1.5")
+                              .children(
+                                h.span
+                                  .class("truncate text-xs font-medium text-ink-primary")
+                                  .children(formatAuthorName(comment)),
+                                comment.fromSocialAccount
+                                  ? Badge(h, { variant: "brand" }).children(
+                                      t("inbox.comments.ownBadge"),
+                                    )
+                                  : comment.archived
+                                    ? Badge(h).children(t("inbox.status.archived"))
+                                    : comment.answered
+                                      ? Badge(h, { variant: "success" }).children(
+                                          t("inbox.status.answered"),
+                                        )
+                                      : Badge(h, { variant: "warning" }).children(
+                                          t("inbox.status.waiting"),
+                                        ),
+                              ),
+                            h.span
+                              .class("shrink-0 text-[11px] text-ink-tertiary tabular-nums")
+                              .children(formatShortDate(DateTime.toEpochMillis(comment.writtenAt))),
                           ),
-                        )
-                        .children(
-                          h.div
-                            .class("flex items-center justify-between gap-2")
-                            .children(
-                              h.div
-                                .class("flex min-w-0 items-center gap-1.5")
-                                .children(
-                                  h.span
-                                    .class("truncate text-xs font-medium text-ink-primary")
-                                    .children(formatAuthorName(comment)),
-                                  comment.fromSocialAccount
-                                    ? Badge(h, { variant: "brand" }).children(
-                                        t("inbox.comments.ownBadge"),
-                                      )
-                                    : comment.archived
-                                      ? Badge(h).children(t("inbox.status.archived"))
-                                      : comment.answered
-                                        ? Badge(h, { variant: "success" }).children(
-                                            t("inbox.status.answered"),
-                                          )
-                                        : Badge(h, { variant: "warning" }).children(
-                                            t("inbox.status.waiting"),
-                                          ),
-                                ),
-                              h.span
-                                .class("shrink-0 text-[11px] text-ink-tertiary tabular-nums")
-                                .children(
-                                  formatShortDate(DateTime.toEpochMillis(comment.writtenAt)),
-                                ),
-                            ),
-                          comment.expired
+                        comment.expired
+                          ? h.p
+                              .class("m-0 text-xs italic text-ink-tertiary")
+                              .children(t("inbox.comments.expired"))
+                          : !comment.shown
                             ? h.p
                                 .class("m-0 text-xs italic text-ink-tertiary")
-                                .children(t("inbox.comments.expired"))
-                            : !comment.shown
-                              ? h.p
-                                  .class("m-0 text-xs italic text-ink-tertiary")
-                                  .children(t("inbox.comments.removed"))
-                              : h.p
-                                  .class(
-                                    "m-0 whitespace-pre-wrap break-words text-[13px] leading-relaxed text-ink-secondary",
-                                  )
-                                  .children(comment.text),
-                          h.div.class("flex flex-wrap items-center gap-1.5").children(
-                            actionable
-                              ? Button(h, {
-                                  variant: isReplying ? "pill-active" : "secondary",
-                                  size: "pill-compact",
-                                  props: { disabled: pending !== undefined },
-                                  onPress: isReplying
-                                    ? ThreadInspectorMsg.CancelledReply()
-                                    : ThreadInspectorMsg.StartedReply({
-                                        commentId: comment.commentId,
-                                      }),
-                                }).children(
+                                .children(t("inbox.comments.removed"))
+                            : h.p
+                                .class(
+                                  "m-0 whitespace-pre-wrap break-words text-[13px] leading-relaxed text-ink-secondary",
+                                )
+                                .children(comment.text),
+                        h.div.class("flex flex-wrap items-center gap-1.5").children(
+                          actionable
+                            ? Button(h, {
+                                variant: isReplying ? "pill-active" : "secondary",
+                                size: "pill-compact",
+                                props: { disabled: pending !== undefined },
+                                onPress: isReplying
+                                  ? ThreadInspectorMsg.CancelledReply()
+                                  : ThreadInspectorMsg.StartedReply({
+                                      commentId: comment.commentId,
+                                    }),
+                              })
+                                .attr("aria-expanded", isReplying ? "true" : "false")
+                                .children(
                                   icon(h, MessageSquare, { class: "size-3" }),
                                   t("inbox.comments.replyButton"),
                                 )
-                              : undefined,
-                            !comment.fromSocialAccount
-                              ? Button(h, {
-                                  variant: "outline",
-                                  size: "pill-compact",
-                                  loading:
-                                    pending === "archiveComment" || pending === "openComment",
-                                  props: { disabled: pending !== undefined },
-                                  onPress: comment.archived
-                                    ? ThreadInspectorMsg.ClickedOpen({
-                                        commentId: comment.commentId,
-                                      })
-                                    : ThreadInspectorMsg.ClickedArchive({
-                                        commentId: comment.commentId,
-                                      }),
-                                }).children(
-                                  icon(h, comment.archived ? RotateCcw : Archive, {
-                                    class: "size-3",
-                                  }),
-                                  comment.archived
-                                    ? t("inbox.comments.reopen")
-                                    : t("inbox.comments.archive"),
-                                )
-                              : undefined,
-                            actionable && canHide
-                              ? Button(h, {
-                                  variant: "ghost",
-                                  size: "pill-compact",
-                                  loading: pending === "hideComment",
-                                  props: { disabled: pending !== undefined },
-                                  onPress: ThreadInspectorMsg.ClickedHide({
-                                    commentId: comment.commentId,
-                                  }),
-                                }).children(
-                                  icon(h, EyeOff, { class: "size-3" }),
-                                  t("inbox.comments.hide"),
-                                )
-                              : undefined,
-                            comment.shown && !comment.expired && canDeleteThis
-                              ? isConfirmingDelete
-                                ? h.div.class("flex items-center gap-1").children(
-                                    Button(h, {
-                                      variant: "destructive",
-                                      size: "pill-compact",
-                                      loading: pending === "deleteComment",
-                                      props: { disabled: pending !== undefined },
-                                      onPress: ThreadInspectorMsg.ConfirmedDelete({
-                                        commentId: comment.commentId,
-                                      }),
-                                    }).children(t("inbox.comments.confirmDelete")),
-                                    Button(h, {
-                                      variant: "ghost",
-                                      size: "pill-compact",
-                                      onPress: ThreadInspectorMsg.CancelledDeleteConfirm(),
-                                    }).children(t("common.cancel")),
-                                  )
-                                : Button(h, {
-                                    variant: "ghost",
-                                    size: "pill-compact",
-                                    props: { disabled: pending !== undefined },
-                                    onPress: ThreadInspectorMsg.RequestedDeleteConfirm({
+                            : undefined,
+                          !comment.fromSocialAccount
+                            ? Button(h, {
+                                variant: "outline",
+                                size: "pill-compact",
+                                loading: pending === "archiveComment" || pending === "openComment",
+                                props: { disabled: pending !== undefined },
+                                onPress: comment.archived
+                                  ? ThreadInspectorMsg.ClickedOpen({
+                                      commentId: comment.commentId,
+                                    })
+                                  : ThreadInspectorMsg.ClickedArchive({
                                       commentId: comment.commentId,
                                     }),
-                                  }).children(
-                                    icon(h, Trash2, { class: "size-3" }),
-                                    t("inbox.comments.delete"),
-                                  )
-                              : undefined,
-                            safeLink === null
-                              ? undefined
-                              : h.a
-                                  .attrs({
-                                    href: safeLink,
-                                    target: "_blank",
-                                    rel: "noopener noreferrer",
-                                  })
-                                  .class(
-                                    "ml-auto inline-flex items-center gap-1 text-[11px] text-ink-tertiary no-underline hover:text-ink-primary",
-                                  )
-                                  .children(
-                                    t("inbox.comments.viewOnPlatform"),
-                                    icon(h, ExternalLink, { class: "size-3" }),
-                                  ),
-                          ),
-                          isReplying
-                            ? h.form
-                                .class(
-                                  "mt-1 flex flex-col gap-1.5 border-t-[0.5px] border-hairline pt-2",
+                              }).children(
+                                icon(h, comment.archived ? RotateCcw : Archive, {
+                                  class: "size-3",
+                                }),
+                                comment.archived
+                                  ? t("inbox.comments.reopen")
+                                  : t("inbox.comments.archive"),
+                              )
+                            : undefined,
+                          actionable && canHide
+                            ? Button(h, {
+                                variant: "ghost",
+                                size: "pill-compact",
+                                loading: pending === "hideComment",
+                                props: { disabled: pending !== undefined },
+                                onPress: ThreadInspectorMsg.ClickedHide({
+                                  commentId: comment.commentId,
+                                }),
+                              }).children(
+                                icon(h, EyeOff, { class: "size-3" }),
+                                t("inbox.comments.hide"),
+                              )
+                            : undefined,
+                          comment.shown && !comment.expired && canDeleteThis
+                            ? isConfirmingDelete
+                              ? h.div.class("flex items-center gap-1").children(
+                                  Button(h, {
+                                    variant: "destructive",
+                                    size: "pill-compact",
+                                    loading: pending === "deleteComment",
+                                    props: { disabled: pending !== undefined },
+                                    onPress: ThreadInspectorMsg.ConfirmedDelete({
+                                      commentId: comment.commentId,
+                                    }),
+                                  }).children(t("inbox.comments.confirmDelete")),
+                                  Button(h, {
+                                    variant: "ghost",
+                                    size: "pill-compact",
+                                    onPress: ThreadInspectorMsg.CancelledDeleteConfirm(),
+                                  }).children(t("common.cancel")),
                                 )
-                                .on(
-                                  "submit",
-                                  ThreadInspectorMsg.SubmittedReply({
+                              : Button(h, {
+                                  variant: "ghost",
+                                  size: "pill-compact",
+                                  props: { disabled: pending !== undefined },
+                                  onPress: ThreadInspectorMsg.RequestedDeleteConfirm({
                                     commentId: comment.commentId,
                                   }),
-                                  { preventDefault: true },
-                                )
-                                .children(
-                                  h.textarea
-                                    .attrs({
-                                      rows: "2",
-                                      "aria-label": t("inbox.comments.replyPlaceholder"),
-                                      placeholder: t("inbox.comments.replyPlaceholder"),
-                                      disabled: pending === "replyComment" ? "" : undefined,
-                                    })
-                                    .props({ value: model.replyDraft })
-                                    .class(
-                                      "w-full resize-y rounded-control border border-control bg-canvas px-2 py-1.5 " +
-                                        "text-xs leading-relaxed text-ink-primary placeholder:text-ink-tertiary " +
-                                        "focus-visible:border-brand focus-visible:outline-[1.5px] " +
-                                        "focus-visible:outline-offset-0 focus-visible:outline-[var(--peal-focus-ring)]",
-                                    )
-                                    .on("input", (event) =>
-                                      ThreadInspectorMsg.DraftChanged({ value: event.value }),
-                                    ),
-                                  h.div.class("flex items-center justify-end gap-1.5").children(
-                                    Button(h, {
-                                      variant: "ghost",
-                                      size: "pill-compact",
-                                      props: { disabled: pending === "replyComment" },
-                                      onPress: ThreadInspectorMsg.CancelledReply(),
-                                    }).children(t("common.cancel")),
-                                    Button(h, {
-                                      variant: "default",
-                                      size: "pill-compact",
-                                      loading: pending === "replyComment",
-                                      props: {
-                                        type: "submit",
-                                        disabled:
-                                          pending !== undefined || model.replyDraft.trim() === "",
-                                      },
-                                    }).children(
-                                      icon(h, Send, { class: "size-3" }),
-                                      t("inbox.comments.sendReply"),
-                                    ),
-                                  ),
+                                }).children(
+                                  icon(h, Trash2, { class: "size-3" }),
+                                  t("inbox.comments.delete"),
                                 )
                             : undefined,
-                        );
-                    }),
-                    data !== undefined && data.more._tag !== "End"
-                      ? Button(h, {
-                          variant: "secondary",
-                          size: "pill-compact",
-                          class: "self-center",
-                          loading: data.more._tag === "Loading",
-                          onPress: ThreadInspectorMsg.LoadedMore(),
-                        }).children(t("inbox.comments.loadMoreComments"))
-                      : undefined,
-                  ),
+                          safeLink === null
+                            ? undefined
+                            : h.a
+                                .attrs({
+                                  href: safeLink,
+                                  target: "_blank",
+                                  rel: "noopener noreferrer",
+                                })
+                                .class(
+                                  "ml-auto inline-flex items-center gap-1 text-[11px] text-ink-tertiary no-underline hover:text-ink-primary",
+                                )
+                                .children(
+                                  t("inbox.comments.viewOnPlatform"),
+                                  icon(h, ExternalLink, { class: "size-3" }),
+                                ),
+                        ),
+                        isReplying
+                          ? h.form
+                              .class(
+                                "mt-1 flex flex-col gap-1.5 border-t-[0.5px] border-hairline pt-2",
+                              )
+                              .on(
+                                "submit",
+                                ThreadInspectorMsg.SubmittedReply({
+                                  commentId: comment.commentId,
+                                }),
+                                { preventDefault: true },
+                              )
+                              .children(
+                                h.textarea
+                                  .attrs({
+                                    rows: "2",
+                                    "aria-label": t("inbox.comments.replyPlaceholder"),
+                                    placeholder: t("inbox.comments.replyPlaceholder"),
+                                    disabled: pending === "replyComment" ? "" : undefined,
+                                  })
+                                  .props({ value: model.replyDraft })
+                                  .class(
+                                    "w-full resize-y rounded-control border border-control bg-canvas px-2 py-1.5 " +
+                                      "text-xs leading-relaxed text-ink-primary placeholder:text-ink-tertiary " +
+                                      "focus-visible:border-brand focus-visible:outline-[1.5px] " +
+                                      "focus-visible:outline-offset-0 focus-visible:outline-[var(--peal-focus-ring)]",
+                                  )
+                                  .on("input", (event) =>
+                                    ThreadInspectorMsg.DraftChanged({ value: event.value }),
+                                  ),
+                                h.div.class("flex items-center justify-end gap-1.5").children(
+                                  Button(h, {
+                                    variant: "ghost",
+                                    size: "pill-compact",
+                                    props: { disabled: pending === "replyComment" },
+                                    onPress: ThreadInspectorMsg.CancelledReply(),
+                                  }).children(t("common.cancel")),
+                                  Button(h, {
+                                    variant: "default",
+                                    size: "pill-compact",
+                                    loading: pending === "replyComment",
+                                    props: {
+                                      type: "submit",
+                                      disabled:
+                                        pending !== undefined || model.replyDraft.trim() === "",
+                                    },
+                                  }).children(
+                                    icon(h, Send, { class: "size-3" }),
+                                    t("inbox.comments.sendReply"),
+                                  ),
+                                ),
+                              )
+                          : undefined,
+                      );
+                  }),
+                  data !== undefined && data.more._tag !== "End"
+                    ? Button(h, {
+                        variant: "secondary",
+                        size: "pill-compact",
+                        class: "self-center",
+                        loading: data.more._tag === "Loading",
+                        onPress: ThreadInspectorMsg.LoadedMore(),
+                      }).children(t("inbox.comments.loadMoreComments"))
+                    : undefined,
+                ),
     );
   },
 });
@@ -883,17 +905,18 @@ const ConversationInspectorProps = Schema.Struct({
   channelColor: Schema.String,
   nowMs: Schema.NullOr(Schema.Finite),
   pendingAction: Schema.NullOr(InboxActionKindSchema),
-  lastReplyClear: Schema.NullOr(ReplyClearSchema),
+  replyClearSeq: Schema.Finite,
 });
 
 const ConversationInspectorModel = Schema.Struct({
   draft: Schema.String,
+  handledClearSeq: Schema.Finite,
 });
 
 const ConversationInspectorMsg = UiSchema.TaggedEnum({
   DraftChanged: { value: Schema.String },
   Submitted: {},
-  ReplyCleared: { targetId: Schema.String },
+  ReplyCleared: { targetId: Schema.String, seq: Schema.Finite },
   ClickedMarkRead: {},
   ClickedAccept: {},
   ClickedToggleStatus: {},
@@ -927,10 +950,7 @@ const ConversationInspectorPanel = Html.component({
       }),
       restore: false,
       onChange: (result) => {
-        if (!AsyncResult.isFailure(result)) {
-          return undefined;
-        }
-        const denial = extractQueryDenialTag(result.cause);
+        const denial = extractInfiniteQueryDenialTag(result);
         return denial === null
           ? undefined
           : ConversationInspectorMsg.MessagesDenied({ tag: denial });
@@ -938,7 +958,7 @@ const ConversationInspectorPanel = Html.component({
     },
   },
 }).make({
-  init: () => ({ draft: "" }),
+  init: ({ props }) => ({ draft: "", handledClearSeq: props.replyClearSeq }),
   update: {
     DraftChanged: ($, { value }) => $.evolve({ draft: value }),
     Submitted: ($) => {
@@ -953,8 +973,10 @@ const ConversationInspectorPanel = Html.component({
         }),
       );
     },
-    ReplyCleared: ($, { targetId }) =>
-      targetId === $.props.conversation.conversationId ? $.evolve({ draft: "" }) : $.model,
+    ReplyCleared: ($, { targetId, seq }) =>
+      targetId === $.props.conversation.conversationId
+        ? $.evolve({ draft: "", handledClearSeq: seq })
+        : $.model,
     ClickedMarkRead: ($) =>
       $.props.pendingAction !== null
         ? $.model
@@ -1020,35 +1042,60 @@ const ConversationInspectorPanel = Html.component({
         (p.displayName ?? "").trim() || formatHandle(p.handle) || p.platformId,
       ]),
     );
-    const clear = h.props.lastReplyClear;
+    const shouldClearReply = h.props.replyClearSeq > model.handledClearSeq;
+    const messagesLoadMoreFailed =
+      !notFound && !consentNeeded && !permissionDenied && data?.more._tag === "Failed";
+    const queryAlert = consentNeeded
+      ? {
+          text: t("inbox.error.consent"),
+          cls: "m-0 rounded-control bg-warning-soft px-3 py-2 text-xs text-warning-text",
+        }
+      : permissionDenied
+        ? {
+            text: t("inbox.error.permission"),
+            cls: "m-0 rounded-control bg-danger-soft px-3 py-2 text-xs text-danger-text",
+          }
+        : failedWithoutData
+          ? { text: t("inbox.error.load"), cls: "m-0 text-xs text-danger-text" }
+          : messagesLoadMoreFailed
+            ? {
+                text: t("inbox.error.loadMore"),
+                cls: "m-0 rounded-control bg-danger-soft px-3 py-2 text-xs text-danger-text",
+              }
+            : null;
+    const hideComposer = notFound || consentNeeded || permissionDenied;
 
     return h.div.class("flex flex-col gap-3.5 text-[13px]").children(
-      clear === null
-        ? undefined
-        : ReplyClearObserver(h, {
-            key: `dm-reply-clear-${clear.seq}`,
-            props: clear,
+      shouldClearReply
+        ? ReplyClearObserver(h, {
+            key: `dm-reply-clear-${conv.conversationId}-${h.props.replyClearSeq}`,
+            props: { targetId: conv.conversationId, seq: h.props.replyClearSeq },
             onEmit: {
-              Cleared: ({ targetId }) => ConversationInspectorMsg.ReplyCleared({ targetId }),
+              Cleared: ({ targetId, seq }) =>
+                ConversationInspectorMsg.ReplyCleared({ targetId, seq }),
             },
-          }),
+          })
+        : undefined,
       h.div
         .class("flex flex-wrap items-center gap-1.5")
         .children(
           conv.unread
             ? Badge(h, { variant: "brand" }).children(
-                BadgeDot(h, "#5874ff"),
+                BadgeDot(h, statusBadgeMeta["unread"]!.color),
                 t("inbox.status.unread"),
               )
             : undefined,
           conv.request
             ? Badge(h, { variant: "warning" }).children(
-                BadgeDot(h, "#e5a93c"),
+                BadgeDot(h, statusBadgeMeta["request"]!.color),
                 t("inbox.status.request"),
               )
             : undefined,
           isArchived ? Badge(h).children(t("inbox.status.archived")) : undefined,
-          Badge(h).children(BadgeDot(h, h.props.channelColor), h.props.channelLabel),
+          Badge(h, { class: "max-w-full" }).children(
+            BadgeDot(h, h.props.channelColor),
+            h.span.class("min-w-0 truncate").children(h.props.channelLabel),
+          ),
           Badge(h).children(platformMeta[conv.platform].label),
         ),
       h.div.class("flex flex-wrap items-center gap-1.5").children(
@@ -1084,131 +1131,127 @@ const ConversationInspectorPanel = Html.component({
         ),
       ),
       Separator(h),
+      h.div
+        .attrs({ "aria-live": "assertive", "aria-atomic": "true" })
+        .class(queryAlert === null ? "sr-only" : undefined)
+        .children(
+          queryAlert === null
+            ? undefined
+            : h.p.attrs({ role: "alert" }).class(queryAlert.cls).children(queryAlert.text),
+        ),
       notFound
         ? h.p
             .class("m-0 py-6 text-center text-xs text-ink-tertiary")
             .children(t("inbox.messages.notFound"))
-        : consentNeeded
-          ? h.p
-              .attrs({ role: "alert" })
-              .class("m-0 rounded-control bg-warning/15 px-3 py-2 text-xs text-ink-primary")
-              .children(t("inbox.error.consent"))
-          : permissionDenied
+        : consentNeeded || permissionDenied || failedWithoutData
+          ? undefined
+          : messagesRes._tag === "Initial" && messagesRes.waiting
             ? h.p
-                .attrs({ role: "alert" })
-                .class("m-0 rounded-control bg-danger-soft px-3 py-2 text-xs text-danger-text")
-                .children(t("inbox.error.permission"))
-            : failedWithoutData
+                .attrs({ role: "status", "aria-live": "polite" })
+                .class("m-0 py-6 text-center text-xs text-ink-tertiary")
+                .children(t("inbox.messages.loadingItems"))
+            : messages.length === 0
               ? h.p
-                  .attrs({ role: "alert" })
-                  .class("m-0 text-xs text-danger-text")
-                  .children(t("inbox.error.load"))
-              : messagesRes._tag === "Initial" && messagesRes.waiting
-                ? h.p
-                    .attrs({ role: "status", "aria-live": "polite" })
-                    .class("m-0 py-6 text-center text-xs text-ink-tertiary")
-                    .children(t("inbox.messages.loadingItems"))
-                : messages.length === 0
-                  ? h.p
-                      .class("m-0 py-6 text-center text-xs text-ink-tertiary")
-                      .children(t("inbox.messages.emptyConversation"))
-                  : h.div.class("flex flex-col gap-2").children(
-                      data !== undefined && data.more._tag !== "End"
-                        ? Button(h, {
-                            variant: "secondary",
-                            size: "pill-compact",
-                            class: "self-center",
-                            loading: data.more._tag === "Loading",
-                            onPress: ConversationInspectorMsg.LoadedMore(),
-                          }).children(t("inbox.messages.loadMoreMessages"))
-                        : undefined,
-                      ...messages.map((msg) => {
-                        const sender = msg.fromSocialAccount
-                          ? t("inbox.messages.you")
-                          : ((msg.senderId !== null
-                              ? participantById.get(msg.senderId)
-                              : undefined) ?? formatParticipants(conv.participants));
-                        return h.div
-                          .key(`msg-${msg.platformMessageId}`)
-                          .class(
-                            cn(
-                              "flex flex-col gap-1 rounded-control border-[0.5px] border-hairline px-2.5 py-2",
-                              msg.fromSocialAccount ? "ml-6 bg-brand-soft/60" : "mr-6 bg-canvas",
-                            ),
-                          )
+                  .class("m-0 py-6 text-center text-xs text-ink-tertiary")
+                  .children(t("inbox.messages.emptyConversation"))
+              : h.div.class("flex flex-col gap-2").children(
+                  data !== undefined && data.more._tag !== "End"
+                    ? Button(h, {
+                        variant: "secondary",
+                        size: "pill-compact",
+                        class: "self-center",
+                        loading: data.more._tag === "Loading",
+                        onPress: ConversationInspectorMsg.LoadedMore(),
+                      }).children(t("inbox.messages.loadMoreMessages"))
+                    : undefined,
+                  ...messages.map((msg) => {
+                    const sender = msg.fromSocialAccount
+                      ? t("inbox.messages.you")
+                      : ((msg.senderId !== null ? participantById.get(msg.senderId) : undefined) ??
+                        formatParticipants(conv.participants));
+                    return h.div
+                      .key(`msg-${msg.platformMessageId}`)
+                      .class(
+                        cn(
+                          "flex flex-col gap-1 rounded-control border-[0.5px] border-hairline px-2.5 py-2",
+                          msg.fromSocialAccount ? "ml-6 bg-brand-soft/60" : "mr-6 bg-canvas",
+                        ),
+                      )
+                      .children(
+                        h.div
+                          .class("flex items-center justify-between gap-2")
                           .children(
-                            h.div
-                              .class("flex items-center justify-between gap-2")
+                            h.span
+                              .class("truncate text-[11px] font-medium text-ink-secondary")
+                              .children(sender),
+                            h.span
+                              .class("shrink-0 text-[10px] text-ink-tertiary tabular-nums")
+                              .children(formatDateTime(DateTime.toEpochMillis(msg.sentAt))),
+                          ),
+                        msg.text.trim() !== ""
+                          ? h.p
+                              .class(
+                                "m-0 whitespace-pre-wrap break-words text-[13px] leading-relaxed text-ink-primary",
+                              )
+                              .children(msg.text)
+                          : undefined,
+                        msg.files > 0
+                          ? h.span
+                              .class("text-[11px] text-ink-tertiary")
                               .children(
-                                h.span
-                                  .class("truncate text-[11px] font-medium text-ink-secondary")
-                                  .children(sender),
-                                h.span
-                                  .class("shrink-0 text-[10px] text-ink-tertiary tabular-nums")
-                                  .children(formatDateTime(DateTime.toEpochMillis(msg.sentAt))),
-                              ),
-                            msg.text.trim() !== ""
-                              ? h.p
-                                  .class(
-                                    "m-0 whitespace-pre-wrap break-words text-[13px] leading-relaxed text-ink-primary",
-                                  )
-                                  .children(msg.text)
-                              : undefined,
-                            msg.files > 0
-                              ? h.span
-                                  .class("text-[11px] text-ink-tertiary")
-                                  .children(
-                                    msg.files === 1
-                                      ? t("inbox.messages.filesSingular")
-                                      : t("inbox.messages.filesPlural", { count: msg.files }),
-                                  )
-                              : undefined,
-                          );
-                      }),
-                    ),
-      Separator(h),
-      isArchived
-        ? h.p.class("m-0 text-xs text-ink-tertiary").children(t("inbox.messages.archivedNotice"))
-        : h.form
-            .class("flex flex-col gap-2")
-            .on("submit", ConversationInspectorMsg.Submitted(), { preventDefault: true })
-            .children(
-              windowClosed
-                ? h.p
-                    .class(
-                      "m-0 rounded-control bg-surface-control px-2.5 py-1.5 text-[11px] text-ink-secondary",
-                    )
-                    .children(t("inbox.messages.windowClosedNotice"))
-                : undefined,
-              h.textarea
-                .attrs({
-                  rows: "3",
-                  "aria-label": t("inbox.messages.replyPlaceholder"),
-                  placeholder: t("inbox.messages.replyPlaceholder"),
-                  disabled: anyPending ? "" : undefined,
-                })
-                .props({ value: model.draft })
-                .class(
-                  "w-full resize-y rounded-control border border-control bg-canvas px-2.5 py-2 " +
-                    "text-xs leading-relaxed text-ink-primary placeholder:text-ink-tertiary " +
-                    "focus-visible:border-brand focus-visible:outline-[1.5px] " +
-                    "focus-visible:outline-offset-0 focus-visible:outline-[var(--peal-focus-ring)]",
-                )
-                .on("input", (event) =>
-                  ConversationInspectorMsg.DraftChanged({ value: event.value }),
+                                msg.files === 1
+                                  ? t("inbox.messages.filesSingular")
+                                  : t("inbox.messages.filesPlural", { count: msg.files }),
+                              )
+                          : undefined,
+                      );
+                  }),
                 ),
-              h.div.class("flex justify-end").children(
-                Button(h, {
-                  variant: "default",
-                  size: "sm",
-                  loading: h.props.pendingAction === "sendMessage",
-                  props: {
-                    type: "submit",
-                    disabled: anyPending || model.draft.trim() === "",
-                  },
-                }).children(icon(h, Send, { class: "size-3" }), t("inbox.messages.send")),
+      hideComposer ? undefined : Separator(h),
+      hideComposer
+        ? undefined
+        : isArchived
+          ? h.p.class("m-0 text-xs text-ink-tertiary").children(t("inbox.messages.archivedNotice"))
+          : h.form
+              .class("flex flex-col gap-2")
+              .on("submit", ConversationInspectorMsg.Submitted(), { preventDefault: true })
+              .children(
+                windowClosed
+                  ? h.p
+                      .class(
+                        "m-0 rounded-control bg-surface-control px-2.5 py-1.5 text-[11px] text-ink-secondary",
+                      )
+                      .children(t("inbox.messages.windowClosedNotice"))
+                  : undefined,
+                h.textarea
+                  .attrs({
+                    rows: "3",
+                    "aria-label": t("inbox.messages.replyPlaceholder"),
+                    placeholder: t("inbox.messages.replyPlaceholder"),
+                    disabled: anyPending ? "" : undefined,
+                  })
+                  .props({ value: model.draft })
+                  .class(
+                    "w-full resize-y rounded-control border border-control bg-canvas px-2.5 py-2 " +
+                      "text-xs leading-relaxed text-ink-primary placeholder:text-ink-tertiary " +
+                      "focus-visible:border-brand focus-visible:outline-[1.5px] " +
+                      "focus-visible:outline-offset-0 focus-visible:outline-[var(--peal-focus-ring)]",
+                  )
+                  .on("input", (event) =>
+                    ConversationInspectorMsg.DraftChanged({ value: event.value }),
+                  ),
+                h.div.class("flex justify-end").children(
+                  Button(h, {
+                    variant: "default",
+                    size: "sm",
+                    loading: h.props.pendingAction === "sendMessage",
+                    props: {
+                      type: "submit",
+                      disabled: anyPending || model.draft.trim() === "",
+                    },
+                  }).children(icon(h, Send, { class: "size-3" }), t("inbox.messages.send")),
+                ),
               ),
-            ),
     );
   },
 });
@@ -1222,18 +1265,19 @@ const ReviewInspectorProps = Schema.Struct({
   channelLabel: Schema.String,
   channelColor: Schema.String,
   pendingAction: Schema.NullOr(InboxActionKindSchema),
-  lastReplyClear: Schema.NullOr(ReplyClearSchema),
+  replyClearSeq: Schema.Finite,
 });
 
 const ReviewInspectorModel = Schema.Struct({
   draft: Schema.String,
   confirmWithdraw: Schema.Boolean,
+  handledClearSeq: Schema.Finite,
 });
 
 const ReviewInspectorMsg = UiSchema.TaggedEnum({
   DraftChanged: { value: Schema.String },
   SubmittedReply: {},
-  ReplyCleared: { targetId: Schema.String },
+  ReplyCleared: { targetId: Schema.String, seq: Schema.Finite },
   ClickedToggleArchive: {},
   RequestedWithdrawConfirm: {},
   CancelledWithdrawConfirm: {},
@@ -1255,7 +1299,11 @@ const ReviewInspectorPanel = Html.component({
   message: ReviewInspectorMsg,
   events: ReviewInspectorEvents,
 }).make({
-  init: () => ({ draft: "", confirmWithdraw: false }),
+  init: ({ props }) => ({
+    draft: "",
+    confirmWithdraw: false,
+    handledClearSeq: props.replyClearSeq,
+  }),
   update: {
     DraftChanged: ($, { value }) => $.evolve({ draft: value }),
     SubmittedReply: ($) => {
@@ -1270,8 +1318,10 @@ const ReviewInspectorPanel = Html.component({
         }),
       );
     },
-    ReplyCleared: ($, { targetId }) =>
-      targetId === $.props.review.reviewId ? $.evolve({ draft: "" }) : $.model,
+    ReplyCleared: ($, { targetId, seq }) =>
+      targetId === $.props.review.reviewId
+        ? $.evolve({ draft: "", handledClearSeq: seq })
+        : $.model,
     ClickedToggleArchive: ($) => {
       if ($.props.pendingAction !== null) {
         return $.model;
@@ -1300,25 +1350,28 @@ const ReviewInspectorPanel = Html.component({
     const platform = review.platform ?? "googleBusiness";
     const anyPending = h.props.pendingAction !== null;
     const canWithdraw = review.locationReply !== null && review.withdrawal?._tag !== "Pending";
-    const clear = h.props.lastReplyClear;
+    const shouldClearReply = h.props.replyClearSeq > model.handledClearSeq;
 
     return h.div.class("flex flex-col gap-3.5 text-[13px]").children(
-      clear === null
-        ? undefined
-        : ReplyClearObserver(h, {
-            key: `review-reply-clear-${clear.seq}`,
-            props: clear,
+      shouldClearReply
+        ? ReplyClearObserver(h, {
+            key: `review-reply-clear-${review.reviewId}-${h.props.replyClearSeq}`,
+            props: { targetId: review.reviewId, seq: h.props.replyClearSeq },
             onEmit: {
-              Cleared: ({ targetId }) => ReviewInspectorMsg.ReplyCleared({ targetId }),
+              Cleared: ({ targetId, seq }) => ReviewInspectorMsg.ReplyCleared({ targetId, seq }),
             },
-          }),
+          })
+        : undefined,
       h.div.class("flex flex-wrap items-center gap-1.5").children(
         review.stars !== null
           ? Badge(h, {
               variant: review.stars >= 4 ? "success" : review.stars <= 2 ? "danger" : "warning",
             }).children(
               icon(h, Star, { class: "size-3 fill-current" }),
-              t("inbox.reviews.stars", { stars: review.stars }),
+              h.span.attr("aria-hidden", "true").children(String(review.stars)),
+              h.span
+                .class("sr-only")
+                .children(t("inbox.reviews.starsAccessible", { stars: review.stars })),
             )
           : review.recommendationType === "positive"
             ? Badge(h, { variant: "success" }).children(t("inbox.reviews.recommends"))
@@ -1329,7 +1382,10 @@ const ReviewInspectorPanel = Html.component({
           BadgeDot(h, statusInfo.color),
           statusInfo.label,
         ),
-        Badge(h).children(BadgeDot(h, h.props.channelColor), h.props.channelLabel),
+        Badge(h, { class: "max-w-full" }).children(
+          BadgeDot(h, h.props.channelColor),
+          h.span.class("min-w-0 truncate").children(h.props.channelLabel),
+        ),
         Badge(h).children(platformMeta[platform].label),
       ),
       h.div
@@ -1339,10 +1395,10 @@ const ReviewInspectorPanel = Html.component({
             .class("flex items-center justify-between gap-2")
             .children(
               h.span
-                .class("text-xs font-medium text-ink-primary")
+                .class("min-w-0 break-words text-xs font-medium text-ink-primary")
                 .children((review.reviewer ?? "").trim() || t("inbox.reviews.anonymous")),
               h.span
-                .class("text-[11px] text-ink-tertiary tabular-nums")
+                .class("shrink-0 text-[11px] text-ink-tertiary tabular-nums")
                 .children(formatDateTime(DateTime.toEpochMillis(review.updatedAt))),
             ),
           h.p
@@ -1534,8 +1590,7 @@ const InboxScreenModel = Schema.Struct({
   nowMs: Schema.NullOr(Schema.Finite),
   pendingActions: Schema.Array(PendingInboxActionSchema),
   pendingActionSeq: Schema.Finite,
-  replyClearSeq: Schema.Finite,
-  lastReplyClear: Schema.NullOr(ReplyClearSchema),
+  replyClearSeqByTarget: Schema.Record(Schema.String, Schema.Finite),
   errorBanner: Schema.NullOr(Schema.String),
   handledDenial: Schema.NullOr(DenialTagSchema),
 });
@@ -1596,16 +1651,33 @@ const InboxScreenMsg = UiSchema.TaggedEnum({
   OpenedPalette: {},
   PressedEscape: {},
   DetectedDenial: { tag: DenialTagSchema },
+  ListRecovered: {},
 });
 
 const InboxScreenEvents = UiSchema.TaggedEnum({
   WorkspaceRevoked: { workspaceId: WorkspaceId },
 });
 
+const isInboxPlatform = Schema.is(InboxPlatform);
+
+const enqueuePendingAction = (
+  model: Pick<InboxScreenState, "pendingActions" | "pendingActionSeq">,
+  targetId: string,
+  action: typeof InboxActionKindSchema.Type,
+) => {
+  if (model.pendingActions.some((entry) => entry.targetId === targetId)) {
+    return null;
+  }
+  const seq = model.pendingActionSeq + 1;
+  const pending = { targetId, action, seq };
+  return { seq, pending, pendingActions: [...model.pendingActions, pending] };
+};
+
 const buildInboxFacets = (
   tab: InboxTab,
   items: ReadonlyArray<InboxItem>,
   roster: Readonly<Record<string, RosterEntry>>,
+  rules: ReadonlyArray<FilterRule>,
 ): ReadonlyArray<FacetSpec<InboxItem> & { readonly icon: CollectionIcon }> => {
   const statusOptions = STATUS_VALUES_BY_TAB[tab].map((value) => ({
     value,
@@ -1616,6 +1688,15 @@ const buildInboxFacets = (
   const presentPlatforms = new Set<InboxPlatform>();
   for (const item of items) {
     presentPlatforms.add(itemPlatformOf(item));
+  }
+  for (const rule of rules) {
+    if (rule.facet === "platform") {
+      for (const value of rule.values) {
+        if (isInboxPlatform(value)) {
+          presentPlatforms.add(value);
+        }
+      }
+    }
   }
   const platformOptions = InboxPlatform.literals
     .filter((p) => presentPlatforms.size === 0 || presentPlatforms.has(p))
@@ -1628,6 +1709,13 @@ const buildInboxFacets = (
   const channelIds = new Set<string>(Object.keys(roster));
   for (const item of items) {
     channelIds.add(itemChannelIdOf(item));
+  }
+  for (const rule of rules) {
+    if (rule.facet === "channel") {
+      for (const value of rule.values) {
+        channelIds.add(value);
+      }
+    }
   }
   const channelOptions = [...channelIds]
     .map((id) => {
@@ -1660,13 +1748,17 @@ const buildInboxFacets = (
       options: platformOptions,
       extract: (item) => [itemPlatformOf(item)],
     },
-    {
-      id: "channel",
-      label: t("inbox.facet.channel"),
-      icon: "channel",
-      options: channelOptions,
-      extract: (item) => [itemChannelIdOf(item)],
-    },
+    ...(channelOptions.length > 0
+      ? [
+          {
+            id: "channel",
+            label: t("inbox.facet.channel"),
+            icon: "channel" as const,
+            options: channelOptions,
+            extract: (item: InboxItem) => [itemChannelIdOf(item)],
+          },
+        ]
+      : []),
   ];
 };
 
@@ -1687,7 +1779,6 @@ const buildInboxGroups = (
     .toSorted((a, b) => a.label.localeCompare(b.label));
 
   return [
-    { id: "none", label: t("collection.group.none"), buckets: [], bucketOf: () => "__all__" },
     {
       id: "status",
       label: t("inbox.facet.status"),
@@ -1851,7 +1942,7 @@ const computeInboxView = (
   items: ReadonlyArray<InboxItem>,
   roster: Readonly<Record<string, RosterEntry>>,
 ) => {
-  const facets = buildInboxFacets(model.activeTab, items, roster);
+  const facets = buildInboxFacets(model.activeTab, items, roster, model.rules);
   const groupsSpec = buildInboxGroups(model.activeTab, items, roster);
   const sortsSpec = buildInboxSorts(roster);
   const filteredItems = applyFilters(items, model.rules, facets);
@@ -1897,11 +1988,14 @@ export const InboxScreen = Html.component({
       args: ({ model }) => (model.activeTab === "comments" ? { input: {} } : undefined),
       restore: false,
       onChange: (result) => {
-        if (!AsyncResult.isFailure(result)) {
-          return undefined;
+        const denial = extractInfiniteQueryDenialTag(result);
+        if (denial !== null) {
+          return InboxScreenMsg.DetectedDenial({ tag: denial });
         }
-        const denial = extractQueryDenialTag(result.cause);
-        return denial === null ? undefined : InboxScreenMsg.DetectedDenial({ tag: denial });
+        if (result._tag === "Success" && result.value.more._tag !== "Failed") {
+          return InboxScreenMsg.ListRecovered();
+        }
+        return undefined;
       },
     },
     conversations: {
@@ -1909,16 +2003,34 @@ export const InboxScreen = Html.component({
       args: ({ model }) => (model.activeTab === "messages" ? { input: {} } : undefined),
       restore: false,
       onChange: (result) => {
-        if (!AsyncResult.isFailure(result)) {
-          return undefined;
+        const denial = extractInfiniteQueryDenialTag(result);
+        if (denial !== null) {
+          return InboxScreenMsg.DetectedDenial({ tag: denial });
         }
-        const denial = extractQueryDenialTag(result.cause);
-        return denial === null ? undefined : InboxScreenMsg.DetectedDenial({ tag: denial });
+        if (result._tag === "Success" && result.value.more._tag !== "Failed") {
+          return InboxScreenMsg.ListRecovered();
+        }
+        return undefined;
       },
     },
     reviews: {
       query: InboxUI.Reviews,
       args: ({ model }) => (model.activeTab === "reviews" ? { input: {} } : undefined),
+      restore: false,
+      onChange: (result) => {
+        const denial = extractInfiniteQueryDenialTag(result);
+        if (denial !== null) {
+          return InboxScreenMsg.DetectedDenial({ tag: denial });
+        }
+        if (result._tag === "Success" && result.value.more._tag !== "Failed") {
+          return InboxScreenMsg.ListRecovered();
+        }
+        return undefined;
+      },
+    },
+    unreadCount: {
+      query: InboxUI.UnreadCount,
+      args: () => ({ input: {} }),
       restore: false,
       onChange: (result) => {
         if (!AsyncResult.isFailure(result)) {
@@ -1927,11 +2039,6 @@ export const InboxScreen = Html.component({
         const denial = extractQueryDenialTag(result.cause);
         return denial === null ? undefined : InboxScreenMsg.DetectedDenial({ tag: denial });
       },
-    },
-    unreadCount: {
-      query: InboxUI.UnreadCount,
-      args: () => ({ input: {} }),
-      restore: false,
     },
     roster: {
       query: SocialAccountsUI.Roster,
@@ -1970,8 +2077,7 @@ export const InboxScreen = Html.component({
       nowMs: null,
       pendingActions: [],
       pendingActionSeq: 0,
-      replyClearSeq: 0,
-      lastReplyClear: null,
+      replyClearSeqByTarget: {},
       errorBanner: null,
       handledDenial: null,
     };
@@ -2050,9 +2156,9 @@ export const InboxScreen = Html.component({
     },
     ClearedFilters: ($) =>
       $.evolve({ rules: [] }).run(syncInboxUrl($.props.workspace, $.model.activeTab, [])),
-    ChangedLayout: ($, { layout }) =>
+    ChangedLayout: ($) =>
       $.evolve({
-        display: (d) => ({ ...d, layout: layout === "board" ? "board" : "list" }),
+        display: (d) => ({ ...d, layout: "list" as const }),
       }),
     ChangedGroupBy: ($, { groupBy }) =>
       $.evolve({
@@ -2107,81 +2213,92 @@ export const InboxScreen = Html.component({
       if (action === "inspect") {
         return $.evolve({ activeId: id, inspectorOpen: true });
       }
-      if ($.model.pendingActions.some((entry) => entry.targetId === id)) {
-        return $.model;
-      }
       if ($.model.activeTab === "messages") {
         const conversationId = ConversationId.make(id);
         if (action === "markRead") {
-          const seq = $.model.pendingActionSeq + 1;
-          const pending = { targetId: id, action: "markRead" as const, seq };
-          return $.evolve({
-            pendingActionSeq: seq,
-            pendingActions: (entries) => [...entries, pending],
-            errorBanner: null,
-          }).run(
-            matchInboxMutation(
-              InboxUI.MarkConversationRead.make({ input: { conversationId } }),
-              pending,
-            ),
-          );
+          const queued = enqueuePendingAction($.model, id, "markRead");
+          return queued === null
+            ? $.model
+            : $.evolve({
+                pendingActionSeq: queued.seq,
+                pendingActions: queued.pendingActions,
+                errorBanner: null,
+              }).run(
+                matchInboxMutation(
+                  InboxUI.MarkConversationRead.make({ input: { conversationId } }),
+                  queued.pending,
+                ),
+              );
         }
         if (action === "accept") {
-          const seq = $.model.pendingActionSeq + 1;
-          const pending = { targetId: id, action: "acceptConversation" as const, seq };
-          return $.evolve({
-            pendingActionSeq: seq,
-            pendingActions: (entries) => [...entries, pending],
-            errorBanner: null,
-          }).run(
-            matchInboxMutation(
-              InboxUI.AcceptConversation.make({ input: { conversationId } }),
-              pending,
-            ),
-          );
+          const queued = enqueuePendingAction($.model, id, "acceptConversation");
+          return queued === null
+            ? $.model
+            : $.evolve({
+                pendingActionSeq: queued.seq,
+                pendingActions: queued.pendingActions,
+                errorBanner: null,
+              }).run(
+                matchInboxMutation(
+                  InboxUI.AcceptConversation.make({ input: { conversationId } }),
+                  queued.pending,
+                ),
+              );
         }
         if (action === "archive" || action === "reopen") {
           const nextStatus: ConversationStatus = action === "archive" ? "archived" : "active";
-          const seq = $.model.pendingActionSeq + 1;
-          const pending = {
-            targetId: id,
-            action:
-              action === "archive"
-                ? ("archiveConversation" as const)
-                : ("reopenConversation" as const),
-            seq,
-          };
-          return $.evolve({
-            pendingActionSeq: seq,
-            pendingActions: (entries) => [...entries, pending],
-            errorBanner: null,
-          }).run(
-            matchInboxMutation(
-              InboxUI.SetConversationStatus.make({ input: { conversationId, status: nextStatus } }),
-              pending,
-            ),
+          const queued = enqueuePendingAction(
+            $.model,
+            id,
+            action === "archive" ? "archiveConversation" : "reopenConversation",
           );
+          return queued === null
+            ? $.model
+            : $.evolve({
+                pendingActionSeq: queued.seq,
+                pendingActions: queued.pendingActions,
+                errorBanner: null,
+              }).run(
+                matchInboxMutation(
+                  InboxUI.SetConversationStatus.make({
+                    input: { conversationId, status: nextStatus },
+                  }),
+                  queued.pending,
+                ),
+              );
         }
       }
       if ($.model.activeTab === "reviews") {
         const reviewId = ReviewId.make(id);
         if (action === "archive") {
-          const seq = $.model.pendingActionSeq + 1;
-          const pending = { targetId: id, action: "archiveReview" as const, seq };
-          return $.evolve({
-            pendingActionSeq: seq,
-            pendingActions: (entries) => [...entries, pending],
-            errorBanner: null,
-          }).run(matchInboxMutation(InboxUI.ArchiveReview.make({ input: { reviewId } }), pending));
+          const queued = enqueuePendingAction($.model, id, "archiveReview");
+          return queued === null
+            ? $.model
+            : $.evolve({
+                pendingActionSeq: queued.seq,
+                pendingActions: queued.pendingActions,
+                errorBanner: null,
+              }).run(
+                matchInboxMutation(
+                  InboxUI.ArchiveReview.make({ input: { reviewId } }),
+                  queued.pending,
+                ),
+              );
         }
         if (action === "reopen") {
-          const seq = $.model.pendingActionSeq + 1;
-          const pending = { targetId: id, action: "openReview" as const, seq };
-          return $.evolve({
-            pendingActionSeq: seq,
-            pendingActions: (entries) => [...entries, pending],
-            errorBanner: null,
-          }).run(matchInboxMutation(InboxUI.OpenReview.make({ input: { reviewId } }), pending));
+          const queued = enqueuePendingAction($.model, id, "openReview");
+          return queued === null
+            ? $.model
+            : $.evolve({
+                pendingActionSeq: queued.seq,
+                pendingActions: queued.pendingActions,
+                errorBanner: null,
+              }).run(
+                matchInboxMutation(
+                  InboxUI.OpenReview.make({ input: { reviewId } }),
+                  queued.pending,
+                ),
+              );
         }
       }
       return $.model;
@@ -2197,204 +2314,198 @@ export const InboxScreen = Html.component({
       }
     },
     RequestedReplyComment: ($, { commentId, text }) => {
-      if ($.model.pendingActions.some((entry) => entry.targetId === commentId)) {
-        return $.model;
-      }
-      const seq = $.model.pendingActionSeq + 1;
-      const pending = { targetId: commentId, action: "replyComment" as const, seq };
-      return $.evolve({
-        pendingActionSeq: seq,
-        pendingActions: (entries) => [...entries, pending],
-        errorBanner: null,
-      }).run(
-        matchInboxMutation(
-          InboxUI.ReplyToComment.make({ input: { commentId, text } }),
-          pending,
-          true,
-        ),
-      );
+      const queued = enqueuePendingAction($.model, commentId, "replyComment");
+      return queued === null
+        ? $.model
+        : $.evolve({
+            pendingActionSeq: queued.seq,
+            pendingActions: queued.pendingActions,
+            errorBanner: null,
+          }).run(
+            matchInboxMutation(
+              InboxUI.ReplyToComment.make({ input: { commentId, text } }),
+              queued.pending,
+              true,
+            ),
+          );
     },
     RequestedArchiveComment: ($, { commentId }) => {
-      if ($.model.pendingActions.some((entry) => entry.targetId === commentId)) {
-        return $.model;
-      }
-      const seq = $.model.pendingActionSeq + 1;
-      const pending = { targetId: commentId, action: "archiveComment" as const, seq };
-      return $.evolve({
-        pendingActionSeq: seq,
-        pendingActions: (entries) => [...entries, pending],
-        errorBanner: null,
-      }).run(matchInboxMutation(InboxUI.ArchiveComment.make({ input: { commentId } }), pending));
+      const queued = enqueuePendingAction($.model, commentId, "archiveComment");
+      return queued === null
+        ? $.model
+        : $.evolve({
+            pendingActionSeq: queued.seq,
+            pendingActions: queued.pendingActions,
+            errorBanner: null,
+          }).run(
+            matchInboxMutation(
+              InboxUI.ArchiveComment.make({ input: { commentId } }),
+              queued.pending,
+            ),
+          );
     },
     RequestedOpenComment: ($, { commentId }) => {
-      if ($.model.pendingActions.some((entry) => entry.targetId === commentId)) {
-        return $.model;
-      }
-      const seq = $.model.pendingActionSeq + 1;
-      const pending = { targetId: commentId, action: "openComment" as const, seq };
-      return $.evolve({
-        pendingActionSeq: seq,
-        pendingActions: (entries) => [...entries, pending],
-        errorBanner: null,
-      }).run(matchInboxMutation(InboxUI.OpenComment.make({ input: { commentId } }), pending));
+      const queued = enqueuePendingAction($.model, commentId, "openComment");
+      return queued === null
+        ? $.model
+        : $.evolve({
+            pendingActionSeq: queued.seq,
+            pendingActions: queued.pendingActions,
+            errorBanner: null,
+          }).run(
+            matchInboxMutation(InboxUI.OpenComment.make({ input: { commentId } }), queued.pending),
+          );
     },
     RequestedModerateComment: ($, { commentId, action }) => {
-      if ($.model.pendingActions.some((entry) => entry.targetId === commentId)) {
-        return $.model;
-      }
-      const seq = $.model.pendingActionSeq + 1;
-      const pending = {
-        targetId: commentId,
-        action: action === "delete" ? ("deleteComment" as const) : ("hideComment" as const),
-        seq,
-      };
-      return $.evolve({
-        pendingActionSeq: seq,
-        pendingActions: (entries) => [...entries, pending],
-        errorBanner: null,
-      }).run(
-        matchInboxMutation(InboxUI.ModerateComment.make({ input: { commentId, action } }), pending),
+      const queued = enqueuePendingAction(
+        $.model,
+        commentId,
+        action === "delete" ? "deleteComment" : "hideComment",
       );
+      return queued === null
+        ? $.model
+        : $.evolve({
+            pendingActionSeq: queued.seq,
+            pendingActions: queued.pendingActions,
+            errorBanner: null,
+          }).run(
+            matchInboxMutation(
+              InboxUI.ModerateComment.make({ input: { commentId, action } }),
+              queued.pending,
+            ),
+          );
     },
     RequestedSendMessage: ($, { conversationId, text }) => {
-      if ($.model.pendingActions.some((entry) => entry.targetId === conversationId)) {
-        return $.model;
-      }
-      const seq = $.model.pendingActionSeq + 1;
-      const pending = { targetId: conversationId, action: "sendMessage" as const, seq };
-      return $.evolve({
-        pendingActionSeq: seq,
-        pendingActions: (entries) => [...entries, pending],
-        errorBanner: null,
-      }).run(
-        matchInboxMutation(
-          InboxUI.SendMessage.make({ input: { conversationId, text } }),
-          pending,
-          true,
-        ),
-      );
+      const queued = enqueuePendingAction($.model, conversationId, "sendMessage");
+      return queued === null
+        ? $.model
+        : $.evolve({
+            pendingActionSeq: queued.seq,
+            pendingActions: queued.pendingActions,
+            errorBanner: null,
+          }).run(
+            matchInboxMutation(
+              InboxUI.SendMessage.make({ input: { conversationId, text } }),
+              queued.pending,
+              true,
+            ),
+          );
     },
     RequestedMarkRead: ($, { conversationId }) => {
-      if ($.model.pendingActions.some((entry) => entry.targetId === conversationId)) {
-        return $.model;
-      }
-      const seq = $.model.pendingActionSeq + 1;
-      const pending = { targetId: conversationId, action: "markRead" as const, seq };
-      return $.evolve({
-        pendingActionSeq: seq,
-        pendingActions: (entries) => [...entries, pending],
-        errorBanner: null,
-      }).run(
-        matchInboxMutation(
-          InboxUI.MarkConversationRead.make({ input: { conversationId } }),
-          pending,
-        ),
-      );
+      const queued = enqueuePendingAction($.model, conversationId, "markRead");
+      return queued === null
+        ? $.model
+        : $.evolve({
+            pendingActionSeq: queued.seq,
+            pendingActions: queued.pendingActions,
+            errorBanner: null,
+          }).run(
+            matchInboxMutation(
+              InboxUI.MarkConversationRead.make({ input: { conversationId } }),
+              queued.pending,
+            ),
+          );
     },
     RequestedAcceptConversation: ($, { conversationId }) => {
-      if ($.model.pendingActions.some((entry) => entry.targetId === conversationId)) {
-        return $.model;
-      }
-      const seq = $.model.pendingActionSeq + 1;
-      const pending = { targetId: conversationId, action: "acceptConversation" as const, seq };
-      return $.evolve({
-        pendingActionSeq: seq,
-        pendingActions: (entries) => [...entries, pending],
-        errorBanner: null,
-      }).run(
-        matchInboxMutation(InboxUI.AcceptConversation.make({ input: { conversationId } }), pending),
-      );
+      const queued = enqueuePendingAction($.model, conversationId, "acceptConversation");
+      return queued === null
+        ? $.model
+        : $.evolve({
+            pendingActionSeq: queued.seq,
+            pendingActions: queued.pendingActions,
+            errorBanner: null,
+          }).run(
+            matchInboxMutation(
+              InboxUI.AcceptConversation.make({ input: { conversationId } }),
+              queued.pending,
+            ),
+          );
     },
     RequestedSetConversationStatus: ($, { conversationId, status }) => {
-      if ($.model.pendingActions.some((entry) => entry.targetId === conversationId)) {
-        return $.model;
-      }
-      const seq = $.model.pendingActionSeq + 1;
-      const pending = {
-        targetId: conversationId,
-        action:
-          status === "archived"
-            ? ("archiveConversation" as const)
-            : ("reopenConversation" as const),
-        seq,
-      };
-      return $.evolve({
-        pendingActionSeq: seq,
-        pendingActions: (entries) => [...entries, pending],
-        errorBanner: null,
-      }).run(
-        matchInboxMutation(
-          InboxUI.SetConversationStatus.make({ input: { conversationId, status } }),
-          pending,
-        ),
+      const queued = enqueuePendingAction(
+        $.model,
+        conversationId,
+        status === "archived" ? "archiveConversation" : "reopenConversation",
       );
+      return queued === null
+        ? $.model
+        : $.evolve({
+            pendingActionSeq: queued.seq,
+            pendingActions: queued.pendingActions,
+            errorBanner: null,
+          }).run(
+            matchInboxMutation(
+              InboxUI.SetConversationStatus.make({ input: { conversationId, status } }),
+              queued.pending,
+            ),
+          );
     },
     RequestedReplyReview: ($, { reviewId, text }) => {
-      if ($.model.pendingActions.some((entry) => entry.targetId === reviewId)) {
-        return $.model;
-      }
-      const seq = $.model.pendingActionSeq + 1;
-      const pending = { targetId: reviewId, action: "replyReview" as const, seq };
-      return $.evolve({
-        pendingActionSeq: seq,
-        pendingActions: (entries) => [...entries, pending],
-        errorBanner: null,
-      }).run(
-        matchInboxMutation(
-          InboxUI.ReplyToReview.make({ input: { reviewId, text } }),
-          pending,
-          true,
-        ),
-      );
+      const queued = enqueuePendingAction($.model, reviewId, "replyReview");
+      return queued === null
+        ? $.model
+        : $.evolve({
+            pendingActionSeq: queued.seq,
+            pendingActions: queued.pendingActions,
+            errorBanner: null,
+          }).run(
+            matchInboxMutation(
+              InboxUI.ReplyToReview.make({ input: { reviewId, text } }),
+              queued.pending,
+              true,
+            ),
+          );
     },
     RequestedArchiveReview: ($, { reviewId }) => {
-      if ($.model.pendingActions.some((entry) => entry.targetId === reviewId)) {
-        return $.model;
-      }
-      const seq = $.model.pendingActionSeq + 1;
-      const pending = { targetId: reviewId, action: "archiveReview" as const, seq };
-      return $.evolve({
-        pendingActionSeq: seq,
-        pendingActions: (entries) => [...entries, pending],
-        errorBanner: null,
-      }).run(matchInboxMutation(InboxUI.ArchiveReview.make({ input: { reviewId } }), pending));
+      const queued = enqueuePendingAction($.model, reviewId, "archiveReview");
+      return queued === null
+        ? $.model
+        : $.evolve({
+            pendingActionSeq: queued.seq,
+            pendingActions: queued.pendingActions,
+            errorBanner: null,
+          }).run(
+            matchInboxMutation(InboxUI.ArchiveReview.make({ input: { reviewId } }), queued.pending),
+          );
     },
     RequestedOpenReview: ($, { reviewId }) => {
-      if ($.model.pendingActions.some((entry) => entry.targetId === reviewId)) {
-        return $.model;
-      }
-      const seq = $.model.pendingActionSeq + 1;
-      const pending = { targetId: reviewId, action: "openReview" as const, seq };
-      return $.evolve({
-        pendingActionSeq: seq,
-        pendingActions: (entries) => [...entries, pending],
-        errorBanner: null,
-      }).run(matchInboxMutation(InboxUI.OpenReview.make({ input: { reviewId } }), pending));
+      const queued = enqueuePendingAction($.model, reviewId, "openReview");
+      return queued === null
+        ? $.model
+        : $.evolve({
+            pendingActionSeq: queued.seq,
+            pendingActions: queued.pendingActions,
+            errorBanner: null,
+          }).run(
+            matchInboxMutation(InboxUI.OpenReview.make({ input: { reviewId } }), queued.pending),
+          );
     },
     RequestedWithdrawReviewReply: ($, { reviewId }) => {
-      if ($.model.pendingActions.some((entry) => entry.targetId === reviewId)) {
-        return $.model;
-      }
-      const seq = $.model.pendingActionSeq + 1;
-      const pending = { targetId: reviewId, action: "withdrawReviewReply" as const, seq };
-      return $.evolve({
-        pendingActionSeq: seq,
-        pendingActions: (entries) => [...entries, pending],
-        errorBanner: null,
-      }).run(
-        matchInboxMutation(InboxUI.WithdrawReviewReply.make({ input: { reviewId } }), pending),
-      );
+      const queued = enqueuePendingAction($.model, reviewId, "withdrawReviewReply");
+      return queued === null
+        ? $.model
+        : $.evolve({
+            pendingActionSeq: queued.seq,
+            pendingActions: queued.pendingActions,
+            errorBanner: null,
+          }).run(
+            matchInboxMutation(
+              InboxUI.WithdrawReviewReply.make({ input: { reviewId } }),
+              queued.pending,
+            ),
+          );
     },
     MutationSettled: ($, { ok, error, denial, pending, clearsReply }) => {
-      const nextClearSeq = ok && clearsReply ? $.model.replyClearSeq + 1 : $.model.replyClearSeq;
       const cleared: InboxScreenState = {
         ...$.model,
         pendingActions: $.model.pendingActions.filter((entry) => entry.seq !== pending.seq),
-        replyClearSeq: nextClearSeq,
-        lastReplyClear:
+        replyClearSeqByTarget:
           ok && clearsReply
-            ? { targetId: pending.targetId, seq: nextClearSeq }
-            : $.model.lastReplyClear,
+            ? {
+                ...$.model.replyClearSeqByTarget,
+                [pending.targetId]: ($.model.replyClearSeqByTarget[pending.targetId] ?? 0) + 1,
+              }
+            : $.model.replyClearSeqByTarget,
       };
       if (denial !== null) {
         if (cleared.handledDenial === denial) {
@@ -2411,9 +2522,13 @@ export const InboxScreen = Html.component({
         }
         return next.evolve({ errorBanner: t("auth.verificationRequired") });
       }
-      return $.set({ ...cleared, errorBanner: ok ? null : error });
+      return ok
+        ? $.set({ ...cleared, errorBanner: null, handledDenial: null })
+        : $.set({ ...cleared, errorBanner: error });
     },
-    DismissedError: ($) => $.evolve({ errorBanner: null }),
+    DismissedError: ($) => $.evolve({ errorBanner: null, handledDenial: null }),
+    ListRecovered: ($) =>
+      $.model.handledDenial === null ? $.model : $.evolve({ handledDenial: null }),
     OpenedPalette: ($) => $.send(ShellUiProvider, ShellUiMessage.OpenPalette()),
     PressedEscape: ($) => {
       if ($.model.filterOpen || $.model.displayOpen) {
@@ -2444,10 +2559,11 @@ export const InboxScreen = Html.component({
         { key: "j", message: InboxScreenMsg.SteppedRow({ delta: 1 }) },
         { key: "k", message: InboxScreenMsg.SteppedRow({ delta: -1 }) },
         { key: "o", message: InboxScreenMsg.OpenedActiveRowInspector() },
+        { key: "f", message: InboxScreenMsg.SetFilterOpen({ open: true }) },
         {
           key: "i",
           mod: true,
-          whileModal: model.inspectorOpen,
+          whileModal: model.inspectorOpen && !model.filterOpen && !model.displayOpen,
           whileTyping: true,
           message: InboxScreenMsg.ToggledInspector(),
         },
@@ -2465,10 +2581,21 @@ export const InboxScreen = Html.component({
         : model.activeTab === "messages"
           ? summarizeInfiniteQuery(h.queries.conversations)
           : summarizeInfiniteQuery(h.queries.reviews);
-    const unreadData = Option.getOrUndefined(AsyncResult.value(h.queries.unreadCount));
+    const { moreTag, isConsentRejected, isPermissionRejected, failedWithoutData, loadingInitial } =
+      activeSummary;
+
+    const unreadRejected =
+      AsyncResult.isFailure(h.queries.unreadCount) &&
+      (isRejectionQueryCause(h.queries.unreadCount.cause, "MissingPermission") ||
+        isRejectionQueryCause(h.queries.unreadCount.cause, "ConsentNeeded"));
+    const unreadData = unreadRejected
+      ? undefined
+      : Option.getOrUndefined(AsyncResult.value(h.queries.unreadCount));
     const unreadTotal = unreadData?.total ?? 0;
 
-    const { items, roster } = extractInboxItemsAndRoster(model.activeTab, h.queries);
+    const { items: rawItems, roster } = extractInboxItemsAndRoster(model.activeTab, h.queries);
+    // Wipe cached in-memory third-party rows immediately if consent or permission is revoked
+    const items = isConsentRejected || isPermissionRejected ? [] : rawItems;
     const { facets, groupsSpec, sortsSpec, filteredItems, flattened } = computeInboxView(
       model,
       items,
@@ -2484,9 +2611,6 @@ export const InboxScreen = Html.component({
         : (flattened.visibleItemIds[0] ?? null);
     const inspectedItem =
       activeItemId !== null ? filteredItems.find((item) => item.id === activeItemId) : undefined;
-
-    const { moreTag, isConsentRejected, isPermissionRejected, failedWithoutData, loadingInitial } =
-      activeSummary;
 
     const tabs = [
       { id: "comments", label: t("inbox.tab.comments") },
@@ -2555,7 +2679,13 @@ export const InboxScreen = Html.component({
                           ? t("inbox.comments.waitingCount", { count: row.unanswered })
                           : statusInfo.label,
                       )
-                    : undefined,
+                    : h.span
+                        .class("sr-only")
+                        .children(
+                          row.unanswered > 0
+                            ? t("inbox.comments.waitingCount", { count: row.unanswered })
+                            : statusInfo.label,
+                        ),
                   visibleProps.has("channel")
                     ? Badge(h, { class: "hidden max-w-[140px] tablet:inline-flex" }).children(
                         BadgeDot(h, channel.color),
@@ -2590,7 +2720,7 @@ export const InboxScreen = Html.component({
                       ),
                     )
                     .children(name),
-                  row.request
+                  row.request && statusKey !== "request"
                     ? Badge(h, { variant: "warning" }).children(t("inbox.status.request"))
                     : undefined,
                 ),
@@ -2599,7 +2729,7 @@ export const InboxScreen = Html.component({
                 .children(
                   visibleProps.has("status")
                     ? Badge(h, { variant: statusInfo.variant }).children(statusInfo.label)
-                    : undefined,
+                    : h.span.class("sr-only").children(statusInfo.label),
                   visibleProps.has("channel")
                     ? Badge(h, { class: "hidden max-w-[140px] tablet:inline-flex" }).children(
                         BadgeDot(h, channel.color),
@@ -2629,9 +2759,18 @@ export const InboxScreen = Html.component({
                   : row.recommendationType === "negative"
                     ? Badge(h, { variant: "danger" }).children(t("inbox.reviews.notRecommends"))
                     : BadgeDot(h, statusInfo.color),
-              h.span.class("shrink-0 font-medium text-ink-primary").children(reviewer),
+              h.span
+                .class(
+                  cn(
+                    "min-w-0 truncate font-medium text-ink-primary",
+                    snippet !== "" ? "tablet:max-w-[180px]" : undefined,
+                  ),
+                )
+                .children(reviewer),
               snippet !== ""
-                ? h.span.class("min-w-0 truncate text-xs text-ink-tertiary").children(snippet)
+                ? h.span
+                    .class("hidden min-w-0 flex-1 truncate text-xs text-ink-tertiary tablet:inline")
+                    .children(snippet)
                 : undefined,
             ),
             h.div
@@ -2639,7 +2778,7 @@ export const InboxScreen = Html.component({
               .children(
                 visibleProps.has("status")
                   ? Badge(h, { variant: statusInfo.variant }).children(statusInfo.label)
-                  : undefined,
+                  : h.span.class("sr-only").children(statusInfo.label),
                 visibleProps.has("channel")
                   ? Badge(h, { class: "hidden max-w-[140px] tablet:inline-flex" }).children(
                       BadgeDot(h, channel.color),
@@ -2703,7 +2842,7 @@ export const InboxScreen = Html.component({
               channelLabel: channel.label,
               channelColor: channel.color,
               pendingActions: model.pendingActions,
-              lastReplyClear: model.lastReplyClear,
+              replyClearSeqByTarget: model.replyClearSeqByTarget,
             },
             onEmit: {
               RequestedReplyComment: ({ commentId, text }) =>
@@ -2729,7 +2868,7 @@ export const InboxScreen = Html.component({
                 model.pendingActions.find(
                   (entry) => entry.targetId === inspectedItem.row.conversationId,
                 )?.action ?? null,
-              lastReplyClear: model.lastReplyClear,
+              replyClearSeq: model.replyClearSeqByTarget[inspectedItem.row.conversationId] ?? 0,
             },
             onEmit: {
               RequestedSendMessage: ({ conversationId, text }) =>
@@ -2753,7 +2892,7 @@ export const InboxScreen = Html.component({
               pendingAction:
                 model.pendingActions.find((entry) => entry.targetId === inspectedItem.row.reviewId)
                   ?.action ?? null,
-              lastReplyClear: model.lastReplyClear,
+              replyClearSeq: model.replyClearSeqByTarget[inspectedItem.row.reviewId] ?? 0,
             },
             onEmit: {
               RequestedReplyReview: ({ reviewId, text }) =>
@@ -2793,6 +2932,45 @@ export const InboxScreen = Html.component({
             loadMoreFooter,
           )
         : undefined;
+
+    const loadMoreAlert = moreTag === "Failed" ? t("inbox.error.loadMore") : null;
+    const mainAlert = model.inspectorOpen ? loadMoreAlert : (model.errorBanner ?? loadMoreAlert);
+    const mainAlertDismissible = !model.inspectorOpen && model.errorBanner !== null;
+    const inspectorAlert = model.inspectorOpen ? model.errorBanner : null;
+
+    const renderAlertBanner = (message: string, dismissible: boolean, marginClass: string) =>
+      h.div
+        .attrs({ role: "alert" })
+        .class(
+          cn(
+            "flex items-center justify-between gap-2 rounded-control bg-danger-soft px-3 py-2 text-xs text-danger-text",
+            marginClass,
+          ),
+        )
+        .children(
+          h.span
+            .class("flex min-w-0 items-center gap-1.5 break-words")
+            .children(icon(h, AlertCircle, { class: "size-3.5 shrink-0" }), message),
+          dismissible
+            ? Button(h, {
+                variant: "pill-ghost",
+                size: "icon-xs",
+                onPress: InboxScreenMsg.DismissedError(),
+              })
+                .attr("aria-label", t("posts.error.dismiss"))
+                .children(icon(h, X, { class: "size-3" }))
+            : undefined,
+        );
+
+    const wrapEmptyState = (
+      node: View.Content<typeof InboxScreenMsg.Type>,
+      footerNode?: View.Content<typeof InboxScreenMsg.Type>,
+    ) =>
+      h.div
+        .class(
+          "flex flex-1 flex-col overflow-y-auto pb-[calc(5.5rem+env(safe-area-inset-bottom))] tablet:pb-6",
+        )
+        .children(node, footerNode);
 
     return h.div.class("flex min-h-0 flex-1 flex-col overflow-hidden").children(
       InboxUrlSync(h, {
@@ -2852,26 +3030,14 @@ export const InboxScreen = Html.component({
         onToggleInspector: InboxScreenMsg.ToggledInspector(),
         onOpenAgent: InboxScreenMsg.OpenedPalette(),
       }),
-      model.errorBanner === null
-        ? undefined
-        : h.div
-            .attrs({ role: "alert" })
-            .class(
-              "mx-2 mb-1.5 flex items-center justify-between gap-2 rounded-control " +
-                "bg-danger-soft px-3 py-2 text-xs text-danger-text",
-            )
-            .children(
-              h.span
-                .class("flex min-w-0 items-center gap-1.5 break-words")
-                .children(icon(h, AlertCircle, { class: "size-3.5 shrink-0" }), model.errorBanner),
-              Button(h, {
-                variant: "pill-ghost",
-                size: "icon-xs",
-                onPress: InboxScreenMsg.DismissedError(),
-              })
-                .attr("aria-label", t("posts.error.dismiss"))
-                .children(icon(h, X, { class: "size-3" })),
-            ),
+      h.div
+        .attrs({ "aria-live": "assertive", "aria-atomic": "true" })
+        .class(mainAlert === null ? "sr-only" : undefined)
+        .children(
+          mainAlert === null
+            ? undefined
+            : renderAlertBanner(mainAlert, mainAlertDismissible, "mx-2 mb-1.5"),
+        ),
       ActiveFilterCard(h, {
         key: `inbox-active-filters-${model.activeTab}`,
         props: { facets: [...facetViews], rules: [...model.rules] },
@@ -2885,23 +3051,29 @@ export const InboxScreen = Html.component({
       h.div.class("relative flex min-h-0 flex-1 overflow-hidden").children(
         h.div.class("flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden").children(
           isConsentRejected
-            ? Empty(h, {
-                illustration: EmptyInboxIllustration(h),
-                title: t("inbox.error.consent"),
-                description: emptyCopy.emptyDescription,
-              })
-            : isPermissionRejected
-              ? Empty(h, {
+            ? wrapEmptyState(
+                Empty(h, {
                   illustration: EmptyInboxIllustration(h),
-                  title: t("inbox.error.permission"),
+                  title: t("inbox.error.consent"),
                   description: emptyCopy.emptyDescription,
-                })
-              : failedWithoutData
-                ? Empty(h, {
+                }),
+              )
+            : isPermissionRejected
+              ? wrapEmptyState(
+                  Empty(h, {
                     illustration: EmptyInboxIllustration(h),
-                    title: t("inbox.error.load"),
-                    description: t("workspace.offlineDescription"),
-                  })
+                    title: t("inbox.error.permission"),
+                    description: emptyCopy.emptyDescription,
+                  }),
+                )
+              : failedWithoutData
+                ? wrapEmptyState(
+                    Empty(h, {
+                      illustration: EmptyInboxIllustration(h),
+                      title: t("inbox.error.load"),
+                      description: t("workspace.offlineDescription"),
+                    }),
+                  )
                 : loadingInitial
                   ? h.div
                       .attrs({ role: "status", "aria-live": "polite" })
@@ -2910,23 +3082,26 @@ export const InboxScreen = Html.component({
                       )
                       .children(emptyCopy.loading)
                   : filteredItems.length === 0
-                    ? Empty(h, {
-                        illustration: EmptyInboxIllustration(h),
-                        title:
-                          model.rules.length > 0 ? emptyCopy.filteredTitle : emptyCopy.emptyTitle,
-                        description:
-                          model.rules.length > 0
-                            ? emptyCopy.filteredDescription
-                            : emptyCopy.emptyDescription,
-                        action:
-                          model.rules.length > 0
-                            ? Button(h, {
-                                variant: "secondary",
-                                size: "sm",
-                                onPress: InboxScreenMsg.ClearedFilters(),
-                              }).children(t("collection.filterClearFilters"))
-                            : undefined,
-                      })
+                    ? wrapEmptyState(
+                        Empty(h, {
+                          illustration: EmptyInboxIllustration(h),
+                          title:
+                            model.rules.length > 0 ? emptyCopy.filteredTitle : emptyCopy.emptyTitle,
+                          description:
+                            model.rules.length > 0
+                              ? emptyCopy.filteredDescription
+                              : emptyCopy.emptyDescription,
+                          action:
+                            model.rules.length > 0
+                              ? Button(h, {
+                                  variant: "secondary",
+                                  size: "sm",
+                                  onPress: InboxScreenMsg.ClearedFilters(),
+                                }).children(t("collection.filterClearFilters"))
+                              : undefined,
+                        }),
+                        listFooter,
+                      )
                     : CollectionList(h, {
                         key: `inbox-list-${model.activeTab}`,
                         flattened,
@@ -2961,7 +3136,15 @@ export const InboxScreen = Html.component({
             SelectedTab: () => undefined,
           },
           slots: {
-            body: renderInspectorBody(),
+            body: h.div.class("flex flex-col").children(
+              h.div
+                .attrs({ "aria-live": "assertive", "aria-atomic": "true" })
+                .class(inspectorAlert === null ? "sr-only" : "mb-3")
+                .children(
+                  inspectorAlert === null ? undefined : renderAlertBanner(inspectorAlert, true, ""),
+                ),
+              renderInspectorBody(),
+            ),
           },
         }),
       ),
