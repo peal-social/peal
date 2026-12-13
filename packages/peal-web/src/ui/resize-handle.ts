@@ -5,12 +5,14 @@ import { cn } from "#lib/cn";
 export const RESIZE_HANDLE_TAG = "peal-resize-handle";
 
 interface ResettableResizeHandle extends HTMLElement {
-  resetToDefault?: () => void;
+  readonly cssVar?: string;
+  readonly storageKey?: string;
+  resetToDefault?: (width?: number) => void;
 }
 
 /**
  * Resets a resizable pane CSS variable and persisted storage width back to its
- * default, syncing any mounted `<peal-resize-handle>` instance for that key.
+ * default, syncing any mounted `<peal-resize-handle>` instance for that pane.
  */
 export const resetResizeHandle = (
   cssVar: string,
@@ -21,13 +23,17 @@ export const resetResizeHandle = (
     return;
   }
   const rounded = Math.round(defaultWidth);
-  globalThis.document.documentElement.style.setProperty(cssVar, `${rounded}px`);
-  writeStoredWidth(storageKey, rounded);
+  let synced = false;
   for (const el of globalThis.document.querySelectorAll(RESIZE_HANDLE_TAG)) {
-    const handle = el as ResettableResizeHandle & { readonly storageKey?: string };
-    if (handle.storageKey === storageKey) {
-      handle.resetToDefault?.();
+    const handle = el as ResettableResizeHandle;
+    if (handle.cssVar === cssVar && (storageKey === "" || handle.storageKey === storageKey)) {
+      handle.resetToDefault?.(rounded);
+      synced = true;
     }
+  }
+  if (!synced) {
+    globalThis.document.documentElement.style.setProperty(cssVar, `${rounded}px`);
+    writeStoredWidth(storageKey, rounded);
   }
 };
 
@@ -380,9 +386,11 @@ export const ensureResizeHandleRegistered = (): boolean => {
       }
     }
 
-    resetToDefault(): void {
+    resetToDefault(width?: number): void {
+      this.#finishDrag(false);
       this.#userAdjusted = true;
-      this.#applyWidth(this.#defaultWidth, true);
+      const target = width !== undefined && Number.isFinite(width) ? width : this.#defaultWidth;
+      this.#applyWidth(target, true);
     }
 
     #onDoubleClick = (): void => {

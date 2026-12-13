@@ -1272,7 +1272,7 @@ export const AgentScreen = Html.component({
               })
               .children(icon(h, PanelLeft)),
             h.h1
-              .class("m-0 truncate pl-1 text-[13px] font-medium text-ink-primary")
+              .class("m-0 truncate pl-1.5 text-[13px] font-medium text-ink-primary")
               .children(t("agent.title")),
           ),
           Button(h, {

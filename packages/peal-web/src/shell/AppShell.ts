@@ -1,7 +1,6 @@
 import * as Schema from "effect/Schema";
 import { Command, UiSchema } from "effect/ui";
 import { Html, HtmlCommand } from "effect/ui/html";
-import { TooltipProvider } from "effect/ui/kit";
 import { t } from "#lib/i18n";
 import { WorkspaceSectionSchema } from "#routes";
 import { CommandPaletteIsland } from "#shell/CommandPalette";
@@ -61,47 +60,42 @@ export const AppShell = Html.component({
     const showDesktopSidebar =
       h.props.activeSection !== "inbox" && h.props.activeSection !== "agent";
 
-    return TooltipProvider(h, {
-      key: "shell-tooltip-provider",
-      props: { timeout: 400 },
-      view: () =>
-        h.div.class("flex h-dvh w-full overflow-hidden bg-chrome text-ink-primary").children(
-          h.a
-            .attrs({ href: "#main-content" })
-            .class(
-              "sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 " +
-                "focus:rounded-control focus:bg-brand focus:px-3 focus:py-1.5 focus:text-xs focus:font-medium focus:text-brand-foreground",
-            )
-            .on("click", AppShellMessage.SkippedToMain(), { preventDefault: true })
-            .children(t("app.skipToContent")),
-          DesktopRail(h, { key: "desktop-rail", props: navProps }),
-          showDesktopSidebar
-            ? DesktopSidebar(h, { key: "desktop-sidebar", props: navProps })
-            : undefined,
-          TabletSidebarDrawer(h, { key: "tablet-drawer", props: navProps }),
-          // Mount CommandPaletteIsland and ShortcutSheet before `<main>` so shell
-          // sequences always take precedence over single-key screen shortcuts.
-          CommandPaletteIsland(h, {
-            key: "command-palette",
-            props: {
-              workspace: h.props.workspace,
-              activeSection: h.props.activeSection,
-              ...(h.props.workspaces === undefined ? {} : { workspaces: h.props.workspaces }),
-            },
-          }),
-          ShortcutSheet(h, { key: "shortcut-sheet" }),
-          h.main
-            .ref(MainContentRef)
-            .id("main-content")
-            .attrs({ tabindex: "-1" })
-            .class(
-              "relative flex min-w-0 flex-1 flex-col overflow-hidden bg-canvas outline-none " +
-                "sidebar:my-2 sidebar:mr-2 sidebar:rounded-canvas sidebar:border-[0.5px] " +
-                "sidebar:border-hairline sidebar:shadow-canvas",
-            )
-            .children(h.slots.main),
-          MobileBottomDock(h, { key: "mobile-dock", props: navProps }),
-        ),
-    });
+    return h.div.class("flex h-dvh w-full overflow-hidden bg-chrome text-ink-primary").children(
+      h.a
+        .attrs({ href: "#main-content" })
+        .class(
+          "sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 " +
+            "focus:rounded-control focus:bg-brand focus:px-3 focus:py-1.5 focus:text-xs focus:font-medium focus:text-brand-foreground",
+        )
+        .on("click", AppShellMessage.SkippedToMain(), { preventDefault: true })
+        .children(t("app.skipToContent")),
+      DesktopRail(h, { key: "desktop-rail", props: navProps }),
+      showDesktopSidebar
+        ? DesktopSidebar(h, { key: "desktop-sidebar", props: navProps })
+        : undefined,
+      TabletSidebarDrawer(h, { key: "tablet-drawer", props: navProps }),
+      // Mount CommandPaletteIsland and ShortcutSheet before `<main>` so shell
+      // sequences always take precedence over single-key screen shortcuts.
+      CommandPaletteIsland(h, {
+        key: "command-palette",
+        props: {
+          workspace: h.props.workspace,
+          activeSection: h.props.activeSection,
+          ...(h.props.workspaces === undefined ? {} : { workspaces: h.props.workspaces }),
+        },
+      }),
+      ShortcutSheet(h, { key: "shortcut-sheet" }),
+      h.main
+        .ref(MainContentRef)
+        .id("main-content")
+        .attrs({ tabindex: "-1" })
+        .class(
+          "relative flex min-w-0 flex-1 flex-col overflow-hidden bg-canvas outline-none " +
+            "sidebar:my-2 sidebar:mr-2 sidebar:rounded-canvas sidebar:border-[0.5px] " +
+            "sidebar:border-hairline sidebar:shadow-canvas",
+        )
+        .children(h.slots.main),
+      MobileBottomDock(h, { key: "mobile-dock", props: navProps }),
+    );
   },
 });

@@ -246,13 +246,18 @@ describe("peal-web <peal-resize-handle> behavioral contract", () => {
     handle.dispatchEvent(new win.MouseEvent("dblclick"));
     expect(doc.documentElement.style.getPropertyValue("--peal-sidebar-width")).toBe("248px");
 
-    // resetResizeHandle syncs CSS var, aria-valuenow, and internal drag baseline cleanly
+    // resetResizeHandle syncs CSS var, aria-valuenow, and internal drag baseline cleanly (and cancels active drags)
     handle.dispatchEvent(new win.KeyboardEvent("keydown", { key: "End" }));
     expect(doc.documentElement.style.getPropertyValue("--peal-sidebar-width")).toBe("420px");
-    resetResizeHandle("--peal-sidebar-width", "peal.sidebarWidth", 248);
-    expect(doc.documentElement.style.getPropertyValue("--peal-sidebar-width")).toBe("248px");
-    expect(handle.getAttribute("aria-valuenow")).toBe("248");
+    handle.dispatchEvent(
+      new win.PointerEvent("pointerdown", { button: 0, clientX: 250, pointerId: 9 }),
+    );
+    expect(doc.documentElement.getAttribute("data-resizing")).toBe("true");
+    resetResizeHandle("--peal-sidebar-width", "peal.sidebarWidth", 244);
+    expect(doc.documentElement.getAttribute("data-resizing")).toBeNull();
+    expect(doc.documentElement.style.getPropertyValue("--peal-sidebar-width")).toBe("244px");
+    expect(handle.getAttribute("aria-valuenow")).toBe("244");
     handle.dispatchEvent(new win.KeyboardEvent("keydown", { key: "ArrowRight" }));
-    expect(doc.documentElement.style.getPropertyValue("--peal-sidebar-width")).toBe("264px");
+    expect(doc.documentElement.style.getPropertyValue("--peal-sidebar-width")).toBe("260px");
   });
 });

@@ -39,9 +39,9 @@ const SplitInspectorEvents = UiSchema.TaggedEnum({
 /**
  * Responsive collapsible details inspector (`⌘I`):
  * - Wide Desktop (`> 1024px`): renders inline inside `<main>` below the header
- *   as a `420px` inset rounded card (`rounded-control`, `0.5px` hairline border,
- *   `bg-surface-subtle`) with zero backdrop or focus trap so list keyboard nav
- *   (`j`/`k`) updates the inspector live.
+ *   as a `420px` inset rounded card (`rounded-row`, `0.5px` subtle border,
+ *   `bg-surface-subtle`, `shadow-canvas`) with zero backdrop or focus trap so
+ *   list keyboard nav (`j`/`k`) updates the inspector live.
  * - Compact Desktop / Tablet / Mobile (`<= 1024px`): slides in as an accessible
  *   right-side `Drawer` overlay without squeezing the collection list.
  */
@@ -148,11 +148,11 @@ export const SplitInspector = Html.component({
           collapsible
             .panel(
               h.div.class(
-                "flex min-h-0 min-w-0 max-w-[calc(100%-260px)] shrink-0 items-stretch " +
+                "flex min-h-0 min-w-0 max-w-[calc(100%-260px)] shrink-0 items-stretch overflow-hidden " +
                   "w-[var(--collapsible-panel-width)] " +
-                  "transition-[width,opacity,transform] duration-200 ease-[var(--peal-ease-out)] " +
-                  "data-[starting-style]:w-0 data-[starting-style]:translate-x-2 data-[starting-style]:opacity-0 data-[starting-style]:overflow-hidden " +
-                  "data-[ending-style]:w-0 data-[ending-style]:translate-x-2 data-[ending-style]:opacity-0 data-[ending-style]:overflow-hidden",
+                  "transition-[width,opacity,translate] duration-200 ease-[var(--peal-ease-out)] " +
+                  "data-[starting-style]:w-0 data-[starting-style]:translate-x-2 data-[starting-style]:opacity-0 " +
+                  "data-[ending-style]:w-0 data-[ending-style]:translate-x-2 data-[ending-style]:opacity-0",
               ),
             )
             ?.children(
@@ -164,12 +164,12 @@ export const SplitInspector = Html.component({
                 defaultWidth: 420,
                 growDirection: "left",
                 label: t("nav.resizeInspector"),
-                class: "-mx-[2px]",
+                class: "-mr-[3px]",
               }),
               h.aside
                 .attr("aria-label", h.props.title)
                 .class(
-                  "mr-2 mb-2 flex w-[var(--peal-inspector-width,420px)] min-w-0 shrink flex-col overflow-hidden " +
+                  "mr-2 mb-2 flex w-[var(--peal-inspector-width,420px)] max-w-[min(600px,45vw)] shrink-0 flex-col overflow-hidden " +
                     "rounded-row border-[0.5px] border-subtle bg-surface-subtle shadow-canvas",
                 )
                 .children(

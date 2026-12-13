@@ -65,7 +65,7 @@ export const SelectPopup = <Msg>(
           "max-h-[var(--available-height)] min-w-[max(140px,var(--anchor-width))] origin-[var(--transform-origin)] " +
             "overflow-y-auto rounded-canvas border-[0.5px] border-overlay bg-surface-overlay p-1 " +
             "text-ink-primary shadow-popover outline-none " +
-            "transition-[opacity,transform] duration-150 ease-[var(--peal-ease-out)] " +
+            "transition-[opacity,translate,scale] duration-150 ease-[var(--peal-ease-out)] " +
             "data-[starting-style]:scale-[0.97] data-[starting-style]:opacity-0 " +
             "data-[side=bottom]:data-[starting-style]:-translate-y-1 data-[side=top]:data-[starting-style]:translate-y-1 " +
             "data-[ending-style]:scale-[0.97] data-[ending-style]:opacity-0 data-[ending-style]:duration-100 " +

@@ -221,6 +221,28 @@ describe("peal-web collection engine model", () => {
     ]);
     expect(stepActiveItemId(flat.visibleItemIds, "post-4", 1)).toBe("post-3");
     expect(stepActiveItemId(flat.visibleItemIds, "post-4", -1)).toBe("post-4");
+
+    // Empty and ungrouped (`__all__`) lists emit zero GroupHeaders and uniform ITEM_ROW_HEIGHT rows
+    const emptyFlat = flattenGroupedRows<PreviewPost>([], [], (p) => p.id);
+    expect(emptyFlat.rows).toEqual([]);
+    expect(emptyFlat.sizes).toEqual([]);
+    expect(emptyFlat.visibleItemIds).toEqual([]);
+
+    const ungrouped = groupAndSortItems(filtered.slice(0, 2), {
+      display: {
+        layout: "list",
+        groupBy: "none",
+        orderBy: "code",
+        orderDirection: "asc",
+        showEmptyGroups: false,
+        properties: [],
+      },
+      groups: sampleGroups,
+      sorts: sampleSorts,
+    });
+    const ungroupedFlat = flattenGroupedRows(ungrouped, [], (p) => p.id);
+    expect(ungroupedFlat.rows.every((row) => row._tag === "Item")).toBe(true);
+    expect(ungroupedFlat.sizes).toEqual([ITEM_ROW_HEIGHT, ITEM_ROW_HEIGHT]);
   });
 });
 

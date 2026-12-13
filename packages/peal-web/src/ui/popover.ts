@@ -40,7 +40,7 @@ export const PopoverPopup = <Msg>(
         "relative flex origin-[var(--transform-origin)] flex-col rounded-canvas " +
           "border-[0.5px] border-overlay bg-surface-overlay text-[13px] " +
           "text-ink-primary shadow-popover outline-none " +
-          "transition-[opacity,transform] duration-160 ease-[var(--peal-ease-out)] " +
+          "transition-[opacity,translate,scale] duration-160 ease-[var(--peal-ease-out)] " +
           "data-[starting-style]:scale-[0.97] data-[starting-style]:opacity-0 " +
           "data-[side=bottom]:data-[starting-style]:-translate-y-1 data-[side=top]:data-[starting-style]:translate-y-1 " +
           "data-[side=right]:data-[starting-style]:-translate-x-1 data-[side=left]:data-[starting-style]:translate-x-1 " +

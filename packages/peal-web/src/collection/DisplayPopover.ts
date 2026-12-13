@@ -1,7 +1,7 @@
 import * as Schema from "effect/Schema";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Popover, Select, Tabs, Tooltip } from "effect/ui/kit";
+import { Popover, Select, Tabs } from "effect/ui/kit";
 import { ArrowDownWideNarrow, ArrowUpNarrowWide, SlidersHorizontal } from "lucide";
 import { CollectionIconSchema, resolveCollectionIcon } from "#collection/icons";
 import { CollectionDisplaySchema } from "#collection/model";
@@ -14,7 +14,7 @@ import { SelectItem, SelectPopup, SelectPositioner, SelectTrigger } from "#ui/se
 import { Separator } from "#ui/separator";
 import { Switch } from "#ui/switch";
 import { TabsList, TabsTab } from "#ui/tabs";
-import { TooltipContent, TooltipPopup, TooltipPositioner } from "#ui/tooltip";
+import { PopoverTriggerTooltip, resetSuppressedTooltipSub } from "#ui/tooltip";
 
 const OptionItemSchema = Schema.Struct({
   id: Schema.String,
@@ -308,6 +308,7 @@ const DisplayPopoverEvents = UiSchema.TaggedEnum({
  */
 export const DisplayPopover = Html.component({
   name: "DisplayPopover",
+  restore: false,
   props: DisplayPopoverProps,
   model: Schema.Struct({ tipOpen: Schema.Boolean }),
   message: DisplayPopoverMsg,
@@ -328,6 +329,12 @@ export const DisplayPopover = Html.component({
     ToggledProperty: ($, { property }) =>
       $.emit(DisplayPopoverEvents.ToggledProperty({ property })),
   },
+  subscriptions: ({ model, props }) =>
+    resetSuppressedTooltipSub(
+      model.tipOpen,
+      props.open,
+      DisplayPopoverMsg.SetTipOpen({ open: false }),
+    ),
   view: (h, model) =>
     Popover(h, {
       key: "display-popover",
@@ -350,45 +357,30 @@ export const DisplayPopover = Html.component({
       },
       view: (popover) =>
         h.div.class("inline-flex").children(
-          Tooltip(h, {
+          PopoverTriggerTooltip(h, {
             key: "display-header-tooltip",
-            props: {
-              open: model.tipOpen && !h.props.open,
-              disabled: h.props.open,
-              side: "bottom",
-              sideOffset: 6,
-              delay: 350,
-              disableHoverablePopup: true,
-            },
-            onEmit: {
-              RequestedOpen: () => DisplayPopoverMsg.SetTipOpen({ open: true }),
-              RequestedClose: () => DisplayPopoverMsg.SetTipOpen({ open: false }),
-            },
-            view: (tooltip) =>
-              h.span.class("inline-flex").children(
-                popover
-                  .trigger({
-                    element: tooltip
-                      .trigger(
-                        h.button.attrs({
-                          type: "button",
-                          "aria-label": t("common.display"),
-                        }),
-                      )
-                      .class(
-                        buttonVariants({
-                          variant: h.props.open ? "pill-active" : "pill",
-                          size: "icon-pill",
-                        }),
-                      ),
-                  })
-                  .children(icon(h, SlidersHorizontal)),
-                TooltipPositioner(h, tooltip).children(
-                  TooltipPopup(h, tooltip).children(
-                    TooltipContent(h, { label: t("common.display") }),
-                  ),
-                ),
-              ),
+            open: model.tipOpen,
+            popoverOpen: h.props.open,
+            label: t("common.display"),
+            onTipOpenChange: (open) => DisplayPopoverMsg.SetTipOpen({ open }),
+            renderTrigger: (tooltip) =>
+              popover
+                .trigger({
+                  element: tooltip
+                    .trigger(
+                      h.button.attrs({
+                        type: "button",
+                        "aria-label": t("common.display"),
+                      }),
+                    )
+                    .class(
+                      buttonVariants({
+                        variant: h.props.open ? "pill-active" : "pill",
+                        size: "icon-pill",
+                      }),
+                    ),
+                })
+                .children(icon(h, SlidersHorizontal)),
           }),
           popover.portal(h.div)?.children(
             PopoverPositioner(h, popover).children(

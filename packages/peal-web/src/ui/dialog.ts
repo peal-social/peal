@@ -61,7 +61,7 @@ export const DialogPopup = <Msg>(
       cn(
         "relative flex flex-col rounded-canvas border-[0.5px] border-overlay " +
           "bg-surface-overlay text-[13px] text-ink-primary outline-none " +
-          "transition-[opacity,transform] duration-160 ease-[var(--peal-ease-out)] " +
+          "transition-[opacity,translate,scale] duration-160 ease-[var(--peal-ease-out)] " +
           "data-[starting-style]:translate-y-1 data-[starting-style]:scale-[0.97] data-[starting-style]:opacity-0 " +
           "data-[ending-style]:translate-y-1 data-[ending-style]:scale-[0.98] data-[ending-style]:opacity-0 data-[ending-style]:duration-110",
         popupVariants[options.variant ?? "default"],

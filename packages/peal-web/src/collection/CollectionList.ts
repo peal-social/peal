@@ -305,8 +305,9 @@ export const CollectionList = <T, Msg>(h: Html.H<Msg>, options: CollectionListOp
                               variant: "pill-ghost",
                               size: "icon-xs",
                               class:
-                                "opacity-60 transition-opacity duration-150 group-hover/group-hdr:opacity-100 " +
-                                "hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100",
+                                "opacity-60 transition-[opacity,background-color,border-color,color,scale] duration-150 " +
+                                "group-hover/group-hdr:opacity-100 hover:opacity-100 focus-visible:opacity-100 " +
+                                "[@media(hover:none)]:opacity-100",
                               onPress: options.onQuickAddInGroup(group.id),
                             })
                               .attr(

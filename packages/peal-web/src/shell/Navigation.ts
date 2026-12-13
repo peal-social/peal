@@ -1,8 +1,9 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { Command, Router, UiSchema } from "effect/ui";
+import * as Stream from "effect/Stream";
+import { Command, Router, Subscription, UiSchema, type View } from "effect/ui";
 import { Html, HtmlSubscription } from "effect/ui/html";
-import { Collapsible, Drawer, Menu } from "effect/ui/kit";
+import { Collapsible, Drawer, Menu, TooltipProvider } from "effect/ui/kit";
 import {
   Activity,
   BookOpen,
@@ -69,9 +70,15 @@ import {
 import { ResizeHandle, resetResizeHandle } from "#ui/resize-handle";
 import { TooltipButton, TooltipLink } from "#ui/tooltip";
 
+export const DESKTOP_SIDEBAR_QUERY = "(width > 880px)";
+
 const SIDEBAR_WIDTH_CSS_VAR = "--peal-sidebar-width";
 const SIDEBAR_WIDTH_STORAGE_KEY = "peal.sidebarWidth";
 const SIDEBAR_DEFAULT_WIDTH = 244;
+const EXPAND_SIDEBAR_TRIGGER_ID = "peal-expand-sidebar-trigger";
+
+const isHomeWorkspaceSection = (section: WorkspaceSection | null): boolean =>
+  section !== null && section !== "inbox" && section !== "agent";
 
 const SupportIdentitySchema = Schema.Struct({
   userId: Schema.String,
@@ -93,6 +100,37 @@ const ResetSidebarWidthCommand = Command.make("peal/shell/ResetSidebarWidth", {}
   ),
 );
 
+const FocusExpandSidebarButtonCommand = Command.make(
+  "peal/shell/FocusExpandSidebarButton",
+  {},
+  () =>
+    Effect.sync(() => {
+      if (typeof globalThis.document === "undefined") {
+        return;
+      }
+      const focusIfDropped = () => {
+        const doc = globalThis.document;
+        const active = doc.activeElement;
+        const focusLost =
+          active === null ||
+          active === doc.body ||
+          (active instanceof globalThis.Element && active.closest("[inert]") !== null);
+        if (!focusLost) {
+          return;
+        }
+        const el = doc.getElementById(EXPAND_SIDEBAR_TRIGGER_ID);
+        if (el instanceof globalThis.HTMLElement) {
+          el.focus();
+        }
+      };
+      if (typeof globalThis.requestAnimationFrame === "function") {
+        globalThis.requestAnimationFrame(focusIfDropped);
+      } else {
+        focusIfDropped();
+      }
+    }),
+);
+
 const NavProps = Schema.Struct({
   workspace: Schema.String,
   activeSection: Schema.NullOr(WorkspaceSectionSchema),
@@ -104,6 +142,7 @@ const RailMenuKindSchema = Schema.Literals(["none", "workspace", "account", "hel
 
 const RailMessage = UiSchema.TaggedEnum({
   SetMenuOpen: { menu: RailMenuKindSchema, open: Schema.Boolean },
+  MediaChanged: { isDesktop: Schema.Boolean },
   PickedWorkspaceMenu: { value: Schema.String },
   PickedAccountMenu: { value: Schema.String },
   PickedHelpMenu: { value: Schema.String },
@@ -120,15 +159,16 @@ const RailMessage = UiSchema.TaggedEnum({
  */
 export const DesktopRail = Html.component({
   name: "DesktopRail",
+  restore: false,
   props: NavProps,
-  model: Schema.Struct({ openMenu: RailMenuKindSchema }),
+  model: Schema.Struct({ openMenu: RailMenuKindSchema, isDesktop: Schema.Boolean }),
   message: RailMessage,
   reads: {
     auth: { owner: AuthProvider, optional: true },
     inboxUnread: { owner: InboxUnreadProvider, optional: true },
   },
 }).make({
-  init: () => ({ openMenu: "none" }),
+  init: () => ({ openMenu: "none", isDesktop: true }),
   update: {
     SetMenuOpen: ($, { menu, open }) => {
       if (open) {
@@ -139,6 +179,8 @@ export const DesktopRail = Html.component({
       }
       return $.model.openMenu === menu ? $.evolve({ openMenu: "none" }) : $.model;
     },
+    MediaChanged: ($, { isDesktop }) =>
+      $.model.isDesktop === isDesktop ? $.model : $.evolve({ isDesktop }),
     PickedWorkspaceMenu: ($, { value }) => {
       if (value.startsWith("ws:")) {
         const slug = value.slice(3);
@@ -197,28 +239,35 @@ export const DesktopRail = Html.component({
     OpenedPalette: ($) =>
       $.evolve({ openMenu: "none" }).send(ShellUiProvider, ShellUiMessage.OpenPalette()),
     HomePointerEntered: ($) =>
-      $.props.activeSection !== "inbox" && $.props.activeSection !== "agent"
+      $.model.isDesktop && isHomeWorkspaceSection($.props.activeSection)
         ? $.send(ShellUiProvider, ShellUiMessage.PeekSidebarEntered())
         : $.model,
     HomePointerLeft: ($) =>
-      $.props.activeSection !== "inbox" && $.props.activeSection !== "agent"
+      $.model.isDesktop && isHomeWorkspaceSection($.props.activeSection)
         ? $.send(ShellUiProvider, ShellUiMessage.PeekSidebarLeft())
         : $.model,
     DismissedPeek: ($) => $.send(ShellUiProvider, ShellUiMessage.PeekSidebarDismissed()),
   },
+  subscriptions: ({ props }) => [
+    HtmlSubscription.onMediaQuery(DESKTOP_SIDEBAR_QUERY, (isDesktop) =>
+      RailMessage.MediaChanged({ isDesktop }),
+    ),
+    Subscription.make("dismiss-peek-on-section", props.activeSection ?? "none", () =>
+      Stream.make(RailMessage.DismissedPeek()),
+    ),
+  ],
   view: (h, model) => {
     const { workspace, activeSection, workspaces } = h.props;
     const unreadInbox = h.props.unreadInbox || h.reads.inboxUnread === true;
     const authUser = h.reads.auth?.status === "signed-in" ? h.reads.auth.user : null;
     const isSignedIn = authUser !== null;
-    const isHomeSection =
-      activeSection !== null && activeSection !== "inbox" && activeSection !== "agent";
+    const isHomeSection = isHomeWorkspaceSection(activeSection);
     const switchableWorkspaces =
       workspaces !== undefined && workspaces.length > 1 ? workspaces : [];
     const railLinkClass = (active: boolean) =>
       cn(
         "relative flex size-8 items-center justify-center rounded-control no-underline " +
-          "transition-[background-color,color,transform] duration-150 ease-[var(--peal-ease-out)] active:scale-[0.96]",
+          "transition-[background-color,color,scale] duration-150 ease-[var(--peal-ease-out)] active:scale-[0.96]",
         active
           ? "bg-surface-active text-ink-primary"
           : "text-ink-tertiary hover:bg-surface-active/60 hover:text-ink-secondary",
@@ -268,7 +317,7 @@ export const DesktopRail = Html.component({
                     .attr("aria-label", t("nav.workspaceMenu"))
                     .class(
                       "flex size-8 cursor-pointer items-center justify-center rounded-control " +
-                        "transition-[background-color,transform] duration-150 ease-[var(--peal-ease-out)] " +
+                        "transition-[background-color,scale] duration-150 ease-[var(--peal-ease-out)] " +
                         "hover:bg-surface-active active:scale-[0.96]",
                     ),
                 })
@@ -315,88 +364,94 @@ export const DesktopRail = Html.component({
                 : undefined,
             ),
         }),
-        // Core vertical icon stack with instant-handoff tooltips
-        h.div.class("flex flex-col items-center gap-1.5").children(
-          TooltipLink(h, {
-            key: "rail-home",
-            props: {
-              href: sectionHref(workspace, "posts"),
-              label: t("nav.home"),
-              side: "right",
-              current: activeSection === "posts",
-              // On Home screens, hovering Home peeks the collapsed sidebar directly
-              // (or sits beside the open Home sidebar), so suppress a redundant tooltip.
-              disabled: isHomeSection,
-              class: railLinkClass(isHomeSection),
-            },
-            onEmit: {
-              PointerEntered: () => RailMessage.HomePointerEntered(),
-              PointerLeft: () => RailMessage.HomePointerLeft(),
-              Clicked: () => RailMessage.DismissedPeek(),
-            },
-            slots: { icon: icon(h, Home) },
-          }),
-          TooltipLink(h, {
-            key: "rail-inbox",
-            props: {
-              href: sectionHref(workspace, "inbox"),
-              label: unreadInbox ? t("nav.inboxUnread") : t("nav.inbox"),
-              tooltipLabel: t("nav.inbox"),
-              keys: ["G", "I"],
-              side: "right",
-              current: activeSection === "inbox",
-              class: railLinkClass(activeSection === "inbox"),
-            },
-            onEmit: {
-              PointerEntered: () => undefined,
-              PointerLeft: () => undefined,
-              Clicked: () => RailMessage.DismissedPeek(),
-            },
-            slots: {
-              icon: h.span
-                .class("relative inline-flex items-center justify-center")
-                .children(
-                  icon(h, Inbox),
-                  unreadInbox
-                    ? h.span
-                        .attr("aria-hidden", "true")
-                        .class("absolute -top-0.5 -right-0.5 size-1.5 rounded-full bg-brand")
-                    : undefined,
-                ),
-            },
-          }),
-          TooltipLink(h, {
-            key: "rail-agent",
-            props: {
-              href: sectionHref(workspace, "agent"),
-              label: t("nav.agent"),
-              keys: ["G", "A"],
-              side: "right",
-              current: activeSection === "agent",
-              class: railLinkClass(activeSection === "agent"),
-            },
-            onEmit: {
-              PointerEntered: () => undefined,
-              PointerLeft: () => undefined,
-              Clicked: () => RailMessage.DismissedPeek(),
-            },
-            slots: { icon: icon(h, Sparkles) },
-          }),
-          TooltipButton(h, {
-            key: "rail-search",
-            props: {
-              label: t("common.search"),
-              keys: ["⌘", "K"],
-              side: "right",
-              sideOffset: 8,
-              variant: "ghost",
-              size: "icon",
-              class: "text-ink-tertiary hover:bg-surface-active/60 hover:text-ink-secondary",
-            },
-            onEmit: { Pressed: () => RailMessage.OpenedPalette() },
-            slots: { icon: icon(h, Search) },
-          }),
-        ),
+        // Core vertical icon stack with scoped instant-handoff TooltipProvider
+        TooltipProvider(h, {
+          key: "rail-tooltip-provider",
+          props: { timeout: 400 },
+          view: () =>
+            h.div.class("flex flex-col items-center gap-1.5").children(
+              TooltipLink(h, {
+                key: "rail-home",
+                props: {
+                  href: sectionHref(workspace, "posts"),
+                  label: t("nav.home"),
+                  side: "right",
+                  current: activeSection === "posts",
+                  // On Home screens, hovering Home peeks the collapsed sidebar directly
+                  // (or sits beside the open Home sidebar), so suppress a redundant tooltip.
+                  tooltipDisabled: isHomeSection,
+                  trackPointer: true,
+                  class: railLinkClass(isHomeSection),
+                },
+                onEmit: {
+                  PointerEntered: () => RailMessage.HomePointerEntered(),
+                  PointerLeft: () => RailMessage.HomePointerLeft(),
+                  Clicked: () => RailMessage.DismissedPeek(),
+                },
+                slots: { icon: icon(h, Home) },
+              }),
+              TooltipLink(h, {
+                key: "rail-inbox",
+                props: {
+                  href: sectionHref(workspace, "inbox"),
+                  label: unreadInbox ? t("nav.inboxUnread") : t("nav.inbox"),
+                  tooltipLabel: t("nav.inbox"),
+                  keys: ["G", "I"],
+                  side: "right",
+                  current: activeSection === "inbox",
+                  class: railLinkClass(activeSection === "inbox"),
+                },
+                onEmit: {
+                  PointerEntered: () => undefined,
+                  PointerLeft: () => undefined,
+                  Clicked: () => RailMessage.DismissedPeek(),
+                },
+                slots: {
+                  icon: h.span
+                    .class("relative inline-flex items-center justify-center")
+                    .children(
+                      icon(h, Inbox),
+                      unreadInbox
+                        ? h.span
+                            .attr("aria-hidden", "true")
+                            .class("absolute -top-0.5 -right-0.5 size-1.5 rounded-full bg-brand")
+                        : undefined,
+                    ),
+                },
+              }),
+              TooltipLink(h, {
+                key: "rail-agent",
+                props: {
+                  href: sectionHref(workspace, "agent"),
+                  label: t("nav.agent"),
+                  keys: ["G", "A"],
+                  side: "right",
+                  current: activeSection === "agent",
+                  class: railLinkClass(activeSection === "agent"),
+                },
+                onEmit: {
+                  PointerEntered: () => undefined,
+                  PointerLeft: () => undefined,
+                  Clicked: () => RailMessage.DismissedPeek(),
+                },
+                slots: { icon: icon(h, Sparkles) },
+              }),
+              TooltipButton(h, {
+                key: "rail-search",
+                props: {
+                  label: t("common.search"),
+                  keys: ["⌘", "K"],
+                  side: "right",
+                  sideOffset: 8,
+                  variant: "ghost",
+                  size: "icon",
+                  class: "text-ink-tertiary hover:bg-surface-active/60 hover:text-ink-secondary",
+                },
+                onEmit: { Pressed: () => RailMessage.OpenedPalette() },
+                slots: { icon: icon(h, Search) },
+              }),
+            ),
+        }),
         // Bottom utility stack: signed-in user avatar + Help & resources menu
         h.div.class("mt-auto flex flex-col items-center gap-1.5").children(
           authUser !== null
@@ -432,7 +487,7 @@ export const DesktopRail = Html.component({
                           .attr("aria-label", t("nav.accountMenu"))
                           .class(
                             "flex size-8 cursor-pointer items-center justify-center rounded-full " +
-                              "transition-[background-color,transform] duration-150 ease-[var(--peal-ease-out)] " +
+                              "transition-[background-color,scale] duration-150 ease-[var(--peal-ease-out)] " +
                               "hover:bg-surface-active active:scale-[0.96]",
                           ),
                       })
@@ -562,13 +617,13 @@ const renderSidebarList = <Msg>(
     readonly keyPrefix: string;
     readonly workspace: string;
     readonly activeSection: WorkspaceSection | null;
-    readonly unreadInbox: boolean;
     readonly workspaceCollapsed: boolean;
     readonly flushTop?: boolean | undefined;
+    readonly tooltipDisabled?: boolean | undefined;
     readonly onToggleWorkspaceSection: Msg;
     readonly onRequestCompose: Msg;
     readonly onNavigateLink?: Msg | undefined;
-    readonly headerControls?: unknown;
+    readonly headerControls?: View.Content<Msg> | undefined;
   },
 ) => {
   const navRow = (spec: WorkspaceSectionSpec) => {
@@ -595,14 +650,6 @@ const renderSidebarList = <Msg>(
           ),
         }),
         h.span.class("min-w-0 flex-1 truncate").children(t(spec.labelKey)),
-        spec.section === "inbox" && options.unreadInbox
-          ? h.span
-              .class("inline-flex shrink-0 items-center")
-              .children(
-                h.span.attr("aria-hidden", "true").class("size-1.5 rounded-full bg-brand"),
-                h.span.class("sr-only").children(` (${t("inbox.status.unread")})`),
-              )
-          : undefined,
       );
 
     return options.onNavigateLink === undefined ? link : link.on("click", options.onNavigateLink);
@@ -619,21 +666,27 @@ const renderSidebarList = <Msg>(
       )
       .children(
         h.h2.class("m-0 pl-1.5 text-[13px] font-medium text-ink-primary").children(t("nav.home")),
-        h.div.class("flex items-center gap-1").children(
-          options.headerControls as never,
-          TooltipButton(h, {
-            key: `${options.keyPrefix}-compose`,
-            props: {
-              label: t("posts.new"),
-              keys: ["C"],
-              side: "bottom",
-              variant: "pill",
-              size: "icon-sm",
-            },
-            onEmit: { Pressed: () => options.onRequestCompose },
-            slots: { icon: icon(h, SquarePen) },
-          }),
-        ),
+        TooltipProvider(h, {
+          key: `${options.keyPrefix}-header-tooltips`,
+          props: { timeout: 400 },
+          view: () =>
+            h.div.class("flex items-center gap-1").children(
+              options.headerControls,
+              TooltipButton(h, {
+                key: `${options.keyPrefix}-compose`,
+                props: {
+                  label: t("posts.new"),
+                  keys: ["C"],
+                  side: "bottom",
+                  variant: "pill",
+                  size: "icon-sm",
+                  ...(options.tooltipDisabled === true ? { tooltipDisabled: true } : {}),
+                },
+                onEmit: { Pressed: () => options.onRequestCompose },
+                slots: { icon: icon(h, SquarePen) },
+              }),
+            ),
+        }),
       ),
     // Quick top-level destinations
     h.div.class("flex flex-col gap-0.5").children(...sidebarPrimarySections.map(navRow)),
@@ -684,6 +737,7 @@ const renderSidebarList = <Msg>(
 
 const SidebarMessage = UiSchema.TaggedEnum({
   SyncedPeeking: { peeking: Schema.Boolean },
+  MediaChanged: { isDesktop: Schema.Boolean },
   ToggledSection: { section: Schema.String },
   ToggledCollapse: {},
   PinnedOpen: {},
@@ -698,6 +752,7 @@ const SidebarMessage = UiSchema.TaggedEnum({
 
 const SidebarModel = Schema.Struct({
   peeking: Schema.Boolean,
+  isDesktop: Schema.Boolean,
   optionsMenuOpen: Schema.Boolean,
   pointerInsidePeek: Schema.Boolean,
 });
@@ -712,6 +767,7 @@ const SidebarModel = Schema.Struct({
  */
 export const DesktopSidebar = Html.component({
   name: "DesktopSidebar",
+  restore: false,
   props: NavProps,
   model: SidebarModel,
   message: SidebarMessage,
@@ -724,20 +780,43 @@ export const DesktopSidebar = Html.component({
         }),
     },
     compose: { owner: ComposeUiProvider, optional: true },
-    inboxUnread: { owner: InboxUnreadProvider, optional: true },
   },
 }).make({
-  init: () => ({ peeking: false, optionsMenuOpen: false, pointerInsidePeek: false }),
+  init: () => ({
+    peeking: false,
+    isDesktop: true,
+    optionsMenuOpen: false,
+    pointerInsidePeek: false,
+  }),
   update: {
     SyncedPeeking: ($, { peeking }) =>
       $.model.peeking === peeking ? $.model : $.evolve({ peeking }),
+    MediaChanged: ($, { isDesktop }) => {
+      if ($.model.isDesktop === isDesktop) {
+        return $.model;
+      }
+      if (!isDesktop) {
+        return $.evolve({
+          isDesktop: false,
+          peeking: false,
+          optionsMenuOpen: false,
+          pointerInsidePeek: false,
+        }).send(ShellUiProvider, ShellUiMessage.PeekSidebarDismissed());
+      }
+      return $.evolve({ isDesktop: true });
+    },
     ToggledSection: ($, { section }) =>
       $.send(ShellUiProvider, ShellUiMessage.ToggleSection({ section })),
-    ToggledCollapse: ($) =>
-      $.evolve({ optionsMenuOpen: false, pointerInsidePeek: false }).send(
+    ToggledCollapse: ($) => {
+      const collapsing = !$.reads.shell.desktopSidebarCollapsed;
+      const step = $.evolve({ optionsMenuOpen: false, pointerInsidePeek: false }).send(
         ShellUiProvider,
         ShellUiMessage.ToggleDesktopSidebar(),
-      ),
+      );
+      return collapsing
+        ? step.run(FocusExpandSidebarButtonCommand.make().pipe(Command.asNoop))
+        : step;
+    },
     PinnedOpen: ($) =>
       $.evolve({ optionsMenuOpen: false, pointerInsidePeek: false }).send(
         ShellUiProvider,
@@ -758,10 +837,15 @@ export const DesktopSidebar = Html.component({
     PickedSidebarOption: ($, { value }) => {
       const closed = $.evolve({ optionsMenuOpen: false });
       switch (value) {
-        case "toggle-collapse":
-          return closed
+        case "toggle-collapse": {
+          const collapsing = !$.reads.shell.desktopSidebarCollapsed;
+          const step = closed
             .evolve({ pointerInsidePeek: false })
             .send(ShellUiProvider, ShellUiMessage.ToggleDesktopSidebar());
+          return collapsing
+            ? step.run(FocusExpandSidebarButtonCommand.make().pipe(Command.asNoop))
+            : step;
+        }
         case "reset-width":
           return closed.run(ResetSidebarWidthCommand.make().pipe(Command.asNoop));
         case "palette":
@@ -783,10 +867,12 @@ export const DesktopSidebar = Html.component({
           );
     },
     PeekEntered: ($) =>
-      $.evolve({ pointerInsidePeek: true }).send(
-        ShellUiProvider,
-        ShellUiMessage.PeekSidebarEntered(),
-      ),
+      $.model.isDesktop
+        ? $.evolve({ pointerInsidePeek: true }).send(
+            ShellUiProvider,
+            ShellUiMessage.PeekSidebarEntered(),
+          )
+        : $.model,
     PeekLeft: ($) => {
       const next = $.evolve({ pointerInsidePeek: false });
       return $.model.optionsMenuOpen
@@ -805,29 +891,39 @@ export const DesktopSidebar = Html.component({
       ),
   },
   subscriptions: ({ model }) => [
-    HtmlSubscription.keySequences(
-      [
-        {
-          key: "[",
-          message: SidebarMessage.ToggledCollapse(),
-        },
-        ...(model.peeking && !model.optionsMenuOpen
-          ? [
-              {
-                key: "Escape",
-                message: SidebarMessage.PeekDismissed(),
-              },
-            ]
-          : []),
-      ],
-      { preventDefault: true },
+    Subscription.make("dismiss-stale-peek-on-mount", Stream.make(SidebarMessage.PeekDismissed())),
+    HtmlSubscription.onMediaQuery(DESKTOP_SIDEBAR_QUERY, (isDesktop) =>
+      SidebarMessage.MediaChanged({ isDesktop }),
     ),
+    ...(model.isDesktop
+      ? [
+          HtmlSubscription.keySequences(
+            [
+              {
+                key: "[",
+                message: SidebarMessage.ToggledCollapse(),
+              },
+              ...(model.peeking && !model.optionsMenuOpen
+                ? [
+                    {
+                      key: "Escape",
+                      message: SidebarMessage.PeekDismissed(),
+                    },
+                  ]
+                : []),
+            ],
+            { preventDefault: true },
+          ),
+        ]
+      : []),
+    ...(model.peeking
+      ? [HtmlSubscription.onWindow("blur", () => SidebarMessage.PeekDismissed())]
+      : []),
   ],
   view: (h, model) => {
     const { desktopSidebarCollapsed, desktopSidebarPeeking, collapsedSections } = h.reads.shell;
     const workspaceCollapsed = collapsedSections.includes("workspace");
-    const unreadInbox = h.props.unreadInbox || h.reads.inboxUnread === true;
-    const isPeeking = desktopSidebarCollapsed && desktopSidebarPeeking;
+    const isPeeking = model.isDesktop && desktopSidebarCollapsed && desktopSidebarPeeking;
 
     const renderOptionsMenu = (keySuffix: string, isPeekMode: boolean) => {
       const menuOpen = model.optionsMenuOpen && (isPeekMode ? isPeeking : !desktopSidebarCollapsed);
@@ -869,7 +965,7 @@ export const DesktopSidebar = Html.component({
                   .class(
                     cn(
                       "inline-flex size-7 cursor-pointer items-center justify-center rounded-full " +
-                        "transition-[background-color,color,transform] duration-150 " +
+                        "transition-[background-color,color,scale] duration-150 " +
                         "ease-[var(--peal-ease-out)] active:scale-[0.96]",
                       menuOpen
                         ? "bg-surface-active text-ink-primary"
@@ -920,7 +1016,7 @@ export const DesktopSidebar = Html.component({
       });
     };
 
-    const renderHeaderControls = (keySuffix: string, isPeekMode: boolean) =>
+    const renderHeaderControls = (keySuffix: string, isPeekMode: boolean, tipDisabled: boolean) =>
       h.div.class("flex items-center gap-0.5").children(
         renderOptionsMenu(keySuffix, isPeekMode),
         TooltipButton(h, {
@@ -931,6 +1027,7 @@ export const DesktopSidebar = Html.component({
             side: "bottom",
             variant: "pill-ghost",
             size: "icon-sm",
+            ...(tipDisabled ? { tooltipDisabled: true } : {}),
           },
           onEmit: {
             Pressed: () =>
@@ -952,11 +1049,11 @@ export const DesktopSidebar = Html.component({
         })
         .class(
           cn(
-            "flex shrink-0 items-stretch overflow-hidden " +
+            "flex max-w-[40vw] shrink-0 items-stretch overflow-hidden " +
               "transition-[width,opacity] duration-200 ease-[var(--peal-ease-out)]",
             desktopSidebarCollapsed
-              ? "pointer-events-none w-0 max-w-0 opacity-0"
-              : "w-[calc(var(--peal-sidebar-width,244px)+1px)] max-w-[40vw] opacity-100",
+              ? "pointer-events-none w-0 opacity-0"
+              : "w-[calc(var(--peal-sidebar-width,244px)+1px)] opacity-100",
           ),
         )
         .children(
@@ -970,13 +1067,13 @@ export const DesktopSidebar = Html.component({
                 keyPrefix: "desktop-inline",
                 workspace: h.props.workspace,
                 activeSection: h.props.activeSection,
-                unreadInbox,
                 workspaceCollapsed,
+                tooltipDisabled: desktopSidebarCollapsed,
                 onToggleWorkspaceSection: SidebarMessage.ToggledSection({
                   section: "workspace",
                 }),
                 onRequestCompose: SidebarMessage.RequestedCompose(),
-                headerControls: renderHeaderControls("inline", false),
+                headerControls: renderHeaderControls("inline", false, desktopSidebarCollapsed),
               }),
             ),
           ResizeHandle(h, {
@@ -990,14 +1087,18 @@ export const DesktopSidebar = Html.component({
             class: "-mx-[3px]",
           }),
         ),
-      // Collapsed left-edge hover trigger strip right beside the 48px rail
+      // Collapsed left-edge hover trigger strip (`8px`, strictly inside `<main>`'s 8.5px left gutter)
       desktopSidebarCollapsed
         ? h.div
             .attr("aria-hidden", "true")
             .attr("data-sidebar-peek-hotzone", "true")
-            .class("fixed top-0 bottom-0 left-[48px] z-30 w-3")
-            .on("pointerenter", SidebarMessage.PeekEntered())
-            .on("pointerleave", SidebarMessage.PeekLeft())
+            .class("fixed top-0 bottom-0 left-[48px] z-30 w-2")
+            .on("pointerenter", (event) =>
+              event.pointerType === "touch" ? undefined : SidebarMessage.PeekEntered(),
+            )
+            .on("pointerleave", (event) =>
+              event.pointerType === "touch" ? undefined : SidebarMessage.PeekLeft(),
+            )
         : undefined,
       // Floating hover-to-peek sidebar sheet when collapsed (flush at left-[48px] over `<main>`'s left edge)
       desktopSidebarCollapsed
@@ -1011,14 +1112,18 @@ export const DesktopSidebar = Html.component({
               cn(
                 "fixed top-2 bottom-2 left-[48px] z-40 flex w-[var(--peal-sidebar-width,244px)] max-w-[40vw] " +
                   "flex-col rounded-canvas border-[0.5px] border-overlay bg-chrome shadow-palette select-none " +
-                  "transition-[transform,opacity] duration-180 ease-[var(--peal-ease-out)]",
+                  "transition-[translate,opacity] duration-180 ease-[var(--peal-ease-out)]",
                 isPeeking
                   ? "pointer-events-auto translate-x-0 opacity-100"
                   : "pointer-events-none -translate-x-3 opacity-0",
               ),
             )
-            .on("pointerenter", SidebarMessage.PeekEntered())
-            .on("pointerleave", SidebarMessage.PeekLeft())
+            .on("pointerenter", (event) =>
+              event.pointerType === "touch" ? undefined : SidebarMessage.PeekEntered(),
+            )
+            .on("pointerleave", (event) =>
+              event.pointerType === "touch" ? undefined : SidebarMessage.PeekLeft(),
+            )
             .children(
               // Invisible 6px hit-bridge overlapping the rail seam so gliding right never drops hover
               h.div.attr("aria-hidden", "true").class("absolute top-0 bottom-0 -left-1.5 w-1.5"),
@@ -1030,15 +1135,15 @@ export const DesktopSidebar = Html.component({
                     keyPrefix: "desktop-peek",
                     workspace: h.props.workspace,
                     activeSection: h.props.activeSection,
-                    unreadInbox,
                     workspaceCollapsed,
                     flushTop: true,
+                    tooltipDisabled: !isPeeking,
                     onToggleWorkspaceSection: SidebarMessage.ToggledSection({
                       section: "workspace",
                     }),
                     onRequestCompose: SidebarMessage.RequestedCompose(),
                     onNavigateLink: SidebarMessage.NavigatedFromPeek(),
-                    headerControls: renderHeaderControls("peek", true),
+                    headerControls: renderHeaderControls("peek", true, !isPeeking),
                   }),
                 ),
             )
@@ -1069,7 +1174,6 @@ export const TabletSidebarDrawer = Html.component({
     shell: ShellUiProvider,
     auth: { owner: AuthProvider, optional: true },
     compose: { owner: ComposeUiProvider, optional: true },
-    inboxUnread: { owner: InboxUnreadProvider, optional: true },
   },
 }).make({
   init: () => null,
@@ -1125,7 +1229,6 @@ export const TabletSidebarDrawer = Html.component({
                 keyPrefix: "tablet-drawer",
                 workspace: h.props.workspace,
                 activeSection: h.props.activeSection,
-                unreadInbox: h.props.unreadInbox || h.reads.inboxUnread === true,
                 workspaceCollapsed: collapsedSections.includes("workspace"),
                 onToggleWorkspaceSection: DrawerMessage.ToggledSection({
                   section: "workspace",
@@ -1240,35 +1343,43 @@ export const SidebarDrawerTrigger = Html.component({
     const showDesktopExpand =
       h.props.desktopCollapsible !== false && h.reads.shell.desktopSidebarCollapsed;
 
-    return h.div.class("inline-flex shrink-0 items-center").children(
-      Button(h, {
-        variant: "pill-ghost",
-        size: "icon-pill",
-        class: "hidden tablet:inline-flex sidebar:hidden",
-        onPress: TriggerMessage.ToggledMobileDrawer(),
-      })
-        .attrs({
-          "aria-label": t("nav.openMenu"),
-          "aria-expanded": h.reads.shell.mobileDrawerOpen ? "true" : "false",
+    return h.div
+      .class(
+        cn(
+          "hidden shrink-0 items-center tablet:inline-flex",
+          showDesktopExpand ? "sidebar:inline-flex" : "sidebar:hidden",
+        ),
+      )
+      .children(
+        Button(h, {
+          variant: "pill-ghost",
+          size: "icon-pill",
+          class: "sidebar:hidden",
+          onPress: TriggerMessage.ToggledMobileDrawer(),
         })
-        .children(icon(h, PanelLeft)),
-      showDesktopExpand
-        ? TooltipButton(h, {
-            key: "desktop-sidebar-expand",
-            props: {
-              label: t("nav.showSidebar"),
-              keys: ["["],
-              side: "bottom",
-              variant: "pill-ghost",
-              size: "icon-pill",
-              expanded: false,
-              class: "hidden sidebar:inline-flex",
-            },
-            onEmit: { Pressed: () => TriggerMessage.ExpandedDesktopSidebar() },
-            slots: { icon: icon(h, PanelLeft) },
+          .attrs({
+            "aria-label": t("nav.openMenu"),
+            "aria-expanded": h.reads.shell.mobileDrawerOpen ? "true" : "false",
           })
-        : undefined,
-    );
+          .children(icon(h, PanelLeft)),
+        showDesktopExpand
+          ? TooltipButton(h, {
+              key: "desktop-sidebar-expand",
+              props: {
+                id: EXPAND_SIDEBAR_TRIGGER_ID,
+                label: t("nav.showSidebar"),
+                keys: ["["],
+                side: "bottom",
+                variant: "pill-ghost",
+                size: "icon-pill",
+                expanded: false,
+                class: "hidden sidebar:inline-flex",
+              },
+              onEmit: { Pressed: () => TriggerMessage.ExpandedDesktopSidebar() },
+              slots: { icon: icon(h, PanelLeft) },
+            })
+          : undefined,
+      );
   },
 });
 

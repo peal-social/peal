@@ -1,7 +1,7 @@
 import * as Schema from "effect/Schema";
 import { Command, UiSchema, type View } from "effect/ui";
 import { Html, HtmlCommand } from "effect/ui/html";
-import { Popover, Tooltip } from "effect/ui/kit";
+import { Popover } from "effect/ui/kit";
 import { ArrowLeft, Check, ChevronRight, ListFilter, Plus, Search, X } from "lucide";
 import {
   CollectionIconSchema,
@@ -20,7 +20,7 @@ import { icon } from "#lib/icons";
 import { Button, buttonVariants } from "#ui/button";
 import { Kbd } from "#ui/kbd";
 import { PopoverPopup, PopoverPositioner } from "#ui/popover";
-import { TooltipContent, TooltipPopup, TooltipPositioner } from "#ui/tooltip";
+import { PopoverTriggerTooltip, resetSuppressedTooltipSub } from "#ui/tooltip";
 
 export const FilterOptionViewSchema = Schema.Struct({
   value: Schema.String,
@@ -337,6 +337,7 @@ const FilterMenuEvents = UiSchema.TaggedEnum({
  */
 export const FilterMenuPopover = Html.component({
   name: "FilterMenuPopover",
+  restore: false,
   props: FilterMenuProps,
   model: Schema.Struct({ tipOpen: Schema.Boolean }),
   message: FilterMenuMsg,
@@ -351,6 +352,8 @@ export const FilterMenuPopover = Html.component({
     SetTipOpen: ($, { open }) => ($.model.tipOpen === open ? $.model : $.evolve({ tipOpen: open })),
     ToggledOption: ($, { facet, value }) => $.emit(FilterMenuEvents.ToggledValue({ facet, value })),
   },
+  subscriptions: ({ model, props }) =>
+    resetSuppressedTooltipSub(model.tipOpen, props.open, FilterMenuMsg.SetTipOpen({ open: false })),
   view: (h, model) => {
     const activeRuleCount = h.props.rules.length;
 
@@ -376,58 +379,41 @@ export const FilterMenuPopover = Html.component({
       view: (popover) =>
         h.div.class("inline-flex").children(
           h.props.triggerMode === "header"
-            ? Tooltip(h, {
+            ? PopoverTriggerTooltip(h, {
                 key: "filter-header-tooltip",
-                props: {
-                  open: model.tipOpen && !h.props.open,
-                  disabled: h.props.open,
-                  side: "bottom",
-                  sideOffset: 6,
-                  delay: 350,
-                  disableHoverablePopup: true,
-                },
-                onEmit: {
-                  RequestedOpen: () => FilterMenuMsg.SetTipOpen({ open: true }),
-                  RequestedClose: () => FilterMenuMsg.SetTipOpen({ open: false }),
-                },
-                view: (tooltip) =>
-                  h.span.class("inline-flex").children(
-                    popover
-                      .trigger({
-                        element: tooltip
-                          .trigger(
-                            h.button.attrs({
-                              type: "button",
-                              "aria-label": t("common.filter"),
+                open: model.tipOpen,
+                popoverOpen: h.props.open,
+                label: t("collection.addFilter"),
+                keys: ["F"],
+                onTipOpenChange: (open) => FilterMenuMsg.SetTipOpen({ open }),
+                renderTrigger: (tooltip) =>
+                  popover
+                    .trigger({
+                      element: tooltip
+                        .trigger(
+                          h.button.attrs({
+                            type: "button",
+                            "aria-label": t("common.filter"),
+                          }),
+                        )
+                        .class(
+                          cn(
+                            buttonVariants({
+                              variant: activeRuleCount > 0 ? "pill-active" : "pill",
+                              size: "icon-pill",
                             }),
-                          )
-                          .class(
-                            cn(
-                              buttonVariants({
-                                variant: activeRuleCount > 0 ? "pill-active" : "pill",
-                                size: "icon-pill",
-                              }),
-                              "relative",
-                            ),
+                            "relative",
                           ),
-                      })
-                      .children(
-                        icon(h, ListFilter),
-                        activeRuleCount > 0
-                          ? h.span
-                              .attr("aria-hidden", "true")
-                              .class("absolute top-1 right-1 size-1.5 rounded-full bg-brand")
-                          : undefined,
-                      ),
-                    TooltipPositioner(h, tooltip).children(
-                      TooltipPopup(h, tooltip).children(
-                        TooltipContent(h, {
-                          label: t("collection.addFilter"),
-                          keys: ["F"],
-                        }),
-                      ),
+                        ),
+                    })
+                    .children(
+                      icon(h, ListFilter),
+                      activeRuleCount > 0
+                        ? h.span
+                            .attr("aria-hidden", "true")
+                            .class("absolute top-1 right-1 size-1.5 rounded-full bg-brand")
+                        : undefined,
                     ),
-                  ),
               })
             : popover
                 .trigger({

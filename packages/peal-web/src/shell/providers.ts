@@ -110,6 +110,7 @@ const ShellUiModel = Schema.Struct({
  */
 export const ShellUiProvider = Component.define({
   name: "ShellUiProvider",
+  restore: false,
   model: ShellUiModel,
   message: ShellUiMessage,
   shares: {
@@ -142,18 +143,20 @@ export const ShellUiProvider = Component.define({
     collapsedSections: [],
   }),
   update: {
-    SetMobileDrawerOpen: ($, { open }) =>
-      $.evolve({
+    SetMobileDrawerOpen: ($, { open }) => {
+      const next = $.evolve({
         mobileDrawerOpen: open,
         ...(open ? { paletteOpen: false, shortcutsOpen: false, desktopSidebarPeeking: false } : {}),
-      }),
+      });
+      return open ? next.run(Command.interrupt(DelayPeekHideCommand)) : next;
+    },
     ToggleMobileDrawer: ($) =>
       $.evolve({
         mobileDrawerOpen: (open) => !open,
         paletteOpen: false,
         shortcutsOpen: false,
         desktopSidebarPeeking: false,
-      }),
+      }).run(Command.interrupt(DelayPeekHideCommand)),
     ToggleDesktopSidebar: ($) => {
       const next = !$.model.desktopSidebarCollapsed;
       return $.evolve({
@@ -194,14 +197,10 @@ export const ShellUiProvider = Component.define({
         ),
       );
     },
-    PeekSidebarDismissed: ($) => {
-      if (!$.model.desktopSidebarPeeking) {
-        return $.run(Command.interrupt(DelayPeekHideCommand));
-      }
-      return $.evolve({ desktopSidebarPeeking: false }).run(
-        Command.interrupt(DelayPeekHideCommand),
-      );
-    },
+    PeekSidebarDismissed: ($) =>
+      $.model.desktopSidebarPeeking
+        ? $.evolve({ desktopSidebarPeeking: false }).run(Command.interrupt(DelayPeekHideCommand))
+        : $.model,
     PeekSidebarHideElapsed: ($) =>
       $.model.desktopSidebarPeeking ? $.evolve({ desktopSidebarPeeking: false }) : $.model,
     OpenPalette: ($) =>

@@ -1,9 +1,16 @@
 import * as Schema from "effect/Schema";
-import { UiSchema, type Component } from "effect/ui";
+import * as Stream from "effect/Stream";
+import { Subscription, UiSchema, type Component, type View } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Tooltip as KitTooltip, type TooltipSide } from "effect/ui/kit";
 import { cn } from "#lib/cn";
-import { Button, type ButtonSize, type ButtonVariant } from "#ui/button";
+import {
+  Button,
+  ButtonSizeSchema,
+  ButtonVariantSchema,
+  type ButtonSize,
+  type ButtonVariant,
+} from "#ui/button";
 import { Kbd } from "#ui/kbd";
 
 export type TooltipParts = Component.Headless.Parts<typeof KitTooltip>;
@@ -20,7 +27,9 @@ export const TooltipPositioner = <Msg>(
   tooltip.positioner(
     h.div.class(
       cn(
-        "pointer-events-none z-50 m-0 overflow-visible border-0 bg-transparent p-0 outline-none",
+        "pointer-events-none z-50 m-0 overflow-visible border-0 bg-transparent p-0 outline-none " +
+          "transition-[display,overlay] transition-discrete duration-100 " +
+          "has-[[data-instant]]:transition-none",
         options.class,
       ),
     ),
@@ -41,11 +50,11 @@ export const TooltipPopup = <Msg>(
         "flex origin-[var(--transform-origin)] items-center gap-2 rounded-control " +
           "border-[0.5px] border-overlay bg-surface-overlay px-2.5 py-1 text-xs " +
           "font-[450] whitespace-nowrap text-ink-secondary shadow-popover outline-none select-none " +
-          "transition-[opacity,transform] duration-140 ease-[var(--peal-ease-out)] " +
+          "transition-[opacity,translate,scale] duration-140 ease-[var(--peal-ease-out)] " +
           "starting:scale-[0.96] starting:opacity-0 " +
           "data-[side=bottom]:starting:-translate-y-0.5 data-[side=top]:starting:translate-y-0.5 " +
           "data-[side=right]:starting:-translate-x-0.5 data-[side=left]:starting:translate-x-0.5 " +
-          "data-[closed]:scale-[0.96] data-[closed]:opacity-0 " +
+          "data-[closed]:scale-[0.96] data-[closed]:opacity-0 data-[closed]:duration-100 " +
           "data-[instant]:transition-none",
         options.class,
       ),
@@ -74,43 +83,80 @@ export const TooltipContent = <Msg>(
       : undefined,
   );
 
+/**
+ * Clears local tooltip `open` state whenever a tooltip is externally suppressed
+ * (e.g. disabled, parent popover opened, or host container turned inert) so
+ * lifting suppression later never resurrects a stale open tooltip.
+ */
+export const resetSuppressedTooltipSub = <Msg>(
+  open: boolean,
+  suppressed: boolean,
+  closeMsg: Msg,
+) =>
+  open && suppressed ? [Subscription.make("reset-suppressed-tooltip", Stream.make(closeMsg))] : [];
+
+/**
+ * Shared Tooltip wrapper for Popover triggers (such as Filter and Display header
+ * buttons): suppresses the tooltip while the popover is open and renders the
+ * Peal-styled popup with optional keyboard shortcut keycaps.
+ */
+export const PopoverTriggerTooltip = <Msg>(
+  h: Html.H<Msg>,
+  options: {
+    readonly key: string;
+    readonly open: boolean;
+    readonly popoverOpen: boolean;
+    readonly label: string;
+    readonly keys?: ReadonlyArray<string> | undefined;
+    readonly side?: TooltipSide | undefined;
+    readonly sideOffset?: number | undefined;
+    readonly onTipOpenChange: (open: boolean) => Msg;
+    readonly renderTrigger: (tooltip: TooltipParts) => View.Content<Msg>;
+  },
+) =>
+  KitTooltip(h, {
+    key: options.key,
+    props: {
+      open: options.open && !options.popoverOpen,
+      disabled: options.popoverOpen,
+      side: options.side ?? "bottom",
+      sideOffset: options.sideOffset ?? 6,
+      delay: 350,
+      disableHoverablePopup: true,
+    },
+    onEmit: {
+      RequestedOpen: () => options.onTipOpenChange(true),
+      RequestedClose: () => options.onTipOpenChange(false),
+    },
+    view: (tooltip) =>
+      h.span.class("inline-flex").children(
+        options.renderTrigger(tooltip),
+        TooltipPositioner(h, tooltip).children(
+          TooltipPopup(h, tooltip).children(
+            TooltipContent(h, {
+              label: options.label,
+              keys: options.keys,
+            }),
+          ),
+        ),
+      ),
+  });
+
 const TooltipSideSchema = Schema.Literals(["top", "bottom", "left", "right"]);
 
 const TooltipButtonProps = Schema.Struct({
+  id: Schema.optionalKey(Schema.String),
   label: Schema.String,
   tooltipLabel: Schema.optionalKey(Schema.String),
   keys: Schema.optionalKey(Schema.Array(Schema.String)),
   side: Schema.optionalKey(TooltipSideSchema),
   sideOffset: Schema.optionalKey(Schema.Finite),
-  variant: Schema.optionalKey(
-    Schema.Literals([
-      "default",
-      "secondary",
-      "outline",
-      "ghost",
-      "pill",
-      "pill-active",
-      "pill-ghost",
-      "destructive",
-      "link",
-    ]),
-  ),
-  size: Schema.optionalKey(
-    Schema.Literals([
-      "default",
-      "sm",
-      "pill",
-      "pill-compact",
-      "lg",
-      "icon",
-      "icon-pill",
-      "icon-sm",
-      "icon-xs",
-    ]),
-  ),
+  variant: Schema.optionalKey(ButtonVariantSchema),
+  size: Schema.optionalKey(ButtonSizeSchema),
   pressed: Schema.optionalKey(Schema.Boolean),
   expanded: Schema.optionalKey(Schema.Boolean),
   disabled: Schema.optionalKey(Schema.Boolean),
+  tooltipDisabled: Schema.optionalKey(Schema.Boolean),
   class: Schema.optionalKey(Schema.String),
 });
 
@@ -129,6 +175,7 @@ const TooltipButtonEvents = UiSchema.TaggedEnum({
  */
 export const TooltipButton = Html.component({
   name: "TooltipButton",
+  restore: false,
   props: TooltipButtonProps,
   model: Schema.Struct({ open: Schema.Boolean }),
   message: TooltipButtonMsg,
@@ -138,21 +185,32 @@ export const TooltipButton = Html.component({
   init: () => ({ open: false }),
   update: {
     SetOpen: ($, { open }) => ($.model.open === open ? $.model : $.evolve({ open })),
-    Pressed: ($) => $.evolve({ open: false }).emit(TooltipButtonEvents.Pressed()),
+    Pressed: ($) =>
+      $.props.disabled === true
+        ? $.model
+        : $.evolve({ open: false }).emit(TooltipButtonEvents.Pressed()),
   },
+  subscriptions: ({ model, props }) =>
+    resetSuppressedTooltipSub(
+      model.open,
+      props.disabled === true || props.tooltipDisabled === true,
+      TooltipButtonMsg.SetOpen({ open: false }),
+    ),
   view: (h, model) => {
     const side: TooltipSide = h.props.side ?? "bottom";
     const variant: ButtonVariant = h.props.variant ?? "pill-ghost";
     const size: ButtonSize = h.props.size ?? "icon-pill";
+    const buttonDisabled = h.props.disabled === true;
+    const tipDisabled = buttonDisabled || h.props.tooltipDisabled === true;
     return KitTooltip(h, {
       key: "btn-tooltip",
       props: {
-        open: model.open,
+        open: model.open && !tipDisabled,
         side,
         sideOffset: h.props.sideOffset ?? 6,
         delay: 350,
         disableHoverablePopup: true,
-        ...(h.props.disabled === true ? { disabled: true } : {}),
+        ...(tipDisabled ? { disabled: true } : {}),
       },
       onEmit: {
         RequestedOpen: () => TooltipButtonMsg.SetOpen({ open: true }),
@@ -165,9 +223,11 @@ export const TooltipButton = Html.component({
             variant,
             size,
             class: h.props.class,
+            ...(buttonDisabled ? { props: { disabled: true } } : {}),
             onPress: TooltipButtonMsg.Pressed(),
           })
             .attrs({
+              id: h.props.id,
               "aria-label": h.props.label,
               "aria-pressed":
                 h.props.pressed === undefined ? undefined : h.props.pressed ? "true" : "false",
@@ -196,7 +256,8 @@ const TooltipLinkProps = Schema.Struct({
   side: Schema.optionalKey(TooltipSideSchema),
   sideOffset: Schema.optionalKey(Schema.Finite),
   current: Schema.optionalKey(Schema.Boolean),
-  disabled: Schema.optionalKey(Schema.Boolean),
+  tooltipDisabled: Schema.optionalKey(Schema.Boolean),
+  trackPointer: Schema.optionalKey(Schema.Boolean),
   class: Schema.optionalKey(Schema.String),
 });
 
@@ -215,10 +276,11 @@ const TooltipLinkEvents = UiSchema.TaggedEnum({
 
 /**
  * Self-contained icon link (`<a>`) wrapped in an Effect UI Kit `Tooltip` with
- * optional pointer hover/click events (used by the desktop rail).
+ * optional non-touch pointer hover/click events (used by the desktop rail).
  */
 export const TooltipLink = Html.component({
   name: "TooltipLink",
+  restore: false,
   props: TooltipLinkProps,
   model: Schema.Struct({ open: Schema.Boolean }),
   message: TooltipLinkMsg,
@@ -232,38 +294,50 @@ export const TooltipLink = Html.component({
     PointerLeft: ($) => $.emit(TooltipLinkEvents.PointerLeft()),
     Clicked: ($) => $.evolve({ open: false }).emit(TooltipLinkEvents.Clicked()),
   },
+  subscriptions: ({ model, props }) =>
+    resetSuppressedTooltipSub(
+      model.open,
+      props.tooltipDisabled === true,
+      TooltipLinkMsg.SetOpen({ open: false }),
+    ),
   view: (h, model) => {
     const side: TooltipSide = h.props.side ?? "right";
+    const tipDisabled = h.props.tooltipDisabled === true;
     return KitTooltip(h, {
       key: "link-tooltip",
       props: {
-        open: model.open,
+        open: model.open && !tipDisabled,
         side,
         sideOffset: h.props.sideOffset ?? 8,
         delay: 350,
         disableHoverablePopup: true,
-        ...(h.props.disabled === true ? { disabled: true } : {}),
+        ...(tipDisabled ? { disabled: true } : {}),
       },
       onEmit: {
         RequestedOpen: () => TooltipLinkMsg.SetOpen({ open: true }),
         RequestedClose: () => TooltipLinkMsg.SetOpen({ open: false }),
       },
-      view: (tooltip) =>
-        h.span.class("inline-flex shrink-0").children(
-          tooltip
-            .trigger(
-              h.a
-                .attrs({
-                  href: h.props.href,
-                  "aria-label": h.props.label,
-                  "aria-current": h.props.current === true ? "page" : undefined,
-                })
-                .class(h.props.class)
-                .on("pointerenter", TooltipLinkMsg.PointerEntered())
-                .on("pointerleave", TooltipLinkMsg.PointerLeft())
-                .on("click", TooltipLinkMsg.Clicked()),
-            )
-            .children(h.slots.icon),
+      view: (tooltip) => {
+        const baseLink = h.a
+          .attrs({
+            href: h.props.href,
+            "aria-label": h.props.label,
+            "aria-current": h.props.current === true ? "page" : undefined,
+          })
+          .class(h.props.class)
+          .on("click", TooltipLinkMsg.Clicked());
+        const trackedLink =
+          h.props.trackPointer === true
+            ? baseLink
+                .on("pointerenter", (event) =>
+                  event.pointerType === "touch" ? undefined : TooltipLinkMsg.PointerEntered(),
+                )
+                .on("pointerleave", (event) =>
+                  event.pointerType === "touch" ? undefined : TooltipLinkMsg.PointerLeft(),
+                )
+            : baseLink;
+        return h.span.class("inline-flex shrink-0").children(
+          tooltip.trigger(trackedLink).children(h.slots.icon),
           TooltipPositioner(h, tooltip).children(
             TooltipPopup(h, tooltip).children(
               TooltipContent(h, {
@@ -272,7 +346,8 @@ export const TooltipLink = Html.component({
               }),
             ),
           ),
-        ),
+        );
+      },
     });
   },
 });
