@@ -1,6 +1,7 @@
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Order from "effect/Order";
 import * as Schema from "effect/Schema";
@@ -116,18 +117,14 @@ export const SocialAccountsGroupLive = HttpApiBuilder.group(
         };
       };
 
-      const readFailure = (failure: ReadRefusal | GateFailure) => {
-        switch (failure._tag) {
-          case "RateLimited":
-            return PlatformRateLimited.make({});
-          case "TokenRefused":
-            return SocialAccountCannotPost.make({});
-          case "Unusable":
-            return SocialAccountCannotPost.make({});
-          default:
-            return PlatformUnreachable.make({});
-        }
-      };
+      const readFailure = (failure: ReadRefusal | GateFailure) =>
+        Match.value(failure).pipe(
+          Match.tag("TokenRefused", "Unusable", () => SocialAccountCannotPost.make({})),
+          Match.tags({
+            RateLimited: () => PlatformRateLimited.make({}),
+          }),
+          Match.orElse(() => PlatformUnreachable.make({})),
+        );
 
       const details = Effect.fn(function* (
         id: string,

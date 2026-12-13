@@ -295,16 +295,16 @@ const resolveThreadIdForWriteWith = Effect.fn(function* (
   return yield* ThreadNotFound.make({ postId });
 });
 
-const youtubeActionOf = (status: "published" | "heldForReview" | "rejected") => {
-  switch (status) {
-    case "published":
-      return "publish" as const;
-    case "heldForReview":
-      return "holdForReview" as const;
-    case "rejected":
-      return "reject" as const;
-  }
+const youtubeActionByStatus: Readonly<
+  Record<"published" | "heldForReview" | "rejected", "publish" | "holdForReview" | "reject">
+> = {
+  published: "publish",
+  heldForReview: "holdForReview",
+  rejected: "reject",
 };
+
+const youtubeActionOf = (status: "published" | "heldForReview" | "rejected") =>
+  youtubeActionByStatus[status];
 
 /**
  * The comments group (`/api/v1/inbox/comments`), over the inbox Api in process.

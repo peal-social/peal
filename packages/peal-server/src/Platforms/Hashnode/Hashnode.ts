@@ -1,6 +1,7 @@
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { Content } from "peal-domain-blogs/Article/Content";
@@ -282,27 +283,24 @@ export const hashnodeAccount = (settings: HashnodeSettings) =>
     const ask = operate(http, settings.api);
 
     /** Hashnode's refusal at connection: the token, the plan, the publication, or Hashnode down. */
-    const asked = <A>(answered: Answered<A>) => {
-      switch (answered._tag) {
-        case "Data":
-          return Effect.succeed(answered.data);
-        case "Refused": {
+    const asked = <A>(answered: Answered<A>) =>
+      Match.valueTags(answered, {
+        Data: (data) => Effect.succeed(data.data),
+        Refused: (refused) => {
           let refusal: SignInRefused | Unavailable = Unavailable.make({ code: "refused" });
-          if (answered.codes.includes("UNAUTHENTICATED")) {
+          if (refused.codes.includes("UNAUTHENTICATED")) {
             refusal = SignInRefused.make({ reason: "credentialsRefused" });
-          } else if (answered.planRequired) {
+          } else if (refused.planRequired) {
             refusal = SignInRefused.make({ reason: "planRequired" });
-          } else if (answered.codes.includes("NOT_FOUND")) {
+          } else if (refused.codes.includes("NOT_FOUND")) {
             refusal = SignInRefused.make({ reason: "publicationNotFound" });
           }
           return Effect.fail(refusal);
-        }
-        case "RateLimited":
-          return Effect.fail(Unavailable.make({ code: "http429" }));
-        case "Unreadable":
-          return Effect.fail(Unavailable.make({ code: `http${answered.status}` }));
-      }
-    };
+        },
+        RateLimited: () => Effect.fail(Unavailable.make({ code: "http429" })),
+        Unreadable: (unreadable) =>
+          Effect.fail(Unavailable.make({ code: `http${unreadable.status}` })),
+      });
 
     /** The publication at `host`, which the member may publish to: their own, or a team's where they are an owner or an editor. */
     const publicationFor = (token: string, host: string, me: string) =>
@@ -407,24 +405,25 @@ export const hashnodeSite = (settings: HashnodeSettings) =>
     const refusalOf = (
       answered: Exclude<Answered<unknown>, { readonly _tag: "Data" }>,
       upload: boolean,
-    ): Refusal => {
-      switch (answered._tag) {
-        case "RateLimited":
-          return RateLimited.make({ code: null, retryAfterMillis: null });
-        case "Unreadable":
-          return PlatformUnavailable.make({ code: `http${answered.status}` });
-        case "Refused": {
-          if (answered.codes.includes("UNAUTHENTICATED")) return TokenExpired.make();
-          if (answered.planRequired)
-            return BadRequest.make({ code: refusalCodes.sitePlanRequired });
-          const [first] = answered.codes;
-          if (first === undefined || first === "INTERNAL_SERVER_ERROR")
-            return PlatformUnavailable.make({ code: "internalError" });
-          const code = first === "" ? "refused" : first.toLowerCase();
-          return upload ? MediaRejected.make({ code }) : BadRequest.make({ code });
-        }
-      }
-    };
+    ): Refusal =>
+      Match.value(answered).pipe(
+        Match.withReturnType<Refusal>(),
+        Match.tagsExhaustive({
+          RateLimited: () => RateLimited.make({ code: null, retryAfterMillis: null }),
+          Unreadable: (unreadable) =>
+            PlatformUnavailable.make({ code: `http${unreadable.status}` }),
+          Refused: (refused) => {
+            if (refused.codes.includes("UNAUTHENTICATED")) return TokenExpired.make();
+            if (refused.planRequired)
+              return BadRequest.make({ code: refusalCodes.sitePlanRequired });
+            const [first] = refused.codes;
+            if (first === undefined || first === "INTERNAL_SERVER_ERROR")
+              return PlatformUnavailable.make({ code: "internalError" });
+            const code = first === "" ? "refused" : first.toLowerCase();
+            return upload ? MediaRejected.make({ code }) : BadRequest.make({ code });
+          },
+        }),
+      );
 
     /** One operation's data, or its refusal; no answer is Hashnode down. */
     const call = <A>(

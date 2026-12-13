@@ -87,18 +87,14 @@ const afterEnd = (end: PageEnd): SQL => {
     : sql`(${column}, ${posts.postId}) < (${at}::timestamptz, ${end.id})`;
 };
 
-const orderOf = (sort: NonNullable<PostFilter["sort"]>) => {
-  switch (sort) {
-    case "createdDesc":
-      return [desc(posts.createdAt), desc(posts.postId)];
-    case "createdAsc":
-      return [asc(posts.createdAt), asc(posts.postId)];
-    case "scheduledDesc":
-      return [desc(posts.scheduledAt), desc(posts.postId)];
-    case "scheduledAsc":
-      return [asc(posts.scheduledAt), asc(posts.postId)];
-  }
+const orderBySort: Readonly<Record<NonNullable<PostFilter["sort"]>, () => ReadonlyArray<SQL>>> = {
+  createdDesc: () => [desc(posts.createdAt), desc(posts.postId)],
+  createdAsc: () => [asc(posts.createdAt), asc(posts.postId)],
+  scheduledDesc: () => [desc(posts.scheduledAt), desc(posts.postId)],
+  scheduledAsc: () => [asc(posts.scheduledAt), asc(posts.postId)],
 };
+
+const orderOf = (sort: NonNullable<PostFilter["sort"]>) => orderBySort[sort]();
 
 /**
  * A write of the posts index that failed: which write and Postgres' code,

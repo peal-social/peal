@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
+import * as Match from "effect/Match";
 import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import {
@@ -170,50 +171,54 @@ export const destinationsOf = (
   });
 
 /** When a request asks a post to go out, in the model's shape, with the queue whose time it takes. */
-export const whenOf = (schedule: PublicSchedule, defaultQueueId: QueueId | null = null) =>
-  Effect.gen(function* () {
-    const decode = decodeWith(When, ["body", "schedule"]);
-    switch (schedule.type) {
-      case "now":
-        return {
-          when: yield* decode({ _tag: "Now", timeZone: schedule.timeZone ?? "UTC" }),
-          queueId: null,
-        };
-      case "at":
-        return {
-          when: yield* decode({
-            _tag: "Instant",
-            at: schedule.at,
-            timeZone: schedule.timeZone ?? "UTC",
-          }),
-          queueId:
-            schedule.queueId === undefined || schedule.queueId === null
-              ? null
-              : QueueId.make(schedule.queueId),
-        };
-      case "wallClock": {
-        const [year, month, day] = schedule.date.split("-").map(Number);
-        const [hour, minute] = schedule.time.split(":").map(Number);
-        return {
-          when: yield* decode({
-            _tag: "WallClock",
-            date: { year, month, day },
-            time: { hour, minute },
-            timeZone: schedule.timeZone,
-          }),
-          queueId:
-            schedule.queueId === undefined || schedule.queueId === null
-              ? null
-              : QueueId.make(schedule.queueId),
-        };
-      }
-      case "nextSlot":
-        return {
-          when: yield* decode({ _tag: "NextSlot" }),
-          queueId: schedule.queueId === undefined ? defaultQueueId : QueueId.make(schedule.queueId),
-        };
-    }
-  });
+export const whenOf = (schedule: PublicSchedule, defaultQueueId: QueueId | null = null) => {
+  const decode = decodeWith(When, ["body", "schedule"]);
+  const scheduled = (when: When, queueId: QueueId | null) => ({ when, queueId });
+  return Match.value(schedule).pipe(
+    Match.discriminatorsExhaustive("type")({
+      now: (s) =>
+        decode({ _tag: "Now", timeZone: s.timeZone ?? "UTC" }).pipe(
+          Effect.map((when) => scheduled(when, null)),
+        ),
+      at: (s) =>
+        decode({
+          _tag: "Instant",
+          at: s.at,
+          timeZone: s.timeZone ?? "UTC",
+        }).pipe(
+          Effect.map((when) =>
+            scheduled(
+              when,
+              s.queueId === undefined || s.queueId === null ? null : QueueId.make(s.queueId),
+            ),
+          ),
+        ),
+      wallClock: (s) => {
+        const [year, month, day] = s.date.split("-").map(Number);
+        const [hour, minute] = s.time.split(":").map(Number);
+        return decode({
+          _tag: "WallClock",
+          date: { year, month, day },
+          time: { hour, minute },
+          timeZone: s.timeZone,
+        }).pipe(
+          Effect.map((when) =>
+            scheduled(
+              when,
+              s.queueId === undefined || s.queueId === null ? null : QueueId.make(s.queueId),
+            ),
+          ),
+        );
+      },
+      nextSlot: (s) =>
+        decode({ _tag: "NextSlot" }).pipe(
+          Effect.map((when) =>
+            scheduled(when, s.queueId === undefined ? defaultQueueId : QueueId.make(s.queueId)),
+          ),
+        ),
+    }),
+  );
+};
 
 export const listedStatus = {
   Draft: "draft",

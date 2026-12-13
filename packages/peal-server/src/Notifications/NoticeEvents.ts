@@ -1,3 +1,4 @@
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import type { Kind } from "peal-domain-notifications/Notice/Kind";
 import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
@@ -43,213 +44,213 @@ const slideshowReason = (
 export const eventOf = (kind: Kind, nameOf: NameOf): Option.Option<NoticeEvent> => {
   const channelOf = (socialAccountId: SocialAccountId | null) =>
     socialAccountId === null ? Option.none() : nameOf(socialAccountId);
-  switch (kind._tag) {
-    case "PostPublished":
-      return Option.some({
-        _tag: "PostPublished",
-        postId: kind.postId,
-        channel: channelOf(kind.socialAccountId),
-        permalink: Option.none(),
-      });
-    case "PostFailed":
-      return Option.some({
-        _tag: "PostFailed",
-        postId: kind.postId,
-        channel: channelOf(kind.socialAccountId),
-        reason: kind.reason,
-        ...(kind.notSent === undefined ? {} : { notSent: kind.notSent }),
-      });
-    case "PostUnconfirmed":
-      return Option.some({
-        _tag: "PostUnconfirmed",
-        postId: kind.postId,
-        channel: channelOf(kind.socialAccountId),
-      });
-    case "PostApprovalRequested":
-      return Option.some({
-        _tag: "PostApprovalRequested",
-        postId: kind.postId,
-        scheduledAt: kind.scheduledAt,
-      });
-    case "PostApproved":
-      return Option.some({
-        _tag: "PostApproved",
-        postId: kind.postId,
-        by: kind.by,
-        late: kind.late,
-      });
-    case "PostRejected":
-      return Option.some({ _tag: "PostChangesRequested", postId: kind.postId, by: kind.by });
-    case "PostCommented":
-      return Option.some({ _tag: "PostCommented", postId: kind.postId, by: kind.by });
-    case "CommentsReceived":
-      return Option.some({
-        _tag: "CommentsReceived",
-        postId: kind.postId,
-        threadId: kind.threadId,
-        count: kind.count,
-      });
-    case "MessagesReceived":
-      return Option.some({
-        _tag: "MessagesReceived",
-        channel: orUnnamed(channelOf(kind.socialAccountId)),
-        conversationId: kind.conversationId,
-        count: kind.count,
-      });
-    case "MessagesTurnedOff":
-      return Option.some({
-        _tag: "MessagesTurnedOff",
-        channel: orUnnamed(channelOf(kind.socialAccountId)),
-      });
-    case "SocialAccountReconnectRequired":
-      return Option.some({
-        _tag: "ChannelReconnectRequired",
-        channel: orUnnamed(channelOf(kind.socialAccountId)),
-      });
-    case "SocialAccountReconnectSoon":
-      return Option.some({
-        _tag: "ChannelReconnectSoon",
-        channel: orUnnamed(channelOf(kind.socialAccountId)),
-        expiresAt: kind.expiresAt,
-      });
-    case "SubscriptionStarted":
-      return Option.some({
-        _tag: "SubscriptionStarted",
-        plan: kind.plan,
-        interval: kind.interval,
-        price: kind.price,
-        startedAt: kind.startedAt,
-        trialEnd: Option.fromNullOr(kind.trialEnd),
-        ...(kind.reference === undefined ? {} : { reference: kind.reference }),
-        ...(kind.rates === undefined
-          ? {}
-          : {
-              rates: {
-                freeAccounts: kind.rates.freeSocialAccounts,
-                bands: kind.rates.bands,
-                currency: kind.rates.currency,
-              },
+  return Match.value(kind).pipe(
+    Match.withReturnType<Option.Option<NoticeEvent>>(),
+    Match.tagsExhaustive({
+      PostPublished: (k) =>
+        Option.some({
+          _tag: "PostPublished",
+          postId: k.postId,
+          channel: channelOf(k.socialAccountId),
+          permalink: Option.none(),
+        }),
+      PostFailed: (k) =>
+        Option.some({
+          _tag: "PostFailed",
+          postId: k.postId,
+          channel: channelOf(k.socialAccountId),
+          reason: k.reason,
+          ...(k.notSent === undefined ? {} : { notSent: k.notSent }),
+        }),
+      PostUnconfirmed: (k) =>
+        Option.some({
+          _tag: "PostUnconfirmed",
+          postId: k.postId,
+          channel: channelOf(k.socialAccountId),
+        }),
+      PostApprovalRequested: (k) =>
+        Option.some({
+          _tag: "PostApprovalRequested",
+          postId: k.postId,
+          scheduledAt: k.scheduledAt,
+        }),
+      PostApproved: (k) =>
+        Option.some({
+          _tag: "PostApproved",
+          postId: k.postId,
+          by: k.by,
+          late: k.late,
+        }),
+      PostRejected: (k) =>
+        Option.some({ _tag: "PostChangesRequested", postId: k.postId, by: k.by }),
+      PostCommented: (k) => Option.some({ _tag: "PostCommented", postId: k.postId, by: k.by }),
+      CommentsReceived: (k) =>
+        Option.some({
+          _tag: "CommentsReceived",
+          postId: k.postId,
+          threadId: k.threadId,
+          count: k.count,
+        }),
+      MessagesReceived: (k) =>
+        Option.some({
+          _tag: "MessagesReceived",
+          channel: orUnnamed(channelOf(k.socialAccountId)),
+          conversationId: k.conversationId,
+          count: k.count,
+        }),
+      MessagesTurnedOff: (k) =>
+        Option.some({
+          _tag: "MessagesTurnedOff",
+          channel: orUnnamed(channelOf(k.socialAccountId)),
+        }),
+      SocialAccountReconnectRequired: (k) =>
+        Option.some({
+          _tag: "ChannelReconnectRequired",
+          channel: orUnnamed(channelOf(k.socialAccountId)),
+        }),
+      SocialAccountReconnectSoon: (k) =>
+        Option.some({
+          _tag: "ChannelReconnectSoon",
+          channel: orUnnamed(channelOf(k.socialAccountId)),
+          expiresAt: k.expiresAt,
+        }),
+      SubscriptionStarted: (k) =>
+        Option.some({
+          _tag: "SubscriptionStarted",
+          plan: k.plan,
+          interval: k.interval,
+          price: k.price,
+          startedAt: k.startedAt,
+          trialEnd: Option.fromNullOr(k.trialEnd),
+          ...(k.reference === undefined ? {} : { reference: k.reference }),
+          ...(k.rates === undefined
+            ? {}
+            : {
+                rates: {
+                  freeAccounts: k.rates.freeSocialAccounts,
+                  bands: k.rates.bands,
+                  currency: k.rates.currency,
+                },
+              }),
+        }),
+      TrialEnding: (k) =>
+        Option.some({
+          _tag: "TrialEnding",
+          plan: k.plan,
+          endsAt: k.endsAt,
+          over: k.over.map((excess) => ({
+            limit: excess.limit === "socialAccounts" ? ("channels" as const) : excess.limit,
+            allowed: excess.allowed,
+            used: excess.used,
+          })),
+        }),
+      PaymentMethodNeeded: (k) =>
+        Option.some({
+          _tag: "PaymentMethodNeeded",
+          accounts: k.socialAccounts,
+          allowed: k.allowed,
+          graceUntil: k.graceUntil,
+        }),
+      PlansRetiring: (k) => Option.some({ _tag: "PlansRetiring", plan: k.plan, endsAt: k.endsAt }),
+      AllowanceReached: (k) =>
+        k.meter === "posts"
+          ? Option.none()
+          : Option.some({
+              _tag: "AllowanceReached",
+              meter: k.meter,
+              allowed: k.allowed,
+              resetsAt: k.resetsAt,
             }),
-      });
-    case "TrialEnding":
-      return Option.some({
-        _tag: "TrialEnding",
-        plan: kind.plan,
-        endsAt: kind.endsAt,
-        over: kind.over.map((excess) => ({
-          limit: excess.limit === "socialAccounts" ? ("channels" as const) : excess.limit,
-          allowed: excess.allowed,
-          used: excess.used,
-        })),
-      });
-    case "PaymentMethodNeeded":
-      return Option.some({
-        _tag: "PaymentMethodNeeded",
-        accounts: kind.socialAccounts,
-        allowed: kind.allowed,
-        graceUntil: kind.graceUntil,
-      });
-    case "PlansRetiring":
-      return Option.some({ _tag: "PlansRetiring", plan: kind.plan, endsAt: kind.endsAt });
-    case "AllowanceReached":
-      return kind.meter === "posts"
-        ? Option.none()
-        : Option.some({
-            _tag: "AllowanceReached",
-            meter: kind.meter,
-            allowed: kind.allowed,
-            resetsAt: kind.resetsAt,
-          });
-    case "SpendCapUsed":
-      return kind.group === "x"
-        ? Option.some({
-            _tag: "XSpendCeiling",
-            ceiling: kind.cap,
-            percent: kind.percent,
-            resetsAt: kind.resetsAt,
-          })
-        : Option.none();
-    case "SubscriptionRenewing":
-      return Option.some({
-        _tag: "SubscriptionRenewing",
-        plan: kind.plan,
-        price: kind.price,
-        renewsAt: kind.renewsAt,
-        ...(kind.reference === undefined ? {} : { reference: kind.reference }),
-      });
-    case "SubscriptionCancelled":
-      return Option.some({ _tag: "SubscriptionCancelled", plan: kind.plan, endsAt: kind.endsAt });
-    case "SubscriptionWithdrawn":
-      return Option.some({
-        _tag: "SubscriptionWithdrawn",
-        plan: kind.plan,
-        refunded: kind.refunded,
-        withdrawnAt: kind.withdrawnAt,
-      });
-    // The endpoint's address may hold a secret: the email names it by its host, else its id.
-    case "WebhookEndpointDisabled":
-      return Option.some({
-        _tag: "WebhookEndpointDisabled",
-        endpointId: kind.endpointId,
-        host: kind.host ?? kind.endpointId,
-        reason: kind.reason,
-      });
-    case "WebhookDeliveriesFailing":
-      return Option.some({
-        _tag: "WebhookDeliveriesFailing",
-        endpointId: kind.endpointId,
-        host: kind.host ?? kind.endpointId,
-      });
-    case "RecyclingEnded":
-      return Option.some({
-        _tag: "RecyclingEnded",
-        ruleId: kind.ruleId,
-        sourcePostId: kind.sourcePostId,
-        reason: kind.reason,
-      });
-    case "FeedStopped":
-      return Option.some({ _tag: "FeedStopped", feedId: kind.feedId, reason: kind.reason });
-    case "FollowUpsNotSent":
-      return Option.some({
-        _tag: "FollowUpsNotSent",
-        ruleId: kind.ruleId,
-        count: kind.count,
-        reasons: kind.reasons,
-      });
-    case "FollowUpRuleStopped":
-      return Option.some({ _tag: "FollowUpRuleStopped", ruleId: kind.ruleId, reason: kind.reason });
-    case "CommentRuleStopped":
-      return Option.some({ _tag: "CommentRuleStopped", ruleId: kind.ruleId, reason: kind.reason });
-    case "VideoGenerationEnded":
-      return Option.some({
-        _tag: "VideoGenerationEnded",
-        generationId: kind.generationId,
-        mediaId: Option.fromNullOr(kind.mediaId),
-        outcome: kind.outcome,
-        reason: videoReason(kind.reason),
-      });
-    case "SlideshowEnded":
-      return Option.some({
-        _tag: "SlideshowEnded",
-        slideshowId: kind.slideshowId,
-        mediaId: Option.fromNullOr(kind.mediaId),
-        outcome: kind.outcome,
-        reason: slideshowReason(kind.reason),
-      });
-    case "AdConnectionReconnectRequired":
-      return Option.some({ _tag: "AdConnectionReconnectRequired", network: kind.network });
-    case "AdBoostChanged":
-      return Option.some({
-        _tag: "AdBoostChanged",
-        boostId: kind.boostId,
-        postId: kind.postId,
-        budget: kind.budget,
-        budgetDigits: kind.budgetDigits,
-        change: kind.change,
-        endsAt: kind.endsAt,
-        reason: Option.fromNullOr(kind.reason),
-      });
-  }
+      SpendCapUsed: (k) =>
+        k.group === "x"
+          ? Option.some({
+              _tag: "XSpendCeiling",
+              ceiling: k.cap,
+              percent: k.percent,
+              resetsAt: k.resetsAt,
+            })
+          : Option.none(),
+      SubscriptionRenewing: (k) =>
+        Option.some({
+          _tag: "SubscriptionRenewing",
+          plan: k.plan,
+          price: k.price,
+          renewsAt: k.renewsAt,
+          ...(k.reference === undefined ? {} : { reference: k.reference }),
+        }),
+      SubscriptionCancelled: (k) =>
+        Option.some({ _tag: "SubscriptionCancelled", plan: k.plan, endsAt: k.endsAt }),
+      SubscriptionWithdrawn: (k) =>
+        Option.some({
+          _tag: "SubscriptionWithdrawn",
+          plan: k.plan,
+          refunded: k.refunded,
+          withdrawnAt: k.withdrawnAt,
+        }),
+      // The endpoint's address may hold a secret: the email names it by its host, else its id.
+      WebhookEndpointDisabled: (k) =>
+        Option.some({
+          _tag: "WebhookEndpointDisabled",
+          endpointId: k.endpointId,
+          host: k.host ?? k.endpointId,
+          reason: k.reason,
+        }),
+      WebhookDeliveriesFailing: (k) =>
+        Option.some({
+          _tag: "WebhookDeliveriesFailing",
+          endpointId: k.endpointId,
+          host: k.host ?? k.endpointId,
+        }),
+      RecyclingEnded: (k) =>
+        Option.some({
+          _tag: "RecyclingEnded",
+          ruleId: k.ruleId,
+          sourcePostId: k.sourcePostId,
+          reason: k.reason,
+        }),
+      FeedStopped: (k) => Option.some({ _tag: "FeedStopped", feedId: k.feedId, reason: k.reason }),
+      FollowUpsNotSent: (k) =>
+        Option.some({
+          _tag: "FollowUpsNotSent",
+          ruleId: k.ruleId,
+          count: k.count,
+          reasons: k.reasons,
+        }),
+      FollowUpRuleStopped: (k) =>
+        Option.some({ _tag: "FollowUpRuleStopped", ruleId: k.ruleId, reason: k.reason }),
+      CommentRuleStopped: (k) =>
+        Option.some({ _tag: "CommentRuleStopped", ruleId: k.ruleId, reason: k.reason }),
+      VideoGenerationEnded: (k) =>
+        Option.some({
+          _tag: "VideoGenerationEnded",
+          generationId: k.generationId,
+          mediaId: Option.fromNullOr(k.mediaId),
+          outcome: k.outcome,
+          reason: videoReason(k.reason),
+        }),
+      SlideshowEnded: (k) =>
+        Option.some({
+          _tag: "SlideshowEnded",
+          slideshowId: k.slideshowId,
+          mediaId: Option.fromNullOr(k.mediaId),
+          outcome: k.outcome,
+          reason: slideshowReason(k.reason),
+        }),
+      AdConnectionReconnectRequired: (k) =>
+        Option.some({ _tag: "AdConnectionReconnectRequired", network: k.network }),
+      AdBoostChanged: (k) =>
+        Option.some({
+          _tag: "AdBoostChanged",
+          boostId: k.boostId,
+          postId: k.postId,
+          budget: k.budget,
+          budgetDigits: k.budgetDigits,
+          change: k.change,
+          endsAt: k.endsAt,
+          reason: Option.fromNullOr(k.reason),
+        }),
+    }),
+  );
 };
 
 /**
@@ -262,51 +263,54 @@ const segmentOf = (id: string): string => Buffer.from(id, "utf8").toString("base
 /** The web app's page an email about `kind` opens, in `workspaceId`, as the former server named them. */
 export const pageOf = (kind: Kind, workspaceId: WorkspaceId): string => {
   const at = `/${workspaceId}`;
-  switch (kind._tag) {
-    case "PostPublished":
-    case "PostFailed":
-    case "PostUnconfirmed":
-    case "PostApprovalRequested":
-    case "PostApproved":
-    case "PostRejected":
-    case "PostCommented":
-    case "AdBoostChanged":
-      return `${at}/posts/${kind.postId}`;
-    case "CommentsReceived":
-      return `${at}/inbox/${segmentOf(kind.threadId)}`;
-    case "MessagesReceived":
-      return `${at}/inbox/messages/${segmentOf(kind.conversationId)}`;
-    case "MessagesTurnedOff":
-      return `${at}/settings/messages`;
-    case "SocialAccountReconnectRequired":
-    case "SocialAccountReconnectSoon":
-      return `${at}/channels`;
-    case "SubscriptionStarted":
-    case "TrialEnding":
-    case "PaymentMethodNeeded":
-    case "PlansRetiring":
-    case "AllowanceReached":
-    case "SpendCapUsed":
-    case "SubscriptionRenewing":
-    case "SubscriptionCancelled":
-    case "SubscriptionWithdrawn":
-      return `${at}/billing`;
-    case "WebhookEndpointDisabled":
-    case "WebhookDeliveriesFailing":
-      return `${at}/settings/webhooks`;
-    case "RecyclingEnded":
-      return `${at}/settings/recycling?rule=${kind.ruleId}`;
-    case "FeedStopped":
-      return `${at}/settings/feeds?feed=${kind.feedId}`;
-    case "FollowUpsNotSent":
-    case "FollowUpRuleStopped":
-      return `${at}/settings/follow-ups?rule=${kind.ruleId}`;
-    case "CommentRuleStopped":
-      return `${at}/settings/comment-rules`;
-    case "VideoGenerationEnded":
-    case "SlideshowEnded":
-      return `${at}/media`;
-    case "AdConnectionReconnectRequired":
-      return `${at}/ads`;
-  }
+  return Match.value(kind).pipe(
+    Match.withReturnType<string>(),
+    Match.tag(
+      "PostPublished",
+      "PostFailed",
+      "PostUnconfirmed",
+      "PostApprovalRequested",
+      "PostApproved",
+      "PostRejected",
+      "PostCommented",
+      "AdBoostChanged",
+      (k) => `${at}/posts/${k.postId}`,
+    ),
+    Match.tag("CommentsReceived", (k) => `${at}/inbox/${segmentOf(k.threadId)}`),
+    Match.tag("MessagesReceived", (k) => `${at}/inbox/messages/${segmentOf(k.conversationId)}`),
+    Match.tag("MessagesTurnedOff", () => `${at}/settings/messages`),
+    Match.tag(
+      "SocialAccountReconnectRequired",
+      "SocialAccountReconnectSoon",
+      () => `${at}/channels`,
+    ),
+    Match.tag(
+      "SubscriptionStarted",
+      "TrialEnding",
+      "PaymentMethodNeeded",
+      "PlansRetiring",
+      "AllowanceReached",
+      "SpendCapUsed",
+      "SubscriptionRenewing",
+      "SubscriptionCancelled",
+      "SubscriptionWithdrawn",
+      () => `${at}/billing`,
+    ),
+    Match.tag(
+      "WebhookEndpointDisabled",
+      "WebhookDeliveriesFailing",
+      () => `${at}/settings/webhooks`,
+    ),
+    Match.tag("RecyclingEnded", (k) => `${at}/settings/recycling?rule=${k.ruleId}`),
+    Match.tag("FeedStopped", (k) => `${at}/settings/feeds?feed=${k.feedId}`),
+    Match.tag(
+      "FollowUpsNotSent",
+      "FollowUpRuleStopped",
+      (k) => `${at}/settings/follow-ups?rule=${k.ruleId}`,
+    ),
+    Match.tag("CommentRuleStopped", () => `${at}/settings/comment-rules`),
+    Match.tag("VideoGenerationEnded", "SlideshowEnded", () => `${at}/media`),
+    Match.tag("AdConnectionReconnectRequired", () => `${at}/ads`),
+    Match.exhaustive,
+  );
 };

@@ -4,6 +4,7 @@ import * as Config from "effect/Config";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import { ChildProcessSpawner } from "effect/process";
 import * as Schema from "effect/Schema";
@@ -194,18 +195,15 @@ export const fileProbe = (settings: ProbeSettings) =>
           : { _tag: "Read" as const, metadata: metadataFromFfprobe(output.value, kind) };
       });
 
-      const probe = (key: Key, contentType: ContentType): Effect.Effect<Reading> => {
-        const kind = kindOf(contentType);
-        switch (kind) {
-          case "image":
-            return image(key, contentType);
-          case "document":
-            return document(key);
-          case "video":
-          case "audio":
-            return media(key, contentType, kind);
-        }
-      };
+      const probe = (key: Key, contentType: ContentType): Effect.Effect<Reading> =>
+        Match.value(kindOf(contentType)).pipe(
+          Match.literalsExhaustive({
+            image: () => image(key, contentType),
+            document: () => document(key),
+            video: (kind) => media(key, contentType, kind),
+            audio: (kind) => media(key, contentType, kind),
+          }),
+        );
 
       const engineOf = (contentType: ContentType): MediaProbeEngine => {
         const kind = kindOf(contentType);

@@ -18,6 +18,7 @@ import {
 import * as Config from "effect/Config";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
@@ -199,31 +200,29 @@ const classifyError = (cause: unknown): SdkFailure => {
     return { _tag: "Unreadable" };
   }
   const tag = String(cause._tag);
-  switch (tag) {
-    case "Unauthorized":
-      return { _tag: "Unauthorized" };
-    case "TooManyRequests":
-      return { _tag: "TooManyRequests" };
-    case "NotFound":
-      return { _tag: "NotFound" };
-    case "Forbidden":
-      return { _tag: "Forbidden" };
-    case "InternalServerError":
-    case "BadGateway":
-    case "ServiceUnavailable":
-    case "GatewayTimeout":
-      return { _tag: "ServerError" };
-    case "TiktokBusinessParseError":
-    case "AnswerParseError":
-      return { _tag: "Unreadable" };
-    case "TiktokBusinessError": {
+  return Match.value(tag).pipe(
+    Match.withReturnType<SdkFailure>(),
+    Match.when("Unauthorized", () => ({ _tag: "Unauthorized" })),
+    Match.when("TooManyRequests", () => ({ _tag: "TooManyRequests" })),
+    Match.when("NotFound", () => ({ _tag: "NotFound" })),
+    Match.when("Forbidden", () => ({ _tag: "Forbidden" })),
+    Match.whenOr(
+      "InternalServerError",
+      "BadGateway",
+      "ServiceUnavailable",
+      "GatewayTimeout",
+      () => ({
+        _tag: "ServerError",
+      }),
+    ),
+    Match.whenOr("TiktokBusinessParseError", "AnswerParseError", () => ({ _tag: "Unreadable" })),
+    Match.when("TiktokBusinessError", () => {
       const code =
         Predicate.hasProperty(cause, "code") && Predicate.isNumber(cause.code) ? cause.code : 0;
       return { _tag: "BusinessError", code };
-    }
-    default:
-      return { _tag: "BusinessError", code: 0 };
-  }
+    }),
+    Match.orElse(() => ({ _tag: "BusinessError", code: 0 })),
+  );
 };
 
 /** Parses the JSON envelope of the legacy `/business/comment/pin/` fallback without retaining raw messages. */
@@ -248,26 +247,23 @@ const unwrapPinAnswer = (answer: PlatformAnswer): Effect.Effect<void, SdkFailure
   return Effect.fail({ _tag: "BusinessError", code });
 };
 
-const refusedOf = (failed: SdkFailure, goneOnNotFound = false): InboxRefused => {
-  switch (failed._tag) {
-    case "Unauthorized":
-      return InboxRefused.make({ reason: "reconnectNeeded" });
-    case "TooManyRequests":
-      return InboxRefused.make({ reason: "rateLimited" });
-    case "NotFound":
-      return InboxRefused.make({ reason: goneOnNotFound ? "commentGone" : "refused" });
-    case "ServerError":
-    case "NoAnswer":
-    case "Unreadable":
-      return InboxRefused.make({ reason: "platformUnavailable" });
-    case "BusinessError":
-      if (isGoneCode(failed.code))
-        return InboxRefused.make({ reason: goneOnNotFound ? "commentGone" : "refused" });
-      return InboxRefused.make({ reason: "refused" });
-    case "Forbidden":
-      return InboxRefused.make({ reason: "refused" });
-  }
-};
+const refusedOf = (failed: SdkFailure, goneOnNotFound = false): InboxRefused =>
+  Match.value(failed).pipe(
+    Match.withReturnType<InboxRefused>(),
+    Match.tag("ServerError", "NoAnswer", "Unreadable", () =>
+      InboxRefused.make({ reason: "platformUnavailable" }),
+    ),
+    Match.tagsExhaustive({
+      Unauthorized: () => InboxRefused.make({ reason: "reconnectNeeded" }),
+      TooManyRequests: () => InboxRefused.make({ reason: "rateLimited" }),
+      NotFound: () => InboxRefused.make({ reason: goneOnNotFound ? "commentGone" : "refused" }),
+      BusinessError: (err) =>
+        InboxRefused.make({
+          reason: isGoneCode(err.code) && goneOnNotFound ? "commentGone" : "refused",
+        }),
+      Forbidden: () => InboxRefused.make({ reason: "refused" }),
+    }),
+  );
 
 const sendFailed = (failed: SdkFailure): Effect.Effect<Sending, InboxRefused> => {
   if (failed._tag === "NoAnswer") {

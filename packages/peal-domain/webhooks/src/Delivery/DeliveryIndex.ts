@@ -3,6 +3,7 @@ import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { pageCursor } from "peal-domain-shared/PageCursor";
@@ -72,10 +73,10 @@ export const cursorOf = (row: Row): string =>
 export const parseCursor = Schema.decodeUnknownOption(PageCursor.codec);
 
 /** Each change applied in order: a change at or before `seq` was applied already. */
-export const applyChange = (row: Row, change: Change): Row => {
-  switch (change._tag) {
-    case "Attempted": {
-      const { status } = change;
+export const applyChange = (row: Row, change: Change): Row =>
+  Match.valueTags(change, {
+    Attempted: (attempted): Row => {
+      const { status } = attempted;
       let nextStatus: Row["status"];
       if (status._tag === "Pending") {
         nextStatus = "pending";
@@ -86,18 +87,26 @@ export const applyChange = (row: Row, change: Change): Row => {
       }
       return {
         ...row,
-        attempts: [...row.attempts, change.attempt],
+        attempts: [...row.attempts, attempted.attempt],
         status: nextStatus,
         reason: status._tag === "Failed" ? status.reason : null,
         nextAttemptAt: status._tag === "Pending" ? status.nextAttemptAt : null,
       };
-    }
-    case "Abandoned":
-      return { ...row, status: "failed", reason: change.reason, nextAttemptAt: null };
-    case "Resent":
-      return { ...row, run: change.run, status: "pending", reason: null, nextAttemptAt: null };
-  }
-};
+    },
+    Abandoned: (abandoned): Row => ({
+      ...row,
+      status: "failed",
+      reason: abandoned.reason,
+      nextAttemptAt: null,
+    }),
+    Resent: (resent): Row => ({
+      ...row,
+      run: resent.run,
+      status: "pending",
+      reason: null,
+      nextAttemptAt: null,
+    }),
+  });
 
 /**
  * The delivery log outside the model: the `DeliveryLog` projection writes

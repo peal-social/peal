@@ -27,24 +27,17 @@ import { ItemsFound } from "./RecordRead.command.ts";
 import { StopFeed } from "./StopFeed.command.ts";
 import { writtenFrom } from "./Template.ts";
 
+const rejectionReasons: ReadonlyMap<string, ItemReason> = new Map([
+  ["PlanLimitReached", "planLimit"],
+  ["QueueHasNoRoom", "queueFull"],
+  ["SlotTaken", "queueFull"],
+  ["DuplicatePost", "duplicate"],
+  ["QueueNotFound", "queueGone"],
+  ["UnknownSocialAccounts", "noSocialAccounts"],
+]);
+
 /** Why the queue refused an item's post, as the item's record says it. */
-export const reasonOf = (tag: string): ItemReason => {
-  switch (tag) {
-    case "PlanLimitReached":
-      return "planLimit";
-    case "QueueHasNoRoom":
-    case "SlotTaken":
-      return "queueFull";
-    case "DuplicatePost":
-      return "duplicate";
-    case "QueueNotFound":
-      return "queueGone";
-    case "UnknownSocialAccounts":
-      return "noSocialAccounts";
-    default:
-      return "contentRejected";
-  }
-};
+export const reasonOf = (tag: string): ItemReason => rejectionReasons.get(tag) ?? "contentRejected";
 
 const targetsOf = (feed: Following, postId: PostId): ReadonlyArray<Destination> =>
   feed.socialAccounts.map((socialAccount) => ({

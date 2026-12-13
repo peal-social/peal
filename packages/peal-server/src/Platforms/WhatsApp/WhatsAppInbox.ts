@@ -14,6 +14,7 @@ import {
   unsubscribeFromWabaWebhooks,
 } from "@distilled.cloud/whatsapp/whatsapp";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import type {
@@ -111,19 +112,19 @@ const buildTemplateComponents = (
       ...(comp.index === undefined ? {} : { index: String(comp.index) }),
       ...(parameters === undefined ? {} : { parameters }),
     };
-    switch (comp.type) {
-      case "header":
-        return { type: "header", ...shared };
-      case "body":
-        return { type: "body", ...shared };
-      case "button":
-        return {
+    return Match.value(comp.type).pipe(
+      Match.withReturnType<TemplateComponent>(),
+      Match.literalsExhaustive({
+        header: () => ({ type: "header", ...shared }),
+        body: () => ({ type: "body", ...shared }),
+        button: () => ({
           type: "button",
           sub_type: comp.subType ?? "quick_reply",
           index: String(comp.index ?? 0),
           parameters: parameters ?? [],
-        };
-    }
+        }),
+      }),
+    );
   });
 };
 

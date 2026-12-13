@@ -1,5 +1,6 @@
 import * as Discord from "@distilled.cloud/discord/discord";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type {
@@ -164,32 +165,30 @@ export const discordAdapter = (settings: DiscordSettings) =>
     const guildOf = (call: PublishCall) => call.grant.secret.account?.id.split("/")[0] ?? "";
 
     /** A failed send: no answer, a 5xx or an answer that is not Discord's may follow a message sent. */
-    const sendFailure = (failure: SdkFailure): Effect.Effect<Outcome, CallRefusal> => {
-      switch (failure._tag) {
-        case "NoAnswer":
-          return unknownOutcome(failure.noAnswer);
-        case "Unreadable":
-          return Effect.succeed<Outcome>({ _tag: "Unknown", reason: "unreadableResponse" });
-        case "Answered": {
-          const refusal = refusalOf(failure);
-          return refusal === null
-            ? Effect.succeed<Outcome>({ _tag: "Unknown", reason: "noResponse" })
-            : Effect.fail(refusal);
-        }
-      }
-    };
+    const sendFailure = (failure: SdkFailure): Effect.Effect<Outcome, CallRefusal> =>
+      Match.value(failure).pipe(
+        Match.withReturnType<Effect.Effect<Outcome, CallRefusal>>(),
+        Match.tagsExhaustive({
+          NoAnswer: (failed) => unknownOutcome(failed.noAnswer),
+          Unreadable: () =>
+            Effect.succeed<Outcome>({ _tag: "Unknown", reason: "unreadableResponse" }),
+          Answered: (failed) => {
+            const refusal = refusalOf(failed);
+            return refusal === null
+              ? Effect.succeed<Outcome>({ _tag: "Unknown", reason: "noResponse" })
+              : Effect.fail(refusal);
+          },
+        }),
+      );
 
     /** A failed change, safe to make again: unavailable, or Discord's refusal. */
-    const changeFailure = (failure: SdkFailure) => {
-      switch (failure._tag) {
-        case "NoAnswer":
-          return unanswered(failure.noAnswer);
-        case "Unreadable":
-          return Unavailable.make({ code: "unreadableAnswer" });
-        case "Answered":
-          return refusalOf(failure) ?? Unavailable.make({ code: `http${failure.status}` });
-      }
-    };
+    const changeFailure = (failure: SdkFailure) =>
+      Match.valueTags(failure, {
+        NoAnswer: (failed) => unanswered(failed.noAnswer),
+        Unreadable: () => Unavailable.make({ code: "unreadableAnswer" }),
+        Answered: (failed) =>
+          refusalOf(failed) ?? Unavailable.make({ code: `http${failed.status}` }),
+      });
 
     const payloadOf = (call: PublishCall) => {
       const options = call.options?.platform === "discord" ? call.options : undefined;

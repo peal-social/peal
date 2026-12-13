@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import { Asset } from "./Asset.aggregate.ts";
 import { AssetIndex } from "./AssetIndex.ts";
 import { UploadExpired } from "./CloseUpload.command.ts";
@@ -39,36 +40,25 @@ export const AssetLedgerLive = AssetLedger.toLayer(
     return {
       write: Effect.fn(function* (batch) {
         for (const { key, event, envelope } of batch) {
-          switch (event._tag) {
-            case "UploadCreated":
-              yield* index.insert({
+          yield* Match.valueTags(event, {
+            UploadCreated: (created) =>
+              index.insert({
                 assetId: key.id,
-                workspaceId: event.workspaceId,
-                contentType: event.contentType,
-                byteSize: event.byteSize,
+                workspaceId: created.workspaceId,
+                contentType: created.contentType,
+                byteSize: created.byteSize,
                 status: "pending",
-                aiGenerated: event.aiGenerated === true,
+                aiGenerated: created.aiGenerated === true,
                 createdAt: envelope.at,
-                fileName: event.fileName,
-              });
-              break;
-            case "AiGeneratedMarked":
-              yield* index.setAiGenerated(key.id, event.aiGenerated);
-              break;
-            case "UploadStored":
-              yield* index.setStatus(key.id, "uploaded");
-              break;
-            case "AssetReady":
-              yield* index.setStatus(key.id, "ready");
-              break;
-            case "UploadRejected":
-              yield* index.setStatus(key.id, "rejected");
-              break;
-            case "UploadExpired":
-            case "AssetDeleted":
-              yield* index.remove(key.id);
-              break;
-          }
+                fileName: created.fileName,
+              }),
+            AiGeneratedMarked: (marked) => index.setAiGenerated(key.id, marked.aiGenerated),
+            UploadStored: () => index.setStatus(key.id, "uploaded"),
+            AssetReady: () => index.setStatus(key.id, "ready"),
+            UploadRejected: () => index.setStatus(key.id, "rejected"),
+            UploadExpired: () => index.remove(key.id),
+            AssetDeleted: () => index.remove(key.id),
+          });
         }
       }),
       // A file removed by a rewrite (an erased workspace's) leaves the index; no other rewrite touches what it keeps.

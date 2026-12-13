@@ -1,6 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as Schema from "effect/Schema";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
@@ -326,16 +327,15 @@ export const moderatedAs = (s: CommentState): "hidden" | "deleted" | null => {
 export const youtubeModerationStatusOf = (s: CommentState): YouTubeModerationStatus | null => {
   if (s._tag !== "Known" || s.moderation === undefined || s.moderation.status._tag !== "Done")
     return null;
-  switch (s.moderation.action) {
-    case "publish":
-      return "published";
-    case "holdForReview":
-      return "heldForReview";
-    case "reject":
-      return "rejected";
-    default:
-      return null;
-  }
+  return Match.value(s.moderation.action).pipe(
+    Match.withReturnType<YouTubeModerationStatus | null>(),
+    Match.literals({
+      publish: () => "published",
+      holdForReview: () => "heldForReview",
+      reject: () => "rejected",
+    }),
+    Match.orElse(() => null),
+  );
 };
 
 /** Whether the connected account currently likes this comment (based on completed reaction events). */
@@ -532,21 +532,19 @@ export class Comment extends Domain.Aggregate(
       },
       EndReply: (s, cmd) => {
         if (pending(s, cmd.replyId) === undefined) return [];
-        const outcome = cmd.outcome;
-        switch (outcome._tag) {
-          case "Sent":
-            return [
-              ReplySent.make({
-                replyId: cmd.replyId,
-                platformReplyId: outcome.platformReplyId,
-                permalink: webAddress(outcome.permalink),
-              }),
-            ];
-          case "Failed":
-            return [ReplyFailed.make({ replyId: cmd.replyId, reason: outcome.reason })];
-          case "Unconfirmed":
-            return [ReplyUnconfirmed.make({ replyId: cmd.replyId, reason: outcome.reason })];
-        }
+        return Match.valueTags(cmd.outcome, {
+          Sent: (outcome) => [
+            ReplySent.make({
+              replyId: cmd.replyId,
+              platformReplyId: outcome.platformReplyId,
+              permalink: webAddress(outcome.permalink),
+            }),
+          ],
+          Failed: (outcome) => [ReplyFailed.make({ replyId: cmd.replyId, reason: outcome.reason })],
+          Unconfirmed: (outcome) => [
+            ReplyUnconfirmed.make({ replyId: cmd.replyId, reason: outcome.reason }),
+          ],
+        });
       },
       HandOverReply: (s, cmd) => {
         const status = pending(s, cmd.replyId);
@@ -811,20 +809,20 @@ export class Comment extends Domain.Aggregate(
       },
       EndPrivateReply: (s, cmd) => {
         if (privatePending(s, cmd.replyId) === undefined) return [];
-        const outcome = cmd.outcome;
-        switch (outcome._tag) {
-          case "Sent":
-            return [
-              PrivateReplySent.make({
-                replyId: cmd.replyId,
-                platformMessageId: outcome.platformReplyId,
-              }),
-            ];
-          case "Failed":
-            return [PrivateReplyFailed.make({ replyId: cmd.replyId, reason: outcome.reason })];
-          case "Unconfirmed":
-            return [PrivateReplyUnconfirmed.make({ replyId: cmd.replyId, reason: outcome.reason })];
-        }
+        return Match.valueTags(cmd.outcome, {
+          Sent: (outcome) => [
+            PrivateReplySent.make({
+              replyId: cmd.replyId,
+              platformMessageId: outcome.platformReplyId,
+            }),
+          ],
+          Failed: (outcome) => [
+            PrivateReplyFailed.make({ replyId: cmd.replyId, reason: outcome.reason }),
+          ],
+          Unconfirmed: (outcome) => [
+            PrivateReplyUnconfirmed.make({ replyId: cmd.replyId, reason: outcome.reason }),
+          ],
+        });
       },
       HandOverPrivateReply: (s, cmd) => {
         const status = privatePending(s, cmd.replyId);

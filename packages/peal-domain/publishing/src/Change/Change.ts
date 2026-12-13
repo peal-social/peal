@@ -1,4 +1,5 @@
 import * as Duration from "effect/Duration";
+import * as Match from "effect/Match";
 import * as Schema from "effect/Schema";
 import type { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { UserId } from "peal-domain-shared/User.id";
@@ -197,26 +198,14 @@ export interface Earlier {
  * when the social account cannot be used. An edit refused as the same text, after
  * a try that may have reached the platform, is the edit applied.
  */
-export const decideChange = (outcome: ChangeOutcome, earlier: Earlier): Decided => {
-  switch (outcome._tag) {
-    case "Removed":
-      return { _tag: "Removed", alreadyGone: outcome.alreadyGone };
-    case "Edited":
-      return { _tag: "Edited" };
-    case "Pinned":
-      return { _tag: "Pinned" };
-    case "Unpinned":
-      return { _tag: "Unpinned" };
-    case "CommentsUpdated":
-      return { _tag: "CommentsUpdated", enabled: outcome.enabled };
-    case "MetadataUpdated":
-      return { _tag: "MetadataUpdated" };
-    case "Refused":
-      break;
-  }
+const decideRefusal = (
+  outcome: Extract<ChangeOutcome, { readonly _tag: "Refused" }>,
+  earlier: Earlier,
+): Decided => {
   const code = outcome.code;
-  switch (outcome.refusal) {
-    case "BadRequest":
+  return Match.value(outcome.refusal).pipe(
+    Match.withReturnType<Decided>(),
+    Match.when("BadRequest", () => {
       if (code === editRefusedOrSame && earlier.reached > 0) return { _tag: "Edited" };
       return {
         _tag: "Failed",
@@ -225,11 +214,16 @@ export const decideChange = (outcome: ChangeOutcome, earlier: Earlier): Decided 
             ? changeFailureCodes.socialAccountUnavailable
             : (code ?? "badRequest"),
       };
-    case "TokenExpired":
-      return { _tag: "Failed", code: changeFailureCodes.socialAccountUnavailable };
-    case "MediaRejected":
-      return { _tag: "Failed", code: code ?? "mediaRejected" };
-    case "PlatformUnavailable": {
+    }),
+    Match.when("TokenExpired", () => ({
+      _tag: "Failed",
+      code: changeFailureCodes.socialAccountUnavailable,
+    })),
+    Match.when("MediaRejected", () => ({
+      _tag: "Failed",
+      code: code ?? "mediaRejected",
+    })),
+    Match.when("PlatformUnavailable", () => {
       const delay = unavailableBackoff[earlier.unavailable];
       if (delay !== undefined) return { _tag: "Retry", delay };
       return {
@@ -237,8 +231,8 @@ export const decideChange = (outcome: ChangeOutcome, earlier: Earlier): Decided 
         code:
           code === null || code === unansweredAfterSending ? changeFailureCodes.unavailable : code,
       };
-    }
-    case "RateLimited": {
+    }),
+    Match.when("RateLimited", () => {
       if (earlier.rateLimited + 1 >= rateLimit.maxAttempts)
         return { _tag: "Failed", code: code ?? changeFailureCodes.rateLimited };
       const asked =
@@ -252,9 +246,24 @@ export const decideChange = (outcome: ChangeOutcome, earlier: Earlier): Decided 
           maximum: rateLimit.maximumDelay,
         }),
       };
-    }
-  }
+    }),
+    Match.exhaustive,
+  );
 };
+
+export const decideChange = (outcome: ChangeOutcome, earlier: Earlier): Decided =>
+  Match.value(outcome).pipe(
+    Match.withReturnType<Decided>(),
+    Match.tagsExhaustive({
+      Removed: ({ alreadyGone }) => ({ _tag: "Removed", alreadyGone }),
+      Edited: () => ({ _tag: "Edited" }),
+      Pinned: () => ({ _tag: "Pinned" }),
+      Unpinned: () => ({ _tag: "Unpinned" }),
+      CommentsUpdated: ({ enabled }) => ({ _tag: "CommentsUpdated", enabled }),
+      MetadataUpdated: () => ({ _tag: "MetadataUpdated" }),
+      Refused: (refused) => decideRefusal(refused, earlier),
+    }),
+  );
 
 /** Whether a change of the target is pending. */
 export const isPending = (change: Change | undefined): boolean => change?.status === "pending";

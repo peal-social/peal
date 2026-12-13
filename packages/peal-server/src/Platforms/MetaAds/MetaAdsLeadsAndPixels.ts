@@ -170,24 +170,16 @@ const mapPixel = (row: typeof PixelDetail.Type): ManagedTrackingTag => ({
   createdAt: parseUtc(row.creation_time),
 });
 
-const toMetaActionSource = (source: string): string => {
-  switch (source) {
-    case "app":
-      return "app";
-    case "email":
-      return "email";
-    case "phoneCall":
-      return "phone_call";
-    case "chat":
-      return "chat";
-    case "physicalStore":
-      return "physical_store";
-    case "other":
-      return "other";
-    default:
-      return "website";
-  }
-};
+const metaActionSources: ReadonlyMap<string, string> = new Map([
+  ["app", "app"],
+  ["email", "email"],
+  ["phoneCall", "phone_call"],
+  ["chat", "chat"],
+  ["physicalStore", "physical_store"],
+  ["other", "other"],
+]);
+
+const toMetaActionSource = (source: string): string => metaActionSources.get(source) ?? "website";
 
 const toMetaConversionPayload = (event: HashedConversionEvent) => ({
   event_id: event.eventId,

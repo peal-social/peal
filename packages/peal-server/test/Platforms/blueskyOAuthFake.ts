@@ -1,4 +1,5 @@
 import { createHash, createPublicKey, verify } from "node:crypto";
+import * as Match from "effect/Match";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import type { Handler, Incoming, Reply } from "./fakeServers.ts";
@@ -319,8 +320,9 @@ export const fakeOAuthWorld = (
         headers: { "www-authenticate": 'DPoP error="invalid_token"' },
       };
     }
-    switch (method) {
-      case "com.atproto.repo.uploadBlob":
+    return Match.value(method).pipe(
+      Match.withReturnType<Reply>(),
+      Match.when("com.atproto.repo.uploadBlob", () => {
         blobs.push({ size: request.bytes.byteLength });
         return {
           status: 200,
@@ -333,7 +335,8 @@ export const fakeOAuthWorld = (
             },
           },
         };
-      case "com.atproto.server.getServiceAuth": {
+      }),
+      Match.when("com.atproto.server.getServiceAuth", () => {
         const serviceToken = `synthetic-service-${serviceTokens.size + 1}`;
         if (
           request.query.get("aud") !== `did:web:${new URL(w.pds).host}` ||
@@ -343,9 +346,8 @@ export const fakeOAuthWorld = (
         }
         serviceTokens.add(serviceToken);
         return { status: 200, body: { token: serviceToken } };
-      }
-      case "com.atproto.repo.createRecord":
-      case "com.atproto.repo.applyWrites": {
+      }),
+      Match.whenOr("com.atproto.repo.createRecord", "com.atproto.repo.applyWrites", (matched) => {
         const body = request.json as {
           collection?: string;
           rkey?: string;
@@ -380,7 +382,7 @@ export const fakeOAuthWorld = (
           });
         }
         const [first] = writes;
-        return method === "com.atproto.repo.createRecord"
+        return matched === "com.atproto.repo.createRecord"
           ? {
               status: 200,
               body: {
@@ -389,16 +391,16 @@ export const fakeOAuthWorld = (
               },
             }
           : { status: 200, body: { results: [] } };
-      }
-      case "com.atproto.repo.deleteRecord": {
+      }),
+      Match.when("com.atproto.repo.deleteRecord", () => {
         const body = request.json as { collection: string; rkey: string };
         const index = records.findIndex(
           (each) => each.collection === body.collection && each.rkey === body.rkey,
         );
         if (index !== -1) records.splice(index, 1);
         return { status: 200, body: {} };
-      }
-      case "com.atproto.repo.putRecord": {
+      }),
+      Match.when("com.atproto.repo.putRecord", () => {
         // A record written whole, made or replaced; `swapRecord` must name the record's hash as it is.
         const body = request.json as {
           collection: string;
@@ -421,10 +423,9 @@ export const fakeOAuthWorld = (
         if (index === -1) records.push(stored);
         else records[index] = stored;
         return { status: 200, body: { uri: stored.uri, cid: `bafy-oauth-${body.rkey}` } };
-      }
-      default:
-        return { status: 404, body: { error: "MethodNotImplemented" } };
-    }
+      }),
+      Match.orElse(() => ({ status: 404, body: { error: "MethodNotImplemented" } })),
+    );
   };
 
   /** The public AppView: anyone reads, a token is refused (Peal sends none). */
@@ -435,26 +436,26 @@ export const fakeOAuthWorld = (
         body: { error: "InvalidRequest", message: "synthetic: no token here" },
       };
     const method = request.path.replace(/^\/xrpc\//u, "");
-    switch (method) {
-      case "app.bsky.actor.getProfile":
-        return {
-          status: 200,
-          body: {
-            did: w.did,
-            handle: w.handle,
-            displayName: "Synthetic OAuth Sky",
-            followersCount: 21,
-            followsCount: 4,
-            postsCount: records.length,
-          },
-        };
-      case "com.atproto.identity.resolveHandle": {
+    return Match.value(method).pipe(
+      Match.withReturnType<Reply>(),
+      Match.when("app.bsky.actor.getProfile", () => ({
+        status: 200,
+        body: {
+          did: w.did,
+          handle: w.handle,
+          displayName: "Synthetic OAuth Sky",
+          followersCount: 21,
+          followsCount: 4,
+          postsCount: records.length,
+        },
+      })),
+      Match.when("com.atproto.identity.resolveHandle", () => {
         const handle = request.query.get("handle");
         return handle === "friend.bsky.test"
           ? { status: 200, body: { did: "did:plc:bbbbbbbbbbbbbbbbbbbbbbbb" } }
           : { status: 400, body: { error: "HandleNotFound", message: "synthetic" } };
-      }
-      case "app.bsky.feed.getPosts": {
+      }),
+      Match.when("app.bsky.feed.getPosts", () => {
         const uris = request.query.getAll("uris");
         const posts = uris.flatMap((uri) => {
           const own = records.find((each) => each.uri === uri);
@@ -495,8 +496,8 @@ export const fakeOAuthWorld = (
               ];
         });
         return { status: 200, body: { posts } };
-      }
-      case "app.bsky.feed.getPostThread": {
+      }),
+      Match.when("app.bsky.feed.getPostThread", () => {
         interface ThreadViewPost {
           readonly $type: "app.bsky.feed.defs#threadViewPost";
           readonly post: ReturnType<typeof postView>;
@@ -559,10 +560,9 @@ export const fakeOAuthWorld = (
                 ),
               },
             };
-      }
-      default:
-        return { status: 404, body: { error: "MethodNotImplemented" } };
-    }
+      }),
+      Match.orElse(() => ({ status: 404, body: { error: "MethodNotImplemented" } })),
+    );
   };
 
   /** The video service: a file under a service token the PDS signed, processed after one look at its job. */

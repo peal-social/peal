@@ -1,4 +1,5 @@
 import type * as DateTime from "effect/DateTime";
+import * as Match from "effect/Match";
 import * as Schema from "effect/Schema";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
@@ -217,42 +218,31 @@ export const fold = {
     if (s.status._tag !== "Publishing") return s;
     const { schedule } = s.status;
     const settled = { ...s, held: [], toCheck: e.toCheck };
-    switch (e.settlement._tag) {
-      case "Published":
-        return {
-          ...settled,
-          status: {
-            _tag: "Published",
-            schedule,
-            platformPostId: e.settlement.platformPostId,
-            permalink: e.settlement.permalink,
-            publishedAt: e.settlement.publishedAt,
-            updatedAt: null,
-            unpublishedAt: null,
-          },
-        };
-      case "Failed":
-        return {
-          ...settled,
-          status: {
-            _tag: "Failed",
-            schedule,
-            failedAt: at,
-            reason: e.settlement.reason,
-            code: e.settlement.code,
-          },
-        };
-      case "Unconfirmed":
-        return {
-          ...settled,
-          status: {
-            _tag: "Unconfirmed",
-            schedule,
-            attemptedAt: e.settlement.attemptedAt,
-            reason: e.settlement.reason,
-          },
-        };
-    }
+    const status = Match.valueTags(e.settlement, {
+      Published: (settlement): Status => ({
+        _tag: "Published",
+        schedule,
+        platformPostId: settlement.platformPostId,
+        permalink: settlement.permalink,
+        publishedAt: settlement.publishedAt,
+        updatedAt: null,
+        unpublishedAt: null,
+      }),
+      Failed: (settlement): Status => ({
+        _tag: "Failed",
+        schedule,
+        failedAt: at,
+        reason: settlement.reason,
+        code: settlement.code,
+      }),
+      Unconfirmed: (settlement): Status => ({
+        _tag: "Unconfirmed",
+        schedule,
+        attemptedAt: settlement.attemptedAt,
+        reason: settlement.reason,
+      }),
+    });
+    return { ...settled, status };
   }),
   UnpublishRequested: on<UnpublishRequested>((s, e) => ({
     ...s,

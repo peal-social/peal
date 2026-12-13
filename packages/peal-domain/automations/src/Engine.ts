@@ -1,5 +1,6 @@
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as Predicate from "effect/Predicate";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { ApprovalId } from "./Approval/Approval.id.ts";
@@ -59,6 +60,104 @@ export interface RunExecutionResult {
   readonly errorCode: string | null;
 }
 
+interface StepExecutionResult {
+  readonly outcome: StepOutcome;
+  readonly error: string | null;
+  readonly waitingApproval: boolean;
+}
+
+const executeApprovalRequestStep = <F extends Readonly<Record<string, unknown>>>(args: {
+  readonly workspaceId: WorkspaceId;
+  readonly automationId: AutomationId;
+  readonly runId: RunId;
+  readonly step: Extract<AutomationStep, { readonly type: "approval.request" }>;
+  readonly index: number;
+  readonly remainingSteps: ReadonlyArray<AutomationStep>;
+  readonly priorOutcomes: ReadonlyArray<StepOutcome>;
+  readonly facts: F;
+  readonly subjectId: string | null;
+  readonly now?: DateTime.Utc;
+}) =>
+  Effect.gen(function* () {
+    const approvalStore = yield* ApprovalStore;
+    const approvalsPort = yield* ApprovalsPort;
+    const runStore = yield* RunStore;
+    const internal = yield* InternalApi.Client;
+
+    const now = args.now ?? (yield* DateTime.now);
+    const expiresMs = parseDurationMs(args.step.expiresIn ?? "24h") ?? 24 * 60 * 60_000;
+    const expiresAt = DateTime.add(now, { milliseconds: expiresMs });
+    const approvalId = ApprovalId.make(`appr:${args.runId}:${args.index}`);
+    const renderedTitle = renderTemplate(args.step.title, args.facts);
+    const renderedSummary =
+      args.step.summary === undefined ? null : renderTemplate(args.step.summary, args.facts);
+    const nextActionType = args.remainingSteps[0]?.type ?? "approval.request";
+
+    const outcome: StepOutcome = {
+      stepIndex: args.index,
+      stepType: args.step.type,
+      status: "waiting_approval",
+      actionId: approvalId,
+      errorCode: null,
+    };
+    // Persist waiting_approval + priorSteps to RunStore BEFORE RequestApproval/notify so a
+    // fast approve racing immediately after RequestApproval always sees waiting_approval.
+    const currentRun = yield* runStore.getRun(args.runId);
+    if (currentRun !== null) {
+      yield* runStore.putRun({
+        ...currentRun,
+        status: "waiting_approval",
+        steps: [...args.priorOutcomes, outcome],
+        errorCode: null,
+        finishedAt: null,
+      });
+    }
+    yield* approvalStore.insertApprovalIfAbsent({
+      approvalId,
+      workspaceId: args.workspaceId,
+      automationId: args.automationId,
+      runId: args.runId,
+      stepIndex: args.index,
+      actionType: nextActionType,
+      title: renderedTitle,
+      summary: renderedSummary,
+      status: "pending",
+      decidedBy: null,
+      decisionReason: null,
+      remainingSteps: args.remainingSteps,
+      facts: args.facts,
+      subjectId: args.subjectId,
+      expiresAt,
+      decidedAt: null,
+      createdAt: now,
+    });
+    yield* internal
+      .RequestApproval(
+        {
+          approvalId,
+          workspaceId: args.workspaceId,
+          automationId: args.automationId,
+          runId: args.runId,
+          stepIndex: args.index,
+          actionType: nextActionType,
+          title: renderedTitle,
+          expiresAt,
+        },
+        { commandId: `req-appr:${approvalId}`, consistency: "strong" },
+      )
+      .pipe(Effect.orDie);
+    yield* approvalsPort.notify({
+      workspaceId: args.workspaceId,
+      automationId: args.automationId,
+      approvalId,
+      actionType: nextActionType,
+      status: "pending",
+      expiresAt,
+    });
+
+    return { outcome, error: null, waitingApproval: true } satisfies StepExecutionResult;
+  });
+
 /** Execute steps of an automation spec against facts, enforcing kill switches and loop bounds. */
 export const runAutomationSteps = <F extends Readonly<Record<string, unknown>>>(args: {
   readonly workspaceId: WorkspaceId;
@@ -76,10 +175,6 @@ export const runAutomationSteps = <F extends Readonly<Record<string, unknown>>>(
   Effect.gen(function* () {
     const actions = yield* Actions;
     const adsActions = yield* AdsActions;
-    const approvalStore = yield* ApprovalStore;
-    const approvalsPort = yield* ApprovalsPort;
-    const runStore = yield* RunStore;
-    const internal = yield* InternalApi.Client;
     const outcomes: Array<StepOutcome> = [];
     let firstError: string | null = null;
     let waitingApproval = false;
@@ -92,263 +187,236 @@ export const runAutomationSteps = <F extends Readonly<Record<string, unknown>>>(
       if (step === undefined) continue;
       const actionId = `${args.runId}:step:${index}`;
 
-      switch (step.type) {
-        case "notify.send": {
-          const message = renderTemplate(step.message, args.facts);
-          const title =
-            step.title === undefined ? undefined : renderTemplate(step.title, args.facts);
-          const outcome = yield* actions
-            .sendNotification({
-              workspaceId: args.workspaceId,
-              automationId: args.automationId,
-              runId: args.runId,
-              channel: step.channel,
-              target: step.target,
-              message,
-              ...(title === undefined ? {} : { title }),
-            })
-            .pipe(
-              Effect.as<StepOutcome>({
-                stepIndex: index,
-                stepType: step.type,
-                status: "succeeded",
-                actionId,
-                errorCode: null,
-              }),
-              Effect.catchTag("ActionFailed", (err) => {
-                firstError ??= err.code;
-                return Effect.succeed<StepOutcome>({
-                  stepIndex: index,
-                  stepType: step.type,
-                  status: "failed",
-                  actionId,
-                  errorCode: err.code,
-                });
-              }),
-            );
-          outcomes.push(outcome);
-          break;
-        }
-        case "webhook.call": {
-          const outcome = yield* actions
-            .callWebhook({
-              workspaceId: args.workspaceId,
-              automationId: args.automationId,
-              runId: args.runId,
-              url: step.url,
-              method: step.method ?? "POST",
-              ...(step.headers === undefined ? {} : { headers: step.headers }),
-              ...(isFactRecord(step.body) ? { body: step.body } : {}),
-            })
-            .pipe(
-              Effect.as<StepOutcome>({
-                stepIndex: index,
-                stepType: step.type,
-                status: "succeeded",
-                actionId,
-                errorCode: null,
-              }),
-              Effect.catchTag("ActionFailed", (err) => {
-                firstError ??= err.code;
-                return Effect.succeed<StepOutcome>({
-                  stepIndex: index,
-                  stepType: step.type,
-                  status: "failed",
-                  actionId,
-                  errorCode: err.code,
-                });
-              }),
-            );
-          outcomes.push(outcome);
-          break;
-        }
-        case "ads.boost_post": {
-          const adControl = args.controls.adAccounts[step.adAccountId];
-          if (adControl?.paused === true) {
-            firstError ??= "ad_account_paused";
-            outcomes.push({
-              stepIndex: index,
-              stepType: step.type,
-              status: "skipped",
-              actionId,
-              errorCode: "ad_account_paused",
-            });
-            break;
-          }
-          const postFacts = args.facts["post"];
-          const postIdFromFacts = isFactRecord(postFacts) ? postFacts["id"] : undefined;
-          const postId =
-            args.subjectId ?? (Predicate.isString(postIdFromFacts) ? postIdFromFacts : null);
-          if (postId === null) {
-            firstError ??= "missing_post_id";
-            outcomes.push({
-              stepIndex: index,
-              stepType: step.type,
-              status: "failed",
-              actionId,
-              errorCode: "missing_post_id",
-            });
-            break;
-          }
-          const outcome = yield* adsActions
-            .boostPost({
-              workspaceId: args.workspaceId,
-              adAccountId: step.adAccountId,
-              postId,
-              budgetAmount: step.budgetAmount,
-              budgetKind: step.budgetKind,
-              currency: step.currency,
-              durationDays: step.durationDays,
-              idempotencyKey: actionId,
-            })
-            .pipe(
-              Effect.as<StepOutcome>({
-                stepIndex: index,
-                stepType: step.type,
-                status: "succeeded",
-                actionId,
-                errorCode: null,
-              }),
-              Effect.catchTag("AdsActionFailed", (err) => {
-                firstError ??= err.code;
-                return Effect.succeed<StepOutcome>({
-                  stepIndex: index,
-                  stepType: step.type,
-                  status: "failed",
-                  actionId,
-                  errorCode: err.code,
-                });
-              }),
-            );
-          outcomes.push(outcome);
-          break;
-        }
-        case "enroll_sequence": {
-          const contactFromPath =
-            step.contactIdPath !== undefined
-              ? resolvePath(args.facts, step.contactIdPath)
-              : (resolvePath(args.facts, "contact.id") ??
-                resolvePath(args.facts, "message.conversationId") ??
-                args.subjectId);
-          const contactId =
-            Predicate.isString(contactFromPath) && contactFromPath.length > 0
-              ? contactFromPath
-              : null;
-          if (contactId === null) {
-            firstError ??= "missing_contact_id";
-            outcomes.push({
-              stepIndex: index,
-              stepType: step.type,
-              status: "failed",
-              actionId,
-              errorCode: "missing_contact_id",
-            });
-            break;
-          }
-          const now = yield* DateTime.now;
-          const enrolled = yield* enrollContactFromAutomation({
-            workspaceId: args.workspaceId,
-            sequenceId: SequenceId.make(step.sequenceId),
-            contactId,
-            now,
-          });
-          if (!enrolled.enrolled) {
-            firstError ??= enrolled.reason;
-            outcomes.push({
-              stepIndex: index,
-              stepType: step.type,
-              status: "failed",
-              actionId,
-              errorCode: enrolled.reason,
-            });
-          } else {
-            outcomes.push({
-              stepIndex: index,
-              stepType: step.type,
-              status: "succeeded",
-              actionId,
-              errorCode: null,
-            });
-          }
-          break;
-        }
-        case "approval.request": {
-          const now = args.now ?? (yield* DateTime.now);
-          const expiresMs = parseDurationMs(step.expiresIn ?? "24h") ?? 24 * 60 * 60_000;
-          const expiresAt = DateTime.add(now, { milliseconds: expiresMs });
-          const approvalId = ApprovalId.make(`appr:${args.runId}:${index}`);
-          const renderedTitle = renderTemplate(step.title, args.facts);
-          const renderedSummary =
-            step.summary === undefined ? null : renderTemplate(step.summary, args.facts);
-          const remainingSteps = steps.slice(i + 1);
-          const nextActionType = remainingSteps[0]?.type ?? "approval.request";
-
-          outcomes.push({
-            stepIndex: index,
-            stepType: step.type,
-            status: "waiting_approval",
-            actionId: approvalId,
-            errorCode: null,
-          });
-          // Persist waiting_approval + priorSteps to RunStore BEFORE RequestApproval/notify so a
-          // fast approve racing immediately after RequestApproval always sees waiting_approval.
-          const currentRun = yield* runStore.getRun(args.runId);
-          if (currentRun !== null) {
-            yield* runStore.putRun({
-              ...currentRun,
-              status: "waiting_approval",
-              steps: [...(args.priorSteps ?? []), ...outcomes],
-              errorCode: null,
-              finishedAt: null,
-            });
-          }
-          yield* approvalStore.insertApprovalIfAbsent({
-            approvalId,
-            workspaceId: args.workspaceId,
-            automationId: args.automationId,
-            runId: args.runId,
-            stepIndex: index,
-            actionType: nextActionType,
-            title: renderedTitle,
-            summary: renderedSummary,
-            status: "pending",
-            decidedBy: null,
-            decisionReason: null,
-            remainingSteps,
-            facts: args.facts,
-            subjectId: args.subjectId,
-            expiresAt,
-            decidedAt: null,
-            createdAt: now,
-          });
-          yield* internal
-            .RequestApproval(
-              {
-                approvalId,
+      const result = yield* Match.value(step).pipe(
+        Match.discriminatorsExhaustive("type")({
+          "notify.send": (s) => {
+            const message = renderTemplate(s.message, args.facts);
+            const title = s.title === undefined ? undefined : renderTemplate(s.title, args.facts);
+            return actions
+              .sendNotification({
                 workspaceId: args.workspaceId,
                 automationId: args.automationId,
                 runId: args.runId,
-                stepIndex: index,
-                actionType: nextActionType,
-                title: renderedTitle,
-                expiresAt,
-              },
-              { commandId: `req-appr:${approvalId}`, consistency: "strong" },
-            )
-            .pipe(Effect.orDie);
-          yield* approvalsPort.notify({
-            workspaceId: args.workspaceId,
-            automationId: args.automationId,
-            approvalId,
-            actionType: nextActionType,
-            status: "pending",
-            expiresAt,
-          });
-          waitingApproval = true;
-          break;
-        }
+                channel: s.channel,
+                target: s.target,
+                message,
+                ...(title === undefined ? {} : { title }),
+              })
+              .pipe(
+                Effect.as<StepExecutionResult>({
+                  outcome: {
+                    stepIndex: index,
+                    stepType: s.type,
+                    status: "succeeded",
+                    actionId,
+                    errorCode: null,
+                  },
+                  error: null,
+                  waitingApproval: false,
+                }),
+                Effect.catchTag("ActionFailed", (err) =>
+                  Effect.succeed<StepExecutionResult>({
+                    outcome: {
+                      stepIndex: index,
+                      stepType: s.type,
+                      status: "failed",
+                      actionId,
+                      errorCode: err.code,
+                    },
+                    error: err.code,
+                    waitingApproval: false,
+                  }),
+                ),
+              );
+          },
+          "webhook.call": (s) =>
+            actions
+              .callWebhook({
+                workspaceId: args.workspaceId,
+                automationId: args.automationId,
+                runId: args.runId,
+                url: s.url,
+                method: s.method ?? "POST",
+                ...(s.headers === undefined ? {} : { headers: s.headers }),
+                ...(isFactRecord(s.body) ? { body: s.body } : {}),
+              })
+              .pipe(
+                Effect.as<StepExecutionResult>({
+                  outcome: {
+                    stepIndex: index,
+                    stepType: s.type,
+                    status: "succeeded",
+                    actionId,
+                    errorCode: null,
+                  },
+                  error: null,
+                  waitingApproval: false,
+                }),
+                Effect.catchTag("ActionFailed", (err) =>
+                  Effect.succeed<StepExecutionResult>({
+                    outcome: {
+                      stepIndex: index,
+                      stepType: s.type,
+                      status: "failed",
+                      actionId,
+                      errorCode: err.code,
+                    },
+                    error: err.code,
+                    waitingApproval: false,
+                  }),
+                ),
+              ),
+          "ads.boost_post": (s) => {
+            const adControl = args.controls.adAccounts[s.adAccountId];
+            if (adControl?.paused === true) {
+              return Effect.succeed<StepExecutionResult>({
+                outcome: {
+                  stepIndex: index,
+                  stepType: s.type,
+                  status: "skipped",
+                  actionId,
+                  errorCode: "ad_account_paused",
+                },
+                error: "ad_account_paused",
+                waitingApproval: false,
+              });
+            }
+            const postFacts = args.facts["post"];
+            const postIdFromFacts = isFactRecord(postFacts) ? postFacts["id"] : undefined;
+            const postId =
+              args.subjectId ?? (Predicate.isString(postIdFromFacts) ? postIdFromFacts : null);
+            if (postId === null) {
+              return Effect.succeed<StepExecutionResult>({
+                outcome: {
+                  stepIndex: index,
+                  stepType: s.type,
+                  status: "failed",
+                  actionId,
+                  errorCode: "missing_post_id",
+                },
+                error: "missing_post_id",
+                waitingApproval: false,
+              });
+            }
+            return adsActions
+              .boostPost({
+                workspaceId: args.workspaceId,
+                adAccountId: s.adAccountId,
+                postId,
+                budgetAmount: s.budgetAmount,
+                budgetKind: s.budgetKind,
+                currency: s.currency,
+                durationDays: s.durationDays,
+                idempotencyKey: actionId,
+              })
+              .pipe(
+                Effect.as<StepExecutionResult>({
+                  outcome: {
+                    stepIndex: index,
+                    stepType: s.type,
+                    status: "succeeded",
+                    actionId,
+                    errorCode: null,
+                  },
+                  error: null,
+                  waitingApproval: false,
+                }),
+                Effect.catchTag("AdsActionFailed", (err) =>
+                  Effect.succeed<StepExecutionResult>({
+                    outcome: {
+                      stepIndex: index,
+                      stepType: s.type,
+                      status: "failed",
+                      actionId,
+                      errorCode: err.code,
+                    },
+                    error: err.code,
+                    waitingApproval: false,
+                  }),
+                ),
+              );
+          },
+          enroll_sequence: (s) => {
+            const contactFromPath =
+              s.contactIdPath !== undefined
+                ? resolvePath(args.facts, s.contactIdPath)
+                : (resolvePath(args.facts, "contact.id") ??
+                  resolvePath(args.facts, "message.conversationId") ??
+                  args.subjectId);
+            const contactId =
+              Predicate.isString(contactFromPath) && contactFromPath.length > 0
+                ? contactFromPath
+                : null;
+            if (contactId === null) {
+              return Effect.succeed<StepExecutionResult>({
+                outcome: {
+                  stepIndex: index,
+                  stepType: s.type,
+                  status: "failed",
+                  actionId,
+                  errorCode: "missing_contact_id",
+                },
+                error: "missing_contact_id",
+                waitingApproval: false,
+              });
+            }
+            return DateTime.now.pipe(
+              Effect.flatMap((now) =>
+                enrollContactFromAutomation({
+                  workspaceId: args.workspaceId,
+                  sequenceId: SequenceId.make(s.sequenceId),
+                  contactId,
+                  now,
+                }),
+              ),
+              Effect.map((enrolled): StepExecutionResult =>
+                enrolled.enrolled
+                  ? {
+                      outcome: {
+                        stepIndex: index,
+                        stepType: s.type,
+                        status: "succeeded",
+                        actionId,
+                        errorCode: null,
+                      },
+                      error: null,
+                      waitingApproval: false,
+                    }
+                  : {
+                      outcome: {
+                        stepIndex: index,
+                        stepType: s.type,
+                        status: "failed",
+                        actionId,
+                        errorCode: enrolled.reason,
+                      },
+                      error: enrolled.reason,
+                      waitingApproval: false,
+                    },
+              ),
+            );
+          },
+          "approval.request": (s) =>
+            executeApprovalRequestStep({
+              workspaceId: args.workspaceId,
+              automationId: args.automationId,
+              runId: args.runId,
+              step: s,
+              index,
+              remainingSteps: steps.slice(i + 1),
+              priorOutcomes: [...(args.priorSteps ?? []), ...outcomes],
+              facts: args.facts,
+              subjectId: args.subjectId,
+              ...(args.now === undefined ? {} : { now: args.now }),
+            }),
+        }),
+      );
+      outcomes.push(result.outcome);
+      if (result.error !== null) firstError ??= result.error;
+      if (result.waitingApproval) {
+        waitingApproval = true;
+        break;
       }
-      if (waitingApproval) break;
     }
 
     let status: RunStatus;

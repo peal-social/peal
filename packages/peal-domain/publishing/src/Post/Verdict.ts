@@ -1,4 +1,5 @@
 import type * as DateTime from "effect/DateTime";
+import * as Match from "effect/Match";
 import * as Schema from "effect/Schema";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { PostId } from "peal-domain-shared/Post.id";
@@ -138,23 +139,21 @@ export const verdictOf = (w: Weighed): Verdict => {
     w.when === null
       ? undefined
       : scheduleOf(w.when, w.now, queued._tag === "Next" ? queued.next : undefined);
-  const queue: QueueVerdict | null = (() => {
-    switch (queued._tag) {
-      case "None":
-        return null;
-      case "Refused":
-        return queued.verdict;
-      case "Next":
-        return { _tag: "Slot", at: queued.next.at };
-      case "At": {
+  const queue: QueueVerdict | null = Match.value(queued).pipe(
+    Match.withReturnType<QueueVerdict | null>(),
+    Match.tagsExhaustive({
+      None: () => null,
+      Refused: (refused) => refused.verdict,
+      Next: (next) => ({ _tag: "Slot", at: next.next.at }),
+      At: (at) => {
         if (schedule === undefined) return null;
-        const holder = holderOf(queued.queue, schedule.at);
+        const holder = holderOf(at.queue, schedule.at);
         return holder !== undefined && holder !== w.postId
-          ? { _tag: "Taken", slotId: slotIdOf(queued.queueId, schedule.at) }
+          ? { _tag: "Taken", slotId: slotIdOf(at.queueId, schedule.at) }
           : { _tag: "Slot", at: schedule.at };
-      }
-    }
-  })();
+      },
+    }),
+  );
   const pastTarget = timed
     ? w.targets.find((target) => target.schedule !== undefined && isPast(target.schedule, w.now))
     : undefined;

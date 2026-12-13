@@ -1,6 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import { ReviewArchived } from "./ArchiveReview.command.ts";
 import {
   ReviewReplyFailed,
@@ -57,46 +58,42 @@ export const ReviewDoubtsLive = ReviewDoubts.toLayer(
     return {
       write: Effect.fn(function* (batch) {
         for (const { key, event, envelope } of batch) {
-          switch (event._tag) {
-            case "ReviewArchived":
-              yield* store.setArchived(key.id, true);
-              break;
-            case "ReviewOpened":
-              yield* store.setArchived(key.id, false);
-              break;
-            case "ReviewReplyWritten":
-              yield* store.setReplied(key.id, true);
-              break;
-            case "ReplyWithdrawn": {
-              const s = yield* reviews.get(key);
-              yield* store.setReplied(key.id, hasActiveReply(s));
-              break;
-            }
-            case "ReviewReplySent":
-              yield* store.settle(event.replyId);
-              yield* store.setReplied(key.id, true);
-              break;
-            case "ReviewReplyFailed": {
-              yield* store.settle(event.replyId);
-              const s = yield* reviews.get(key);
-              yield* store.setReplied(key.id, hasActiveReply(s));
-              break;
-            }
-            case "ReviewReplyUnconfirmed": {
-              const s = yield* reviews.get(key);
-              const reply = reviewReplyOf(s, event.replyId);
-              if (s._tag !== "Known" || reply === undefined || reply.status._tag !== "Unconfirmed")
-                continue;
-              yield* store.doubt({
-                reviewId: key.id,
-                replyId: event.replyId,
-                socialAccountId: s.socialAccountId,
-                text: reply.text,
-                since: envelope.at,
-              });
-              break;
-            }
-          }
+          yield* Match.valueTags(event, {
+            ReviewArchived: () => store.setArchived(key.id, true),
+            ReviewOpened: () => store.setArchived(key.id, false),
+            ReviewReplyWritten: () => store.setReplied(key.id, true),
+            ReplyWithdrawn: () =>
+              reviews
+                .get(key)
+                .pipe(Effect.flatMap((s) => store.setReplied(key.id, hasActiveReply(s)))),
+            ReviewReplySent: (sent) =>
+              store.settle(sent.replyId).pipe(Effect.flatMap(() => store.setReplied(key.id, true))),
+            ReviewReplyFailed: (failed) =>
+              store.settle(failed.replyId).pipe(
+                Effect.flatMap(() => reviews.get(key)),
+                Effect.flatMap((s) => store.setReplied(key.id, hasActiveReply(s))),
+              ),
+            ReviewReplyUnconfirmed: (unconfirmed) =>
+              reviews.get(key).pipe(
+                Effect.flatMap((s) => {
+                  const reply = reviewReplyOf(s, unconfirmed.replyId);
+                  if (
+                    s._tag !== "Known" ||
+                    reply === undefined ||
+                    reply.status._tag !== "Unconfirmed"
+                  ) {
+                    return Effect.void;
+                  }
+                  return store.doubt({
+                    reviewId: key.id,
+                    replyId: unconfirmed.replyId,
+                    socialAccountId: s.socialAccountId,
+                    text: reply.text,
+                    since: envelope.at,
+                  });
+                }),
+              ),
+          });
         }
       }),
       rewrite: Effect.fn(function* () {}),

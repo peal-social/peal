@@ -1,5 +1,6 @@
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import {
   type AdEntityStatus,
   type AdTargetingSpec,
@@ -89,35 +90,36 @@ export const canSpendAds = [spendAds] as const;
 /** Maps network/gate failures into coded contract errors (never raw network messages). */
 export const mapNetworkError =
   (adAccountId: AdAccountId, objectKind?: string, objectId?: string) =>
-  (error: RawNetworkError): MappedNetworkError => {
-    switch (error._tag) {
-      case "TokenRejected":
-        return AdReconnectNeeded.make({ adAccountId });
-      case "NetworkUnavailable":
-        return AdNetworkUnavailable.make({
-          ...(error.code === null ? {} : { networkCode: error.code }),
-          ...(error.retryAfterMillis === null
-            ? {}
-            : { retryAfterSeconds: Math.max(1, Math.ceil(error.retryAfterMillis / 1000)) }),
-        });
-      case "NotTaken":
-        return AdNetworkUnavailable.make({ networkCode: "gate_busy" });
-      case "Lost":
-      case "OutcomeUnknown":
-        return AdNetworkUnavailable.make({ networkCode: "outcome_unknown" });
-      case "NetworkRefused":
-        if (error.code === "objectNotFound") {
-          return AdObjectNotFound.make({
-            ...(objectKind === undefined ? {} : { objectKind }),
-            ...(objectId === undefined ? {} : { objectId }),
+  (error: RawNetworkError): MappedNetworkError =>
+    Match.value(error).pipe(
+      Match.withReturnType<MappedNetworkError>(),
+      Match.tag("Lost", "OutcomeUnknown", () =>
+        AdNetworkUnavailable.make({ networkCode: "outcome_unknown" }),
+      ),
+      Match.tagsExhaustive({
+        TokenRejected: () => AdReconnectNeeded.make({ adAccountId }),
+        NetworkUnavailable: (unavail) =>
+          AdNetworkUnavailable.make({
+            ...(unavail.code === null ? {} : { networkCode: unavail.code }),
+            ...(unavail.retryAfterMillis === null
+              ? {}
+              : { retryAfterSeconds: Math.max(1, Math.ceil(unavail.retryAfterMillis / 1000)) }),
+          }),
+        NotTaken: () => AdNetworkUnavailable.make({ networkCode: "gate_busy" }),
+        NetworkRefused: (refused) => {
+          if (refused.code === "objectNotFound") {
+            return AdObjectNotFound.make({
+              ...(objectKind === undefined ? {} : { objectKind }),
+              ...(objectId === undefined ? {} : { objectId }),
+            });
+          }
+          return AdNetworkRefused.make({
+            kind: refused.kind,
+            ...(refused.code === null ? {} : { networkCode: refused.code }),
           });
-        }
-        return AdNetworkRefused.make({
-          kind: error.kind,
-          ...(error.code === null ? {} : { networkCode: error.code }),
-        });
-    }
-  };
+        },
+      }),
+    );
 
 /** Resolves a management method on an adapter or fails with `AdOperationUnsupported`. */
 export const requireManagementOp = <K extends keyof NetworkManagementAdapter>(

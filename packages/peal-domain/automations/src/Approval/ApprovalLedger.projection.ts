@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import { Approval } from "./Approval.aggregate.ts";
 import {
   ApprovalApproved,
@@ -29,16 +30,16 @@ export const ApprovalLedgerLive = ApprovalLedger.toLayer(
 
     return Effect.fn(function* (batch) {
       for (const { key, event, envelope } of batch) {
-        switch (event._tag) {
-          case "ApprovalRequested": {
-            yield* store.insertApprovalIfAbsent({
+        yield* Match.valueTags(event, {
+          ApprovalRequested: (e) =>
+            store.insertApprovalIfAbsent({
               approvalId: key.id,
-              workspaceId: event.workspaceId,
-              automationId: event.automationId,
-              runId: event.runId,
-              stepIndex: event.stepIndex,
-              actionType: event.actionType,
-              title: event.title,
+              workspaceId: e.workspaceId,
+              automationId: e.automationId,
+              runId: e.runId,
+              stepIndex: e.stepIndex,
+              actionType: e.actionType,
+              title: e.title,
               summary: null,
               status: "pending",
               decidedBy: null,
@@ -46,64 +47,55 @@ export const ApprovalLedgerLive = ApprovalLedger.toLayer(
               remainingSteps: [],
               facts: {},
               subjectId: null,
-              expiresAt: event.expiresAt,
+              expiresAt: e.expiresAt,
               decidedAt: null,
               createdAt: envelope.at,
-            });
-            break;
-          }
-          case "ApprovalApproved": {
-            const existing = yield* store.getApproval(key.id);
-            if (
-              existing === null ||
-              (existing.status !== "pending" && existing.status !== "approved")
-            ) {
-              break;
-            }
-            yield* store.putApproval({
-              ...existing,
-              status: "approved",
-              decidedBy: event.decidedBy,
-              decisionReason: event.note ?? existing.decisionReason,
-              decidedAt: existing.decidedAt ?? envelope.at,
-            });
-            break;
-          }
-          case "ApprovalRejected": {
-            const existing = yield* store.getApproval(key.id);
-            if (
-              existing === null ||
-              (existing.status !== "pending" && existing.status !== "rejected")
-            ) {
-              break;
-            }
-            yield* store.putApproval({
-              ...existing,
-              status: "rejected",
-              decidedBy: event.decidedBy,
-              decisionReason: event.reason ?? existing.decisionReason,
-              decidedAt: existing.decidedAt ?? envelope.at,
-            });
-            break;
-          }
-          case "ApprovalTimedOut": {
-            const existing = yield* store.getApproval(key.id);
-            if (
-              existing === null ||
-              (existing.status !== "pending" && existing.status !== "expired")
-            ) {
-              break;
-            }
-            yield* store.putApproval({
-              ...existing,
-              status: "expired",
-              decidedAt: existing.decidedAt ?? envelope.at,
-            });
-            break;
-          }
-          case "ApprovalErased":
-            break;
-        }
+            }),
+          ApprovalApproved: (e) =>
+            store.getApproval(key.id).pipe(
+              Effect.flatMap((existing) =>
+                existing === null ||
+                (existing.status !== "pending" && existing.status !== "approved")
+                  ? Effect.void
+                  : store.putApproval({
+                      ...existing,
+                      status: "approved",
+                      decidedBy: e.decidedBy,
+                      decisionReason: e.note ?? existing.decisionReason,
+                      decidedAt: existing.decidedAt ?? envelope.at,
+                    }),
+              ),
+            ),
+          ApprovalRejected: (e) =>
+            store.getApproval(key.id).pipe(
+              Effect.flatMap((existing) =>
+                existing === null ||
+                (existing.status !== "pending" && existing.status !== "rejected")
+                  ? Effect.void
+                  : store.putApproval({
+                      ...existing,
+                      status: "rejected",
+                      decidedBy: e.decidedBy,
+                      decisionReason: e.reason ?? existing.decisionReason,
+                      decidedAt: existing.decidedAt ?? envelope.at,
+                    }),
+              ),
+            ),
+          ApprovalTimedOut: () =>
+            store.getApproval(key.id).pipe(
+              Effect.flatMap((existing) =>
+                existing === null ||
+                (existing.status !== "pending" && existing.status !== "expired")
+                  ? Effect.void
+                  : store.putApproval({
+                      ...existing,
+                      status: "expired",
+                      decidedAt: existing.decidedAt ?? envelope.at,
+                    }),
+              ),
+            ),
+          ApprovalErased: () => Effect.void,
+        });
       }
     });
   }),

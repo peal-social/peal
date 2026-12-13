@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import { BoostStarted, BoostUnconfirmed } from "../Placement/EndCall.command.ts";
 import { Boost } from "./Boost.aggregate.ts";
 import { BoostFailed } from "./BoostFailed.event.ts";
@@ -43,43 +44,28 @@ export const BoostLedgerLive = BoostLedger.toLayer(
 
     return Effect.fn(function* (batch) {
       for (const { key, event, envelope } of batch) {
-        switch (event._tag) {
-          case "BoostRequested":
-            yield* index.insert({
+        yield* Match.valueTags(event, {
+          BoostRequested: (e) =>
+            index.insert({
               boostId: key.id,
-              workspaceId: event.order.workspaceId,
-              adAccountId: event.order.adAccountId,
-              postId: event.order.postId,
+              workspaceId: e.order.workspaceId,
+              adAccountId: e.order.adAccountId,
+              postId: e.order.postId,
               status: "Requested",
-              committed: event.committed,
-              currency: event.order.currency,
-              startsAt: event.order.startsAt,
-              endsAt: event.order.endsAt,
+              committed: e.committed,
+              currency: e.order.currency,
+              startsAt: e.order.startsAt,
+              endsAt: e.order.endsAt,
               requestedAt: envelope.at,
-            });
-            break;
-          case "BoostStarted":
-            yield* index.update(key.id, { status: "Active" });
-            break;
-          case "BoostUnconfirmed":
-            yield* index.update(key.id, { status: "Unconfirmed" });
-            break;
-          case "BoostFailed":
-            yield* index.update(key.id, { status: "Failed", committed: 0 });
-            break;
-          case "BoostCompleted":
-            yield* index.update(key.id, { status: "Completed" });
-            break;
-          case "BoostPaused":
-            yield* index.update(key.id, { status: "Paused" });
-            break;
-          case "BoostResumed":
-            yield* index.update(key.id, { status: "Active" });
-            break;
-          case "BoostStopped":
-            yield* index.update(key.id, { status: "Stopped", committed: event.committed });
-            break;
-        }
+            }),
+          BoostStarted: () => index.update(key.id, { status: "Active" }),
+          BoostUnconfirmed: () => index.update(key.id, { status: "Unconfirmed" }),
+          BoostFailed: () => index.update(key.id, { status: "Failed", committed: 0 }),
+          BoostCompleted: () => index.update(key.id, { status: "Completed" }),
+          BoostPaused: () => index.update(key.id, { status: "Paused" }),
+          BoostResumed: () => index.update(key.id, { status: "Active" }),
+          BoostStopped: (e) => index.update(key.id, { status: "Stopped", committed: e.committed }),
+        });
       }
     });
   }),

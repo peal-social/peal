@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import type { Answer, Ask, Restriction } from "peal-domain-publishing/Lookup/Ask";
 import { LookupFailed, Lookups } from "peal-domain-publishing/Lookup/Lookups.external";
 import type { PlatformName } from "peal-domain-publishing/Rules/PlatformName";
@@ -97,26 +98,23 @@ const unrestricted: Answer = { _tag: "Restrictions", restrictions: [], blocked: 
 type Failure = ReadRefusal | ContentRefused | GateFailure | LookupFailed;
 
 /** A gate's or a platform's refusal, as the model says it. */
-const failedOf = (failure: Failure): LookupFailed => {
-  switch (failure._tag) {
-    case "LookupFailed":
-      return failure;
-    case "RateLimited":
-      return LookupFailed.make({ reason: "rateLimited" });
-    case "ContentRefused":
-      return LookupFailed.make({ reason: "notFound" });
-    case "TokenRefused":
-      return LookupFailed.make({ reason: "reconnectNeeded" });
-    case "Unusable": {
-      let reason: LookupFailed["reason"] = "reconnectNeeded";
-      if (failure.reason === "noAdapter") reason = "notSupported";
-      else if (failure.reason === "disconnected") reason = "notFound";
-      return LookupFailed.make({ reason });
-    }
-    default:
-      return LookupFailed.make({ reason: "unavailable" });
-  }
-};
+const failedOf = (failure: Failure): LookupFailed =>
+  Match.value(failure).pipe(
+    Match.withReturnType<LookupFailed>(),
+    Match.tags({
+      LookupFailed: (failed) => failed,
+      RateLimited: () => LookupFailed.make({ reason: "rateLimited" }),
+      ContentRefused: () => LookupFailed.make({ reason: "notFound" }),
+      TokenRefused: () => LookupFailed.make({ reason: "reconnectNeeded" }),
+      Unusable: (unusable) => {
+        let reason: LookupFailed["reason"] = "reconnectNeeded";
+        if (unusable.reason === "noAdapter") reason = "notSupported";
+        else if (unusable.reason === "disconnected") reason = "notFound";
+        return LookupFailed.make({ reason });
+      },
+    }),
+    Match.orElse(() => LookupFailed.make({ reason: "unavailable" })),
+  );
 
 /**
  * The publishing model's `Lookups`, through the social account's gate

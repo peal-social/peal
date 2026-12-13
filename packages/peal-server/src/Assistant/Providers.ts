@@ -6,6 +6,7 @@ import * as HttpBody from "effect/http/HttpBody";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
@@ -370,10 +371,10 @@ const speak = (
   text: string,
   voice: string | null,
 ) =>
-  Effect.gen(function* () {
-    switch (endpoint.provider) {
-      case "openai": {
-        const answer = yield* send(http, {
+  Match.value(endpoint.provider).pipe(
+    Match.literals({
+      openai: () =>
+        send(http, {
           url: `${endpoint.address}/audio/speech`,
           headers: bearer(endpoint),
           json: {
@@ -383,56 +384,61 @@ const speak = (
             response_format: "mp3",
           },
           maxBytes: limits.audio,
-        });
-        return yield* madeOf(
-          answer.body,
-          answer.headers["content-type"]?.split(";")[0],
-          "audio",
-          "audio/mpeg",
-        );
-      }
-      case "elevenlabs": {
+        }).pipe(
+          Effect.flatMap((answer) =>
+            madeOf(
+              answer.body,
+              answer.headers["content-type"]?.split(";")[0],
+              "audio",
+              "audio/mpeg",
+            ),
+          ),
+        ),
+      elevenlabs: () => {
         const voiceId = encodeURIComponent(voice ?? defaultVoices.elevenlabs);
-        const answer = yield* send(http, {
+        return send(http, {
           url: `${endpoint.address}/v1/text-to-speech/${voiceId}?output_format=mp3_44100_128`,
           headers: { "xi-api-key": Redacted.value(endpoint.key) },
           json: { text, model_id: endpoint.model },
           maxBytes: limits.audio,
-        });
-        return yield* madeOf(answer.body, "audio/mpeg", "audio", "audio/mpeg");
-      }
-      case "google": {
-        const answer = yield* send(http, {
-          url: `${endpoint.address}/models/${encodeURIComponent(endpoint.model)}:generateContent`,
-          headers: googleKey(endpoint),
-          json: {
-            contents: [{ parts: [{ text }] }],
-            generationConfig: {
-              responseModalities: ["AUDIO"],
-              speechConfig: {
-                voiceConfig: { prebuiltVoiceConfig: { voiceName: voice ?? defaultVoices.google } },
+        }).pipe(
+          Effect.flatMap((answer) => madeOf(answer.body, "audio/mpeg", "audio", "audio/mpeg")),
+        );
+      },
+      google: () =>
+        Effect.gen(function* () {
+          const answer = yield* send(http, {
+            url: `${endpoint.address}/models/${encodeURIComponent(endpoint.model)}:generateContent`,
+            headers: googleKey(endpoint),
+            json: {
+              contents: [{ parts: [{ text }] }],
+              generationConfig: {
+                responseModalities: ["AUDIO"],
+                speechConfig: {
+                  voiceConfig: {
+                    prebuiltVoiceConfig: { voiceName: voice ?? defaultVoices.google },
+                  },
+                },
               },
             },
-          },
-          maxBytes: limits.audio,
-        });
-        const decoded = yield* readJson(GoogleAudio, answer.body);
-        const data = decoded.candidates[0]?.content.parts.find(
-          (part) => part.inlineData !== undefined,
-        )?.inlineData?.data;
-        if (data === undefined) return yield* failed("unusableAnswer");
-        // Google answers 24 kHz 16-bit mono PCM, with no header.
-        return yield* madeOf(
-          wavOf(yield* decodeBase64(data), 24_000),
-          "audio/wav",
-          "audio",
-          "audio/wav",
-        );
-      }
-      default:
-        return yield* failed("notOffered");
-    }
-  });
+            maxBytes: limits.audio,
+          });
+          const decoded = yield* readJson(GoogleAudio, answer.body);
+          const data = decoded.candidates[0]?.content.parts.find(
+            (part) => part.inlineData !== undefined,
+          )?.inlineData?.data;
+          if (data === undefined) return yield* failed("unusableAnswer");
+          // Google answers 24 kHz 16-bit mono PCM, with no header.
+          return yield* madeOf(
+            wavOf(yield* decodeBase64(data), 24_000),
+            "audio/wav",
+            "audio",
+            "audio/wav",
+          );
+        }),
+    }),
+    Match.orElse(() => Effect.fail(failed("notOffered"))),
+  );
 
 /** One `multipart/form-data` body: text fields, then the file. */
 export const multipartOf = Effect.fn(function* (

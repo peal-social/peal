@@ -7,21 +7,23 @@ import { letterOf, suggestionOf, type Task } from "./Suggestion.ts";
 import { CurrentAiTask } from "./Telemetry.ts";
 import { Translating } from "./Translating.process.ts";
 
-/** The process that does a task. */
-const processOf = (task: Task) => {
-  switch (task._tag) {
-    case "rewrite":
-      return Rewriting;
-    case "shorten":
-      return Shortening;
-    case "translate":
-      return Translating;
-    case "hashtags":
-      return Hashtagging;
-    case "write":
-      return Drafting;
-  }
+type WritingProcess =
+  | typeof Rewriting
+  | typeof Shortening
+  | typeof Translating
+  | typeof Hashtagging
+  | typeof Drafting;
+
+const processByTask: Readonly<Record<Task["_tag"], WritingProcess>> = {
+  rewrite: Rewriting,
+  shorten: Shortening,
+  translate: Translating,
+  hashtags: Hashtagging,
+  write: Drafting,
 };
+
+/** The process that does a task. */
+const processOf = (task: Task): WritingProcess => processByTask[task._tag];
 
 /**
  * Ask the task's process for a suggestion on `text`, and check its answer

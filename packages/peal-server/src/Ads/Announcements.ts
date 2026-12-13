@@ -35,22 +35,21 @@ type BoostChanged = Extract<Fact, { readonly _tag: "BoostChanged" }>;
 const typeOf = (change: BoostChanged["change"]) =>
   change === "completed" ? "boost.ended" : `boost.${change}`;
 
-/** The notice's change, for those a person must hear of: a member's own stop is not told. */
-const noticed = (change: BoostChanged["change"]) => {
-  switch (change) {
-    case "started":
-    case "unconfirmed":
-    case "failed":
-      return change;
-    case "completed":
-      return "ended" as const;
-    // A member's own stop, pause or resume: the endpoints hear of it, no one is told twice.
-    case "stopped":
-    case "paused":
-    case "resumed":
-      return null;
-  }
+const noticedByChange: Readonly<
+  Record<BoostChanged["change"], "started" | "unconfirmed" | "failed" | "ended" | null>
+> = {
+  started: "started",
+  unconfirmed: "unconfirmed",
+  failed: "failed",
+  completed: "ended",
+  // A member's own stop, pause or resume: the endpoints hear of it, no one is told twice.
+  stopped: null,
+  paused: null,
+  resumed: null,
 };
+
+/** The notice's change, for those a person must hear of: a member's own stop is not told. */
+const noticed = (change: BoostChanged["change"]) => noticedByChange[change];
 
 /**
  * The ads' `Announcements`, over the webhooks' and notifications' internal

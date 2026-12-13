@@ -9,6 +9,7 @@ import * as Cookies from "effect/http/Cookies";
 import type { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
+import * as Match from "effect/Match";
 import * as Predicate from "effect/Predicate";
 import * as Schedule from "effect/Schedule";
 import { retentionPeriods } from "peal-contract/data-processing";
@@ -433,68 +434,72 @@ export const withIdempotencyGuard = <E, R>(
           now: dateAt(nowMs),
           pendingUntil: dateAt(nowMs + pendingLeaseMs),
         });
-        switch (claim._tag) {
-          case "Conflict":
-            return HttpServerResponse.jsonUnsafe({ _tag: "IdempotencyKeyReused" }, { status: 409 });
-          case "InFlight":
-            return HttpServerResponse.jsonUnsafe(
-              { _tag: "IdempotencyKeyInUse", retryAfterSeconds: inUseRetryAfterSeconds },
-              { status: 409, headers: { "retry-after": String(inUseRetryAfterSeconds) } },
-            );
-          case "Completed": {
-            const answer = claim.answer;
-            if (keepsAnswer && answer !== undefined && answer.principal === principal) {
-              yield* Effect.annotateCurrentSpan("peal.idempotent_replay", true);
-              yield* Effect.logDebug("Answered from an earlier request under the same key");
-              return replayed(answer);
-            }
-            return yield* restore(httpEffect);
-          }
-          case "Claimed": {
-            const renewing = yield* Effect.forkChild(
+        return yield* Match.valueTags(claim, {
+          Conflict: () =>
+            Effect.succeed(
+              HttpServerResponse.jsonUnsafe({ _tag: "IdempotencyKeyReused" }, { status: 409 }),
+            ),
+          InFlight: () =>
+            Effect.succeed(
+              HttpServerResponse.jsonUnsafe(
+                { _tag: "IdempotencyKeyInUse", retryAfterSeconds: inUseRetryAfterSeconds },
+                { status: 409, headers: { "retry-after": String(inUseRetryAfterSeconds) } },
+              ),
+            ),
+          Completed: ({ answer }) =>
+            keepsAnswer && answer !== undefined && answer.principal === principal
+              ? Effect.annotateCurrentSpan("peal.idempotent_replay", true).pipe(
+                  Effect.andThen(
+                    Effect.logDebug("Answered from an earlier request under the same key"),
+                  ),
+                  Effect.as(replayed(answer)),
+                )
+              : restore(httpEffect),
+          Claimed: ({ token }) =>
+            Effect.forkChild(
               Clock.currentTimeMillis.pipe(
-                Effect.flatMap((now) =>
-                  store.renew(scopeKey, claim.token, dateAt(now + pendingLeaseMs)),
-                ),
+                Effect.flatMap((now) => store.renew(scopeKey, token, dateAt(now + pendingLeaseMs))),
                 Effect.catchCause((cause) =>
                   Effect.logWarning("An idempotency lease could not be renewed", cause),
                 ),
                 Effect.delay(leaseRenewMs),
                 Effect.repeat(Schedule.forever),
               ),
-            );
-            // `onExit` runs this even when the request is interrupted, and
-            // uninterruptibly: only the endpoint itself is restored.
-            return yield* restore(httpEffect).pipe(
-              Effect.onExit((exit) => {
-                if (Exit.isSuccess(exit) && isSuccess(exit.value)) {
-                  return Fiber.interrupt(renewing).pipe(
-                    Effect.andThen(
-                      bookkeeping(
-                        Effect.flatMap(Clock.currentTimeMillis, (doneMs) =>
-                          store.complete(
-                            scopeKey,
-                            claim.token,
-                            dateAt(doneMs + completedRetentionMs),
-                            keepsAnswer ? storable(exit.value, principal) : undefined,
-                            dateAt(doneMs + answerRetentionMs),
+            ).pipe(
+              Effect.flatMap((renewing) =>
+                // `onExit` runs this even when the request is interrupted, and
+                // uninterruptibly: only the endpoint itself is restored.
+                restore(httpEffect).pipe(
+                  Effect.onExit((exit) => {
+                    if (Exit.isSuccess(exit) && isSuccess(exit.value)) {
+                      return Fiber.interrupt(renewing).pipe(
+                        Effect.andThen(
+                          bookkeeping(
+                            Effect.flatMap(Clock.currentTimeMillis, (doneMs) =>
+                              store.complete(
+                                scopeKey,
+                                token,
+                                dateAt(doneMs + completedRetentionMs),
+                                keepsAnswer ? storable(exit.value, principal) : undefined,
+                                dateAt(doneMs + answerRetentionMs),
+                              ),
+                            ),
                           ),
                         ),
-                      ),
-                    ),
-                  );
-                }
-                const cleanup = Exit.hasInterrupts(exit)
-                  ? // Cut off mid-run, its effects unknown: the key stays held one lease, then lapses.
-                    Effect.flatMap(Clock.currentTimeMillis, (cutMs) =>
-                      store.renew(scopeKey, claim.token, dateAt(cutMs + pendingLeaseMs)),
-                    )
-                  : store.release(scopeKey, claim.token);
-                return Fiber.interrupt(renewing).pipe(Effect.andThen(bookkeeping(cleanup)));
-              }),
-            );
-          }
-        }
+                      );
+                    }
+                    const cleanup = Exit.hasInterrupts(exit)
+                      ? // Cut off mid-run, its effects unknown: the key stays held one lease, then lapses.
+                        Effect.flatMap(Clock.currentTimeMillis, (cutMs) =>
+                          store.renew(scopeKey, token, dateAt(cutMs + pendingLeaseMs)),
+                        )
+                      : store.release(scopeKey, token);
+                    return Fiber.interrupt(renewing).pipe(Effect.andThen(bookkeeping(cleanup)));
+                  }),
+                ),
+              ),
+            ),
+        });
       }),
     );
   });

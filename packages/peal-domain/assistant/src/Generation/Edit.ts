@@ -1,3 +1,4 @@
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Record from "effect/Record";
@@ -195,20 +196,25 @@ const sourceOf = (src: string, place: SourcePlace): EditFile | null | EditProble
   const named = src.startsWith(mediaReferencePrefix)
     ? src.slice(mediaReferencePrefix.length)
     : null;
-  switch (place._tag) {
-    case "font":
-      if (named !== null) return "mediaNotSupported";
-      return src.startsWith(googleFontsPrefix) ? null : "editInvalid";
-    case "option":
-      if (named !== null) return { assetId: named, kinds: kinds("image", "video") };
-      return addressPattern.test(src.trim()) ? "editInvalid" : null;
-    case "soundtrack":
-      return named === null ? "editInvalid" : { assetId: named, kinds: kinds("audio") };
-    case "asset":
-      if (named !== null)
-        return { assetId: named, kinds: fileAssets.get(place.assetType) ?? kinds() };
-      return aliasedAssets.has(place.assetType) && aliasPattern.test(src) ? null : "editInvalid";
-  }
+  return Match.value(place).pipe(
+    Match.withReturnType<EditFile | null | EditProblem>(),
+    Match.tagsExhaustive({
+      font: () => {
+        if (named !== null) return "mediaNotSupported";
+        return src.startsWith(googleFontsPrefix) ? null : "editInvalid";
+      },
+      option: () => {
+        if (named !== null) return { assetId: named, kinds: kinds("image", "video") };
+        return addressPattern.test(src.trim()) ? "editInvalid" : null;
+      },
+      soundtrack: () =>
+        named === null ? "editInvalid" : { assetId: named, kinds: kinds("audio") },
+      asset: ({ assetType }) => {
+        if (named !== null) return { assetId: named, kinds: fileAssets.get(assetType) ?? kinds() };
+        return aliasedAssets.has(assetType) && aliasPattern.test(src) ? null : "editInvalid";
+      },
+    }),
+  );
 };
 
 /**

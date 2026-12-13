@@ -52,6 +52,17 @@ const holds = (text: string, keyword: string): boolean => {
 export const MatchMode = Schema.Literals(["contains", "word", "exact"]);
 export type MatchMode = typeof MatchMode.Type;
 
+const keywordMatchers: Readonly<
+  Record<MatchMode, (keywords: ReadonlyArray<string>, read: string) => boolean>
+> = {
+  word: (keywords, read) => keywords.some((keyword) => holds(read, keyword)),
+  contains: (keywords, read) => keywords.some((keyword) => read.includes(keyword)),
+  exact: (keywords, read) => {
+    const normalized = read.trim().replaceAll(/\s+/gu, " ");
+    return keywords.some((keyword) => normalized === keyword);
+  },
+};
+
 /**
  * Whether a comment's text matches `keywords` under `mode`.
  * An empty keyword list is a catch-all trigger matching any comment.
@@ -62,17 +73,7 @@ export const matches = (
   mode: MatchMode = "word",
 ): boolean => {
   if (keywords.length === 0) return true;
-  const read = folded(text);
-  switch (mode) {
-    case "word":
-      return keywords.some((keyword) => holds(read, keyword));
-    case "contains":
-      return keywords.some((keyword) => read.includes(keyword));
-    case "exact": {
-      const normalized = read.trim().replaceAll(/\s+/gu, " ");
-      return keywords.some((keyword) => normalized === keyword);
-    }
-  }
+  return keywordMatchers[mode](keywords, folded(text));
 };
 
 /** Why keywords cannot be kept: none, too many, or one too long. */

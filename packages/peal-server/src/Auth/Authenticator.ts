@@ -5,6 +5,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import type * as Headers from "effect/http/Headers";
 import * as Layer from "effect/Layer";
+import * as Match from "effect/Match";
 import * as Schema from "effect/Schema";
 import { managePartner, readPartner } from "peal-domain-access/Grants";
 import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
@@ -412,23 +413,19 @@ export const AuthenticatorLive = Layer.effect(
     });
 
     return {
-      authenticate: (headers, { write, staff = false }) => {
-        const presented = presentedBy(headers);
-        switch (presented._tag) {
-          case "Bearer": {
+      authenticate: (headers, { write, staff = false }) =>
+        Match.valueTags(presentedBy(headers), {
+          Bearer: (presented) => {
             const named = headers[workspaceHeader];
             if (isApiKey(presented.token)) return byKey(presented.token, named);
             if (isPartnerKey(presented.token)) return asPartnerKey(presented.token, named);
             // Anything else may be an access token.
             if (presented.token === "" || presented.token.startsWith("peal_")) return refused;
             return byAccessToken(presented.token, named, headers[surfaceHeader]);
-          }
-          case "Cookie":
-            return byCookie(headers, write, staff);
-          case "None":
-            return refused;
-        }
-      },
+          },
+          Cookie: () => byCookie(headers, write, staff),
+          None: () => refused,
+        }),
       partnerKey: (headers) => {
         const presented = presentedBy(headers);
         return presented._tag === "Bearer" && isPartnerKey(presented.token)

@@ -4,6 +4,7 @@ import { Retry as RedditRetry } from "@distilled.cloud/reddit-ads/Retry";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import type * as HttpClient from "effect/http/HttpClient";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
@@ -82,37 +83,26 @@ const fromRedditStatus = (status: WireValue): AdEntityStatus => {
   return "paused";
 };
 
-const toRedditObjective = (objective: AdObjective | undefined): string => {
-  switch (objective) {
-    case "awareness":
-      return "IMPRESSIONS";
-    case "leads":
-      return "LEAD_GENERATION";
-    case "sales":
-      return "CONVERSIONS";
-    case "appPromotion":
-      return "APP_INSTALLS";
-    case "engagement":
-      return "VIDEO_VIEWABLE_IMPRESSIONS";
-    default:
-      return "CLICKS";
-  }
-};
+const toRedditObjective = (objective: AdObjective | undefined): string =>
+  Match.value(objective).pipe(
+    Match.literals({
+      awareness: () => "IMPRESSIONS",
+      leads: () => "LEAD_GENERATION",
+      sales: () => "CONVERSIONS",
+      appPromotion: () => "APP_INSTALLS",
+      engagement: () => "VIDEO_VIEWABLE_IMPRESSIONS",
+    }),
+    Match.orElse(() => "CLICKS"),
+  );
 
-const mapBreakdown = (dim: string): string => {
-  switch (dim.toLowerCase()) {
-    case "country":
-      return "COUNTRY";
-    case "region":
-      return "REGION";
-    case "publisher_platform":
-      return "PLACEMENT";
-    case "device_platform":
-      return "COMMUNITY";
-    default:
-      return "DATE";
-  }
-};
+const breakdownByDim: ReadonlyMap<string, string> = new Map([
+  ["country", "COUNTRY"],
+  ["region", "REGION"],
+  ["publisher_platform", "PLACEMENT"],
+  ["device_platform", "COMMUNITY"],
+]);
+
+const mapBreakdown = (dim: string): string => breakdownByDim.get(dim.toLowerCase()) ?? "DATE";
 
 const toReadError = (cause: unknown): ManagementReads => toSdkReadError(cause);
 const toWriteError = (cause: unknown): ManagementWrites => toSdkWriteError(cause);

@@ -1,6 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as Schema from "effect/Schema";
 import { isInPerson } from "peal-domain-shared/Credential";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
@@ -360,20 +361,20 @@ export class Conversation extends Domain.Aggregate(
       },
       EndMessage: (s, cmd) => {
         if (pendingOf(s, cmd.messageId) === undefined) return [];
-        const outcome = cmd.outcome;
-        switch (outcome._tag) {
-          case "Sent":
-            return [
-              MessageSent.make({
-                messageId: cmd.messageId,
-                platformMessageId: outcome.platformReplyId,
-              }),
-            ];
-          case "Failed":
-            return [MessageFailed.make({ messageId: cmd.messageId, reason: outcome.reason })];
-          case "Unconfirmed":
-            return [MessageUnconfirmed.make({ messageId: cmd.messageId, reason: outcome.reason })];
-        }
+        return Match.valueTags(cmd.outcome, {
+          Sent: (outcome) => [
+            MessageSent.make({
+              messageId: cmd.messageId,
+              platformMessageId: outcome.platformReplyId,
+            }),
+          ],
+          Failed: (outcome) => [
+            MessageFailed.make({ messageId: cmd.messageId, reason: outcome.reason }),
+          ],
+          Unconfirmed: (outcome) => [
+            MessageUnconfirmed.make({ messageId: cmd.messageId, reason: outcome.reason }),
+          ],
+        });
       },
       HandOverMessage: (s, cmd) => {
         const status = pendingOf(s, cmd.messageId);

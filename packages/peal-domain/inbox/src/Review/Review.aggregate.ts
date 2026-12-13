@@ -1,6 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as Schema from "effect/Schema";
 import { memberInPerson } from "peal-domain-shared/Permission";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
@@ -281,15 +282,15 @@ export class Review extends Domain.Aggregate(
       },
       EndReviewReply: (s, cmd) => {
         if (reviewReplyOf(s, cmd.replyId)?.status._tag !== "Pending") return [];
-        const outcome = cmd.outcome;
-        switch (outcome._tag) {
-          case "Sent":
-            return [ReviewReplySent.make({ replyId: cmd.replyId })];
-          case "Failed":
-            return [ReviewReplyFailed.make({ replyId: cmd.replyId, reason: outcome.reason })];
-          case "Unconfirmed":
-            return [ReviewReplyUnconfirmed.make({ replyId: cmd.replyId, reason: outcome.reason })];
-        }
+        return Match.valueTags(cmd.outcome, {
+          Sent: () => [ReviewReplySent.make({ replyId: cmd.replyId })],
+          Failed: (outcome) => [
+            ReviewReplyFailed.make({ replyId: cmd.replyId, reason: outcome.reason }),
+          ],
+          Unconfirmed: (outcome) => [
+            ReviewReplyUnconfirmed.make({ replyId: cmd.replyId, reason: outcome.reason }),
+          ],
+        });
       },
       ExpireReview: (s) =>
         s._tag === "Known" && !s.replies.some(blocks) && s.withdrawal?._tag !== "Pending"

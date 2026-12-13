@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import type { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { Announcements, type FinishedTarget, type OnSocialAccount } from "../Announcements.ts";
 import { PostApproved } from "../Approval/ApprovePost.command.ts";
@@ -63,77 +64,77 @@ export const AnnouncingLive = Announcing.toLayer(
       const target = (targetId: PostTargetId) => targets.find((each) => each.targetId === targetId);
       const postId = source.id;
       const authorId = post.authorId;
-      switch (event._tag) {
-        case "PostScheduled":
-          return yield* announcements.announce({
+      return yield* Match.valueTags(event, {
+        PostScheduled: (e) =>
+          announcements.announce({
             ...told,
             _tag: "Scheduled",
             postId,
-            scheduledAt: event.schedule.at,
-            timeZone: event.schedule.timeZone,
+            scheduledAt: e.schedule.at,
+            timeZone: e.schedule.timeZone,
             targets,
-          });
-        case "PostUnscheduled":
-          return yield* announcements.announce({ ...told, _tag: "Unscheduled", postId, targets });
-        case "PostCancelled":
-          return yield* announcements.announce({ ...told, _tag: "Cancelled", postId, targets });
-        case "ApprovalRequested":
-          return yield* announcements.announce({
+          }),
+        PostUnscheduled: () =>
+          announcements.announce({ ...told, _tag: "Unscheduled", postId, targets }),
+        PostCancelled: () =>
+          announcements.announce({ ...told, _tag: "Cancelled", postId, targets }),
+        ApprovalRequested: (e) =>
+          announcements.announce({
             ...told,
             _tag: "ApprovalRequested",
             postId,
-            scheduledAt: event.schedule.at,
+            scheduledAt: e.schedule.at,
             authorId,
-            requestedBy: event.requestedBy,
+            requestedBy: e.requestedBy,
             targets,
-          });
-        case "PostApproved":
-          return yield* announcements.announce({
+          }),
+        PostApproved: (e) =>
+          announcements.announce({
             ...told,
             _tag: "Approved",
             postId,
             by: "member",
-            decidedBy: event.by,
-            late: event.late,
+            decidedBy: e.by,
+            late: e.late,
             authorId,
             targets,
-          });
-        case "PostRejected":
-          return yield* announcements.announce({
+          }),
+        PostRejected: (e) =>
+          announcements.announce({
             ...told,
             _tag: "ChangesRequested",
             postId,
             by: "member",
-            decidedBy: event.by,
+            decidedBy: e.by,
             authorId,
             targets,
-          });
-        case "TargetSettled": {
-          const on = target(event.targetId);
-          if (on === undefined) return;
-          if (event.settlement._tag === "Published") {
-            return yield* announcements.announce({
+          }),
+        TargetSettled: (e) => {
+          const on = target(e.targetId);
+          if (on === undefined) return Effect.void;
+          if (e.settlement._tag === "Published") {
+            return announcements.announce({
               ...told,
               _tag: "Live",
               postId,
               authorId,
               target: on,
-              round: event.round,
+              round: e.round,
             });
           }
-          if (event.settlement._tag === "Unconfirmed") {
-            return yield* announcements.announce({
+          if (e.settlement._tag === "Unconfirmed") {
+            return announcements.announce({
               ...told,
               _tag: "Unconfirmed",
               postId,
               authorId,
               target: on,
-              round: event.round,
+              round: e.round,
             });
           }
-          return;
-        }
-        case "PostFinished": {
+          return Effect.void;
+        },
+        PostFinished: (e) => {
           const kept = post.targets.filter((each) => !isDropped(each));
           const list = kept.length === 0 ? post.targets : kept;
           const finishedTargets: ReadonlyArray<FinishedTarget> = list.map((each) => {
@@ -157,64 +158,64 @@ export const AnnouncingLive = Announcing.toLayer(
             };
           });
           const round = list.reduce((max, each) => Math.max(max, each.round), 1);
-          return yield* announcements.announce({
+          return announcements.announce({
             ...told,
             _tag: "Finished",
             postId,
-            outcome: event.result,
+            outcome: e.result,
             round,
             targets: finishedTargets,
           });
-        }
-        case "TargetRemoved": {
-          const on = target(event.targetId);
-          if (on === undefined) return;
-          return yield* announcements.announce({
+        },
+        TargetRemoved: (e) => {
+          const on = target(e.targetId);
+          if (on === undefined) return Effect.void;
+          return announcements.announce({
             ...told,
             _tag: "Unpublished",
             postId,
             target: on,
-            alreadyGone: event.alreadyGone,
+            alreadyGone: e.alreadyGone,
           });
-        }
-        case "TargetEdited": {
-          const on = target(event.targetId);
-          if (on === undefined) return;
-          return yield* announcements.announce({
+        },
+        TargetEdited: (e) => {
+          const on = target(e.targetId);
+          if (on === undefined) return Effect.void;
+          return announcements.announce({
             ...told,
             _tag: "Edited",
             postId,
             target: on,
-            part: event.part,
+            part: e.part,
           });
-        }
-        case "ChangeFailed": {
-          const on = target(event.targetId);
-          const change = post.targets.find((each) => each.targetId === event.targetId)?.change;
-          if (on === undefined || change === undefined || change.changeId !== event.changeId)
-            return;
+        },
+        ChangeFailed: (e) => {
+          const on = target(e.targetId);
+          const change = post.targets.find((each) => each.targetId === e.targetId)?.change;
+          if (on === undefined || change === undefined || change.changeId !== e.changeId)
+            return Effect.void;
           if (change.kind === "unpublish") {
-            return yield* announcements.announce({
+            return announcements.announce({
               ...told,
               _tag: "UnpublishFailed",
               postId,
               target: on,
-              code: event.code,
+              code: e.code,
             });
           }
           if (change.kind === "edit") {
-            return yield* announcements.announce({
+            return announcements.announce({
               ...told,
               _tag: "EditFailed",
               postId,
               target: on,
-              code: event.code,
+              code: e.code,
               part: change.part ?? 0,
             });
           }
-          return;
-        }
-      }
+          return Effect.void;
+        },
+      });
     });
   }),
 );

@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import { Announcements } from "../Announcements.ts";
 import { BoostStarted, BoostUnconfirmed } from "../Placement/EndCall.command.ts";
 import { Boost } from "./Boost.aggregate.ts";
@@ -40,24 +41,15 @@ export const AnnouncingLive = Announcing.toLayer(
       const boost = yield* boosts.get(source);
       if (boost._tag !== "Asked") return;
       const { order } = boost;
-      const change = (() => {
-        switch (event._tag) {
-          case "BoostStarted":
-            return "started" as const;
-          case "BoostUnconfirmed":
-            return "unconfirmed" as const;
-          case "BoostFailed":
-            return "failed" as const;
-          case "BoostStopped":
-            return "stopped" as const;
-          case "BoostCompleted":
-            return "completed" as const;
-          case "BoostPaused":
-            return "paused" as const;
-          case "BoostResumed":
-            return "resumed" as const;
-        }
-      })();
+      const change = Match.valueTags(event, {
+        BoostStarted: () => "started" as const,
+        BoostUnconfirmed: () => "unconfirmed" as const,
+        BoostFailed: () => "failed" as const,
+        BoostStopped: () => "stopped" as const,
+        BoostCompleted: () => "completed" as const,
+        BoostPaused: () => "paused" as const,
+        BoostResumed: () => "resumed" as const,
+      });
       yield* announcements.announce({
         _tag: "BoostChanged",
         eventId: `${envelope.stream}:${envelope.seq}`,

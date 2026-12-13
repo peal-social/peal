@@ -1,6 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
+import * as Match from "effect/Match";
 import { Article } from "../Article/Article.aggregate.ts";
 import { callOf } from "../Article/State.ts";
 import type { After, Settlement } from "./Call.ts";
@@ -72,19 +73,17 @@ export class Recording extends Domain.Decision(EndCall, {
         ArticleSettled.make({ round: cmd.round, settlement, toCheck: check, released: s.held }),
       ),
     ];
-    switch (decided._tag) {
-      case "Next":
-        return [ended({ _tag: "Next" })];
-      case "Retry":
-        return [ended({ _tag: "Retry", delayMillis: Duration.toMillis(decided.delay) })];
-      case "Failed":
-        return settle({ _tag: "Failed", reason: decided.reason, code: decided.code }, toCheck);
-      case "Unconfirmed":
-        return settle(
-          { _tag: "Unconfirmed", reason: decided.reason, attemptedAt: call.startedAt },
+    return Match.valueTags(decided, {
+      Next: () => [ended({ _tag: "Next" })],
+      Retry: (retry) => [ended({ _tag: "Retry", delayMillis: Duration.toMillis(retry.delay) })],
+      Failed: (failed) =>
+        settle({ _tag: "Failed", reason: failed.reason, code: failed.code }, toCheck),
+      Unconfirmed: (unconfirmed) =>
+        settle(
+          { _tag: "Unconfirmed", reason: unconfirmed.reason, attemptedAt: call.startedAt },
           toCheck ?? (call.kind === "find" ? call.since : call.startedAt),
-        );
-      case "Live": {
+        ),
+      Live: () => {
         const live = cmd.outcome._tag === "Live" ? cmd.outcome : undefined;
         if (live === undefined) return [];
         return [
@@ -101,8 +100,8 @@ export class Recording extends Domain.Decision(EndCall, {
             ? [claimed.record(SitePostClaimed.make({ articleId: cmd.articleId }))]
             : []),
         ];
-      }
-    }
+      },
+    });
   },
   reply: ({ article }) => {
     const s = article;

@@ -90,22 +90,20 @@ const fromSnapStatus = (status: WireValue): AdEntityStatus => {
   return "paused";
 };
 
-const toSnapObjective = (objective: AdObjective | undefined): string => {
-  switch (objective) {
-    case "awareness":
-      return "BRAND_AWARENESS";
-    case "leads":
-      return "LEAD_GENERATION";
-    case "sales":
-      return "WEB_CONVERSION";
-    case "appPromotion":
-      return "APP_PROMOTION";
-    case "engagement":
-      return "ENGAGEMENT";
-    default:
-      return "WEB_VIEW";
-  }
+const snapObjectiveByObjective: Readonly<Record<AdObjective, string>> = {
+  awareness: "BRAND_AWARENESS",
+  leads: "LEAD_GENERATION",
+  sales: "WEB_CONVERSION",
+  appPromotion: "APP_PROMOTION",
+  engagement: "ENGAGEMENT",
+  traffic: "WEB_VIEW",
+  videoViews: "WEB_VIEW",
+  messages: "WEB_VIEW",
+  calls: "WEB_VIEW",
 };
+
+const toSnapObjective = (objective: AdObjective | undefined): string =>
+  objective === undefined ? "WEB_VIEW" : snapObjectiveByObjective[objective];
 
 const toReadError = (cause: unknown): ManagementReads => toSdkReadError(cause);
 const toWriteError = (cause: unknown): ManagementWrites => toSdkWriteError(cause);

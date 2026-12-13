@@ -1,6 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
+import * as Match from "effect/Match";
 import { ArmFollowUp, FollowUpArmed } from "./ArmFollowUp.command.ts";
 import { CancelFollowUp, FollowUpCancelled } from "./CancelFollowUp.command.ts";
 import { CheckFollowUp, FollowUpDue, FollowUpExpired } from "./CheckFollowUp.command.ts";
@@ -73,32 +74,28 @@ export class FollowUp extends Domain.Aggregate(
         if (s._tag !== "Kept" || s.status._tag !== "Calling" || s.status.attempt !== cmd.attempt)
           return [];
         const outcome = cmd.outcome;
-        const after = ((): AfterCall => {
-          switch (outcome._tag) {
-            case "Live":
-              return {
-                _tag: "Sent",
-                platformPostId: outcome.platformPostId,
-                permalink: outcome.permalink,
-              };
-            case "Unknown":
-              return { _tag: "Unconfirmed", reason: outcome.reason };
-            case "Refused": {
-              // A refusal that passes (the platform down, a rate limit) puts it off; any other fails it.
-              if (outcome.refusal !== "PlatformUnavailable" && outcome.refusal !== "RateLimited") {
-                return { _tag: "Failed", refusal: outcome.refusal, code: outcome.code };
-              }
-              const wait = Duration.max(
-                putOffAfter(cmd.attempt),
-                Duration.millis(outcome.retryAfterMillis ?? 0),
-              );
-              const dueAt = DateTime.addDuration(now, wait);
-              return DateTime.isGreaterThan(dueAt, s.until)
-                ? { _tag: "Expired" }
-                : { _tag: "PutOff", dueAt };
+        const after: AfterCall = Match.valueTags(outcome, {
+          Live: (live): AfterCall => ({
+            _tag: "Sent",
+            platformPostId: live.platformPostId,
+            permalink: live.permalink,
+          }),
+          Unknown: (unknown): AfterCall => ({ _tag: "Unconfirmed", reason: unknown.reason }),
+          Refused: (refused): AfterCall => {
+            // A refusal that passes (the platform down, a rate limit) puts it off; any other fails it.
+            if (refused.refusal !== "PlatformUnavailable" && refused.refusal !== "RateLimited") {
+              return { _tag: "Failed", refusal: refused.refusal, code: refused.code };
             }
-          }
-        })();
+            const wait = Duration.max(
+              putOffAfter(cmd.attempt),
+              Duration.millis(refused.retryAfterMillis ?? 0),
+            );
+            const dueAt = DateTime.addDuration(now, wait);
+            return DateTime.isGreaterThan(dueAt, s.until)
+              ? { _tag: "Expired" }
+              : { _tag: "PutOff", dueAt };
+          },
+        });
         return [FollowUpCallEnded.make({ attempt: cmd.attempt, outcome, after })];
       },
     },

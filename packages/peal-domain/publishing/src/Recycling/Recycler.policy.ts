@@ -41,25 +41,18 @@ export const retryAfter = { minutes: 10 } as const;
  * ready, a queue's time taken meanwhile), tried again later. The old
  * server's mapping.
  */
-export const outcomeOf = (rejection: { readonly _tag: string }): EndReason | "left" => {
-  switch (rejection._tag) {
-    case "MissingPermission":
-      return "starterGone";
-    case "PlanLimitReached":
-      return "planLimit";
-    case "ContentRejected":
-    case "EmptyPart":
-      return "contentRejected";
-    case "UnknownSocialAccounts":
-      return "noSocialAccounts";
-    case "QueueHasNoRoom":
-      return "queueFull";
-    case "QueueNotFound":
-      return "queueGone";
-    default:
-      return "left";
-  }
-};
+const rejectionOutcomes: ReadonlyMap<string, EndReason> = new Map([
+  ["MissingPermission", "starterGone"],
+  ["PlanLimitReached", "planLimit"],
+  ["ContentRejected", "contentRejected"],
+  ["EmptyPart", "contentRejected"],
+  ["UnknownSocialAccounts", "noSocialAccounts"],
+  ["QueueHasNoRoom", "queueFull"],
+  ["QueueNotFound", "queueGone"],
+]);
+
+export const outcomeOf = (rejection: { readonly _tag: string }): EndReason | "left" =>
+  rejectionOutcomes.get(rejection._tag) ?? "left";
 
 /**
  * Whenever a rule's occurrence is due, make its post: the source as it now

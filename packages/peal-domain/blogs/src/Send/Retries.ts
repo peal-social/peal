@@ -1,4 +1,5 @@
 import * as Duration from "effect/Duration";
+import * as Match from "effect/Match";
 import type { FailureReason, Outcome, Refused, UnconfirmedReason } from "./Call.ts";
 
 // What follows a call, from how it ended: the old server's
@@ -81,18 +82,14 @@ const failed = (reason: FailureReason, code: string | null): Next => ({
   code,
 });
 
-const badRequestReason = (code: string | null): FailureReason => {
-  switch (code) {
-    case refusalCodes.socialAccountDisconnected:
-      return "socialAccountDisconnected";
-    case refusalCodes.socialAccountDisabled:
-      return "socialAccountDisabled";
-    case refusalCodes.planLimit:
-      return "planLimit";
-    default:
-      return "contentRejected";
-  }
-};
+const badRequestReasons: ReadonlyMap<string, FailureReason> = new Map([
+  [refusalCodes.socialAccountDisconnected, "socialAccountDisconnected"],
+  [refusalCodes.socialAccountDisabled, "socialAccountDisabled"],
+  [refusalCodes.planLimit, "planLimit"],
+]);
+
+const badRequestReason = (code: string | null): FailureReason =>
+  (code === null ? undefined : badRequestReasons.get(code)) ?? "contentRejected";
 
 const afterUnavailable = (refused: Refused, context: Context): Next => {
   if (refused.code === refusalCodes.siteBusy) {
@@ -120,32 +117,29 @@ const afterRateLimit = (refused: Refused, context: Context): Next => {
 };
 
 /** What follows a call that ended with `outcome` (see the table above). */
-export const nextAfter = (outcome: Outcome, context: Context): Next => {
-  switch (outcome._tag) {
-    case "Live":
-      return { _tag: "Live" };
-    case "Absent":
-      return { _tag: "Next" };
-    case "Unknown":
-      return { _tag: "Unconfirmed", reason: outcome.reason };
-    case "Refused":
-      switch (outcome.refusal) {
-        case "PlatformUnavailable":
-          return afterUnavailable(outcome, context);
-        case "RateLimited":
-          return afterRateLimit(outcome, context);
-        case "TokenExpired":
-          return failed("tokenExpired", outcome.code);
-        case "MediaRejected":
-          return failed(
-            outcome.code === refusalCodes.mediaRemoved ? "mediaRemoved" : "mediaRejected",
-            outcome.code,
-          );
-        case "BadRequest":
-          return failed(badRequestReason(outcome.code), outcome.code);
-      }
-  }
-};
+export const nextAfter = (outcome: Outcome, context: Context): Next =>
+  Match.value(outcome).pipe(
+    Match.withReturnType<Next>(),
+    Match.tagsExhaustive({
+      Live: () => ({ _tag: "Live" }),
+      Absent: () => ({ _tag: "Next" }),
+      Unknown: (unknown) => ({ _tag: "Unconfirmed", reason: unknown.reason }),
+      Refused: (refused) =>
+        Match.value(refused.refusal).pipe(
+          Match.literalsExhaustive({
+            PlatformUnavailable: () => afterUnavailable(refused, context),
+            RateLimited: () => afterRateLimit(refused, context),
+            TokenExpired: () => failed("tokenExpired", refused.code),
+            MediaRejected: () =>
+              failed(
+                refused.code === refusalCodes.mediaRemoved ? "mediaRemoved" : "mediaRejected",
+                refused.code,
+              ),
+            BadRequest: () => failed(badRequestReason(refused.code), refused.code),
+          }),
+        ),
+    }),
+  );
 
 /** Whether a refused call counts as an outage's attempt (the busy gate's does not). */
 export const countsAsUnavailable = (outcome: Outcome | null): boolean =>

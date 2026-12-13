@@ -8,6 +8,7 @@ import * as HttpClientError from "effect/http/HttpClientError";
 import type * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Layer from "effect/Layer";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
@@ -147,68 +148,67 @@ const collected = (
 const encode = (
   request: HttpClientRequest.HttpClientRequest,
   cap: number,
-): Effect.Effect<Encoded, HttpClientError.HttpClientError> => {
-  const body = request.body;
-  switch (body._tag) {
-    case "Empty":
-      return Effect.succeed({ bytes: null, contentType: undefined });
-    case "Uint8Array":
-      return Effect.succeed({ bytes: body.body, contentType: body.contentType });
-    case "Raw": {
-      const raw: unknown = body.body;
-      if (raw instanceof Uint8Array)
-        return Effect.succeed({ bytes: raw, contentType: body.contentType });
-      if (Predicate.isString(raw))
-        return Effect.succeed({ bytes: encoder.encode(raw), contentType: body.contentType });
-      if (raw instanceof ArrayBuffer)
-        return Effect.succeed({ bytes: new Uint8Array(raw), contentType: body.contentType });
-      if (raw instanceof Blob) {
+): Effect.Effect<Encoded, HttpClientError.HttpClientError> =>
+  Match.value(request.body).pipe(
+    Match.withReturnType<Effect.Effect<Encoded, HttpClientError.HttpClientError>>(),
+    Match.tagsExhaustive({
+      Empty: () => Effect.succeed({ bytes: null, contentType: undefined }),
+      Uint8Array: (body) => Effect.succeed({ bytes: body.body, contentType: body.contentType }),
+      Raw: (body) => {
+        const raw: unknown = body.body;
+        if (raw instanceof Uint8Array)
+          return Effect.succeed({ bytes: raw, contentType: body.contentType });
+        if (Predicate.isString(raw))
+          return Effect.succeed({ bytes: encoder.encode(raw), contentType: body.contentType });
+        if (raw instanceof ArrayBuffer)
+          return Effect.succeed({ bytes: new Uint8Array(raw), contentType: body.contentType });
+        if (raw instanceof Blob) {
+          return Effect.tryPromise({
+            try: () => raw.arrayBuffer(),
+            catch: () => notEncoded(request, "body unreadable"),
+          }).pipe(
+            Effect.map((buffer) => ({
+              bytes: new Uint8Array(buffer),
+              contentType: body.contentType ?? (raw.type || undefined),
+            })),
+          );
+        }
+        return Effect.fail(notEncoded(request, "body not sent to a platform"));
+      },
+      FormData: (body) => {
+        // The platform's multipart body, its boundary in the content type, as a browser would send it.
+        // Read the content-type header before consuming the body so runtimes that clear headers on
+        // body consumption (Bun) preserve the exact multipart boundary.
+        const encoded = new Response(body.formData);
+        const contentType = encoded.headers.get("content-type") ?? undefined;
         return Effect.tryPromise({
-          try: () => raw.arrayBuffer(),
-          catch: () => notEncoded(request, "body unreadable"),
+          try: () => encoded.arrayBuffer(),
+          catch: () => notEncoded(request, "form unreadable"),
         }).pipe(
           Effect.map((buffer) => ({
             bytes: new Uint8Array(buffer),
-            contentType: body.contentType ?? (raw.type || undefined),
+            contentType,
           })),
         );
-      }
-      return Effect.fail(notEncoded(request, "body not sent to a platform"));
-    }
-    case "FormData": {
-      // The platform's multipart body, its boundary in the content type, as a browser would send it.
-      // Read the content-type header before consuming the body so runtimes that clear headers on
-      // body consumption (Bun) preserve the exact multipart boundary.
-      const encoded = new Response(body.formData);
-      const contentType = encoded.headers.get("content-type") ?? undefined;
-      return Effect.tryPromise({
-        try: () => encoded.arrayBuffer(),
-        catch: () => notEncoded(request, "form unreadable"),
-      }).pipe(
-        Effect.map((buffer) => ({
-          bytes: new Uint8Array(buffer),
-          contentType,
-        })),
-      );
-    }
-    case "Stream":
-      // A length said up front: streamed as the SDK reads it. Else collected, up to the cap.
-      return body.contentLength !== undefined
-        ? Effect.succeed({
-            bytes: null,
-            contentType: body.contentType,
-            stream: {
-              length: body.contentLength,
-              chunks: body.stream.pipe(
-                Stream.mapError(() => notEncoded(request, "body unreadable")),
-              ),
-            },
-          })
-        : collected(request, body.stream, cap).pipe(
-            Effect.map((bytes) => ({ bytes, contentType: body.contentType })),
-          );
-  }
-};
+      },
+      Stream: (body) =>
+        // A length said up front: streamed as the SDK reads it. Else collected, up to the cap.
+        body.contentLength !== undefined
+          ? Effect.succeed({
+              bytes: null,
+              contentType: body.contentType,
+              stream: {
+                length: body.contentLength,
+                chunks: body.stream.pipe(
+                  Stream.mapError(() => notEncoded(request, "body unreadable")),
+                ),
+              },
+            })
+          : collected(request, body.stream, cap).pipe(
+              Effect.map((bytes) => ({ bytes, contentType: body.contentType })),
+            ),
+    }),
+  );
 
 /** A resumable upload's "resume incomplete": a 308 without a `location` (names are lower case), so not a redirect. */
 const isResumeIncomplete = (answer: {

@@ -1,5 +1,6 @@
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import { type AdEntityStatus } from "peal-contract/AdsSchemas";
 import {
   AccountUnusable,
@@ -148,21 +149,14 @@ export const withCampaignHandlers = (
             committed: planned.plan.committed,
           });
           if (admitted._tag !== "SpendCommitted") {
-            switch (admitted._tag) {
-              case "BoostExists":
-                return yield* BoostExists.make({ boostId: admitted.boostId });
-              case "SpendingOff":
-                return yield* SpendingOff.make({});
-              case "HeldElsewhere":
-                return yield* HeldElsewhere.make({});
-              case "CurrencyMismatch":
-                return yield* CurrencyMismatch.make({
-                  expected: admitted.expected,
-                  given: admitted.given,
-                });
-              case "CeilingExceeded":
-                return yield* ceilingExceeded(admitted);
-            }
+            return yield* Match.valueTags(admitted, {
+              BoostExists: (e) => BoostExists.make({ boostId: e.boostId }),
+              SpendingOff: () => SpendingOff.make({}),
+              HeldElsewhere: () => HeldElsewhere.make({}),
+              CurrencyMismatch: (e) =>
+                CurrencyMismatch.make({ expected: e.expected, given: e.given }),
+              CeilingExceeded: (e) => ceilingExceeded(e),
+            });
           }
           return {
             dryRun: true,

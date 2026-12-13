@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import { ThreadFollowed } from "./FollowThread.command.ts";
 import { ThreadNudged } from "./NudgeThread.command.ts";
 import { ReadPutOff, ThreadRead } from "./RecordRead.command.ts";
@@ -32,33 +33,28 @@ export const ScheduleLive = Schedule.toLayer(
     return {
       write: Effect.fn(function* (batch) {
         for (const { key, event } of batch) {
-          switch (event._tag) {
-            case "ThreadFollowed":
-              yield* index.follow({
+          yield* Match.value(event).pipe(
+            Match.tag("ThreadFollowed", (e) =>
+              index.follow({
                 threadId: key.id,
-                workspaceId: event.workspaceId,
-                socialAccountId: event.socialAccountId,
-                platform: event.platform,
-                postId: event.postId,
-                platformPostId: event.platformPostId,
-                publishedAt: event.publishedAt,
-                nextReadAt: event.nextReadAt,
-                ...(event.isAd === undefined ? {} : { isAd: event.isAd }),
-                ...(event.adId === undefined ? {} : { adId: event.adId }),
-              });
-              break;
-            case "ThreadMarkedAsAd":
-              yield* index.tagAd(key.id, event.adId);
-              break;
-            case "ThreadRead":
-            case "ReadPutOff":
-            case "ThreadNudged":
-              yield* index.reschedule(key.id, event.nextReadAt);
-              break;
-            case "ThreadEnded":
-              yield* index.reschedule(key.id, null);
-              break;
-          }
+                workspaceId: e.workspaceId,
+                socialAccountId: e.socialAccountId,
+                platform: e.platform,
+                postId: e.postId,
+                platformPostId: e.platformPostId,
+                publishedAt: e.publishedAt,
+                nextReadAt: e.nextReadAt,
+                ...(e.isAd === undefined ? {} : { isAd: e.isAd }),
+                ...(e.adId === undefined ? {} : { adId: e.adId }),
+              }),
+            ),
+            Match.tag("ThreadMarkedAsAd", (e) => index.tagAd(key.id, e.adId)),
+            Match.tag("ThreadRead", "ReadPutOff", "ThreadNudged", (e) =>
+              index.reschedule(key.id, e.nextReadAt),
+            ),
+            Match.tag("ThreadEnded", () => index.reschedule(key.id, null)),
+            Match.exhaustive,
+          );
         }
       }),
       rewrite: Effect.fn(function* (batch) {

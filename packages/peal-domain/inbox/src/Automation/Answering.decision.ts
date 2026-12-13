@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as DateTime from "effect/DateTime";
+import * as Match from "effect/Match";
 import { answered, blocking, Comment, privateAnswered } from "../Comment/Comment.aggregate.ts";
 import { ModerationRequested } from "../Comment/ModerateComment.command.ts";
 import { CommentReactionRequested } from "../Comment/ReactToComment.command.ts";
@@ -91,30 +92,23 @@ export class Answering extends Domain.Decision(AnswerComment, {
     }
 
     if (cmd.authorKey !== null) {
-      const repeat = repeatPolicyOf(rule);
-      switch (repeat._tag) {
-        case "Once":
-          if (
-            rule.people.includes(cmd.authorKey) ||
-            rule.lastAnsweredAt?.[cmd.authorKey] !== undefined
-          ) {
-            return skip("samePerson");
-          }
-          break;
-        case "Cooldown": {
-          const previous = rule.lastAnsweredAt?.[cmd.authorKey];
-          if (
-            previous !== undefined &&
+      const authorKey = cmd.authorKey;
+      const repeatSkip = Match.valueTags(repeatPolicyOf(rule), {
+        Once: () =>
+          rule.people.includes(authorKey) || rule.lastAnsweredAt?.[authorKey] !== undefined
+            ? ("samePerson" as const)
+            : undefined,
+        Cooldown: (repeat) => {
+          const previous = rule.lastAnsweredAt?.[authorKey];
+          return previous !== undefined &&
             DateTime.toEpochMillis(now) - DateTime.toEpochMillis(previous) <
               repeat.hours * 3_600_000
-          ) {
-            return skip("cooldown");
-          }
-          break;
-        }
-        case "Always":
-          break;
-      }
+            ? ("cooldown" as const)
+            : undefined;
+        },
+        Always: () => undefined,
+      });
+      if (repeatSkip !== undefined) return skip(repeatSkip);
     }
 
     const day = DateTime.formatIsoDateUtc(now);

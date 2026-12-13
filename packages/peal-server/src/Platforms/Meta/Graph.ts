@@ -18,6 +18,7 @@ import { flow } from "effect/Function";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientError from "effect/http/HttpClientError";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
@@ -308,24 +309,26 @@ export const callRefusal = (
 ): Unavailable | RateLimited | TokenRefused | ContentRefused | MediaRefused => {
   if (failed._tag === "NoAnswer") return unanswered(failed.noAnswer);
   if (failed._tag === "Unreadable") return Unavailable.make({ code: "unreadableAnswer" });
-  const refusal = refusalOf(failed);
-  switch (refusal._tag) {
-    case "token":
-      // A permission the token lacks is refused again with any token the same sign-in gives:
-      // the call fails, and the account, which works for every other call, stays connected.
-      return refusal.permission ? ContentRefused.make({ code: refusal.code }) : TokenRefused.make();
-    case "rateLimited":
-      return RateLimited.make({ code: null, retryAfterMillis: refusal.retryAfterMillis });
-    case "unavailable":
-      return Unavailable.make({ code: refusal.code });
-    case "duplicate":
-      return ContentRefused.make({ code: "duplicate" });
-    case "gone":
-    case "refused":
-      return as === "media"
+  return Match.value(refusalOf(failed)).pipe(
+    Match.withReturnType<
+      Unavailable | RateLimited | TokenRefused | ContentRefused | MediaRefused
+    >(),
+    Match.tag("gone", "refused", (refusal) =>
+      as === "media"
         ? MediaRefused.make({ code: refusal.code })
-        : ContentRefused.make({ code: refusal.code });
-  }
+        : ContentRefused.make({ code: refusal.code }),
+    ),
+    Match.tagsExhaustive({
+      token: (refusal) =>
+        // A permission the token lacks is refused again with any token the same sign-in gives:
+        // the call fails, and the account, which works for every other call, stays connected.
+        refusal.permission ? ContentRefused.make({ code: refusal.code }) : TokenRefused.make(),
+      rateLimited: (refusal) =>
+        RateLimited.make({ code: null, retryAfterMillis: refusal.retryAfterMillis }),
+      unavailable: (refusal) => Unavailable.make({ code: refusal.code }),
+      duplicate: () => ContentRefused.make({ code: "duplicate" }),
+    }),
+  );
 };
 
 /**

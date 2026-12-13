@@ -17,6 +17,7 @@ import {
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { LinkedInOptions } from "peal-domain-publishing/Rules/TargetOptions";
@@ -200,39 +201,34 @@ const permalinkOf = (urn: string) =>
 const altTextOf = (altText: string) => (altText.trim() === "" ? {} : { altText });
 
 /** The `content` field of a post, from what it shows. */
-const contentOf = (content: Content) => {
-  switch (content._tag) {
-    case "Text":
-      return {};
-    case "Article":
-      return {
-        content: {
-          article: {
-            source: content.source,
-            title: content.title,
-            ...(content.description === null ? {} : { description: content.description }),
-            ...(content.thumbnail === null ? {} : { thumbnail: content.thumbnail }),
-          },
+const contentOf = (content: Content) =>
+  Match.valueTags(content, {
+    Text: () => ({}),
+    Article: ({ source, title, description, thumbnail }) => ({
+      content: {
+        article: {
+          source,
+          title,
+          ...(description === null ? {} : { description }),
+          ...(thumbnail === null ? {} : { thumbnail }),
         },
-      };
-    case "Images": {
-      const [only, ...others] = content.images;
+      },
+    }),
+    Images: ({ images }) => {
+      const [only, ...others] = images;
       return only !== undefined && others.length === 0
         ? { content: { media: { id: only.id, ...altTextOf(only.altText) } } }
         : {
             content: {
               multiImage: {
-                images: content.images.map(({ id, altText }) => ({ id, ...altTextOf(altText) })),
+                images: images.map(({ id, altText }) => ({ id, ...altTextOf(altText) })),
               },
             },
           };
-    }
-    case "Document":
-      return { content: { media: { id: content.document, title: content.title } } };
-    case "Video":
-      return { content: { media: { id: content.video } } };
-  }
-};
+    },
+    Document: ({ document, title }) => ({ content: { media: { id: document, title } } }),
+    Video: ({ video }) => ({ content: { media: { id: video } } }),
+  });
 
 /** The parts of a video upload in order, covering the file, each starting where the last ended; none otherwise. */
 const partsOf = (

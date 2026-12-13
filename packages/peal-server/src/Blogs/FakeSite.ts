@@ -92,21 +92,20 @@ export class FakeSite extends Context.Service<
   }
 >()("Peal/Blogs/FakeSite") {}
 
+const formatters: Readonly<
+  Record<SitePlatform, (content: Content, images: ReadonlyMap<MediaAssetId, string>) => string>
+> = {
+  wordpress: (content, images) => articleHtml(content.body, images),
+  wordpressCom: (content, images) => articleHtml(content.body, images),
+  devto: (content, images) => articleMarkdown(content.body, images, "forem"),
+  hashnode: (content, images) => articleMarkdown(content.body, images, "commonmark"),
+};
+
 const formatOf = (
   platform: SitePlatform,
   content: Content,
   images: ReadonlyMap<MediaAssetId, string>,
-) => {
-  switch (platform) {
-    case "wordpress":
-    case "wordpressCom":
-      return articleHtml(content.body, images);
-    case "devto":
-      return articleMarkdown(content.body, images, "forem");
-    case "hashnode":
-      return articleMarkdown(content.body, images, "commonmark");
-  }
-};
+) => formatters[platform](content, images);
 
 /** One more call of `kind` counted. */
 const counted = (kind: keyof FakeSiteCalls) => (state: FakeSiteState) =>

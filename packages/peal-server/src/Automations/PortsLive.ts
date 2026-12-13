@@ -1,6 +1,7 @@
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { AdAccountId } from "peal-domain-ads/AdAccount/AdAccount.id";
@@ -430,57 +431,56 @@ export const AutomationsAnnouncementsLive = Layer.effect(
     const context = yield* Effect.context<Publishing>();
 
     return Announcements.of({
-      announce: (fact) => {
-        switch (fact._tag) {
-          case "WorkflowRunStarted":
-            return publishEvent({
-              eventId: fact.eventId,
-              workspaceId: fact.workspaceId,
-              occurredAt: fact.occurredAt,
-              resourceId: fact.executionId,
+      announce: (fact) =>
+        Match.valueTags(fact, {
+          WorkflowRunStarted: (f) =>
+            publishEvent({
+              eventId: f.eventId,
+              workspaceId: f.workspaceId,
+              occurredAt: f.occurredAt,
+              resourceId: f.executionId,
               socialAccountIds: [],
               type: "workflow.run.started",
               data: {
-                workflowId: fact.workflowId,
-                executionId: fact.executionId,
-                triggerType: fact.triggerType,
-                startedAt: fact.occurredAt,
+                workflowId: f.workflowId,
+                executionId: f.executionId,
+                triggerType: f.triggerType,
+                startedAt: f.occurredAt,
               },
-            }).pipe(Effect.provide(context));
-          case "WorkflowRunCompleted":
-            return publishEvent({
-              eventId: fact.eventId,
-              workspaceId: fact.workspaceId,
-              occurredAt: fact.occurredAt,
-              resourceId: fact.executionId,
+            }).pipe(Effect.provide(context)),
+          WorkflowRunCompleted: (f) =>
+            publishEvent({
+              eventId: f.eventId,
+              workspaceId: f.workspaceId,
+              occurredAt: f.occurredAt,
+              resourceId: f.executionId,
               socialAccountIds: [],
               type: "workflow.run.completed",
               data: {
-                workflowId: fact.workflowId,
-                executionId: fact.executionId,
-                triggerType: fact.triggerType,
-                stepsExecuted: fact.stepsExecuted,
-                completedAt: fact.occurredAt,
+                workflowId: f.workflowId,
+                executionId: f.executionId,
+                triggerType: f.triggerType,
+                stepsExecuted: f.stepsExecuted,
+                completedAt: f.occurredAt,
               },
-            }).pipe(Effect.provide(context));
-          case "WorkflowRunFailed":
-            return publishEvent({
-              eventId: fact.eventId,
-              workspaceId: fact.workspaceId,
-              occurredAt: fact.occurredAt,
-              resourceId: fact.executionId,
+            }).pipe(Effect.provide(context)),
+          WorkflowRunFailed: (f) =>
+            publishEvent({
+              eventId: f.eventId,
+              workspaceId: f.workspaceId,
+              occurredAt: f.occurredAt,
+              resourceId: f.executionId,
               socialAccountIds: [],
               type: "workflow.run.failed",
               data: {
-                workflowId: fact.workflowId,
-                executionId: fact.executionId,
-                triggerType: fact.triggerType,
-                errorCode: fact.errorCode,
-                failedAt: fact.occurredAt,
+                workflowId: f.workflowId,
+                executionId: f.executionId,
+                triggerType: f.triggerType,
+                errorCode: f.errorCode,
+                failedAt: f.occurredAt,
               },
-            }).pipe(Effect.provide(context));
-        }
-      },
+            }).pipe(Effect.provide(context)),
+        }),
     });
   }),
 );

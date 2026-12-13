@@ -4,6 +4,7 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
@@ -350,31 +351,27 @@ export const memoryContactStore = (
           const found = state.contacts.get(id);
           if (found === undefined || found.workspaceId !== workspaceId) continue;
           affected += 1;
-          switch (action._tag) {
-            case "AddTags": {
-              const tags = normalizeTags([...found.tags, ...action.tags]);
+          Match.valueTags(action, {
+            AddTags: (a) => {
+              const tags = normalizeTags([...found.tags, ...a.tags]);
               state.contacts.set(id, { ...found, tags, updatedAt: at });
-              break;
-            }
-            case "RemoveTags": {
-              const remove = new Set(normalizeTags(action.tags));
+            },
+            RemoveTags: (a) => {
+              const remove = new Set(normalizeTags(a.tags));
               const tags = found.tags.filter((t) => !remove.has(t));
               state.contacts.set(id, { ...found, tags, updatedAt: at });
-              break;
-            }
-            case "SetSubscribed": {
+            },
+            SetSubscribed: (a) => {
               state.contacts.set(id, {
                 ...found,
-                isSubscribed: action.isSubscribed,
+                isSubscribed: a.isSubscribed,
                 updatedAt: at,
               });
-              break;
-            }
-            case "Delete": {
+            },
+            Delete: () => {
               state.contacts.delete(id);
-              break;
-            }
-          }
+            },
+          });
         }
         return { affected };
       }),

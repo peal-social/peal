@@ -197,6 +197,12 @@ export const AutomationSpec = Schema.Struct({
 });
 export type AutomationSpec = typeof AutomationSpec.Type;
 
+const durationUnitMs: ReadonlyMap<string, number> = new Map([
+  ["m", 60_000],
+  ["h", 3_600_000],
+  ["d", 86_400_000],
+]);
+
 /** Parse a compact duration string like `30m`, `24h`, `7d` into milliseconds; null if invalid. */
 export const parseDurationMs = (input: string): number | null => {
   const match = /^(?<value>\d+)(?<unit>[mhd])$/u.exec(input.trim());
@@ -204,16 +210,8 @@ export const parseDurationMs = (input: string): number | null => {
   const amount = Number(match.groups["value"]);
   const unit = match.groups["unit"];
   if (!Number.isSafeInteger(amount) || amount < 0) return null;
-  switch (unit) {
-    case "m":
-      return amount * 60_000;
-    case "h":
-      return amount * 3_600_000;
-    case "d":
-      return amount * 86_400_000;
-    default:
-      return null;
-  }
+  const factor = unit === undefined ? undefined : durationUnitMs.get(unit);
+  return factor === undefined ? null : amount * factor;
 };
 
 /** Maximum automations allowed per workspace. */

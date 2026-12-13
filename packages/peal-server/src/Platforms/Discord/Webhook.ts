@@ -3,6 +3,7 @@ import { Retry } from "@distilled.cloud/discord/Retry";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
@@ -142,15 +143,16 @@ export const refusalOf = (failure: Extract<SdkFailure, { readonly _tag: "Answere
   ) {
     return TokenRefused.make();
   }
-  switch (code) {
-    case codes.requestTooLarge:
-    case codes.fileTooLarge:
-      return MediaRefused.make({ code: "tooLarge" });
-    case codes.forumNeedsThread:
-      return ContentRefused.make({ code: "forumThreadNameRequired" });
-    case codes.threadsOnlyInForums:
-      return ContentRefused.make({ code: "threadNameNotTaken" });
-    default:
-      return ContentRefused.make({ code: `discord${code}` });
-  }
+  return Match.value(code).pipe(
+    Match.whenOr(codes.requestTooLarge, codes.fileTooLarge, () =>
+      MediaRefused.make({ code: "tooLarge" }),
+    ),
+    Match.when(codes.forumNeedsThread, () =>
+      ContentRefused.make({ code: "forumThreadNameRequired" }),
+    ),
+    Match.when(codes.threadsOnlyInForums, () =>
+      ContentRefused.make({ code: "threadNameNotTaken" }),
+    ),
+    Match.orElse((other) => ContentRefused.make({ code: `discord${other}` })),
+  );
 };

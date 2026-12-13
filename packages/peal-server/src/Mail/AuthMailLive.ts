@@ -1,6 +1,7 @@
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import {
   type AccountEmail,
@@ -31,32 +32,30 @@ const LetterheadSettings = Config.all({
 });
 
 /** Sign-in's message as peal-emails names it. */
-const accountEmailOf = (message: AuthMessage): AccountEmail => {
-  switch (message._tag) {
-    case "ConfirmEmail":
-      return { _tag: "VerifyEmail", to: message.to, locale: message.locale, url: message.url };
-    case "ResetPassword":
-      return { _tag: "ResetPassword", to: message.to, locale: message.locale, url: message.url };
-    case "Invitation":
-      return {
+const accountEmailOf = (message: AuthMessage): AccountEmail =>
+  Match.value(message).pipe(
+    Match.withReturnType<AccountEmail>(),
+    Match.tagsExhaustive({
+      ConfirmEmail: (m) => ({ _tag: "VerifyEmail", to: m.to, locale: m.locale, url: m.url }),
+      ResetPassword: (m) => ({ _tag: "ResetPassword", to: m.to, locale: m.locale, url: m.url }),
+      Invitation: (m) => ({
         _tag: "Invitation",
-        to: message.to,
-        locale: message.locale,
-        url: message.url,
-        inviterName: message.inviterName,
-        role: message.role,
-        workspaceName: message.workspaceName,
-      };
-    case "DataExported":
-      return {
+        to: m.to,
+        locale: m.locale,
+        url: m.url,
+        inviterName: m.inviterName,
+        role: m.role,
+        workspaceName: m.workspaceName,
+      }),
+      DataExported: (m) => ({
         _tag: "DataExported",
-        to: message.to,
-        locale: message.locale,
-        url: message.url,
-        via: message.via,
-      };
-  }
-};
+        to: m.to,
+        locale: m.locale,
+        url: m.url,
+        via: m.via,
+      }),
+    }),
+  );
 
 /**
  * Sign-in's {@link AuthMail}, written in the reader's language with

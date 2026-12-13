@@ -1,6 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import type * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import type { PostId } from "peal-domain-shared/Post.id";
 import type { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { PostApproved } from "../Approval/ApprovePost.command.ts";
@@ -89,42 +90,55 @@ export const TimingLive = Timing.toLayer(
       }
     });
 
-    return Effect.fn(function* ({ source, event }) {
-      switch (event._tag) {
-        case "PostScheduled": {
-          const post = yield* posts.get(source);
-          if (post._tag !== "Created") return;
-          yield* armTargets(source.id, event.revision, event.schedule, post.targets);
-          return;
-        }
-        case "PostApproved": {
-          const post = yield* posts.get(source);
-          if (event.late) {
-            yield* disarmAll(source.id, post._tag === "Created" ? post.targets : []);
-            return;
-          }
-          if (
-            post._tag === "Created" &&
-            post.status._tag === "Scheduled" &&
-            post.revision === event.revision
-          ) {
-            yield* armTargets(source.id, event.revision, post.status.schedule, post.targets);
-          }
-          return;
-        }
-        case "TargetDropped":
-          return yield* disarmId(source.id, targetDeadlineOf(source.id, event.targetId));
-        default: {
-          const post = yield* posts.get(source);
-          const targets = post._tag === "Created" ? post.targets : [];
-          // Disarm post-level deadline and every target deadline on cancel/unschedule/reject/delete.
-          yield* disarmId(source.id, deadlineOf(source.id));
-          for (const target of targets) {
-            yield* disarmId(source.id, targetDeadlineOf(source.id, target.targetId));
-          }
-          return;
-        }
-      }
-    });
+    return ({ source, event }) => {
+      const disarmPost = () =>
+        posts.get(source).pipe(
+          Effect.flatMap((post) => {
+            const targets = post._tag === "Created" ? post.targets : [];
+            // Disarm post-level deadline and every target deadline on cancel/unschedule/reject/delete.
+            return disarmId(source.id, deadlineOf(source.id)).pipe(
+              Effect.andThen(
+                Effect.forEach(
+                  targets,
+                  (target) => disarmId(source.id, targetDeadlineOf(source.id, target.targetId)),
+                  { concurrency: 1, discard: true },
+                ),
+              ),
+            );
+          }),
+        );
+
+      return Match.valueTags(event, {
+        PostScheduled: (e) =>
+          posts
+            .get(source)
+            .pipe(
+              Effect.flatMap((post) =>
+                post._tag !== "Created"
+                  ? Effect.void
+                  : armTargets(source.id, e.revision, e.schedule, post.targets),
+              ),
+            ),
+        PostApproved: (e) =>
+          posts.get(source).pipe(
+            Effect.flatMap((post) => {
+              if (e.late) return disarmAll(source.id, post._tag === "Created" ? post.targets : []);
+              if (
+                post._tag === "Created" &&
+                post.status._tag === "Scheduled" &&
+                post.revision === e.revision
+              ) {
+                return armTargets(source.id, e.revision, post.status.schedule, post.targets);
+              }
+              return Effect.void;
+            }),
+          ),
+        TargetDropped: (e) => disarmId(source.id, targetDeadlineOf(source.id, e.targetId)),
+        PostRejected: disarmPost,
+        PostUnscheduled: disarmPost,
+        PostCancelled: disarmPost,
+        PostDeleted: disarmPost,
+      });
+    };
   }),
 );

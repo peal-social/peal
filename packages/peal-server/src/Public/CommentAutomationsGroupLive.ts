@@ -2,6 +2,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import type * as Headers from "effect/http/Headers";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type {
@@ -78,42 +79,37 @@ type PublicLinkClicks = typeof AutomationLinkClicksSchema.Type;
 const isInboxPlatform = Schema.is(InboxPlatform);
 const decodeShortCode = Schema.decodeUnknownOption(ShortCode);
 
-const publicScopeOf = (scope: Scope): PublicScope => {
-  switch (scope._tag) {
-    case "Post":
-      return { type: "post", postId: scope.postId };
-    case "PlatformPost":
-      return {
-        type: "platform_post",
-        socialAccountId: scope.socialAccountId,
-        platformPostId: scope.platformPostId,
-      };
-    case "SocialAccount":
-      return { type: "social_account", socialAccountId: scope.socialAccountId };
-  }
-};
+const publicScopeOf = (scope: Scope): PublicScope =>
+  Match.valueTags(scope, {
+    Post: (s): PublicScope => ({ type: "post", postId: s.postId }),
+    PlatformPost: (s): PublicScope => ({
+      type: "platform_post",
+      socialAccountId: s.socialAccountId,
+      platformPostId: s.platformPostId,
+    }),
+    SocialAccount: (s): PublicScope => ({
+      type: "social_account",
+      socialAccountId: s.socialAccountId,
+    }),
+  });
 
-const publicRepeatOf = (repeat: RepeatPolicy): PublicRepeat => {
-  switch (repeat._tag) {
-    case "Once":
-      return { type: "once" };
-    case "Cooldown":
-      return { type: "cooldown", hours: repeat.hours };
-    case "Always":
-      return { type: "always" };
-  }
-};
+const publicRepeatOf = (repeat: RepeatPolicy): PublicRepeat =>
+  Match.valueTags(repeat, {
+    Once: (): PublicRepeat => ({ type: "once" }),
+    Cooldown: (r): PublicRepeat => ({ type: "cooldown", hours: r.hours }),
+    Always: (): PublicRepeat => ({ type: "always" }),
+  });
 
 const domainRepeatOf = (repeat: PublicRepeat | undefined): RepeatPolicy | undefined => {
   if (repeat === undefined) return undefined;
-  switch (repeat.type) {
-    case "once":
-      return { _tag: "Once" };
-    case "cooldown":
-      return { _tag: "Cooldown", hours: repeat.hours };
-    case "always":
-      return { _tag: "Always" };
-  }
+  return Match.value(repeat).pipe(
+    Match.withReturnType<RepeatPolicy>(),
+    Match.discriminatorsExhaustive("type")({
+      once: () => ({ _tag: "Once" }),
+      cooldown: (r) => ({ _tag: "Cooldown", hours: r.hours }),
+      always: () => ({ _tag: "Always" }),
+    }),
+  );
 };
 
 /** Extracts distinct Peal short-link codes appearing in an automation's DM and reply templates. */

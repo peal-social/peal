@@ -19,6 +19,7 @@ import {
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
@@ -647,24 +648,28 @@ export const youtubeAdapter = (settings: YouTubeSettings) =>
             Effect.orElseSucceed(() => true),
           );
         const settle = (standing: Standing): Effect.Effect<Outcome | "Expired", CallRefusal> =>
-          Effect.gen(function* () {
-            switch (standing._tag) {
-              case "Made":
-                return yield* finished(call, chosen, standing.video);
-              case "Expired":
-                return "Expired" as const;
-              case "TokenRefused":
-                // A 401 proves YouTube rejected the request before accepting bytes: propagate
-                // TokenRefused so the gate renews the token and resumes the journaled session.
-                return yield* TokenRefused.make();
-              case "Refused":
-                return yield* refused(standing.failed, quotaBuckets.uploads, settings.dailyUploads);
-              case "Incomplete":
-              case "NotKnown":
-                if (yield* finalSent()) return { _tag: "Unknown", reason: "noResponse" } as const;
-                return yield* Unavailable.make({ code: "uploadInterrupted" });
-            }
-          });
+          Match.value(standing).pipe(
+            Match.tag("Made", (s) => finished(call, chosen, s.video)),
+            Match.tag("Expired", () => Effect.succeed("Expired" as const)),
+            Match.tag("TokenRefused", () =>
+              // A 401 proves YouTube rejected the request before accepting bytes: propagate
+              // TokenRefused so the gate renews the token and resumes the journaled session.
+              Effect.fail(TokenRefused.make()),
+            ),
+            Match.tag("Refused", (s) =>
+              refused(s.failed, quotaBuckets.uploads, settings.dailyUploads),
+            ),
+            Match.tag("Incomplete", "NotKnown", () =>
+              finalSent().pipe(
+                Effect.flatMap((sent) =>
+                  sent
+                    ? Effect.succeed({ _tag: "Unknown", reason: "noResponse" } as const)
+                    : Effect.fail(Unavailable.make({ code: "uploadInterrupted" })),
+                ),
+              ),
+            ),
+            Match.exhaustive,
+          );
 
         const session = Option.map(
           Option.flatMap(kept, (found) => Option.fromNullOr(found.uploadId)),

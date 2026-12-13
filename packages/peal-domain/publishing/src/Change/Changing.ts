@@ -1,5 +1,6 @@
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import type { UserId } from "peal-domain-shared/User.id";
 import type { Written } from "../Post/PostState.ts";
 import type { Target } from "../Post/Target.ts";
@@ -167,8 +168,8 @@ export const endCall = (
       outcome: cmd.outcome,
       after,
     });
-  switch (decided._tag) {
-    case "Removed": {
+  return Match.valueTags(decided, {
+    Removed: (removed) => {
       const left = change.partsLeft.filter((part) => part.index !== cmd.part);
       if (left.length > 0) return [ended({ _tag: "Next" })];
       return [
@@ -176,56 +177,49 @@ export const endCall = (
         TargetRemoved.make({
           targetId: target.targetId,
           changeId: change.changeId,
-          alreadyGone: change.alreadyGone || decided.alreadyGone,
+          alreadyGone: change.alreadyGone || removed.alreadyGone,
         }),
       ];
-    }
-    case "Edited":
-      return [
-        ended({ _tag: "Stop" }),
-        TargetEdited.make({
-          targetId: target.targetId,
-          changeId: change.changeId,
-          part: cmd.part,
-          text: change.text ?? "",
-        }),
-      ];
-    case "Pinned":
-      return [
-        ended({ _tag: "Stop" }),
-        TargetPinned.make({ targetId: target.targetId, changeId: change.changeId }),
-      ];
-    case "Unpinned":
-      return [
-        ended({ _tag: "Stop" }),
-        TargetUnpinned.make({ targetId: target.targetId, changeId: change.changeId }),
-      ];
-    case "CommentsUpdated":
-      return [
-        ended({ _tag: "Stop" }),
-        TargetCommentsUpdated.make({
-          targetId: target.targetId,
-          changeId: change.changeId,
-          enabled: decided.enabled,
-        }),
-      ];
-    case "MetadataUpdated":
-      return [
-        ended({ _tag: "Stop" }),
-        TargetMetadataUpdated.make({ targetId: target.targetId, changeId: change.changeId }),
-      ];
-    case "Retry":
-      return [ended({ _tag: "Retry", delayMillis: Duration.toMillis(decided.delay) })];
-    case "Failed":
-      return [
-        ended({ _tag: "Stop" }),
-        ChangeFailed.make({
-          targetId: target.targetId,
-          changeId: change.changeId,
-          code: decided.code,
-        }),
-      ];
-  }
+    },
+    Edited: () => [
+      ended({ _tag: "Stop" }),
+      TargetEdited.make({
+        targetId: target.targetId,
+        changeId: change.changeId,
+        part: cmd.part,
+        text: change.text ?? "",
+      }),
+    ],
+    Pinned: () => [
+      ended({ _tag: "Stop" }),
+      TargetPinned.make({ targetId: target.targetId, changeId: change.changeId }),
+    ],
+    Unpinned: () => [
+      ended({ _tag: "Stop" }),
+      TargetUnpinned.make({ targetId: target.targetId, changeId: change.changeId }),
+    ],
+    CommentsUpdated: (updated) => [
+      ended({ _tag: "Stop" }),
+      TargetCommentsUpdated.make({
+        targetId: target.targetId,
+        changeId: change.changeId,
+        enabled: updated.enabled,
+      }),
+    ],
+    MetadataUpdated: () => [
+      ended({ _tag: "Stop" }),
+      TargetMetadataUpdated.make({ targetId: target.targetId, changeId: change.changeId }),
+    ],
+    Retry: (retry) => [ended({ _tag: "Retry", delayMillis: Duration.toMillis(retry.delay) })],
+    Failed: (failed) => [
+      ended({ _tag: "Stop" }),
+      ChangeFailed.make({
+        targetId: target.targetId,
+        changeId: change.changeId,
+        code: failed.code,
+      }),
+    ],
+  });
 };
 
 /**

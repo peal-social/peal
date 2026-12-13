@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as DateTime from "effect/DateTime";
+import * as Match from "effect/Match";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import {
   isOverdue,
@@ -65,32 +66,33 @@ export class Post extends Domain.Aggregate(
         // Only the turn due now: a late or repeated answer records nothing.
         if (s._tag !== "Tracked" || !same(s.next, cmd.due)) return [];
         const { due, result } = cmd;
-        switch (result) {
-          case "disconnected":
-          case "unsupported":
-            return [
-              PostRefreshed.make({ due, result, next: null }),
-              PostUntracked.make({ reason: result }),
-            ];
-          case "putOff":
-            return [PostRefreshed.make({ due, result, next: putOff(due) })];
-          default: {
-            // Missing read after read: gone from its platform, removed like a post Peal deleted, never tracked again.
-            if (result === "missing" && (s.missing ?? 0) + 1 >= missingReadsToRemove) {
-              return [
+        const scheduleNext = () => {
+          const next = nextPostRefresh(s.publishedAt, due, s.socialAccountId);
+          return next === null
+            ? [
                 PostRefreshed.make({ due, result, next: null }),
-                PostUntracked.make({ reason: "removed" }),
-              ];
-            }
-            const next = nextPostRefresh(s.publishedAt, due, s.socialAccountId);
-            return next === null
+                PostUntracked.make({ reason: "window" }),
+              ]
+            : [PostRefreshed.make({ due, result, next })];
+        };
+        return Match.value(result).pipe(
+          Match.whenOr("disconnected", "unsupported", (reason) => [
+            PostRefreshed.make({ due, result, next: null }),
+            PostUntracked.make({ reason }),
+          ]),
+          Match.when("putOff", () => [PostRefreshed.make({ due, result, next: putOff(due) })]),
+          Match.when("missing", () =>
+            // Missing read after read: gone from its platform, removed like a post Peal deleted, never tracked again.
+            (s.missing ?? 0) + 1 >= missingReadsToRemove
               ? [
                   PostRefreshed.make({ due, result, next: null }),
-                  PostUntracked.make({ reason: "window" }),
+                  PostUntracked.make({ reason: "removed" }),
                 ]
-              : [PostRefreshed.make({ due, result, next })];
-          }
-        }
+              : scheduleNext(),
+          ),
+          Match.whenOr("counted", "failed", "unpaid", "paused", scheduleNext),
+          Match.exhaustive,
+        );
       },
       UntrackPost: (s) => {
         if (s._tag === "Absent") return [PostRemoved.make()];

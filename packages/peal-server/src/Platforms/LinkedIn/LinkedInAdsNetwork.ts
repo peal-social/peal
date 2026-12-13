@@ -151,85 +151,71 @@ const writeFailure = (failed: Failed): ManagementWrites => {
   return readFailure(failed);
 };
 
-const accountStatusOf = (status: string | undefined): AccountStatus => {
-  switch ((status ?? "").toUpperCase()) {
-    case "ACTIVE":
-      return "active";
-    case "CANCELED":
-    case "DRAFT":
-    case "PENDING_DELETION":
-      return "closed";
-    case "CREATIVE_DISABLED":
-    case "BILLING_HOLD":
-      return "disabled";
-    default:
-      return "unknown";
-  }
+const accountStatuses: ReadonlyMap<string, AccountStatus> = new Map([
+  ["ACTIVE", "active"],
+  ["CANCELED", "closed"],
+  ["DRAFT", "closed"],
+  ["PENDING_DELETION", "closed"],
+  ["CREATIVE_DISABLED", "disabled"],
+  ["BILLING_HOLD", "disabled"],
+]);
+
+const accountStatusOf = (status: string | undefined): AccountStatus =>
+  accountStatuses.get((status ?? "").toUpperCase()) ?? "unknown";
+
+const entityStatuses: ReadonlyMap<string, AdEntityStatus> = new Map([
+  ["ACTIVE", "active"],
+  ["PAUSED", "paused"],
+  ["DRAFT", "paused"],
+  ["ARCHIVED", "archived"],
+  ["CANCELED", "archived"],
+  ["COMPLETED", "completed"],
+  ["PENDING_REVIEW", "inReview"],
+  ["REJECTED", "rejected"],
+]);
+
+const entityStatusOf = (status: string | undefined): AdEntityStatus =>
+  entityStatuses.get((status ?? "").toUpperCase()) ?? "other";
+
+const linkedInStatuses: Readonly<Record<AdWritableStatus, string>> = {
+  active: "ACTIVE",
+  paused: "PAUSED",
+  archived: "ARCHIVED",
 };
 
-const entityStatusOf = (status: string | undefined): AdEntityStatus => {
-  switch ((status ?? "").toUpperCase()) {
-    case "ACTIVE":
-      return "active";
-    case "PAUSED":
-    case "DRAFT":
-      return "paused";
-    case "ARCHIVED":
-    case "CANCELED":
-      return "archived";
-    case "COMPLETED":
-      return "completed";
-    case "PENDING_REVIEW":
-      return "inReview";
-    case "REJECTED":
-      return "rejected";
-    default:
-      return "other";
-  }
+const toLinkedInStatus = (status: AdWritableStatus): string => linkedInStatuses[status];
+
+const linkedInObjectives: Readonly<Record<AdObjective, string>> = {
+  awareness: "BRAND_AWARENESS",
+  traffic: "WEBSITE_VISITS",
+  engagement: "ENGAGEMENT",
+  leads: "LEAD_GENERATION",
+  appPromotion: "WEBSITE_VISITS",
+  sales: "WEBSITE_CONVERSIONS",
+  videoViews: "VIDEO_VIEWS",
+  messages: "WEBSITE_VISITS",
+  calls: "WEBSITE_VISITS",
 };
 
-const toLinkedInStatus = (status: AdWritableStatus): string => {
-  switch (status) {
-    case "active":
-      return "ACTIVE";
-    case "archived":
-      return "ARCHIVED";
-    default:
-      return "PAUSED";
-  }
+const toLinkedInObjective = (objective: AdObjective | undefined): string =>
+  objective === undefined ? "WEBSITE_VISITS" : linkedInObjectives[objective];
+
+const linkedInFacets: Readonly<Record<AdTargetingOptionType, string>> = {
+  jobTitle: "urn:li:adTargetingFacet:titles",
+  industry: "urn:li:adTargetingFacet:industries",
+  employer: "urn:li:adTargetingFacet:employers",
+  location: "urn:li:adTargetingFacet:locations",
+  interest: "urn:li:adTargetingFacet:skills",
+  behavior: "urn:li:adTargetingFacet:skills",
+  demographic: "urn:li:adTargetingFacet:skills",
+  locale: "urn:li:adTargetingFacet:skills",
+  keyword: "urn:li:adTargetingFacet:skills",
+  community: "urn:li:adTargetingFacet:skills",
+  other: "urn:li:adTargetingFacet:skills",
 };
 
-const toLinkedInObjective = (objective: AdObjective | undefined): string => {
-  switch (objective) {
-    case "awareness":
-      return "BRAND_AWARENESS";
-    case "engagement":
-      return "ENGAGEMENT";
-    case "leads":
-      return "LEAD_GENERATION";
-    case "videoViews":
-      return "VIDEO_VIEWS";
-    case "sales":
-      return "WEBSITE_CONVERSIONS";
-    default:
-      return "WEBSITE_VISITS";
-  }
-};
-
-const toLinkedInFacet = (type: AdTargetingOptionType | undefined): string => {
-  switch (type) {
-    case "jobTitle":
-      return "urn:li:adTargetingFacet:titles";
-    case "industry":
-      return "urn:li:adTargetingFacet:industries";
-    case "employer":
-      return "urn:li:adTargetingFacet:employers";
-    case "location":
-      return "urn:li:adTargetingFacet:locations";
-    default:
-      return "urn:li:adTargetingFacet:skills";
-  }
-};
+const toLinkedInFacet = (type: AdTargetingOptionType | undefined): string =>
+  type === undefined ? "urn:li:adTargetingFacet:skills" : linkedInFacets[type];
 
 const toLinkedInMoney = (minorUnits: number, currency: string) => ({
   amount: (minorUnits / 100).toFixed(2),

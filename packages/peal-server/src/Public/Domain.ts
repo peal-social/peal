@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect";
 import * as Headers from "effect/http/Headers";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Record from "effect/Record";
@@ -26,25 +27,22 @@ import { randomUuid } from "../RandomIds.ts";
 /** The errors the session and the permission guards answer, as the contract writes them. */
 export type CommonError = Unauthenticated | Forbidden | WorkspaceHeaderRequired | WorkspaceNotFound;
 
-const common = (error: {
-  readonly _tag: string;
-}): Effect.Effect<never, CommonError> | undefined => {
-  switch (error._tag) {
-    case "Unauthorized":
-    case "NotSignedIn":
-      return Effect.fail(Unauthenticated.make({}));
-    case "WorkspaceNotFound":
-      return Effect.fail(WorkspaceNotFound.make({}));
-    case "SecondStepRequired":
-      return Effect.fail(
+const common = (error: { readonly _tag: string }): Effect.Effect<never, CommonError> | undefined =>
+  Match.value(error._tag).pipe(
+    Match.withReturnType<Effect.Effect<never, CommonError> | undefined>(),
+    Match.whenOr("Unauthorized", "NotSignedIn", () => Effect.fail(Unauthenticated.make({}))),
+    Match.when("WorkspaceNotFound", () => Effect.fail(WorkspaceNotFound.make({}))),
+    Match.when("SecondStepRequired", () =>
+      Effect.fail(
         Forbidden.make({
           reason: "secondStepRequired",
           message:
             "This workspace requires two-step verification: turn it on for your account, then sign in again.",
         }),
-      );
-    case "MissingPermission":
-      return Effect.fail(
+      ),
+    ),
+    Match.when("MissingPermission", () =>
+      Effect.fail(
         Forbidden.make({
           reason: "missingPermission",
           permission:
@@ -54,19 +52,19 @@ const common = (error: {
               }
             ).permission ?? "",
         }),
-      );
-    case "PersonRequired":
-      return Effect.fail(
+      ),
+    ),
+    Match.when("PersonRequired", () =>
+      Effect.fail(
         Forbidden.make({
           reason: "personRequired",
           message:
             "Only a person in their own session may do this: not an API key, an application, or staff acting as them.",
         }),
-      );
-    default:
-      return undefined;
-  }
-};
+      ),
+    ),
+    Match.orElse(() => undefined),
+  );
 
 type ErrorClass = (new (props: any) => { readonly _tag: string }) & {
   readonly fields: Schema.Struct.Fields;

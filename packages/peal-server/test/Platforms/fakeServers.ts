@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Match from "effect/Match";
 import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
@@ -240,20 +241,20 @@ export const fakeBluesky = (
       return { status: 200, body: issue() };
     }
     if (refusing || !authorized(request, access)) return expired;
-    switch (method) {
-      case "app.bsky.actor.getProfile":
-        return {
-          status: 200,
-          body: {
-            did: account.did,
-            handle: account.handle,
-            displayName: "Synthetic Sky",
-            followersCount: 12,
-            followsCount: 3,
-            postsCount: records.length,
-          },
-        };
-      case "com.atproto.repo.uploadBlob":
+    return Match.value(method).pipe(
+      Match.withReturnType<Reply>(),
+      Match.when("app.bsky.actor.getProfile", () => ({
+        status: 200,
+        body: {
+          did: account.did,
+          handle: account.handle,
+          displayName: "Synthetic Sky",
+          followersCount: 12,
+          followsCount: 3,
+          postsCount: records.length,
+        },
+      })),
+      Match.when("com.atproto.repo.uploadBlob", () => {
         blobs.push({
           size: request.bytes.byteLength,
           mimeType: request.headers["content-type"] ?? "",
@@ -269,7 +270,8 @@ export const fakeBluesky = (
             },
           },
         };
-      case "com.atproto.repo.createRecord": {
+      }),
+      Match.when("com.atproto.repo.createRecord", () => {
         const body = request.json as {
           collection: string;
           rkey: string;
@@ -286,8 +288,8 @@ export const fakeBluesky = (
         const uri = `at://${account.did}/${body.collection}/${body.rkey}`;
         records.push({ collection: body.collection, rkey: body.rkey, uri, value: body.record });
         return { status: 200, body: { uri, cid: `bafy-synthetic-cid-${records.length}` } };
-      }
-      case "com.atproto.repo.getRecord": {
+      }),
+      Match.when("com.atproto.repo.getRecord", () => {
         const found = records.find(
           (each) =>
             each.collection === request.query.get("collection") &&
@@ -299,16 +301,16 @@ export const fakeBluesky = (
               status: 200,
               body: { uri: found.uri, cid: `bafy-synthetic-cid-${found.rkey}`, value: found.value },
             };
-      }
-      case "com.atproto.repo.deleteRecord": {
+      }),
+      Match.when("com.atproto.repo.deleteRecord", () => {
         const body = request.json as { collection: string; rkey: string };
         const index = records.findIndex(
           (each) => each.collection === body.collection && each.rkey === body.rkey,
         );
         if (index !== -1) records.splice(index, 1);
         return { status: 200, body: {} };
-      }
-      case "app.bsky.feed.getPosts": {
+      }),
+      Match.when("app.bsky.feed.getPosts", () => {
         const uri = request.query.get("uris") ?? "";
         const found = records.find((each) => each.uri === uri);
         return {
@@ -328,8 +330,8 @@ export const fakeBluesky = (
                   ],
           },
         };
-      }
-      case "app.bsky.feed.getPostThread": {
+      }),
+      Match.when("app.bsky.feed.getPostThread", () => {
         interface ThreadViewPost {
           readonly $type: "app.bsky.feed.defs#threadViewPost";
           readonly post: ReturnType<typeof postView>;
@@ -364,10 +366,9 @@ export const fakeBluesky = (
         return records.some((each) => each.uri === uri)
           ? { status: 200, body: { thread: node(uri) } }
           : { status: 400, body: { error: "NotFound", message: "synthetic: not found" } };
-      }
-      default:
-        return { status: 404, body: { error: "MethodNotImplemented" } };
-    }
+      }),
+      Match.orElse(() => ({ status: 404, body: { error: "MethodNotImplemented" } })),
+    );
   };
   return {
     origin,

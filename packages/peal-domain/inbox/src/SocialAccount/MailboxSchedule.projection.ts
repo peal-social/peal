@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import { SocialAccountGone } from "./ForgetSocialAccount.command.ts";
 import { MailboxIndex } from "./MailboxIndex.ts";
 import { MessagesTurnedOff } from "./MessagesTurnedOff.event.ts";
@@ -38,26 +39,22 @@ export const MailboxScheduleLive = MailboxSchedule.toLayer(
     return {
       write: Effect.fn(function* (batch) {
         for (const { key, event, envelope } of batch) {
-          switch (event._tag) {
-            case "MessagesTurnedOn":
-              yield* index.put({
+          yield* Match.value(event).pipe(
+            Match.tag("MessagesTurnedOn", (e) =>
+              index.put({
                 socialAccountId: key.id,
-                workspaceId: event.workspaceId,
-                platform: event.platform,
+                workspaceId: e.workspaceId,
+                platform: e.platform,
                 since: envelope.at,
                 nextReadAt: envelope.at,
-              });
-              break;
-            case "MessagesRead":
-            case "MessagesReadPutOff":
-            case "MessagesNudged":
-              yield* index.reschedule(key.id, event.nextReadAt);
-              break;
-            case "MessagesTurnedOff":
-            case "SocialAccountGone":
-              yield* index.remove(key.id);
-              break;
-          }
+              }),
+            ),
+            Match.tag("MessagesRead", "MessagesReadPutOff", "MessagesNudged", (e) =>
+              index.reschedule(key.id, e.nextReadAt),
+            ),
+            Match.tag("MessagesTurnedOff", "SocialAccountGone", () => index.remove(key.id)),
+            Match.exhaustive,
+          );
         }
       }),
       rewrite: Effect.fn(function* (batch) {

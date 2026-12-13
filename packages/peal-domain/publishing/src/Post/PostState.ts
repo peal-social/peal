@@ -1,4 +1,5 @@
 import * as DateTime from "effect/DateTime";
+import * as Match from "effect/Match";
 import * as Predicate from "effect/Predicate";
 import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
@@ -218,32 +219,31 @@ const withTarget = (
 const scheduleOfStatus = (status: Status) =>
   status._tag === "Draft" || status._tag === "Cancelled" ? null : status.schedule;
 
-const statusOf = (settlement: Settlement, target: Target, at: DateTime.Utc): TargetStatus => {
-  switch (settlement._tag) {
-    case "Published":
-      return {
-        _tag: "Published",
-        publishedAt: settlement.publishedAt,
-        platformPostId: settlement.platformPostId,
-        permalink: settlement.permalink,
-        keptPrivate: settlement.keptPrivate,
-        thumbnailNotSet: settlement.thumbnailNotSet,
-        ...(settlement.partsLeftOut === true ? { partsLeftOut: true } : {}),
-      };
-    case "Failed":
-      return { _tag: "Failed", failedAt: at, reason: settlement.reason, code: settlement.code };
-    case "Unconfirmed":
-      return {
-        _tag: "Unconfirmed",
-        attemptedAt: settlement.attemptedAt,
-        reason: settlement.reason,
-      };
-    case "Cancelled":
-      return target.status._tag === "Cancelled"
-        ? target.status
-        : { _tag: "Cancelled", cancelledAt: at };
-  }
-};
+const statusOf = (settlement: Settlement, target: Target, at: DateTime.Utc): TargetStatus =>
+  Match.valueTags(settlement, {
+    Published: (s): TargetStatus => ({
+      _tag: "Published",
+      publishedAt: s.publishedAt,
+      platformPostId: s.platformPostId,
+      permalink: s.permalink,
+      keptPrivate: s.keptPrivate,
+      thumbnailNotSet: s.thumbnailNotSet,
+      ...(s.partsLeftOut === true ? { partsLeftOut: true } : {}),
+    }),
+    Failed: (s): TargetStatus => ({
+      _tag: "Failed",
+      failedAt: at,
+      reason: s.reason,
+      code: s.code,
+    }),
+    Unconfirmed: (s): TargetStatus => ({
+      _tag: "Unconfirmed",
+      attemptedAt: s.attemptedAt,
+      reason: s.reason,
+    }),
+    Cancelled: (): TargetStatus =>
+      target.status._tag === "Cancelled" ? target.status : { _tag: "Cancelled", cancelledAt: at },
+  });
 
 export const fold = {
   PostCreated: (_: PostState, e: PostCreated): PostState => ({

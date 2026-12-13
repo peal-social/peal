@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import { Comment } from "../Comment/Comment.aggregate.ts";
 import { PrivateReplyConfirmed } from "../Comment/ConfirmPrivateReply.command.ts";
 import { ReplyConfirmed } from "../Comment/ConfirmReply.command.ts";
@@ -46,90 +47,81 @@ export const MatchDeliveryLive = MatchDelivery.toLayer(
     return {
       write: Effect.fn(function* (batch) {
         for (const { key, event, envelope } of batch) {
-          switch (event._tag) {
-            case "ReplyWritten":
-              if (event.automationId !== null) {
-                yield* index.attachPublicReply({
-                  automationId: event.automationId,
-                  commentId: key.id,
-                  publicReplyId: event.replyId,
-                  at: envelope.at,
-                });
-              }
-              break;
-            case "ReplySent":
-              yield* index.settleReply({
-                replyId: event.replyId,
+          yield* Match.valueTags(event, {
+            ReplyWritten: (e) =>
+              e.automationId === null
+                ? Effect.void
+                : index.attachPublicReply({
+                    automationId: e.automationId,
+                    commentId: key.id,
+                    publicReplyId: e.replyId,
+                    at: envelope.at,
+                  }),
+            ReplySent: (e) =>
+              index.settleReply({
+                replyId: e.replyId,
                 kind: "reply",
                 deliveryStatus: "sent",
                 failureCode: null,
                 at: envelope.at,
-              });
-              break;
-            case "ReplyFailed":
-              yield* index.settleReply({
-                replyId: event.replyId,
+              }),
+            ReplyFailed: (e) =>
+              index.settleReply({
+                replyId: e.replyId,
                 kind: "reply",
                 deliveryStatus: "failed",
-                failureCode: event.reason,
+                failureCode: e.reason,
                 at: envelope.at,
-              });
-              break;
-            case "ReplyUnconfirmed":
-              yield* index.settleReply({
-                replyId: event.replyId,
+              }),
+            ReplyUnconfirmed: (e) =>
+              index.settleReply({
+                replyId: e.replyId,
                 kind: "reply",
                 deliveryStatus: "unconfirmed",
-                failureCode: event.reason,
+                failureCode: e.reason,
                 at: envelope.at,
-              });
-              break;
-            case "ReplyConfirmed":
-              yield* index.settleReply({
-                replyId: event.replyId,
+              }),
+            ReplyConfirmed: (e) =>
+              index.settleReply({
+                replyId: e.replyId,
                 kind: "reply",
-                deliveryStatus: event.found ? "sent" : "failed",
-                failureCode: event.found ? null : "notSent",
+                deliveryStatus: e.found ? "sent" : "failed",
+                failureCode: e.found ? null : "notSent",
                 at: envelope.at,
-              });
-              break;
-            case "PrivateReplySent":
-              yield* index.settleReply({
-                replyId: event.replyId,
+              }),
+            PrivateReplySent: (e) =>
+              index.settleReply({
+                replyId: e.replyId,
                 kind: "dm",
                 deliveryStatus: "sent",
                 failureCode: null,
                 at: envelope.at,
-              });
-              break;
-            case "PrivateReplyFailed":
-              yield* index.settleReply({
-                replyId: event.replyId,
+              }),
+            PrivateReplyFailed: (e) =>
+              index.settleReply({
+                replyId: e.replyId,
                 kind: "dm",
                 deliveryStatus: "failed",
-                failureCode: event.reason,
+                failureCode: e.reason,
                 at: envelope.at,
-              });
-              break;
-            case "PrivateReplyUnconfirmed":
-              yield* index.settleReply({
-                replyId: event.replyId,
+              }),
+            PrivateReplyUnconfirmed: (e) =>
+              index.settleReply({
+                replyId: e.replyId,
                 kind: "dm",
                 deliveryStatus: "unconfirmed",
-                failureCode: event.reason,
+                failureCode: e.reason,
                 at: envelope.at,
-              });
-              break;
-            case "PrivateReplyConfirmed":
-              yield* index.settleReply({
-                replyId: event.replyId,
+              }),
+            PrivateReplyConfirmed: (e) =>
+              index.settleReply({
+                replyId: e.replyId,
                 kind: "dm",
-                deliveryStatus: event.found ? "sent" : "failed",
-                failureCode: event.found ? null : "notSent",
+                deliveryStatus: e.found ? "sent" : "failed",
+                failureCode: e.found ? null : "notSent",
                 at: envelope.at,
-              });
-              break;
-          }
+              }),
+          });
         }
       }),
       // DropAutomation removes the automation's match rows via Matching.rewrite.

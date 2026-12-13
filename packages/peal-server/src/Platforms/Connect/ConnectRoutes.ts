@@ -103,37 +103,28 @@ const listed = (platform: Platform, adapter: AnyAdapter) => ({
   },
 });
 
+const statusByTag: ReadonlyMap<string, number> = new Map([
+  ["Unauthorized", 401],
+  ["MissingPermission", 403],
+  ["NotConnectable", 404],
+  ["WorkspaceNotFound", 404],
+  ["AccountNotFound", 404],
+  ["LinkNotFound", 404],
+  ["AlreadyConnected", 409],
+  ["AccountIdTaken", 409],
+  ["ReconnectMismatch", 409],
+  ["ConnectLimited", 429],
+  ["Unavailable", 503],
+  ["RpcClientError", 503],
+  ["ConsistencyTimeout", 503],
+  ["InvalidConnectState", 400],
+  ["NotOffered", 400],
+  ["SchemaError", 400],
+  ["HttpServerError", 400],
+]);
+
 /** The status of each refusal: the platform's, the server's, the model's. */
-const statusOf = (tag: string): number => {
-  switch (tag) {
-    case "Unauthorized":
-      return 401;
-    case "MissingPermission":
-      return 403;
-    case "NotConnectable":
-    case "WorkspaceNotFound":
-    case "AccountNotFound":
-    case "LinkNotFound":
-      return 404;
-    case "AlreadyConnected":
-    case "AccountIdTaken":
-    case "ReconnectMismatch":
-      return 409;
-    case "ConnectLimited":
-      return 429;
-    case "Unavailable":
-    case "RpcClientError":
-    case "ConsistencyTimeout":
-      return 503;
-    case "InvalidConnectState":
-    case "NotOffered":
-    case "SchemaError":
-    case "HttpServerError":
-      return 400;
-    default:
-      return 422;
-  }
-};
+const statusOf = (tag: string): number => statusByTag.get(tag) ?? 422;
 
 /** A refusal as the browser reads it: its kind, and the reason the platform's refusals carry. */
 const refused = (failure: { readonly _tag: string }) =>

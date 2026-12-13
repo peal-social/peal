@@ -76,46 +76,42 @@ const idFromResource = (resourceName: string | undefined): string => {
   return parts.at(-1) ?? resourceName;
 };
 
-const toGoogleStatus = (status: AdWritableStatus): "ENABLED" | "PAUSED" | "REMOVED" => {
-  switch (status) {
-    case "active":
-      return "ENABLED";
-    case "archived":
-      return "REMOVED";
-    default:
-      return "PAUSED";
-  }
-};
+const googleStatusByWritable: Readonly<Record<AdWritableStatus, "ENABLED" | "PAUSED" | "REMOVED">> =
+  {
+    active: "ENABLED",
+    paused: "PAUSED",
+    archived: "REMOVED",
+  };
 
-const fromGoogleStatus = (status: string | undefined): AdEntityStatus => {
-  switch (status) {
-    case "ENABLED":
-      return "active";
-    case "PAUSED":
-      return "paused";
-    case "REMOVED":
-      return "archived";
-    default:
-      return "other";
-  }
+const toGoogleStatus = (status: AdWritableStatus): "ENABLED" | "PAUSED" | "REMOVED" =>
+  googleStatusByWritable[status];
+
+const entityStatusByGoogle: ReadonlyMap<string, AdEntityStatus> = new Map([
+  ["ENABLED", "active"],
+  ["PAUSED", "paused"],
+  ["REMOVED", "archived"],
+]);
+
+const fromGoogleStatus = (status: string | undefined): AdEntityStatus =>
+  status === undefined ? "other" : (entityStatusByGoogle.get(status) ?? "other");
+
+const channelTypeByObjective: Readonly<
+  Record<AdObjective, "SEARCH" | "DISPLAY" | "PERFORMANCE_MAX" | "DEMAND_GEN">
+> = {
+  awareness: "DISPLAY",
+  sales: "PERFORMANCE_MAX",
+  appPromotion: "PERFORMANCE_MAX",
+  videoViews: "DEMAND_GEN",
+  engagement: "DEMAND_GEN",
+  traffic: "SEARCH",
+  leads: "SEARCH",
+  messages: "SEARCH",
+  calls: "SEARCH",
 };
 
 const channelTypeFor = (
   objective: AdObjective,
-): "SEARCH" | "DISPLAY" | "PERFORMANCE_MAX" | "DEMAND_GEN" => {
-  switch (objective) {
-    case "awareness":
-      return "DISPLAY";
-    case "sales":
-    case "appPromotion":
-      return "PERFORMANCE_MAX";
-    case "videoViews":
-    case "engagement":
-      return "DEMAND_GEN";
-    default:
-      return "SEARCH";
-  }
-};
+): "SEARCH" | "DISPLAY" | "PERFORMANCE_MAX" | "DEMAND_GEN" => channelTypeByObjective[objective];
 
 const readOnly = NetworkRefused.make({ kind: "other", code: "readOnly" });
 const searchLimits = { maxBytes: 16 * 1024 * 1024, timeout: Duration.seconds(60) };

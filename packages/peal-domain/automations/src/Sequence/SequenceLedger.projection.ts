@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import { AutomationId } from "../Automation/Automation.id.ts";
 import { AutomationIndex } from "../Automation/AutomationIndex.ts";
 import { SequenceActivated } from "./ActivateSequence.command.ts";
@@ -46,120 +47,111 @@ export const SequenceLedgerLive = SequenceLedger.toLayer(
     return Effect.fn(function* (batch) {
       for (const { key, event, envelope } of batch) {
         const autoId = AutomationId.make(key.id);
-        switch (event._tag) {
-          case "SequenceCreated":
-            yield* store.putSequence({
-              sequenceId: key.id,
-              workspaceId: event.workspaceId,
-              name: event.spec.name,
-              description: event.spec.description ?? null,
-              status: event.status,
-              version: event.version,
-              spec: event.spec,
-              createdAt: envelope.at,
-              updatedAt: envelope.at,
-            });
-            yield* index.put({
-              automationId: autoId,
-              workspaceId: event.workspaceId,
-              kind: "sequence",
-              name: event.spec.name,
-              description: event.spec.description ?? null,
-              status: event.status,
-              version: event.version,
-              eventType: null,
-              scheduleInterval: null,
-              spec: null,
-              createdAt: envelope.at,
-              updatedAt: envelope.at,
-            });
-            break;
-          case "SequenceUpdated": {
-            const existing = yield* store.getSequence(key.id);
-            if (existing !== null) {
-              yield* store.putSequence({
-                ...existing,
-                name: event.spec.name,
-                description: event.spec.description ?? null,
-                version: event.version,
-                spec: event.spec,
+        const removeSequence = () =>
+          store.removeSequence(key.id).pipe(Effect.andThen(index.remove(autoId)));
+        const setSequenceStatus = (status: "active" | "paused", version: number) =>
+          store.getSequence(key.id).pipe(
+            Effect.flatMap((existing) =>
+              existing === null
+                ? Effect.void
+                : store
+                    .putSequence({
+                      ...existing,
+                      status,
+                      version,
+                      updatedAt: envelope.at,
+                    })
+                    .pipe(
+                      Effect.andThen(
+                        index.put({
+                          automationId: autoId,
+                          workspaceId: existing.workspaceId,
+                          kind: "sequence",
+                          name: existing.name,
+                          description: existing.description,
+                          status,
+                          version,
+                          eventType: null,
+                          scheduleInterval: null,
+                          spec: null,
+                          createdAt: existing.createdAt,
+                          updatedAt: envelope.at,
+                        }),
+                      ),
+                    ),
+            ),
+          );
+        yield* Match.valueTags(event, {
+          SequenceCreated: (created) =>
+            store
+              .putSequence({
+                sequenceId: key.id,
+                workspaceId: created.workspaceId,
+                name: created.spec.name,
+                description: created.spec.description ?? null,
+                status: created.status,
+                version: created.version,
+                spec: created.spec,
+                createdAt: envelope.at,
                 updatedAt: envelope.at,
-              });
-              yield* index.put({
-                automationId: autoId,
-                workspaceId: existing.workspaceId,
-                kind: "sequence",
-                name: event.spec.name,
-                description: event.spec.description ?? null,
-                status: existing.status,
-                version: event.version,
-                eventType: null,
-                scheduleInterval: null,
-                spec: null,
-                createdAt: existing.createdAt,
-                updatedAt: envelope.at,
-              });
-            }
-            break;
-          }
-          case "SequenceActivated": {
-            const existing = yield* store.getSequence(key.id);
-            if (existing !== null) {
-              yield* store.putSequence({
-                ...existing,
-                status: "active",
-                version: event.version,
-                updatedAt: envelope.at,
-              });
-              yield* index.put({
-                automationId: autoId,
-                workspaceId: existing.workspaceId,
-                kind: "sequence",
-                name: existing.name,
-                description: existing.description,
-                status: "active",
-                version: event.version,
-                eventType: null,
-                scheduleInterval: null,
-                spec: null,
-                createdAt: existing.createdAt,
-                updatedAt: envelope.at,
-              });
-            }
-            break;
-          }
-          case "SequencePaused": {
-            const existing = yield* store.getSequence(key.id);
-            if (existing !== null) {
-              yield* store.putSequence({
-                ...existing,
-                status: "paused",
-                version: event.version,
-                updatedAt: envelope.at,
-              });
-              yield* index.put({
-                automationId: autoId,
-                workspaceId: existing.workspaceId,
-                kind: "sequence",
-                name: existing.name,
-                description: existing.description,
-                status: "paused",
-                version: event.version,
-                eventType: null,
-                scheduleInterval: null,
-                spec: null,
-                createdAt: existing.createdAt,
-                updatedAt: envelope.at,
-              });
-            }
-            break;
-          }
-          case "SequenceDeleted":
-          case "SequenceErased":
-            yield* store.removeSequence(key.id);
-            yield* index.remove(autoId);
-            break;
-        }
+              })
+              .pipe(
+                Effect.andThen(
+                  index.put({
+                    automationId: autoId,
+                    workspaceId: created.workspaceId,
+                    kind: "sequence",
+                    name: created.spec.name,
+                    description: created.spec.description ?? null,
+                    status: created.status,
+                    version: created.version,
+                    eventType: null,
+                    scheduleInterval: null,
+                    spec: null,
+                    createdAt: envelope.at,
+                    updatedAt: envelope.at,
+                  }),
+                ),
+              ),
+          SequenceUpdated: (updated) =>
+            store.getSequence(key.id).pipe(
+              Effect.flatMap((existing) =>
+                existing === null
+                  ? Effect.void
+                  : store
+                      .putSequence({
+                        ...existing,
+                        name: updated.spec.name,
+                        description: updated.spec.description ?? null,
+                        version: updated.version,
+                        spec: updated.spec,
+                        updatedAt: envelope.at,
+                      })
+                      .pipe(
+                        Effect.andThen(
+                          index.put({
+                            automationId: autoId,
+                            workspaceId: existing.workspaceId,
+                            kind: "sequence",
+                            name: updated.spec.name,
+                            description: updated.spec.description ?? null,
+                            status: existing.status,
+                            version: updated.version,
+                            eventType: null,
+                            scheduleInterval: null,
+                            spec: null,
+                            createdAt: existing.createdAt,
+                            updatedAt: envelope.at,
+                          }),
+                        ),
+                      ),
+              ),
+            ),
+          SequenceActivated: (activated) => setSequenceStatus("active", activated.version),
+          SequencePaused: (paused) => setSequenceStatus("paused", paused.version),
+          SequenceDeleted: removeSequence,
+          SequenceErased: removeSequence,
+        });
       }
     });
   }),
@@ -185,67 +177,78 @@ export const EnrollmentLedgerLive = EnrollmentLedger.toLayer(
 
     return Effect.fn(function* (batch) {
       for (const { key, event, envelope } of batch) {
-        switch (event._tag) {
-          case "ContactEnrolled": {
-            const eventCycle = event.cycle ?? 1;
-            const existing = yield* store.getEnrollment(key.id);
-            if (existing !== null && enrollmentCycleOf(existing) >= eventCycle) break;
-            yield* store.putEnrollment({
-              enrollmentId: key.id,
-              workspaceId: event.workspaceId,
-              sequenceId: event.sequenceId,
-              contactId: event.contactId,
-              socialAccountId: event.socialAccountId,
-              conversationId: event.conversationId,
-              platform: event.platform,
-              status: "active",
-              cycle: eventCycle,
-              currentStepIndex: 0,
-              totalSteps: event.totalSteps,
-              nextDueAt: event.nextDueAt,
-              stopReason: null,
-              enrolledAt: envelope.at,
-              updatedAt: envelope.at,
-            });
-            break;
-          }
-          case "EnrollmentStepAdvanced": {
-            const existing = yield* store.getEnrollment(key.id);
-            if (existing === null || existing.status !== "active") break;
-            if (event.cycle !== undefined && enrollmentCycleOf(existing) !== event.cycle) break;
-            if (
-              existing.currentStepIndex > event.nextStepIndex ||
-              (existing.currentStepIndex === event.nextStepIndex && !event.completed)
-            ) {
-              break;
-            }
-            yield* store.putEnrollment({
-              ...existing,
-              cycle: event.cycle ?? enrollmentCycleOf(existing),
-              currentStepIndex: event.nextStepIndex,
-              nextDueAt: event.nextDueAt,
-              status: event.completed ? "completed" : "active",
-              updatedAt: envelope.at,
-            });
-            break;
-          }
-          case "EnrollmentStopped": {
-            const existing = yield* store.getEnrollment(key.id);
-            if (existing === null || existing.status !== "active") break;
-            if (event.cycle !== undefined && enrollmentCycleOf(existing) !== event.cycle) break;
-            yield* store.putEnrollment({
-              ...existing,
-              cycle: event.cycle ?? enrollmentCycleOf(existing),
-              status: "stopped",
-              nextDueAt: null,
-              stopReason: event.reason,
-              updatedAt: envelope.at,
-            });
-            break;
-          }
-          case "EnrollmentErased":
-            break;
-        }
+        yield* Match.valueTags(event, {
+          ContactEnrolled: (enrolled) => {
+            const eventCycle = enrolled.cycle ?? 1;
+            return store.getEnrollment(key.id).pipe(
+              Effect.flatMap((existing) =>
+                existing !== null && enrollmentCycleOf(existing) >= eventCycle
+                  ? Effect.void
+                  : store.putEnrollment({
+                      enrollmentId: key.id,
+                      workspaceId: enrolled.workspaceId,
+                      sequenceId: enrolled.sequenceId,
+                      contactId: enrolled.contactId,
+                      socialAccountId: enrolled.socialAccountId,
+                      conversationId: enrolled.conversationId,
+                      platform: enrolled.platform,
+                      status: "active",
+                      cycle: eventCycle,
+                      currentStepIndex: 0,
+                      totalSteps: enrolled.totalSteps,
+                      nextDueAt: enrolled.nextDueAt,
+                      stopReason: null,
+                      enrolledAt: envelope.at,
+                      updatedAt: envelope.at,
+                    }),
+              ),
+            );
+          },
+          EnrollmentStepAdvanced: (advanced) =>
+            store.getEnrollment(key.id).pipe(
+              Effect.flatMap((existing) => {
+                if (existing === null || existing.status !== "active") return Effect.void;
+                if (
+                  advanced.cycle !== undefined &&
+                  enrollmentCycleOf(existing) !== advanced.cycle
+                ) {
+                  return Effect.void;
+                }
+                if (
+                  existing.currentStepIndex > advanced.nextStepIndex ||
+                  (existing.currentStepIndex === advanced.nextStepIndex && !advanced.completed)
+                ) {
+                  return Effect.void;
+                }
+                return store.putEnrollment({
+                  ...existing,
+                  cycle: advanced.cycle ?? enrollmentCycleOf(existing),
+                  currentStepIndex: advanced.nextStepIndex,
+                  nextDueAt: advanced.nextDueAt,
+                  status: advanced.completed ? "completed" : "active",
+                  updatedAt: envelope.at,
+                });
+              }),
+            ),
+          EnrollmentStopped: (stopped) =>
+            store.getEnrollment(key.id).pipe(
+              Effect.flatMap((existing) => {
+                if (existing === null || existing.status !== "active") return Effect.void;
+                if (stopped.cycle !== undefined && enrollmentCycleOf(existing) !== stopped.cycle) {
+                  return Effect.void;
+                }
+                return store.putEnrollment({
+                  ...existing,
+                  cycle: stopped.cycle ?? enrollmentCycleOf(existing),
+                  status: "stopped",
+                  nextDueAt: null,
+                  stopReason: stopped.reason,
+                  updatedAt: envelope.at,
+                });
+              }),
+            ),
+          EnrollmentErased: () => Effect.void,
+        });
       }
     });
   }),

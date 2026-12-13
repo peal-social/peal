@@ -7,6 +7,7 @@ import * as Pins from "@distilled.cloud/slack/pins";
 import { Retry } from "@distilled.cloud/slack/Retry";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
@@ -190,32 +191,29 @@ const refusalOf = (failure: Answered, call: "post" | "upload"): CallRefusal | nu
 };
 
 /** A failed call that changes nothing anyone sees (an upload, a read, a change safe to make again). */
-const plainFailure = (failure: SdkFailure, call: "post" | "upload" = "upload"): CallRefusal => {
-  switch (failure._tag) {
-    case "NoAnswer":
-      return unanswered(failure.noAnswer);
-    case "Unreadable":
-      return Unavailable.make({ code: "unreadableAnswer" });
-    case "Answered":
-      return refusalOf(failure, call) ?? Unavailable.make({ code: `http${failure.status}` });
-  }
-};
+const plainFailure = (failure: SdkFailure, call: "post" | "upload" = "upload"): CallRefusal =>
+  Match.valueTags(failure, {
+    NoAnswer: ({ noAnswer }) => unanswered(noAnswer),
+    Unreadable: () => Unavailable.make({ code: "unreadableAnswer" }),
+    Answered: (answered) =>
+      refusalOf(answered, call) ?? Unavailable.make({ code: `http${answered.status}` }),
+  });
 
 /** The failed post: no answer, Slack's own trouble ("part of the operation may have succeeded") or an unreadable answer leave it unknown. */
-const postFailure = (failure: SdkFailure): Effect.Effect<Outcome, CallRefusal> => {
-  switch (failure._tag) {
-    case "NoAnswer":
-      return unknownOutcome(failure.noAnswer);
-    case "Unreadable":
-      return Effect.succeed({ _tag: "Unknown", reason: "unreadableResponse" });
-    case "Answered": {
-      const refusal = refusalOf(failure, "post");
-      return refusal === null
-        ? Effect.succeed({ _tag: "Unknown", reason: "noResponse" })
-        : Effect.fail(refusal);
-    }
-  }
-};
+const postFailure = (failure: SdkFailure): Effect.Effect<Outcome, CallRefusal> =>
+  Match.value(failure).pipe(
+    Match.withReturnType<Effect.Effect<Outcome, CallRefusal>>(),
+    Match.tagsExhaustive({
+      NoAnswer: ({ noAnswer }) => unknownOutcome(noAnswer),
+      Unreadable: () => Effect.succeed({ _tag: "Unknown", reason: "unreadableResponse" }),
+      Answered: (answered) => {
+        const refusal = refusalOf(answered, "post");
+        return refusal === null
+          ? Effect.succeed({ _tag: "Unknown", reason: "noResponse" })
+          : Effect.fail(refusal);
+      },
+    }),
+  );
 
 const reveal = (value: string | Redacted.Redacted<string>) =>
   Predicate.isString(value) ? value : Redacted.value(value);

@@ -1,3 +1,4 @@
+import * as Match from "effect/Match";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import type { Incoming, Reply } from "./fakeServers.ts";
@@ -446,9 +447,10 @@ export const fakeHashnode = (cdn: string) => {
     if (request.headers["authorization"] !== hashnodeToken) return refused("UNAUTHENTICATED");
     if (noPlan) return refused("FORBIDDEN", "This API needs the Pro plan on the publication");
     const input = (variables["input"] ?? {}) as HashnodeInput;
-    switch (name) {
-      case "PealMember":
-        return data({
+    return Match.value(name).pipe(
+      Match.withReturnType<Reply>(),
+      Match.when("PealMember", () =>
+        data({
           me: {
             id: "user-synthetic",
             username: "synthetic",
@@ -466,24 +468,25 @@ export const fakeHashnode = (cdn: string) => {
               ],
             },
           },
-        });
-      case "PealImageUpload": {
+        }),
+      ),
+      Match.when("PealImageUpload", () => {
         const key = `key-${next++}`;
         return data({
           createImageUploadURL: {
             presignedPut: { url: `${cdn}/put/${key}`, cdnUrl: `${cdn}/img/${key}`, key },
           },
         });
-      }
-      case "PealConfirmImage":
-        return data({
+      }),
+      Match.when("PealConfirmImage", () =>
+        data({
           confirmImageUpload: {
             ok: uploads.includes(String(input.key)),
             cdnUrl: `${cdn}/img/${String(input.key)}`,
           },
-        });
-      case "PealPublishPost":
-      case "PealCreateDraft": {
+        }),
+      ),
+      Match.whenOr("PealPublishPost", "PealCreateDraft", () => {
         const draft = name === "PealCreateDraft";
         const post: HashnodePost = {
           id: `post-${next++}`,
@@ -502,9 +505,8 @@ export const fakeHashnode = (cdn: string) => {
                 post: { id: post.id, url: `https://synthetic.hashnode.test/${post.id}` },
               },
             });
-      }
-      case "PealRecentPosts":
-      case "PealDrafts": {
+      }),
+      Match.whenOr("PealRecentPosts", "PealDrafts", () => {
         const draft = name === "PealDrafts";
         const edges = posts
           .values()
@@ -512,27 +514,24 @@ export const fakeHashnode = (cdn: string) => {
           .map((post) => ({ node: node(post) }))
           .toArray();
         return data({ publication: draft ? { drafts: { edges } } : { posts: { edges } } });
-      }
-      case "PealUpdatePost":
-      case "PealUpdateDraft": {
+      }),
+      Match.whenOr("PealUpdatePost", "PealUpdateDraft", () => {
         const id = String(input.id ?? input.draftId);
         const post = posts.find((each) => each.id === id && !each.removed);
         if (post === undefined) return refused("NOT_FOUND");
         post.title = String(input.title);
         post.markdown = String(input.contentMarkdown);
         return data({ ok: true });
-      }
-      case "PealRemovePost":
-      case "PealDeleteDraft": {
+      }),
+      Match.whenOr("PealRemovePost", "PealDeleteDraft", () => {
         const id = String(input.id ?? input.draftId);
         const post = posts.find((each) => each.id === id && !each.removed);
         if (post === undefined) return refused("NOT_FOUND");
         post.removed = true;
         return data({ ok: true });
-      }
-      default:
-        return refused("BAD_USER_INPUT");
-    }
+      }),
+      Match.orElse(() => refused("BAD_USER_INPUT")),
+    );
   };
   const cdnHost = (request: Incoming): Reply => {
     const key = /^\/put\/(?<key>.+)$/u.exec(request.path)?.groups?.["key"];

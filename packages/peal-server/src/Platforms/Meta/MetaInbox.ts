@@ -13,6 +13,7 @@ import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import type { DmButton, DmRichPayload } from "peal-domain-inbox/Automation/Actions";
@@ -483,16 +484,14 @@ const parseAttachments = (
     size: Predicate.isNumber(raw.size) && Number.isFinite(raw.size) ? Math.trunc(raw.size) : null,
   }));
 
-const messageButtonToMeta = (button: MessageButton) => {
-  switch (button.type) {
-    case "url":
-      return { type: "web_url", title: button.title, url: button.url };
-    case "postback":
-      return { type: "postback", title: button.title, payload: button.payload };
-    case "phone":
-      return { type: "phone_number", title: button.title, payload: button.phoneNumber };
-  }
-};
+const messageButtonToMeta = (button: MessageButton) =>
+  Match.value(button).pipe(
+    Match.discriminatorsExhaustive("type")({
+      url: (b) => ({ type: "web_url", title: b.title, url: b.url }),
+      postback: (b) => ({ type: "postback", title: b.title, payload: b.payload }),
+      phone: (b) => ({ type: "phone_number", title: b.title, payload: b.phoneNumber }),
+    }),
+  );
 
 const buildMetaMessageBody = (
   text: string,

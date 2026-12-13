@@ -6,6 +6,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalApi.api";
 import type { PostState } from "peal-domain-publishing/Post/PostState";
@@ -213,100 +214,103 @@ const makePostClaimsApp = (bug: string | undefined): PostClaimsApp => {
       month: MONTH,
     };
 
-    switch (action.op) {
-      case "scheduleCommit":
-        return labelTask(
-          `commit:${action.post}`,
-          claims.withClaim(args, (answer: ClaimResult) =>
-            Effect.gen(function* () {
-              if (answer._tag === "Refused") {
-                return { op: action.op, post: action.post, outcome: "refused" as const };
-              }
-              yield* Effect.yieldNow;
+    return Match.value(action).pipe(
+      Match.withReturnType<Effect.Effect<ClaimReply>>(),
+      Match.discriminatorsExhaustive("op")({
+        scheduleCommit: (a) =>
+          labelTask(
+            `commit:${a.post}`,
+            claims.withClaim(args, (answer: ClaimResult) =>
+              Effect.gen(function* () {
+                if (answer._tag === "Refused") {
+                  return { op: a.op, post: a.post, outcome: "refused" as const };
+                }
+                yield* Effect.yieldNow;
 
-              livePosts.set(action.post, scheduledState());
-              return { op: action.op, post: action.post, outcome: "committed" as const };
+                livePosts.set(a.post, scheduledState());
+                return { op: a.op, post: a.post, outcome: "committed" as const };
+              }),
+            ),
+          ),
+
+        scheduleFailPreCommit: (a) =>
+          labelTask(
+            `failPre:${a.post}`,
+            Effect.gen(function* () {
+              const exit = yield* Effect.exit(
+                claims.withClaim(args, (answer: ClaimResult) =>
+                  Effect.gen(function* () {
+                    if (answer._tag === "Refused") {
+                      return "refused" as const;
+                    }
+                    yield* Effect.yieldNow;
+                    return yield* Effect.fail("PreCommitRefusal" as const);
+                  }),
+                ),
+              );
+              if (Exit.isSuccess(exit)) {
+                return { op: a.op, post: a.post, outcome: "refused" as const };
+              }
+              const failure = exit.cause.reasons.find((reason) => reason._tag === "Fail")?.error;
+              if (failure === "PreCommitRefusal") {
+                return { op: a.op, post: a.post, outcome: "failed" as const };
+              }
+              return yield* Effect.failCause(exit.cause).pipe(Effect.orDie);
             }),
           ),
-        );
 
-      case "scheduleFailPreCommit":
-        return labelTask(
-          `failPre:${action.post}`,
-          Effect.gen(function* () {
-            const exit = yield* Effect.exit(
-              claims.withClaim(args, (answer: ClaimResult) =>
-                Effect.gen(function* () {
-                  if (answer._tag === "Refused") {
-                    return "refused" as const;
-                  }
-                  yield* Effect.yieldNow;
-                  return yield* Effect.fail("PreCommitRefusal" as const);
-                }),
-              ),
-            );
-            if (Exit.isSuccess(exit)) {
-              return { op: action.op, post: action.post, outcome: "refused" as const };
-            }
-            const failure = exit.cause.reasons.find((reason) => reason._tag === "Fail")?.error;
-            if (failure === "PreCommitRefusal") {
-              return { op: action.op, post: action.post, outcome: "failed" as const };
-            }
-            return yield* Effect.failCause(exit.cause).pipe(Effect.orDie);
-          }),
-        );
+        scheduleFailPostCommit: (a) =>
+          labelTask(
+            `failPost:${a.post}`,
+            Effect.gen(function* () {
+              const exit = yield* Effect.exit(
+                claims.withClaim(args, (answer: ClaimResult) =>
+                  Effect.gen(function* () {
+                    if (answer._tag === "Refused") {
+                      return "refused" as const;
+                    }
+                    yield* Effect.yieldNow;
+                    livePosts.set(a.post, scheduledState());
+                    yield* Effect.yieldNow;
+                    return yield* Effect.fail("ConsistencyTimeout" as const);
+                  }),
+                ),
+              );
+              if (Exit.isSuccess(exit)) {
+                return { op: a.op, post: a.post, outcome: "refused" as const };
+              }
+              const failure = exit.cause.reasons.find((reason) => reason._tag === "Fail")?.error;
+              if (failure === "ConsistencyTimeout") {
+                return { op: a.op, post: a.post, outcome: "failed" as const };
+              }
+              return yield* Effect.failCause(exit.cause).pipe(Effect.orDie);
+            }),
+          ),
 
-      case "scheduleFailPostCommit":
-        return labelTask(
-          `failPost:${action.post}`,
-          Effect.gen(function* () {
-            const exit = yield* Effect.exit(
-              claims.withClaim(args, (answer: ClaimResult) =>
-                Effect.gen(function* () {
-                  if (answer._tag === "Refused") {
-                    return "refused" as const;
-                  }
-                  yield* Effect.yieldNow;
-                  livePosts.set(action.post, scheduledState());
-                  yield* Effect.yieldNow;
-                  return yield* Effect.fail("ConsistencyTimeout" as const);
-                }),
-              ),
-            );
-            if (Exit.isSuccess(exit)) {
-              return { op: action.op, post: action.post, outcome: "refused" as const };
-            }
-            const failure = exit.cause.reasons.find((reason) => reason._tag === "Fail")?.error;
-            if (failure === "ConsistencyTimeout") {
-              return { op: action.op, post: action.post, outcome: "failed" as const };
-            }
-            return yield* Effect.failCause(exit.cause).pipe(Effect.orDie);
-          }),
-        );
+        unscheduleAndRelease: (a) =>
+          labelTask(
+            `unschedule:${a.post}`,
+            Effect.gen(function* () {
+              if (livePosts.has(a.post)) {
+                livePosts.set(a.post, draftState());
+              }
+              yield* claims.release(args);
 
-      case "unscheduleAndRelease":
-        return labelTask(
-          `unschedule:${action.post}`,
-          Effect.gen(function* () {
-            if (livePosts.has(action.post)) {
-              livePosts.set(action.post, draftState());
-            }
-            yield* claims.release(args);
+              return { op: a.op, post: a.post, outcome: "released" as const };
+            }),
+          ),
 
-            return { op: action.op, post: action.post, outcome: "released" as const };
-          }),
-        );
+        staleRelease: (a) =>
+          labelTask(
+            `staleRelease:${a.post}`,
+            Effect.gen(function* () {
+              yield* claims.release(args);
 
-      case "staleRelease":
-        return labelTask(
-          `staleRelease:${action.post}`,
-          Effect.gen(function* () {
-            yield* claims.release(args);
-
-            return { op: action.op, post: action.post, outcome: "released" as const };
-          }),
-        );
-    }
+              return { op: a.op, post: a.post, outcome: "released" as const };
+            }),
+          ),
+      }),
+    );
   };
 
   return {

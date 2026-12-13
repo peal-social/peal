@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import { Announcements } from "../Announcements.ts";
 import { ArticleSettled } from "../Send/EndCall.command.ts";
 import { Article } from "./Article.aggregate.ts";
@@ -34,26 +35,25 @@ export const AnnouncingLive = Announcing.toLayer(
         socialAccountId: article.socialAccountId,
         platform: article.platform,
       };
-      switch (event.settlement._tag) {
-        case "Published":
-          return yield* announcements.announce({
+      return yield* Match.valueTags(event.settlement, {
+        Published: (settlement) =>
+          announcements.announce({
             ...told,
             _tag: "Published",
-            platformPostId: event.settlement.platformPostId,
-            permalink: event.settlement.permalink,
-            publishedAt: event.settlement.publishedAt,
+            platformPostId: settlement.platformPostId,
+            permalink: settlement.permalink,
+            publishedAt: settlement.publishedAt,
             siteStatus: article.content.siteStatus,
-          });
-        case "Failed":
-          return yield* announcements.announce({
+          }),
+        Failed: (settlement) =>
+          announcements.announce({
             ...told,
             _tag: "Failed",
-            reason: event.settlement.reason,
-            code: event.settlement.code,
-          });
-        case "Unconfirmed":
-          return;
-      }
+            reason: settlement.reason,
+            code: settlement.code,
+          }),
+        Unconfirmed: () => Effect.void,
+      });
     });
   }),
 );

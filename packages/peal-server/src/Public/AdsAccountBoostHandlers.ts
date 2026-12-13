@@ -1,5 +1,6 @@
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import {
   defaultAdAccountPageSize,
@@ -307,21 +308,19 @@ export const withAccountBoostHandlers = (handlers: AdsGroupHandlers, ctx: AdsGro
             committed: planned.plan.committed,
           });
           if (admitted._tag !== "SpendCommitted") {
-            switch (admitted._tag) {
-              case "BoostExists":
-                return yield* BoostExists.make({ boostId: admitted.boostId });
-              case "SpendingOff":
-                return yield* SpendingOff.make({});
-              case "HeldElsewhere":
-                return yield* HeldElsewhere.make({});
-              case "CurrencyMismatch":
-                return yield* CurrencyMismatch.make({
-                  expected: admitted.expected,
-                  given: admitted.given,
-                });
-              case "CeilingExceeded":
-                return yield* ceilingExceeded(admitted);
-            }
+            return yield* Match.valueTags(admitted, {
+              BoostExists: (a) => Effect.fail(BoostExists.make({ boostId: a.boostId })),
+              SpendingOff: () => Effect.fail(SpendingOff.make({})),
+              HeldElsewhere: () => Effect.fail(HeldElsewhere.make({})),
+              CurrencyMismatch: (a) =>
+                Effect.fail(
+                  CurrencyMismatch.make({
+                    expected: a.expected,
+                    given: a.given,
+                  }),
+                ),
+              CeilingExceeded: (a) => Effect.fail(ceilingExceeded(a)),
+            });
           }
           const post = yield* publishingInternal.Outgoing.get(postId, { atLeast: [] }).pipe(
             Effect.orDie,

@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import { Snapshots } from "../Snapshots.ts";
 import { PostMoved } from "./MovePost.command.ts";
 import { Post } from "./Post.aggregate.ts";
@@ -28,27 +29,22 @@ export const PostLedgerLive = PostLedger.toLayer(
     return {
       write: Effect.fn(function* (batch) {
         for (const { key, event } of batch) {
-          switch (event._tag) {
-            case "PostTracked":
-              yield* snapshots.putPost({
+          yield* Match.valueTags(event, {
+            PostTracked: (e) =>
+              snapshots.putPost({
                 targetId: key.id,
-                postId: event.postId,
-                workspaceId: event.workspaceId,
-                socialAccountId: event.socialAccountId,
-                platform: event.platform,
-                platformPostId: event.platformPostId,
-                permalink: event.permalink,
-                publishedAt: event.publishedAt,
-                source: event.source,
-              });
-              break;
-            case "PostUntracked":
-              yield* snapshots.untrackPost(key.id, event.reason);
-              break;
-            case "PostMoved":
-              yield* snapshots.movePost(key.id, event.socialAccountId);
-              break;
-          }
+                postId: e.postId,
+                workspaceId: e.workspaceId,
+                socialAccountId: e.socialAccountId,
+                platform: e.platform,
+                platformPostId: e.platformPostId,
+                permalink: e.permalink,
+                publishedAt: e.publishedAt,
+                source: e.source,
+              }),
+            PostUntracked: (e) => snapshots.untrackPost(key.id, e.reason),
+            PostMoved: (e) => snapshots.movePost(key.id, e.socialAccountId),
+          });
         }
       }),
       rewrite: Effect.fn(function* (batch) {

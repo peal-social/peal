@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import { ConnectLink } from "./ConnectLink.aggregate.ts";
 import { LinkCreated } from "./CreateLink.command.ts";
 import { DropLink } from "./DropLink.rewrite.ts";
@@ -33,25 +34,30 @@ export const LinkLifetimeLive = LinkLifetime.toLayer(
 
     return Effect.fn(function* ({ source, event }) {
       const linkId = source.id;
-      switch (event._tag) {
-        case "LinkCreated":
-          yield* links.schedule(ExpireLink.make({ linkId }), {
-            at: event.expiresAt,
+      yield* Match.value(event).pipe(
+        Match.tag("LinkCreated", (created) =>
+          links.schedule(ExpireLink.make({ linkId }), {
+            at: created.expiresAt,
             commandId: `expire:${linkId}`,
-          });
-          return;
-        case "LinkForgotten":
-          yield* links
+          }),
+        ),
+        Match.tag("LinkForgotten", () =>
+          links
             .rewrite(source, DropLink.make(), { rewriteId: `drop:${linkId}` })
-            .pipe(Effect.orDie);
-          return;
-        default:
-          yield* slots.send(ReleaseLinkSlot.make({ workspaceId: event.workspaceId, linkId }));
-          yield* links.schedule(ForgetLink.make({ linkId }), {
-            after: retention,
-            commandId: `forget:${linkId}`,
-          });
-      }
+            .pipe(Effect.orDie),
+        ),
+        Match.tag("LinkCompleted", "LinkRevoked", "LinkExpired", (ended) =>
+          slots.send(ReleaseLinkSlot.make({ workspaceId: ended.workspaceId, linkId })).pipe(
+            Effect.flatMap(() =>
+              links.schedule(ForgetLink.make({ linkId }), {
+                after: retention,
+                commandId: `forget:${linkId}`,
+              }),
+            ),
+          ),
+        ),
+        Match.exhaustive,
+      );
     });
   }),
 );

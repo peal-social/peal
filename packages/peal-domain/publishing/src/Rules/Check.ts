@@ -1,3 +1,4 @@
+import * as Match from "effect/Match";
 import type { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import {
@@ -411,22 +412,18 @@ const partViolations = (
   ]);
 };
 
-const optionViolation = (on: On, problem: OptionProblem): Violation => {
-  switch (problem._tag) {
-    case "missing":
-      return { _tag: "optionMissing", ...on, field: problem.field };
-    case "invalid":
-      return { _tag: "optionInvalid", ...on, field: problem.field };
-    case "tooLong":
-      return {
-        _tag: "optionTooLong",
-        ...on,
-        field: problem.field,
-        length: problem.length,
-        maximum: problem.maximum,
-      };
-  }
-};
+const optionViolation = (on: On, problem: OptionProblem): Violation =>
+  Match.valueTags(problem, {
+    missing: (p): Violation => ({ _tag: "optionMissing", ...on, field: p.field }),
+    invalid: (p): Violation => ({ _tag: "optionInvalid", ...on, field: p.field }),
+    tooLong: (p): Violation => ({
+      _tag: "optionTooLong",
+      ...on,
+      field: p.field,
+      length: p.length,
+      maximum: p.maximum,
+    }),
+  });
 
 // Whether a frame `offset` milliseconds in lies within the video, when its length is known.
 const withinVideo = (offset: number | undefined, file: KnownFile): boolean =>
@@ -452,48 +449,46 @@ const mediaOptionViolations = (
 ): ReadonlyArray<Violation> => {
   if (options === undefined) return [];
   const shown = filesOf(first.media, files);
-  const refused = (): ReadonlyArray<string> => {
-    switch (options.platform) {
-      case "threads":
-        return options.linkAttachment !== undefined && first.media.length > 0
-          ? ["linkAttachment"]
-          : [];
-      case "tiktok": {
+  const refused = Match.value(options).pipe(
+    Match.withReturnType<ReadonlyArray<string>>(),
+    Match.discriminators("platform")({
+      threads: (o) =>
+        o.linkAttachment !== undefined && first.media.length > 0 ? ["linkAttachment"] : [],
+      tiktok: (o) => {
         const [head] = shown;
         if (head === undefined) return [];
         const video = shown.find((file) => kindOf(file.type) === "video");
         if (video !== undefined) {
           return [
-            ...(options.autoAddMusic === true ? ["autoAddMusic"] : []),
-            ...setAmong(options, ["photoCoverIndex", "photoTitle"]),
-            ...(withinVideo(options.videoCoverTimestampMs, video) ? [] : ["videoCoverTimestampMs"]),
+            ...(o.autoAddMusic === true ? ["autoAddMusic"] : []),
+            ...setAmong(o, ["photoCoverIndex", "photoTitle"]),
+            ...(withinVideo(o.videoCoverTimestampMs, video) ? [] : ["videoCoverTimestampMs"]),
           ];
         }
         return [
-          ...(options.photoCoverIndex !== undefined && options.photoCoverIndex >= shown.length
+          ...(o.photoCoverIndex !== undefined && o.photoCoverIndex >= shown.length
             ? ["photoCoverIndex"]
             : []),
-          ...setAmong(options, ["videoCoverTimestampMs"]),
+          ...setAmong(o, ["videoCoverTimestampMs"]),
         ];
-      }
-      case "instagram": {
-        if (options.format === "story") return [];
+      },
+      instagram: (o) => {
+        if (o.format === "story") return [];
         const [only] = shown;
         const reel =
           first.media.length === 1 && only !== undefined && kindOf(only.type) === "video";
-        if (!reel) return setAmong(options, instagramReelFields);
-        return withinVideo(options.thumbOffsetMs, only) ? [] : ["thumbOffsetMs"];
-      }
-      case "facebook":
-        return options.videoTitle !== undefined &&
-          options.format !== "story" &&
-          !shown.some((file) => kindOf(file.type) === "video")
+        if (!reel) return setAmong(o, instagramReelFields);
+        return withinVideo(o.thumbOffsetMs, only) ? [] : ["thumbOffsetMs"];
+      },
+      facebook: (o) =>
+        o.videoTitle !== undefined &&
+        o.format !== "story" &&
+        !shown.some((file) => kindOf(file.type) === "video")
           ? ["videoTitle"]
-          : [];
-      default:
-        return [];
-    }
-  };
+          : [],
+    }),
+    Match.orElse(() => []),
+  );
   const named = filesNamedBy(options).flatMap((wanted) => {
     const file = files.find((each) => each.assetId === wanted.assetId);
     return file === undefined ||
@@ -501,7 +496,7 @@ const mediaOptionViolations = (
       ? []
       : [wanted.field];
   });
-  return [...new Set([...refused(), ...named])]
+  return [...new Set([...refused, ...named])]
     .toSorted()
     .map((field) => ({ _tag: "optionInvalid" as const, ...on, field }));
 };

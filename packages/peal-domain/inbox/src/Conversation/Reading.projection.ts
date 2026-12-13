@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import { ConversationAccepted } from "./AcceptConversation.command.ts";
 import { Conversation } from "./Conversation.aggregate.ts";
 import { ConversationStore } from "./ConversationStore.ts";
@@ -37,20 +38,12 @@ export const ReadingLive = Reading.toLayer(
     return {
       write: Effect.fn(function* (batch) {
         for (const { key, event, envelope } of batch) {
-          switch (event._tag) {
-            case "ConversationMarkedRead":
-              yield* store.markRead(key.id, envelope.at);
-              break;
-            case "ConversationStatusChanged":
-              yield* store.setStatus(key.id, event.status);
-              break;
-            case "ConversationAccepted":
-              yield* store.acceptRequest(key.id);
-              break;
-            case "ConversationDeleted":
-              yield* store.deleteConversation(key.id);
-              break;
-          }
+          yield* Match.valueTags(event, {
+            ConversationMarkedRead: () => store.markRead(key.id, envelope.at),
+            ConversationStatusChanged: (e) => store.setStatus(key.id, e.status),
+            ConversationAccepted: () => store.acceptRequest(key.id),
+            ConversationDeleted: () => store.deleteConversation(key.id),
+          });
         }
       }),
       rewrite: Effect.fn(function* () {}),

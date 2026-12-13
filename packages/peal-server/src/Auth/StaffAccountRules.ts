@@ -1,4 +1,5 @@
 import * as DateTime from "effect/DateTime";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 
 // What staff may do to an account, read before Better Auth is asked: the
@@ -88,26 +89,29 @@ export const refusalOf = (
   request: RuledRequest,
   now: DateTime.Utc,
 ): Option.Option<ActionRefusal> => {
-  switch (request.action) {
-    case "ban":
-      if (target.userId === staffId) return Option.some("self");
-      if (target.banned) return Option.some("banned");
-      return Option.exists(request.expiresAt, (end) => !DateTime.isGreaterThan(end, now))
-        ? Option.some("expired")
-        : Option.none();
-    case "unban":
-      return target.banned ? Option.none() : Option.some("notBanned");
-    case "impersonate":
-      if (target.userId === staffId) return Option.some("self");
-      if (target.staff) return Option.some("staff");
-      return target.banned ? Option.some("banned") : Option.none();
-    case "signOut":
-      return target.userId === staffId ? Option.some("self") : Option.none();
-    case "resendConfirmation":
-      return target.confirmed ? Option.some("confirmed") : Option.none();
-    case "resetTwoStep":
-      if (target.userId === staffId) return Option.some("self");
-      if (target.staff) return Option.some("staff");
-      return target.twoStep ? Option.none() : Option.some("noTwoStep");
+  if (request.action === "ban") {
+    if (target.userId === staffId) return Option.some("self");
+    if (target.banned) return Option.some("banned");
+    return Option.exists(request.expiresAt, (end) => !DateTime.isGreaterThan(end, now))
+      ? Option.some("expired")
+      : Option.none();
   }
+  return Match.value(request.action).pipe(
+    Match.withReturnType<Option.Option<ActionRefusal>>(),
+    Match.literalsExhaustive({
+      unban: () => (target.banned ? Option.none() : Option.some("notBanned")),
+      impersonate: () => {
+        if (target.userId === staffId) return Option.some("self");
+        if (target.staff) return Option.some("staff");
+        return target.banned ? Option.some("banned") : Option.none();
+      },
+      signOut: () => (target.userId === staffId ? Option.some("self") : Option.none()),
+      resendConfirmation: () => (target.confirmed ? Option.some("confirmed") : Option.none()),
+      resetTwoStep: () => {
+        if (target.userId === staffId) return Option.some("self");
+        if (target.staff) return Option.some("staff");
+        return target.twoStep ? Option.none() : Option.some("noTwoStep");
+      },
+    }),
+  );
 };

@@ -120,41 +120,32 @@ const fromTikTokStatus = (status: WireValue): AdEntityStatus => {
   return "paused";
 };
 
-const toTikTokObjective = (objective: AdObjective | undefined): string => {
-  switch (objective) {
-    case "awareness":
-      return "REACH";
-    case "leads":
-      return "LEAD_GENERATION";
-    case "sales":
-      return "WEB_CONVERSIONS";
-    case "appPromotion":
-      return "APP_PROMOTION";
-    case "engagement":
-      return "VIDEO_VIEWS";
-    default:
-      return "TRAFFIC";
-  }
+const tikTokObjectiveByObjective: Readonly<Record<AdObjective, string>> = {
+  awareness: "REACH",
+  leads: "LEAD_GENERATION",
+  sales: "WEB_CONVERSIONS",
+  appPromotion: "APP_PROMOTION",
+  engagement: "VIDEO_VIEWS",
+  traffic: "TRAFFIC",
+  videoViews: "TRAFFIC",
+  messages: "TRAFFIC",
+  calls: "TRAFFIC",
 };
 
-const mapBreakdownDimension = (dim: string): string => {
-  switch (dim.toLowerCase()) {
-    case "age":
-      return "age";
-    case "gender":
-      return "gender";
-    case "country":
-      return "country_code";
-    case "region":
-      return "province_id";
-    case "publisher_platform":
-      return "placement";
-    case "device_platform":
-      return "platform";
-    default:
-      return dim;
-  }
-};
+const toTikTokObjective = (objective: AdObjective | undefined): string =>
+  objective === undefined ? "TRAFFIC" : tikTokObjectiveByObjective[objective];
+
+const tikTokBreakdownByDimension: ReadonlyMap<string, string> = new Map([
+  ["age", "age"],
+  ["gender", "gender"],
+  ["country", "country_code"],
+  ["region", "province_id"],
+  ["publisher_platform", "placement"],
+  ["device_platform", "platform"],
+]);
+
+const mapBreakdownDimension = (dim: string): string =>
+  tikTokBreakdownByDimension.get(dim.toLowerCase()) ?? dim;
 
 const TikTokErrorCode = Schema.Struct({
   code: Schema.optional(Schema.Union([Schema.Finite, Schema.String])),

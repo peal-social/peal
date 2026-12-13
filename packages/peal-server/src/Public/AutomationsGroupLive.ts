@@ -1,6 +1,7 @@
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
@@ -389,14 +390,15 @@ export const AutomationsGroupLive = HttpApiBuilder.group(PublicApi, "automations
             return yield* AutomationTemplateNotFound.make({ templateId });
           }
           const now = yield* DateTime.now;
-          const results: Array<{
+          type InstallResult = {
             readonly index: number;
             readonly ok: boolean;
             readonly id: string | null;
             readonly kind: TemplateRow["kind"];
             readonly errorCode: string | null;
             readonly violations: Array<string>;
-          }> = [];
+          };
+          const results: Array<InstallResult> = [];
 
           for (let index = 0; index < payload.targets.length; index += 1) {
             const target = payload.targets[index]!;
@@ -416,32 +418,77 @@ export const AutomationsGroupLive = HttpApiBuilder.group(PublicApi, "automations
               { templateId, index, candidate, at: DateTime.toEpochMillis(now) },
               templateId,
             );
-
-            switch (found.kind) {
-              case "event":
-              case "schedule": {
-                const decoded = yield* decodeSpec(candidate).pipe(
-                  Effect.map((spec) => ({ ok: true as const, spec })),
-                  Effect.orElseSucceed(() => ({ ok: false as const })),
-                );
-                if (!decoded.ok) {
-                  results.push({
-                    index,
-                    ok: false,
-                    id: null,
-                    kind: found.kind,
-                    errorCode: "invalid_automation_spec",
-                    violations: ["Template overrides produced an invalid automation spec."],
-                  });
-                  break;
-                }
-                const automationId = AutomationId.make(`auto_${yield* idOf(`t${index}`)}`);
-                const created = yield* automations
-                  .CreateAutomation(
+            const installWith = <
+              Spec,
+              DecodeErr,
+              DecodeR,
+              CreateA,
+              CreateErr extends { readonly _tag: string },
+              CreateR,
+              Id extends string,
+            >(options: {
+              readonly decode: Effect.Effect<Spec, DecodeErr, DecodeR>;
+              readonly invalidCode: string;
+              readonly invalidMessage: string;
+              readonly makeId: (raw: string) => Id;
+              readonly create: (id: Id, spec: Spec) => Effect.Effect<CreateA, CreateErr, CreateR>;
+            }) =>
+              options.decode.pipe(
+                Effect.map((spec) => ({ ok: true as const, spec })),
+                Effect.orElseSucceed(() => ({ ok: false as const })),
+                Effect.flatMap((decoded) => {
+                  if (!decoded.ok) {
+                    return Effect.succeed<InstallResult>({
+                      index,
+                      ok: false,
+                      id: null,
+                      kind: found.kind,
+                      errorCode: options.invalidCode,
+                      violations: [options.invalidMessage],
+                    });
+                  }
+                  return idOf(`t${index}`).pipe(
+                    Effect.flatMap((raw) => {
+                      const id = options.makeId(raw);
+                      return options.create(id, decoded.spec).pipe(
+                        Effect.as<InstallResult>({
+                          index,
+                          ok: true,
+                          id,
+                          kind: found.kind,
+                          errorCode: null,
+                          violations: [],
+                        }),
+                        Effect.catch((err) =>
+                          Effect.succeed<InstallResult>({
+                            index,
+                            ok: false,
+                            id: null,
+                            kind: found.kind,
+                            errorCode: err._tag,
+                            violations:
+                              "violations" in err && Array.isArray(err.violations)
+                                ? [...(err.violations as ReadonlyArray<string>)]
+                                : [],
+                          }),
+                        ),
+                      );
+                    }),
+                  );
+                }),
+              );
+            const installAutomation = () =>
+              installWith({
+                decode: decodeSpec(candidate),
+                invalidCode: "invalid_automation_spec",
+                invalidMessage: "Template overrides produced an invalid automation spec.",
+                makeId: (raw) => AutomationId.make(`auto_${raw}`),
+                create: (automationId, spec) =>
+                  automations.CreateAutomation(
                     {
                       automationId,
                       workspaceId,
-                      spec: decoded.spec,
+                      spec,
                       ...(target.activate === undefined ? {} : { activate: target.activate }),
                     },
                     {
@@ -449,237 +496,78 @@ export const AutomationsGroupLive = HttpApiBuilder.group(PublicApi, "automations
                       ...(commandId === undefined ? {} : { commandId }),
                       consistency: "strong",
                     },
-                  )
-                  .pipe(
-                    Effect.as({ ok: true as const, id: automationId }),
-                    Effect.catch((err) =>
-                      Effect.succeed({
-                        ok: false as const,
-                        code: err._tag,
-                        violations:
-                          "violations" in err && Array.isArray(err.violations)
-                            ? [...(err.violations as ReadonlyArray<string>)]
-                            : [],
-                      }),
-                    ),
-                  );
-                results.push(
-                  created.ok
-                    ? {
-                        index,
-                        ok: true,
-                        id: created.id,
-                        kind: found.kind,
-                        errorCode: null,
-                        violations: [],
-                      }
-                    : {
-                        index,
-                        ok: false,
-                        id: null,
-                        kind: found.kind,
-                        errorCode: created.code,
-                        violations: created.violations,
-                      },
-                );
-                break;
-              }
-              case "sequence": {
-                const decoded = yield* decodeSequenceSpec(candidate).pipe(
-                  Effect.map((spec) => ({ ok: true as const, spec })),
-                  Effect.orElseSucceed(() => ({ ok: false as const })),
-                );
-                if (!decoded.ok) {
-                  results.push({
-                    index,
-                    ok: false,
-                    id: null,
-                    kind: found.kind,
-                    errorCode: "invalid_sequence_spec",
-                    violations: ["Template overrides produced an invalid sequence spec."],
-                  });
-                  break;
-                }
-                const sequenceId = SequenceId.make(`seq_${yield* idOf(`t${index}`)}`);
-                const created = yield* automations
-                  .CreateSequence(
-                    {
-                      sequenceId,
-                      workspaceId,
-                      spec: decoded.spec,
-                      ...(target.activate === undefined ? {} : { activate: target.activate }),
-                    },
-                    {
-                      ...asCaller,
-                      ...(commandId === undefined ? {} : { commandId }),
-                      consistency: "strong",
-                    },
-                  )
-                  .pipe(
-                    Effect.as({ ok: true as const, id: sequenceId }),
-                    Effect.catch((err) =>
-                      Effect.succeed({
-                        ok: false as const,
-                        code: err._tag,
-                        violations:
-                          "violations" in err && Array.isArray(err.violations)
-                            ? [...(err.violations as ReadonlyArray<string>)]
-                            : [],
-                      }),
-                    ),
-                  );
-                results.push(
-                  created.ok
-                    ? {
-                        index,
-                        ok: true,
-                        id: created.id,
-                        kind: found.kind,
-                        errorCode: null,
-                        violations: [],
-                      }
-                    : {
-                        index,
-                        ok: false,
-                        id: null,
-                        kind: found.kind,
-                        errorCode: created.code,
-                        violations: created.violations,
-                      },
-                );
-                break;
-              }
-              case "workflow": {
-                const decoded = yield* decodeWorkflowSpec(candidate).pipe(
-                  Effect.map((spec) => ({ ok: true as const, spec })),
-                  Effect.orElseSucceed(() => ({ ok: false as const })),
-                );
-                if (!decoded.ok) {
-                  results.push({
-                    index,
-                    ok: false,
-                    id: null,
-                    kind: found.kind,
-                    errorCode: "invalid_workflow_graph",
-                    violations: ["Template overrides produced an invalid workflow graph."],
-                  });
-                  break;
-                }
-                const workflowId = WorkflowId.make(`wf_${yield* idOf(`t${index}`)}`);
-                const created = yield* automations
-                  .CreateWorkflow(
-                    {
-                      workflowId,
-                      workspaceId,
-                      spec: decoded.spec,
-                      ...(target.activate === undefined ? {} : { activate: target.activate }),
-                    },
-                    {
-                      ...asCaller,
-                      ...(commandId === undefined ? {} : { commandId }),
-                      consistency: "strong",
-                    },
-                  )
-                  .pipe(
-                    Effect.as({ ok: true as const, id: workflowId }),
-                    Effect.catch((err) =>
-                      Effect.succeed({
-                        ok: false as const,
-                        code: err._tag,
-                        violations:
-                          "violations" in err && Array.isArray(err.violations)
-                            ? [...(err.violations as ReadonlyArray<string>)]
-                            : [],
-                      }),
-                    ),
-                  );
-                results.push(
-                  created.ok
-                    ? {
-                        index,
-                        ok: true,
-                        id: created.id,
-                        kind: found.kind,
-                        errorCode: null,
-                        violations: [],
-                      }
-                    : {
-                        index,
-                        ok: false,
-                        id: null,
-                        kind: found.kind,
-                        errorCode: created.code,
-                        violations: created.violations,
-                      },
-                );
-                break;
-              }
-              case "ad_rule": {
-                const decoded = yield* decodeAdRuleSpec(candidate).pipe(
-                  Effect.map((spec) => ({ ok: true as const, spec })),
-                  Effect.orElseSucceed(() => ({ ok: false as const })),
-                );
-                if (!decoded.ok) {
-                  results.push({
-                    index,
-                    ok: false,
-                    id: null,
-                    kind: found.kind,
-                    errorCode: "invalid_ad_rule_spec",
-                    violations: ["Template overrides produced an invalid ad rule spec."],
-                  });
-                  break;
-                }
-                const ruleId = AdRuleId.make(`adr_${yield* idOf(`t${index}`)}`);
-                const created = yield* automations
-                  .CreateAdRule(
-                    {
-                      ruleId,
-                      workspaceId,
-                      spec: decoded.spec,
-                      ...(target.activate === undefined ? {} : { activate: target.activate }),
-                    },
-                    {
-                      ...asCaller,
-                      ...(commandId === undefined ? {} : { commandId }),
-                      consistency: "strong",
-                    },
-                  )
-                  .pipe(
-                    Effect.as({ ok: true as const, id: ruleId }),
-                    Effect.catch((err) =>
-                      Effect.succeed({
-                        ok: false as const,
-                        code: err._tag,
-                        violations:
-                          "violations" in err && Array.isArray(err.violations)
-                            ? [...(err.violations as ReadonlyArray<string>)]
-                            : [],
-                      }),
-                    ),
-                  );
-                results.push(
-                  created.ok
-                    ? {
-                        index,
-                        ok: true,
-                        id: created.id,
-                        kind: found.kind,
-                        errorCode: null,
-                        violations: [],
-                      }
-                    : {
-                        index,
-                        ok: false,
-                        id: null,
-                        kind: found.kind,
-                        errorCode: created.code,
-                        violations: created.violations,
-                      },
-                );
-                break;
-              }
-            }
+                  ),
+              });
+            const installed = yield* Match.value(found.kind).pipe(
+              Match.literalsExhaustive({
+                event: installAutomation,
+                schedule: installAutomation,
+                sequence: () =>
+                  installWith({
+                    decode: decodeSequenceSpec(candidate),
+                    invalidCode: "invalid_sequence_spec",
+                    invalidMessage: "Template overrides produced an invalid sequence spec.",
+                    makeId: (raw) => SequenceId.make(`seq_${raw}`),
+                    create: (sequenceId, spec) =>
+                      automations.CreateSequence(
+                        {
+                          sequenceId,
+                          workspaceId,
+                          spec,
+                          ...(target.activate === undefined ? {} : { activate: target.activate }),
+                        },
+                        {
+                          ...asCaller,
+                          ...(commandId === undefined ? {} : { commandId }),
+                          consistency: "strong",
+                        },
+                      ),
+                  }),
+                workflow: () =>
+                  installWith({
+                    decode: decodeWorkflowSpec(candidate),
+                    invalidCode: "invalid_workflow_graph",
+                    invalidMessage: "Template overrides produced an invalid workflow graph.",
+                    makeId: (raw) => WorkflowId.make(`wf_${raw}`),
+                    create: (workflowId, spec) =>
+                      automations.CreateWorkflow(
+                        {
+                          workflowId,
+                          workspaceId,
+                          spec,
+                          ...(target.activate === undefined ? {} : { activate: target.activate }),
+                        },
+                        {
+                          ...asCaller,
+                          ...(commandId === undefined ? {} : { commandId }),
+                          consistency: "strong",
+                        },
+                      ),
+                  }),
+                ad_rule: () =>
+                  installWith({
+                    decode: decodeAdRuleSpec(candidate),
+                    invalidCode: "invalid_ad_rule_spec",
+                    invalidMessage: "Template overrides produced an invalid ad rule spec.",
+                    makeId: (raw) => AdRuleId.make(`adr_${raw}`),
+                    create: (ruleId, spec) =>
+                      automations.CreateAdRule(
+                        {
+                          ruleId,
+                          workspaceId,
+                          spec,
+                          ...(target.activate === undefined ? {} : { activate: target.activate }),
+                        },
+                        {
+                          ...asCaller,
+                          ...(commandId === undefined ? {} : { commandId }),
+                          consistency: "strong",
+                        },
+                      ),
+                  }),
+              }),
+            );
+            results.push(installed);
           }
 
           const succeededCount = results.filter((r) => r.ok).length;

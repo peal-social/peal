@@ -74,24 +74,19 @@ export const Ask = Schema.Union([
 ]);
 export type Ask = typeof Ask.Type;
 
-/** The platform each ask is about; `Restrictions` is every platform's. */
-export const platformOfAsk = (ask: Ask): PlatformName | null => {
-  switch (ask._tag) {
-    case "PinterestBoards":
-    case "PinterestBoardSections":
-      return "pinterest";
-    case "YouTubePlaylists":
-    case "YouTubeCaptions":
-    case "YouTubeVideoCategories":
-      return "youtube";
-    case "LinkedInOrganizations":
-      return "linkedin";
-    case "TikTokCreator":
-      return "tiktok";
-    case "Restrictions":
-      return null;
-  }
+const askPlatform: Readonly<Record<Ask["_tag"], PlatformName | null>> = {
+  PinterestBoards: "pinterest",
+  PinterestBoardSections: "pinterest",
+  YouTubePlaylists: "youtube",
+  YouTubeCaptions: "youtube",
+  YouTubeVideoCategories: "youtube",
+  LinkedInOrganizations: "linkedin",
+  TikTokCreator: "tiktok",
+  Restrictions: null,
 };
+
+/** The platform each ask is about; `Restrictions` is every platform's. */
+export const platformOfAsk = (ask: Ask): PlatformName | null => askPlatform[ask._tag];
 
 /** A board of a Pinterest account. `privacy` as Pinterest says (PUBLIC, PROTECTED, SECRET); null when it does not. */
 export const Board = Schema.Struct({

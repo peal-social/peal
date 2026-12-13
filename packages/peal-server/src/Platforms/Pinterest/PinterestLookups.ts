@@ -4,6 +4,7 @@ import {
   listBoards,
 } from "@distilled.cloud/pinterest";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as Schema from "effect/Schema";
 import type { Answer, Ask } from "peal-domain-publishing/Lookup/Ask";
 import type { Grant, ReadRefusal } from "../Adapter.ts";
@@ -145,26 +146,26 @@ export const pinterestLookup = (settings: PinterestSettings) =>
     return (
       grant: Grant,
       ask: Ask,
-    ): Effect.Effect<Answer | undefined, ReadRefusal | ContentRefused> => {
-      switch (ask._tag) {
-        case "PinterestBoards":
-          return boards(grant, ask.cursor).pipe(
-            Effect.map(({ items, next }): Answer => ({
-              _tag: "PinterestBoards",
-              boards: items,
-              cursor: next,
-            })),
-          );
-        case "PinterestBoardSections":
-          return sections(grant, ask.boardId, ask.cursor).pipe(
-            Effect.map(({ items, next }): Answer => ({
-              _tag: "PinterestBoardSections",
-              sections: items,
-              cursor: next,
-            })),
-          );
-        default:
-          return Effect.undefined;
-      }
-    };
+    ): Effect.Effect<Answer | undefined, ReadRefusal | ContentRefused> =>
+      Match.value(ask).pipe(
+        Match.tags({
+          PinterestBoards: (req) =>
+            boards(grant, req.cursor).pipe(
+              Effect.map(({ items, next }): Answer => ({
+                _tag: "PinterestBoards",
+                boards: items,
+                cursor: next,
+              })),
+            ),
+          PinterestBoardSections: (req) =>
+            sections(grant, req.boardId, req.cursor).pipe(
+              Effect.map(({ items, next }): Answer => ({
+                _tag: "PinterestBoardSections",
+                sections: items,
+                cursor: next,
+              })),
+            ),
+        }),
+        Match.orElse(() => Effect.undefined),
+      );
   });

@@ -2,6 +2,7 @@ import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { DmRichPayload } from "peal-domain-inbox/Automation/Actions";
@@ -120,17 +121,21 @@ export const InboxGateLive = Layer.effect(
             isTokenRefused,
           )
           .pipe(
-            Effect.catchTag("Unusable", ({ reason }) => {
-              switch (reason) {
-                case "reconnectNeeded":
-                  return Effect.fail(refused("reconnectNeeded"));
-                case "noAdapter":
-                case "noToken":
-                  return Effect.fail(refused("platformUnavailable"));
-                default:
-                  return Effect.fail(refused("socialAccountUnavailable"));
-              }
-            }),
+            Effect.catchTag("Unusable", ({ reason }) =>
+              Effect.fail(
+                refused(
+                  Match.value(reason).pipe(
+                    Match.withReturnType<FailureReason>(),
+                    Match.literals({
+                      reconnectNeeded: () => "reconnectNeeded",
+                      noAdapter: () => "platformUnavailable",
+                      noToken: () => "platformUnavailable",
+                    }),
+                    Match.orElse(() => "socialAccountUnavailable"),
+                  ),
+                ),
+              ),
+            ),
             // A renewal the platform did not answer, or a gate that did not take the call: nothing went out.
             Effect.catchTag(["Unavailable", "NotTaken"], () =>
               Effect.fail(refused("platformUnavailable")),

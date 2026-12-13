@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import { FeedStarted } from "./CreateFeed.command.ts";
 import { Feed } from "./Feed.aggregate.ts";
 import type { FeedId } from "./Feed.id.ts";
@@ -59,32 +60,35 @@ export const FeedTimingLive = FeedTiming.toLayer(
           ),
         );
     return Effect.fn(function* ({ source, event }) {
-      switch (event._tag) {
-        case "FeedStarted":
-        case "FeedMoved":
-        case "FeedResumed":
-          yield* feeds.send(ReadFeed.make({ feedId: source.id }));
-          return;
-        case "FeedRead":
-        case "FeedFailed":
-          if (event.nextReadAt === null) return;
-          yield* feeds.schedule(ReadFeed.make({ feedId: source.id }), {
-            at: event.nextReadAt,
-            commandId: readDeadlineOf(source.id),
-          });
-          return;
-        case "FeedRemoved": {
-          yield* disarm(source.id);
-          const feed = yield* feeds.get(source);
-          if (feed._tag === "Removed")
-            yield* follows.send(
-              Unfollow.make({ workspaceId: feed.workspaceId, feedId: source.id }),
-            );
-          return;
-        }
-        default:
-          return yield* disarm(source.id);
-      }
+      yield* Match.value(event).pipe(
+        Match.tag("FeedStarted", "FeedMoved", "FeedResumed", () =>
+          feeds.send(ReadFeed.make({ feedId: source.id })).pipe(Effect.asVoid),
+        ),
+        Match.tag("FeedRead", "FeedFailed", (read) =>
+          read.nextReadAt === null
+            ? Effect.void
+            : feeds
+                .schedule(ReadFeed.make({ feedId: source.id }), {
+                  at: read.nextReadAt,
+                  commandId: readDeadlineOf(source.id),
+                })
+                .pipe(Effect.asVoid),
+        ),
+        Match.tag("FeedRemoved", () =>
+          disarm(source.id).pipe(
+            Effect.andThen(feeds.get(source)),
+            Effect.flatMap((feed) =>
+              feed._tag === "Removed"
+                ? follows
+                    .send(Unfollow.make({ workspaceId: feed.workspaceId, feedId: source.id }))
+                    .pipe(Effect.asVoid)
+                : Effect.void,
+            ),
+          ),
+        ),
+        Match.tag("FeedPaused", "FeedStopped", () => disarm(source.id)),
+        Match.exhaustive,
+      );
     });
   }),
 );

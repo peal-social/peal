@@ -1,6 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import { Announcements } from "../Announcements.ts";
 import { Reader } from "../Reader.external.ts";
@@ -81,16 +82,13 @@ export const PostRefreshLive = PostRefresh.toLayer(
       const found = yield* reader
         .post({ socialAccountId, workspaceId, platform, targetId, platformPostId })
         .pipe(
-          Effect.map((found) => {
-            switch (found._tag) {
-              case "Counted":
-                return { result: "counted" as const, metrics: found.metrics };
-              case "Missing":
-                return { result: "missing" as const, metrics: null };
-              case "Failed":
-                return { result: "failed" as const, metrics: null };
-            }
-          }),
+          Effect.map((found) =>
+            Match.valueTags(found, {
+              Counted: (counted) => ({ result: "counted" as const, metrics: counted.metrics }),
+              Missing: () => ({ result: "missing" as const, metrics: null }),
+              Failed: () => ({ result: "failed" as const, metrics: null }),
+            }),
+          ),
           Effect.catchTags({
             PutOff: () => Effect.succeed({ result: "putOff" as const, metrics: null }),
             Unreadable: (e) => Effect.succeed({ result: e.reason, metrics: null }),

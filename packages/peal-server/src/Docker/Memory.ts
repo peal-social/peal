@@ -1,5 +1,6 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import { type AppSettings, Settings } from "./Settings.ts";
 
 /**
@@ -80,20 +81,16 @@ export interface Budget {
 const budgeted = Object.keys(memoryShares).filter((name): name is Budgeted => name !== "reserve");
 
 /** Whether a stage runs a budgeted process: the ones its settings may leave out, else always. */
-export const runs = (settings: AppSettings, name: Budgeted): boolean => {
-  switch (name) {
-    case "tunnel":
-      return settings.tunnel;
-    case "mailCatcher":
-      return settings.mailCatcher;
-    case "door":
-      return settings.operatorDoor;
-    case "web":
-      return settings.web;
-    default:
-      return true;
-  }
-};
+export const runs = (settings: AppSettings, name: Budgeted): boolean =>
+  Match.value(name).pipe(
+    Match.literals({
+      tunnel: () => settings.tunnel,
+      mailCatcher: () => settings.mailCatcher,
+      door: () => settings.operatorDoor,
+      web: () => settings.web,
+    }),
+    Match.orElse(() => true),
+  );
 
 /** How many of a process the stage runs. */
 const countOf = (name: Budgeted): number => (name === "runner" ? runnerReplicas : 1);

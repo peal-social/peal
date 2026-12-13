@@ -18,6 +18,7 @@ import {
 import type { MetaBusinessOpContext } from "@distilled.cloud/meta-business/Protocol";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
@@ -268,23 +269,24 @@ export const readFailure = (failed: Failed): Reads => {
     });
   if (failed._tag === "Unreadable")
     return NetworkUnavailable.make({ code: "unreadableAnswer", retryAfterMillis: null });
-  const refusal = refusalOf(failed);
-  switch (refusal._tag) {
-    case "token":
+  return Match.value(refusalOf(failed)).pipe(
+    Match.withReturnType<Reads>(),
+    Match.tag("token", (refusal) =>
       // A permission the token lacks: the same sign-in never gives it, and the token works for the rest.
-      return refusal.permission
+      refusal.permission
         ? NetworkRefused.make({ kind: "permission", code: refusal.code })
-        : TokenRejected.make();
-    case "rateLimited":
-      return NetworkUnavailable.make({
+        : TokenRejected.make(),
+    ),
+    Match.tag("rateLimited", (refusal) =>
+      NetworkUnavailable.make({
         code: "rateLimited",
         retryAfterMillis: refusal.retryAfterMillis,
-      });
-    case "unavailable":
-      return NetworkUnavailable.make({ code: refusal.code, retryAfterMillis: null });
-    case "duplicate":
-    case "gone":
-    case "refused": {
+      }),
+    ),
+    Match.tag("unavailable", (refusal) =>
+      NetworkUnavailable.make({ code: refusal.code, retryAfterMillis: null }),
+    ),
+    Match.tag("duplicate", "gone", "refused", (refusal) => {
       const code = "code" in refusal ? refusal.code : "duplicate";
       const subcode = failed.subcode;
       if (subcode !== null && blockedSubcodes.has(subcode))
@@ -300,8 +302,9 @@ export const readFailure = (failed: Failed): Reads => {
         kind = "other";
       }
       return NetworkRefused.make({ kind, code });
-    }
-  }
+    }),
+    Match.exhaustive,
+  );
 };
 
 /**
@@ -440,14 +443,14 @@ export const metaAdsNetwork = (settings: MetaAdsSettings) =>
     const made = <T>(answer: T) =>
       decoded(Made)(answer).pipe(Effect.map(({ id }) => ({ objectId: idOf(id) })));
 
-    const create: NetworkAdapter["create"] = (reach) =>
-      Effect.gen(function* () {
-        const { token, placing } = reach;
-        const name = nameOf(reach.boostId);
-        const order = placing.order;
-        switch (reach.object) {
-          case "campaign":
-            return yield* on(
+    const create: NetworkAdapter["create"] = (reach) => {
+      const { token, placing } = reach;
+      const name = nameOf(reach.boostId);
+      const order = placing.order;
+      return Match.value(reach.object).pipe(
+        Match.literalsExhaustive({
+          campaign: () =>
+            on(
               token,
               createAdAccountCampaigns({
                 ad_account_id: actOf(reach),
@@ -460,15 +463,15 @@ export const metaAdsNetwork = (settings: MetaAdsSettings) =>
                 special_ad_categories: [],
                 status: "PAUSED",
               }),
-            ).pipe(Effect.flatMap(made), Effect.mapError(writeFailure));
-          case "adSet": {
+            ).pipe(Effect.flatMap(made), Effect.mapError(writeFailure)),
+          adSet: () => {
             if (reach.parentId === null)
-              return yield* NetworkRefused.make({ kind: "other", code: "noCampaign" });
+              return Effect.fail(NetworkRefused.make({ kind: "other", code: "noCampaign" }));
             const budget =
               order.budget._tag === "Daily"
                 ? { daily_budget: order.budget.amount }
                 : { lifetime_budget: order.budget.amount };
-            return yield* on(
+            return on(
               token,
               createAdAccountAdsets({
                 ad_account_id: actOf(reach),
@@ -493,24 +496,29 @@ export const metaAdsNetwork = (settings: MetaAdsSettings) =>
                 ...(order.payer === null ? {} : { dsa_payor: order.payer }),
               }),
             ).pipe(Effect.flatMap(made), Effect.mapError(writeFailure));
-          }
-          case "ad": {
+          },
+          ad: () => {
             if (reach.parentId === null)
-              return yield* NetworkRefused.make({ kind: "other", code: "noAdSet" });
-            const creative = yield* creativeOf(token, placing);
-            return yield* on(
-              token,
-              createAdAccountAds({
-                ad_account_id: actOf(reach),
-                name,
-                adset_id: reach.parentId,
-                creative,
-                status: "PAUSED",
-              }),
-            ).pipe(Effect.flatMap(made), Effect.mapError(writeFailure));
-          }
-        }
-      });
+              return Effect.fail(NetworkRefused.make({ kind: "other", code: "noAdSet" }));
+            const adsetId = reach.parentId;
+            return creativeOf(token, placing).pipe(
+              Effect.flatMap((creative) =>
+                on(
+                  token,
+                  createAdAccountAds({
+                    ad_account_id: actOf(reach),
+                    name,
+                    adset_id: adsetId,
+                    creative,
+                    status: "PAUSED",
+                  }),
+                ).pipe(Effect.flatMap(made), Effect.mapError(writeFailure)),
+              ),
+            );
+          },
+        }),
+      );
+    };
 
     /**
      * An object of the boost by the name Peal gave it, among the account's

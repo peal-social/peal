@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import { ArticleUnpublished, ArticleUpdated, ChangeFailed } from "../Change/EndChange.command.ts";
 import { UpdateRequested } from "../Change/UpdateArticle.command.ts";
 import { ArticleSettled } from "../Send/EndCall.command.ts";
@@ -59,64 +60,46 @@ export const ArticleLedgerLive = ArticleLedger.toLayer(
       write: Effect.fn(function* (batch) {
         for (const { key, event, envelope } of batch) {
           const articleId = key.id;
-          switch (event._tag) {
-            case "ArticleCreated":
-              yield* index.insert({
-                articleId,
-                workspaceId: event.workspaceId,
-                socialAccountId: event.socialAccountId,
-                platform: event.platform,
-                title: event.content.title,
-                status: "draft",
-                scheduledAt: null,
-                unpublished: false,
-                createdAt: envelope.at,
-              });
-              yield* index.show(articleId, assetsShown(event.content));
-              break;
-            case "ArticleEdited":
-              yield* index.update(articleId, { title: event.content.title });
-              yield* index.show(articleId, assetsShown(event.content));
-              break;
-            case "AssetForgotten":
-              yield* index.hide(articleId, event.assetId);
-              break;
-            case "ArticleScheduled":
-              yield* index.update(articleId, { status: "scheduled", scheduledAt: event.sendAt });
-              break;
-            case "ArticleUnscheduled":
-              yield* index.update(articleId, { status: "draft" });
-              break;
-            case "PublishingStarted":
-              yield* index.update(articleId, { status: "publishing" });
-              break;
-            case "ArticleMissed":
-              yield* index.update(articleId, { status: "failed" });
-              break;
-            case "ArticleSettled": {
+          yield* Match.valueTags(event, {
+            ArticleCreated: (e) =>
+              index
+                .insert({
+                  articleId,
+                  workspaceId: e.workspaceId,
+                  socialAccountId: e.socialAccountId,
+                  platform: e.platform,
+                  title: e.content.title,
+                  status: "draft",
+                  scheduledAt: null,
+                  unpublished: false,
+                  createdAt: envelope.at,
+                })
+                .pipe(Effect.andThen(index.show(articleId, assetsShown(e.content)))),
+            ArticleEdited: (e) =>
+              index
+                .update(articleId, { title: e.content.title })
+                .pipe(Effect.andThen(index.show(articleId, assetsShown(e.content)))),
+            AssetForgotten: (e) => index.hide(articleId, e.assetId),
+            ArticleScheduled: (e) =>
+              index.update(articleId, { status: "scheduled", scheduledAt: e.sendAt }),
+            ArticleUnscheduled: () => index.update(articleId, { status: "draft" }),
+            PublishingStarted: () => index.update(articleId, { status: "publishing" }),
+            ArticleMissed: () => index.update(articleId, { status: "failed" }),
+            ArticleSettled: (e) => {
               let status: "published" | "failed" | "unconfirmed" = "unconfirmed";
-              if (event.settlement._tag === "Published") status = "published";
-              else if (event.settlement._tag === "Failed") status = "failed";
-              yield* index.update(articleId, { status });
-              break;
-            }
-            case "UpdateRequested":
-              yield* index.stage(articleId, event.content.title);
-              yield* index.show(articleId, assetsShown(event.content));
-              break;
-            case "ArticleUpdated":
-              yield* index.settle(articleId, true);
-              break;
-            case "ChangeFailed":
-              yield* index.settle(articleId, false);
-              break;
-            case "ArticleUnpublished":
-              yield* index.update(articleId, { unpublished: true });
-              break;
-            case "ArticleDeleted":
-              yield* index.remove(articleId);
-              break;
-          }
+              if (e.settlement._tag === "Published") status = "published";
+              else if (e.settlement._tag === "Failed") status = "failed";
+              return index.update(articleId, { status });
+            },
+            UpdateRequested: (e) =>
+              index
+                .stage(articleId, e.content.title)
+                .pipe(Effect.andThen(index.show(articleId, assetsShown(e.content)))),
+            ArticleUpdated: () => index.settle(articleId, true),
+            ChangeFailed: () => index.settle(articleId, false),
+            ArticleUnpublished: () => index.update(articleId, { unpublished: true }),
+            ArticleDeleted: () => index.remove(articleId),
+          });
         }
       }),
       // `DropArticle` removes an erased article, whose row `ArticleDeleted` removed already;

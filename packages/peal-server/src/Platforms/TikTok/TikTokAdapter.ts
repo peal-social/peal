@@ -1,6 +1,7 @@
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schedule from "effect/Schedule";
@@ -884,32 +885,44 @@ export const tiktokAdapter = (settings: TikTokSettings) =>
           if (Option.isNone(step))
             return { _tag: "Unknown", reason: "noResponse" } satisfies Outcome;
           const onlyMe = optionsOf(call)?.privacyLevel === "SELF_ONLY";
-          switch (step.value._tag) {
-            case "uploading":
-            case "failed":
+          return yield* Match.value(step.value).pipe(
+            Match.tag("uploading", "failed", () =>
               // Its last chunk never went, or TikTok failed it: nothing went live.
-              break;
-            case "pulling":
-              return { _tag: "Unknown", reason: "noResponse" } satisfies Outcome;
-            case "pulled":
-              return yield* awaitPublished(
-                call.idempotencyKey,
-                call.grant.secret,
-                step.value.publishId,
-                step.value.kind,
-                yield* usernameOf(call.grant.secret),
-                onlyMe,
-              );
-            case "finishing":
-              return yield* awaitPublished(
-                call.idempotencyKey,
-                call.grant.secret,
-                step.value.publishId,
-                "video",
-                yield* usernameOf(call.grant.secret),
-                onlyMe,
-              );
-          }
+              startPublish(call),
+            ),
+            Match.tag("pulling", () =>
+              Effect.succeed<Outcome>({ _tag: "Unknown", reason: "noResponse" }),
+            ),
+            Match.tag("pulled", (pulled) =>
+              usernameOf(call.grant.secret).pipe(
+                Effect.flatMap((username) =>
+                  awaitPublished(
+                    call.idempotencyKey,
+                    call.grant.secret,
+                    pulled.publishId,
+                    pulled.kind,
+                    username,
+                    onlyMe,
+                  ),
+                ),
+              ),
+            ),
+            Match.tag("finishing", (finishing) =>
+              usernameOf(call.grant.secret).pipe(
+                Effect.flatMap((username) =>
+                  awaitPublished(
+                    call.idempotencyKey,
+                    call.grant.secret,
+                    finishing.publishId,
+                    "video",
+                    username,
+                    onlyMe,
+                  ),
+                ),
+              ),
+            ),
+            Match.exhaustive,
+          );
         }
         return yield* startPublish(call);
       });

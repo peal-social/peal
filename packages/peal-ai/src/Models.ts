@@ -13,6 +13,7 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
@@ -104,19 +105,17 @@ const exhaustionPattern =
  */
 export const shouldRotateToFallback = (error: unknown): error is AiError.AiError => {
   if (!AiError.isAiError(error)) return false;
-  switch (error.reason._tag) {
-    case "RateLimitError":
-    case "QuotaExhaustedError":
-    case "InternalProviderError":
-      return true;
-    case "NetworkError":
-      return error.reason.isRetryable;
-    case "InvalidRequestError":
-    case "UnknownError":
-      return exhaustionPattern.test(error.message);
-    default:
-      return false;
-  }
+  return Match.value(error.reason).pipe(
+    Match.tags({
+      RateLimitError: () => true,
+      QuotaExhaustedError: () => true,
+      InternalProviderError: () => true,
+      NetworkError: (reason) => reason.isRetryable,
+      InvalidRequestError: () => exhaustionPattern.test(error.message),
+      UnknownError: () => exhaustionPattern.test(error.message),
+    }),
+    Match.orElse(() => false),
+  );
 };
 
 /**

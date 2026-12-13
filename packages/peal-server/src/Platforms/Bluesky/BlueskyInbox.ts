@@ -1,5 +1,6 @@
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import {
   type CommentsRead,
   type InboxAdapter,
@@ -32,20 +33,19 @@ const putOff = (refusal: ReadRefusal): Effect.Effect<CommentsRead, InboxRefused>
       });
 
 /** A send the platform refused, nothing made: the inbox's reason. */
-const refusedAs = (refusal: CallRefusal): InboxRefused => {
-  switch (refusal._tag) {
-    case "TokenRefused":
-      return InboxRefused.make({ reason: "reconnectNeeded" });
-    case "RateLimited":
-      return InboxRefused.make({ reason: "rateLimited" });
-    case "Unavailable":
-      return InboxRefused.make({ reason: "platformUnavailable" });
-    default:
-      return InboxRefused.make({
-        reason: refusal.code === "commentGone" ? "commentGone" : "refused",
-      });
-  }
-};
+const refusedAs = (refusal: CallRefusal): InboxRefused =>
+  Match.value(refusal).pipe(
+    Match.tags({
+      TokenRefused: () => InboxRefused.make({ reason: "reconnectNeeded" }),
+      RateLimited: () => InboxRefused.make({ reason: "rateLimited" }),
+      Unavailable: () => InboxRefused.make({ reason: "platformUnavailable" }),
+    }),
+    Match.orElse((r) =>
+      InboxRefused.make({
+        reason: r.code === "commentGone" ? "commentGone" : "refused",
+      }),
+    ),
+  );
 
 const sendingOf = (outcome: Outcome): Sending =>
   outcome._tag === "Live"

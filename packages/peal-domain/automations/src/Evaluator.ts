@@ -1,4 +1,5 @@
 import type * as DateTime from "effect/DateTime";
+import * as Match from "effect/Match";
 import * as Predicate from "effect/Predicate";
 import type { AutomationSpec, Condition, EventTriggerName } from "./RuleSpec.ts";
 import { parseDurationMs } from "./RuleSpec.ts";
@@ -51,78 +52,64 @@ export const evaluateCondition = <F extends Readonly<Record<string, unknown>>>(
   const actual = resolvePath(facts, condition.fact);
   const expected = condition.value;
 
-  switch (condition.operator) {
-    case "exists":
-      return actual !== undefined && actual !== null;
-    case "not_exists":
-      return actual === undefined || actual === null;
-    case "eq":
-      return actual === expected;
-    case "neq":
-      return actual !== expected;
-    case "gt":
-      return Predicate.isNumber(actual) && Predicate.isNumber(expected) && actual > expected;
-    case "gte":
-      return Predicate.isNumber(actual) && Predicate.isNumber(expected) && actual >= expected;
-    case "lt":
-      return Predicate.isNumber(actual) && Predicate.isNumber(expected) && actual < expected;
-    case "lte":
-      return Predicate.isNumber(actual) && Predicate.isNumber(expected) && actual <= expected;
-    case "in":
-      return Array.isArray(expected) && expected.some((item) => item === actual);
-    case "not_in":
-      return Array.isArray(expected) && !expected.some((item) => item === actual);
-    case "contains": {
-      if (Predicate.isString(actual) && Predicate.isString(expected)) {
-        return actual.toLowerCase().includes(expected.toLowerCase());
-      }
-      if (Array.isArray(actual)) {
-        return actual.some((item) => item === expected);
-      }
-      return false;
-    }
-    case "not_contains": {
-      if (Predicate.isString(actual) && Predicate.isString(expected)) {
-        return !actual.toLowerCase().includes(expected.toLowerCase());
-      }
-      if (Array.isArray(actual)) {
-        return !actual.some((item) => item === expected);
-      }
-      return true;
-    }
-    case "starts_with":
-      return (
+  return Match.value(condition.operator).pipe(
+    Match.literalsExhaustive({
+      exists: () => actual !== undefined && actual !== null,
+      not_exists: () => actual === undefined || actual === null,
+      eq: () => actual === expected,
+      neq: () => actual !== expected,
+      gt: () => Predicate.isNumber(actual) && Predicate.isNumber(expected) && actual > expected,
+      gte: () => Predicate.isNumber(actual) && Predicate.isNumber(expected) && actual >= expected,
+      lt: () => Predicate.isNumber(actual) && Predicate.isNumber(expected) && actual < expected,
+      lte: () => Predicate.isNumber(actual) && Predicate.isNumber(expected) && actual <= expected,
+      in: () => Array.isArray(expected) && expected.some((item) => item === actual),
+      not_in: () => Array.isArray(expected) && !expected.some((item) => item === actual),
+      contains: () => {
+        if (Predicate.isString(actual) && Predicate.isString(expected)) {
+          return actual.toLowerCase().includes(expected.toLowerCase());
+        }
+        if (Array.isArray(actual)) {
+          return actual.some((item) => item === expected);
+        }
+        return false;
+      },
+      not_contains: () => {
+        if (Predicate.isString(actual) && Predicate.isString(expected)) {
+          return !actual.toLowerCase().includes(expected.toLowerCase());
+        }
+        if (Array.isArray(actual)) {
+          return !actual.some((item) => item === expected);
+        }
+        return true;
+      },
+      starts_with: () =>
         Predicate.isString(actual) &&
         Predicate.isString(expected) &&
-        actual.toLowerCase().startsWith(expected.toLowerCase())
-      );
-    case "matches": {
-      if (!Predicate.isString(actual) || !Predicate.isString(expected) || expected.length > 128) {
-        return false;
-      }
-      try {
-        return new RegExp(expected, "iu").test(actual);
-      } catch {
-        return false;
-      }
-    }
-    case "has_tag":
-      return (
+        actual.toLowerCase().startsWith(expected.toLowerCase()),
+      matches: () => {
+        if (!Predicate.isString(actual) || !Predicate.isString(expected) || expected.length > 128) {
+          return false;
+        }
+        try {
+          return new RegExp(expected, "iu").test(actual);
+        } catch {
+          return false;
+        }
+      },
+      has_tag: () =>
         Array.isArray(actual) &&
         Predicate.isString(expected) &&
         actual.some(
           (tag) => Predicate.isString(tag) && tag.toLowerCase() === expected.toLowerCase(),
-        )
-      );
-    case "not_has_tag":
-      return (
+        ),
+      not_has_tag: () =>
         !Array.isArray(actual) ||
         !Predicate.isString(expected) ||
         !actual.some(
           (tag) => Predicate.isString(tag) && tag.toLowerCase() === expected.toLowerCase(),
-        )
-      );
-  }
+        ),
+    }),
+  );
 };
 
 export interface ConditionEvaluation {
@@ -205,10 +192,10 @@ export const validateSpec = (spec: AutomationSpec): ReadonlyArray<string> => {
 };
 
 /** Synthetic, PII-free sample facts for testing or previewing an event or scheduled automation. */
-export const sampleFactsForEvent = (event: EventTriggerName) => {
-  switch (event) {
-    case "post.failed":
-      return {
+export const sampleFactsForEvent = (event: EventTriggerName) =>
+  Match.value(event).pipe(
+    Match.literalsExhaustive({
+      "post.failed": () => ({
         post: {
           id: "post-sample-1",
           platform: "instagram",
@@ -216,9 +203,8 @@ export const sampleFactsForEvent = (event: EventTriggerName) => {
           reason: "tokenExpired",
           round: 1,
         },
-      };
-    case "post.published":
-      return {
+      }),
+      "post.published": () => ({
         post: {
           id: "post-sample-1",
           platform: "linkedin",
@@ -226,41 +212,36 @@ export const sampleFactsForEvent = (event: EventTriggerName) => {
           permalink: "https://example.invalid/posts/sample-1",
           round: 1,
         },
-      };
-    case "social_account.reconnect_needed":
-      return {
+      }),
+      "social_account.reconnect_needed": () => ({
         social_account: {
           id: "sa-sample-1",
           platform: "instagram",
         },
-      };
-    case "comment.received":
-      return {
+      }),
+      "comment.received": () => ({
         comment: {
           id: "comment-sample-1",
           threadId: "thread-sample-1",
           postId: "post-sample-1",
           socialAccountId: "sa-sample-1",
         },
-      };
-    case "message.received":
-      return {
+      }),
+      "message.received": () => ({
         message: {
           id: "msg-sample-1",
           conversationId: "conv-sample-1",
           socialAccountId: "sa-sample-1",
         },
-      };
-    case "review.received":
-      return {
+      }),
+      "review.received": () => ({
         review: {
           id: "review-sample-1",
           threadId: "review-sample-1",
           socialAccountId: "sa-sample-1",
         },
-      };
-    case "boost.budget_reached":
-      return {
+      }),
+      "boost.budget_reached": () => ({
         boost: {
           id: "boost-sample-1",
           postId: "post-sample-1",
@@ -268,9 +249,9 @@ export const sampleFactsForEvent = (event: EventTriggerName) => {
           committed: 5000,
           currency: "USD",
         },
-      };
-  }
-};
+      }),
+    }),
+  );
 
 /** Synthetic sample post metrics for testing or previewing a scheduled post-check automation. */
 export const sampleFactsForScheduledPost = () => ({
@@ -299,54 +280,49 @@ export const simulateAutomation = <F extends Readonly<Record<string, unknown>>>(
   const allConditions = [...triggerConditions, ...ruleConditions];
   const evaluation = evaluateConditions(allConditions, facts);
   const plannedSteps = evaluation.matched
-    ? spec.steps.map((step, index) => {
-        switch (step.type) {
-          case "notify.send":
-            return {
+    ? spec.steps.map((step, index) =>
+        Match.value(step).pipe(
+          Match.discriminatorsExhaustive("type")({
+            "notify.send": (s) => ({
               stepIndex: index,
-              type: step.type,
-              channel: step.channel,
-              target: step.target,
-              renderedMessage: renderTemplate(step.message, facts),
-              ...(step.title === undefined
+              type: s.type,
+              channel: s.channel,
+              target: s.target,
+              renderedMessage: renderTemplate(s.message, facts),
+              ...(s.title === undefined ? {} : { renderedTitle: renderTemplate(s.title, facts) }),
+            }),
+            "webhook.call": (s) => ({
+              stepIndex: index,
+              type: s.type,
+              url: s.url,
+              method: s.method ?? "POST",
+            }),
+            "ads.boost_post": (s) => ({
+              stepIndex: index,
+              type: s.type,
+              adAccountId: s.adAccountId,
+              budgetAmount: s.budgetAmount,
+              budgetKind: s.budgetKind,
+              currency: s.currency,
+              durationDays: s.durationDays,
+            }),
+            enroll_sequence: (s) => ({
+              stepIndex: index,
+              type: s.type,
+              sequenceId: s.sequenceId,
+            }),
+            "approval.request": (s) => ({
+              stepIndex: index,
+              type: s.type,
+              renderedTitle: renderTemplate(s.title, facts),
+              ...(s.summary === undefined
                 ? {}
-                : { renderedTitle: renderTemplate(step.title, facts) }),
-            };
-          case "webhook.call":
-            return {
-              stepIndex: index,
-              type: step.type,
-              url: step.url,
-              method: step.method ?? "POST",
-            };
-          case "ads.boost_post":
-            return {
-              stepIndex: index,
-              type: step.type,
-              adAccountId: step.adAccountId,
-              budgetAmount: step.budgetAmount,
-              budgetKind: step.budgetKind,
-              currency: step.currency,
-              durationDays: step.durationDays,
-            };
-          case "enroll_sequence":
-            return {
-              stepIndex: index,
-              type: step.type,
-              sequenceId: step.sequenceId,
-            };
-          case "approval.request":
-            return {
-              stepIndex: index,
-              type: step.type,
-              renderedTitle: renderTemplate(step.title, facts),
-              ...(step.summary === undefined
-                ? {}
-                : { renderedSummary: renderTemplate(step.summary, facts) }),
-              expiresIn: step.expiresIn ?? "24h",
-            };
-        }
-      })
+                : { renderedSummary: renderTemplate(s.summary, facts) }),
+              expiresIn: s.expiresIn ?? "24h",
+            }),
+          }),
+        ),
+      )
     : [];
   return {
     matched: evaluation.matched,

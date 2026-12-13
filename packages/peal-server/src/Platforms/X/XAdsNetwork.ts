@@ -79,20 +79,20 @@ const fromXStatus = (status: WireValue): AdEntityStatus => {
   return "paused";
 };
 
-const toXObjective = (objective: AdObjective | undefined): string => {
-  switch (objective) {
-    case "awareness":
-      return "REACH";
-    case "sales":
-      return "WEBSITE_CONVERSIONS";
-    case "appPromotion":
-      return "APP_INSTALLS";
-    case "engagement":
-      return "ENGAGEMENTS";
-    default:
-      return "WEBSITE_CLICKS";
-  }
+const xObjectives: Readonly<Record<AdObjective, string>> = {
+  awareness: "REACH",
+  traffic: "WEBSITE_CLICKS",
+  engagement: "ENGAGEMENTS",
+  leads: "WEBSITE_CLICKS",
+  appPromotion: "APP_INSTALLS",
+  sales: "WEBSITE_CONVERSIONS",
+  videoViews: "WEBSITE_CLICKS",
+  messages: "WEBSITE_CLICKS",
+  calls: "WEBSITE_CLICKS",
 };
+
+const toXObjective = (objective: AdObjective | undefined): string =>
+  objective === undefined ? "WEBSITE_CLICKS" : xObjectives[objective];
 
 const toManagedCampaign = (row: WireRecord, fallbackId = ""): ManagedCampaign => ({
   id: strOf(row["id"], fallbackId),

@@ -1,4 +1,5 @@
 import type * as DateTime from "effect/DateTime";
+import * as Match from "effect/Match";
 import * as Schema from "effect/Schema";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
@@ -204,39 +205,40 @@ export const followUpFold = {
   FollowUpCallEnded: (s: FollowUpState, e: FollowUpCallEnded, at: DateTime.Utc): FollowUpState =>
     kept(s, (followUp) => {
       const startedAt = followUp.status._tag === "Calling" ? followUp.status.startedAt : at;
-      switch (e.after._tag) {
-        case "Sent":
-          return {
+      return Match.value(e.after).pipe(
+        Match.withReturnType<FollowUpState>(),
+        Match.tagsExhaustive({
+          Sent: (sent) => ({
             ...followUp,
             status: {
               _tag: "Sent",
               sentAt: at,
-              platformPostId: e.after.platformPostId,
-              permalink: e.after.permalink,
+              platformPostId: sent.platformPostId,
+              permalink: sent.permalink,
             },
-          };
-        case "Failed":
-          return {
+          }),
+          Failed: (failed) => ({
             ...followUp,
-            status: { _tag: "Failed", failedAt: at, refusal: e.after.refusal, code: e.after.code },
-          };
-        case "Unconfirmed":
-          return {
+            status: { _tag: "Failed", failedAt: at, refusal: failed.refusal, code: failed.code },
+          }),
+          Unconfirmed: (unconfirmed) => ({
             ...followUp,
-            status: { _tag: "Unconfirmed", attemptedAt: startedAt, reason: e.after.reason },
-          };
-        case "PutOff":
-          return {
+            status: { _tag: "Unconfirmed", attemptedAt: startedAt, reason: unconfirmed.reason },
+          }),
+          PutOff: (putOff) => ({
             ...followUp,
             status: {
               _tag: "Armed",
-              dueAt: e.after.dueAt,
+              dueAt: putOff.dueAt,
               attempt: e.attempt,
               hold: "windowEnded",
             },
-          };
-        case "Expired":
-          return { ...followUp, status: { _tag: "Expired", expiredAt: at, reason: "windowEnded" } };
-      }
+          }),
+          Expired: () => ({
+            ...followUp,
+            status: { _tag: "Expired", expiredAt: at, reason: "windowEnded" },
+          }),
+        }),
+      );
     }),
 };

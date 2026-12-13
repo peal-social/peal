@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import { Announcements } from "../Announcements.ts";
 import { Asset } from "./Asset.aggregate.ts";
 import { UploadRejected } from "./RecordArrival.command.ts";
@@ -30,18 +31,17 @@ export const AnnouncingLive = Announcing.toLayer(
         occurredAt: envelope.at,
         assetId: source.id,
       };
-      switch (event._tag) {
-        case "AssetReady":
-          return yield* announcements.announce({
+      return yield* Match.valueTags(event, {
+        AssetReady: () =>
+          announcements.announce({
             ...told,
             _tag: "Ready",
             contentType: asset.facts.contentType,
-          });
-        case "UploadRejected":
-          return yield* announcements.announce({ ...told, _tag: "Failed", reason: event.reason });
-        case "ProbeFailed":
-          return yield* announcements.announce({ ...told, _tag: "Failed", reason: event.reason });
-      }
+          }),
+        UploadRejected: (e) =>
+          announcements.announce({ ...told, _tag: "Failed", reason: e.reason }),
+        ProbeFailed: (e) => announcements.announce({ ...told, _tag: "Failed", reason: e.reason }),
+      });
     });
   }),
 );

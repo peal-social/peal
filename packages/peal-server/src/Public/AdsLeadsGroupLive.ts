@@ -1,6 +1,7 @@
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type {
@@ -279,21 +280,14 @@ export const AdsLeadsGroupLive = HttpApiBuilder.group(PublicApi, "adsLeads", (ha
           committed: planned.plan.committed,
         });
         if (admitted._tag !== "SpendCommitted") {
-          switch (admitted._tag) {
-            case "BoostExists":
-              return yield* BoostExists.make({ boostId: admitted.boostId });
-            case "SpendingOff":
-              return yield* SpendingOff.make({});
-            case "HeldElsewhere":
-              return yield* HeldElsewhere.make({});
-            case "CurrencyMismatch":
-              return yield* CurrencyMismatch.make({
-                expected: admitted.expected,
-                given: admitted.given,
-              });
-            case "CeilingExceeded":
-              return yield* ceilingExceeded(admitted);
-          }
+          return yield* Match.valueTags(admitted, {
+            BoostExists: ({ boostId }) => Effect.fail(BoostExists.make({ boostId })),
+            SpendingOff: () => Effect.fail(SpendingOff.make({})),
+            HeldElsewhere: () => Effect.fail(HeldElsewhere.make({})),
+            CurrencyMismatch: ({ expected, given }) =>
+              Effect.fail(CurrencyMismatch.make({ expected, given })),
+            CeilingExceeded: (rejection) => Effect.fail(ceilingExceeded(rejection)),
+          });
         }
         return {
           dryRun: true,

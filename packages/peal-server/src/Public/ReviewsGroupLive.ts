@@ -2,6 +2,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import type * as Headers from "effect/http/Headers";
+import * as Match from "effect/Match";
 import {
   IdempotencyKeyReused,
   InvalidCursor,
@@ -76,17 +77,17 @@ const outgoingReplyOf = (reply: Reply): PublicReviewReply => {
   };
 };
 
-const withdrawalOf = (withdrawal: Withdrawal | null): PublicReviewWithdrawal | null => {
-  if (withdrawal === null) return null;
-  switch (withdrawal._tag) {
-    case "Pending":
-      return { status: "pending", at: null, failureReason: null };
-    case "Done":
-      return { status: "done", at: withdrawal.at, failureReason: null };
-    case "Failed":
-      return { status: "failed", at: withdrawal.at, failureReason: withdrawal.reason };
-  }
-};
+const withdrawalOf = (withdrawal: Withdrawal | null): PublicReviewWithdrawal | null =>
+  withdrawal === null
+    ? null
+    : Match.value(withdrawal).pipe(
+        Match.withReturnType<PublicReviewWithdrawal>(),
+        Match.tagsExhaustive({
+          Pending: () => ({ status: "pending", at: null, failureReason: null }),
+          Done: (done) => ({ status: "done", at: done.at, failureReason: null }),
+          Failed: (failed) => ({ status: "failed", at: failed.at, failureReason: failed.reason }),
+        }),
+      );
 
 const hasReplyOf = (row: ReviewRow): boolean => {
   if (row.locationReply !== null) return true;

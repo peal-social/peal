@@ -4,6 +4,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Headers from "effect/http/Headers";
 import * as Layer from "effect/Layer";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
@@ -728,20 +729,16 @@ const ConnectFlowOverLedger = Layer.effect(
 
     const failureReasonOf = (failure: ConnectFailure): string => {
       if ("reason" in failure && Predicate.isString(failure.reason)) return failure.reason;
-      switch (failure._tag) {
-        case "AlreadyConnected":
-          return "alreadyConnected";
-        case "ReconnectMismatch":
-          return "reconnectMismatch";
-        case "InvalidConnectState":
-          return "invalidState";
-        case "NotOffered":
-          return "notOffered";
-        case "Unavailable":
-          return "platformUnreachable";
-        default:
-          return "failed";
-      }
+      return Match.value(failure).pipe(
+        Match.tags({
+          AlreadyConnected: () => "alreadyConnected",
+          ReconnectMismatch: () => "reconnectMismatch",
+          InvalidConnectState: () => "invalidState",
+          NotOffered: () => "notOffered",
+          Unavailable: () => "platformUnreachable",
+        }),
+        Match.orElse(() => "failed"),
+      );
     };
 
     return ConnectFlow.of({

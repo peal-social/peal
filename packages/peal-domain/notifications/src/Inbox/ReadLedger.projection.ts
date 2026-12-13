@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import { PersonForgotten } from "../Erasure/ForgetPerson.command.ts";
 import { Inbox } from "./Inbox.aggregate.ts";
 import { AllRead } from "./MarkAllRead.command.ts";
@@ -25,17 +26,11 @@ export const ReadLedgerLive = ReadLedger.toLayer(
     return {
       write: Effect.fn(function* (batch) {
         for (const { key, event } of batch) {
-          switch (event._tag) {
-            case "NoticeRead":
-              yield* index.read(key.id, event.noticeId);
-              break;
-            case "AllRead":
-              yield* index.readAll(key.id, event.upTo);
-              break;
-            case "PersonForgotten":
-              yield* index.forget(key.id);
-              break;
-          }
+          yield* Match.valueTags(event, {
+            NoticeRead: (e) => index.read(key.id, e.noticeId),
+            AllRead: (e) => index.readAll(key.id, e.upTo),
+            PersonForgotten: () => index.forget(key.id),
+          });
         }
       }),
       rewrite: () => Effect.void,

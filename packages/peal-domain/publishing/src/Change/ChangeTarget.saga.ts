@@ -1,6 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as Schema from "effect/Schema";
 import { Activity, DurableClock } from "effect/workflow";
 import { PostId } from "peal-domain-shared/Post.id";
@@ -115,38 +116,34 @@ export const ChangeTargetLive = ChangeTarget.toLayer(
           attempt,
           resumed,
         };
-        const call = (() => {
-          switch (plan.kind) {
-            case "unpublish":
-              return platform.remove(args).pipe(
+        const call = Match.value(plan.kind).pipe(
+          Match.literalsExhaustive({
+            unpublish: () =>
+              platform.remove(args).pipe(
                 Effect.map(({ alreadyGone }): ChangeOutcome => ({
                   _tag: "Removed",
                   alreadyGone,
                 })),
-              );
-            case "edit":
-              return platform
-                .edit(args)
-                .pipe(Effect.map((): ChangeOutcome => ({ _tag: "Edited" })));
-            case "pin":
-              return platform.pin(args).pipe(Effect.map((): ChangeOutcome => ({ _tag: "Pinned" })));
-            case "unpin":
-              return platform
-                .unpin(args)
-                .pipe(Effect.map((): ChangeOutcome => ({ _tag: "Unpinned" })));
-            case "commentsEnabled":
-              return platform.setCommentsEnabled(args).pipe(
+              ),
+            edit: () =>
+              platform.edit(args).pipe(Effect.map((): ChangeOutcome => ({ _tag: "Edited" }))),
+            pin: () =>
+              platform.pin(args).pipe(Effect.map((): ChangeOutcome => ({ _tag: "Pinned" }))),
+            unpin: () =>
+              platform.unpin(args).pipe(Effect.map((): ChangeOutcome => ({ _tag: "Unpinned" }))),
+            commentsEnabled: () =>
+              platform.setCommentsEnabled(args).pipe(
                 Effect.map(({ enabled }): ChangeOutcome => ({
                   _tag: "CommentsUpdated",
                   enabled,
                 })),
-              );
-            case "metadata":
-              return platform
+              ),
+            metadata: () =>
+              platform
                 .updateMetadata(args)
-                .pipe(Effect.map((): ChangeOutcome => ({ _tag: "MetadataUpdated" })));
-          }
-        })();
+                .pipe(Effect.map((): ChangeOutcome => ({ _tag: "MetadataUpdated" }))),
+          }),
+        );
         return call.pipe(
           Effect.map((outcome): Called => ({ _tag: "Called", outcome })),
           Effect.catch((refusal) =>

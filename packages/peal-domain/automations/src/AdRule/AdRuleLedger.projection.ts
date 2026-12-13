@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import { AutomationId } from "../Automation/Automation.id.ts";
 import { AutomationIndex } from "../Automation/AutomationIndex.ts";
 import { AdRule } from "./AdRule.aggregate.ts";
@@ -39,121 +40,115 @@ export const AdRuleLedgerLive = AdRuleLedger.toLayer(
     return Effect.fn(function* (batch) {
       for (const { key, event, envelope } of batch) {
         const autoId = AutomationId.make(key.id);
-        switch (event._tag) {
-          case "AdRuleCreated":
-            yield* store.putRule({
-              ruleId: key.id,
-              workspaceId: event.workspaceId,
-              adAccountId: event.spec.adAccountId,
-              level: event.spec.level,
-              name: event.spec.name,
-              description: event.spec.description ?? null,
-              status: event.status,
-              version: event.version,
-              spec: event.spec,
-              createdAt: envelope.at,
-              updatedAt: envelope.at,
-            });
-            yield* index.put({
-              automationId: autoId,
-              workspaceId: event.workspaceId,
-              kind: "ad_rule",
-              name: event.spec.name,
-              description: event.spec.description ?? null,
-              status: event.status,
-              version: event.version,
-              eventType: null,
-              scheduleInterval: event.spec.every,
-              spec: null,
-              createdAt: envelope.at,
-              updatedAt: envelope.at,
-            });
-            break;
-          case "AdRuleUpdated": {
-            const existing = yield* store.getRule(key.id);
-            if (existing === null) break;
-            yield* store.putRule({
-              ...existing,
-              adAccountId: event.spec.adAccountId,
-              level: event.spec.level,
-              name: event.spec.name,
-              description: event.spec.description ?? null,
-              version: event.version,
-              spec: event.spec,
-              updatedAt: envelope.at,
-            });
-            yield* index.put({
-              automationId: autoId,
-              workspaceId: existing.workspaceId,
-              kind: "ad_rule",
-              name: event.spec.name,
-              description: event.spec.description ?? null,
-              status: existing.status,
-              version: event.version,
-              eventType: null,
-              scheduleInterval: event.spec.every,
-              spec: null,
-              createdAt: existing.createdAt,
-              updatedAt: envelope.at,
-            });
-            break;
-          }
-          case "AdRuleActivated": {
-            const existing = yield* store.getRule(key.id);
-            if (existing === null) break;
-            yield* store.putRule({
-              ...existing,
-              status: "active",
-              version: event.version,
-              updatedAt: envelope.at,
-            });
-            yield* index.put({
-              automationId: autoId,
-              workspaceId: existing.workspaceId,
-              kind: "ad_rule",
-              name: existing.name,
-              description: existing.description,
-              status: "active",
-              version: event.version,
-              eventType: null,
-              scheduleInterval: existing.spec.every,
-              spec: null,
-              createdAt: existing.createdAt,
-              updatedAt: envelope.at,
-            });
-            break;
-          }
-          case "AdRulePaused": {
-            const existing = yield* store.getRule(key.id);
-            if (existing === null) break;
-            yield* store.putRule({
-              ...existing,
-              status: "paused",
-              version: event.version,
-              updatedAt: envelope.at,
-            });
-            yield* index.put({
-              automationId: autoId,
-              workspaceId: existing.workspaceId,
-              kind: "ad_rule",
-              name: existing.name,
-              description: existing.description,
-              status: "paused",
-              version: event.version,
-              eventType: null,
-              scheduleInterval: existing.spec.every,
-              spec: null,
-              createdAt: existing.createdAt,
-              updatedAt: envelope.at,
-            });
-            break;
-          }
-          case "AdRuleDeleted":
-          case "AdRuleErased":
-            yield* store.removeRule(key.id);
-            yield* index.remove(autoId);
-            break;
-        }
+        const removeRule = () =>
+          store.removeRule(key.id).pipe(Effect.andThen(index.remove(autoId)));
+        const setRuleStatus = (status: "active" | "paused", version: number) =>
+          store.getRule(key.id).pipe(
+            Effect.flatMap((existing) =>
+              existing === null
+                ? Effect.void
+                : store
+                    .putRule({
+                      ...existing,
+                      status,
+                      version,
+                      updatedAt: envelope.at,
+                    })
+                    .pipe(
+                      Effect.andThen(
+                        index.put({
+                          automationId: autoId,
+                          workspaceId: existing.workspaceId,
+                          kind: "ad_rule",
+                          name: existing.name,
+                          description: existing.description,
+                          status,
+                          version,
+                          eventType: null,
+                          scheduleInterval: existing.spec.every,
+                          spec: null,
+                          createdAt: existing.createdAt,
+                          updatedAt: envelope.at,
+                        }),
+                      ),
+                    ),
+            ),
+          );
+        yield* Match.valueTags(event, {
+          AdRuleCreated: (created) =>
+            store
+              .putRule({
+                ruleId: key.id,
+                workspaceId: created.workspaceId,
+                adAccountId: created.spec.adAccountId,
+                level: created.spec.level,
+                name: created.spec.name,
+                description: created.spec.description ?? null,
+                status: created.status,
+                version: created.version,
+                spec: created.spec,
+                createdAt: envelope.at,
+                updatedAt: envelope.at,
+              })
+              .pipe(
+                Effect.andThen(
+                  index.put({
+                    automationId: autoId,
+                    workspaceId: created.workspaceId,
+                    kind: "ad_rule",
+                    name: created.spec.name,
+                    description: created.spec.description ?? null,
+                    status: created.status,
+                    version: created.version,
+                    eventType: null,
+                    scheduleInterval: created.spec.every,
+                    spec: null,
+                    createdAt: envelope.at,
+                    updatedAt: envelope.at,
+                  }),
+                ),
+              ),
+          AdRuleUpdated: (updated) =>
+            store.getRule(key.id).pipe(
+              Effect.flatMap((existing) =>
+                existing === null
+                  ? Effect.void
+                  : store
+                      .putRule({
+                        ...existing,
+                        adAccountId: updated.spec.adAccountId,
+                        level: updated.spec.level,
+                        name: updated.spec.name,
+                        description: updated.spec.description ?? null,
+                        version: updated.version,
+                        spec: updated.spec,
+                        updatedAt: envelope.at,
+                      })
+                      .pipe(
+                        Effect.andThen(
+                          index.put({
+                            automationId: autoId,
+                            workspaceId: existing.workspaceId,
+                            kind: "ad_rule",
+                            name: updated.spec.name,
+                            description: updated.spec.description ?? null,
+                            status: existing.status,
+                            version: updated.version,
+                            eventType: null,
+                            scheduleInterval: updated.spec.every,
+                            spec: null,
+                            createdAt: existing.createdAt,
+                            updatedAt: envelope.at,
+                          }),
+                        ),
+                      ),
+              ),
+            ),
+          AdRuleActivated: (activated) => setRuleStatus("active", activated.version),
+          AdRulePaused: (paused) => setRuleStatus("paused", paused.version),
+          AdRuleDeleted: removeRule,
+          AdRuleErased: removeRule,
+        });
       }
     });
   }),

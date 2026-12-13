@@ -7,6 +7,7 @@ import {
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import {
@@ -178,20 +179,17 @@ export const googleBusinessInbox = Effect.gen(function* () {
       // Set, and answered in a shape Peal cannot read, or Google failed on the reply itself: it may be set.
       if (failed._tag === "Unreadable")
         return { _tag: "Unconfirmed", reason: "noResponse" } satisfies Sending;
-      switch (kindOf(failed)) {
-        case "unavailable":
-          return { _tag: "Unconfirmed", reason: "noResponse" } satisfies Sending;
-        case "token":
-          return yield* InboxRefused.make({ reason: "reconnectNeeded" });
-        case "rateLimited":
-          return yield* InboxRefused.make({ reason: "rateLimited" });
-        case "gone":
-          return yield* InboxRefused.make({ reason: "reviewGone" });
-        // A location the user no longer manages, or one Google takes no reply for (unverified): never the token's.
-        case "permission":
-        case "refused":
-          return yield* InboxRefused.make({ reason: "refused" });
-      }
+      return yield* Match.value(kindOf(failed)).pipe(
+        Match.literalsExhaustive({
+          unavailable: () => Effect.succeed<Sending>({ _tag: "Unconfirmed", reason: "noResponse" }),
+          token: () => Effect.fail(InboxRefused.make({ reason: "reconnectNeeded" })),
+          rateLimited: () => Effect.fail(InboxRefused.make({ reason: "rateLimited" })),
+          gone: () => Effect.fail(InboxRefused.make({ reason: "reviewGone" })),
+          // A location the user no longer manages, or one Google takes no reply for (unverified): never the token's.
+          permission: () => Effect.fail(InboxRefused.make({ reason: "refused" })),
+          refused: () => Effect.fail(InboxRefused.make({ reason: "refused" })),
+        }),
+      );
     });
 
   /** Reads one review back: the location's reply is the text, trimmed, or is not; a review gone shows none. */
@@ -235,19 +233,16 @@ export const googleBusinessInbox = Effect.gen(function* () {
       const failed = removed.failure;
       if (failed._tag === "NoAnswer" || failed._tag === "Unreadable")
         return yield* InboxRefused.make({ reason: "platformUnavailable" });
-      switch (kindOf(failed)) {
-        case "gone":
-          return;
-        case "unavailable":
-          return yield* InboxRefused.make({ reason: "platformUnavailable" });
-        case "token":
-          return yield* InboxRefused.make({ reason: "reconnectNeeded" });
-        case "rateLimited":
-          return yield* InboxRefused.make({ reason: "rateLimited" });
-        case "permission":
-        case "refused":
-          return yield* InboxRefused.make({ reason: "refused" });
-      }
+      return yield* Match.value(kindOf(failed)).pipe(
+        Match.literalsExhaustive({
+          gone: () => Effect.void,
+          unavailable: () => Effect.fail(InboxRefused.make({ reason: "platformUnavailable" })),
+          token: () => Effect.fail(InboxRefused.make({ reason: "reconnectNeeded" })),
+          rateLimited: () => Effect.fail(InboxRefused.make({ reason: "rateLimited" })),
+          permission: () => Effect.fail(InboxRefused.make({ reason: "refused" })),
+          refused: () => Effect.fail(InboxRefused.make({ reason: "refused" })),
+        }),
+      );
     });
 
   const adapter = {

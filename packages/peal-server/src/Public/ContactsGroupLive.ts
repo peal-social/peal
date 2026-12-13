@@ -1,6 +1,7 @@
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
@@ -98,23 +99,26 @@ const customFieldOf = (row: CustomFieldDefinition): PublicCustomField => ({
 const validateFieldValue = (
   definition: CustomFieldDefinition,
   value: CustomFieldValue,
-): Effect.Effect<CustomFieldValue, InvalidRequest> => {
-  switch (definition.type) {
-    case "text":
-      return Predicate.isString(value)
+): Effect.Effect<CustomFieldValue, InvalidRequest> =>
+  Match.value(definition.type).pipe(
+    Match.when("text", () =>
+      Predicate.isString(value)
         ? Effect.succeed(value)
-        : Effect.fail(invalid("value", `Custom field "${definition.slug}" requires a string.`));
-    case "number":
-      return Predicate.isNumber(value) && Number.isFinite(value)
+        : Effect.fail(invalid("value", `Custom field "${definition.slug}" requires a string.`)),
+    ),
+    Match.when("number", () =>
+      Predicate.isNumber(value) && Number.isFinite(value)
         ? Effect.succeed(value)
         : Effect.fail(
             invalid("value", `Custom field "${definition.slug}" requires a finite number.`),
-          );
-    case "boolean":
-      return Predicate.isBoolean(value)
+          ),
+    ),
+    Match.when("boolean", () =>
+      Predicate.isBoolean(value)
         ? Effect.succeed(value)
-        : Effect.fail(invalid("value", `Custom field "${definition.slug}" requires a boolean.`));
-    case "date": {
+        : Effect.fail(invalid("value", `Custom field "${definition.slug}" requires a boolean.`)),
+    ),
+    Match.when("date", () => {
       if (!Predicate.isString(value) || Number.isNaN(Date.parse(value))) {
         return Effect.fail(
           invalid(
@@ -124,8 +128,8 @@ const validateFieldValue = (
         );
       }
       return Effect.succeed(value);
-    }
-    case "select": {
+    }),
+    Match.when("select", () => {
       if (!Predicate.isString(value) || !definition.options.includes(value)) {
         return Effect.fail(
           invalid(
@@ -135,9 +139,9 @@ const validateFieldValue = (
         );
       }
       return Effect.succeed(value);
-    }
-  }
-};
+    }),
+    Match.exhaustive,
+  );
 
 const requireInboxPermission = Effect.fn(function* (
   requestHeaders: Parameters<typeof callerOf>[0],
@@ -307,38 +311,37 @@ export const ContactsGroupLive = HttpApiBuilder.group(PublicApi, "contacts", (ha
           );
           const now = yield* DateTime.now;
           const ids = payload.contactIds.map((id) => ContactId.make(id));
-          switch (payload.action) {
-            case "addTags": {
+          return yield* Match.value(payload.action).pipe(
+            Match.when("addTags", () => {
               const tags = normalizeTags(payload.tags ?? []);
               if (tags.length === 0) {
-                return yield* invalid("tags", "Provide at least one tag for `addTags`.");
+                return Effect.fail(invalid("tags", "Provide at least one tag for `addTags`."));
               }
-              return yield* store.bulk(workspaceId, ids, { _tag: "AddTags", tags }, now);
-            }
-            case "removeTags": {
+              return store.bulk(workspaceId, ids, { _tag: "AddTags", tags }, now);
+            }),
+            Match.when("removeTags", () => {
               const tags = normalizeTags(payload.tags ?? []);
               if (tags.length === 0) {
-                return yield* invalid("tags", "Provide at least one tag for `removeTags`.");
+                return Effect.fail(invalid("tags", "Provide at least one tag for `removeTags`."));
               }
-              return yield* store.bulk(workspaceId, ids, { _tag: "RemoveTags", tags }, now);
-            }
-            case "setSubscribed": {
+              return store.bulk(workspaceId, ids, { _tag: "RemoveTags", tags }, now);
+            }),
+            Match.when("setSubscribed", () => {
               if (payload.isSubscribed === undefined) {
-                return yield* invalid(
-                  "isSubscribed",
-                  "Provide `isSubscribed` for `setSubscribed`.",
+                return Effect.fail(
+                  invalid("isSubscribed", "Provide `isSubscribed` for `setSubscribed`."),
                 );
               }
-              return yield* store.bulk(
+              return store.bulk(
                 workspaceId,
                 ids,
                 { _tag: "SetSubscribed", isSubscribed: payload.isSubscribed },
                 now,
               );
-            }
-            case "delete":
-              return yield* store.bulk(workspaceId, ids, { _tag: "Delete" }, now);
-          }
+            }),
+            Match.when("delete", () => store.bulk(workspaceId, ids, { _tag: "Delete" }, now)),
+            Match.exhaustive,
+          );
         }),
       )
       .handle(

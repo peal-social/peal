@@ -1,6 +1,7 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Match from "effect/Match";
 import * as Schema from "effect/Schema";
 import type { Content } from "peal-domain-blogs/Article/Content";
 import { SitePlatform } from "peal-domain-blogs/Article/SiteRules";
@@ -19,20 +20,18 @@ import { SiteFiles } from "./SiteFiles.ts";
 const isSite = Schema.is(SitePlatform);
 
 /** Peal's own refusal of a call, before any site was asked, in the blogs model's words. */
-const unusable = (reason: Unusable["reason"]): Refusal => {
-  switch (reason) {
-    case "disconnected":
-    case "pending":
-      return BadRequest.make({ code: refusalCodes.socialAccountDisconnected });
-    case "disabled":
-      return BadRequest.make({ code: refusalCodes.socialAccountDisabled });
-    case "reconnectNeeded":
-      return TokenExpired.make();
-    case "noAdapter":
-    case "noToken":
-      return PlatformUnavailable.make({ code: reason });
-  }
-};
+const unusable = (reason: Unusable["reason"]): Refusal =>
+  Match.value(reason).pipe(
+    Match.withReturnType<Refusal>(),
+    Match.literalsExhaustive({
+      disconnected: () => BadRequest.make({ code: refusalCodes.socialAccountDisconnected }),
+      pending: () => BadRequest.make({ code: refusalCodes.socialAccountDisconnected }),
+      disabled: () => BadRequest.make({ code: refusalCodes.socialAccountDisabled }),
+      reconnectNeeded: () => TokenExpired.make(),
+      noAdapter: () => PlatformUnavailable.make({ code: "noAdapter" }),
+      noToken: () => PlatformUnavailable.make({ code: "noToken" }),
+    }),
+  );
 
 /**
  * The social accounts' gate, as the blogs model's `Site` calls websites:

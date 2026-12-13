@@ -118,20 +118,20 @@ const fromPinterestStatus = (status: WireValue): AdEntityStatus => {
   return "paused";
 };
 
-const toPinterestObjective = (objective: AdObjective | undefined): string => {
-  switch (objective) {
-    case "awareness":
-      return "AWARENESS";
-    case "sales":
-      return "WEB_CONVERSION";
-    case "appPromotion":
-      return "CONSIDERATION";
-    case "leads":
-      return "CONSIDERATION";
-    default:
-      return "CONSIDERATION";
-  }
+const pinterestObjectives: Readonly<Record<AdObjective, string>> = {
+  awareness: "AWARENESS",
+  traffic: "CONSIDERATION",
+  engagement: "CONSIDERATION",
+  leads: "CONSIDERATION",
+  appPromotion: "CONSIDERATION",
+  sales: "WEB_CONVERSION",
+  videoViews: "CONSIDERATION",
+  messages: "CONSIDERATION",
+  calls: "CONSIDERATION",
 };
+
+const toPinterestObjective = (objective: AdObjective | undefined): string =>
+  objective === undefined ? "CONSIDERATION" : pinterestObjectives[objective];
 
 const readFailure = (failed: Failed): ManagementReads => {
   if (failed._tag === "NoAnswer") {

@@ -110,20 +110,22 @@ export const firstSocialAccountRefresh = (
   socialAccountId: string,
 ): DateTime.Utc => slotAtOrAfter(trackedAt, socialAccountMinuteOf(socialAccountId));
 
+const socialAccountRefreshDelay: Readonly<
+  Record<"counted" | "empty" | "paused" | "unpaid" | "putOff" | "unsupported", number>
+> = {
+  counted: socialAccountEvery,
+  empty: socialAccountEvery,
+  paused: socialAccountEvery,
+  unpaid: socialAccountEvery,
+  putOff: putOffFor,
+  unsupported: unsupportedEvery,
+};
+
 /** When a social account is refreshed next, after its turn due at `due` ended as `result` says. */
 export const nextSocialAccountRefresh = (
   due: DateTime.Utc,
   result: "counted" | "empty" | "paused" | "unpaid" | "putOff" | "unsupported",
-): DateTime.Utc => {
-  switch (result) {
-    case "putOff":
-      return plus(due, putOffFor);
-    case "unsupported":
-      return plus(due, unsupportedEvery);
-    default:
-      return plus(due, socialAccountEvery);
-  }
-};
+): DateTime.Utc => plus(due, socialAccountRefreshDelay[result]);
 
 /** Whether two instants are the same. */
 export const same = (a: DateTime.Utc | null, b: DateTime.Utc | null): boolean =>

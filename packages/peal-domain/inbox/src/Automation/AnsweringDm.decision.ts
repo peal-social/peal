@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as DateTime from "effect/DateTime";
+import * as Match from "effect/Match";
 import { Conversation, nextMessageNumber } from "../Conversation/Conversation.aggregate.ts";
 import { messageIdOf } from "../Conversation/Message.id.ts";
 import { MessageWritten } from "../Conversation/SendMessage.command.ts";
@@ -79,30 +80,21 @@ export class AnsweringDm extends Domain.Decision(AnswerDirectMessage, {
     }
 
     if (cmd.authorKey !== null) {
-      const repeat = repeatPolicyOf(rule);
-      switch (repeat._tag) {
-        case "Once":
-          if (
-            rule.people.includes(cmd.authorKey) ||
-            rule.lastAnsweredAt?.[cmd.authorKey] !== undefined
-          ) {
-            return [];
-          }
-          break;
-        case "Cooldown": {
-          const previous = rule.lastAnsweredAt?.[cmd.authorKey];
-          if (
+      const authorKey = cmd.authorKey;
+      const blockedByRepeat = Match.valueTags(repeatPolicyOf(rule), {
+        Once: () =>
+          rule.people.includes(authorKey) || rule.lastAnsweredAt?.[authorKey] !== undefined,
+        Cooldown: (repeat) => {
+          const previous = rule.lastAnsweredAt?.[authorKey];
+          return (
             previous !== undefined &&
             DateTime.toEpochMillis(now) - DateTime.toEpochMillis(previous) <
               repeat.hours * 3_600_000
-          ) {
-            return [];
-          }
-          break;
-        }
-        case "Always":
-          break;
-      }
+          );
+        },
+        Always: () => false,
+      });
+      if (blockedByRepeat) return [];
     }
 
     const day = DateTime.formatIsoDateUtc(now);

@@ -30,29 +30,23 @@ import { drawPartnerKeyId, drawPartnerSecret, partnerStartOf } from "./PartnerSe
 
 const answer = <T>(status: number, body: T) => HttpServerResponse.jsonUnsafe(body, { status });
 
-const statusOf = (tag: string): number => {
-  switch (tag) {
-    case "Unauthorized":
-      return 401;
-    case "MissingPermission":
-    case "PersonRequired":
-    case "PermissionNotGrantable":
-    case "SecondStepRequired":
-    case "MissingScope":
-      return 403;
-    case "WorkspaceNotFound":
-    case "PartnerNotFound":
-    case "CustomerNotFound":
-      return 404;
-    case "ExternalIdTaken":
-    case "SlugTaken":
-    case "WorkspaceExists":
-    case "KeyTaken":
-      return 409;
-    default:
-      return 400;
-  }
-};
+const refusalStatuses: ReadonlyMap<string, number> = new Map([
+  ["Unauthorized", 401],
+  ["MissingPermission", 403],
+  ["PersonRequired", 403],
+  ["PermissionNotGrantable", 403],
+  ["SecondStepRequired", 403],
+  ["MissingScope", 403],
+  ["WorkspaceNotFound", 404],
+  ["PartnerNotFound", 404],
+  ["CustomerNotFound", 404],
+  ["ExternalIdTaken", 409],
+  ["SlugTaken", 409],
+  ["WorkspaceExists", 409],
+  ["KeyTaken", 409],
+]);
+
+const statusOf = (tag: string): number => refusalStatuses.get(tag) ?? 400;
 
 const refused = (failure: { readonly _tag: string }) =>
   Effect.succeed(answer(statusOf(failure._tag), failure));

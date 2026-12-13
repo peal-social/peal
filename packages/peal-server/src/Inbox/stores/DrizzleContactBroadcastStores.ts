@@ -2,6 +2,7 @@ import { and, desc, eq, gte, inArray, lt, lte, sql } from "drizzle-orm";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";
 import {
@@ -387,57 +388,61 @@ export const DrizzleContactStore = <E, R>(url: Effect.Effect<Redacted.Redacted<s
             );
             if (rows.length === 0) return { affected: 0 };
             const foundIds = rows.map((r) => r.contactId);
-            switch (action._tag) {
-              case "AddTags": {
+            return yield* Match.valueTags(action, {
+              AddTags: (a) => {
                 const updatedAt = dateOf(at);
                 const updates = rows.map((row) => ({
                   contactId: row.contactId,
-                  tags: JSON.stringify(normalizeTags([...row.tags, ...action.tags])),
+                  tags: JSON.stringify(normalizeTags([...row.tags, ...a.tags])),
                 }));
-                for (const part of chunked(updates)) {
-                  const values = sql.join(
-                    part.map((u) => sql`(${u.contactId}::text, ${u.tags}::jsonb)`),
-                    sql`, `,
-                  );
-                  yield* run(
-                    db.execute(
-                      sql`UPDATE ${contacts} AS c SET tags = v.tags, updated_at = ${updatedAt} FROM (VALUES ${values}) AS v(contact_id, tags) WHERE c.contact_id = v.contact_id`,
-                    ),
-                  );
-                }
-                return { affected: rows.length };
-              }
-              case "RemoveTags": {
+                return Effect.forEach(
+                  chunked(updates),
+                  (part) => {
+                    const values = sql.join(
+                      part.map((u) => sql`(${u.contactId}::text, ${u.tags}::jsonb)`),
+                      sql`, `,
+                    );
+                    return run(
+                      db.execute(
+                        sql`UPDATE ${contacts} AS c SET tags = v.tags, updated_at = ${updatedAt} FROM (VALUES ${values}) AS v(contact_id, tags) WHERE c.contact_id = v.contact_id`,
+                      ),
+                    );
+                  },
+                  { concurrency: 1, discard: true },
+                ).pipe(Effect.as({ affected: rows.length }));
+              },
+              RemoveTags: (a) => {
                 const updatedAt = dateOf(at);
-                const remove = new Set(normalizeTags(action.tags));
+                const remove = new Set(normalizeTags(a.tags));
                 const updates = rows.map((row) => ({
                   contactId: row.contactId,
                   tags: JSON.stringify(row.tags.filter((t) => !remove.has(t))),
                 }));
-                for (const part of chunked(updates)) {
-                  const values = sql.join(
-                    part.map((u) => sql`(${u.contactId}::text, ${u.tags}::jsonb)`),
-                    sql`, `,
-                  );
-                  yield* run(
-                    db.execute(
-                      sql`UPDATE ${contacts} AS c SET tags = v.tags, updated_at = ${updatedAt} FROM (VALUES ${values}) AS v(contact_id, tags) WHERE c.contact_id = v.contact_id`,
-                    ),
-                  );
-                }
-                return { affected: rows.length };
-              }
-              case "SetSubscribed": {
-                yield* run(
+                return Effect.forEach(
+                  chunked(updates),
+                  (part) => {
+                    const values = sql.join(
+                      part.map((u) => sql`(${u.contactId}::text, ${u.tags}::jsonb)`),
+                      sql`, `,
+                    );
+                    return run(
+                      db.execute(
+                        sql`UPDATE ${contacts} AS c SET tags = v.tags, updated_at = ${updatedAt} FROM (VALUES ${values}) AS v(contact_id, tags) WHERE c.contact_id = v.contact_id`,
+                      ),
+                    );
+                  },
+                  { concurrency: 1, discard: true },
+                ).pipe(Effect.as({ affected: rows.length }));
+              },
+              SetSubscribed: (a) =>
+                run(
                   db
                     .update(contacts)
-                    .set({ isSubscribed: action.isSubscribed, updatedAt: dateOf(at) })
+                    .set({ isSubscribed: a.isSubscribed, updatedAt: dateOf(at) })
                     .where(inArray(contacts.contactId, foundIds)),
-                );
-                return { affected: foundIds.length };
-              }
-              case "Delete": {
-                yield* Effect.all(
+                ).pipe(Effect.as({ affected: foundIds.length })),
+              Delete: () =>
+                Effect.all(
                   [
                     run(db.delete(contacts).where(inArray(contacts.contactId, foundIds))),
                     run(
@@ -452,10 +457,8 @@ export const DrizzleContactStore = <E, R>(url: Effect.Effect<Redacted.Redacted<s
                     ),
                   ],
                   { concurrency: 1, discard: true },
-                );
-                return { affected: foundIds.length };
-              }
-            }
+                ).pipe(Effect.as({ affected: foundIds.length })),
+            });
           }),
         linkParticipants: ({
           workspaceId,

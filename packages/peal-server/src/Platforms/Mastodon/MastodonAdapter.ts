@@ -1,6 +1,7 @@
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { FailureReason } from "peal-domain-inbox/Comment/Reply";
@@ -1185,18 +1186,16 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
     const deleteStatus = (secret: Secret, statusId: string) =>
       deleteBySecret(secret, statusId).pipe(
         Effect.asVoid,
-        Effect.mapError((refusal) => {
-          switch (refusal._tag) {
-            case "TokenRefused":
-              return InboxRefused.make({ reason: "reconnectNeeded" });
-            case "RateLimited":
-              return InboxRefused.make({ reason: "rateLimited" });
-            case "Unavailable":
-              return InboxRefused.make({ reason: "platformUnavailable" });
-            default:
-              return InboxRefused.make({ reason: "refused" });
-          }
-        }),
+        Effect.mapError((refusal) =>
+          Match.value(refusal).pipe(
+            Match.tags({
+              TokenRefused: () => InboxRefused.make({ reason: "reconnectNeeded" }),
+              RateLimited: () => InboxRefused.make({ reason: "rateLimited" }),
+              Unavailable: () => InboxRefused.make({ reason: "platformUnavailable" }),
+            }),
+            Match.orElse(() => InboxRefused.make({ reason: "refused" })),
+          ),
+        ),
       );
 
     const editMessageStatus = (secret: Secret, statusId: string, text: string) =>

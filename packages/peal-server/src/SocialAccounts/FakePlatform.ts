@@ -4,6 +4,7 @@ import * as Context from "effect/Context";
 import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Match from "effect/Match";
 import * as Schema from "effect/Schema";
 import { type Login, Platform } from "peal-domain-social-accounts/Platform";
 import type { CallRefusal, ExternalPost, Outcome, PlatformAdapter } from "../Platforms/Adapter.ts";
@@ -216,19 +217,13 @@ export const fakePlatformOver = <E, R>(
 
             return made;
           });
-          switch (mode._tag) {
-            case "refuse":
-              return yield* ContentRefused.make({ code: "fakeRefused" });
-            case "unavailable":
-              return yield* Unavailable.make({ code: "fakeDown" });
-            case "late":
-              yield* wait(mode.millis);
-              return yield* answer;
-            case "lose":
-              return yield* onLost(yield* store.update(act));
-            case "answer":
-              return yield* answer;
-          }
+          return yield* Match.valueTags(mode, {
+            refuse: () => Effect.fail(ContentRefused.make({ code: "fakeRefused" })),
+            unavailable: () => Effect.fail(Unavailable.make({ code: "fakeDown" })),
+            late: ({ millis }) => wait(millis).pipe(Effect.andThen(answer)),
+            lose: () => store.update(act).pipe(Effect.flatMap(onLost)),
+            answer: () => answer,
+          });
         });
       const byKey = (idempotencyKey: string) =>
         store.update(
@@ -243,29 +238,29 @@ export const fakePlatformOver = <E, R>(
       };
       const adapterFor = (platform: Platform): PlatformAdapter & Looks => ({
         platform,
-        lookup: (_grant, ask) => {
-          switch (ask._tag) {
-            case "YouTubePlaylists":
-              return Effect.succeed({ _tag: "YouTubePlaylists", playlists: [], cursor: null });
-            case "YouTubeCaptions":
-              return Effect.succeed({
-                _tag: "YouTubeCaptions",
-                captions: [
-                  {
-                    id: `caption-${ask.videoId}-en`,
-                    language: "en",
-                    name: "English (synthetic)",
-                    trackKind: "standard",
-                    status: "serving",
-                  },
-                ],
-              });
-            case "PinterestBoards":
-              return Effect.succeed({ _tag: "PinterestBoards", boards: [], cursor: null });
-            default:
-              return Effect.undefined;
-          }
-        },
+        lookup: (_grant, ask) =>
+          Match.value(ask).pipe(
+            Match.tags({
+              YouTubePlaylists: () =>
+                Effect.succeed({ _tag: "YouTubePlaylists" as const, playlists: [], cursor: null }),
+              YouTubeCaptions: (a) =>
+                Effect.succeed({
+                  _tag: "YouTubeCaptions" as const,
+                  captions: [
+                    {
+                      id: `caption-${a.videoId}-en`,
+                      language: "en",
+                      name: "English (synthetic)",
+                      trackKind: "standard" as const,
+                      status: "serving" as const,
+                    },
+                  ],
+                }),
+              PinterestBoards: () =>
+                Effect.succeed({ _tag: "PinterestBoards" as const, boards: [], cursor: null }),
+            }),
+            Match.orElse(() => Effect.undefined),
+          ),
         ...(platform === "youtube"
           ? {
               createPlaylist: (_grant, input) =>

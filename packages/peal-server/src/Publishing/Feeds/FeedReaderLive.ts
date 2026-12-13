@@ -1,6 +1,7 @@
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import type { ReadFailure } from "peal-domain-publishing/Feeds/Entry";
 import { type Answer as ReadAnswer, Reader } from "peal-domain-publishing/Feeds/Reader.external";
@@ -32,20 +33,17 @@ const failed = (failure: ReadFailure, retryAfterMillis: number | null = null): F
 // Why a request got no answer: the guard refused the host (a host inside,
 // not HTTPS, Peal itself), its name does not resolve for now, or the
 // connection or the time ran out.
-const failureOf = (failure: OutboundRefused | TransportFailed | OutboundTimedOut): Failed => {
-  switch (failure._tag) {
-    case "OutboundRefused":
-      return failed(
-        failure.reason === "unknownHost" || failure.reason === "lookupFailed"
+const failureOf = (failure: OutboundRefused | TransportFailed | OutboundTimedOut): Failed =>
+  Match.valueTags(failure, {
+    OutboundRefused: (refused) =>
+      failed(
+        refused.reason === "unknownHost" || refused.reason === "lookupFailed"
           ? "unreachable"
           : "refused",
-      );
-    case "OutboundTimedOut":
-      return failed("timeout");
-    case "TransportFailed":
-      return failed("unreachable");
-  }
-};
+      ),
+    OutboundTimedOut: () => failed("timeout"),
+    TransportFailed: () => failed("unreachable"),
+  });
 
 // What a host's refusal means: wait as it asks, try later, or stop.
 const statusFailure = (answer: Answer, now: DateTime.Utc): Failed => {

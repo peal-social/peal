@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { parseUrl } from "peal-domain-webhooks/Endpoint/Url";
@@ -34,17 +35,15 @@ export const ReachableLive = Layer.effect(
       });
       if (Option.isNone(parsed)) return effect;
       return guard.check(parsed.value).pipe(
-        Effect.catchTag("OutboundRefused", (refused) => {
-          switch (refused.reason) {
-            case "ownServer":
-            case "notPublic":
-            case "unknownHost":
-              return Effect.fail(UrlNotDeliverable.make({ reason: refused.reason }));
-            case "lookupFailed":
-            case "notHttps":
-              return Effect.void;
-          }
-        }),
+        Effect.catchTag("OutboundRefused", (refused) =>
+          Match.value(refused.reason).pipe(
+            Match.whenOr("ownServer", "notPublic", "unknownHost", (reason) =>
+              Effect.fail(UrlNotDeliverable.make({ reason })),
+            ),
+            Match.whenOr("lookupFailed", "notHttps", () => Effect.void),
+            Match.exhaustive,
+          ),
+        ),
         Effect.andThen(effect),
       );
     };

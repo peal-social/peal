@@ -293,6 +293,7 @@ export default defineConfig({
         ...strict.rules,
 
         // `devinjameson/effect-traits` rules
+        "effect/dispatch-unions-exhaustively": "error",
         "effect/keep-effect-import-names": "error",
         "effect/separate-yields-from-the-return": "error",
         "effect/use-named-combinators": "error",
@@ -811,6 +812,7 @@ export default defineConfig({
         "effect-ui/render-optional-children-with-and": "off",
         "effect-ui/separate-update-handlers": "off",
         "effect-ui/use-null-for-a-model-without-state": "off",
+        "effect/dispatch-unions-exhaustively": "off",
         "effect/separate-yields-from-the-return": "off",
         "effect/use-named-combinators": "off",
         "eslint/no-nested-ternary": "off",

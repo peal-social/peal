@@ -1,6 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import type * as Headers from "effect/http/Headers";
+import * as Match from "effect/Match";
 import { Forbidden, SocialAccountNotFound } from "peal-contract/Errors";
 import {
   type LookupDescription,
@@ -34,20 +35,16 @@ const failed = ({
   reason,
 }: {
   readonly reason: "notSupported" | "unavailable" | "rateLimited" | "reconnectNeeded" | "notFound";
-}) => {
-  switch (reason) {
-    case "notSupported":
-      return LookupNotFound.make({});
-    case "notFound":
-      return LookupInputInvalid.make({});
-    case "reconnectNeeded":
-      return SocialAccountCannotPost.make({});
-    case "rateLimited":
-      return PlatformRateLimited.make({});
-    case "unavailable":
-      return PlatformUnreachable.make({});
-  }
-};
+}) =>
+  Match.value(reason).pipe(
+    Match.literalsExhaustive({
+      notSupported: () => LookupNotFound.make({}),
+      notFound: () => LookupInputInvalid.make({}),
+      reconnectNeeded: () => SocialAccountCannotPost.make({}),
+      rateLimited: () => PlatformRateLimited.make({}),
+      unavailable: () => PlatformUnreachable.make({}),
+    }),
+  );
 
 /** The model's ask for a lookup and its input: only the fields the description lists, the required ones present. */
 const askOf = (
@@ -62,30 +59,31 @@ const askOf = (
   );
   if (missing !== undefined) return Effect.fail(LookupInputInvalid.make({ field: missing.field }));
   const cursor = query.cursor ?? null;
-  switch (lookup.name) {
-    case "pinterestBoards":
-      return Effect.succeed({ _tag: "PinterestBoards", cursor });
-    case "pinterestBoardSections":
-      return Effect.succeed({
-        _tag: "PinterestBoardSections",
-        boardId: query.boardId ?? "",
-        cursor,
-      });
-    case "youtubePlaylists":
-      return Effect.succeed({ _tag: "YouTubePlaylists", cursor });
-    case "youtubeCaptions":
-      return Effect.succeed({ _tag: "YouTubeCaptions", videoId: query.videoId ?? "" });
-    case "youtubeVideoCategories":
-      return Effect.succeed({
-        _tag: "YouTubeVideoCategories",
-        regionCode: query.regionCode ?? null,
-        language: query.language ?? null,
-      });
-    case "linkedinOrganizations":
-      return Effect.succeed({ _tag: "LinkedInOrganizations", vanityName: query.vanityName ?? "" });
-    case "tiktokCreator":
-      return Effect.succeed({ _tag: "TikTokCreator" });
-  }
+  return Effect.succeed(
+    Match.value(lookup.name).pipe(
+      Match.withReturnType<Ask>(),
+      Match.literalsExhaustive({
+        pinterestBoards: () => ({ _tag: "PinterestBoards", cursor }),
+        pinterestBoardSections: () => ({
+          _tag: "PinterestBoardSections",
+          boardId: query.boardId ?? "",
+          cursor,
+        }),
+        youtubePlaylists: () => ({ _tag: "YouTubePlaylists", cursor }),
+        youtubeCaptions: () => ({ _tag: "YouTubeCaptions", videoId: query.videoId ?? "" }),
+        youtubeVideoCategories: () => ({
+          _tag: "YouTubeVideoCategories",
+          regionCode: query.regionCode ?? null,
+          language: query.language ?? null,
+        }),
+        linkedinOrganizations: () => ({
+          _tag: "LinkedInOrganizations",
+          vanityName: query.vanityName ?? "",
+        }),
+        tiktokCreator: () => ({ _tag: "TikTokCreator" }),
+      }),
+    ),
+  );
 };
 
 /** A TikTok creator's answer, in the contract's words. */
@@ -106,38 +104,44 @@ const tiktokOf = (
 });
 
 /** The model's answer as a page of the contract's result. */
-const resultOf = (answered: Answer): LookupResult | undefined => {
-  switch (answered._tag) {
-    case "PinterestBoards":
-      return { _tag: "pinterestBoards", items: [...answered.boards], nextCursor: answered.cursor };
-    case "PinterestBoardSections":
-      return {
+const resultOf = (answered: Answer): LookupResult | undefined =>
+  Match.value(answered).pipe(
+    Match.withReturnType<LookupResult | undefined>(),
+    Match.tagsExhaustive({
+      PinterestBoards: (a) => ({
+        _tag: "pinterestBoards",
+        items: [...a.boards],
+        nextCursor: a.cursor,
+      }),
+      PinterestBoardSections: (a) => ({
         _tag: "pinterestBoardSections",
-        items: [...answered.sections],
-        nextCursor: answered.cursor,
-      };
-    case "YouTubePlaylists":
-      return {
+        items: [...a.sections],
+        nextCursor: a.cursor,
+      }),
+      YouTubePlaylists: (a) => ({
         _tag: "youtubePlaylists",
-        items: [...answered.playlists],
-        nextCursor: answered.cursor,
-      };
-    case "YouTubeCaptions":
-      return { _tag: "youtubeCaptions", items: [...answered.captions], nextCursor: null };
-    case "YouTubeVideoCategories":
-      return { _tag: "youtubeVideoCategories", items: [...answered.categories], nextCursor: null };
-    case "LinkedInOrganizations":
-      return {
-        _tag: "linkedinOrganizations",
-        items: [...answered.organizations],
+        items: [...a.playlists],
+        nextCursor: a.cursor,
+      }),
+      YouTubeCaptions: (a) => ({
+        _tag: "youtubeCaptions",
+        items: [...a.captions],
         nextCursor: null,
-      };
-    case "TikTokCreator":
-      return { _tag: "tiktokCreator", items: [tiktokOf(answered)], nextCursor: null };
-    case "Restrictions":
-      return undefined;
-  }
-};
+      }),
+      YouTubeVideoCategories: (a) => ({
+        _tag: "youtubeVideoCategories",
+        items: [...a.categories],
+        nextCursor: null,
+      }),
+      LinkedInOrganizations: (a) => ({
+        _tag: "linkedinOrganizations",
+        items: [...a.organizations],
+        nextCursor: null,
+      }),
+      TikTokCreator: (a) => ({ _tag: "tiktokCreator", items: [tiktokOf(a)], nextCursor: null }),
+      Restrictions: () => undefined,
+    }),
+  );
 
 /**
  * The lookups group: what a social account's platform tells about the
@@ -154,22 +158,19 @@ export const LookupsGroupLive = HttpApiBuilder.group(PublicApi, "lookups", (hand
     const calls = yield* PlatformCalls;
     const adapters = yield* PlatformAdapters;
 
-    const mapPlatformFailure = (failure: ReadRefusal | ContentRefused | GateFailure) => {
-      switch (failure._tag) {
-        case "RateLimited":
-          return PlatformRateLimited.make({});
-        case "ContentRefused":
-          return LookupInputInvalid.make({});
-        case "TokenRefused":
-          return SocialAccountCannotPost.make({});
-        case "Unusable":
-          return failure.reason === "disconnected"
-            ? LookupInputInvalid.make({})
-            : SocialAccountCannotPost.make({});
-        default:
-          return PlatformUnreachable.make({});
-      }
-    };
+    const mapPlatformFailure = (failure: ReadRefusal | ContentRefused | GateFailure) =>
+      Match.value(failure).pipe(
+        Match.tags({
+          RateLimited: () => PlatformRateLimited.make({}),
+          ContentRefused: () => LookupInputInvalid.make({}),
+          TokenRefused: () => SocialAccountCannotPost.make({}),
+          Unusable: (unusable) =>
+            unusable.reason === "disconnected"
+              ? LookupInputInvalid.make({})
+              : SocialAccountCannotPost.make({}),
+        }),
+        Match.orElse(() => PlatformUnreachable.make({})),
+      );
 
     const requirePlatformAccount = Effect.fn(function* (
       platform: "youtube" | "pinterest",
