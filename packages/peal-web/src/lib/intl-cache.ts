@@ -58,6 +58,16 @@ export const getRelativeTimeFormat = (
 export const formatShortDate = (epochMs: number, locale = "en-US"): string =>
   getDateTimeFormat(locale, { month: "short", day: "numeric" }).format(epochMs);
 
+/** Inspector date and time such as "Dec 10, 2:30 PM UTC" without allocating per render. */
+export const formatDateTime = (epochMs: number, timeZone?: string, locale = "en-US"): string =>
+  getDateTimeFormat(locale, {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    ...(timeZone === undefined ? {} : { timeZone, timeZoneName: "short" }),
+  }).format(epochMs);
+
 /** Compact counter such as "1.2K" or "42". */
 export const formatCompactNumber = (value: number, locale = "en-US"): string =>
   getNumberFormat(locale, { notation: "compact", maximumFractionDigits: 1 }).format(value);

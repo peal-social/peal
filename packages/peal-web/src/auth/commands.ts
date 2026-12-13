@@ -6,6 +6,7 @@ import {
   broadcastAuthEvent,
   clearSessionHint,
   fetchCurrentSessionEffect,
+  handleDomainRefusalEffect,
   SessionUserSchema,
   signInEmailEffect,
   signOutEffect,
@@ -72,6 +73,22 @@ export class PurgeAuthCacheCommand extends Command.Service<PurgeAuthCacheCommand
 ) {}
 
 /**
+ * Purges a single workspace's IndexedDB cache (arming the monotonic write
+ * barrier synchronously) on `WorkspaceNotFound` refusals without disturbing
+ * other workspaces for the same user.
+ */
+export class PurgeWorkspaceCacheCommand extends Command.Service<PurgeWorkspaceCacheCommand>()(
+  "peal/auth/PurgeWorkspaceCache",
+  {
+    args: {
+      userId: Schema.String,
+      workspaceId: Schema.String,
+    },
+    success: Schema.Void,
+  },
+) {}
+
+/**
  * Full privacy-safe sign-out: clears hint, awaits IDB purge + write barrier,
  * notifies sibling tabs, and invokes `POST /api/auth/sign-out`.
  */
@@ -100,6 +117,7 @@ export type AuthCommandsService =
   | VerifySessionCommand
   | SweepExpiredCacheCommand
   | PurgeAuthCacheCommand
+  | PurgeWorkspaceCacheCommand
   | SignOutCommand
   | SignInCommand
   | SignUpCommand;
@@ -143,6 +161,14 @@ export const makeAuthCommandsLayer = (options?: {
         }
       }),
     ),
+    PurgeWorkspaceCacheCommand.toLayer(({ userId, workspaceId }) =>
+      handleDomainRefusalEffect({
+        refusalTag: "WorkspaceNotFound",
+        userId,
+        workspaceId,
+        backend: options?.backend,
+      }),
+    ),
     SignOutCommand.toLayer(({ userId }) =>
       signOutEffect({
         userId,
@@ -163,6 +189,7 @@ export const OfflineAuthCommandsLayer: Layer.Layer<AuthCommandsService> = Layer.
   VerifySessionCommand.toLayer(() => Effect.succeed({ _tag: "Offline" } as const)),
   SweepExpiredCacheCommand.toLayer(() => Effect.void),
   PurgeAuthCacheCommand.toLayer(() => Effect.void),
+  PurgeWorkspaceCacheCommand.toLayer(() => Effect.void),
   SignOutCommand.toLayer(() => Effect.void),
   SignInCommand.toLayer(() =>
     Effect.succeed({ _tag: "Error", message: "Offline in test" } as const),

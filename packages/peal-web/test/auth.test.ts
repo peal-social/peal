@@ -31,6 +31,7 @@ import {
   resetPurgeBarrierForTests,
   workspaceCachePrefix,
 } from "../src/sync/idb-kvs.ts";
+import { DefaultTestWorkspaceDomainsLayer } from "../src/sync/workspace-layers.ts";
 
 const sampleUser: SessionUser = {
   id: "user-alice",
@@ -381,6 +382,7 @@ describe("peal-web render-first auth, session hints, refusal cleanup, and LoginS
           TestHost.layer(),
           Router.memory({ routes: AppRoute, url: "/login" }),
           makeAuthCommandsLayer({ fetchImpl: mockFetch, backend }),
+          DefaultTestWorkspaceDomainsLayer,
         ]),
       );
     },
@@ -434,6 +436,7 @@ describe("peal-web render-first auth, session hints, refusal cleanup, and LoginS
             TestHost.layer(),
             Router.memory({ routes: AppRoute, url: "/login" }),
             customAuthLayer,
+            DefaultTestWorkspaceDomainsLayer,
           ]),
         );
 
@@ -468,6 +471,7 @@ describe("peal-web render-first auth, session hints, refusal cleanup, and LoginS
             TestHost.layer(),
             Router.memory({ routes: AppRoute, url: "/login" }),
             makeAuthCommandsLayer({ fetchImpl: twoFactorFetch }),
+            DefaultTestWorkspaceDomainsLayer,
           ]),
         );
       }),
@@ -490,18 +494,18 @@ describe("peal-web render-first auth, session hints, refusal cleanup, and LoginS
 
         yield* Effect.gen(function* () {
           const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
-          yield* play.expect(HtmlLocator.role("heading", { name: "Posts" })).toHaveText("Posts");
+          yield* play
+            .expect(HtmlLocator.role("heading", { name: "Sign in to Peal" }))
+            .toHaveText("Sign in to Peal");
 
           expect(readSessionHint()).toBeNull();
           expect(backend.entries.has(makeKvsKey("user-alice", "ws-1"))).toBe(false);
-
-          yield* play.click(HtmlLocator.role("button", { name: "Workspace menu" }));
-          yield* play.expect(HtmlLocator.role("menuitem", { name: "Sign out" })).toHaveCount(0);
         }).pipe(
           Effect.provide([
             TestHost.layer(),
             Router.memory({ routes: AppRoute, url: "/studio/posts" }),
             makeAuthCommandsLayer({ fetchImpl: unauthFetch, backend }),
+            DefaultTestWorkspaceDomainsLayer,
           ]),
         );
 
@@ -535,6 +539,7 @@ describe("peal-web render-first auth, session hints, refusal cleanup, and LoginS
               TestHost.layer(),
               Router.memory({ routes: AppRoute, url: "/studio/posts" }),
               makeAuthCommandsLayer({ fetchImpl: impFetch, backend }),
+              DefaultTestWorkspaceDomainsLayer,
             ]),
           ),
         );
@@ -636,6 +641,7 @@ describe("peal-web render-first auth, session hints, refusal cleanup, and LoginS
             TestHost.layer(),
             Router.memory({ routes: AppRoute, url: "/login" }),
             makeAuthCommandsLayer({ fetchImpl: switchFetch, backend }),
+            DefaultTestWorkspaceDomainsLayer,
           ]),
         );
       }),
@@ -678,6 +684,7 @@ describe("peal-web render-first auth, session hints, refusal cleanup, and LoginS
             TestHost.layer(),
             Router.memory({ routes: AppRoute, history }),
             makeAuthCommandsLayer({ fetchImpl: loginFetch }),
+            DefaultTestWorkspaceDomainsLayer,
           ]),
         );
 
@@ -688,19 +695,20 @@ describe("peal-web render-first auth, session hints, refusal cleanup, and LoginS
         expect(entry0State).not.toContain("secret-password");
         expect(entry0State).not.toContain("user-alice");
 
-        // Reloading entry 0 when session is revoked verifies Unauthenticated and clears hint (generation: 0 matches!)
+        // Reloading entry 0 when session is revoked verifies Unauthenticated, clears hint, and redirects to /login
         const revokedFetch: typeof fetch = async () => new Response("null", { status: 401 });
         yield* Effect.gen(function* () {
           const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
-          yield* play.expect(HtmlLocator.role("heading", { name: "Posts" })).toHaveText("Posts");
+          yield* play
+            .expect(HtmlLocator.role("heading", { name: "Sign in to Peal" }))
+            .toHaveText("Sign in to Peal");
           expect(readSessionHint()).toBeNull();
-          yield* play.click(HtmlLocator.role("button", { name: "Workspace menu" }));
-          yield* play.expect(HtmlLocator.role("menuitem", { name: "Sign out" })).toHaveCount(0);
         }).pipe(
           Effect.provide([
             TestHost.layer(),
             Router.memory({ routes: AppRoute, history }),
             makeAuthCommandsLayer({ fetchImpl: revokedFetch }),
+            DefaultTestWorkspaceDomainsLayer,
           ]),
         );
 
@@ -731,6 +739,7 @@ describe("peal-web render-first auth, session hints, refusal cleanup, and LoginS
             TestHost.layer(),
             Router.memory({ routes: AppRoute, url: "/studio/posts" }),
             makeAuthCommandsLayer({ fetchImpl: bobSwitchFetch }),
+            DefaultTestWorkspaceDomainsLayer,
           ]),
         );
       }),
@@ -766,6 +775,7 @@ describe("peal-web render-first auth, session hints, refusal cleanup, and LoginS
           TestHost.layer(),
           Router.memory({ routes: AppRoute, url: "/login" }),
           layer,
+          DefaultTestWorkspaceDomainsLayer,
         ]),
       );
     }),

@@ -121,7 +121,7 @@ export const SplitInspector = Html.component({
 
     if (model.isDesktop) {
       if (!h.props.open) {
-        return h.span.class("hidden");
+        return h.span.attr("aria-hidden", "true").class("hidden");
       }
       return h.aside
         .attr("aria-label", h.props.title)
@@ -152,25 +152,19 @@ export const SplitInspector = Html.component({
         Settled: () => undefined,
       },
       view: (drawer) =>
-        h.div
-          .class("contents")
-          .children(
-            drawer
-              .portal(h.div)
-              ?.children(
-                DrawerBackdrop(h, drawer),
-                DrawerViewport(h, drawer, { side: "right" }).children(
-                  DrawerPopup(h, drawer, { side: "right", class: "w-[min(420px,92vw)]" }).children(
-                    renderHeader(
-                      DrawerTitle(h, drawer, { class: "truncate text-[13px]" }).children(
-                        h.props.title,
-                      ),
-                    ),
-                    renderBody(),
-                  ),
+        drawer
+          .portal(h.div)
+          ?.children(
+            DrawerBackdrop(h, drawer),
+            DrawerViewport(h, drawer, { side: "right" }).children(
+              DrawerPopup(h, drawer, { side: "right", class: "w-[min(420px,92vw)]" }).children(
+                renderHeader(
+                  DrawerTitle(h, drawer, { class: "truncate text-[13px]" }).children(h.props.title),
                 ),
+                renderBody(),
               ),
-          ),
+            ),
+          ) ?? h.span.attr("aria-hidden", "true").class("hidden"),
     });
   },
 });
