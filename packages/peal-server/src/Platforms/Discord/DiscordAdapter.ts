@@ -138,6 +138,7 @@ export const discordAdapter = (settings: DiscordSettings) =>
         ) {
           return yield* SignInRefused.make({ reason: "webhookKindNotSupported" });
         }
+
         const name = found.name.trim() === "" ? null : found.name;
         const accountId = `${guild}/${found.channel_id}`;
         const reached: Reached = {
@@ -360,6 +361,7 @@ export const discordAdapter = (settings: DiscordSettings) =>
         // A webhook edits and deletes only its own messages: the channel was connected again with another.
         if (id.value.webhookId !== webhook.id)
           return yield* ContentRefused.make({ code: "webhookChanged" });
+
         return {
           webhook_id: webhook.id,
           webhook_token: webhook.token,

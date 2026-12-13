@@ -120,6 +120,7 @@ const makePostClaimsApp = (bug: string | undefined): PostClaimsApp => {
         if (billingUsed >= MONTHLY_CAP) {
           return yield* Effect.fail({ _tag: "LimitReached" as const });
         }
+
         receipts.add(key);
         billingUsed += 1;
         return { reply: { metered: true, used: billingUsed } };
@@ -130,6 +131,7 @@ const makePostClaimsApp = (bug: string | undefined): PostClaimsApp => {
     ) =>
       Effect.gen(function* () {
         yield* Effect.yieldNow;
+
         const key = options?.commandId ?? "anon-return";
         if (!receipts.has(key)) {
           receipts.add(key);
@@ -140,6 +142,7 @@ const makePostClaimsApp = (bug: string | undefined): PostClaimsApp => {
     Room: () =>
       Effect.gen(function* () {
         yield* Effect.yieldNow;
+
         return { paused: null };
       }),
   } as never);
@@ -155,6 +158,7 @@ const makePostClaimsApp = (bug: string | undefined): PostClaimsApp => {
     current: (id) =>
       Effect.gen(function* () {
         yield* Effect.yieldNow;
+
         const found = ALL_POSTS.find((p) => postIdOf(p) === id);
         return found !== undefined
           ? (livePosts.get(found) ?? ({ _tag: "Absent" } as PostState))
@@ -219,6 +223,7 @@ const makePostClaimsApp = (bug: string | undefined): PostClaimsApp => {
                 return { op: action.op, post: action.post, outcome: "refused" as const };
               }
               yield* Effect.yieldNow;
+
               livePosts.set(action.post, scheduledState());
               return { op: action.op, post: action.post, outcome: "committed" as const };
             }),
@@ -287,6 +292,7 @@ const makePostClaimsApp = (bug: string | undefined): PostClaimsApp => {
               livePosts.set(action.post, draftState());
             }
             yield* claims.release(args);
+
             return { op: action.op, post: action.post, outcome: "released" as const };
           }),
         );
@@ -296,6 +302,7 @@ const makePostClaimsApp = (bug: string | undefined): PostClaimsApp => {
           `staleRelease:${action.post}`,
           Effect.gen(function* () {
             yield* claims.release(args);
+
             return { op: action.op, post: action.post, outcome: "released" as const };
           }),
         );

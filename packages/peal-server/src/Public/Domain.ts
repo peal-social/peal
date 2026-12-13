@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Headers from "effect/http/Headers";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
+import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import * as SchemaIssue from "effect/SchemaIssue";
 import {
@@ -86,7 +87,7 @@ type Produced<M> = M extends new (props: never) => infer I
  * fault: a defect, answered 500 and recorded.
  */
 export const answer =
-  <const Map extends Record<string, Mapping>>(map: Map) =>
+  <const Map extends globalThis.Record<string, Mapping>>(map: Map) =>
   <A, E, R>(
     self: Effect.Effect<A, E, R>,
   ): Effect.Effect<A, Produced<Map[keyof Map]> | CommonError, R> =>
@@ -97,11 +98,9 @@ export const answer =
       if (mapping !== undefined) {
         if ("fields" in mapping) {
           const fieldNames = new Set(Object.keys(mapping.fields));
-          const props = Object.fromEntries(
-            Object.entries(error as object).filter(
-              ([key]) => key !== "_tag" && fieldNames.has(key),
-            ),
-          );
+          const props = Predicate.isObject(error)
+            ? Record.filter(error, (_, key) => key !== "_tag" && fieldNames.has(key))
+            : {};
           return Effect.fail(new mapping(props) as Produced<Map[keyof Map]>);
         }
         return Effect.fail((mapping as (rejection: E) => Produced<Map[keyof Map]>)(error));
@@ -143,6 +142,7 @@ export const callerOf = Effect.fn(function* (
   if (Option.isNone(workspaceId)) {
     return yield* WorkspaceHeaderRequired.make({});
   }
+
   return { actor, workspaceId: WorkspaceId.make(workspaceId.value) };
 });
 
@@ -164,7 +164,7 @@ const digest = (...parts: ReadonlyArray<string>): Effect.Effect<string> =>
 export const canonical = <T>(value: T): string =>
   JSON.stringify(value, (_, inner) =>
     Predicate.isObject(inner)
-      ? Object.fromEntries(Object.entries(inner).toSorted(([a], [b]) => a.localeCompare(b)))
+      ? Record.fromEntries(Record.toEntries(inner).toSorted(([a], [b]) => a.localeCompare(b)))
       : inner,
   );
 

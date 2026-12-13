@@ -26,6 +26,7 @@ const fixedHourClock = Layer.effect(
   Clock.Clock,
   Effect.gen(function* () {
     const live = yield* Clock.Clock;
+
     const pinnedMs = Math.floor(live.currentTimeMillisUnsafe() / 3_600_000) * 3_600_000 + 1_800_000;
     const pinnedNs = BigInt(pinnedMs) * 1_000_000n;
     return {
@@ -61,6 +62,7 @@ const call = <T = undefined>(
     const request = body === undefined ? base : HttpClientRequest.bodyJsonUnsafe(base, body);
     const response = yield* HttpClient.execute(request);
     const text = yield* response.text;
+
     const json: any = text === "" ? undefined : JSON.parse(text);
     return { status: response.status, body: json, headers: response.headers };
   }).pipe(Effect.orDie);
@@ -85,6 +87,7 @@ const deliveryOf = (eventId: string) =>
         times: 300,
       }),
     );
+
     assert.isDefined(found, `no delivery of ${eventId}`);
     return found as Received;
   });

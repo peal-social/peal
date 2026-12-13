@@ -1,5 +1,6 @@
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
+import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 
 /**
@@ -112,17 +113,13 @@ const mapStrings = (value: Schema.Json, map: (text: string) => string): Schema.J
   const array = decodeArray(value);
   if (Option.isSome(array)) return array.value.map((each): Schema.Json => mapStrings(each, map));
   const object = decodeObject(value);
-  return Option.isSome(object)
-    ? Object.fromEntries(
-        Object.entries(object.value).map(([key, each]) => [key, mapStrings(each, map)]),
-      )
-    : value;
+  return Option.isSome(object) ? Record.map(object.value, (each) => mapStrings(each, map)) : value;
 };
 
 /** The object with each value given set, the others kept. */
 export const withValues = (
   object: Schema.JsonObject,
-  values: Readonly<Record<string, Schema.Json | undefined>>,
+  values: Readonly<globalThis.Record<string, Schema.Json | undefined>>,
 ): Schema.JsonObject =>
   Object.fromEntries([
     ...Object.entries(object),
@@ -299,9 +296,7 @@ export const withOutputDefaults = (edit: Schema.JsonObject): Schema.JsonObject =
 export const editRenderOf = (edit: Schema.JsonObject): Schema.JsonObject => {
   const output = objectAt(edit, "output") ?? {};
   const timeline = objectAt(edit, "timeline") ?? {};
-  const kept = Object.fromEntries(
-    Object.entries(edit).filter(([key]) => key !== "callback" && key !== "disk"),
-  );
+  const kept = Record.filter(edit, (_, key) => key !== "callback" && key !== "disk");
   return withValues(kept, {
     output: withValues(output, {
       destinations: [{ provider: "shotstack", exclude: true }],

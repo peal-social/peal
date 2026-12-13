@@ -50,5 +50,6 @@ export const readiness = Effect.fn(function* (
     ),
   ];
   if (first !== undefined) return yield* ArticleRejected.make({ violations: [first, ...rest] });
+
   return files satisfies ReadonlyArray<MediaAssetId>;
 });

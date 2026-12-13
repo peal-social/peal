@@ -21,5 +21,6 @@ export const commenter = Effect.fn(function* (workspaceId: WorkspaceId) {
   ) {
     return yield* MissingPermission.make({ permission: createPosts });
   }
+
   return actor;
 });

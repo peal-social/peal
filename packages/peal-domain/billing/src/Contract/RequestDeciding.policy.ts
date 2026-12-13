@@ -49,6 +49,7 @@ export const RequestDecidingLive = RequestDeciding.toLayer(
     const contracts = yield* Contracts;
     const customers = yield* Customer;
     const requests = yield* ContractRequest;
+
     return Effect.fn(function* ({ source, event }) {
       const customerId: WorkspaceId | null = event.customerId;
       if (customerId === null) return;

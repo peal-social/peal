@@ -419,6 +419,7 @@ export const tiktokInbox = (settings: TikTokInboxSettings) =>
         }
         cursor = data.cursor;
       }
+
       return { replies: collected, complete: false };
     });
 
@@ -480,6 +481,7 @@ export const tiktokInbox = (settings: TikTokInboxSettings) =>
           cursor = data.cursor;
           if (page === maxPages - 1) complete = false;
         }
+
         return {
           _tag: "Read",
           complete,
@@ -761,6 +763,7 @@ export const tiktokInbox = (settings: TikTokInboxSettings) =>
               deleted: [],
             });
           }
+
           return {
             _tag: "Read",
             listedWhole: Option.isSome(decodedConvs) && decodedConvs.value.data?.has_more !== true,
@@ -853,6 +856,7 @@ export const tiktokInbox = (settings: TikTokInboxSettings) =>
             }
             return unconfirmed;
           }
+
           if (Option.isNone(decoded)) return unconfirmed;
           const sinceMs = DateTime.toEpochMillis(startedAt) - clockSlackMillis;
           const normalized = text.trim();
@@ -993,11 +997,13 @@ export const tiktokInboxSettings: Effect.Effect<TikTokInboxSettings | null, Conf
     if (parsed === null || (parsed.protocol !== "https:" && parsed.protocol !== "http:")) {
       return yield* Effect.die(new Error("TIKTOK_BUSINESS_API_BASE_URL is not an http(s) URL"));
     }
+
     return { apiBaseUrl };
   });
 
 /** The inbox registry's entry: TikTok Business's adapter where the operator registered a TikTok app. */
 export const tiktokInboxEntry = Effect.gen(function* () {
   const settings = yield* tiktokInboxSettings;
+
   return settings === null ? {} : { tiktok: yield* tiktokInbox(settings) };
 }).pipe(Effect.orDie);

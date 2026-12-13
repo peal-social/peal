@@ -369,6 +369,7 @@ export const whatsappInbox = (options?: {
             Effect.provideService(PlatformHttp, http),
             Effect.mapError(mapWhatsAppActionError),
           );
+
           if (media.url === undefined) return null;
           return {
             index: 0,
@@ -416,6 +417,7 @@ export const whatsappInbox = (options?: {
 /** WhatsApp's entry in the real inbox registry when WhatsApp/Meta app settings are configured. */
 export const whatsappInboxEntry = Effect.gen(function* () {
   const settings = yield* whatsappSettings.pipe(Effect.orDie);
+
   if (settings === null) return {};
   return {
     whatsapp: yield* whatsappInbox({

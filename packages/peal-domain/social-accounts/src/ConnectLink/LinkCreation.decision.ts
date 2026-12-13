@@ -45,6 +45,7 @@ export class LinkCreation extends Domain.Decision(CreateLink, {
     if (link.state._tag !== "Absent") return [];
     if (slots.state.pending.length >= maxPending)
       return yield* TooManyLinks.make({ max: maxPending });
+
     return [
       link.record(
         LinkCreated.make({

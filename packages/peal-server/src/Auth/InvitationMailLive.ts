@@ -13,6 +13,7 @@ import { localeOf } from "./AuthOptions.ts";
 export const InvitationMailLive = InvitationMail.toLayer(
   Effect.gen(function* () {
     const handle = yield* AuthHandle;
+
     return {
       send: (invitation) =>
         Effect.gen(function* () {

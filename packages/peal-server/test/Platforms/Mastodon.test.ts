@@ -44,6 +44,7 @@ const setUp = (options: { readonly processing?: boolean } = {}) =>
       server: started.server,
     });
     if (reached === undefined) return yield* Effect.die("one account reached");
+
     return { instance, http, adapter, signIn, started, state, reached };
   });
 
@@ -259,6 +260,7 @@ const inboxOf = Effect.gen(function* () {
   const inbox = yield* mastodonInbox({ website: "https://app.peal.test" }).pipe(
     Effect.provide([set.http.layer, OnePng, MemoryMastodonApps]),
   );
+
   return { ...set, inbox };
 });
 

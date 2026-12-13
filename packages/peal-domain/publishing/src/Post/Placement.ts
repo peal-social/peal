@@ -87,6 +87,7 @@ const slotIn = Effect.fn(function* (asked: Asked) {
   const next = nextSlotOf(queue, asked.postId, asked.now);
   if (next._tag === "None")
     return yield* QueueHasNoRoom.make({ queueId: asked.queueId, reason: next.reason });
+
   const schedule: Schedule = { at: next.at, timeZone: queue.timeZone };
   return { queue, next: schedule };
 });
@@ -140,6 +141,7 @@ export const place = Effect.fn(function* (asked: Asked) {
   const newSlot = queueId === null ? null : slotIdOf(queueId, schedule.at);
   if (newSlot !== null && holder !== undefined && holder !== asked.postId)
     return yield* SlotTaken.make({ slotId: newSlot });
+
   const before = heldBefore(asked.status);
   const freed = {
     slot: before.slot !== null && before.slot !== newSlot ? before.slot : null,

@@ -25,6 +25,7 @@ export class Sharing extends Domain.Decision(ShareSkill, {
     }
     if (!reader.configures)
       return yield* MissingPermission.make({ permission: configureAssistant });
+
     return [
       shelf.record(SkillRemoved.make({ skillId: cmd.skillId })),
       catalogue.record(SkillAdded.make(skill)),

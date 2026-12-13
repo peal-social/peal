@@ -83,6 +83,7 @@ export const WarehouseViewProvider = () =>
         project_id: String(olds.projectId),
         id: output.id,
       }).pipe(Effect.catchTag("NotFound", () => Effect.undefined));
+
       if (found === undefined || found.deleted === true) return undefined;
       return toAttributes(olds.projectId, found, olds);
     }),
@@ -127,6 +128,7 @@ export const WarehouseViewProvider = () =>
         sync_frequency: desired.syncFrequency,
         soft_update: true,
       });
+
       return toAttributes(news.projectId, updated, news);
     }),
 

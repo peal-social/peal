@@ -65,6 +65,7 @@ const health = Effect.gen(function* () {
     ],
     { concurrency: 3 },
   );
+
   const waiting = Object.entries(reconnecting?.accounts ?? {});
   return answer(200, {
     ready,

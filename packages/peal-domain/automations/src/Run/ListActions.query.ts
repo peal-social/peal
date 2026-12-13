@@ -31,6 +31,7 @@ export class ListActions extends Domain.Query(
 export const ListActionsLive = ListActions.toLayer(
   Effect.gen(function* () {
     const store = yield* RunStore;
+
     return Effect.fn(function* (input, page) {
       const actor = yield* memberWith(readAutomations);
       return yield* store.pageActions({

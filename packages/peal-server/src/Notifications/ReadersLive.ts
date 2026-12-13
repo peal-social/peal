@@ -11,6 +11,7 @@ import { People } from "./People.ts";
 export const ReadersLive = Readers.toLayer(
   Effect.gen(function* () {
     const people = yield* People;
+
     return {
       find: ({ userId }) =>
         Effect.map(people.find(userId), (found) =>

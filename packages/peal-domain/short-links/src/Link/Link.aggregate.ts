@@ -34,6 +34,7 @@ const staffOn = Effect.fn(function* (link: LinkState, code: ShortCode) {
   const actor = yield* CurrentActor;
   if (actor._tag !== "Staff") return yield* StaffOnly.make();
   if (link._tag !== "Created") return yield* LinkNotFound.make({ code });
+
   return { link, by: actor.staffId };
 });
 
@@ -62,10 +63,12 @@ export class Link extends Domain.Aggregate(
     decide: {
       DisableLink: Effect.fn(function* (s, cmd) {
         const { link, by } = yield* staffOn(s, cmd.code);
+
         return link.disabledAt === null ? [LinkDisabled.make({ by, reason: cmd.reason })] : [];
       }),
       EnableLink: Effect.fn(function* (s, cmd) {
         const { link, by } = yield* staffOn(s, cmd.code);
+
         return link.disabledAt === null ? [] : [LinkEnabled.make({ by, reason: cmd.reason })];
       }),
     },

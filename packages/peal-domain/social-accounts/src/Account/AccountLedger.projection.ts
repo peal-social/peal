@@ -30,6 +30,7 @@ export class AccountLedger extends Domain.Projection(
 export const AccountLedgerLive = AccountLedger.toLayer(
   Effect.gen(function* () {
     const index = yield* AccountIndex;
+
     return {
       write: Effect.fn(function* (batch) {
         for (const { key, event } of batch) {

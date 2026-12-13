@@ -47,6 +47,7 @@ const findConversationForRecipient = Effect.fn(function* (
   const first = page.entries[0];
   if (first === undefined) return null;
   const facts = yield* conversations.facts(first.conversationId);
+
   return Option.getOrNull(facts);
 });
 

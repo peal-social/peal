@@ -30,6 +30,7 @@ const setUp = (cacheLife = Duration.zero) =>
     if (account.signIn._tag !== "Secret")
       return yield* Effect.die("Hashnode connects with a token");
     const reached = yield* account.signIn.connect({ identifier: "", secret: hashnodeToken });
+
     const { files } = takenFiles();
     return {
       hashnode,

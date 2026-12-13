@@ -20,6 +20,7 @@ export class Reading extends Domain.Decision(MarkRead, {
     if (s._tag !== "Issued" || !isReader(s, cmd.userId)) {
       return yield* NoticeNotFound.make({ noticeId: cmd.noticeId });
     }
+
     if (hasRead(inbox.state, cmd.noticeId, s.issuedAt)) return [];
     return [inbox.record(NoticeRead.make({ noticeId: cmd.noticeId, issuedAt: s.issuedAt }))];
   }),

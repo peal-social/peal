@@ -68,6 +68,7 @@ const call = <T>(
       text === ""
         ? null
         : yield* Schema.decodeEffect(JsonText)(text).pipe(Effect.orElseSucceed(() => text));
+
     return { status: response.status, location: response.headers["location"] ?? null, json };
   }).pipe(
     // Redirects are answers to check, never followed.
@@ -81,6 +82,7 @@ const eventually = <A, E, R>(read: Effect.Effect<A, E, R>, done: (a: A) => boole
       yield* Effect.sleep("100 millis");
       last = yield* read;
     }
+
     return last;
   });
 

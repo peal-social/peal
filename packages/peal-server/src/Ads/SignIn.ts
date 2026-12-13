@@ -63,6 +63,7 @@ const digestOf = (...parts: ReadonlyArray<string>) => Hashes.sha256Hex(parts.joi
 /** A random secret a browser holds, and the digest the server keeps it under. */
 const drawn = Effect.gen(function* () {
   const value = yield* randomBase64Url(32);
+
   return { value, digest: yield* digestOf(value) };
 });
 
@@ -200,6 +201,7 @@ export const AdsSignInLive = Layer.effect(
       Effect.gen(function* () {
         const expiresAt = DateTime.addDuration(yield* DateTime.now, keptFor);
         yield* store.put({ key, sealed: yield* cipher.seal(plain, key), expiresAt });
+
         return expiresAt;
       });
     const taken = <A>(key: string, schema: Schema.Codec<A, string>) =>
@@ -253,6 +255,7 @@ export const AdsSignInLive = Layer.effect(
             }).pipe(Effect.orDie),
           );
           const codeChallenge = yield* Hashes.sha256Base64Url(verifier);
+
           return {
             url: signIn.authorizationUrl({
               state: state.value,
@@ -307,6 +310,7 @@ export const AdsSignInLive = Layer.effect(
               accounts,
             }).pipe(Effect.orDie),
           );
+
           return {
             selection: selection.value,
             expiresAt,
@@ -341,6 +345,7 @@ export const AdsSignInLive = Layer.effect(
             );
             adAccountIds.push(adAccountId);
           }
+
           return { adAccountIds };
         }),
       remove: (headers, connectionId) =>
@@ -360,6 +365,7 @@ export const AdsSignInLive = Layer.effect(
             reached.map((row) => row.networkAccountId),
             tokens.discard(connectionId),
           );
+
           return { adAccountIds: reached.map((row) => row.adAccountId) };
         }),
     });

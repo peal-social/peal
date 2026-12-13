@@ -68,6 +68,7 @@ const prepare = <T>(
   Effect.gen(function* () {
     const workspaceId = yield* workspaceOf(requestHeaders, headers["peal-workspace"]);
     const keys = yield* idempotency(workspaceId, operation, headers["idempotency-key"], body);
+
     const prepared: Prepared = {
       workspaceId,
       idOf: keys.idOf,
@@ -120,6 +121,7 @@ export const QueuesGroupLive = HttpApiBuilder.group(PublicApi, "queues", (handle
     const publishing = yield* PublishingApi.Client;
     // A command answers what it wrote through `answers` (`Answering.ts`).
     const answers = yield* PostAnswers;
+
     const readTimetable = Effect.fn(function* (
       id: string,
       headers: Headers.Headers,
@@ -130,6 +132,7 @@ export const QueuesGroupLive = HttpApiBuilder.group(PublicApi, "queues", (handle
       }).pipe(answer({ QueueNotFound }));
       if (state === null || state._tag !== "Kept")
         return yield* QueueNotFound.make({ queueId: id });
+
       return state;
     });
     const read = Effect.fn(function* (
@@ -143,6 +146,7 @@ export const QueuesGroupLive = HttpApiBuilder.group(PublicApi, "queues", (handle
         knownDefaultQueue !== undefined
           ? knownDefaultQueue
           : yield* defaultQueueOf(state.workspaceId, headers, from);
+
       return {
         id,
         name: state.name,
@@ -174,6 +178,7 @@ export const QueuesGroupLive = HttpApiBuilder.group(PublicApi, "queues", (handle
               ),
             { concurrency: 8 },
           );
+
           return { items: items.flat() };
         }),
       )
@@ -249,6 +254,7 @@ export const QueuesGroupLive = HttpApiBuilder.group(PublicApi, "queues", (handle
           if (next._tag === "None") {
             return yield* QueueHasNoRoom.make({ reason: next.reason });
           }
+
           const clock = wallClockOf(next.at, state.timeZone);
           return {
             queueId: params.queueId,
@@ -266,6 +272,7 @@ export const QueuesGroupLive = HttpApiBuilder.group(PublicApi, "queues", (handle
           yield* workspaceOf(request.headers, headers["peal-workspace"]);
           const state = yield* readTimetable(params.queueId, request.headers);
           const now = yield* DateTime.now;
+
           const preview = previewSlotsOf(state, now, query.count ?? defaultQueuePreviewCount);
           return {
             queueId: params.queueId,
@@ -284,6 +291,7 @@ export const QueuesGroupLive = HttpApiBuilder.group(PublicApi, "queues", (handle
             .ReshuffleQueue({ queueId: QueueId.make(params.queueId) }, options)
             .pipe(answer({ QueueNotFound, QueueHasNoRoom }));
           const queue = yield* read(params.queueId, request.headers, answers);
+
           return { moved: receipt.reply.moved, queue };
         }),
       );
@@ -295,6 +303,7 @@ export const TagsGroupLive = HttpApiBuilder.group(PublicApi, "tags", (handlers) 
     const publishing = yield* PublishingApi.Client;
     // A command answers what it wrote through `answers` (`Answering.ts`).
     const answers = yield* PostAnswers;
+
     const read = Effect.fn(function* (
       id: string,
       headers: Headers.Headers,
@@ -304,6 +313,7 @@ export const TagsGroupLive = HttpApiBuilder.group(PublicApi, "tags", (handlers) 
         headers: atSurface("api", headers),
       }).pipe(answer({ TagNotFound }));
       if (state === null || state._tag !== "Kept") return yield* TagNotFound.make({ tagId: id });
+
       return { id, name: state.name, colour: state.colour };
     });
     const details = decodeWith(Schema.Struct(TagDetails));
@@ -322,6 +332,7 @@ export const TagsGroupLive = HttpApiBuilder.group(PublicApi, "tags", (handlers) 
               ),
             { concurrency: 8 },
           );
+
           return { items: items.flat() };
         }),
       )
@@ -385,6 +396,7 @@ export const SignaturesGroupLive = HttpApiBuilder.group(PublicApi, "signatures",
     const publishing = yield* PublishingApi.Client;
     // A command answers what it wrote through `answers` (`Answering.ts`).
     const answers = yield* PostAnswers;
+
     const read = Effect.fn(function* (
       id: string,
       headers: Headers.Headers,
@@ -395,6 +407,7 @@ export const SignaturesGroupLive = HttpApiBuilder.group(PublicApi, "signatures",
       }).pipe(answer({ SignatureNotFound }));
       if (state === null || state._tag !== "Kept")
         return yield* SignatureNotFound.make({ signatureId: id });
+
       const scope = state.scope;
       return {
         id,
@@ -424,6 +437,7 @@ export const SignaturesGroupLive = HttpApiBuilder.group(PublicApi, "signatures",
               ),
             { concurrency: 8 },
           );
+
           return { items: items.flat() };
         }),
       )
@@ -511,6 +525,7 @@ export const SocialAccountSetsGroupLive = HttpApiBuilder.group(
       const publishing = yield* PublishingApi.Client;
       // A command answers what it wrote through `answers` (`Answering.ts`).
       const answers = yield* PostAnswers;
+
       const read = Effect.fn(function* (
         id: string,
         headers: Headers.Headers,
@@ -521,6 +536,7 @@ export const SocialAccountSetsGroupLive = HttpApiBuilder.group(
         }).pipe(answer({ SocialAccountSetNotFound: setNotFound }));
         if (state === null || state._tag !== "Kept")
           return yield* SocialAccountSetNotFound.make({ socialAccountSetId: id });
+
         return {
           id,
           name: state.name,
@@ -555,6 +571,7 @@ export const SocialAccountSetsGroupLive = HttpApiBuilder.group(
                 ),
               { concurrency: 8 },
             );
+
             return { items: items.flat() };
           }),
         )

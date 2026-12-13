@@ -210,6 +210,7 @@ export const WorkspaceErasureLive = WorkspaceErasure.toLayer(
                   const item = yield* items.get(Item.ref(itemKey));
                   if (item._tag === "Claimed" && standsAt(item.at, n)) return true;
                 }
+
                 return false;
               }),
             });

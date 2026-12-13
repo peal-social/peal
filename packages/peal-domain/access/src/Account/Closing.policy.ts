@@ -23,6 +23,7 @@ export const ClosingLive = Closing.toLayer(
   Effect.gen(function* () {
     const runs = yield* ForgetAccount;
     const accounts = yield* Account;
+
     return Effect.fn(function* ({ source, envelope }) {
       const account = yield* accounts.get(source);
       if (account._tag !== "Closing" || account.closing !== envelope.seq) return;

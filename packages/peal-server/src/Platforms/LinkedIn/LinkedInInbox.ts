@@ -152,6 +152,7 @@ export const linkedinInbox = (settings: LinkedInSettings) =>
             return { _tag: "Listed", comments, whole: true } satisfies Listed;
           }
         }
+
         return { _tag: "Listed", comments, whole: false } satisfies Listed;
       });
 
@@ -211,6 +212,7 @@ export const linkedinInbox = (settings: LinkedInSettings) =>
             if (answer !== null) comments.push(answer);
           }
         }
+
         return {
           _tag: "Read",
           complete,
@@ -279,6 +281,7 @@ export const linkedinInbox = (settings: LinkedInSettings) =>
         const unconfirmed: Sending = { _tag: "Unconfirmed", reason: "noResponse" };
         const page = call.secret.account?.id ?? "";
         const listed = yield* listOf(call.secret, call.platformCommentId, yield* DateTime.now);
+
         if (listed._tag === "Gone") return unconfirmed;
         const since = DateTime.toEpochMillis(DateTime.subtractDuration(call.startedAt, clockSkew));
         const found = listed.comments.filter(
@@ -381,6 +384,7 @@ export const linkedinInbox = (settings: LinkedInSettings) =>
           }
           return { _tag: "PutOff", until: null } satisfies MentionsRead;
         }
+
         const mentions: Array<ReadMention> = [];
         for (const el of result.success.elements ?? []) {
           const platformMentionId =
@@ -447,5 +451,6 @@ export const linkedinInboxEntry = Effect.gen(function* () {
   if (settings === null) return {};
   // The ledger on the index's Postgres (memory without one), built in the registry's scope.
   const ledger = yield* Layer.build(QuotaLedgerFromConfig);
+
   return { linkedin: yield* linkedinInbox(settings).pipe(Effect.provide(ledger)) };
 }).pipe(Effect.orDie);

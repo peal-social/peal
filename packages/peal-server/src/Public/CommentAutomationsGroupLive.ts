@@ -279,6 +279,7 @@ export const CommentAutomationsGroupLive = HttpApiBuilder.group(
             ),
           { concurrency: 8 },
         );
+
         return entries.flat();
       });
 
@@ -302,6 +303,7 @@ export const CommentAutomationsGroupLive = HttpApiBuilder.group(
           requestHeaders,
           prefetched,
         );
+
         return {
           id: row.automationId,
           status: row.paused ? "paused" : "active",
@@ -361,6 +363,7 @@ export const CommentAutomationsGroupLive = HttpApiBuilder.group(
           templateTextsOf(dm, commentReply),
           requestHeaders,
         );
+
         return {
           id: automationId,
           status: state.paused ? "paused" : "active",
@@ -453,6 +456,7 @@ export const CommentAutomationsGroupLive = HttpApiBuilder.group(
               (row) => fromRow(row, request.headers, clicksByCode),
               { concurrency: 1 },
             );
+
             return { items };
           }),
         )

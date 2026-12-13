@@ -16,6 +16,7 @@ const ownerOf = Effect.fn(function* (state: ConversationState) {
   ) {
     return yield* ConversationNotFound.make();
   }
+
   return state;
 });
 
@@ -28,6 +29,7 @@ const ownerOf = Effect.fn(function* (state: ConversationState) {
 export const authorOf = Effect.fn(function* (state: ConversationState) {
   const open = yield* ownerOf(state);
   const member = yield* memberWith(useAssistant, open.workspaceId);
+
   return { open, member };
 });
 
@@ -38,5 +40,6 @@ export const authorOf = Effect.fn(function* (state: ConversationState) {
 export const authorInPerson = Effect.fn(function* (state: ConversationState) {
   const open = yield* ownerOf(state);
   const member = yield* memberInPerson(useAssistant, open.workspaceId);
+
   return { open, member };
 });

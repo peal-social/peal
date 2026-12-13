@@ -88,6 +88,7 @@ export class Activation extends Domain.Decision(StartSpending, {
     if (s.objects.campaignId === null || s.objects.adSetId === null || s.objects.adId === null)
       return [];
     const modes = yield* CurrentModes;
+
     if (isRefused(s, ceiling.state, cmd.boostId, modes, now)) {
       return [
         boost.record(

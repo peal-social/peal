@@ -69,6 +69,7 @@ export const TrackingTagsGroupLive = HttpApiBuilder.group(PublicApi, "trackingTa
       if (state === null || state._tag !== "Connected") {
         return yield* AdAccountNotFound.make({ adAccountId });
       }
+
       return state;
     });
 
@@ -92,6 +93,7 @@ export const TrackingTagsGroupLive = HttpApiBuilder.group(PublicApi, "trackingTa
           const { adapter, reach } = yield* reachFor(adAccountId);
           const op = yield* requireManagementOp(adapter, "listTrackingTags");
           const tags = yield* op(reach).pipe(Effect.mapError(mapNetworkError(adAccountId)));
+
           return { items: tags.map((row) => toTrackingTag(adAccountId, row)) };
         }),
       )
@@ -111,6 +113,7 @@ export const TrackingTagsGroupLive = HttpApiBuilder.group(PublicApi, "trackingTa
           const created = yield* gate
             .serial(networkAccountOf(adAccountId), op({ ...reach, name: payload.name }))
             .pipe(Effect.mapError(mapNetworkError(adAccountId, "trackingTag")));
+
           return toTrackingTag(adAccountId, created);
         }),
       )
@@ -138,6 +141,7 @@ export const TrackingTagsGroupLive = HttpApiBuilder.group(PublicApi, "trackingTa
               }),
             )
             .pipe(Effect.mapError(mapNetworkError(adAccountId, "trackingTag", params.tagId)));
+
           return toTrackingTag(adAccountId, updated);
         }),
       )
@@ -157,6 +161,7 @@ export const TrackingTagsGroupLive = HttpApiBuilder.group(PublicApi, "trackingTa
           const checks = yield* op({ ...reach, tagId: params.tagId }).pipe(
             Effect.mapError(mapNetworkError(adAccountId, "trackingTag", params.tagId)),
           );
+
           return { tagId: params.tagId, adAccountId, checks: [...checks] };
         }),
       )
@@ -176,6 +181,7 @@ export const TrackingTagsGroupLive = HttpApiBuilder.group(PublicApi, "trackingTa
           const stats = yield* op({ ...reach, tagId: params.tagId }).pipe(
             Effect.mapError(mapNetworkError(adAccountId, "trackingTag", params.tagId)),
           );
+
           return { tagId: params.tagId, adAccountId, stats: [...stats] };
         }),
       )
@@ -195,6 +201,7 @@ export const TrackingTagsGroupLive = HttpApiBuilder.group(PublicApi, "trackingTa
           const stats = yield* op({ ...reach, tagId: params.tagId }).pipe(
             Effect.mapError(mapNetworkError(adAccountId, "trackingTag", params.tagId)),
           );
+
           return {
             tagId: params.tagId,
             adAccountId,

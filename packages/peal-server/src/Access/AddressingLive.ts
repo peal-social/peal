@@ -24,6 +24,7 @@ export const AddressingLive = Layer.effect(
   Effect.gen(function* () {
     const addresses = yield* InviteeAddresses;
     const vault = yield* Domain.Vault;
+
     return (effect, { payload }) =>
       Effect.gen(function* () {
         const named = namedOf(payload);

@@ -44,6 +44,7 @@ export class Announcing extends Domain.Policy(
 export const AnnouncingLive = Announcing.toLayer(
   Effect.gen(function* () {
     const announcements = yield* Announcements;
+
     return Effect.fn(function* ({ source, event, envelope }) {
       const told = {
         eventId: `${envelope.stream}:${envelope.seq}`,

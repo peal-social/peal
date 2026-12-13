@@ -184,6 +184,7 @@ export const hashConversionEvent = Effect.fn("hashConversionEvent")(function* (
     },
     { concurrency: "unbounded" },
   );
+
   const event: HashedConversionEvent = {
     eventId: input.eventId,
     eventName: input.eventName,

@@ -128,6 +128,7 @@ export const threadsInbox = (settings: { readonly hosts: MetaHosts; readonly pol
               refreshBy: null,
             } satisfies CommentsRead;
         }
+
         return { _tag: "Read", complete: false, comments, refreshBy: null } satisfies CommentsRead;
       }).pipe(
         Effect.catch((failed) => {

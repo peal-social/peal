@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import { staffOnly } from "peal-domain-shared/Permission";
 import { Session } from "peal-domain-shared/Session.middleware";
@@ -18,12 +19,6 @@ export const ActiveLimitOverride = Schema.Struct({
   at: Schema.DateTimeUtc,
 });
 export type ActiveLimitOverride = typeof ActiveLimitOverride.Type;
-
-const without = (
-  overrides: Readonly<Record<string, ActiveLimitOverride>>,
-  id: string,
-): Record<string, ActiveLimitOverride> =>
-  Object.fromEntries(Object.entries(overrides).filter(([key]) => key !== id));
 
 /**
  * Every customer whose Peal limits are currently overridden by staff, keyed
@@ -52,10 +47,10 @@ export class LimitOverrides extends Domain.View(
         },
       }),
       LimitOverrideRevoked: (v, _, { source }) => ({
-        overrides: without(v.overrides, source.id),
+        overrides: Record.remove(v.overrides, source.id),
       }),
       CustomerClosed: (v, _, { source }) =>
-        source.id in v.overrides ? { overrides: without(v.overrides, source.id) } : v,
+        source.id in v.overrides ? { overrides: Record.remove(v.overrides, source.id) } : v,
     },
   },
   {

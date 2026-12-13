@@ -47,6 +47,7 @@ export const stripeSettings: Effect.Effect<
   Config.ConfigError
 > = Effect.gen(function* () {
   const apiKey = yield* Config.option(Config.Redacted("STRIPE_SECRET_KEY"));
+
   if (Option.isNone(apiKey)) return Option.none();
   return Option.some({
     apiKey: apiKey.value,

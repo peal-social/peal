@@ -57,6 +57,7 @@ export default class PealApi extends Docker.Service<PealApi>()(
     // web app) reaches the Api on a network of
     // their own; nothing is published there.
     const edge = behindEdge(settings) ? yield* EdgeNetwork(edgeOrigins.api.network) : undefined;
+
     return {
       context: swarm,
       // Named for what it runs (`ServiceNames.ts`).
@@ -161,6 +162,7 @@ export default class PealApi extends Docker.Service<PealApi>()(
         ),
       ).pipe(Effect.catchTag("IllegalArgumentError", Effect.die));
       yield* Effect.logInfo("PealApi: serving");
+
       return {
         // Each request keeps its fiber's telemetry, which the bootstrap
         // builds around the server (`Answers.ts`): its answer's line goes

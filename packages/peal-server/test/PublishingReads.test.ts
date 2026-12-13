@@ -92,6 +92,7 @@ const get = (path: string, headers: Record<string, string>) =>
       HttpClientRequest.get(path).pipe(HttpClientRequest.setHeaders(headers)),
     );
     const text = yield* response.text;
+
     const body: any = text === "" ? undefined : JSON.parse(text);
     return { status: response.status, body };
   }).pipe(Effect.orDie);
@@ -453,6 +454,7 @@ describe("the public API's lookups", () => {
               (yield* SocialAccountsInternalApi.Client).Access.get(socialAccountId),
               (state) => state?._tag === "Connected",
             );
+
             return socialAccountId;
           });
         const pinterest = yield* connect("pinterest", "fake-lookups-pinterest");

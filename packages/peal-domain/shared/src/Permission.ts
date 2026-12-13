@@ -27,6 +27,7 @@ export const memberWith = Effect.fn(function* (permission: Permission, workspace
   ) {
     return yield* MissingPermission.make({ permission });
   }
+
   return actor;
 });
 
@@ -41,6 +42,7 @@ export const memberInPerson = Effect.fn(function* (
 ) {
   const actor = yield* memberWith(permission, workspaceId);
   if (actor._tag !== "Member" || !isInPerson(actor.via)) return yield* PersonRequired.make();
+
   return actor;
 });
 
@@ -60,5 +62,6 @@ export const signedIn = Effect.fn(function* () {
 export const staffOnly = Effect.fn(function* () {
   const actor = yield* CurrentActor;
   if (actor._tag !== "Staff") return yield* StaffOnly.make();
+
   return actor;
 });

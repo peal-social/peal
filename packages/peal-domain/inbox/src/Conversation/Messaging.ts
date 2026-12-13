@@ -23,5 +23,6 @@ export const messagesActing = Effect.fn(function* (
   ) {
     return yield* ConsentNeeded.make({ clientId: actor.via.clientId });
   }
+
   return actor;
 });

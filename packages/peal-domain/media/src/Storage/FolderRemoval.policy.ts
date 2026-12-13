@@ -27,6 +27,7 @@ export const FolderRemovalLive = FolderRemoval.toLayer(
     const bucket = yield* Bucket;
     const assets = yield* Asset;
     const index = yield* AssetIndex;
+
     return Effect.fn(function* ({ source }) {
       yield* bucket
         .empty({ workspaceId: source.id })

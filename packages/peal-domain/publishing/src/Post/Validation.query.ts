@@ -67,6 +67,7 @@ export const ValidationLive = Validation.toLayer(
     const settings = yield* Settings;
     const queues = yield* Queue;
     const fingerprints = yield* Fingerprints;
+
     return Effect.fn(function* (input) {
       yield* memberWith(createPosts, input.workspaceId);
       const now = yield* DateTime.now;
@@ -100,6 +101,7 @@ export const ValidationLive = Validation.toLayer(
               { concurrency: 1 },
             )
           : [];
+
       return verdictOf({
         postId: input.postId,
         workspaceId: input.workspaceId,

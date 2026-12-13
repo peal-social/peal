@@ -257,6 +257,7 @@ export const snapchatAdapter = (settings: SnapchatSettings) =>
         const profile = read.value.public_profile;
         if (profile === undefined) return [];
         if (!isProfileId(profile.id)) return yield* SignInRefused.make({ reason: "failed" });
+
         const displayName = nonBlank(profile.display_name);
         const username = nonBlank(profile.snap_user_name);
         const reached: Reached = {
@@ -352,6 +353,7 @@ export const snapchatAdapter = (settings: SnapchatSettings) =>
           return yield* Unavailable.make({ code: `http${answer.status}` });
         const token = bodyAs(Token)(answer);
         if (Option.isNone(token)) return yield* Unavailable.make({ code: "unreadableAnswer" });
+
         return {
           secret: {
             ...grant.secret,
@@ -423,6 +425,7 @@ export const snapchatAdapter = (settings: SnapchatSettings) =>
         }
         if (partCountOf(file.byteSize, partSize) > maxParts)
           return yield* MediaRefused.make({ code: "tooLarge" });
+
         return file;
       });
 
@@ -611,6 +614,7 @@ export const snapchatAdapter = (settings: SnapchatSettings) =>
       Effect.gen(function* () {
         const noted = yield* notes.read(call.idempotencyKey).pipe(Effect.option);
         if (Option.isSome(noted) && Option.isNone(noted.value)) return yield* publish(call);
+
         return { _tag: "Unknown", reason: "noResponse" } satisfies Outcome;
       });
 

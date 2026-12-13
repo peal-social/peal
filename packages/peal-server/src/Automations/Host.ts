@@ -109,6 +109,7 @@ export const hostAutomations = <S, ES, RS, EM, RM, EP, RP>(options: {
         | ApprovalsPort
         | typeof AutomationsInternalApi.Client.Identifier
       >();
+
       return AutomationsEventBridge.of({
         dispatch: (event) =>
           Effect.gen(function* () {

@@ -185,6 +185,7 @@ export const SendTargetLive = SendTarget.toLayer(
           }
           // Refused to start: unless a run started this very call meanwhile, nothing goes.
           const after = targetOf(yield* posts.get(postId), targetId);
+
           const started = after === undefined ? undefined : callOf(after, round, part, attempt);
           return after !== undefined && started !== undefined
             ? yield* found(after, started, part, attempt)

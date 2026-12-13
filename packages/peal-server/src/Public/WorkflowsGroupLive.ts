@@ -161,6 +161,7 @@ export const WorkflowsGroupLive = HttpApiBuilder.group(PublicApi, "workflows", (
               },
             )
             .pipe(answer({}));
+
           return {
             items: page.entries.map(toPublicWorkflowFromRow),
             nextCursor: page.cursor,
@@ -202,6 +203,7 @@ export const WorkflowsGroupLive = HttpApiBuilder.group(PublicApi, "workflows", (
               }),
             );
           const created = yield* readWorkflow(workflowId, asCaller).pipe(Effect.orDie);
+
           return toPublicWorkflow(created);
         }),
       )
@@ -211,6 +213,7 @@ export const WorkflowsGroupLive = HttpApiBuilder.group(PublicApi, "workflows", (
           yield* workspaceOf(request.headers, headers["peal-workspace"]);
           const asCaller = { headers: atSurface("api", request.headers) };
           const details = yield* readWorkflow(params.workflowId, asCaller);
+
           return toPublicWorkflow(details);
         }),
       )
@@ -252,6 +255,7 @@ export const WorkflowsGroupLive = HttpApiBuilder.group(PublicApi, "workflows", (
               }),
             );
           const updated = yield* readWorkflow(workflowId, asCaller);
+
           return toPublicWorkflow(updated);
         }),
       )
@@ -304,6 +308,7 @@ export const WorkflowsGroupLive = HttpApiBuilder.group(PublicApi, "workflows", (
             )
             .pipe(answer({ WorkflowNotFound, InvalidWorkflowGraph }));
           const details = yield* readWorkflow(workflowId, asCaller);
+
           return toPublicWorkflow(details);
         }),
       )
@@ -331,6 +336,7 @@ export const WorkflowsGroupLive = HttpApiBuilder.group(PublicApi, "workflows", (
             )
             .pipe(answer({ WorkflowNotFound }));
           const details = yield* readWorkflow(workflowId, asCaller);
+
           return toPublicWorkflow(details);
         }),
       )
@@ -372,6 +378,7 @@ export const WorkflowsGroupLive = HttpApiBuilder.group(PublicApi, "workflows", (
               }),
             );
           const created = yield* readWorkflow(workflowId, asCaller).pipe(Effect.orDie);
+
           return toPublicWorkflow(created);
         }),
       )
@@ -381,6 +388,7 @@ export const WorkflowsGroupLive = HttpApiBuilder.group(PublicApi, "workflows", (
           yield* workspaceOf(request.headers, headers["peal-workspace"]);
           const asCaller = { headers: atSurface("api", request.headers) };
           const details = yield* readWorkflow(params.workflowId, asCaller);
+
           return {
             workflowId: details.workflowId,
             currentVersion: details.version,
@@ -401,6 +409,7 @@ export const WorkflowsGroupLive = HttpApiBuilder.group(PublicApi, "workflows", (
               version: params.version,
             });
           }
+
           return toPublicVersion(found);
         }),
       )
@@ -434,6 +443,7 @@ export const WorkflowsGroupLive = HttpApiBuilder.group(PublicApi, "workflows", (
               }),
             );
           const updated = yield* readWorkflow(workflowId, asCaller);
+
           return toPublicWorkflow(updated);
         }),
       )
@@ -476,6 +486,7 @@ export const WorkflowsGroupLive = HttpApiBuilder.group(PublicApi, "workflows", (
             now,
             ...(payload.variables === undefined ? {} : { variables: payload.variables }),
           });
+
           return toPublicExecution(exec);
         }),
       )
@@ -514,6 +525,7 @@ export const WorkflowsGroupLive = HttpApiBuilder.group(PublicApi, "workflows", (
             now,
             ...(payload.variables === undefined ? {} : { variables: payload.variables }),
           });
+
           return toPublicExecution(exec);
         }),
       )
@@ -529,6 +541,7 @@ export const WorkflowsGroupLive = HttpApiBuilder.group(PublicApi, "workflows", (
             after: Option.fromNullishOr(query.cursor),
             take: query.limit ?? defaultWorkflowsPageSize,
           });
+
           return {
             items: page.entries.map(toPublicExecution),
             nextCursor: page.cursor,
@@ -554,6 +567,7 @@ export const WorkflowsGroupLive = HttpApiBuilder.group(PublicApi, "workflows", (
             });
           }
           const events = yield* wfStore.listExecutionEvents(executionId);
+
           return {
             executionId,
             events: events.map(toPublicEvent),

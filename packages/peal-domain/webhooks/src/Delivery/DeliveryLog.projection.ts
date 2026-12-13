@@ -25,6 +25,7 @@ export class DeliveryLog extends Domain.Projection(
 export const DeliveryLogLive = DeliveryLog.toLayer(
   Effect.gen(function* () {
     const index = yield* DeliveryIndex;
+
     return {
       write: Effect.fn(function* (batch) {
         for (const { key, event, envelope } of batch) {

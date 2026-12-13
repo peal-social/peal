@@ -216,6 +216,7 @@ const MakingOverClient = Layer.effect(
           return yield* ended.refused;
         }
         yield* close("produced");
+
         return ended.value;
       });
 
@@ -330,6 +331,7 @@ const MakingOverClient = Layer.effect(
           const descriptionSaved = save
             ? yield* files.describe(actor, assetId, transcript.text.trim())
             : false;
+
           return {
             text: transcript.text,
             language: transcript.language,

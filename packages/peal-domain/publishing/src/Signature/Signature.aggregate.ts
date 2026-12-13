@@ -78,6 +78,7 @@ export class Signature extends Domain.Aggregate(
         if (s._tag !== "Kept")
           return yield* SignatureNotFound.make({ signatureId: cmd.signatureId });
         yield* memberWith(updatePosts, s.workspaceId);
+
         return [
           SignatureRemoved.make({ freedName: nameKeyOf(s.workspaceId, "signature", s.name) }),
         ];

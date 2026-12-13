@@ -68,6 +68,7 @@ const redditAdsScopes = ["adsread", "adsedit", "adsconversions", "history", "rea
 
 export const redditAdsSettings: Effect.Effect<RedditAdsSettings | null> = Effect.gen(function* () {
   const client = yield* oauthClientOf("REDDIT_ADS");
+
   return client === null ? null : { client };
 }).pipe(Effect.orElseSucceed(() => null));
 
@@ -282,6 +283,7 @@ export const makeRedditAdsAdapter = (
             NetworkUnavailable: () => Effect.succeed(null),
           }),
         );
+
         const meData = asRecord(asRecord(me)["data"]);
         const person = strOf(meData["reddit_user_id"] ?? meData["id"], "reddit-ads-user");
         return { person, token };
@@ -320,6 +322,7 @@ export const makeRedditAdsAdapter = (
             });
           }
         }
+
         return { accounts, complete: businesses.length <= 10 };
       }),
   };
@@ -741,6 +744,7 @@ export const makeRedditAdsAdapter = (
             },
           }),
         );
+
         const data = asRecord(asRecord(res)["data"]);
         const min = data["min_bid"] !== undefined ? minorFromMicros(data["min_bid"]) : null;
         const mid =
@@ -1033,6 +1037,7 @@ export const makeRedditAdsAdapter = (
           name: `${boostLabel} — Promoted Post`,
           creative: {},
         });
+
         return { objectId: a.id };
       }),
 
@@ -1051,5 +1056,6 @@ export const redditNetworks: Effect.Effect<{ reddit?: NetworkAdapter }, never, P
       const http = yield* PlatformHttp;
       entries.reddit = makeRedditAdsAdapter(settings, http);
     }
+
     return entries;
   });

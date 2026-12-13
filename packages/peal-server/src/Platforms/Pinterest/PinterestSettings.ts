@@ -25,6 +25,7 @@ export const pinterestSettings = Effect.gen(function* () {
   const client = yield* oauthClientOf("PINTEREST", "APP_ID", "APP_SECRET");
   if (client === null) return null;
   const sandbox = yield* Config.Boolean("PINTEREST_SANDBOX").pipe(Config.withDefault(false));
+
   const settings: PinterestSettings = {
     client,
     api: new URL(sandbox ? "https://api-sandbox.pinterest.com" : "https://api.pinterest.com"),

@@ -34,5 +34,6 @@ export const metaInboxEntry = Effect.gen(function* () {
     });
   }
   if (settings.threads !== null) entry.threads = yield* threadsInbox({ hosts: settings.hosts });
+
   return entry;
 });

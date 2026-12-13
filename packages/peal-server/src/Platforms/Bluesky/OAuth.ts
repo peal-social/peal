@@ -244,6 +244,7 @@ export const oauthClient = (
         if (didPattern.test(did)) return Option.some(did);
       }
       const dids = [...new Set(yield* dnsDidsOf(handle))];
+
       return dids.length === 1 && dids[0] !== undefined && didPattern.test(dids[0])
         ? Option.some(dids[0])
         : Option.none<string>();
@@ -268,6 +269,7 @@ export const oauthClient = (
       const endpoint = Predicate.isString(serviceEndpoint) ? URL.parse(serviceEndpoint) : null;
       if (endpoint === null || endpoint.protocol !== "https:")
         return yield* SignInRefused.make({ reason: "failed" });
+
       const named =
         document.alsoKnownAs?.find((alias) => alias.startsWith("at://"))?.slice("at://".length) ??
         null;
@@ -284,6 +286,7 @@ export const oauthClient = (
           : Option.exists(yield* didOfHandle(document.named), (resolved) => resolved === did)
             ? document.named
             : null;
+
       const identity: Identity = { did, pds: document.pds, handle };
       return identity;
     });
@@ -317,6 +320,7 @@ export const oauthClient = (
       ) {
         return yield* SignInRefused.make({ reason: "failed" });
       }
+
       return metadata;
     });
 
@@ -452,6 +456,7 @@ export const oauthClient = (
         tokenEndpoint: metadata.token_endpoint,
         did,
       }).pipe(Effect.orDie);
+
       return { url: url.href, kept, server: null };
     });
 
@@ -496,6 +501,7 @@ export const oauthClient = (
         return yield* SignInRefused.make({ reason: "failed" });
       if (!(token.scope ?? "").split(" ").includes("atproto"))
         return yield* SignInRefused.make({ reason: "denied" });
+
       return issuedOf(token, key.value, metadata, identity, yield* DateTime.now);
     });
 
@@ -541,6 +547,7 @@ export const oauthClient = (
       );
       if (token.sub !== secret.account.id) return yield* TokenRefused.make();
       const at = yield* DateTime.now;
+
       const renewed: Issued = {
         secret: {
           ...secret,

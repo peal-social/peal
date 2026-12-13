@@ -25,6 +25,7 @@ export class Resending extends Domain.Decision(ResendDelivery, {
       return yield* EndpointNotEnabled.make({ endpointId: cmd.endpointId });
     if (s.status._tag === "Pending")
       return yield* DeliveryPending.make({ deliveryId: cmd.deliveryId });
+
     return [
       delivery.record(
         DeliveryResent.make({ deliveryId: cmd.deliveryId, run: s.run + 1, delayMillis: 0 }),

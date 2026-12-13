@@ -21,6 +21,7 @@ export const SocialAccountsPersonalDataLive = Layer.effect(
   Effect.gen(function* () {
     const client = yield* SocialAccountsApi.Client;
     const person = yield* AsPerson;
+
     return PersonalData.of({
       of: (subject) =>
         Effect.forEach(

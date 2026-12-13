@@ -181,6 +181,7 @@ export const wordpressAccount = Effect.gen(function* () {
       const granted = kept.filter((capability) => me.value.capabilities[capability] === true);
       if (!needed.every((capability) => granted.includes(capability)))
         return yield* SignInRefused.make({ reason: "cannotPublish" });
+
       const homePage = Option.getOrElse(
         Option.flatMap(Option.fromUndefinedOr(index.value.home), (written) =>
           Option.fromNullOr(URL.parse(written)),
@@ -322,6 +323,7 @@ export const wordpressComAccount = (settings: WordPressComSettings) =>
         const may = site.value.capabilities ?? {};
         if (may.publish_posts !== true || may.upload_files !== true)
           return yield* SignInRefused.make({ reason: "cannotPublish" });
+
         const home = URL.parse(site.value.URL);
         const name = site.value.name?.trim() ?? "";
         const icon = site.value.icon?.img ?? "";

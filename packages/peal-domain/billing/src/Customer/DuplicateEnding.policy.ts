@@ -22,6 +22,7 @@ export class DuplicateEnding extends Domain.Policy(
 export const DuplicateEndingLive = DuplicateEnding.toLayer(
   Effect.gen(function* () {
     const payments = yield* Payments;
+
     return Effect.fn(function* ({ event }) {
       yield* Effect.logError(
         "Ending a second per-social-account subscription of one customer",

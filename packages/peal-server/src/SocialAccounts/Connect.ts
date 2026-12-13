@@ -136,6 +136,7 @@ export const connectReached = Effect.fn("Peal.connectReached")(function* (
               { headers, consistency: "strong" },
             )
             .pipe(Effect.tapError(() => vault.drop(accountId, generation)));
+
           return { generation, receipt };
         });
       const initialAfter =
@@ -154,6 +155,7 @@ export const connectReached = Effect.fn("Peal.connectReached")(function* (
         yield* vault.drop(accountId, first.generation);
         yield* attempt(trueAfter);
       }
+
       return accountId;
     });
   if (destination.accountId !== null) return yield* reconnect(destination.accountId);

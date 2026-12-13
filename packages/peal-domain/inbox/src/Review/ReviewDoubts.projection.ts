@@ -53,6 +53,7 @@ export const ReviewDoubtsLive = ReviewDoubts.toLayer(
   Effect.gen(function* () {
     const store = yield* ReviewStore;
     const reviews = yield* Review;
+
     return {
       write: Effect.fn(function* (batch) {
         for (const { key, event, envelope } of batch) {

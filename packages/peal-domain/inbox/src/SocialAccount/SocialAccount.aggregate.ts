@@ -80,6 +80,7 @@ const ownAccount = Effect.fn(function* (socialAccountId: SocialAccountId) {
     return yield* SocialAccountNotFound.make({ socialAccountId });
   }
   yield* memberInPerson(manageMessages, facts.workspaceId);
+
   return facts;
 });
 
@@ -131,6 +132,7 @@ export class SocialAccount extends Domain.Aggregate(
         s.threads.includes(cmd.threadId) ? [ThreadReleased.make({ threadId: cmd.threadId })] : [],
       TurnOffMessages: Effect.fn(function* (s, cmd) {
         const facts = yield* ownAccount(cmd.socialAccountId);
+
         return messagesOnIn(s, facts.workspaceId)
           ? [MessagesTurnedOff.make({ reason: "member" })]
           : [];

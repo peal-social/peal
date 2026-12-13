@@ -26,6 +26,7 @@ export class ApprovalLedger extends Domain.Projection(
 export const ApprovalLedgerLive = ApprovalLedger.toLayer(
   Effect.gen(function* () {
     const store = yield* ApprovalStore;
+
     return Effect.fn(function* (batch) {
       for (const { key, event, envelope } of batch) {
         switch (event._tag) {

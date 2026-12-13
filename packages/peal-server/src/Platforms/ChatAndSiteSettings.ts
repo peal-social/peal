@@ -60,6 +60,7 @@ export const slackSettings: Effect.Effect<SlackSettings | null, Config.ConfigErr
     if (client === null) return null;
     const api = yield* apiUrl("SLACK_API_URL", defaultSlackApi);
     const inboxMessages = yield* Config.String("PEAL_INBOX_MESSAGES").pipe(Config.withDefault(""));
+
     const inbox = inboxMessages.split(",").some((name) => name.trim() === "slack");
     return {
       clientId: client.clientId,
@@ -85,6 +86,7 @@ export const wordpressComApi: Effect.Effect<string, Config.ConfigError> = apiUrl
 export const wordpressComSettings: Effect.Effect<WordPressComSettings | null, Config.ConfigError> =
   Effect.gen(function* () {
     const client = yield* oauthClientOf("WORDPRESS_COM");
+
     if (client === null) return null;
     return { client, api: yield* wordpressComApi };
   });
@@ -123,5 +125,6 @@ export const chatAndSiteAccounts = Effect.gen(function* () {
     yield* devtoAccount(yield* devtoSettings),
     yield* hashnodeAccount(yield* hashnodeSettings),
   );
+
   return accounts;
 });

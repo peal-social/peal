@@ -122,6 +122,7 @@ export const SshKeyProvider = () =>
           });
           return attributesOf(updated, news);
         }
+
         return attributesOf(found, news);
       }),
       delete: Effect.fn(function* ({ output }) {

@@ -70,6 +70,7 @@ const privacy: ManagedSettings = {
 const setup = Effect.gen(function* () {
   const posthog = fakePostHog();
   const api = yield* fakeApi(posthog.handle);
+
   const key = credentials({ apiKey: Redacted.make("phx_synthetic_deployer"), apiBaseUrl: api.url });
   const stack = engine(providers().pipe(Layer.provide(key)), { stack: "Analytics", stage: "test" });
   const program = (settings: ManagedSettings) =>

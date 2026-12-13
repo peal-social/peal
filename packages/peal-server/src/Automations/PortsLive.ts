@@ -101,6 +101,7 @@ export const AutomationsActionsLive = Layer.effect(
               retryable: answer.status >= 500 || answer.status === 429,
             });
           }
+
           return { delivered: true };
         }),
       callWebhook: (request) =>
@@ -139,6 +140,7 @@ export const AutomationsActionsLive = Layer.effect(
               retryable: answer.status >= 500 || answer.status === 429,
             });
           }
+
           return { status: answer.status };
         }),
       sendMessage: (request) =>
@@ -156,6 +158,7 @@ export const AutomationsActionsLive = Layer.effect(
             outputId: messageId,
             at: yield* DateTime.now,
           });
+
           return { messageId };
         }),
       replyToComment: (request) =>
@@ -166,6 +169,7 @@ export const AutomationsActionsLive = Layer.effect(
             outputId: replyId,
             at: yield* DateTime.now,
           });
+
           return { replyId };
         }),
       handoffConversation: () => Effect.succeed({ handedOff: true }),
@@ -261,6 +265,7 @@ export const AutomationsAdsActionsLive = Layer.effect(
               reason: "Boost budget must be positive",
             });
           }
+
           return {
             boostId: `boost:${adAccountId}:${postId}:${idempotencyKey}`.slice(0, 128),
             committed: budgetAmount,
@@ -276,6 +281,7 @@ export const AutomationsAdsActionsLive = Layer.effect(
           const since = DateTime.formatIsoDateUtc(DateTime.subtract(now, { days: lookbackDays }));
           const campaignPage = yield* insights.campaigns(account, { after: null, take: 100 });
           const days = yield* insights.days(account, { since, until }, { _tag: "Campaigns" });
+
           const totals = new Map<
             string,
             { spend: number; impressions: number; reach: number; clicks: number; results: number }
@@ -344,6 +350,7 @@ export const AutomationsAdsActionsLive = Layer.effect(
           const campaignPage = yield* insights.campaigns(account, { after: null, take: 100 });
           const names = new Map(campaignPage.entries.map((c) => [c.campaignId, c.name]));
           const rows = yield* insights.days(account, { since, until }, { _tag: "Campaigns" });
+
           return rows.map((row) => ({
             day: row.day,
             objectId: row.objectId,
@@ -370,6 +377,7 @@ export const AutomationsMeteringLive = Layer.effect(
   Effect.gen(function* () {
     const billing = yield* BillingInternalApi.Client;
     const context = yield* Effect.context<PayerClients>();
+
     return Metering.of({
       checkAllowance: (workspaceId) =>
         Effect.gen(function* () {
@@ -377,6 +385,7 @@ export const AutomationsMeteringLive = Layer.effect(
           const { paused } = yield* billing
             .Room({ workspaceId, meter: "automationRuns", month })
             .pipe(Effect.orDie);
+
           return paused === null
             ? { _tag: "Allowed" as const }
             : { _tag: "Paused" as const, reason: paused.reason, resetsAt: paused.resetsAt };
@@ -417,6 +426,7 @@ export const AutomationsAnnouncementsLive = Layer.effect(
   Announcements,
   Effect.gen(function* () {
     const context = yield* Effect.context<Publishing>();
+
     return Announcements.of({
       announce: (fact) => {
         switch (fact._tag) {

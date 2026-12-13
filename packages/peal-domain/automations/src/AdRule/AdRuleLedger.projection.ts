@@ -35,6 +35,7 @@ export const AdRuleLedgerLive = AdRuleLedger.toLayer(
   Effect.gen(function* () {
     const store = yield* AdRuleStore;
     const index = yield* AutomationIndex;
+
     return Effect.fn(function* (batch) {
       for (const { key, event, envelope } of batch) {
         const autoId = AutomationId.make(key.id);

@@ -71,5 +71,6 @@ export const fetchForImport = (address: string) =>
     if (answer.body.byteLength === 0) return yield* new ImportRefused({ reason: "unreachable" });
     if (answer.body.byteLength > maxByteSize[formats[contentType].kind])
       return yield* new ImportRefused({ reason: "tooLarge" });
+
     return { contentType, bytes: answer.body } satisfies Fetched;
   });

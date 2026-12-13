@@ -23,6 +23,7 @@ export const InvitingLive = Inviting.toLayer(
   Effect.gen(function* () {
     const mail = yield* InvitationMail;
     const vault = yield* Domain.Vault;
+
     return Effect.fn(function* ({ source, event }) {
       const email = yield* vault.open(Invitee, event.invitee).pipe(Effect.orDie);
       if (Option.isNone(email)) return;

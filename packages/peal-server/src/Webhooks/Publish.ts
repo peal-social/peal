@@ -52,6 +52,7 @@ const lookupPartnerLink = Effect.fn("Webhooks.lookupPartnerLink")(function* (
       workspaceExternalId = tenancy.customers[workspaceId] ?? null;
     }
   }
+
   if (cache.size >= maxPartnerLookupCache) cache.clear();
   cache.set(workspaceId, { partnerId, workspaceExternalId, until: now + partnerLookupTtlMs });
   return { partnerId, workspaceExternalId };

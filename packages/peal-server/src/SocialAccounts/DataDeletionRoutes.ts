@@ -83,6 +83,7 @@ const refused = HttpServerResponse.json({ _tag: "SignedRequestRefused" }, { stat
 const signedRequestOf = Effect.gen(function* () {
   const request = yield* HttpServerRequest;
   const text = yield* request.text.pipe(Effect.orElseSucceed(() => ""));
+
   const value = new URLSearchParams(text).get("signed_request");
   return value === null || value.length > 8192 ? Option.none<string>() : Option.some(value);
 });
@@ -107,6 +108,7 @@ export const DataDeletionRoutes = Layer.unwrap(
       const secret = secretOf(app.value);
       if (secret === null) return Option.none();
       const form = yield* signedRequestOf;
+
       if (Option.isNone(form)) return Option.none();
       return Option.map(yield* signedUser(form.value, secret), (user) => ({
         app: app.value,
@@ -123,6 +125,7 @@ export const DataDeletionRoutes = Layer.unwrap(
           (platform) => vault.holdersOf(platform, userId),
           { concurrency: 1 },
         );
+
         return found.flat();
       });
 
@@ -185,6 +188,7 @@ export const DataDeletionRoutes = Layer.unwrap(
               )
               .pipe(Effect.orDie);
           }
+
           return HttpServerResponse.empty({ status: 204 });
         }),
       ),

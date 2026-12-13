@@ -107,6 +107,7 @@ const makeLink = Effect.gen(function* () {
       { headers: atSurface("rpc", request.headers), consistency: "strong" },
     )
     .pipe(Effect.result);
+
   if (made._tag === "Failure") {
     const refusal = refusalBody(made.failure);
     return answer(

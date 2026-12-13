@@ -50,6 +50,7 @@ export class List extends Domain.Query(
 export const ListLive = List.toLayer(
   Effect.gen(function* () {
     const index = yield* ArticleIndex;
+
     return Effect.fn(function* (input, page) {
       const actor = yield* memberWith(readArticles);
       const after = page.after === undefined ? Option.none() : parseCursor(page.after);

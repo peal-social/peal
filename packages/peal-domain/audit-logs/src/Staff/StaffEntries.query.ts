@@ -42,6 +42,7 @@ export class StaffEntries extends Domain.Query(
 export const StaffEntriesLive = StaffEntries.toLayer(
   Effect.gen(function* () {
     const index = yield* StaffIndex;
+
     return Effect.fn(function* (input, page) {
       yield* staffOnly();
       const after = page.after === undefined ? Option.none() : parseStaffCursor(page.after);

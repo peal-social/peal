@@ -770,6 +770,7 @@ describe("TikTok", () => {
           PlatformHttp,
           Effect.gen(function* () {
             const inner = yield* PlatformHttp;
+
             return PlatformHttp.of({
               send: (request) => {
                 if (failInitUnsent && request.url.pathname === "/v2/post/publish/video/init/") {

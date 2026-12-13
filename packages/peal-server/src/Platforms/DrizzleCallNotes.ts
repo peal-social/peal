@@ -19,6 +19,7 @@ export const DrizzleCallNotes = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
     CallNotes,
     Effect.gen(function* () {
       const { db, scope } = yield* sharedDrizzle(url);
+
       const run = <A, E2, R2>(query: Effect.Effect<A, E2, R2>) =>
         query.pipe(
           Scope.provide(scope),
@@ -48,6 +49,7 @@ export const DrizzleCallNotes = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
                   and(eq(callNotes.idempotencyKey, idempotencyKey), gt(callNotes.expiresAt, now)),
                 ),
             );
+
             return Option.fromUndefinedOr(rows[0]?.note);
           }),
       });

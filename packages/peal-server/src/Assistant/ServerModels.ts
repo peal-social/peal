@@ -40,6 +40,7 @@ export const ServerModelsFromConfig = Layer.effect(
     const textFallback = yield* serverWriterFallback;
     const image = yield* serverIllustrator;
     const dailyRequests = yield* Config.Int("PEAL_AI_DAILY_REQUESTS").pipe(Config.withDefault(100));
+
     return { text, textFallback, image, dailyRequests, imageCost: 5 };
   }),
 ).pipe(Layer.orDie);

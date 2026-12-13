@@ -95,6 +95,7 @@ export const withAdSetAndAdHandlers = (
             }),
           )
           .pipe(Effect.mapError(mapNetworkError(adAccountId, "adSet")));
+
         return {
           items: page.items.map((row) => toAdSet(adAccountId, account.currency, row)),
           nextCursor: page.nextCursor === null ? null : yield* encodeCursor(page.nextCursor),
@@ -214,6 +215,7 @@ export const withAdSetAndAdHandlers = (
         }
 
         yield* pauseCommitment(adAccountId, commitmentId, reserved.committed);
+
         return toAdSet(adAccountId, account.currency, created);
       }),
     )
@@ -237,6 +239,7 @@ export const withAdSetAndAdHandlers = (
             objectId: params.adSetId,
           });
         }
+
         return toAdSet(adAccountId, account.currency, found);
       }),
     )
@@ -335,6 +338,7 @@ export const withAdSetAndAdHandlers = (
             ),
             Effect.mapError(mapNetworkError(adAccountId, "adSet", params.adSetId)),
           );
+
         return toAdSet(adAccountId, account.currency, updated);
       }),
     )
@@ -411,6 +415,7 @@ export const withAdSetAndAdHandlers = (
           }
           return yield* mapNetworkError(adAccountId, "adSet", params.adSetId)(result.failure);
         }
+
         return toAdSet(adAccountId, account.currency, result.success);
       }),
     )
@@ -467,6 +472,7 @@ export const withAdSetAndAdHandlers = (
             return yield* mapNetworkError(adAccountId, "adSet", copied.copiedId)(turned.failure);
           }
         }
+
         return { sourceId: params.adSetId, copiedId: copied.copiedId, status };
       }),
     )
@@ -603,6 +609,7 @@ export const withAdSetAndAdHandlers = (
             }),
           )
           .pipe(Effect.mapError(mapNetworkError(adAccountId, "ad")));
+
         return {
           items: page.items.map((row) => toAd(adAccountId, row)),
           nextCursor: page.nextCursor === null ? null : yield* encodeCursor(page.nextCursor),
@@ -626,6 +633,7 @@ export const withAdSetAndAdHandlers = (
         if (found === null) {
           return yield* AdObjectNotFound.make({ objectKind: "ad", objectId: params.adId });
         }
+
         return toAd(adAccountId, found);
       }),
     )
@@ -653,6 +661,7 @@ export const withAdSetAndAdHandlers = (
             }),
           )
           .pipe(Effect.mapError(mapNetworkError(adAccountId, "ad", params.adId)));
+
         return toAd(adAccountId, updated);
       }),
     )
@@ -728,6 +737,7 @@ export const withAdSetAndAdHandlers = (
         if (result.success.status === "active" || result.success.status === "inReview") {
           yield* managed.count(adAccountId, [result.success.id], yield* nowDate);
         }
+
         return toAd(adAccountId, result.success);
       }),
     )
@@ -784,6 +794,7 @@ export const withAdSetAndAdHandlers = (
             return yield* mapNetworkError(adAccountId, "ad", copied.copiedId)(turned.failure);
           }
         }
+
         return { sourceId: params.adId, copiedId: copied.copiedId, status };
       }),
     )
@@ -804,6 +815,7 @@ export const withAdSetAndAdHandlers = (
         if (review === null) {
           return yield* AdObjectNotFound.make({ objectKind: "ad", objectId: params.adId });
         }
+
         return {
           adId: review.adId,
           adAccountId,

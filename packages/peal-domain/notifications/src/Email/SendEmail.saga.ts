@@ -116,6 +116,7 @@ export const SendEmailLive = SendEmail.toLayer(
             skipped.push(noticeId);
           }
         }
+
         return { wanted, skipped };
       });
 

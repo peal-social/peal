@@ -32,6 +32,7 @@ export const TokensLive = Tokens.toLayer(
     const gate = yield* Gate;
     const adapters = yield* PlatformAdapters;
     const oauthApps = yield* Effect.serviceOption(OAuthAppsStore);
+
     const withOAuthApps = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
       Option.isSome(oauthApps)
         ? effect.pipe(Effect.provideService(OAuthAppsStore, oauthApps.value))
@@ -67,6 +68,7 @@ export const TokensLive = Tokens.toLayer(
                     Effect.fail(Superseded.make({ generation: Generation.make(signedIn) })),
                 }),
               );
+
               return {
                 generation: Generation.make(saved.generation),
                 lifetime: saved.lifetime,
@@ -115,6 +117,7 @@ export const TokensLive = Tokens.toLayer(
               }
             }
             yield* vault.discard(accountId);
+
             return {};
           }),
         ),

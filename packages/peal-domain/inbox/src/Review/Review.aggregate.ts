@@ -160,6 +160,7 @@ const ownReview = Effect.fn(function* (s: ReviewState, reviewId: ReviewId) {
   if (where === undefined || actor._tag !== "Member" || actor.workspaceId !== where.workspaceId) {
     return yield* ReviewNotFound.make({ reviewId });
   }
+
   return where;
 });
 
@@ -215,6 +216,7 @@ export class Review extends Domain.Aggregate(
         if (s._tag === "Known" && s.withdrawal?._tag === "Pending") {
           return yield* ReviewWithdrawalPending.make({ reviewId: cmd.reviewId });
         }
+
         return [
           ReviewReplyWritten.make({
             replyId: replyIdOf(cmd.reviewId, nextReplyNumber(s, version)),
@@ -227,6 +229,7 @@ export class Review extends Domain.Aggregate(
       }),
       ArchiveReview: Effect.fn(function* (s, cmd) {
         const where = yield* ownReview(s, cmd.reviewId);
+
         if (s._tag === "Known" && s.archived === true) return [];
         return [
           ReviewArchived.make({
@@ -237,6 +240,7 @@ export class Review extends Domain.Aggregate(
       }),
       OpenReview: Effect.fn(function* (s, cmd) {
         yield* ownReview(s, cmd.reviewId);
+
         return s._tag === "Known" && s.archived === true ? [ReviewOpened.make()] : [];
       }),
       WithdrawReviewReply: Effect.fn(function* (s, cmd) {
@@ -250,6 +254,7 @@ export class Review extends Domain.Aggregate(
         const waiting = s._tag === "Known" ? s.replies.find(blocks) : undefined;
         if (waiting !== undefined)
           return yield* ReviewReplyPending.make({ replyId: waiting.replyId });
+
         if (s._tag === "Known" && s.withdrawal?._tag === "Pending") return [];
         return [
           WithdrawalRequested.make({

@@ -53,6 +53,7 @@ const call = <T = undefined>(
     const request = body === undefined ? base : HttpClientRequest.bodyJsonUnsafe(base, body);
     const response = yield* HttpClient.execute(request);
     const text = yield* response.text;
+
     const json: any = text === "" ? undefined : JSON.parse(text);
     return { status: response.status, body: json };
   }).pipe(Effect.orDie);
@@ -73,6 +74,7 @@ const opened = (name: string) =>
       "social-accounts:read",
       "social-accounts:connect",
     ]);
+
     return {
       owner,
       workspaceId,

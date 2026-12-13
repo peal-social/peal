@@ -31,12 +31,14 @@ export const WorkspacesLive = Workspaces.toLayer(
   Effect.gen(function* () {
     const memberships = yield* Memberships;
     const workspaces = yield* Workspace;
+
     return Effect.fn(function* () {
       const { userId, only } = yield* reader();
       if (Option.isSome(only)) {
         const one = yield* belongingOf(workspaces, only.value, userId);
         return { workspaces: Option.toArray(one) };
       }
+
       return { workspaces: yield* belongingsOf(memberships, workspaces, userId) };
     });
   }),

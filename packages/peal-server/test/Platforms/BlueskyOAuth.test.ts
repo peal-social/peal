@@ -108,6 +108,7 @@ const setUp = (options: { readonly accessSeconds?: number } = {}) =>
       issuer: approved.iss,
     });
     if (reached === undefined) return yield* Effect.die("one account reached");
+
     return { world, http, adapter, inbox, reached, started, approved };
   });
 

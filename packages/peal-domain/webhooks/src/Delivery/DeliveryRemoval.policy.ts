@@ -14,6 +14,7 @@ export class DeliveryRemoval extends Domain.Policy(
 export const DeliveryRemovalLive = DeliveryRemoval.toLayer(
   Effect.gen(function* () {
     const deliveries = yield* Delivery;
+
     return Effect.fn(function* ({ source }) {
       yield* deliveries
         .rewrite(source, DropDelivery.make(), { rewriteId: `drop:${source.id}` })

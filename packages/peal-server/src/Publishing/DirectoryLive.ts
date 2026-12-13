@@ -50,6 +50,7 @@ export const PostFactsLive = Layer.effect(
       | Domain.Api.ClientKey<"media-internal">
       | Domain.Api.ClientKey<"short-links-internal">
     >();
+
     return PostFacts.of({
       lookUp: ({ workspaceId, socialAccountIds, assetIds }) =>
         Effect.gen(function* () {
@@ -111,6 +112,7 @@ export const PostFactsLive = Layer.effect(
             ],
             { concurrency: 3 },
           );
+
           return {
             socialAccounts: known.flat(),
             files: files.flat(),
@@ -125,6 +127,7 @@ export const PostFactsLive = Layer.effect(
 export const DirectoryLive = Directory.toLayer(
   Effect.gen(function* () {
     const facts = yield* PostFacts;
+
     return { lookUp: facts.lookUp };
   }),
 );
@@ -151,6 +154,7 @@ export const LookUpLive = Layer.effect(
   Effect.gen(function* () {
     const facts = yield* PostFacts;
     const outgoing = yield* OutgoingReader;
+
     return (effect, { payload }) =>
       Effect.gen(function* () {
         const call = namedOf(payload);

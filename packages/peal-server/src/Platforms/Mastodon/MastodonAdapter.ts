@@ -286,6 +286,7 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
           scopes,
         };
         yield* apps.save(app);
+
         return app;
       });
 
@@ -319,6 +320,7 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
           scope: requestedScope,
           state,
         }).toString();
+
         return { url: url.href, kept: verifier, server: instance.value };
       });
 
@@ -372,6 +374,7 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
         const account = yield* readAs(Account)(accountAnswer).pipe(
           Effect.mapError(() => SignInRefused.make({ reason: "failed" })),
         );
+
         const host = new URL(server).host;
         const reached: Reached = {
           // An account's id is unique on its instance only: `<id>@<host>`.
@@ -443,6 +446,7 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
           if (answer.status === 202) yield* processed(call.grant.secret, id);
           ids.push(id);
         }
+
         return ids;
       });
 
@@ -491,6 +495,7 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
         }).pipe(Effect.catchTag("NoAnswer", (noAnswer) => Effect.succeed(noAnswer)));
         if ("_tag" in answer) return yield* unknownOutcome(answer);
         if (answer.status !== 200) return yield* refusalOf(answer);
+
         const posted = bodyAs(Status)(answer);
         const outcome: Outcome = Option.isSome(posted)
           ? {
@@ -542,6 +547,7 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
     const resume = (call: PublishCall) =>
       Effect.gen(function* () {
         if (yield* withinKey(call.startedAt)) return yield* publishWith(call, true);
+
         const unknown: Outcome = { _tag: "Unknown", reason: "noResponse" };
         return unknown;
       });
@@ -557,6 +563,7 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
         }).pipe(Effect.catchTag("NoAnswer", (noAnswer) => Effect.fail(unanswered(noAnswer))));
         if (answer.status === 404) return { alreadyGone: true };
         if (answer.status !== 200) return yield* refusalOf(answer);
+
         return { alreadyGone: false };
       });
 
@@ -621,6 +628,7 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
             }).pipe(Effect.catchTag("NoAnswer", (noAnswer) => Effect.succeed(noAnswer)));
             if ("_tag" in answer) return yield* unknownOutcome(answer);
             if (answer.status !== 200) return yield* refusalOf(answer);
+
             const reblog = bodyAs(Status)(answer);
             const outcome: Outcome = Option.isSome(reblog)
               ? {
@@ -639,6 +647,7 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
     const findReply = (call: ReplyCall) =>
       Effect.gen(function* () {
         if (call.kind === "repost" || (yield* withinKey(call.startedAt))) return yield* reply(call);
+
         const unknown: Outcome = { _tag: "Unknown", reason: "noResponse" };
         return unknown;
       });
@@ -672,6 +681,7 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
         if (answer.status === 404) return { _tag: "Missing" } satisfies PostRead;
         if (answer.status !== 200) return yield* readRefusal(answer);
         const status = yield* readAs(Status)(answer);
+
         const counted: PostRead = {
           _tag: "Counted",
           counts: {
@@ -690,6 +700,7 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
         const answer = yield* read(grant.secret, "/api/v1/accounts/verify_credentials");
         if (answer.status !== 200) return yield* readRefusal(answer);
         const account = yield* readAs(Account)(answer);
+
         const counts: AccountCounts = {
           followers: account.followers_count ?? null,
           following: account.following_count ?? null,
@@ -713,6 +724,7 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
         );
         if (answer.status !== 200) return yield* readRefusal(answer);
         const statuses = yield* readAs(Schema.Array(Status))(answer);
+
         return statuses.flatMap((status): ReadonlyArray<RecentPost> => {
           if (status.visibility === "direct") return [];
           const publishedAt = DateTime.make(status.created_at ?? "");
@@ -765,6 +777,7 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
         if (answer.status === 404 || answer.status === 410) return { _tag: "Missing" as const };
         if (answer.status !== 200) return yield* readRefusal(answer);
         const { descendants } = yield* readAs(Context)(answer);
+
         const own = secret.account?.id ?? "";
         const host = hostOf(secret);
         const parts = new Set([platformPostId]);
@@ -827,6 +840,7 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
         );
         if (answer.status !== 200) return yield* readRefusal(answer);
         const statuses = yield* readAs(Schema.Array(Status))(answer);
+
         const items: ReadonlyArray<ExternalPost> = statuses.map((status) => {
           const mediaCount = status.media_attachments?.length ?? 0;
           return {
@@ -902,6 +916,7 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
           return yield* inboxRefused("reconnectNeeded");
         if (answer.status === 429) return yield* inboxRefused("rateLimited");
         if (answer.status === 404 || answer.status === 410) return yield* inboxRefused(gone);
+
         return answer.status === 401 || answer.status === 403
           ? yield* inboxRefused("platformUnavailable")
           : yield* inboxRefused("refused");
@@ -961,6 +976,7 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
         const listed = yield* read(secret, path);
         if (listed.status !== 200) return yield* readRefusal(listed);
         const conversations = yield* readAs(Schema.Array(Conversation))(listed);
+
         return { conversations, next: nextPageOf(listed, secret.account?.server ?? "") };
       });
 
@@ -979,6 +995,7 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
             if (answered.status === 404 || answered.status === 410)
               return Option.none<typeof Context.Type>();
             if (answered.status !== 200) return yield* readRefusal(answered);
+
             return Option.some(yield* readAs(Context)(answered));
           });
         const opens = (status: Status) =>
@@ -993,6 +1010,7 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
           };
         }
         const whole = yield* contextAt(first.id);
+
         if (Option.isNone(whole))
           return { complete: false, statuses: [...(around.value.ancestors ?? []), last] };
         return {
@@ -1085,6 +1103,7 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
               ? null
               : listed.next;
         }
+
         return { _tag: "Read" as const, listedWhole, conversations };
       });
 

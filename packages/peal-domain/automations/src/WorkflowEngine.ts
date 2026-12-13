@@ -798,6 +798,7 @@ const runFromNode = (args: {
         occurredAt: args.now,
       });
     }
+
     return completed;
   });
 

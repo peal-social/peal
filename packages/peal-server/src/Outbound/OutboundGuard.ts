@@ -141,6 +141,7 @@ export const outboundGuard = (settings: GuardSettings) =>
             return yield* refused(url, "notPublic");
           const [first] = addresses;
           if (first === undefined) return yield* refused(url, "unknownHost");
+
           return { url, address: NetAddress.formatIp(first), family: familyOf(first) };
         }).pipe(Effect.withTracerEnabled(false));
 

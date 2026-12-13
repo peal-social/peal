@@ -19,6 +19,7 @@ export class Mailing extends Domain.Policy(
 export const MailingLive = Mailing.toLayer(
   Effect.gen(function* () {
     const outboxes = yield* Outbox;
+
     return Effect.fn(function* ({ source, event }) {
       for (const reader of event.readers) {
         if (!reader.email) continue;

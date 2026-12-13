@@ -33,6 +33,7 @@ export class Reading extends Domain.Projection(
 export const ReadingLive = Reading.toLayer(
   Effect.gen(function* () {
     const store = yield* ConversationStore;
+
     return {
       write: Effect.fn(function* (batch) {
         for (const { key, event, envelope } of batch) {

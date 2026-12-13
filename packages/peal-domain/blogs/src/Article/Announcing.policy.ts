@@ -22,6 +22,7 @@ export const AnnouncingLive = Announcing.toLayer(
   Effect.gen(function* () {
     const articles = yield* Article;
     const announcements = yield* Announcements;
+
     return Effect.fn(function* ({ source, event, envelope }) {
       const article = yield* articles.get(source);
       if (article._tag !== "Created") return;

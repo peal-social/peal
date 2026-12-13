@@ -24,6 +24,7 @@ export class JournalPurge extends Domain.Projection(
 export const JournalPurgeLive = JournalPurge.toLayer(
   Effect.gen(function* () {
     const journal = yield* Journal;
+
     return {
       write: () => Effect.void,
       rewrite: Effect.fn(function* (batch) {

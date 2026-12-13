@@ -6,6 +6,7 @@ import { WebhookVault } from "./WebhookVault.ts";
 export const SecretsLive = Secrets.toLayer(
   Effect.gen(function* () {
     const vault = yield* WebhookVault;
+
     return { discard: ({ endpointId }) => vault.discard(endpointId).pipe(Effect.as({})) };
   }),
 );

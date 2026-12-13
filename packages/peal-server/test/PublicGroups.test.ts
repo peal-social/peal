@@ -72,6 +72,7 @@ const call = <T = undefined>(
     const request = body === undefined ? base : HttpClientRequest.bodyJsonUnsafe(base, body);
     const response = yield* HttpClient.execute(request);
     const text = yield* response.text;
+
     return {
       status: response.status,
       headers: response.headers,
@@ -119,6 +120,7 @@ const opened = (name: string) =>
       )
       .pipe(Effect.orDie);
     const key = yield* secretOf(owner, workspaceId, permissions);
+
     return { owner, workspaceId, key: { authorization: `Bearer ${key}` } };
   });
 
@@ -142,6 +144,7 @@ const connected = (name: string, workspaceId: string, key: Record<string, string
       call("GET", `/api/v1/social-accounts/${id}`, key),
       (read) => read.body?.status === "active",
     );
+
     return id;
   });
 
@@ -170,6 +173,7 @@ const uploaded = (key: Record<string, string>, idempotencyKey?: string) =>
     const completed = yield* call("POST", `/api/v1/media/${id}/complete`, key);
     assert.strictEqual(completed.status, 200, JSON.stringify(completed.body));
     yield* until(call("GET", `/api/v1/media/${id}`, key), (read) => read.body?.status === "ready");
+
     return id;
   });
 

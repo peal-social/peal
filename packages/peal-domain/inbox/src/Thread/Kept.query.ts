@@ -30,12 +30,14 @@ export const KeptLive = Kept.toLayer(
   Effect.gen(function* () {
     const threads = yield* Thread;
     const accounts = yield* SocialAccount;
+
     return Effect.fn(function* ({ ask }) {
       if (ask._tag === "Thread") {
         const s = yield* threads.get(Thread.ref(ask.threadId));
         return s._tag === "Followed" && s.reading._tag === "Reading";
       }
       const s = yield* accounts.get(SocialAccount.ref(ask.socialAccountId));
+
       return s.status !== "gone" && s.messages._tag === "On";
     });
   }),

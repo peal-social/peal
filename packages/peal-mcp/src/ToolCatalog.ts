@@ -880,6 +880,7 @@ export const curateApiToolkit = <A extends DomainAi.Toolable, R = never>(
   const handlersEffect = Effect.gen(function* () {
     const built = (yield* base.toolkit) as unknown as BaseHandle;
     const resolver = yield* Effect.serviceOption(McpCallerResolver);
+
     return Object.fromEntries(
       entries.map(({ rawTool, meta }) => [
         rawTool.name,
@@ -895,10 +896,10 @@ export const curateApiToolkit = <A extends DomainAi.Toolable, R = never>(
               } else if (Option.isSome(resolver)) {
                 const headers = yield* resolveHeaders;
                 const caller = yield* resolver.value.resolve(headers);
-                workspaceId = Option.match(caller, {
-                  onNone: () => undefined,
-                  onSome: (c) => c.workspaceId,
-                });
+                workspaceId = caller.pipe(
+                  Option.map((c) => c.workspaceId),
+                  Option.getOrUndefined,
+                );
               }
             }
             const normalized = injectWorkspaceId(payload, meta, workspaceId);
@@ -923,6 +924,7 @@ export const curateApiToolkit = <A extends DomainAi.Toolable, R = never>(
                 : { error: handled.encodedResult };
               return yield* Effect.fail(failure);
             }
+
             return isJsonSchemaObject(handled.encodedResult)
               ? handled.encodedResult
               : { value: handled.encodedResult };

@@ -36,6 +36,7 @@ export const agentMember = Effect.fn("Peal.agentMember")(function* (
 ) {
   const access = yield* AccessInternalApi.Client;
   const standing = yield* access.Standing.get(workspaceId).pipe(Effect.orDie);
+
   const role = standing?.members[userId];
   if (role === undefined) return Option.none<Actor>();
   const actor: Actor = {
@@ -53,6 +54,7 @@ export const memberNow = Effect.fn("Peal.memberNow")(function* (actor: Actor) {
   if (actor._tag !== "Member") return Option.none<Actor>();
   const access = yield* AccessInternalApi.Client;
   const standing = yield* access.Standing.get(actor.workspaceId).pipe(Effect.orDie);
+
   const role = standing?.members[actor.userId];
   if (role === undefined) return Option.none<Actor>();
   return Option.some<Actor>({ ...actor, permissions: [...roleTable[role]] });

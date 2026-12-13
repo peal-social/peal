@@ -70,6 +70,7 @@ export class SpendingReservation extends Domain.Decision(ReserveSpend, {
       committed: amount,
     });
     if (admitted._tag !== "SpendCommitted") return yield* admitted;
+
     return [ceiling.record(admitted)];
   }),
   reply: (_, events) => {

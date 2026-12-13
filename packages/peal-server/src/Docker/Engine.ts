@@ -67,6 +67,7 @@ export const Engine = Effect.gen(function* () {
       : host.pipe(Output.map((address) => `host=${address}`)),
     description: `Peal's ${stage} server`,
   });
+
   return { context } as OnEngine;
 });
 
@@ -84,6 +85,7 @@ export const Engine = Effect.gen(function* () {
 export const Swarm = Effect.gen(function* () {
   const engine = yield* Engine;
   const settings = yield* Settings;
+
   const swarm = Docker.Swarm("Swarm", engine);
   return settings.kind === "local"
     ? yield* swarm.pipe(adopt(true), RemovalPolicy.retain())

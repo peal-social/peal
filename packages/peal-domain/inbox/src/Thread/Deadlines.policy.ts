@@ -26,6 +26,7 @@ export class Deadlines extends Domain.Policy(
 export const DeadlinesLive = Deadlines.toLayer(
   Effect.gen(function* () {
     const threads = yield* Thread;
+
     return Effect.fn(function* ({ source, event, envelope }) {
       switch (event._tag) {
         case "ThreadFollowed":

@@ -127,6 +127,7 @@ export const TokenVaultLive = Layer.effect(
   Effect.gen(function* () {
     const rows = yield* TokenRows;
     const cipher = yield* TokenCipher;
+
     const encode = Schema.encodeEffect(SecretJson);
     const decode = Schema.decodeUnknownOption(SecretJson);
     const save = (
@@ -153,6 +154,7 @@ export const TokenVaultLive = Layer.effect(
           source,
           savedAt: yield* DateTime.nowAsDate,
         });
+
         // Another save took this generation meanwhile: take the next one.
         return inserted
           ? generation
@@ -166,6 +168,7 @@ export const TokenVaultLive = Layer.effect(
           if (Option.isNone(latest)) return Option.none();
           const row = latest.value;
           const plain = yield* cipher.open(row.sealed, accountId).pipe(Effect.option);
+
           return Option.map(Option.flatMap(plain, decode), (secret) => ({
             generation: row.generation,
             platform: row.platform,
@@ -222,6 +225,7 @@ export const TokenVaultLive = Layer.effect(
             if (Option.exists(Option.flatMap(plain, decode), (secret) => secret.grant === grant))
               return true;
           }
+
           return false;
         }),
       holdersOf: (platform, grant) =>
@@ -241,6 +245,7 @@ export const TokenVaultLive = Layer.effect(
               });
             }
           }
+
           return held;
         }),
       discard: (accountId) => rows.remove(accountId),

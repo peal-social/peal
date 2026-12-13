@@ -454,6 +454,7 @@ const ownComment = Effect.fn(function* (workspaceId: WorkspaceId, commentId: Com
   const actor = yield* memberActing(replyInInbox);
   if (actor._tag !== "Member" || actor.workspaceId !== workspaceId)
     return yield* CommentNotFound.make({ commentId });
+
   return actor;
 });
 
@@ -509,6 +510,7 @@ export class Comment extends Domain.Aggregate(
         }
         const waiting = blocking(s);
         if (waiting !== undefined) return yield* ReplyPending.make({ replyId: waiting.replyId });
+
         return [
           ReplyWritten.make({
             replyId: replyIdOf(cmd.commentId, s._tag === "Known" ? s.replies.length + 1 : 1),
@@ -562,6 +564,7 @@ export class Comment extends Domain.Aggregate(
         if (reply === undefined) return yield* ReplyNotFound.make({ replyId: cmd.replyId });
         if (reply.status._tag !== "Unconfirmed")
           return yield* NotUnconfirmed.make({ status: reply.status._tag });
+
         return [ReplyConfirmed.make({ replyId: cmd.replyId, found: cmd.found })];
       }),
       ArchiveComment: Effect.fn(function* (s, cmd) {
@@ -571,6 +574,7 @@ export class Comment extends Domain.Aggregate(
           s._tag === "Known" ? s : facts._tag === "Known" ? facts : undefined;
         if (where === undefined) return yield* CommentNotFound.make({ commentId: cmd.commentId });
         yield* ownComment(where.workspaceId, cmd.commentId);
+
         if (s._tag === "Known" && s.archived) return [];
         return [
           CommentArchived.make({
@@ -592,6 +596,7 @@ export class Comment extends Domain.Aggregate(
         if (workspaceId === undefined)
           return yield* CommentNotFound.make({ commentId: cmd.commentId });
         yield* ownComment(workspaceId, cmd.commentId);
+
         return s._tag === "Known" && s.archived ? [CommentOpened.make()] : [];
       }),
       ReplyPrivately: Effect.fn(function* (s, cmd, { now }) {
@@ -625,6 +630,7 @@ export class Comment extends Domain.Aggregate(
             ? s.privateReplies.find((reply) => reply.status._tag !== "Failed")
             : undefined;
         if (held !== undefined) return yield* PrivateReplyExists.make({ replyId: held.replyId });
+
         return [
           PrivateReplyWritten.make({
             replyId: privateReplyIdOf(
@@ -682,6 +688,7 @@ export class Comment extends Domain.Aggregate(
             ? []
             : yield* ModerationPending.make({ action: last.action });
         }
+
         if (
           (cmd.action === "hide" && now === "hidden") ||
           (cmd.action === "unhide" && now === null && last !== undefined) ||
@@ -726,6 +733,7 @@ export class Comment extends Domain.Aggregate(
             ? []
             : yield* ReactionPending.make({ action: last.action });
         }
+
         if (
           (cmd.action === "like" && likedAs(s)) ||
           (cmd.action === "unlike" &&
@@ -767,6 +775,7 @@ export class Comment extends Domain.Aggregate(
         if (last?.status._tag === "Pending") {
           return last.action === cmd.action ? [] : yield* PinPending.make({ action: last.action });
         }
+
         if (
           (cmd.action === "pin" && last?.action === "pin" && last.status._tag === "Done") ||
           (cmd.action === "unpin" &&
@@ -835,6 +844,7 @@ export class Comment extends Domain.Aggregate(
         if (reply === undefined) return yield* ReplyNotFound.make({ replyId: cmd.replyId });
         if (reply.status._tag !== "Unconfirmed")
           return yield* NotUnconfirmed.make({ status: reply.status._tag });
+
         return [PrivateReplyConfirmed.make({ replyId: cmd.replyId, found: cmd.found })];
       }),
     },

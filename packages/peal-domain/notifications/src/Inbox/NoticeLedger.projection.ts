@@ -25,6 +25,7 @@ export class NoticeLedger extends Domain.Projection(
 export const NoticeLedgerLive = NoticeLedger.toLayer(
   Effect.gen(function* () {
     const index = yield* NoticeIndex;
+
     return {
       write: Effect.fn(function* (batch) {
         for (const { key, event } of batch) {

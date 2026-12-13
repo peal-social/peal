@@ -26,6 +26,7 @@ export class Removal extends Domain.Policy(
 export const RemovalLive = Removal.toLayer(
   Effect.gen(function* () {
     const bucket = yield* Bucket;
+
     return Effect.fn(function* ({ event }) {
       if (
         (event._tag === "UploadExpired" || event._tag === "AssetDeleted") &&

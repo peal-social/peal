@@ -20,5 +20,6 @@ export const memberThemself = Effect.fn(function* (
 ) {
   const actor = yield* memberWith(permission, workspaceId);
   if (impersonated(actor)) return yield* ImpersonationRefused.make();
+
   return actor;
 });

@@ -48,6 +48,7 @@ export const MemoryFilesLive = Layer.sync(MemoryFiles, () => {
 export const MemoryBucket = Bucket.toLayer(
   Effect.gen(function* () {
     const files = yield* MemoryFiles;
+
     let uploads = 0;
     return {
       open: () => Effect.sync(() => ({ uploadId: `memory-upload-${++uploads}` })),

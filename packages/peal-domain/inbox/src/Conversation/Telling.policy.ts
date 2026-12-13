@@ -19,6 +19,7 @@ export const MessageTellingLive = MessageTelling.toLayer(
   Effect.gen(function* () {
     const conversations = yield* Conversation;
     const announcements = yield* Announcements;
+
     return Effect.fn(function* ({ source, event, envelope }) {
       const conversation = yield* conversations.get(source);
       if (conversation._tag !== "Known") return;

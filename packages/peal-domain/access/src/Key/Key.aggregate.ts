@@ -40,10 +40,12 @@ export class Key extends Domain.Aggregate(
       RevokeKey: Effect.fn(function* (s, cmd) {
         if (s._tag === "Absent") return yield* KeyNotFound.make({ keyId: cmd.keyId });
         yield* memberWith(deleteKeys, s.workspaceId);
+
         return s.revoked ? [] : [KeyRevoked.make({ workspaceId: s.workspaceId, digest: s.digest })];
       }),
       RetireKey: Effect.fn(function* (s, cmd) {
         if (s._tag === "Absent") return yield* KeyNotFound.make({ keyId: cmd.keyId });
+
         return s.revoked ? [] : [KeyRevoked.make({ workspaceId: s.workspaceId, digest: s.digest })];
       }),
     },

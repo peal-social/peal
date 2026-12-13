@@ -38,11 +38,13 @@ export const OfficerLive = Layer.effect(
   Officer,
   Effect.gen(function* () {
     const auth = yield* Auth;
+
     const rolesOf = (userId: string) =>
       Effect.gen(function* () {
         const instance = yield* auth.auth;
         const context = yield* Effect.promise(() => instance.$context);
         const user = yield* Effect.promise(() => context.internalAdapter.findUserById(userId));
+
         return Option.getOrNull(
           Option.flatMap(decodeAccount(user), (account) => Option.fromNullishOr(account.role)),
         );

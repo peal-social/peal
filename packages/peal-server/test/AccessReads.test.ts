@@ -127,6 +127,7 @@ const urlOf = (path: string) =>
     const { address } = yield* HttpServer.HttpServer;
     if (!("port" in address))
       return yield* Effect.die(new Error("the test server listens on no port"));
+
     return `http://127.0.0.1:${address.port}${path}`;
   });
 

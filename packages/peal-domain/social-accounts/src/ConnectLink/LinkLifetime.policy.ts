@@ -30,6 +30,7 @@ export const LinkLifetimeLive = LinkLifetime.toLayer(
   Effect.gen(function* () {
     const links = yield* ConnectLink;
     const slots = yield* LinkSlots;
+
     return Effect.fn(function* ({ source, event }) {
       const linkId = source.id;
       switch (event._tag) {

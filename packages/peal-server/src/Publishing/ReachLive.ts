@@ -12,6 +12,7 @@ import { PlatformAdapters } from "../Platforms/Registry.ts";
 export const ReachLive = Reach.toLayer(
   Effect.gen(function* () {
     const adapters = yield* PlatformAdapters;
+
     return {
       of: ({ platform }) =>
         Effect.sync(() => {

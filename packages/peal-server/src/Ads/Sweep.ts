@@ -86,6 +86,7 @@ export const sweep = Effect.fn("Peal.ads.sweep")(function* (now: Date) {
             adAccountId,
             since: dayOf(at - readDays * day),
           });
+
           return { facts, snapshot };
         }),
       )
@@ -142,6 +143,7 @@ export const sweep = Effect.fn("Peal.ads.sweep")(function* (now: Date) {
   yield* Metric.update(sweepRead, read);
   yield* Metric.update(sweepFailed, failed);
   yield* Metric.update(sweepLeft, left);
+
   return { read, failed, left };
 });
 

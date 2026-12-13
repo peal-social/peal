@@ -223,6 +223,7 @@ export class Thread extends Domain.Aggregate(
         }
         const waiting = (s.postComments ?? []).find(blocks);
         if (waiting !== undefined) return yield* ReplyPending.make({ replyId: waiting.replyId });
+
         return [
           PostCommentWritten.make({
             replyId: postCommentIdOf(cmd.threadId, (s.postComments ?? []).length + 1),
@@ -277,6 +278,7 @@ export class Thread extends Domain.Aggregate(
         if (found === undefined) return yield* ReplyNotFound.make({ replyId: cmd.replyId });
         if (found.status._tag !== "Unconfirmed")
           return yield* NotUnconfirmed.make({ status: found.status._tag });
+
         return [PostCommentConfirmed.make({ replyId: cmd.replyId, found: cmd.found })];
       }),
       ReactToPost: Effect.fn(function* (s, cmd) {
@@ -301,6 +303,7 @@ export class Thread extends Domain.Aggregate(
             ? []
             : yield* ReactionPending.make({ action: last.action });
         }
+
         if (
           (cmd.action === "like" && last?.status._tag === "Done" && last.action === "like") ||
           (cmd.action === "unlike" && last?.status._tag === "Done" && last.action === "unlike")

@@ -14,6 +14,7 @@ export class Erasing extends Domain.Policy(
 export const ErasingLive = Erasing.toLayer(
   Effect.gen(function* () {
     const erasures = yield* EraseWorkspace;
+
     return Effect.fn(function* ({ source }) {
       yield* erasures.start(source.id, {});
     });

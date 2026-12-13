@@ -215,6 +215,7 @@ const own = Effect.fn(function* (s: AutomationState, automationId: AutomationId)
     return yield* AutomationNotFound.make({ automationId });
   }
   if (s._tag === "Ended") return yield* AutomationOver.make({ reason: s.reason });
+
   return s;
 });
 
@@ -363,10 +364,12 @@ export class Automation extends Domain.Aggregate(
       }),
       PauseAutomation: Effect.fn(function* (s, cmd) {
         const live = yield* own(s, cmd.automationId);
+
         return live.paused ? [] : [AutomationPaused.make()];
       }),
       ResumeAutomation: Effect.fn(function* (s, cmd, { now }) {
         const live = yield* own(s, cmd.automationId);
+
         return live.paused ? [AutomationResumed.make({ answersFrom: now })] : [];
       }),
     },

@@ -195,6 +195,7 @@ const sealProviderKey = Effect.gen(function* () {
     checked.address,
     Redacted.make(body.value.key),
   );
+
   return answer(200, { keyGeneration });
 });
 

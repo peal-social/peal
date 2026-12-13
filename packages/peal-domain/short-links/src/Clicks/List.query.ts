@@ -53,6 +53,7 @@ export class List extends Domain.Query(
 export const ListLive = List.toLayer(
   Effect.gen(function* () {
     const index = yield* LinkIndex;
+
     return Effect.fn(function* (input, page) {
       const actor = yield* memberWith("analytics:read");
       const range = yield* Effect.fromResult(

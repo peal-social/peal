@@ -188,6 +188,7 @@ const requestOf = <A, I>(schema: Schema.Codec<A, I>) =>
       Effect.flatMap(Schema.decodeUnknownEffect(schema)),
       Effect.mapError(invalidBody),
     );
+
     return { headers: atSurface("api", request.headers), workspaceId, body };
   });
 

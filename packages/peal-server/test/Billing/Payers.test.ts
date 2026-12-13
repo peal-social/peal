@@ -76,6 +76,7 @@ const partner = Effect.gen(function* () {
     ),
     browser(owner, home),
   );
+
   return { home: WorkspaceId.make(home), key: String(issued.body.key) };
 });
 
@@ -106,6 +107,7 @@ const madeOnly = (
       },
       { consistency },
     );
+
     return workspaceId;
   });
 

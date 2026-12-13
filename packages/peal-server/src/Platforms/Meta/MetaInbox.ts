@@ -719,6 +719,7 @@ export const metaMessages = (
         }
         if (usage.past()) break;
       }
+
       return { _tag: "Read", listedWhole: whole, conversations } satisfies MessagesRead;
     }).pipe(
       Effect.catch((failed) => {

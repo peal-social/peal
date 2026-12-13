@@ -45,6 +45,7 @@ export class Issuance extends Domain.Decision(CreateKey, {
       return yield* InvalidExpiry.make({ maxDays: maxKeyDays });
     }
     if (key.state._tag !== "Absent" || digest.state._tag !== "Free") return yield* KeyTaken.make();
+
     return [
       key.record(
         KeyCreated.make({

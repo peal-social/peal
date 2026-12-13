@@ -42,6 +42,7 @@ export class MatchDelivery extends Domain.Projection(
 export const MatchDeliveryLive = MatchDelivery.toLayer(
   Effect.gen(function* () {
     const index = yield* MatchIndex;
+
     return {
       write: Effect.fn(function* (batch) {
         for (const { key, event, envelope } of batch) {

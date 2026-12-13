@@ -32,6 +32,7 @@ const clientOf = (prefix: string) =>
         new Error(`${prefix}_CLIENT_ID and ${prefix}_CLIENT_SECRET go together`),
       );
     }
+
     const client: GoogleClient = { clientId: clientId.value, clientSecret: clientSecret.value };
     return client;
   });
@@ -57,6 +58,7 @@ const inboxReads = (platform: string) =>
  */
 export const youtubeSettings = Effect.gen(function* () {
   const client = yield* clientOf("YOUTUBE");
+
   if (client === null) return null;
   return {
     client,
@@ -91,6 +93,7 @@ export const googleAdsSettings = Effect.gen(function* () {
   )
     .trim()
     .toLowerCase();
+
   return {
     client,
     developerToken: Option.getOrNull(developerToken),

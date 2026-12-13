@@ -445,6 +445,7 @@ export const ExternalSyncLive = Layer.effect(
           yield* Effect.logInfo("analytics external posts synced").pipe(
             Effect.annotateLogs({ accounts: active.length, imported, updated }),
           );
+
           return { accounts: active.length, imported, updated };
         }).pipe(Effect.provide(context)),
     });

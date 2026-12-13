@@ -28,6 +28,7 @@ export class Timing extends Domain.Policy(
 export const TimingLive = Timing.toLayer(
   Effect.gen(function* () {
     const articles = yield* Article;
+
     return Effect.fn(function* ({ source, event }) {
       if (event._tag === "ArticleScheduled") {
         yield* articles.schedule(

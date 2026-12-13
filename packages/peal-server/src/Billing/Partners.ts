@@ -19,6 +19,7 @@ export const PartnersLive = Layer.effect(
   Partners,
   Effect.gen(function* () {
     const context = yield* Effect.context<Domain.Api.ClientKey<"access-internal">>();
+
     return {
       partnerOf: (workspaceId: WorkspaceId) =>
         AccessInternalApi.Client.pipe(

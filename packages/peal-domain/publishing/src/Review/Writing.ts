@@ -51,6 +51,7 @@ export const writing = Effect.fn(function* (
   }
   const quote = quotedText(anchor.selection.quote);
   if (quote === undefined) return yield* CommentRejected.make({ problem: "quote" });
+
   return ThreadStarted.make({
     workspaceId: post.workspaceId,
     postId,

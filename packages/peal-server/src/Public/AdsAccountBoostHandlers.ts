@@ -71,6 +71,7 @@ export const withAccountBoostHandlers = (handlers: AdsGroupHandlers, ctx: AdsGro
         const offers = yield* ads
           .Networks({}, { headers: atSurface("api", request.headers) })
           .pipe(answer({}));
+
         return {
           items: offers.map((offer) => ({
             network: offer.network,
@@ -100,6 +101,7 @@ export const withAccountBoostHandlers = (handlers: AdsGroupHandlers, ctx: AdsGro
             },
           )
           .pipe(answer({}));
+
         return {
           items: page.entries.map((row) => ({
             id: row.adAccountId,
@@ -130,6 +132,7 @@ export const withAccountBoostHandlers = (handlers: AdsGroupHandlers, ctx: AdsGro
         }
         const networkAccountId = networkAccountOf(adAccountId);
         const spending = yield* readSpending(adAccountId, workspaceId, request.headers);
+
         return {
           id: adAccountId,
           network: networkOf(networkAccountId),
@@ -403,6 +406,7 @@ export const withAccountBoostHandlers = (handlers: AdsGroupHandlers, ctx: AdsGro
         const boost = yield* readBoost(boostId, request.headers, answers).pipe(
           Effect.catchTag("BoostNotFound", Effect.die),
         );
+
         return {
           dryRun: false,
           boost,
@@ -435,6 +439,7 @@ export const withAccountBoostHandlers = (handlers: AdsGroupHandlers, ctx: AdsGro
             },
           )
           .pipe(answer({ InvalidCursor }));
+
         return {
           items: page.entries.map((row) => ({
             id: row.boostId,
@@ -521,6 +526,7 @@ export const withAccountBoostHandlers = (handlers: AdsGroupHandlers, ctx: AdsGro
             },
           )
           .pipe(answer({ AdAccountNotFound }));
+
         return {
           items: page.entries.map((row) => ({
             id: row.campaignId,
@@ -542,6 +548,7 @@ export const withAccountBoostHandlers = (handlers: AdsGroupHandlers, ctx: AdsGro
             { headers: atSurface("api", request.headers) },
           )
           .pipe(answer({ AdAccountNotFound, InvalidRange: invalidRange }));
+
         return {
           adAccountId,
           currency: insights.currency,
@@ -563,6 +570,7 @@ export const withAccountBoostHandlers = (handlers: AdsGroupHandlers, ctx: AdsGro
             { headers: atSurface("api", request.headers) },
           )
           .pipe(answer({ AdAccountNotFound, InvalidRange: invalidRange }));
+
         return {
           adAccountId,
           currency: insights.currency,
@@ -582,6 +590,7 @@ export const withAccountBoostHandlers = (handlers: AdsGroupHandlers, ctx: AdsGro
             { headers: atSurface("api", request.headers) },
           )
           .pipe(answer({}));
+
         return {
           postId: query.postId,
           boosts: rows.map((row) => ({

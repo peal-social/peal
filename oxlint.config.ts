@@ -294,6 +294,8 @@ export default defineConfig({
 
         // `devinjameson/effect-traits` rules
         "effect/keep-effect-import-names": "error",
+        "effect/separate-yields-from-the-return": "error",
+        "effect/use-named-combinators": "error",
 
         // Effect opt-in rules (defaultSeverity "off" in @effect/tsgo)
         "effecttsgo/any-unknown-in-error-context": "error",
@@ -808,6 +810,8 @@ export default defineConfig({
         "effect-ui/render-optional-children-with-and": "off",
         "effect-ui/separate-update-handlers": "off",
         "effect-ui/use-null-for-a-model-without-state": "off",
+        "effect/separate-yields-from-the-return": "off",
+        "effect/use-named-combinators": "off",
         "eslint/no-restricted-properties": "off",
       },
     },

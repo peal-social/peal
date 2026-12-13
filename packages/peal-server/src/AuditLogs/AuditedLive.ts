@@ -122,6 +122,7 @@ export const AuditedLive = Layer.effect(
   Effect.gen(function* () {
     const auditLogs = yield* AuditLogsInternalApi.Client;
     const analytics = yield* Effect.serviceOption(ProductAnalytics);
+
     return (effect, { rpc, payload, headers }) =>
       Effect.gen(function* () {
         const actor = yield* CurrentActor;
@@ -140,13 +141,13 @@ export const AuditedLive = Layer.effect(
               const failure = Exit.isFailure(exit)
                 ? Cause.findErrorOption(exit.cause)
                 : Option.none();
-              const reason = Option.match(failure, {
-                onNone: () => null,
-                onSome: (error) =>
+              const reason = Option.getOrNull(
+                Option.map(failure, (error) =>
                   Predicate.hasProperty(error, "_tag") && Predicate.isString(error._tag)
                     ? error._tag
                     : null,
-              });
+                ),
+              );
               const surface = Option.getOrElse(
                 Option.flatMap(Headers.get(headers, surfaceHeader), decodeSurface),
                 () => "internal" as const,
@@ -185,13 +186,13 @@ export const AuditedLive = Layer.effect(
         const failure = Exit.isFailure(exit) ? Cause.findErrorOption(exit.cause) : Option.none();
         // A rejection names its reason; a fault of the server's refused
         // nothing, so it fails without one.
-        const reason = Option.match(failure, {
-          onNone: () => null,
-          onSome: (error) =>
+        const reason = Option.getOrNull(
+          Option.map(failure, (error) =>
             Predicate.hasProperty(error, "_tag") && Predicate.isString(error._tag)
               ? error._tag
               : null,
-        });
+          ),
+        );
         const call = decodePayload(payload);
         const givenRequestId = Option.orElse(Headers.get(headers, "x-request-id"), () =>
           Option.flatMap(call, (p) => Option.fromNullishOr(p.commandId)),

@@ -39,6 +39,7 @@ const setUp = Effect.gen(function* () {
   const signIn = account.signIn;
   if (signIn._tag !== "Secret")
     return yield* Effect.die("a self-hosted site connects with a password");
+
   return { site, com, http, layer, adapter, signIn };
 });
 
@@ -49,6 +50,7 @@ const connected = Effect.gen(function* () {
     secret: wordpressPassword,
     server: "blog.synthetic.test",
   });
+
   const { files, kept } = takenFiles();
   return { ...set, reached, secret: reached.secret as Secret, files, kept };
 });

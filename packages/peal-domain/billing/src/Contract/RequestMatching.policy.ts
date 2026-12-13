@@ -36,6 +36,7 @@ export const RequestMatchingLive = RequestMatching.toLayer(
     const customers = yield* Customer;
     const requests = yield* ContractRequest;
     const vault = yield* Domain.Vault;
+
     return Effect.fn(function* ({ source, event }) {
       if (event.channel !== "form" || event.sender === null) return;
       const identity = yield* vault.open(SealedIdentity, event.sender.identity).pipe(Effect.orDie);
@@ -53,6 +54,7 @@ export const RequestMatchingLive = RequestMatching.toLayer(
             // Only the paying workspace's members manage its contract.
             if (customerId !== workspaceId) return false;
             const customer = yield* customers.get(Customer.ref(customerId));
+
             return Object.values(customer.subscriptions).some(({ status }) => entitles(status));
           }),
         { concurrency: 1 },

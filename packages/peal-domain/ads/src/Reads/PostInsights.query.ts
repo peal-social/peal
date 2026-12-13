@@ -60,6 +60,7 @@ export const PostInsightsLive = PostInsights.toLayer(
     const index = yield* BoostIndex;
     const boosts = yield* Boost;
     const insights = yield* Insights;
+
     return Effect.fn(function* ({ postId }) {
       const actor = yield* memberWith(readAds);
       const rows: Array<BoostRow> = [];
@@ -117,6 +118,7 @@ export const PostInsightsLive = PostInsights.toLayer(
           ),
         { concurrency: 4, discard: true },
       );
+
       return resolved.map(({ row, campaignId }) => {
         const totals =
           campaignId === null

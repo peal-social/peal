@@ -90,6 +90,7 @@ export const ReviewsLive = Reviews.toLayer(
   Effect.gen(function* () {
     const store = yield* ReviewStore;
     const reviews = yield* Review;
+
     return Effect.fn(function* (input, page) {
       const actor = yield* memberActing(readInbox);
       if (actor._tag !== "Member") return yield* MissingPermission.make({ permission: readInbox });
@@ -124,6 +125,7 @@ export const ReviewsLive = Reviews.toLayer(
           }),
         { concurrency: 8 },
       );
+
       return { entries, cursor: listed.cursor };
     });
   }),

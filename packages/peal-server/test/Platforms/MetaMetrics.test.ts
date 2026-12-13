@@ -96,6 +96,7 @@ const setUp = Effect.gen(function* () {
     ),
   );
   const thPost = liveOf(yield* th.publish(yield* callOf(thread.secret, "th", { media: [] })));
+
   const read = (secret: typeof page.secret) => ({ socialAccountId, secret, scopes: [] });
   return {
     facebook,

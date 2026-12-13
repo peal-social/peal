@@ -64,5 +64,6 @@ export const engineMemory = <R>(
         ),
       );
     }
+
     return memory;
   });

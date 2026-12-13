@@ -37,6 +37,7 @@ export const AgentSessionLive = Layer.effect(
   AgentSession,
   Effect.gen(function* () {
     const context = yield* Effect.context<Domain.Api.ClientKey<"access-internal">>();
+
     return AgentSession.of((effect, { headers }) =>
       Effect.gen(function* () {
         const stored = storedOf(headers[actingHeader]);

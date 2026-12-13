@@ -34,6 +34,7 @@ export class MailboxSchedule extends Domain.Projection(
 export const MailboxScheduleLive = MailboxSchedule.toLayer(
   Effect.gen(function* () {
     const index = yield* MailboxIndex;
+
     return {
       write: Effect.fn(function* (batch) {
         for (const { key, event, envelope } of batch) {

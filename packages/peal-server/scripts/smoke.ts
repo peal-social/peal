@@ -97,6 +97,7 @@ const json = (response: HttpClientResponse.HttpClientResponse) =>
       text === ""
         ? null
         : yield* Schema.decodeEffect(JsonText)(text).pipe(Effect.orElseSucceed(() => text));
+
     return read;
   });
 
@@ -236,6 +237,7 @@ const smoke = Effect.gen(function* () {
       keyResponse.status === 201 && issued !== undefined,
       keyResponse.status,
     );
+
     return issued;
   });
 

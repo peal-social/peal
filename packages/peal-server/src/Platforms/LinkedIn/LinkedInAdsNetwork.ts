@@ -302,6 +302,7 @@ export const linkedinAdsSettings = Effect.gen(function* () {
     processingPoll: 5_000 as never,
     processingPolls: 120,
   };
+
   return { client, linkedIn } satisfies LinkedInAdsSettings;
 });
 
@@ -356,6 +357,7 @@ export const linkedinAdsNetwork = (settings: LinkedInAdsSettings) =>
             call(access),
             Effect.mapError(() => SignInFailed.make({ reason: "codeRejected" })),
           );
+
           return { person: String(me.id ?? "linkedin-member"), token: access };
         }),
       accounts: (token) =>
@@ -1264,6 +1266,7 @@ export const linkedinAdsNetwork = (settings: LinkedInAdsSettings) =>
             name: boostLabel,
             creative: {},
           });
+
           return { objectId: a.id };
         }),
       ...managementBridge(management, { insightsLevel: "campaign" }),
@@ -1277,5 +1280,6 @@ export const linkedinNetworks = Effect.gen(function* () {
   const settings = yield* linkedinAdsSettings;
   const entries: Partial<Record<"linkedin", NetworkAdapter>> = {};
   if (settings !== null) entries.linkedin = yield* linkedinAdsNetwork(settings);
+
   return entries;
 }).pipe(Effect.orDie);

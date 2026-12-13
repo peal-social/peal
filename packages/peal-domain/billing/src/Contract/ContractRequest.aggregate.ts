@@ -95,6 +95,7 @@ export class ContractRequest extends Domain.Aggregate(
         if (s.phase !== "none") return [];
         if (!withinHorizon(cmd.desiredAt, now))
           return yield* DesiredDayTooFar.make({ horizonDays: desiredDayHorizonDays });
+
         return received(
           s,
           RequestReceived.make({
@@ -111,6 +112,7 @@ export class ContractRequest extends Domain.Aggregate(
       WithdrawContract: Effect.fn(function* (s, cmd, { now }) {
         const member = yield* memberInPerson(manageBilling, cmd.customerId);
         if ((yield* CurrentTerms)._tag === "Unmetered") return yield* BillingOff.make();
+
         return received(
           s,
           RequestReceived.make({
@@ -132,6 +134,7 @@ export class ContractRequest extends Domain.Aggregate(
         const desiredAt = cmd.kind === "cancellation" ? cmd.desiredAt : null;
         if (!withinHorizon(desiredAt, now))
           return yield* DesiredDayTooFar.make({ horizonDays: desiredDayHorizonDays });
+
         return received(
           s,
           RequestReceived.make({
@@ -163,6 +166,7 @@ export class ContractRequest extends Domain.Aggregate(
         }
         if (s.until !== null && DateTime.toEpochMillis(now) >= DateTime.toEpochMillis(s.until))
           return yield* ConfirmationExpired.make();
+
         return [
           RequestTied.make({
             customerId: cmd.customerId,
@@ -177,6 +181,7 @@ export class ContractRequest extends Domain.Aggregate(
       ApplyRequest: Effect.fn(function* (s, cmd) {
         const staff = yield* staffOnly();
         yield* forStaff(s, cmd.requestId);
+
         return [
           RequestTied.make({
             customerId: cmd.customerId,
@@ -191,6 +196,7 @@ export class ContractRequest extends Domain.Aggregate(
       CloseRequest: Effect.fn(function* (s, cmd) {
         const staff = yield* staffOnly();
         yield* forStaff(s, cmd.requestId);
+
         return [
           RequestClosed.make({ by: staff.staffId, reason: cmd.reason, customerId: s.customerId }),
         ];

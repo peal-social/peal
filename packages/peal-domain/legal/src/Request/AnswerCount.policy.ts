@@ -26,6 +26,7 @@ export const AnswerCountLive = AnswerCount.toLayer(
   Effect.gen(function* () {
     const requests = yield* Request;
     const read = yield* disclosureReader;
+
     return Effect.fn(function* ({ source }) {
       const request = yield* requests.get(source);
       if (request._tag !== "Answered" || request.counted) return;

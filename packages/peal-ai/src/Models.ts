@@ -222,6 +222,7 @@ const serverEndpoint = (
         effort = decoded.value;
       }
     }
+
     return Option.some<Endpoint>({
       provider: provider.value,
       address,
@@ -284,6 +285,7 @@ export const illustratorOf = (endpoint: Endpoint): Layer.Layer<Illustrator> =>
           ),
         ),
       );
+
       const images = OpenAiImages.make(http);
       return {
         draw: Effect.fn("gen_ai.generate_image")(function* (prompt, { size }) {

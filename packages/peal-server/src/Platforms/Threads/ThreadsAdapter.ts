@@ -297,6 +297,7 @@ export const threadsAdapter = (settings: ThreadsSettings) =>
             lifetime: lifetimeOf(long.expires_in, yield* DateTime.now),
             scopes: [...granted],
           };
+
           return [reached];
         }).pipe(
           (self) =>
@@ -328,6 +329,7 @@ export const threadsAdapter = (settings: ThreadsSettings) =>
           lifetime: lifetimeOf(renewed.expires_in, yield* DateTime.now),
           scopes: grant.secret.scopes ?? [],
         };
+
         return answer;
       });
 
@@ -437,6 +439,7 @@ export const threadsAdapter = (settings: ThreadsSettings) =>
         const file = yield* files.deliver({ workspaceId: publishCall.workspaceId, assetId });
         if (!formats.has(file.contentType))
           return yield* MediaRefused.make({ code: "unsupportedType" });
+
         return file;
       });
 
@@ -497,6 +500,7 @@ export const threadsAdapter = (settings: ThreadsSettings) =>
           ...replyTo,
         });
         yield* processed(secret, [id]);
+
         return id;
       });
 
@@ -599,6 +603,7 @@ export const threadsAdapter = (settings: ThreadsSettings) =>
         }
         if (status.value.status === "FINISHED")
           return yield* publishContainer(secret, accountId, containerId);
+
         return unknown;
       });
 
@@ -615,6 +620,7 @@ export const threadsAdapter = (settings: ThreadsSettings) =>
           yield* Schema.encodeEffect(Note)({ step: "publish", containerId }).pipe(Effect.orDie),
         );
         const outcome = yield* publishContainer(secret, accountId, containerId);
+
         return outcome._tag === "Unknown" && outcome.reason === "noResponse"
           ? yield* settle(secret, accountId, containerId, found)
           : outcome;
@@ -759,6 +765,7 @@ export const threadsAdapter = (settings: ThreadsSettings) =>
             ...(query.cursor === null ? {} : { after: query.cursor }),
           }),
         ).pipe(Effect.flatMap(decoded(ExternalThreadsPage)), Effect.mapError(readRefusal));
+
         const items: ReadonlyArray<ExternalPost> = listed.data.map((thread) => ({
           platformPostId: thread.id,
           permalink: thread.permalink ?? null,

@@ -448,6 +448,7 @@ const ConnectFlowOverLedger = Layer.effect(
       if (partnerMatch !== undefined) {
         return Option.getOrNull(yield* oauthApps.credentials(partnerId, partnerMatch.id));
       }
+
       return null;
     });
 
@@ -455,6 +456,7 @@ const ConnectFlowOverLedger = Layer.effect(
       const own = yield* oauthApps.credentials(workspaceId, oauthAppId);
       if (Option.isSome(own)) return own;
       const partnerId = yield* ownerPartnerOf(workspaceId);
+
       return partnerId === null
         ? Option.none()
         : yield* oauthApps.credentials(partnerId, oauthAppId);
@@ -588,6 +590,7 @@ const ConnectFlowOverLedger = Layer.effect(
           }).pipe(Effect.orDie),
           offered.reply.expiresAt,
         );
+
         return {
           _tag: "Choose" as const,
           selection: selection.value,
@@ -719,6 +722,7 @@ const ConnectFlowOverLedger = Layer.effect(
           ).pipe(Effect.provideService(TokenVault, vault));
           accounts.push(connectedOf(id, each));
         }
+
         return endedWith(accounts);
       });
 
@@ -809,6 +813,7 @@ const ConnectFlowOverLedger = Layer.effect(
               started.reply.expiresAt,
             );
           }
+
           return {
             url: answer.url,
             expiresAt: started.reply.expiresAt,
@@ -832,6 +837,7 @@ const ConnectFlowOverLedger = Layer.effect(
           if (preview.workspaceId !== workspaceId || preview.platform !== platform) {
             return yield* InvalidConnectState.make();
           }
+
           return {
             selection,
             platform: preview.platform,
@@ -900,6 +906,7 @@ const ConnectFlowOverLedger = Layer.effect(
             }).pipe(Effect.orDie),
             result.expiresAt,
           );
+
           return {
             _tag: "Choose" as const,
             selection: result.selection,
@@ -924,6 +931,7 @@ const ConnectFlowOverLedger = Layer.effect(
             selection,
             picked,
           }).pipe(Effect.result);
+
           if (outcome._tag === "Failure") {
             return {
               _tag: "Redirect" as const,

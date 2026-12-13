@@ -29,6 +29,7 @@ export const LapsingLive = Lapsing.toLayer(
   Effect.gen(function* () {
     const workspaces = yield* Workspace;
     const vault = yield* Domain.Vault;
+
     return Effect.fn(function* ({ source, event }) {
       if (event._tag === "InvitationSent") {
         yield* workspaces.schedule(

@@ -65,6 +65,7 @@ export class Request extends Domain.Aggregate(
         const until = cmd.until ?? null;
         if (since !== null && until !== null && DateTime.isGreaterThan(since, until))
           return yield* InvalidPeriod.make();
+
         return [
           RequestAnswered.make({
             staffId,

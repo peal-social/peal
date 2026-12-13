@@ -54,6 +54,7 @@ export class ArticleLedger extends Domain.Projection(
 export const ArticleLedgerLive = ArticleLedger.toLayer(
   Effect.gen(function* () {
     const index = yield* ArticleIndex;
+
     return {
       write: Effect.fn(function* (batch) {
         for (const { key, event, envelope } of batch) {

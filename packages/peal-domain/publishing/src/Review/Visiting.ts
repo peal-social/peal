@@ -66,5 +66,6 @@ export const admitted = Effect.fn(function* (
   if (windows.some((window) => window.state.writes >= limitOf(window.id))) {
     return yield* VisitorRefused.make({ reason: "tooManyRequests" });
   }
+
   return { link, post, name };
 });

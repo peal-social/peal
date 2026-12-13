@@ -39,6 +39,7 @@ const setUp = (overrides: Partial<SlackSettings> = {}) =>
     );
     const signIn = adapter.signIn;
     if (signIn._tag !== "Redirect") return yield* Effect.die("Slack installs on its page");
+
     return { slack, http, adapter, signIn };
   });
 
@@ -51,6 +52,7 @@ const installed = Effect.gen(function* () {
     server: null,
   });
   if (reached === undefined) return yield* Effect.die("one channel reached");
+
   return { ...set, reached, secret: reached.secret as Secret };
 });
 

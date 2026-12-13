@@ -18,6 +18,7 @@ export class Ending extends Domain.Policy(
 export const EndingLive = Ending.toLayer(
   Effect.gen(function* () {
     const boosts = yield* Boost;
+
     return Effect.fn(function* ({ source, event }) {
       yield* boosts.schedule(CompleteBoost.make({ boostId: source.id }), {
         at: event.order.endsAt,

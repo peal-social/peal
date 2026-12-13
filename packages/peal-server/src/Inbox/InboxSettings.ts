@@ -68,6 +68,7 @@ const platformsOf = Effect.fn(function* (name: string) {
   const unknown = names.filter((each) => !isPlatform(each));
   if (unknown.length > 0)
     return yield* Effect.die(new Error(`${name} names no such platform: ${unknown.join(", ")}`));
+
   return new Set(names.filter(isPlatform));
 });
 
@@ -111,6 +112,7 @@ export const InboxSettingsLive = Layer.effect(
       () => verifyToken,
     );
     const slackSigningSecret = yield* Config.option(Config.Redacted("SLACK_SIGNING_SECRET"));
+
     return InboxSettings.of({
       platforms,
       messages,

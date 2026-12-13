@@ -54,6 +54,7 @@ export const xMetrics = (settings: XSettings) =>
         );
         if (answer.status === 401)
           return yield* isXProblem(answer) ? TokenRefused.make() : PutOff.make();
+
         return answer;
       });
 
@@ -71,6 +72,7 @@ export const xMetrics = (settings: XSettings) =>
             ? yield* PutOff.make()
             : ({ _tag: "Failed" } satisfies PostFound);
         }
+
         const found = bodyAs(OnePost)(answer);
         if (Option.isNone(found)) return { _tag: "Failed" } satisfies PostFound;
         const { data, includes, errors } = found.value;
@@ -121,6 +123,7 @@ export const xMetrics = (settings: XSettings) =>
         if (answer.status !== 200) return yield* PutOff.make();
         const found = bodyAs(OneUser)(answer);
         if (Option.isNone(found)) return yield* PutOff.make();
+
         const counters = found.value.data.public_metrics;
         return {
           counters: {
@@ -147,6 +150,7 @@ export const xMetrics = (settings: XSettings) =>
         if (answer.status !== 200) return yield* PutOff.make();
         const found = bodyAs(PostList)(answer);
         if (Option.isNone(found)) return yield* PutOff.make();
+
         const mediaByKey = new Map(
           (found.value.includes?.media ?? []).flatMap((item) =>
             item.media_key === undefined
@@ -208,5 +212,6 @@ export const xMetrics = (settings: XSettings) =>
 export const xMetricsEntry = Effect.gen(function* () {
   const settings = yield* xSettings;
   const on = yield* Config.Boolean("X_ANALYTICS").pipe(Config.withDefault(false));
+
   return settings === null || !on ? {} : { x: yield* xMetrics(settings) };
 }).pipe(Effect.orDie);

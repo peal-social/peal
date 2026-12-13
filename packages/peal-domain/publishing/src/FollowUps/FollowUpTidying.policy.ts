@@ -22,6 +22,7 @@ export const FollowUpTidyingLive = FollowUpTidying.toLayer(
     const rules = yield* FollowUpRule;
     const followed = yield* Followed;
     const counts = yield* RuleCount;
+
     return Effect.fn(function* ({ source }) {
       const rule = yield* rules.get(source);
       if (rule._tag !== "Kept") return;

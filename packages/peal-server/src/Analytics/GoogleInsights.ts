@@ -102,6 +102,7 @@ export const googleInsightsFromReader = (reader: GoogleDeepInsightsReader) =>
               mapNotFound: () => PostNotFound.make({ postId: videoId }),
               run: (call) => reader.youtubeVideoRetention(call, { videoId: nativeVideoId, range }),
             });
+
             return { videoId: nativeVideoId, points };
           }).pipe(Effect.provide(context)),
         youtubeDemographics: ({ workspaceId, socialAccountId, range }) =>

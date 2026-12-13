@@ -160,6 +160,7 @@ export const RateCounterLive = Layer.effect(
           return own.value.perMinute;
         }
         const read = yield* billing.Limits({ workspaceId, socialAccounts: 0 }).pipe(Effect.option);
+
         const free =
           read._tag === "Some" && read.value.standing === "free" && !read.value.limitOverride;
         const limit = free
@@ -201,6 +202,7 @@ export const RateCounterLive = Layer.effect(
               );
             }
           }
+
           return Option.some({ limit, count, reset });
         }),
     });
@@ -220,6 +222,7 @@ export const RateLimitLive = Layer.effect(
     const authenticator = yield* Authenticator;
     const counter = yield* RateCounter;
     const idempotencyKeys = yield* IdempotencyKeys;
+
     return (httpEffect, { endpoint, group }) =>
       Effect.gen(function* () {
         const request = yield* HttpServerRequest;
@@ -276,6 +279,7 @@ export const RateLimitLive = Layer.effect(
           },
           httpEffect,
         );
+
         return Option.isSome(standing)
           ? HttpServerResponse.setHeaders(response, standingHeaders(standing.value))
           : response;

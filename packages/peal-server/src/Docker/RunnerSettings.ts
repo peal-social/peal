@@ -258,6 +258,7 @@ export const bindServerSettings = Effect.gen(function* () {
     );
     yield* context.set(secret.name, Output.asOutput(value as never));
   }
+
   return made;
 });
 

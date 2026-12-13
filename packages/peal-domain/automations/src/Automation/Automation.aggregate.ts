@@ -114,6 +114,7 @@ export class Automation extends Domain.Aggregate(
         if (violations.length > 0) {
           return yield* InvalidAutomationSpec.make({ violations: [...violations] });
         }
+
         return [
           AutomationCreated.make({
             automationId: cmd.automationId,
@@ -139,6 +140,7 @@ export class Automation extends Domain.Aggregate(
         if (violations.length > 0) {
           return yield* InvalidAutomationSpec.make({ violations: [...violations] });
         }
+
         return [
           AutomationUpdated.make({
             workspaceId: cmd.workspaceId,
@@ -152,6 +154,7 @@ export class Automation extends Domain.Aggregate(
         if (s._tag !== "Present" || s.workspaceId !== cmd.workspaceId) {
           return yield* AutomationNotFound.make({ automationId: cmd.automationId });
         }
+
         if (s.status === "active") return [];
         return [
           AutomationActivated.make({
@@ -165,6 +168,7 @@ export class Automation extends Domain.Aggregate(
         if (s._tag !== "Present" || s.workspaceId !== cmd.workspaceId) {
           return yield* AutomationNotFound.make({ automationId: cmd.automationId });
         }
+
         if (s.status === "paused") return [];
         return [
           AutomationPaused.make({
@@ -178,6 +182,7 @@ export class Automation extends Domain.Aggregate(
         if (s._tag !== "Present" || s.workspaceId !== cmd.workspaceId) {
           return yield* AutomationNotFound.make({ automationId: cmd.automationId });
         }
+
         return [
           AutomationDeleted.make({ automationId: cmd.automationId, workspaceId: cmd.workspaceId }),
         ];

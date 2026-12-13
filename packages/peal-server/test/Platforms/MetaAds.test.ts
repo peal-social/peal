@@ -64,6 +64,7 @@ const setUp = (mode: "read" | "spend" = "spend", declined: ReadonlyArray<string>
     const http = fakeHttp({ [hosts.facebookGraph]: marketing.handler });
     const context = yield* Layer.build(http.layer);
     const network = yield* metaAdsNetwork({ app, hosts, mode }).pipe(Effect.provide(context));
+
     const token = Redacted.make(marketing.userToken);
     const reach = { networkAccountId: NetworkAccountId.make(`meta:${marketing.accountId}`), token };
     return { marketing, http, network, reach };
@@ -105,6 +106,7 @@ const makeAll = (
       parentId: adSet.objectId,
       placing,
     });
+
     return { campaign: campaign.objectId, adSet: adSet.objectId, ad: ad.objectId };
   });
 
@@ -656,6 +658,7 @@ const connected = (marketing: ReturnType<typeof fakeMarketing>) =>
     yield* waitFor(owner.Accounts({}), (page) =>
       page.entries.some((row) => row.adAccountId === adAccountId),
     );
+
     return { adAccountId, owner, connectionId };
   });
 

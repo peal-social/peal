@@ -83,20 +83,17 @@ export const DrizzleLinkIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
                 .where(
                   and(
                     eq(links.workspaceId, workspaceId),
-                    ...Option.match(filter.socialAccountId, {
-                      onNone: () => [],
-                      onSome: (id) => [eq(links.socialAccountId, id)],
-                    }),
-                    ...Option.match(filter.postId, {
-                      onNone: () => [],
-                      onSome: (id) => [eq(links.postId, id)],
-                    }),
-                    ...Option.match(page.after, {
-                      onNone: () => [],
-                      onSome: (end) => [
-                        sql`(${links.createdAt}, ${links.code}) < (${DateTime.formatIso(DateTime.makeUnsafe(end.createdAt))}::timestamptz, ${end.code})`,
-                      ],
-                    }),
+                    ...Option.toArray(
+                      Option.map(filter.socialAccountId, (id) => eq(links.socialAccountId, id)),
+                    ),
+                    ...Option.toArray(Option.map(filter.postId, (id) => eq(links.postId, id))),
+                    ...Option.toArray(
+                      Option.map(
+                        page.after,
+                        (end) =>
+                          sql`(${links.createdAt}, ${links.code}) < (${DateTime.formatIso(DateTime.makeUnsafe(end.createdAt))}::timestamptz, ${end.code})`,
+                      ),
+                    ),
                   ),
                 )
                 .orderBy(desc(links.createdAt), desc(links.code))
@@ -120,6 +117,7 @@ export const DrizzleLinkIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
               );
               for (const row of totals) clickTotals.set(row.code, Number(row.clicks));
             }
+
             const entries: Array<ListedLink> = pageRows.map((row) => ({
               code: ShortCode.make(row.code),
               workspaceId: WorkspaceId.make(row.workspaceId),

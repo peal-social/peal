@@ -58,6 +58,7 @@ export class PreviewFeed extends Domain.Query(
 export const PreviewFeedLive = PreviewFeed.toLayer(
   Effect.gen(function* () {
     const reader = yield* Reader;
+
     return Effect.fn(function* ({ address, template }) {
       const actor = yield* memberWith(createPosts);
       yield* checkAddress(address);
@@ -76,6 +77,7 @@ export const PreviewFeedLive = PreviewFeed.toLayer(
         etag: null,
         lastModified: null,
       });
+
       if (answer._tag === "Failed") return { _tag: "Failed" as const, failure: answer.failure };
       if (answer._tag === "NotModified") return { _tag: "Read" as const, title: null, items: [] };
       return {

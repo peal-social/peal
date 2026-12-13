@@ -110,6 +110,7 @@ const setUp = (humanAgent: boolean) =>
       server: null,
     });
     if (page === undefined) return yield* Effect.die("one Page");
+
     return { graph, wrapper, inbox, secret: page.secret };
   }).pipe(Effect.scoped);
 

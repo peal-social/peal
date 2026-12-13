@@ -185,6 +185,7 @@ export class ConnectLink extends Domain.Aggregate(
           return yield* LinkNotFound.make({ linkId: cmd.linkId });
         }
         yield* memberWith(connectSocialAccounts, s.workspaceId);
+
         return s._tag === "Pending" ? [LinkRevoked.make({ workspaceId: s.workspaceId })] : [];
       }),
       ExpireLink: (s) =>

@@ -22,6 +22,7 @@ export class ResumingFeed extends Domain.Decision(ResumeFeed, {
     const actor = yield* mayRun(cmd.workspaceId, s.mode);
     if (s.status._tag === "Active") return [];
     yield* checkReads(follows.state, now);
+
     const adopted = s.status._tag === "Stopped" && s.status.reason === "starterGone";
     return [
       feed.record(FeedResumed.make({ starter: adopted ? starterOf(actor) : null })),

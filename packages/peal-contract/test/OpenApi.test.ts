@@ -3,6 +3,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as OpenApi from "effect/http-api/OpenApi";
 import type * as JsonSchema from "effect/JsonSchema";
 import * as Predicate from "effect/Predicate";
+import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import type { SubscribableType } from "peal-domain-shared/WebhookEvents";
 import { errorCatalogue, generalErrorOf } from "../src/ErrorCatalogue.ts";
@@ -130,10 +131,9 @@ describe("the OpenAPI document", () => {
 type Json = Readonly<OpenApiNode>;
 const isJson = (value: OpenApiValue | JsonSchema.JsonSchema | OpenApi.OpenAPISpec): value is Json =>
   typeof value === "object" && value !== null && !Array.isArray(value);
-const schemas: Readonly<Record<string, Json>> = Object.fromEntries(
-  Object.entries(document.components.schemas).flatMap(([name, schema]) =>
-    isJson(schema) ? [[name, schema]] : [],
-  ),
+const schemas: Readonly<globalThis.Record<string, Json>> = Record.filter(
+  document.components.schemas,
+  isJson,
 );
 const propertyOf = (schema: Json | undefined, name: string): Json | undefined => {
   const properties = schema?.["properties"];
@@ -293,7 +293,7 @@ describe("the document's writes a client does not send again", () => {
         "the message goes through a command id from the key",
       "POST /api/v1/inbox/conversations/{conversationId}/labels":
         "it assigns the same label to the conversation again",
-    } as const satisfies Readonly<Record<string, string>>;
+    } as const satisfies Readonly<globalThis.Record<string, string>>;
     const seen = new Set<string>();
     for (const { path, method, operation } of writes) {
       const responses = JSON.stringify(operation.responses);

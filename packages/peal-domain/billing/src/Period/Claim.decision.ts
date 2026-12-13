@@ -68,6 +68,7 @@ export class Claim extends Domain.Decision(ClaimUsage, {
         resetsAt: endOf(cmd.month),
       });
     }
+
     const after = countAfter(
       terms.card,
       cmd.meter,
@@ -125,6 +126,7 @@ export class Claim extends Domain.Decision(ClaimUsage, {
      */
     NeverPastTheBound: Effect.fn(function* ({ before, after, command }) {
       const terms = yield* CurrentTerms;
+
       if (terms._tag === "Unmetered") return true;
       const used = after.period.meters[command.meter].used;
       if (used <= before.period.meters[command.meter].used) return true;

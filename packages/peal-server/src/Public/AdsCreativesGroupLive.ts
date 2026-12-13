@@ -312,6 +312,7 @@ export const AdsCreativesGroupLive = HttpApiBuilder.group(PublicApi, "adsCreativ
       if (state === null || state._tag !== "Connected") {
         return yield* AdAccountNotFound.make({ adAccountId });
       }
+
       return state;
     });
 
@@ -361,6 +362,7 @@ export const AdsCreativesGroupLive = HttpApiBuilder.group(PublicApi, "adsCreativ
               timeIncrement: query.timeIncrement,
               currency: account.currency,
             }).pipe(Effect.mapError(mapNetworkError(adAccountId, "campaign", params.campaignId)));
+
             const totals = sumTreeMetrics(rows.map((row) => treeMetricsOf(row)));
             return {
               adAccountId,
@@ -400,6 +402,7 @@ export const AdsCreativesGroupLive = HttpApiBuilder.group(PublicApi, "adsCreativ
               timeIncrement: query.timeIncrement,
               currency: account.currency,
             }).pipe(Effect.mapError(mapNetworkError(adAccountId, "ad", params.adId)));
+
             const totals = sumTreeMetrics(rows.map((row) => treeMetricsOf(row)));
             return {
               adAccountId,
@@ -433,6 +436,7 @@ export const AdsCreativesGroupLive = HttpApiBuilder.group(PublicApi, "adsCreativ
               limit: query.limit ?? defaultCreativePageSize,
               ...(query.cursor === undefined ? {} : { cursor: query.cursor }),
             }).pipe(Effect.mapError(mapNetworkError(adAccountId)));
+
             return {
               items: page.items.map((row) => toCreative(adAccountId, row)),
               nextCursor: page.nextCursor,
@@ -458,6 +462,7 @@ export const AdsCreativesGroupLive = HttpApiBuilder.group(PublicApi, "adsCreativ
                 op({ ...reach, name: payload.name, creative: payload.creative }),
               )
               .pipe(Effect.mapError(mapNetworkError(adAccountId, "creative")));
+
             return toCreative(adAccountId, created);
           }),
         )
@@ -483,6 +488,7 @@ export const AdsCreativesGroupLive = HttpApiBuilder.group(PublicApi, "adsCreativ
                 objectId: params.creativeId,
               });
             }
+
             return toCreative(adAccountId, found);
           }),
         )
@@ -510,6 +516,7 @@ export const AdsCreativesGroupLive = HttpApiBuilder.group(PublicApi, "adsCreativ
                 }),
               )
               .pipe(Effect.mapError(mapNetworkError(adAccountId, "creative", params.creativeId)));
+
             return toCreative(adAccountId, updated);
           }),
         )
@@ -553,6 +560,7 @@ export const AdsCreativesGroupLive = HttpApiBuilder.group(PublicApi, "adsCreativ
               limit: query.limit ?? defaultCreativePageSize,
               ...(query.cursor === undefined ? {} : { cursor: query.cursor }),
             }).pipe(Effect.mapError(mapNetworkError(adAccountId)));
+
             return {
               items: page.items.map((row) => toImage(adAccountId, row)),
               nextCursor: page.nextCursor,
@@ -583,6 +591,7 @@ export const AdsCreativesGroupLive = HttpApiBuilder.group(PublicApi, "adsCreativ
                 }),
               )
               .pipe(Effect.mapError(mapNetworkError(adAccountId, "image")));
+
             return toImage(adAccountId, uploaded);
           }),
         )
@@ -604,6 +613,7 @@ export const AdsCreativesGroupLive = HttpApiBuilder.group(PublicApi, "adsCreativ
               limit: query.limit ?? defaultCreativePageSize,
               ...(query.cursor === undefined ? {} : { cursor: query.cursor }),
             }).pipe(Effect.mapError(mapNetworkError(adAccountId)));
+
             return {
               items: page.items.map((row) => toVideo(adAccountId, row)),
               nextCursor: page.nextCursor,
@@ -634,6 +644,7 @@ export const AdsCreativesGroupLive = HttpApiBuilder.group(PublicApi, "adsCreativ
                 }),
               )
               .pipe(Effect.mapError(mapNetworkError(adAccountId, "video")));
+
             return toVideo(adAccountId, uploaded);
           }),
         )
@@ -866,6 +877,7 @@ export const AdsCreativesGroupLive = HttpApiBuilder.group(PublicApi, "adsCreativ
               limit: query.limit,
               currency: account.currency,
             }).pipe(Effect.mapError(mapNetworkError(adAccountId)));
+
             return {
               adAccountId,
               level,
@@ -900,6 +912,7 @@ export const AdsCreativesGroupLive = HttpApiBuilder.group(PublicApi, "adsCreativ
               timeIncrement: payload.timeIncrement,
               currency: account.currency,
             }).pipe(Effect.mapError(mapNetworkError(adAccountId, "report")));
+
             return {
               reportId: report.reportId,
               adAccountId,
@@ -933,6 +946,7 @@ export const AdsCreativesGroupLive = HttpApiBuilder.group(PublicApi, "adsCreativ
                 objectId: params.reportId,
               });
             }
+
             return {
               reportId: report.reportId,
               adAccountId,
@@ -960,6 +974,7 @@ export const AdsCreativesGroupLive = HttpApiBuilder.group(PublicApi, "adsCreativ
               ...(adAccountId === undefined ? {} : { adAccountId }),
               ...(query.status === undefined ? {} : { status: query.status }),
             });
+
             return { items: rows.map(toStagedChange) };
           }),
         )
@@ -996,6 +1011,7 @@ export const AdsCreativesGroupLive = HttpApiBuilder.group(PublicApi, "adsCreativ
               confirmedAt: null,
             };
             yield* stagedStore.put(row);
+
             return toStagedChange(row);
           }),
         )
@@ -1015,6 +1031,7 @@ export const AdsCreativesGroupLive = HttpApiBuilder.group(PublicApi, "adsCreativ
                 objectId: params.changeId,
               });
             }
+
             return toStagedChange(found);
           }),
         )
@@ -1049,6 +1066,7 @@ export const AdsCreativesGroupLive = HttpApiBuilder.group(PublicApi, "adsCreativ
                 objectId: params.changeId,
               });
             }
+
             return toStagedChange(updated);
           }),
         )
@@ -1106,6 +1124,7 @@ export const AdsCreativesGroupLive = HttpApiBuilder.group(PublicApi, "adsCreativ
               confirmedAt: null,
             };
             yield* stagedStore.put(cloned);
+
             return toStagedChange(cloned);
           }),
         )
@@ -1219,6 +1238,7 @@ export const AdsCreativesGroupLive = HttpApiBuilder.group(PublicApi, "adsCreativ
                   updatedAt: at,
                   confirmedAt: status === "confirmed" || status === "unconfirmed" ? at : null,
                 });
+
                 return toStagedChange(
                   updated ?? {
                     ...change,
@@ -1298,6 +1318,7 @@ export const AdsCreativesGroupLive = HttpApiBuilder.group(PublicApi, "adsCreativ
                         name: parsed.name,
                         creative: parsed.creative,
                       });
+
                       return { campaign, adSet, ad };
                     }),
                   )

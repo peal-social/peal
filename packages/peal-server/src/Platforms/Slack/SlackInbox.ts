@@ -327,6 +327,7 @@ export const slackInbox = (options?: { readonly api?: string; readonly uploads?:
               deleted: [],
             });
           }
+
           return {
             _tag: "Read",
             listedWhole: true,
@@ -445,6 +446,7 @@ export const slackInbox = (options?: { readonly api?: string; readonly uploads?:
             }
             return unconfirmed;
           }
+
           const normalized = text.trim();
           const matches = (answer.success.messages ?? []).filter(
             (msg) =>
@@ -489,6 +491,7 @@ export const slackInbox = (options?: { readonly api?: string; readonly uploads?:
             return yield* InboxRefused.make({ reason: "platformUnavailable" });
           }
           const participant = yield* lookupUser(secret, userId);
+
           return { platformConversationId: channelId, participant };
         }),
       react: ({ secret, platformConversationId, platformMessageId, action, emoji }) => {
@@ -535,6 +538,7 @@ export const slackInbox = (options?: { readonly api?: string; readonly uploads?:
 /** Slack's entry in the real inbox registry (registered when `SLACK_CLIENT_ID` & `SLACK_CLIENT_SECRET` are set). */
 export const slackInboxEntry = Effect.gen(function* () {
   const settings: SlackSettings | null = yield* slackSettings;
+
   return settings === null
     ? {}
     : { slack: yield* slackInbox({ api: settings.api, uploads: settings.uploads }) };

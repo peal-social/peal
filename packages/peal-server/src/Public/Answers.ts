@@ -13,6 +13,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Metric from "effect/Metric";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
+import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import { Deprecation, type DeprecationNotice } from "peal-contract/Deprecation";
 import { errorsByTag, generalErrorOf } from "peal-contract/ErrorCatalogue";
@@ -92,7 +93,7 @@ const httpDate = (iso: string) => DateTime.toDateUtc(DateTime.makeUnsafe(iso)).t
 
 /** The headers of a deprecated endpoint: `Deprecation` (RFC 9745), `Sunset` (RFC 8594) and its `Link`. */
 const deprecationHeaders = (notice: DeprecationNotice) => {
-  const headers: Record<string, string> = {};
+  const headers: globalThis.Record<string, string> = {};
   headers["deprecation"] =
     `@${Math.floor(DateTime.toEpochMillis(DateTime.makeUnsafe(notice.since)) / 1000)}`;
   if (notice.sunset !== undefined) headers["sunset"] = httpDate(notice.sunset);
@@ -107,7 +108,7 @@ const decodeJsonObject = Schema.decodeUnknownOption(Schema.fromJsonString(Schema
 /** A JSON object body of an answer, when it has one. */
 const jsonBodyOf = (
   response: HttpServerResponse.HttpServerResponse,
-): Readonly<Record<string, Schema.Json>> | undefined => {
+): Readonly<globalThis.Record<string, Schema.Json>> | undefined => {
   if (response.body._tag !== "Uint8Array") return undefined;
   return Option.getOrUndefined(decodeJsonObject(decoder.decode(response.body.body)));
 };
@@ -126,10 +127,7 @@ export const enveloped = (
 ): HttpServerResponse.HttpServerResponse => {
   const read = jsonBodyOf(response);
   // An error built without a message is encoded with an empty one: the catalogue's is given instead.
-  const body =
-    read !== undefined && read["message"] === ""
-      ? Object.fromEntries(Object.entries(read).filter(([key]) => key !== "message"))
-      : read;
+  const body = read !== undefined && read["message"] === "" ? Record.remove(read, "message") : read;
   const rawTag = body?.["_tag"];
   const tag = Predicate.isString(rawTag) ? rawTag : undefined;
   const known = tag === undefined ? undefined : catalogue.get(tag);
@@ -274,7 +272,7 @@ export const AnswersLive = HttpRouter.middleware(
             (request.method === "GET" || request.method === "HEAD") &&
             path === "/api/v1/openapi.json" &&
             answered.status === 200;
-          const headers: Record<string, string> = {};
+          const headers: globalThis.Record<string, string> = {};
           headers["x-request-id"] = requestId;
           headers[apiVersionHeader] = apiVersion;
           if (notice !== undefined) {

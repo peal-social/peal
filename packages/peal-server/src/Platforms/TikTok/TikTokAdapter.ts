@@ -406,6 +406,7 @@ export const tiktokAdapter = (settings: TikTokSettings) =>
           Option.fromUndefinedOr(data?.user),
         );
         if (Option.isNone(user)) return yield* SignInRefused.make({ reason: "failed" });
+
         const displayName = nonBlank(user.value.display_name);
         const username = nonBlank(user.value.username);
         const reached: Reached = {
@@ -467,6 +468,7 @@ export const tiktokAdapter = (settings: TikTokSettings) =>
         // The old refresh token no longer works: an answer that cannot be read loses the session.
         const token = bodyAs(Token)(answer);
         if (Option.isNone(token)) return yield* TokenRefused.make();
+
         return {
           secret: { ...grant.secret, ...secretOf(token.value, refreshToken) },
           lifetime: lifetimeOf(token.value, at),
@@ -604,6 +606,7 @@ export const tiktokAdapter = (settings: TikTokSettings) =>
         if (completedAt !== null)
           return { _tag: "Live", platformPostId: publishId, permalink: null } satisfies Outcome;
         yield* Effect.logWarning("TikTok did not finish publishing a post in time");
+
         return { _tag: "Unknown", reason: "stillProcessing" } satisfies Outcome;
       });
 
@@ -839,6 +842,7 @@ export const tiktokAdapter = (settings: TikTokSettings) =>
         }
         const [video] = delivered;
         if (video === undefined) return yield* MediaRefused.make({ code: "mediaRequired" });
+
         const pullUrl = pullUrlOf(video);
         return pullUrl === null
           ? yield* uploadVideo(call, info, video, creator, onlyMe)

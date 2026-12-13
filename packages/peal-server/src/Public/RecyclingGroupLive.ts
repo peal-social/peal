@@ -55,6 +55,7 @@ const prepare = <T>(
       body,
       within,
     );
+
     return {
       workspaceId,
       idOf: keys.idOf,
@@ -160,6 +161,7 @@ const readCard = (ruleId: string, headers: Headers.Headers, publishing: Publishi
     if (state === null || state._tag !== "Kept") {
       return yield* RecyclingRuleNotFound.make({ ruleId });
     }
+
     return { id: parsed.value, state };
   });
 
@@ -182,6 +184,7 @@ export const RecyclingGroupLive = HttpApiBuilder.group(
   Effect.fn(function* (handlers) {
     const publishing = yield* PublishingApi.Client;
     const answers = yield* PostAnswers;
+
     return handlers
       .handle(
         "list",
@@ -206,6 +209,7 @@ export const RecyclingGroupLive = HttpApiBuilder.group(
               ),
             { concurrency: 8 },
           );
+
           const items = cards
             .flat()
             .filter((rule) =>

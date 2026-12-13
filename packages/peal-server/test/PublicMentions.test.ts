@@ -87,6 +87,7 @@ const connectAccount = (
       (access) => access?._tag === "Connected",
     );
     yield* directory.remember(platform, platformAccountId, socialAccountId);
+
     return { socialAccountId, platformAccountId };
   });
 

@@ -23,6 +23,7 @@ export const embedded = Effect.gen(function* () {
     const file = path.join(folder, name, "migration.sql");
     if (yield* fs.exists(file)) migrations.push({ name, sql: yield* fs.readFileString(file) });
   }
+
   return migrations;
 });
 

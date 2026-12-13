@@ -316,6 +316,7 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
       Effect.gen(function* () {
         const app = appOf(login ?? null);
         if (app === null) return yield* SignInRefused.make({ reason: "failed" });
+
         const url = new URL(settings.authorization);
         url.search = new URLSearchParams({
           client_id: app.client.clientId,
@@ -384,6 +385,7 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
           on(token.access_token),
           Effect.mapError(signInRefusal),
         );
+
         const sub = user.sub;
         const name = (
           user.name ??
@@ -425,6 +427,7 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
           )
             break;
         }
+
         return roles;
       });
 
@@ -484,6 +487,7 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
             scopes,
           });
         }
+
         return reached;
       });
 
@@ -500,6 +504,7 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
         const app = appOf(kept === "pages" ? "linkedinPage" : "linkedinProfile");
         if (app === null || app.kind !== kept)
           return yield* SignInRefused.make({ reason: "failed" });
+
         return app.kind === "pages"
           ? yield* pages(app.client, code, redirectUri)
           : yield* member(app.client, code, redirectUri);
@@ -545,6 +550,7 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
           }),
         );
         if (Option.isNone(answer)) return yield* Unavailable.make({ code: "unreadableAnswer" });
+
         const token = answer.value;
         const renewed: Renewed = {
           secret: {
@@ -595,6 +601,7 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
           Effect.mapError(unanswered),
           Effect.flatMap(stored),
         );
+
         return { id: image, altText: attached.altText };
       });
 
@@ -688,6 +695,7 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
             },
           }).pipe(on(secret.accessToken), Effect.mapError(asMedia));
           yield* processed(secret, { _tag: "Video", urn: video });
+
           return video;
         }),
       );
@@ -716,6 +724,7 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
           Effect.flatMap(stored),
         );
         yield* processed(secret, { _tag: "Document", urn: document });
+
         return document;
       });
 
@@ -775,6 +784,7 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
           ({ attached }) => uploadImage(secret, owner, call.workspaceId, attached),
           { concurrency: 1 },
         );
+
         return { _tag: "Images", images } satisfies Content;
       });
 
@@ -821,6 +831,7 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
             return { _tag: "Unknown", reason: "noResponse" } satisfies Outcome;
           return yield* refusalOf(failed, "post", now());
         }
+
         const urn = made.success.xRestliId?.trim() ?? "";
         if (urn === "") return { _tag: "Unknown", reason: "unreadableResponse" } satisfies Outcome;
         return { _tag: "Live", platformPostId: urn, permalink: permalinkOf(urn) } satisfies Outcome;
@@ -848,6 +859,7 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
         }).pipe(answerAs(AuthorPosts), on(call.grant.secret.accessToken), Effect.result);
         if (listed._tag === "Failure")
           return tokenRefused(listed.failure) ? yield* TokenRefused.make() : unknown;
+
         const since = DateTime.toEpochMillis(DateTime.subtractDuration(call.startedAt, clockSkew));
         const found = (listed.success.elements ?? []).filter(
           (post) =>
@@ -942,6 +954,7 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
             return yield* ContentRefused.make({ code: failed.error.code ?? "permissionDenied" });
           return yield* refusalOf(failed, "post", now());
         }
+
         const given = made.success.commentUrn?.trim() || null;
         const header = made.success.xRestliId?.trim() ?? "";
         const urn =
@@ -970,6 +983,7 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
           call.platformPostId,
           { start: 0, count: 100 },
         ).pipe(Effect.option);
+
         if (Option.isNone(page)) return unknown;
         const since = DateTime.toEpochMillis(DateTime.subtractDuration(call.startedAt, clockSkew));
         const found = (page.value.elements ?? []).filter(
@@ -1008,5 +1022,6 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
       reply,
       findReply,
     };
+
     return adapter;
   });

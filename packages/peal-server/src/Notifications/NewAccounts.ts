@@ -53,6 +53,7 @@ export const NewAccountsSlot = Layer.effect(
   Effect.gen(function* () {
     const client = yield* Deferred.make<Internal>();
     const analytics = yield* Effect.serviceOption(ProductAnalytics);
+
     return NewAccounts.of({
       created: (userId) =>
         Deferred.await(client).pipe(

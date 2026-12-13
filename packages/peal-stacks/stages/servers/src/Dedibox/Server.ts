@@ -113,6 +113,7 @@ export const findServer = Effect.fn(function* ({ hostname, zone, projectId }: Se
   if (matches.length > 1) {
     return yield* Effect.die(new Error(`More than one server is named ${hostname} in ${zone}.`));
   }
+
   const id = matches[0]?.id;
   if (id === undefined) return undefined;
   return attributesOf(yield* Dedibox.getServer({ zone, server_id: id }), zone);

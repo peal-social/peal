@@ -150,6 +150,7 @@ export const PlatformLive = Platform.toLayer(
                 text: part.text,
               })
             : part.text;
+
         const call: PublishCall = {
           grant,
           workspaceId: post.workspaceId,
@@ -179,6 +180,7 @@ export const PlatformLive = Platform.toLayer(
         // `Outgoing` view lag cannot mask a committed `CallDispatched` and
         // turn an already-dispatched attempt into a retryable `notSent`.
         const post = yield* outgoing.current(args.postId);
+
         const target =
           post._tag === "Created"
             ? post.targets.find((each) => each.targetId === args.targetId)
@@ -296,6 +298,7 @@ export const PlatformLive = Platform.toLayer(
                   text,
                 }),
           );
+
           return {};
         }),
       pin: (args) =>
@@ -325,6 +328,7 @@ export const PlatformLive = Platform.toLayer(
                   enabled,
                 }),
           );
+
           return { enabled };
         }),
       updateMetadata: (args) =>
@@ -342,6 +346,7 @@ export const PlatformLive = Platform.toLayer(
                   metadata,
                 }),
           );
+
           return {};
         }),
     };
@@ -358,6 +363,7 @@ export const ResponderLive = Responder.toLayer(
   Effect.gen(function* () {
     const calls = yield* PlatformCalls;
     const outgoing = yield* OutgoingReader;
+
     type Args = Parameters<(typeof Responder)["Service"]["send"]>[0];
     const replying = (args: Args, pick: (adapter: PlatformAdapter) => PlatformAdapter["reply"]) =>
       calls

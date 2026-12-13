@@ -419,6 +419,7 @@ export const metaAdsNetwork = (settings: MetaAdsSettings) =>
         const shown = placing.post;
         if (shown === null)
           return yield* NetworkRefused.make({ kind: "postNotPromotable", code: "postNotFound" });
+
         if (shown.platform === "facebook") {
           // "ID of a Facebook Page post to use in an ad": `<page>_<post>`.
           const storyId = shown.platformPostId.includes("_")
@@ -542,6 +543,7 @@ export const metaAdsNetwork = (settings: MetaAdsSettings) =>
           after = nextCursor(listed.paging);
           if (after === null) return { _tag: "Absent" as const };
         }
+
         return { _tag: "Unknown" as const };
       });
 
@@ -668,6 +670,7 @@ export const metaAdsNetwork = (settings: MetaAdsSettings) =>
             if (cursor === null) break;
           }
         }
+
         const snapshot: Snapshot = {
           campaigns,
           // A day listed twice is kept once, as last listed.
@@ -757,6 +760,7 @@ export const metaAdsNetwork = (settings: MetaAdsSettings) =>
           after = nextCursor(listed.paging);
           if (after === null) break;
         }
+
         return collected;
       });
 
@@ -836,6 +840,7 @@ export const metaAdsNetwork = (settings: MetaAdsSettings) =>
             .filter((each) => each.status === "granted")
             .map((each) => each.permission);
           if (!granted.includes(readScope)) return yield* SignInFailed.make({ reason: "refused" });
+
           return { person: idOf(user.id), token };
         }).pipe(
           Effect.mapError((failure) =>
@@ -882,6 +887,7 @@ export const metaAdsNetwork = (settings: MetaAdsSettings) =>
             after = nextCursor(listed.paging);
             if (after === null) return { accounts, complete: true };
           }
+
           return { accounts, complete: false };
         }),
     };

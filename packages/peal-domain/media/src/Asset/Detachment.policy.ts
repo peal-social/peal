@@ -17,6 +17,7 @@ export class Detachment extends Domain.Policy(
 export const DetachmentLive = Detachment.toLayer(
   Effect.gen(function* () {
     const attachments = yield* Attachments;
+
     return Effect.fn(function* ({ source, event }) {
       yield* attachments.forget({ workspaceId: event.workspaceId, assetId: source.id });
     });

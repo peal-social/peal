@@ -33,6 +33,7 @@ export const ReceiversLive = Receivers.toLayer(
   Effect.gen(function* () {
     const http = yield* PublicHttp;
     const vault = yield* WebhookVault;
+
     return {
       send: ({ endpointId, url, eventId, body, secret, headerSetId }) =>
         Effect.gen(function* () {
@@ -102,6 +103,7 @@ export const ReceiversLive = Receivers.toLayer(
             ],
             { concurrency: 1, discard: true },
           );
+
           return { at, durationMs, outcome };
         }).pipe(Effect.withTracerEnabled(false)),
     };

@@ -248,6 +248,7 @@ export const facebookInbox = (settings: {
               refreshBy: null,
             } satisfies CommentsRead;
         }
+
         return { _tag: "Read", complete: false, comments, refreshBy: null } satisfies CommentsRead;
       }).pipe(
         Effect.catch((failed) => {
@@ -438,6 +439,7 @@ export const facebookInbox = (settings: {
           if (after === null)
             return { _tag: "Read", complete: true, reviews } satisfies ReviewsRead;
         }
+
         return { _tag: "Read", complete: false, reviews } satisfies ReviewsRead;
       }).pipe(
         Effect.catch((failed) => {
@@ -575,6 +577,7 @@ export const facebookInbox = (settings: {
           if (after === null)
             return { _tag: "Read", complete: true, mentions } satisfies MentionsRead;
         }
+
         return { _tag: "Read", complete: false, mentions } satisfies MentionsRead;
       }).pipe(
         Effect.catch((failed) => {
@@ -636,6 +639,7 @@ export const facebookInbox = (settings: {
           after = nextCursor(listed.paging);
           if (after === null) break;
         }
+
         return labels;
       });
 
@@ -685,6 +689,7 @@ export const facebookInbox = (settings: {
           after = nextCursor(listed.paging);
           if (after === null) break;
         }
+
         return labels;
       });
 

@@ -34,6 +34,7 @@ export const StageSettings = ConfigProvider.layerAdd(
     const settings =
       kind === "sandbox" || kind === "production" ? serverStageSettings(kind) : settingsOf(stage);
     const release = yield* releaseOf;
+
     return ConfigProvider.fromEnv({
       env: {
         ...serverEnvironment(settings),

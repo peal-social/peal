@@ -2,6 +2,7 @@ import { afterAll, assert, describe, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Record from "effect/Record";
 import * as Redacted from "effect/Redacted";
 import { keyOf } from "peal-domain-media/Asset/Key";
 import { Signer } from "peal-domain-media/Systems/Signer";
@@ -39,9 +40,7 @@ describe("the S3 signer", () => {
       assert.strictEqual(signed.method, "PUT");
       assert.strictEqual(url.pathname, "/peal-media/tests/media/ws-1/asset-1.png");
       assert.isString(url.searchParams.get("X-Amz-Signature"));
-      const headers = Object.fromEntries(
-        Object.entries(signed.headers).map(([name, value]) => [name.toLowerCase(), value]),
-      );
+      const headers = Record.mapKeys(signed.headers, (name) => name.toLowerCase());
       assert.deepInclude(headers, {
         "content-type": "image/png",
         "content-length": "1234",

@@ -29,6 +29,7 @@ export const InboxPersonalDataLive = Layer.effect(
   Effect.gen(function* () {
     const client = yield* InboxApi.Client;
     const person = yield* AsPerson;
+
     const of = (workspaceId: WorkspaceId) => {
       const headers = person.headers(workspaceId);
       return client.Conversations.entries({}, { headers }).pipe(
@@ -68,6 +69,7 @@ export const AdsPersonalDataLive = Layer.effect(
   Effect.gen(function* () {
     const client = yield* AdsApi.Client;
     const person = yield* AsPerson;
+
     const of = (workspaceId: WorkspaceId) => {
       const headers = person.headers(workspaceId);
       return Effect.all(
@@ -98,6 +100,7 @@ export const AgentPersonalDataLive = Layer.effect(
   Effect.gen(function* () {
     const client = yield* AgentApi.Client;
     const person = yield* AsPerson;
+
     return Agent.PersonalData.of({
       of: (subject) =>
         Effect.forEach(
@@ -127,6 +130,7 @@ export const AssistantPersonalDataLive = Layer.effect(
   Effect.gen(function* () {
     const assistant = yield* AssistantInternalApi.Client;
     const billing = yield* BillingInternalApi.Client;
+
     const of = (workspaceId: WorkspaceId) =>
       Effect.gen(function* () {
         const payer = yield* billing.Payer.get(workspaceId, { atLeast: [] });
@@ -148,6 +152,7 @@ export const AssistantPersonalDataLive = Layer.effect(
             ),
           { concurrency: 8 },
         );
+
         return [{ workspaceId, days: read }] satisfies ReadonlyArray<Assistant.WorkspaceUsage>;
       }).pipe(orNothing("assistant"));
     return Assistant.PersonalData.of({

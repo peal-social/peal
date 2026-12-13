@@ -103,6 +103,7 @@ const subjectOf = (userId: UserId, workspaceIds: ReadonlyArray<string>) =>
         ),
       { concurrency: 8 },
     );
+
     return { userId, workspaces } satisfies DataSubject;
   });
 

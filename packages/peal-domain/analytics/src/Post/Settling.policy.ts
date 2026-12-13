@@ -29,6 +29,7 @@ export const SettlingLive = Settling.toLayer(
   Effect.gen(function* () {
     const posts = yield* Post;
     const snapshots = yield* Snapshots;
+
     return Effect.fn(function* ({ source }) {
       if (!isSettled(yield* posts.get(source))) return;
       yield* snapshots.thinPost(source.id);

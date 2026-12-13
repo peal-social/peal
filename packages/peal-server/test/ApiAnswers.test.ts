@@ -38,6 +38,7 @@ describe("the Api's answers", () => {
         const handler = Effect.gen(function* () {
           loggers = yield* Logger.CurrentLoggers;
           yield* Effect.logWarning("a handler's own line");
+
           return HttpServerResponse.empty({ status: 503 });
         });
         yield* answering(handler).pipe(
@@ -103,6 +104,7 @@ describe("the Api's answers", () => {
       for (const path of untracedPaths) {
         yield* Effect.gen(function* () {
           tracerStates.push(yield* References.TracerEnabled);
+
           return HttpServerResponse.empty({ status: 204 });
         }).pipe(
           answering,

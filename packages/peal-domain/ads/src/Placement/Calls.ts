@@ -164,6 +164,7 @@ export const callsOf = (
       const pending = callInFlight(s);
       if (pending === undefined) return undefined;
       const outcome = yield* lookUp(s, pending);
+
       return { step: pending.step, outcome, next: yield* end(pending.seq, outcome) };
     });
 

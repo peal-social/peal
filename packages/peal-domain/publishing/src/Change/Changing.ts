@@ -241,6 +241,7 @@ export const takeHold = Effect.fn(function* (post: Written, holdId: string) {
   );
   if (pending.includes("unpublish")) return yield* RemovalUnderWay.make();
   if (pending.includes("edit")) return yield* EditUnderWay.make();
+
   return (post.holds ?? []).includes(holdId) ? [] : [HoldTaken.make({ holdId })];
 });
 

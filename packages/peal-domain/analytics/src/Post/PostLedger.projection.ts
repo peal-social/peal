@@ -24,6 +24,7 @@ export class PostLedger extends Domain.Projection(
 export const PostLedgerLive = PostLedger.toLayer(
   Effect.gen(function* () {
     const snapshots = yield* Snapshots;
+
     return {
       write: Effect.fn(function* (batch) {
         for (const { key, event } of batch) {

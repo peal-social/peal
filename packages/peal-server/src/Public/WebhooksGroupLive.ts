@@ -129,6 +129,7 @@ export const WebhooksGroupLive = HttpApiBuilder.group(PublicApi, "webhooks", (ha
       if (reply !== null) return webhookOf(reply);
       const listing = (yield* endpointsOf(workspaceId, headers))[endpointId];
       if (listing === undefined) return yield* WebhookNotFound.make({ webhookId: endpointId });
+
       return webhookOf(listing);
     });
 
@@ -137,6 +138,7 @@ export const WebhooksGroupLive = HttpApiBuilder.group(PublicApi, "webhooks", (ha
         "eventTypes",
         Effect.fn(function* ({ headers, request }) {
           yield* workspaceOf(request.headers, headers["peal-workspace"]);
+
           return {
             items: webhookEventTypes.map(({ type, description }) => ({ type, description })),
           };
@@ -151,6 +153,7 @@ export const WebhooksGroupLive = HttpApiBuilder.group(PublicApi, "webhooks", (ha
             return yield* InvalidCursor.make({});
           const after = decoded?._tag === "Some" ? decoded.value : undefined;
           const endpoints = yield* endpointsOf(workspaceId, request.headers);
+
           const take = query.limit ?? defaultWebhookPageSize;
           const all = Object.entries(endpoints)
             .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
@@ -215,6 +218,7 @@ export const WebhooksGroupLive = HttpApiBuilder.group(PublicApi, "webhooks", (ha
             created.endpointId,
             request.headers,
           ).pipe(Effect.catchTag("WebhookNotFound", Effect.die));
+
           return { webhook, secret: Redacted.value(created.secret) };
         }),
       )
@@ -226,6 +230,7 @@ export const WebhooksGroupLive = HttpApiBuilder.group(PublicApi, "webhooks", (ha
           const listing = (yield* endpointsOf(workspaceId, request.headers))[endpointId];
           if (listing === undefined)
             return yield* WebhookNotFound.make({ webhookId: params.webhookId });
+
           return webhookOf(listing);
         }),
       )
@@ -346,6 +351,7 @@ export const WebhooksGroupLive = HttpApiBuilder.group(PublicApi, "webhooks", (ha
                 CommandIdReused: IdempotencyKeyReused,
               }),
             );
+
           return { eventId };
         }),
       )
@@ -364,6 +370,7 @@ export const WebhooksGroupLive = HttpApiBuilder.group(PublicApi, "webhooks", (ha
             endpointId,
             request.headers,
           ).pipe(Effect.catchTag("WebhookNotFound", Effect.die));
+
           return { webhook, secret: Redacted.value(rotated.secret) };
         }),
       );

@@ -76,6 +76,7 @@ export const PlacingsSlot = Layer.effect(
   Effect.gen(function* () {
     const promoted = yield* PromotedPosts;
     const client = yield* Deferred.make<Internal>();
+
     return Placings.of({
       of: (boostId) =>
         Effect.gen(function* () {
@@ -85,6 +86,7 @@ export const PlacingsSlot = Layer.effect(
           );
           if (state === null || state._tag !== "Asked") return yield* notYet;
           const post = yield* promoted.of(state.order);
+
           const placed: Placed = {
             order: state.order,
             objects: state.objects,

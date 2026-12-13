@@ -145,6 +145,7 @@ export const erasureCalls = Effect.gen(function* () {
     const auth = yield* handle.auth;
     const instance = yield* auth.auth;
     const better = yield* Effect.promise(() => instance.$context);
+
     return better.internalAdapter;
   }).pipe(Effect.provide(RuntimeContext.phantom), Effect.scoped);
 

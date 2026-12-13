@@ -20,6 +20,7 @@ export class Enlisting extends Domain.Policy(
 export const EnlistingLive = Enlisting.toLayer(
   Effect.gen(function* () {
     const socialAccounts = yield* SocialAccount;
+
     return Effect.fn(function* ({ source, event }) {
       yield* socialAccounts.send(
         ListConversation.make({

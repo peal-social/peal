@@ -34,6 +34,7 @@ const setUp = (options: Parameters<typeof fakeThreads>[0] = {}) =>
       server: null,
     });
     if (account === undefined) return yield* Effect.die("one account reached");
+
     return {
       api,
       graph,

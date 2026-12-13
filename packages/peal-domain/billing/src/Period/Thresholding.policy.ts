@@ -25,6 +25,7 @@ export const ThresholdingLive = Thresholding.toLayer(
   Effect.gen(function* () {
     const customers = yield* Customer;
     const announcements = yield* Announcements;
+
     return Effect.fn(function* ({ source, event, envelope }) {
       const customerId = WorkspaceId.make(source.id.slice(0, source.id.lastIndexOf(".")));
       const customer = yield* customers.get(customerId);

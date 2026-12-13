@@ -36,6 +36,7 @@ export const SessionsLive = Sessions.toLayer(
   Effect.gen(function* () {
     const agent = yield* Agent;
     const owners = yield* Owners;
+
     return {
       tell: ({ conversationId, as, requestId, message }) =>
         Effect.gen(function* () {
@@ -61,12 +62,14 @@ export const SessionsLive = Sessions.toLayer(
             ...document,
           }).pipe(Effect.orDie);
           yield* agent.get(conversationId).send(letter, { requestId });
+
           return {};
         }).pipe(Effect.provide(RuntimeContext.phantom), Effect.orDie),
       end: ({ conversationId }) =>
         Effect.gen(function* () {
           yield* agent.get(conversationId).interrupt;
           yield* owners.forget(`conversation:${conversationId}`);
+
           return {};
         }).pipe(Effect.provide(RuntimeContext.phantom), Effect.orDie),
     };

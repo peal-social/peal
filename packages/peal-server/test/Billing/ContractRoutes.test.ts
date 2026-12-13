@@ -56,6 +56,7 @@ const call = <T = undefined>(method: "GET" | "POST", path: string, body?: T) =>
         : HttpClientRequest.bodyText(base, JSON.stringify(body), "application/json");
     const response = yield* HttpClient.execute(request);
     const text = yield* response.text;
+
     const parsed: unknown = text === "" ? null : JSON.parse(text);
     return Schema.decodeSync(Answer)({ status: response.status, body: parsed });
   }).pipe(Effect.orDie);

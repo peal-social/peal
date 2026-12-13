@@ -166,6 +166,7 @@ export const WebhookVaultLive = Layer.effect(
             version: null,
             createdAt: yield* DateTime.nowAsDate,
           });
+
           return { secretId, secret: Redacted.make(secret) };
         }),
       sealHeaders: (endpointId, origin, headers, from) =>
@@ -225,6 +226,7 @@ export const WebhookVaultLive = Layer.effect(
             { concurrency: 1 },
           );
           yield* rows.putHeaders(sealed);
+
           return {
             setId,
             missing: values.filter(({ value }) => Option.isNone(value)).map(({ name }) => name),

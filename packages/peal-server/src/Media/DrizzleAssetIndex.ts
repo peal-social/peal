@@ -26,6 +26,7 @@ export const DrizzleAssetIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<str
     AssetIndex,
     Effect.gen(function* () {
       const { db, scope } = yield* sharedDrizzle(url);
+
       const run = <A, QE, QR>(query: Effect.Effect<A, QE, QR>) =>
         query.pipe(Scope.provide(scope), Effect.orDie);
       return {
@@ -114,22 +115,20 @@ export const DrizzleAssetIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<str
                 .where(
                   and(
                     eq(assets.workspaceId, workspaceId),
-                    ...Option.match(status, {
-                      onNone: () => [],
-                      onSome: (wanted) => [eq(assets.status, wanted)],
-                    }),
+                    ...Option.toArray(Option.map(status, (wanted) => eq(assets.status, wanted))),
                     ...(search.kind === undefined ? [] : [inArray(assets.contentType, kindTypes)]),
                     ...(search.name === undefined
                       ? []
                       : [
                           sql`strpos(${assets.fileName}, ${search.name.toLocaleLowerCase("en")}) > 0`,
                         ]),
-                    ...Option.match(page.after, {
-                      onNone: () => [],
-                      onSome: (end) => [
-                        sql`(${assets.createdAt}, ${assets.assetId}) < (${DateTime.formatIso(DateTime.makeUnsafe(end.createdAt))}::timestamptz, ${end.id})`,
-                      ],
-                    }),
+                    ...Option.toArray(
+                      Option.map(
+                        page.after,
+                        (end) =>
+                          sql`(${assets.createdAt}, ${assets.assetId}) < (${DateTime.formatIso(DateTime.makeUnsafe(end.createdAt))}::timestamptz, ${end.id})`,
+                      ),
+                    ),
                   ),
                 )
                 .orderBy(desc(assets.createdAt), desc(assets.assetId))
@@ -143,6 +142,7 @@ export const DrizzleAssetIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<str
                 ),
               { concurrency: 1 },
             );
+
             const last = entries.at(-1);
             return {
               entries,

@@ -156,6 +156,7 @@ const ScriptedWriter = Layer.effect(
                 ],
               });
             }
+
             return Stream.fromIterable(parts as ReadonlyArray<never>);
           }),
         ),
@@ -236,6 +237,7 @@ const opened = (name: string) =>
       yield* response.json,
     ).pipe(Effect.orDie);
     yield* Ref.set(Target, socialAccountId);
+
     return { workspaceId, owner };
   });
 
@@ -267,6 +269,7 @@ const write = (
         { headers, consistency: "strong" },
       )
       .pipe(Effect.orDie);
+
     return { conversationId, headers };
   });
 

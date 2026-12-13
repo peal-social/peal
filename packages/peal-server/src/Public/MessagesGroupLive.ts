@@ -249,6 +249,7 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
           }),
         { concurrency: 8 },
       );
+
       return loaded.flat();
     }, Effect.orDie);
 
@@ -282,6 +283,7 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
           ),
         { concurrency: 8 },
       );
+
       return new Map(
         entries.map((entry) => [
           entry.socialAccountId,
@@ -323,6 +325,7 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
           conversationId: encodePublicConversationId(conversationId),
         });
       }
+
       return row;
     });
 
@@ -375,6 +378,7 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
             ],
             { concurrency: 1 },
           );
+
           const humanAgent = serverHumanAgent && actor._tag === "Member" && isInPerson(actor.via);
           return {
             items: page.entries.map((row) => {
@@ -590,6 +594,7 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
             ],
             { concurrency: 1 },
           );
+
           const found =
             outbox._tag === "Known"
               ? outbox.messages.find((each) => each.messageId === reply.messageId)
@@ -661,6 +666,7 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
             ],
             { concurrency: 1 },
           );
+
           const humanAgent = serverHumanAgent && actor._tag === "Member" && isInPerson(actor.via);
           return {
             items: page.entries.map((row) => {
@@ -695,6 +701,7 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
               { headers: apiHeaders },
             )
             .pipe(answer({ ConsentNeeded }));
+
           return {
             total: result.total,
             bySocialAccount: result.bySocialAccount.map((entry) => ({
@@ -722,6 +729,7 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
             ],
             { concurrency: 1 },
           );
+
           const ctx = accountMap.get(row.socialAccountId);
           const humanAgent = serverHumanAgent && actor._tag === "Member" && isInPerson(actor.via);
           return {
@@ -769,6 +777,7 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
             [DateTime.now, accountContextOf([row.socialAccountId], apiHeaders)],
             { concurrency: 1 },
           );
+
           const ctx = accountMap.get(row.socialAccountId);
           const humanAgent = serverHumanAgent && actor._tag === "Member" && isInPerson(actor.via);
           return conversationOf(row, {
@@ -853,6 +862,7 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
             [DateTime.now, accountContextOf([row.socialAccountId], apiHeaders)],
             { concurrency: 1 },
           );
+
           const ctx = accountMap.get(row.socialAccountId);
           const humanAgent = serverHumanAgent && actor._tag === "Member" && isInPerson(actor.via);
           return conversationOf(row, {
@@ -899,6 +909,7 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
               reason: `Typing indicators are not supported on ${row.platform}.`,
             });
           }
+
           return {
             conversationId: encodePublicConversationId(conversationId),
             active,
@@ -949,6 +960,7 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
               reason: `Thread control handover is not supported on ${row.platform}.`,
             });
           }
+
           return {
             conversationId: encodePublicConversationId(conversationId),
             action: payload.action,
@@ -983,6 +995,7 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
             { concurrency: 1 },
           );
           const accountMap = yield* accountContextOf([row.socialAccountId], apiHeaders);
+
           const ctx = accountMap.get(row.socialAccountId);
           const humanAgent = serverHumanAgent && actor._tag === "Member" && isInPerson(actor.via);
           return {
@@ -1060,6 +1073,7 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
               }),
             );
           const outbox = yield* outboxOf(conversationId, apiHeaders);
+
           const found =
             outbox._tag === "Known"
               ? outbox.messages.find((each) => each.messageId === reply.messageId)
@@ -1170,6 +1184,7 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
                 CommandIdReused: () => IdempotencyKeyReused.make({}),
               }),
             );
+
           return {
             conversationId: encodePublicConversationId(conversationId),
             messageId: encodePublicMessageId(messageId),
@@ -1206,6 +1221,7 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
             [outboxOf(conversationId, apiHeaders), DateTime.now],
             { concurrency: 1 },
           );
+
           return {
             conversationId: encodePublicConversationId(conversationId),
             readAt: (outbox._tag === "Known" ? outbox.readAt : null) ?? now,
@@ -1250,6 +1266,7 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
               reason: `Message reactions are not supported on ${row.platform}.`,
             });
           }
+
           return {
             conversationId: encodePublicConversationId(conversationId),
             messageId: params.messageId,
@@ -1339,6 +1356,7 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
               payload.text,
             );
           }
+
           return {
             conversationId: encodePublicConversationId(conversationId),
             messageId: params.messageId,

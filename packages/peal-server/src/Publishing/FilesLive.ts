@@ -12,6 +12,7 @@ import { Files, FileUnavailable } from "peal-domain-publishing/Post/Files.extern
 export const FilesLive = Files.toLayer(
   Effect.gen(function* () {
     const media = yield* MediaInternalApi.Client;
+
     return {
       hold: ({ assetId, workspaceId, postId, occurrence }) =>
         media

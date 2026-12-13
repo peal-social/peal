@@ -135,6 +135,7 @@ export const InsightProvider = () =>
         id: String(output.id),
         include_dashboards: true,
       }).pipe(Effect.catchTag("NotFound", () => Effect.undefined));
+
       if (found === undefined || found.deleted === true) return undefined;
       return toAttributes(olds.projectId, found, olds);
     }),
@@ -191,6 +192,7 @@ export const InsightProvider = () =>
         tags: desired.tags,
         include_dashboards: true,
       });
+
       return toAttributes(news.projectId, updated, news);
     }),
 

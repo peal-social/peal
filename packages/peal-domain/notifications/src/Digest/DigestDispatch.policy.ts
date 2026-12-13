@@ -15,6 +15,7 @@ export class DigestDispatch extends Domain.Policy(
 export const DigestDispatchLive = DigestDispatch.toLayer(
   Effect.gen(function* () {
     const sends = yield* SendDigest;
+
     return Effect.fn(function* ({ source, event }) {
       yield* sends.start(digestIdOf(source.id, event.week), {
         userId: source.id,

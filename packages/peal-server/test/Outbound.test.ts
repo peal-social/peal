@@ -424,6 +424,7 @@ describe("the platforms' HTTP client", () => {
               stream: { length: 2 * 64 * 1024, chunks: failing },
             })
             .pipe(Effect.flip);
+
           return [answered, failed] as const;
         }).pipe(Effect.provide(client));
         assert.strictEqual(answer.status, 204);

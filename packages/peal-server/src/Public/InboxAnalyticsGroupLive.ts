@@ -56,6 +56,7 @@ const requirePermission = Effect.fn(function* (
   if (!actor.permissions.includes(permission)) {
     return yield* Forbidden.make({ reason: "missingPermission", permission });
   }
+
   return { workspaceId };
 });
 
@@ -87,6 +88,7 @@ const resolveRangeOrFail = Effect.fn(function* (
       message: `The range of days must run forwards and cover ${resolved.maxDays} days at most.`,
     });
   }
+
   return resolved.range;
 });
 
@@ -141,6 +143,7 @@ export const InboxAnalyticsGroupLive = HttpApiBuilder.group(
               toUtcExclusive: range.toUtcExclusive,
               ...scopeOf(query),
             });
+
             const report = computeVolume(events, range.days, timeZone);
             return {
               period: { from: range.from, to: range.to },
@@ -165,6 +168,7 @@ export const InboxAnalyticsGroupLive = HttpApiBuilder.group(
               toUtcExclusive: range.toUtcExclusive,
               ...scopeOf(query),
             });
+
             const report = computeHeatmap(events, timeZone);
             return {
               period: { from: range.from, to: range.to },
@@ -188,6 +192,7 @@ export const InboxAnalyticsGroupLive = HttpApiBuilder.group(
               toUtcExclusive: range.toUtcExclusive,
               ...scopeOf(query),
             });
+
             const report = computeSourceBreakdown(events);
             return {
               period: { from: range.from, to: range.to },
@@ -214,6 +219,7 @@ export const InboxAnalyticsGroupLive = HttpApiBuilder.group(
               toUtcExclusive: range.toUtcExclusive,
               ...scopeOf(query),
             });
+
             const report = computeResponseTime(convs);
             return {
               period: { from: range.from, to: range.to },
@@ -246,6 +252,7 @@ export const InboxAnalyticsGroupLive = HttpApiBuilder.group(
               ],
               { concurrency: 1 },
             );
+
             const rows = computeTopAccounts(events, convs, query.limit ?? defaultTopAccountsLimit);
             return {
               period: { from: range.from, to: range.to },
@@ -273,6 +280,7 @@ export const InboxAnalyticsGroupLive = HttpApiBuilder.group(
               ...scopeOf(query),
               ...(query.status === undefined ? {} : { status: query.status }),
             });
+
             const slice = convs.slice(offset, offset + limit);
             const next = offset + limit < convs.length ? encodeOffsetCursor(offset + limit) : null;
             return {
@@ -313,6 +321,7 @@ export const InboxAnalyticsGroupLive = HttpApiBuilder.group(
             if (Option.isNone(found)) {
               return yield* ConversationNotFound.make({ conversationId: params.conversationId });
             }
+
             const m = computeConversationMetrics(found.value);
             return {
               conversationId: encodePublicConversationId(m.conversationId),

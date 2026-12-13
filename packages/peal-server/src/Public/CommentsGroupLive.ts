@@ -429,6 +429,7 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
           }),
         { concurrency: 8 },
       );
+
       return loaded.flat();
     }, Effect.orDie);
 
@@ -496,6 +497,7 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
             }),
           );
         const state = yield* handlingOf(commentId, atSurface("api", request.headers));
+
         const mod = state._tag === "Known" ? state.moderation : undefined;
         const status: "pending" | "done" | "failed" =
           mod?.action === action
@@ -569,6 +571,7 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
             }),
           );
         const state = yield* handlingOf(commentId, atSurface("api", request.headers));
+
         const react = state._tag === "Known" ? state.reaction : undefined;
         const status: "pending" | "done" | "failed" =
           react?.action === action
@@ -642,6 +645,7 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
             }),
           );
         const state = yield* handlingOf(commentId, atSurface("api", request.headers));
+
         const pin = state._tag === "Known" ? state.pin : undefined;
         const status: "pending" | "done" | "failed" =
           pin?.action === action
@@ -695,6 +699,7 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
               : { socialAccountId: query.socialAccountId }),
             ...(query.platform === undefined ? {} : { platform: query.platform }),
           });
+
           return {
             items: page.entries.map(threadOf),
             nextCursor: page.cursor,
@@ -741,6 +746,7 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
             (row) => handlingOf(row.commentId, apiHeaders),
             { concurrency: 8 },
           );
+
           const built = commentsPage.entries.map((row, index) =>
             buildCommentItem(row, handlings[index] ?? { _tag: "Absent" }, abilities, now),
           );
@@ -839,6 +845,7 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
           const threadState = yield* inbox.ThreadHandling.get(threadId, {
             headers: apiHeaders,
           }).pipe(Effect.orElseSucceed(() => null));
+
           const found =
             threadState?._tag === "Known"
               ? threadState.comments.find((each) => each.replyId === reply.replyId)
@@ -892,6 +899,7 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
               }),
             );
           const state = yield* handlingOf(commentId, atSurface("api", request.headers));
+
           const mod = state._tag === "Known" ? state.moderation : undefined;
           const status: "pending" | "done" | "failed" =
             mod?.action === action
@@ -945,6 +953,7 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
                 CommandIdReused: () => IdempotencyKeyReused.make({}),
               }),
             );
+
           return {
             replyId: reply.replyId,
             commentId: encodePublicCommentId(commentId),
@@ -982,6 +991,7 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
                 CommandIdReused: () => IdempotencyKeyReused.make({}),
               }),
             );
+
           return {
             commentId: encodePublicCommentId(commentId),
             threadId,
@@ -1018,6 +1028,7 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
                 CommandIdReused: () => IdempotencyKeyReused.make({}),
               }),
             );
+
           return {
             commentId: encodePublicCommentId(commentId),
             threadId,
@@ -1107,6 +1118,7 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
                 }),
               );
           }
+
           return {
             commentId: encodePublicCommentId(commentId),
             threadId,
@@ -1181,6 +1193,7 @@ export const AdCommentsGroupLive = HttpApiBuilder.group(PublicApi, "adComments",
             (row) => handlingOf(row.commentId, apiHeaders),
             { concurrency: 8 },
           );
+
           const built = commentsPage.entries.map((row, index) =>
             buildCommentItem(row, handlings[index] ?? { _tag: "Absent" }, abilities, now),
           );
@@ -1291,6 +1304,7 @@ export const AdCommentsGroupLive = HttpApiBuilder.group(PublicApi, "adComments",
           const threadState = yield* inbox.ThreadHandling.get(threadId, {
             headers: apiHeaders,
           }).pipe(Effect.orElseSucceed(() => null));
+
           const found =
             threadState?._tag === "Known"
               ? threadState.comments.find((each) => each.replyId === reply.replyId)
@@ -1337,6 +1351,7 @@ export const AdCommentsGroupLive = HttpApiBuilder.group(PublicApi, "adComments",
               }),
             );
           const state = yield* handlingOf(commentId, atSurface("api", request.headers));
+
           const mod = state._tag === "Known" ? state.moderation : undefined;
           const status: "pending" | "done" | "failed" =
             mod?.action === "delete"
@@ -1421,6 +1436,7 @@ export const InboxPostsGroupLive = HttpApiBuilder.group(PublicApi, "inboxPosts",
         const threadState = yield* inbox.ThreadHandling.get(threadId, {
           headers: atSurface("api", request.headers),
         }).pipe(Effect.orElseSucceed(() => null));
+
         const react = threadState?._tag === "Known" ? threadState.reaction : undefined;
         const status: "pending" | "done" | "failed" =
           react?.action === action

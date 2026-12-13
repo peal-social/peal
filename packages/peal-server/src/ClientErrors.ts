@@ -200,6 +200,7 @@ export const ClientErrorRoutes: Layer.Layer<never, Config.ConfigError, HttpRoute
   Layer.unwrap(
     Effect.gen(function* () {
       const settings = yield* clientAddressSettings;
+
       const admitted = admittedIn(new Map());
       return HttpRouter.add(
         "POST",
@@ -255,6 +256,7 @@ export const ClientErrorRoutes: Layer.Layer<never, Config.ConfigError, HttpRoute
               ]).pipe(Effect.provideService(ProductAnalytics, analytics.value));
             }
           }
+
           return HttpServerResponse.empty({ status: 204 });
         }),
       );

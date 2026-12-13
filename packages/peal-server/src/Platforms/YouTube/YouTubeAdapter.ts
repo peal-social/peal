@@ -345,6 +345,7 @@ export const youtubeAdapter = (settings: YouTubeSettings) =>
           const reached = yield* reachedOf(issued);
           // A Google account without a channel reaches none: the member makes one on YouTube first.
           if (reached.length === 0) return yield* SignInRefused.make({ reason: "denied" });
+
           return reached;
         }),
     };
@@ -475,6 +476,7 @@ export const youtubeAdapter = (settings: YouTubeSettings) =>
         const uploadId = uploadIdOf(opened?.uri);
         if (uploadId === null) return yield* Unavailable.make({ code: "uploadUrlNotAllowed" });
         yield* journal.open(call.idempotencyKey, { uploadId, byteSize: file.byteSize });
+
         return sessionOf(uploadId);
       });
 
@@ -587,6 +589,7 @@ export const youtubeAdapter = (settings: YouTubeSettings) =>
         }).pipe(Effect.orElseSucceed(() => false));
         if (!set) return { ...live, thumbnailNotSet: true };
         yield* journal.thumbnailSet(call.idempotencyKey).pipe(Effect.ignore);
+
         return live;
       });
 
@@ -683,6 +686,7 @@ export const youtubeAdapter = (settings: YouTubeSettings) =>
         const again = yield* settle(
           yield* upload(call, file, yield* openSession(call, chosen, file), 0),
         );
+
         return again === "Expired" ? ({ _tag: "Unknown", reason: "noResponse" } as const) : again;
       });
 
@@ -774,6 +778,7 @@ export const youtubeAdapter = (settings: YouTubeSettings) =>
           listed.value.nextPageToken === undefined ||
           (oldest !== undefined && writtenAt(oldest) < since);
         if (matching.length === 0 && whole) return yield* comment(call);
+
         return { _tag: "Unknown", reason: "noResponse" } as const;
       });
 
@@ -880,6 +885,7 @@ export const youtubeAdapter = (settings: YouTubeSettings) =>
           maxResults: Math.min(Math.max(query.limit, 1), 50),
           ...(query.cursor === null ? {} : { pageToken: query.cursor }),
         }).pipe(sdk(grant.secret.accessToken));
+
         const items: ReadonlyArray<ExternalPost> = (listed.items ?? []).flatMap((item) => {
           const videoId = item.contentDetails?.videoId ?? item.snippet?.resourceId?.videoId;
           if (videoId === undefined) return [];
@@ -922,6 +928,7 @@ export const youtubeAdapter = (settings: YouTubeSettings) =>
       findReply: findComment,
       listPosts,
     };
+
     return adapter;
   });
 

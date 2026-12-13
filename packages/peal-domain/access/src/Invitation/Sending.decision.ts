@@ -57,6 +57,7 @@ export class Sending extends Domain.Decision(Invite, {
     if (allowed !== null && Object.keys(w.members).length + others + 1 > allowed) {
       return yield* NoRoom.make({ allowed });
     }
+
     return [
       ...replaced.map((id) =>
         workspace.record(InvitationCancelled.make({ invitationId: InvitationId.make(id) })),

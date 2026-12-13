@@ -64,5 +64,6 @@ export const metaAdapters = (settings: MetaSettings) =>
         }),
       );
     }
+
     return adapters;
   });

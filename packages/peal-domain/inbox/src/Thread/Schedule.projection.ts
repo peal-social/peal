@@ -28,6 +28,7 @@ export class Schedule extends Domain.Projection(
 export const ScheduleLive = Schedule.toLayer(
   Effect.gen(function* () {
     const index = yield* ThreadIndex;
+
     return {
       write: Effect.fn(function* (batch) {
         for (const { key, event } of batch) {

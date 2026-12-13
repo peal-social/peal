@@ -37,6 +37,7 @@ const emailAssetLines = Effect.gen(function* () {
       fs.readFile(join(emailAssetsFolder, name)).pipe(Effect.map((bytes) => ({ name, bytes }))),
     { concurrency: 1 },
   );
+
   return files.flatMap(({ name, bytes }): ReadonlyArray<string> => {
     const lines =
       Buffer.from(bytes)
@@ -65,6 +66,7 @@ const emailAssetLines = Effect.gen(function* () {
 export const runtimeDockerfileText = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const base = yield* fs.readFileString(runtimeDockerfile, "utf8");
+
   return [base.trimEnd(), ...(yield* emailAssetLines), ""].join("\n");
 }).pipe(Effect.orDie);
 

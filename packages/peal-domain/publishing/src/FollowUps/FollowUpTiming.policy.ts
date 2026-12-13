@@ -24,6 +24,7 @@ export class FollowUpTiming extends Domain.Policy(
 export const FollowUpTimingLive = FollowUpTiming.toLayer(
   Effect.gen(function* () {
     const followUps = yield* FollowUp;
+
     return Effect.fn(function* ({ source }) {
       const followUp = yield* followUps.get(source);
       if (followUp._tag !== "Kept" || followUp.status._tag !== "Armed") return;

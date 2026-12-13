@@ -112,6 +112,7 @@ const streamOf = (endpointId: EndpointId) => `Endpoint/${endpointId}`;
 export const holdingsOf = Effect.fn("Webhooks.holdingsOf")(function* (endpointId: EndpointId) {
   const webhooks = yield* WebhooksInternalApi.Client;
   const receipt = yield* webhooks.ReadHoldings({ endpointId }).pipe(Effect.orDie);
+
   return { holdings: receipt.reply, version: receipt.version };
 });
 
@@ -135,6 +136,7 @@ const settle = (endpointId: EndpointId) =>
     const before = yield* cutoff;
     const { holdings, version } = yield* holdingsOf(endpointId);
     yield* vault.reconcile(endpointId, holdings, version, before);
+
     return true;
   }).pipe(Effect.catchCause(() => Effect.succeed(false)));
 
@@ -211,6 +213,7 @@ export const settleAll = Effect.gen(function* () {
       }
     }
   }
+
   return { settled: settledCount, failed: failed.size, stopped: false };
 });
 
@@ -314,6 +317,7 @@ export const createEndpoint = Effect.fn("Webhooks.createEndpoint")(function* (
         held: () => ({ secretIds: [secretId], setId }),
       }),
     );
+
   return { endpointId, endpoint: receipt.reply.endpoint, secret };
 });
 
@@ -355,6 +359,7 @@ export const rotateSecret = Effect.fn("Webhooks.rotateSecret")(function* (
         held: (done) => ({ secretIds: done.reply.secretIds }),
       }),
     );
+
   return { endpoint: receipt.reply.endpoint, secret };
 });
 
@@ -402,6 +407,7 @@ export const updateEndpoint = Effect.fn("Webhooks.updateEndpoint")(function* (
       given,
       holdings.setId,
     );
+
     return Option.some<HeadersChange>({
       setId,
       origin: origin.value,
@@ -436,5 +442,6 @@ export const updateEndpoint = Effect.fn("Webhooks.updateEndpoint")(function* (
         held: () => (Option.isSome(sealed) ? { setId } : {}),
       }),
     );
+
   return { endpoint: receipt.reply.endpoint };
 });

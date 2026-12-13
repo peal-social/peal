@@ -302,6 +302,7 @@ export const googleAdsNetwork = (settings: GoogleAdsSettings) =>
             answer.success.nextPageToken === "" ? undefined : answer.success.nextPageToken;
           if (pageToken === undefined) return { rows, complete: true };
         }
+
         return { rows, complete: false };
       });
 
@@ -312,6 +313,7 @@ export const googleAdsNetwork = (settings: GoogleAdsSettings) =>
         const currency = Schema.decodeUnknownOption(Currency)(customer?.currencyCode);
         if (customer === undefined || Option.isNone(currency))
           return yield* NetworkRefused.make({ kind: "other", code: "unreadable" });
+
         return {
           // Google Ads gives no account-level cap Peal reads.
           currency: currency.value,
@@ -411,6 +413,7 @@ export const googleAdsNetwork = (settings: GoogleAdsSettings) =>
               status: accountStatuses.get(customer.status ?? "") ?? "unknown",
             });
           }
+
           return { accounts, complete };
         }),
     };
@@ -436,6 +439,7 @@ export const googleAdsNetwork = (settings: GoogleAdsSettings) =>
             statusQuery(reach.objectId),
             CampaignRow,
           );
+
           const status = rows[0]?.campaign.status;
           return status === undefined
             ? ({ _tag: "Unknown" } as const)
@@ -449,6 +453,7 @@ export const googleAdsNetwork = (settings: GoogleAdsSettings) =>
           const campaigns = yield* search(access, customerId, campaignsQuery, CampaignRow);
           const until = DateTime.formatIsoDateUtc(yield* DateTime.now);
           const days = yield* search(access, customerId, daysQuery(reach.since, until), DayRow);
+
           const kept: Array<InsightDay> = [];
           for (const row of days.rows) {
             const day = row.segments.date;

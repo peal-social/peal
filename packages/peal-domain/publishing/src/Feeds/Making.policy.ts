@@ -131,6 +131,7 @@ export const MakingLive = Making.toLayer(
           Effect.provideService(Known, { socialAccounts: [], files: [] }),
           Effect.result,
         );
+
       return Result.isSuccess(made) || made.failure._tag === "PostExists";
     });
 
@@ -209,6 +210,7 @@ export const MakingLive = Making.toLayer(
         yield* stop("queueGone");
         return "stopped" as const;
       }
+
       return "on" as const;
     });
 

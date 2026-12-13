@@ -113,11 +113,11 @@ export const AuthLive = <E>(
         mail: (message) => void Effect.runForkWith(context)(send(message)),
         invited: (email, invitationId) => run(memberships.invited(email, invitationId)),
         isMember: (userId, workspaceId) => run(memberships.isMember(userId, workspaceId)),
-        created: (userId) =>
-          Option.match(newAccounts, {
-            onNone: () => undefined,
-            onSome: (hook) => void Effect.runForkWith(context)(hook.created(userId)),
-          }),
+        created: (userId) => {
+          if (Option.isSome(newAccounts)) {
+            Effect.runForkWith(context)(newAccounts.value.created(userId));
+          }
+        },
       };
       const auth = { ...(yield* makeAuth(settings, hooks, secret)), settings, send };
       // Not while a deploy evaluates the service on the operator's machine
@@ -129,6 +129,7 @@ export const AuthLive = <E>(
       if (!deploying) yield* registerCliClient(auth);
       const handle = yield* Effect.serviceOption(AuthHandle);
       if (handle._tag === "Some") yield* handle.value.complete(auth);
+
       return auth;
     }),
   ).pipe(

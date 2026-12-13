@@ -25,6 +25,7 @@ export class BanRelease extends Domain.Policy(
 export const BanReleaseLive = BanRelease.toLayer(
   Effect.gen(function* () {
     const days = yield* StaffDay;
+
     return Effect.fn(function* ({ source, event }) {
       for (const book of event.books) {
         yield* days.send(

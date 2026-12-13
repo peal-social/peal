@@ -80,6 +80,7 @@ const boundValue = (process: Bound, name: string) =>
     const value = unpackEnvValue<unknown>(
       Packed(yield* Output.evaluate(output, applied).pipe(Effect.orDie)),
     );
+
     return Redacted.isRedacted(value) ? String(Redacted.value(value)) : String(value);
   });
 
@@ -153,6 +154,7 @@ describe("a server's stage's generated secrets, as a plan binds them", () => {
               Effect.gen(function* () {
                 declared["ApiObjects"] = yield* objectHost("ApiObjects");
                 yield* checks;
+
                 return {};
               }),
             ),

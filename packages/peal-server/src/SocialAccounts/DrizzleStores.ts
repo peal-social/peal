@@ -33,6 +33,7 @@ export const DrizzleSocialAccountIndex = <E, R>(
     SocialAccountIndex,
     Effect.gen(function* () {
       const { db, run } = yield* sharedDrizzle(url);
+
       return {
         put: (row) =>
           run(
@@ -96,6 +97,7 @@ export const DrizzleSignInStore = <E, R>(url: Effect.Effect<Redacted.Redacted<st
     SignInStore,
     Effect.gen(function* () {
       const { db, run } = yield* sharedDrizzle(url);
+
       return SignInStore.of({
         put: (kept) =>
           run(
@@ -118,6 +120,7 @@ export const DrizzleSignInStore = <E, R>(url: Effect.Effect<Redacted.Redacted<st
           Effect.gen(function* () {
             const now = yield* DateTime.nowAsDate;
             const rows = yield* run(db.delete(signIns).where(eq(signIns.key, key)).returning());
+
             const row = rows[0];
             return row === undefined || row.expiresAt <= now
               ? Option.none()
@@ -142,6 +145,7 @@ export const DrizzleDataDeletions = <E, R>(url: Effect.Effect<Redacted.Redacted<
     DataDeletions,
     Effect.gen(function* () {
       const { db, run } = yield* sharedDrizzle(url);
+
       return DataDeletions.of({
         record: (deletion) =>
           run(
@@ -185,6 +189,7 @@ export const DrizzleMastodonApps = <E, R>(url: Effect.Effect<Redacted.Redacted<s
     Effect.gen(function* () {
       const { db, run } = yield* sharedDrizzle(url);
       const cipher = yield* TokenCipher;
+
       const contextOf = (instance: string, redirectUri: string) =>
         `mastodon-app:${instance}\n${redirectUri}`;
       return MastodonApps.of({
@@ -206,6 +211,7 @@ export const DrizzleMastodonApps = <E, R>(url: Effect.Effect<Redacted.Redacted<s
             const secret = yield* cipher
               .open(row.sealedSecret, contextOf(instance, redirectUri))
               .pipe(Effect.option);
+
             return Option.map(secret, (clientSecret) => ({
               instance,
               redirectUri,
@@ -250,6 +256,7 @@ export const DrizzleTokenRows = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
     TokenRows,
     Effect.gen(function* () {
       const { db, run, lockGroup } = yield* sharedDrizzle(url);
+
       const exclusive = lockGroup(4);
       const rowOf = (row: typeof tokens.$inferSelect) =>
         decodePlatform(row.platform).pipe(
@@ -331,6 +338,7 @@ export const DrizzleOAuthAppsRows = <E, R>(url: Effect.Effect<Redacted.Redacted<
     OAuthAppsRows,
     Effect.gen(function* () {
       const { db, run } = yield* sharedDrizzle(url);
+
       const decodeRow = (row: typeof oauthApps.$inferSelect): Effect.Effect<OAuthAppRow> =>
         Effect.map(decodePlatform(row.platform), (platform) => ({
           id: row.id,

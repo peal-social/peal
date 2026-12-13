@@ -49,6 +49,7 @@ export const AnswerLive = Answer.toLayer(
   Effect.gen(function* () {
     const requests = yield* Request;
     const read = yield* disclosureReader;
+
     return Effect.fn(function* ({ requestId }) {
       const staffId = yield* officerInPerson();
       const request = yield* requests.get(requestId);

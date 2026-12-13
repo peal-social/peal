@@ -29,6 +29,7 @@ export class Summary extends Domain.Query(
 export const SummaryLive = Summary.toLayer(
   Effect.gen(function* () {
     const snapshots = yield* Snapshots;
+
     return Effect.fn(function* (range) {
       const actor = yield* memberWith(readAnalytics);
       const invalid = checkRange(range);

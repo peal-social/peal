@@ -233,6 +233,7 @@ export const linkedinDeepInsights = (
             onLinkedIn(http, settings, call.secret.accessToken),
             Effect.mapError(mapLinkedinFailure),
           );
+
           const first = response.elements?.[0];
           return {
             seniority: mapSegments(
@@ -277,6 +278,7 @@ export const linkedinDeepInsights = (
             onLinkedIn(http, settings, call.secret.accessToken),
             Effect.mapError(mapLinkedinFailure),
           );
+
           const summaries = metadata.reactionSummaries;
           const commentsCount = countOf(metadata.commentSummary?.count);
           if (summaries === undefined) {

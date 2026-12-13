@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import { staffOnly } from "peal-domain-shared/Permission";
 import { Session } from "peal-domain-shared/Session.middleware";
@@ -59,9 +60,7 @@ export class Oversight extends Domain.View(
         endpoints: { ...v.endpoints, [e.endpointId]: overseenOf(e.listing) },
       }),
       EndpointUnlisted: (v, e) => ({
-        endpoints: Object.fromEntries(
-          Object.entries(v.endpoints).filter(([id]) => id !== e.endpointId),
-        ),
+        endpoints: Record.remove(v.endpoints, e.endpointId),
       }),
       WebhooksErased: () => ({ endpoints: {} }),
     },

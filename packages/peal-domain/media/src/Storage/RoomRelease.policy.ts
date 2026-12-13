@@ -24,6 +24,7 @@ export class RoomRelease extends Domain.Policy(
 export const RoomReleaseLive = RoomRelease.toLayer(
   Effect.gen(function* () {
     const storages = yield* Storage;
+
     return Effect.fn(function* ({ source, event }) {
       if (event.released <= 0) return;
       yield* storages

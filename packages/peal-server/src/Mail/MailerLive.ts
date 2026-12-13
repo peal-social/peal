@@ -13,6 +13,7 @@ import { SmtpMailer } from "./SmtpMailer.ts";
 export const MailerLive = Layer.unwrap(
   Effect.gen(function* () {
     const { from, transport } = yield* MailSettings;
+
     return transport._tag === "Resend"
       ? ResendMailer({
           apiKey: transport.apiKey,

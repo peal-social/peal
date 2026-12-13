@@ -40,6 +40,7 @@ export const WorkflowLedgerLive = WorkflowLedger.toLayer(
   Effect.gen(function* () {
     const store = yield* WorkflowStore;
     const index = yield* AutomationIndex;
+
     return Effect.fn(function* (batch) {
       for (const { key, event, envelope } of batch) {
         const autoId = AutomationId.make(key.id);

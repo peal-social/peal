@@ -41,6 +41,7 @@ export class Registration extends Domain.Decision(CreateEndpoint, {
     if (Object.keys(roster.state.endpoints).length >= maxEndpoints) {
       return yield* TooManyEndpoints.make({ allowed: maxEndpoints });
     }
+
     const listing: Listing = {
       endpointId: cmd.endpointId,
       url: parsed.url,

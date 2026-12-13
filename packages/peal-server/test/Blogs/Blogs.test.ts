@@ -117,6 +117,7 @@ const signUp = (name: string) =>
         returnHeaders: true,
       }),
     );
+
     return {
       userId: UserId.make(answer.response.user.id),
       cookie: Cookies.toCookieHeader(Cookies.fromSetCookie(answer.headers.getSetCookie())),
@@ -172,6 +173,7 @@ const opened = (name: string, platform: SitePlatform | SocialPlatform = "wordpre
       Effect.flatMap((protocol) => Effect.provide(BlogsApi.client, protocol)),
       Effect.provide(actingAs(member(workspaceId, writer, owner.userId))),
     );
+
     return { workspaceId, headers, socialAccountId, blogs, site: yield* FakeSite };
   });
 
@@ -196,6 +198,7 @@ const uploaded = (workspaceId: WorkspaceId, headers: Record<string, string>, nam
     });
     yield* media.CompleteUpload({ assetId, workspaceId }, { headers });
     yield* waitFor(media.Details.get(assetId, { headers }), (file) => file?.status === "ready");
+
     return { assetId, media };
   }).pipe(Effect.orDie);
 

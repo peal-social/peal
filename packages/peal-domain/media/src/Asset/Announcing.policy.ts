@@ -19,6 +19,7 @@ export const AnnouncingLive = Announcing.toLayer(
   Effect.gen(function* () {
     const assets = yield* Asset;
     const announcements = yield* Announcements;
+
     return Effect.fn(function* ({ source, event, envelope }) {
       if (event._tag === "ProbeFailed" && !event.final) return;
       const asset = yield* assets.get(source);

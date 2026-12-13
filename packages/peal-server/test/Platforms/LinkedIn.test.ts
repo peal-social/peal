@@ -91,6 +91,7 @@ const setUp = (
           kept: started.kept,
           server: null,
         });
+
         return { started, scope, reached };
       });
     const profile = yield* signInWith("linkedinProfile");
@@ -99,6 +100,7 @@ const setUp = (
     const [page] = pages.reached;
     if (member === undefined || page === undefined)
       return yield* Effect.die("a profile and a page reached");
+
     return {
       linkedin,
       tokens,

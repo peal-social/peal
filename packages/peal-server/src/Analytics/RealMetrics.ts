@@ -46,6 +46,7 @@ export const RealMetrics: Layer.Layer<MetricsAdapters, never, PlatformHttp> = La
     Object.assign(adapters, yield* metaMetricsEntry);
     // Snapchat Public Profiles, where Snap's app is set.
     Object.assign(adapters, yield* snapchatMetricsEntry);
+
     return MetricsAdapters.of({ of: (platform) => adapters[platform] });
   }),
 );

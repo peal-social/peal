@@ -86,6 +86,7 @@ export const AdsTargetingGroupLive = HttpApiBuilder.group(PublicApi, "adsTargeti
       if (state === null || state._tag !== "Connected") {
         return yield* AdAccountNotFound.make({ adAccountId });
       }
+
       return state;
     });
 
@@ -114,6 +115,7 @@ export const AdsTargetingGroupLive = HttpApiBuilder.group(PublicApi, "adsTargeti
             type: "interest",
             limit: query.limit,
           }).pipe(Effect.mapError(mapNetworkError(adAccountId)));
+
           return { adAccountId, items: [...items] };
         }),
       )
@@ -136,6 +138,7 @@ export const AdsTargetingGroupLive = HttpApiBuilder.group(PublicApi, "adsTargeti
             type: query.type,
             limit: query.limit,
           }).pipe(Effect.mapError(mapNetworkError(adAccountId)));
+
           return { adAccountId, items: [...items] };
         }),
       )
@@ -157,6 +160,7 @@ export const AdsTargetingGroupLive = HttpApiBuilder.group(PublicApi, "adsTargeti
             type: query.type,
             limit: query.limit,
           }).pipe(Effect.mapError(mapNetworkError(adAccountId)));
+
           return { adAccountId, items: [...items] };
         }),
       )
@@ -178,6 +182,7 @@ export const AdsTargetingGroupLive = HttpApiBuilder.group(PublicApi, "adsTargeti
             targeting: payload.targeting,
             optimizationGoal: payload.optimizationGoal,
           }).pipe(Effect.mapError(mapNetworkError(adAccountId)));
+
           return { adAccountId, ...est };
         }),
       )
@@ -201,6 +206,7 @@ export const AdsTargetingGroupLive = HttpApiBuilder.group(PublicApi, "adsTargeti
             optimizationGoal: payload.optimizationGoal,
             currency,
           }).pipe(Effect.mapError(mapNetworkError(adAccountId)));
+
           return { adAccountId, currency, ...est };
         }),
       )
@@ -222,6 +228,7 @@ export const AdsTargetingGroupLive = HttpApiBuilder.group(PublicApi, "adsTargeti
             limit: query.limit ?? defaultAudiencePageSize,
             ...(query.cursor === undefined ? {} : { cursor: query.cursor }),
           }).pipe(Effect.mapError(mapNetworkError(adAccountId)));
+
           return {
             items: page.items.map((row) => toAudience(adAccountId, row)),
             nextCursor: page.nextCursor,
@@ -267,6 +274,7 @@ export const AdsTargetingGroupLive = HttpApiBuilder.group(PublicApi, "adsTargeti
               }),
             )
             .pipe(Effect.mapError(mapNetworkError(adAccountId, "audience")));
+
           return toAudience(adAccountId, created);
         }),
       )
@@ -292,6 +300,7 @@ export const AdsTargetingGroupLive = HttpApiBuilder.group(PublicApi, "adsTargeti
               objectId: params.audienceId,
             });
           }
+
           return toAudience(adAccountId, found);
         }),
       )
@@ -319,6 +328,7 @@ export const AdsTargetingGroupLive = HttpApiBuilder.group(PublicApi, "adsTargeti
               }),
             )
             .pipe(Effect.mapError(mapNetworkError(adAccountId, "audience", params.audienceId)));
+
           return toAudience(adAccountId, updated);
         }),
       )
@@ -372,6 +382,7 @@ export const AdsTargetingGroupLive = HttpApiBuilder.group(PublicApi, "adsTargeti
               }),
             )
             .pipe(Effect.mapError(mapNetworkError(adAccountId, "audience", params.audienceId)));
+
           return {
             audienceId: params.audienceId,
             adAccountId,
@@ -414,6 +425,7 @@ export const AdsTargetingGroupLive = HttpApiBuilder.group(PublicApi, "adsTargeti
               }),
             )
             .pipe(Effect.mapError(mapNetworkError(adAccountId, "audience", params.audienceId)));
+
           return {
             audienceId: params.audienceId,
             adAccountId,
@@ -447,6 +459,7 @@ export const AdsTargetingGroupLive = HttpApiBuilder.group(PublicApi, "adsTargeti
               }),
             )
             .pipe(Effect.mapError(mapNetworkError(adAccountId, "audience", params.audienceId)));
+
           return {
             audienceId: params.audienceId,
             adAccountId,
@@ -472,6 +485,7 @@ export const AdsTargetingGroupLive = HttpApiBuilder.group(PublicApi, "adsTargeti
             limit: query.limit ?? defaultAudiencePageSize,
             ...(query.cursor === undefined ? {} : { cursor: query.cursor }),
           }).pipe(Effect.mapError(mapNetworkError(adAccountId)));
+
           return {
             items: page.items.map((row) => toSavedAudience(adAccountId, row)),
             nextCursor: page.nextCursor,

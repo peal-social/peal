@@ -143,6 +143,7 @@ export const recordStack = <A, E>(
       Effect.flatMap((plan) => Apply.apply(plan)),
       Effect.provide(compiled.services),
     );
+
     const recorded = Object.values(rows[options.stack]?.[options.stage] ?? {}).map(toRecorded);
     return { output, recorded };
   }).pipe(

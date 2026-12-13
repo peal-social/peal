@@ -93,6 +93,7 @@ export const InboxGateLive = Layer.effect(
     const calls = yield* PlatformCalls;
     const adapters = yield* InboxPlatforms;
     const settings = yield* InboxSettings;
+
     return InboxGate.of({
       through: (socialAccountId, call) =>
         calls
@@ -445,6 +446,7 @@ export const GateLive = Gate.toLayer(
                 idempotencyKey: args.replyId,
                 startedAt: args.startedAt,
               });
+
               return answer._tag === "Sent" ? { _tag: "Sent" as const } : answer;
             }),
           ),
@@ -474,6 +476,7 @@ export const GateLive = Gate.toLayer(
                   : {}),
                 action: args.action,
               });
+
               return {};
             }),
           ),
@@ -492,6 +495,7 @@ export const GateLive = Gate.toLayer(
                 platformCommentId: fact.platformCommentId,
                 action: args.action,
               });
+
               return {};
             }),
           ),
@@ -510,6 +514,7 @@ export const GateLive = Gate.toLayer(
                 platformPostId: row.value.platformPostId,
                 action: args.action,
               });
+
               return {};
             }),
           ),
@@ -532,6 +537,7 @@ export const GateLive = Gate.toLayer(
                   : {}),
                 action: args.action,
               });
+
               return {};
             }),
           ),
@@ -545,6 +551,7 @@ export const GateLive = Gate.toLayer(
               const fact = yield* reviews.facts(args.reviewId);
               if (Option.isNone(fact)) return yield* refused("reviewGone");
               yield* deleteReply({ secret, platformReviewId: fact.value.platformReviewId });
+
               return {};
             }),
           ),
@@ -564,6 +571,7 @@ export const GateLive = Gate.toLayer(
                 if ((yield* reader.messagesSwitch(other))._tag === "On") return {};
               }
               yield* unfollow({ secret });
+
               return {};
             }),
           ),
@@ -585,6 +593,7 @@ export const GateLive = Gate.toLayer(
                 platformReviewId: fact.value.platformReviewId,
                 text: text.value,
               });
+
               return { _tag: found };
             }),
           )
@@ -602,6 +611,7 @@ export const GateLive = Gate.toLayer(
                 return { _tag: "Unknown" as const };
               }
               const follows = yield* adapter.checkFollower({ secret, platformUserId });
+
               return follows ? { _tag: "Following" as const } : { _tag: "NotFollowing" as const };
             }),
           )
@@ -621,6 +631,7 @@ export const GateLive = Gate.toLayer(
                 return { _tag: "Unknown" as const };
               }
               const follows = yield* adapter.checkFollower({ secret, platformUserId });
+
               return follows ? { _tag: "Following" as const } : { _tag: "NotFollowing" as const };
             }),
           )
@@ -665,6 +676,7 @@ export const GateLive = Gate.toLayer(
             row,
             now,
           );
+
           return {};
         }),
     };

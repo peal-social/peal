@@ -285,6 +285,7 @@ export const telegramInboxEntry = Effect.gen(function* () {
     ],
     { concurrency: 1 },
   );
+
   return {
     telegram: yield* telegramInbox({ api, publicUrl, digestKey }),
   };

@@ -28,6 +28,7 @@ export const SenderRetentionLive = SenderRetention.toLayer(
   Effect.gen(function* () {
     const requests = yield* ContractRequest;
     const vault = yield* Domain.Vault;
+
     return Effect.fn(function* ({ source, event }) {
       if (event._tag === "SenderForgotten") {
         yield* vault.shred(senderSubject(source.id)).pipe(Effect.orDie);

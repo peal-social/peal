@@ -112,6 +112,7 @@ const customerOf = (
     const named = decodeWorkspace(metadata?.[customerKey]);
     if (Option.isSome(named)) return named;
     const customer = yield* GetCustomer({ customer: providerCustomerId }).pipe(read(settings));
+
     const decoded = Schema.decodeUnknownOption(CustomerObject)(customer);
     return Option.flatMap(decoded, ({ metadata: own }) => decodeWorkspace(own?.[customerKey]));
   });
@@ -377,6 +378,7 @@ const dispatch = (settings: StripeSettings, event: typeof SnapshotEvent.Type) =>
       ]);
       return handled("creditProblem");
     }
+
     return handled("ignored");
   });
 
@@ -450,6 +452,7 @@ const dispatchThin = (settings: StripeSettings, notification: typeof ThinNotific
         );
       }
     }
+
     return handled("meterErrors");
   });
 

@@ -18,6 +18,7 @@ export const HoldersLive = Holders.toLayer(
   Effect.gen(function* () {
     const handle = yield* AuthHandle;
     const access = yield* AccessInternalApi.Client;
+
     return {
       managedBy: ({ email }) =>
         Effect.gen(function* () {
@@ -31,6 +32,7 @@ export const HoldersLive = Holders.toLayer(
           const { workspaces } = yield* access
             .WorkspacesOf({ userId: UserId.make(found.user.id) })
             .pipe(Effect.orDie);
+
           return {
             workspaceIds: workspaces
               .filter(({ role }) =>

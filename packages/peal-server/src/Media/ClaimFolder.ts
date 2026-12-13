@@ -17,6 +17,7 @@ import { FolderRecordFromConfig, s3Settings } from "./S3Bucket.ts";
 export const folderClaim = Effect.gen(function* () {
   const record = yield* FolderRecord;
   const markers = yield* MarkerStore;
+
   return {
     current: Option.flatMap(yield* markers.read, (read) => read.marker),
     self: yield* record.peek,

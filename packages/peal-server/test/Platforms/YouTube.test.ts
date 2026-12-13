@@ -133,6 +133,7 @@ const setUp = (
       server: null,
     });
     if (reached === undefined) return yield* Effect.die("one channel reached");
+
     const secret: Secret = { ...reached.secret, scopes: reached.scopes };
     const callOf = (key: string, more: Partial<PublishCall> = {}) =>
       Effect.map(DateTime.now, (startedAt): PublishCall => ({

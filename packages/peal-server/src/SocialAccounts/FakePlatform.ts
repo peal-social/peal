@@ -174,6 +174,7 @@ export const fakePlatformOver = <E, R>(
   Layer.effectContext(
     Effect.gen(function* () {
       const store = yield* makeStore;
+
       const host = hostname();
       /**
        * One call of `kind`: counted, then run as the mode says (`act`
@@ -212,6 +213,7 @@ export const fakePlatformOver = <E, R>(
                   : { ...state, intervals: state.intervals.with(index, { ...interval, endedAt }) },
               ];
             });
+
             return made;
           });
           switch (mode._tag) {

@@ -101,6 +101,7 @@ export const weekFromIndex =
               id: last.postId,
             });
           }
+
           return rows;
         });
       const finished = (yield* rowsOf("finished")).filter((row) =>
@@ -112,6 +113,7 @@ export const weekFromIndex =
         );
       const scheduled = yield* ahead("scheduled");
       const awaiting = yield* ahead("pendingApproval");
+
       const ended = (results: ReadonlyArray<string>) =>
         finished.filter((row) => row.result !== null && results.includes(row.result)).length;
       return {
@@ -133,6 +135,7 @@ export const DigestSourcesLive = Layer.effect(
   Effect.gen(function* () {
     const index = yield* PostIndex;
     const access = yield* AccessInternalApi.Client;
+
     return DigestSources.of({
       workspacesOf: (userId) =>
         access.WorkspacesOf({ userId }).pipe(

@@ -14,6 +14,7 @@ export class Pauses extends Domain.Policy(
 export const PausesLive = Pauses.toLayer(
   Effect.gen(function* () {
     const pausing = yield* Pausing;
+
     return Effect.fn(function* ({ source, envelope }) {
       yield* pausing.start(PauseId.make(`${source.id}@${envelope.seq}`), { boostId: source.id });
     });

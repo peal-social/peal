@@ -71,6 +71,7 @@ const targetsOf = (targets: ReadonlyArray<Destination>) =>
 export const PostLedgerLive = PostLedger.toLayer(
   Effect.gen(function* () {
     const index = yield* PostIndex;
+
     return {
       write: Effect.fn(function* (batch) {
         for (const { key, event, envelope } of batch) {

@@ -46,6 +46,7 @@ export const readPublicMedia = Effect.fn(function* (
   ) {
     return yield* MediaNotFound.make({ mediaId: id });
   }
+
   const failure = file.probe === null || file.probe === "pending" ? null : file.probe;
   return {
     id,
@@ -80,6 +81,7 @@ export const waitForProbe = Effect.fn(function* (
       until: (current) => current.status === "ready" || current.status === "rejected",
     }),
   );
+
   latest = settled;
   return latest;
 });
@@ -188,5 +190,6 @@ export const importMediaFromUrl = Effect.fn(function* (input: {
       current.rejection === null ? {} : { reason: current.rejection },
     );
   }
+
   return current;
 });

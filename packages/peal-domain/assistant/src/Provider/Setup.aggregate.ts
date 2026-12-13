@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import * as Record from "effect/Record";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { memberThemself } from "../Actors.ts";
 import { configureAssistant } from "../Permissions.ts";
@@ -21,12 +22,6 @@ import {
 } from "./ConnectProvider.command.ts";
 import { DisconnectProvider, ProviderDisconnected } from "./DisconnectProvider.command.ts";
 import { choiceOf, connectionOf, emptySetup, SetupState } from "./SetupState.ts";
-
-const without = <A>(
-  record: Readonly<Record<string, A>>,
-  keys: ReadonlyArray<string>,
-): Record<string, A> =>
-  Object.fromEntries(Object.entries(record).filter(([key]) => !keys.includes(key)));
 
 /**
  * A workspace's own AI providers and the model it chose for each use: what
@@ -51,6 +46,7 @@ export class Setup extends Domain.Aggregate("Setup", {
           return yield* KeyRequired.make();
         return [];
       }
+
       return [
         ProviderConnected.make({
           provider: cmd.provider,
@@ -61,6 +57,7 @@ export class Setup extends Domain.Aggregate("Setup", {
     }),
     DisconnectProvider: Effect.fn(function* (setup, cmd) {
       yield* memberThemself(configureAssistant, cmd.workspaceId);
+
       const connection = connectionOf(setup, cmd.provider);
       if (connection === undefined) return [];
       const unset = Use.literals.filter((use) => choiceOf(setup, use)?.provider === cmd.provider);
@@ -81,12 +78,14 @@ export class Setup extends Domain.Aggregate("Setup", {
         return yield* UseNotOffered.make({ provider: cmd.provider, use: cmd.use });
       const model = cmd.use === "composition" ? compositionModel : cmd.model;
       if (model === null) return yield* ModelRequired.make();
+
       const chosen = choiceOf(setup, cmd.use);
       if (chosen?.provider === cmd.provider && chosen.model === model) return [];
       return [ModelChosen.make({ use: cmd.use, provider: cmd.provider, model })];
     }),
     ClearModel: Effect.fn(function* (setup, cmd) {
       yield* memberThemself(configureAssistant, cmd.workspaceId);
+
       return choiceOf(setup, cmd.use) === undefined ? [] : [ModelCleared.make({ use: cmd.use })];
     }),
   },
@@ -99,20 +98,18 @@ export class Setup extends Domain.Aggregate("Setup", {
       },
     }),
     ProviderDisconnected: (s, e) => ({
-      connections: without(s.connections, [e.provider]),
-      choices: without(s.choices, e.unset),
+      connections: Record.remove(s.connections, e.provider),
+      choices: Record.filter(s.choices, (_, key) => !e.unset.some((u) => u === key)),
     }),
     ModelChosen: (s, e) => ({
       ...s,
       choices: { ...s.choices, [e.use]: { provider: e.provider, model: e.model } },
     }),
-    ModelCleared: (s, e) => ({ ...s, choices: without(s.choices, [e.use]) }),
+    ModelCleared: (s, e) => ({ ...s, choices: Record.remove(s.choices, e.use) }),
   },
   reply: {
     ConnectProvider: (s) => ({
-      connections: Object.fromEntries(
-        Object.entries(s.connections).map(([provider, { address }]) => [provider, address]),
-      ),
+      connections: Record.map(s.connections, ({ address }) => address),
     }),
   },
 }) {}

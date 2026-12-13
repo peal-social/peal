@@ -20,6 +20,7 @@ export const PostCommentRefundLive = PostCommentRefund.toLayer(
   Effect.gen(function* () {
     const threads = yield* Thread;
     const allowance = yield* Allowance;
+
     return Effect.fn(function* ({ source, event }) {
       if (event._tag === "PostCommentConfirmed" && event.found) return;
       if (event._tag === "PostCommentFailed" && !refundsOnFailure(event.reason)) return;

@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as DateTime from "effect/DateTime";
+import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import { FreeSlot, SlotFreed } from "./FreeSlot.command.ts";
 import { Lane, laneLimits } from "./Limits.ts";
@@ -46,14 +47,12 @@ export class Slots extends Domain.Aggregate("Slots", {
     SlotTaken: (s, e, { at }) => ({
       held: {
         // Forget what is past its time, so the record stays small.
-        ...Object.fromEntries(
-          Object.entries(s.held).filter(([, held]) => DateTime.isGreaterThan(held.until, at)),
-        ),
+        ...Record.filter(s.held, (held) => DateTime.isGreaterThan(held.until, at)),
         [e.holder]: { lane: e.lane, until: e.until },
       },
     }),
     SlotFreed: (s, e) => ({
-      held: Object.fromEntries(Object.entries(s.held).filter(([holder]) => holder !== e.holder)),
+      held: Record.remove(s.held, e.holder),
     }),
   },
   reply: {

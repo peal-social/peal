@@ -70,6 +70,7 @@ export const AccountNamesLive = Layer.effect(
   Effect.gen(function* () {
     const socialAccounts = yield* SocialAccountsInternalApi.Client;
     const context = yield* Effect.context<Domain.Api.ClientKey<"social-accounts-internal">>();
+
     return AccountNames.of({
       names: (ids) =>
         Effect.gen(function* () {
@@ -79,6 +80,7 @@ export const AccountNamesLive = Layer.effect(
             if (access !== null && access._tag !== "Unknown")
               found.set(id, { platform: access.platform, handle: access.platform });
           }
+
           const nameOf: NameOf = (id) => Option.fromUndefinedOr(found.get(id));
           return nameOf;
         }).pipe(Effect.provide(context)),
@@ -90,7 +92,7 @@ const decodeNamed = Schema.decodeUnknownOption(Schema.Struct({ socialAccountId: 
 
 /** The social account a notice names, if any. */
 const accountsOf = (kind: Kind): ReadonlyArray<SocialAccountId> =>
-  Option.match(decodeNamed(kind), { onNone: () => [], onSome: (named) => [named.socialAccountId] });
+  Option.toArray(Option.map(decodeNamed(kind), (named) => named.socialAccountId));
 
 /** A transport's failure, as the model's mailer answers it. */
 const answerOf = (failure: MailDeliveryFailed) =>
@@ -200,6 +202,7 @@ export const NotificationsMailerLive = NotificationsMailer.toLayer(
             }
             sent.push(told.noticeId);
           }
+
           return {};
         }).pipe(
           Effect.withSpan("NotificationsMailer.notices", {
@@ -264,6 +267,7 @@ export const NotificationsMailerLive = NotificationsMailer.toLayer(
             "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
           },
         });
+
         return "Sent" as const;
       }),
 
@@ -288,6 +292,7 @@ export const NotificationsMailerLive = NotificationsMailer.toLayer(
           idempotencyKey,
           welcomeFrom === undefined ? undefined : { from: welcomeFrom },
         );
+
         return {};
       }),
     };

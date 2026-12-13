@@ -13,6 +13,7 @@ export const AutomationsPersonalDataLive = Layer.effect(
   Effect.gen(function* () {
     const client = yield* AutomationsApi.Client;
     const person = yield* AsPerson;
+
     const of = (workspaceId: WorkspaceId) =>
       client.ListAutomations.entries({}, { headers: person.headers(workspaceId) }).pipe(
         Stream.runCollect,

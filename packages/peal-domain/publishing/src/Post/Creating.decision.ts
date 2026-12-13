@@ -33,6 +33,7 @@ export const signedIfAsked = Effect.fn(function* (
 ) {
   if (asked !== true) return content;
   const known = yield* Known;
+
   return withDefaultSignatures(
     content,
     targets.map((target) => ({
@@ -49,6 +50,7 @@ export const signedIfAsked = Effect.fn(function* (
 export const shortensLinks = Effect.fn(function* (asked: boolean | undefined) {
   if (asked !== undefined) return asked;
   const known = yield* Known;
+
   return known.shortenLinks === true;
 });
 
@@ -75,6 +77,7 @@ export class Creating extends Domain.Decision(CreatePost, {
     const violations = draftViolations(content, cmd.targets);
     if (violations.length > 0) return yield* ContentRejected.make({ violations });
     const shortened = yield* shortensLinks(cmd.shortenLinks);
+
     return [
       post.record(
         PostCreated.make({

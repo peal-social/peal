@@ -49,6 +49,7 @@ export const RealInboxPlatforms: Layer.Layer<InboxPlatforms, never, PlatformHttp
       Object.assign(adapters, yield* telegramInboxEntry);
       // Slack DMs and bot mention threads, where the Slack app is set.
       Object.assign(adapters, yield* slackInboxEntry);
+
       return InboxPlatforms.of({ of: (platform) => adapters[platform] });
     }),
   );

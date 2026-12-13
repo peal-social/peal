@@ -22,6 +22,7 @@ export class RequestRemoval extends Domain.Policy(
 export const RequestRemovalLive = RequestRemoval.toLayer(
   Effect.gen(function* () {
     const requests = yield* Request;
+
     return Effect.fn(function* ({ source }) {
       yield* requests
         .rewrite(source, DropRequest.make(), { rewriteId: `drop:${source.id}` })

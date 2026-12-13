@@ -214,6 +214,7 @@ export const instagramInbox = (settings: {
               refreshBy: null,
             } satisfies CommentsRead;
         }
+
         return { _tag: "Read", complete: false, comments, refreshBy: null } satisfies CommentsRead;
       }).pipe(
         Effect.catch((failed) => {
@@ -371,6 +372,7 @@ export const instagramInbox = (settings: {
           if (after === null)
             return { _tag: "Read", complete: true, mentions } satisfies MentionsRead;
         }
+
         return { _tag: "Read", complete: false, mentions } satisfies MentionsRead;
       }).pipe(
         Effect.catch((failed) => {

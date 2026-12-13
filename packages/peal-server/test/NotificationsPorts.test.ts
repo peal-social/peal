@@ -61,6 +61,7 @@ describe("the digest's unsubscribe links", () => {
       const signedWith = (secret: string) =>
         Effect.gen(function* () {
           const digest = yield* DigestLinks;
+
           return digest;
         }).pipe(Effect.provide(links(secret)));
       const token = yield* Effect.flatMap(signedWith("synthetic-secret-one"), (digest) =>

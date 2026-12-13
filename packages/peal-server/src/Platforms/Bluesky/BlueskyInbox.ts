@@ -55,6 +55,7 @@ const sendingOf = (outcome: Outcome): Sending =>
 export const blueskyInbox = (settings: BlueskySettings) =>
   Effect.gen(function* () {
     const { inbox } = yield* blueskyPlatform(settings);
+
     const callOf = (call: {
       readonly secret: AnswerCall["secret"];
       readonly platformCommentId: string;

@@ -17,6 +17,7 @@ export class Settings extends Domain.Aggregate(
     decide: {
       ChooseDefault: Effect.fn(function* (s, cmd) {
         yield* memberWith("organization:update", cmd.workspaceId);
+
         return s.byDefault === cmd.byDefault
           ? []
           : [DefaultChosen.make({ byDefault: cmd.byDefault })];

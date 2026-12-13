@@ -265,6 +265,7 @@ const ending = Effect.gen(function* () {
     subscriptionId: "sub_synthetic_1",
     idempotencyKey: "close-sub_synthetic_1",
   });
+
   return [ended, endedAgain];
 });
 

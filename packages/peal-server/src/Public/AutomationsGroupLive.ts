@@ -220,6 +220,7 @@ export const AutomationsGroupLive = HttpApiBuilder.group(PublicApi, "automations
         if (state === null || state._tag !== "Present") {
           return yield* AutomationNotFound.make({ automationId });
         }
+
         return state;
       });
 
@@ -246,6 +247,7 @@ export const AutomationsGroupLive = HttpApiBuilder.group(PublicApi, "automations
             sample: sampleFactsForEvent(spec.trigger.event),
           };
         }
+
         return {
           triggerType: `schedule:${spec.trigger.every}`,
           source: "synthetic" as const,
@@ -268,6 +270,7 @@ export const AutomationsGroupLive = HttpApiBuilder.group(PublicApi, "automations
             after: Option.fromNullishOr(query.cursor),
             take: query.limit ?? defaultAutomationsPageSize,
           });
+
           return {
             items: page.entries.map(toPublicTemplate),
             nextCursor: page.cursor,
@@ -307,6 +310,7 @@ export const AutomationsGroupLive = HttpApiBuilder.group(PublicApi, "automations
             updatedAt: now,
           };
           yield* templateStore.putTemplate(row);
+
           return toPublicTemplate(row);
         }),
       )
@@ -323,6 +327,7 @@ export const AutomationsGroupLive = HttpApiBuilder.group(PublicApi, "automations
           if (found === null) {
             return yield* AutomationTemplateNotFound.make({ templateId: params.templateId });
           }
+
           return toPublicTemplate(found);
         }),
       )
@@ -352,6 +357,7 @@ export const AutomationsGroupLive = HttpApiBuilder.group(PublicApi, "automations
             updatedAt: now,
           };
           yield* templateStore.putTemplate(updated);
+
           return toPublicTemplate(updated);
         }),
       )
@@ -706,6 +712,7 @@ export const AutomationsGroupLive = HttpApiBuilder.group(PublicApi, "automations
           const state = yield* automations.WorkspaceControls.get(workspaceId, asCaller).pipe(
             answer({}),
           );
+
           return state ?? initialControls;
         }),
       )
@@ -739,6 +746,7 @@ export const AutomationsGroupLive = HttpApiBuilder.group(PublicApi, "automations
           const state = yield* automations.WorkspaceControls.get(workspaceId, asCaller).pipe(
             answer({}),
           );
+
           return state ?? initialControls;
         }),
       )
@@ -776,6 +784,7 @@ export const AutomationsGroupLive = HttpApiBuilder.group(PublicApi, "automations
           const state = yield* automations.WorkspaceControls.get(workspaceId, asCaller).pipe(
             answer({}),
           );
+
           return state ?? initialControls;
         }),
       )
@@ -814,6 +823,7 @@ export const AutomationsGroupLive = HttpApiBuilder.group(PublicApi, "automations
           const asCaller = { headers: atSurface("api", request.headers) };
           // Enforce automations:read permission via a minimal list query
           yield* automations.ListAutomations({}, { ...asCaller, take: 1 }).pipe(answer({}));
+
           return automationCatalog;
         }),
       )
@@ -834,6 +844,7 @@ export const AutomationsGroupLive = HttpApiBuilder.group(PublicApi, "automations
               },
             )
             .pipe(answer({}));
+
           return {
             items: page.entries.map(toPublicAction),
             nextCursor: page.cursor,
@@ -855,6 +866,7 @@ export const AutomationsGroupLive = HttpApiBuilder.group(PublicApi, "automations
             payload.sample !== undefined
               ? payload.sample
               : (yield* sampleFor(workspaceId, spec)).sample;
+
           const result = simulateAutomation(spec, resolved);
           return { ...result, sample: resolved };
         }),
@@ -877,6 +889,7 @@ export const AutomationsGroupLive = HttpApiBuilder.group(PublicApi, "automations
               },
             )
             .pipe(answer({}));
+
           return {
             items: page.entries.map(toSummaryFromRow),
             nextCursor: page.cursor,
@@ -918,6 +931,7 @@ export const AutomationsGroupLive = HttpApiBuilder.group(PublicApi, "automations
               }),
             );
           const created = yield* readDetails(automationId, asCaller).pipe(Effect.orDie);
+
           return toSummaryFromView(created);
         }),
       )
@@ -927,6 +941,7 @@ export const AutomationsGroupLive = HttpApiBuilder.group(PublicApi, "automations
           yield* workspaceOf(request.headers, headers["peal-workspace"]);
           const asCaller = { headers: atSurface("api", request.headers) };
           const details = yield* readDetails(params.automationId, asCaller);
+
           return toSummaryFromView(details);
         }),
       )
@@ -966,6 +981,7 @@ export const AutomationsGroupLive = HttpApiBuilder.group(PublicApi, "automations
               }),
             );
           const updated = yield* readDetails(automationId, asCaller);
+
           return toSummaryFromView(updated);
         }),
       )
@@ -1016,6 +1032,7 @@ export const AutomationsGroupLive = HttpApiBuilder.group(PublicApi, "automations
             )
             .pipe(answer({ AutomationNotFound }));
           const details = yield* readDetails(automationId, asCaller);
+
           return toSummaryFromView(details);
         }),
       )
@@ -1042,6 +1059,7 @@ export const AutomationsGroupLive = HttpApiBuilder.group(PublicApi, "automations
             )
             .pipe(answer({ AutomationNotFound }));
           const details = yield* readDetails(automationId, asCaller);
+
           return toSummaryFromView(details);
         }),
       )
@@ -1063,6 +1081,7 @@ export const AutomationsGroupLive = HttpApiBuilder.group(PublicApi, "automations
               },
             )
             .pipe(answer({}));
+
           return {
             items: page.entries.map(toPublicRun),
             nextCursor: page.cursor,
@@ -1085,6 +1104,7 @@ export const AutomationsGroupLive = HttpApiBuilder.group(PublicApi, "automations
           ) {
             return yield* AutomationRunNotFound.make({ runId: params.runId });
           }
+
           return toPublicRun(state);
         }),
       )
@@ -1106,6 +1126,7 @@ export const AutomationsGroupLive = HttpApiBuilder.group(PublicApi, "automations
               },
             )
             .pipe(answer({}));
+
           return {
             items: page.entries.map(toPublicCheck),
             nextCursor: page.cursor,
@@ -1119,6 +1140,7 @@ export const AutomationsGroupLive = HttpApiBuilder.group(PublicApi, "automations
           const asCaller = { headers: atSurface("api", request.headers) };
           const details = yield* readDetails(params.automationId, asCaller);
           const resolved = yield* sampleFor(workspaceId, details.spec);
+
           return {
             automationId: details.automationId,
             ...resolved,
@@ -1135,6 +1157,7 @@ export const AutomationsGroupLive = HttpApiBuilder.group(PublicApi, "automations
             payload.sample !== undefined
               ? payload.sample
               : (yield* sampleFor(workspaceId, details.spec)).sample;
+
           const result = simulateAutomation(details.spec, resolved);
           return { ...result, sample: resolved };
         }),
@@ -1149,6 +1172,7 @@ export const AutomationsGroupLive = HttpApiBuilder.group(PublicApi, "automations
             payload.sample !== undefined
               ? payload.sample
               : (yield* sampleFor(workspaceId, details.spec)).sample;
+
           const result = simulateAutomation(details.spec, resolved);
           return { ...result, sample: resolved };
         }),
@@ -1206,6 +1230,7 @@ export const AutomationsGroupLive = HttpApiBuilder.group(PublicApi, "automations
               },
             )
             .pipe(answer({}));
+
           return {
             items: page.entries.map(toPublicApproval),
             nextCursor: page.cursor,
@@ -1227,6 +1252,7 @@ export const AutomationsGroupLive = HttpApiBuilder.group(PublicApi, "automations
           ) {
             return yield* AutomationApprovalNotFound.make({ approvalId });
           }
+
           return toPublicApproval(found);
         }),
       )
@@ -1287,6 +1313,7 @@ export const AutomationsGroupLive = HttpApiBuilder.group(PublicApi, "automations
           };
           yield* approvalStore.putApproval(updated);
           yield* resumeApprovedRun({ approval: updated, now });
+
           return toPublicApproval(updated);
         }),
       )
@@ -1342,6 +1369,7 @@ export const AutomationsGroupLive = HttpApiBuilder.group(PublicApi, "automations
           };
           yield* approvalStore.putApproval(updated);
           yield* finalizeRejectedApproval({ approval: updated, now });
+
           return toPublicApproval(updated);
         }),
       );

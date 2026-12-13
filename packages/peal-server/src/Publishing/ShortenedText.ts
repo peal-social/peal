@@ -54,6 +54,7 @@ export const ShortenerLive = Layer.effect(
   Effect.gen(function* () {
     const context = yield* Effect.context<Effect.Services<ReturnType<typeof create>>>();
     const { base } = yield* ShortLinkBase;
+
     return {
       shorten: (part) =>
         Option.match(base, {

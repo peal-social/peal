@@ -37,6 +37,7 @@ export const AnnouncementsLive = Layer.effect(
   Announcements,
   Effect.gen(function* () {
     const context = yield* Effect.context<Publishing | Issuing>();
+
     const notice = (fact: Fact, name: string, kind: InboxNoticeInput) =>
       Effect.flatMap(decodeKind(kind).pipe(Effect.orDie), (decoded) =>
         issueNotice({

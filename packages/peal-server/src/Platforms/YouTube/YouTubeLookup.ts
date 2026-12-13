@@ -19,6 +19,7 @@ const defaultRegion = "US";
  */
 export const youtubeLookup = Effect.gen(function* () {
   const http = yield* PlatformHttp;
+
   return (
     grant: Grant,
     ask: Ask,

@@ -37,6 +37,7 @@ export const ErasePersonLive = ErasePerson.toLayer(
     const outboxes = yield* Outbox;
     const welcomes = yield* Welcome;
     const inboxes = yield* Inbox;
+
     return Effect.fn(function* ({ key }) {
       yield* Activity.make({
         name: "deadlines",

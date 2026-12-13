@@ -45,6 +45,7 @@ export const signUp = (name: string) =>
         new Error(`sign-up answered ${response.status}: ${JSON.stringify(body)}`),
       );
     const { user } = yield* Schema.decodeUnknownEffect(SignedUp)(body);
+
     return {
       userId: UserId.make(user.id),
       cookie: Cookies.toCookieHeader(response.cookies),
@@ -85,6 +86,7 @@ export const openWorkspace = (workspaceId: string, ownerName = `owner-${workspac
       },
       { headers: browser(owner), consistency: "strong" },
     );
+
     return owner;
   }).pipe(Effect.orDie);
 
@@ -97,6 +99,7 @@ export const join = (workspaceId: string, role: Role, name: string) =>
       { workspaceId: WorkspaceId.make(workspaceId), userId: person.userId, role },
       { consistency: "strong" },
     );
+
     return person;
   }).pipe(Effect.orDie);
 

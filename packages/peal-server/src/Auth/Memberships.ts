@@ -24,6 +24,7 @@ export const MembershipsLive = Layer.effect(
   Effect.gen(function* () {
     const access = yield* AccessInternalApi.Client;
     const addresses = yield* InviteeAddresses;
+
     return {
       isMember: (userId, workspaceId) =>
         access.Standing.get(WorkspaceId.make(workspaceId)).pipe(
@@ -36,6 +37,7 @@ export const MembershipsLive = Layer.effect(
           const digest = yield* addresses.digestOf(email);
           const invitation = yield* access.Invitations.get(InvitationId.make(invitationId));
           const now = yield* DateTime.now;
+
           return (
             invitation?._tag === "Pending" &&
             invitation.addressDigest === digest &&

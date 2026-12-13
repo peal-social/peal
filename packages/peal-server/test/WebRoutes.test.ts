@@ -59,6 +59,7 @@ const call = (
       body === undefined ? base : HttpClientRequest.bodyText(base, body, "application/json");
     const response = yield* HttpClient.execute(request);
     const text = yield* response.text;
+
     const json: any = text === "" ? undefined : JSON.parse(text);
     return { status: response.status, cookies: response.headers["set-cookie"] ?? "", body: json };
   }).pipe(Effect.orDie);

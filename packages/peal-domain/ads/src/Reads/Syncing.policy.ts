@@ -31,6 +31,7 @@ export const SyncingLive = Syncing.toLayer(
     const adAccounts = yield* AdAccount;
     const insights = yield* Insights;
     const ledger = yield* AccountLedger.Progress;
+
     return Effect.fn(function* ({ source, event, envelope }) {
       if ((yield* adAccounts.get(source))._tag !== "Connected") return;
       // Ledger lagging behind: die so the policy inbox retries with backoff

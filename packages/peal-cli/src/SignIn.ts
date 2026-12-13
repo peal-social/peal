@@ -75,6 +75,7 @@ const credentialsPath = Effect.gen(function* () {
       Config.map(Config.String("HOME"), (home) => path.join(home, ".config", "peal")),
     ),
   );
+
   return { directory, file: path.join(directory, "credentials.json") };
 });
 
@@ -195,6 +196,7 @@ export const withFileLock = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
         yield* release(ownerFile);
         return yield* LockContended.make();
       }
+
       return ownerFile;
     });
     // Every 20 ms for up to 10 s, past which a lock left behind is stale.
@@ -216,6 +218,7 @@ export const changeFile = <A>(
     Effect.gen(function* () {
       const [next, result] = change(yield* readFile);
       if (next !== undefined) yield* writeFile(next);
+
       return result;
     }),
   );
@@ -411,6 +414,7 @@ export const savedAccessToken = Effect.gen(function* () {
   ) {
     yield* revoke(base, next.refreshToken);
   }
+
   return Option.map(Option.fromUndefinedOr(kept), (entry) => Redacted.make(entry.accessToken));
 }).pipe(
   Effect.provide(FetchHttpClient.layer),

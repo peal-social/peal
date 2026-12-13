@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
+import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { AutomationKind } from "../RuleSpec.ts";
@@ -213,7 +214,7 @@ export const builtInTemplates: ReadonlyArray<TemplateRow> = [
 ];
 
 /** Recursively replace `{{key}}` placeholders inside a template spec using per-target override values. */
-export const materializeTemplateSpec = <T, O extends Readonly<Record<string, unknown>>>(
+export const materializeTemplateSpec = <T, O extends Readonly<globalThis.Record<string, unknown>>>(
   value: T,
   overrides: O,
 ): unknown => {
@@ -235,9 +236,7 @@ export const materializeTemplateSpec = <T, O extends Readonly<Record<string, unk
     return value.map((item) => materializeTemplateSpec(item, overrides));
   }
   if (Predicate.isObject(value)) {
-    return Object.fromEntries(
-      Object.entries(value).map(([k, v]) => [k, materializeTemplateSpec(v, overrides)]),
-    );
+    return Record.map(value, (v) => materializeTemplateSpec(v, overrides));
   }
   return value;
 };

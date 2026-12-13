@@ -27,8 +27,10 @@ export class Unread extends Domain.Query(
 export const UnreadLive = Unread.toLayer(
   Effect.gen(function* () {
     const index = yield* NoticeIndex;
+
     return Effect.fn(function* (input) {
       yield* owner(input.userId, false);
+
       return { count: yield* index.unread(input.userId) };
     });
   }),

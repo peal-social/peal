@@ -122,6 +122,7 @@ export const TermsLive = Layer.effect(
           ),
           Effect.orDie,
         );
+
         const metered: TermsValue = { _tag: "Metered", poolId: customerId, claim };
         return {
           terms: metered,

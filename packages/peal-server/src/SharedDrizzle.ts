@@ -161,6 +161,7 @@ export const SharedDrizzleLive = <E, R>(
         },
       });
       const scope = yield* Effect.scope;
+
       return SharedDrizzle.of(makeHandle(db, scope));
     }),
   );
@@ -185,5 +186,6 @@ export const sharedDrizzle = <E, R>(
       },
     });
     const scope = yield* Effect.scope;
+
     return makeHandle(db, scope);
   });

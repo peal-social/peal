@@ -306,6 +306,7 @@ describe("Blogs ClearanceLive per-attempt hold isolation (C-07)", () => {
               change: { _tag: "Update", change: 1, content: req1Content, held: [assetId] },
             };
             yield* Deferred.succeed(req1Committed, undefined);
+
             return "committed" as const;
           }) as never,
           opts1,

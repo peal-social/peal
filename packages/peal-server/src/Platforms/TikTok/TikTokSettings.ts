@@ -29,6 +29,7 @@ export const tiktokSettings: Effect.Effect<TikTokSettings | null, Config.ConfigE
     if (Option.exists(pullFrom, (url) => url === null || url.protocol !== "https:")) {
       return yield* Effect.die(new Error("TIKTOK_MEDIA_URL_PREFIX is not an HTTPS URL"));
     }
+
     return {
       clientKey: client.clientId,
       clientSecret: client.clientSecret,

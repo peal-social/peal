@@ -31,6 +31,7 @@ export const PausingLive = Pausing.toLayer(
     const boosts = yield* Boost;
     const network = yield* Network;
     const gate = yield* Gate;
+
     return Effect.fn(function* ({ key, boostId }) {
       const { settlePending, start, sent } = callsOf(boostId, `Pausing/${key}`, {
         boosts,

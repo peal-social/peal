@@ -285,6 +285,7 @@ export const OutsideFromConfig: Layer.Layer<OutsideServices> = Layer.unwrap(
     const realMetrics = RealMetrics.pipe(Layer.provide(reach));
     const realNetworks = RealNetworks.pipe(Layer.provide(reach));
     const hasIndexDb = Option.isSome(yield* Config.option(indexDatabaseUrl));
+
     const layer = Layer.mergeAll(
       PaymentsLive,
       SocialAccountGateLive,

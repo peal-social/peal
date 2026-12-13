@@ -19,6 +19,7 @@ export class StaffLedger extends Domain.Projection(
 export const StaffLedgerLive = StaffLedger.toLayer(
   Effect.gen(function* () {
     const index = yield* StaffIndex;
+
     return {
       write: Effect.fn(function* (batch) {
         yield* index.insert(

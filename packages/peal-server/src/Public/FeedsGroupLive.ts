@@ -45,6 +45,7 @@ const prepare = <T>(
       body,
       within,
     );
+
     return {
       workspaceId,
       idOf: keys.idOf,
@@ -114,6 +115,7 @@ const readFeed = (feedId: string, headers: Headers.Headers, publishing: Publishi
     if (state === null || state._tag !== "Following") {
       return yield* FeedNotFound.make({ feedId });
     }
+
     return feedFrom(parsed.value, state);
   });
 
@@ -123,6 +125,7 @@ export const FeedsGroupLive = HttpApiBuilder.group(
   Effect.fn(function* (handlers) {
     const publishing = yield* PublishingApi.Client;
     const answers = yield* PostAnswers;
+
     return handlers
       .handle(
         "list",
@@ -139,6 +142,7 @@ export const FeedsGroupLive = HttpApiBuilder.group(
               ),
             { concurrency: 8 },
           );
+
           return { items: cards.flat() };
         }),
       )
@@ -179,6 +183,7 @@ export const FeedsGroupLive = HttpApiBuilder.group(
               { headers: atSurface("api", request.headers) },
             )
             .pipe(answer({ FeedAddressRefused, FeedTemplateInvalid }));
+
           return preview._tag === "Failed"
             ? { status: "failed" as const, failure: preview.failure }
             : {
@@ -303,6 +308,7 @@ export const FeedsGroupLive = HttpApiBuilder.group(
           if (state === null || state.workspaceId === null) {
             return yield* FeedNotFound.make({ feedId: params.feedId });
           }
+
           return {
             items: state.items.map((item) => ({
               digest: item.digest,

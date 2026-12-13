@@ -194,6 +194,7 @@ export const ChangeTargetLive = ChangeTarget.toLayer(
             part.index,
             attempt,
           );
+
           return after === undefined
             ? ({ _tag: "Stopped" } as Called)
             : yield* found(after, part, attempt);

@@ -52,11 +52,13 @@ export const InboxMeterLive = Layer.effect(
   Effect.gen(function* () {
     const billing = yield* BillingInternalApi.Client;
     const context = yield* Effect.context<PayerClients>();
+
     const book = (workspaceId: WorkspaceId, meter: "xApi") =>
       Effect.gen(function* () {
         const month = CalendarMonth.make(
           DateTime.formatIsoDateUtc(yield* DateTime.now).slice(0, 7),
         );
+
         return { workspaceId, customerId: yield* payerOf(workspaceId), month, meter, units: 1 };
       });
     return InboxMeter.of({

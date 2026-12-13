@@ -1,6 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
 import { memberInPerson, memberWith } from "peal-domain-shared/Permission";
@@ -87,9 +88,6 @@ const membersOf = (s: WorkspaceState): Membership => (s._tag === "Active" ? s.me
 const whileActive = (s: WorkspaceState, f: (active: Active) => Active): WorkspaceState =>
   s._tag === "Active" ? f(s) : s;
 
-const without = <A>(record: Readonly<Record<string, A>>, key: string): Record<string, A> =>
-  Object.fromEntries(Object.entries(record).filter(([id]) => id !== key));
-
 /** The role `userId` holds, or MemberNotFound. */
 const roleIn = (s: WorkspaceState, userId: UserId) => {
   const role = membersOf(s)[userId];
@@ -136,6 +134,7 @@ export class Workspace extends Domain.Aggregate(
       AddMember: Effect.fn(function* (s, cmd) {
         yield* active(s);
         if (membersOf(s)[cmd.userId] !== undefined) return yield* AlreadyMember.make();
+
         return [MemberAdded.make({ userId: cmd.userId, role: cmd.role })];
       }),
       ChangeRole: Effect.fn(function* (s, cmd) {
@@ -145,6 +144,7 @@ export class Workspace extends Domain.Aggregate(
         if (from === "owner" || cmd.role === "owner")
           yield* memberWith(manageOwners, cmd.workspaceId);
         yield* keepsAnOwner(s, from, cmd.role);
+
         return [RoleChanged.make({ userId: cmd.userId, role: cmd.role })];
       }),
       RemoveMember: Effect.fn(function* (s, cmd) {
@@ -162,6 +162,7 @@ export class Workspace extends Domain.Aggregate(
           if (role === "owner") yield* memberWith(manageOwners, cmd.workspaceId);
         }
         yield* keepsAnOwner(s, role, null);
+
         return [MemberRemoved.make({ userId: cmd.userId })];
       }),
       RequireTwoStep: Effect.fn(function* (s, cmd) {
@@ -171,17 +172,20 @@ export class Workspace extends Domain.Aggregate(
         if (cmd.required && !(actor.via?._tag === "Session" && actor.via.secondFactor)) {
           return yield* SecondFactorRequired.make();
         }
+
         return [TwoStepRequirementSet.make({ required: cmd.required })];
       }),
       RenameWorkspace: Effect.fn(function* (s, cmd) {
         yield* memberWith(updateWorkspace, cmd.workspaceId);
         const w = yield* active(s);
+
         return w.name === cmd.name ? [] : [WorkspaceRenamed.make({ name: cmd.name })];
       }),
       CancelInvitation: Effect.fn(function* (s, cmd) {
         yield* memberWith(cancelInvitations, cmd.workspaceId);
         if (s._tag !== "Active" || s.invitations[cmd.invitationId] === undefined)
           return yield* InvitationNotFound.make();
+
         return [InvitationCancelled.make({ invitationId: cmd.invitationId })];
       }),
       DeleteWorkspace: Effect.fn(function* (s, cmd) {
@@ -200,6 +204,7 @@ export class Workspace extends Domain.Aggregate(
         }
         const owner = yield* memberInPerson(deleteWorkspace, cmd.workspaceId);
         if (w.name !== cmd.name) return yield* NameMismatch.make();
+
         return [...ended, WorkspaceDeleted.make({ deletedBy: owner.userId })];
       }),
       ExpireInvitation: (s, cmd, { now }) => {
@@ -222,6 +227,7 @@ export class Workspace extends Domain.Aggregate(
         const { members: allowed } = yield* Allowance;
         if (allowed !== null && Object.keys(s.members).length + 1 > allowed)
           return yield* NoRoom.make({ allowed });
+
         return [
           InvitationAccepted.make({
             invitationId: cmd.invitationId,
@@ -255,7 +261,7 @@ export class Workspace extends Domain.Aggregate(
       RoleChanged: (s, e) =>
         whileActive(s, (w) => ({ ...w, members: { ...w.members, [e.userId]: e.role } })),
       MemberRemoved: (s, e) =>
-        whileActive(s, (w) => ({ ...w, members: without(w.members, e.userId) })),
+        whileActive(s, (w) => ({ ...w, members: Record.remove(w.members, e.userId) })),
       TwoStepRequirementSet: (s, e) =>
         whileActive(s, (w) => ({ ...w, twoStepRequired: e.required })),
       WorkspaceRenamed: (s, e) => whileActive(s, (w) => ({ ...w, name: e.name })),
@@ -284,9 +290,15 @@ export class Workspace extends Domain.Aggregate(
           },
         })),
       InvitationCancelled: (s, e) =>
-        whileActive(s, (w) => ({ ...w, invitations: without(w.invitations, e.invitationId) })),
+        whileActive(s, (w) => ({
+          ...w,
+          invitations: Record.remove(w.invitations, e.invitationId),
+        })),
       InvitationExpired: (s, e) =>
-        whileActive(s, (w) => ({ ...w, invitations: without(w.invitations, e.invitationId) })),
+        whileActive(s, (w) => ({
+          ...w,
+          invitations: Record.remove(w.invitations, e.invitationId),
+        })),
       WorkspaceDeleted: (s) =>
         s._tag === "Active"
           ? {
@@ -299,7 +311,7 @@ export class Workspace extends Domain.Aggregate(
         whileActive(s, (w) => ({
           ...w,
           members: { ...w.members, [e.userId]: e.role },
-          invitations: without(w.invitations, e.invitationId),
+          invitations: Record.remove(w.invitations, e.invitationId),
         })),
     },
     reply: {

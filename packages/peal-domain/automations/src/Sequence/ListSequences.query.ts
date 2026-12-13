@@ -32,6 +32,7 @@ export class ListSequences extends Domain.Query(
 export const ListSequencesLive = ListSequences.toLayer(
   Effect.gen(function* () {
     const store = yield* SequenceStore;
+
     return Effect.fn(function* (input, page) {
       const actor = yield* memberWith(readAutomations);
       return yield* store.pageSequences({

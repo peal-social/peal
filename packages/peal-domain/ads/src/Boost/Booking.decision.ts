@@ -93,6 +93,7 @@ export class Booking extends Domain.Decision(RequestBoost, {
       committed: amount,
     });
     if (admitted._tag !== "SpendCommitted") return yield* admitted;
+
     const order: Order = {
       workspaceId,
       adAccountId: cmd.adAccountId,

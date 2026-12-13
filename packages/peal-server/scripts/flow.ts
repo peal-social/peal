@@ -99,6 +99,7 @@ const json = <T>(method: "GET" | "POST", path: string, headers: Record<string, s
     const text = yield* response.text;
     // Read as anything: the checks look into it as they please.
     const read: any = text === "" ? null : yield* Schema.decodeEffect(JsonText)(text);
+
     return { status: response.status, body: read };
   }).pipe(Effect.provide(FetchHttpClient.layer), Effect.orDie);
 
@@ -235,6 +236,7 @@ const flow = (name: string, mode: { readonly _tag: "answer" | "lose" }) =>
           page.entries.some((entry) => entry.action === action && entry.result === "success"),
         ),
       );
+
       return {
         workspaceId,
         headers,
@@ -362,6 +364,7 @@ const wave = Effect.gen(function* () {
       target?.status._tag === "Published",
       target?.status,
     );
+
     return target?.status._tag === "Published" ? (target.status.platformPostId ?? "") : "";
   }).pipe(Effect.provide(waveClients));
 
@@ -556,6 +559,7 @@ const wave = Effect.gen(function* () {
         Effect.as("accepted"),
         Effect.catch((error) => Effect.succeed(String((error as { readonly _tag?: string })._tag))),
       );
+
     return {
       followed: followed.entries.length > 0,
       answered,
@@ -617,6 +621,7 @@ Effect.gen(function* () {
     const edited = yield* waitFor(targetOf, (target) => target?.editedAt !== undefined);
     yield* publishing.UnpublishTarget({ postId, targetId }, { headers, consistency: "strong" });
     const removed = yield* waitFor(targetOf, (target) => target?.removedAt !== undefined);
+
     return { edited: edited?.editedAt !== undefined, removed: removed?.removedAt !== undefined };
   }).pipe(Effect.provide(clients));
   const afterChanges = yield* byKind;
@@ -679,6 +684,7 @@ Effect.gen(function* () {
       if (state?._tag === "Created" && state.status._tag === "Scheduled")
         times.push(DateTime.toEpochMillis(state.status.schedule.at));
     }
+
     return times;
   }).pipe(Effect.provide(clients));
   yield* check(

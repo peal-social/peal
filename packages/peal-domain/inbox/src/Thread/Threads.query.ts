@@ -53,6 +53,7 @@ export class Threads extends Domain.Query(
 export const ThreadsLive = Threads.toLayer(
   Effect.gen(function* () {
     const index = yield* ThreadIndex;
+
     return Effect.fn(function* (input, page) {
       const actor = yield* memberActing(readInbox);
       if (actor._tag !== "Member") return yield* MissingPermission.make({ permission: readInbox });

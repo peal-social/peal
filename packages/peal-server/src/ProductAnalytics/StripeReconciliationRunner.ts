@@ -80,6 +80,7 @@ const paginateStripe = <T extends { readonly id?: string | undefined }, E>(
       cursor = res.data[res.data.length - 1]?.id;
       if (cursor === undefined) break;
     }
+
     return items;
   });
 
@@ -470,6 +471,7 @@ export const runReconciliationWith = (
         orphanedBillingAccounts: report.orphanedBillingAccounts.length,
       }),
     );
+
     return report;
   }).pipe(
     Effect.catchCause((cause) =>

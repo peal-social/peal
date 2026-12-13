@@ -29,6 +29,7 @@ export const CompletionLive = Completion.toLayer(
     const followUps = yield* FollowUp;
     const rules = yield* FollowUpRule;
     const posts = yield* Post;
+
     return Effect.fn(function* ({ source }) {
       const followUp = yield* followUps.get(source);
       if (followUp._tag !== "Kept" || !isOver(followUp.status)) return;

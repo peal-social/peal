@@ -60,6 +60,7 @@ export class Outbox extends Context.Service<
 export const MemoryAuthMail = Layer.effectContext(
   Effect.gen(function* () {
     const sent = yield* Ref.make<ReadonlyArray<AuthMessage>>([]);
+
     return Context.make(AuthMail, {
       send: (message) => Ref.update(sent, (all) => [...all, message]),
     }).pipe(Context.add(Outbox, { messages: Ref.get(sent) }));

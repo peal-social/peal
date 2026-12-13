@@ -80,6 +80,7 @@ export const GmailLabelProvider = () =>
         );
       }
       const found = yield* findByName(olds.userId, olds.name);
+
       if (found?.id === undefined) return undefined;
       return Unowned(toAttributes(olds.userId, found));
     }),

@@ -37,6 +37,7 @@ export class CreditProblem extends Domain.Aggregate(
       SettleCreditProblem: Effect.fn(function* (s, cmd) {
         const staff = yield* staffOnly();
         if (!s.recorded) return yield* CreditProblemNotFound.make({ key: cmd.key });
+
         return s.settled
           ? []
           : [

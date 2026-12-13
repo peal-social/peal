@@ -344,6 +344,7 @@ export const slackAdapter = (settings: SlackSettings) =>
           .filter((scope) => scope !== "");
         if (!slackScopes.every((scope) => scopes.includes(scope)))
           return yield* SignInRefused.make({ reason: "denied" });
+
         const accountId = `${team.id}/${webhook.channel_id}`;
         const name = team.name?.trim() ?? "";
         const reached: Reached = {
@@ -415,6 +416,7 @@ export const slackAdapter = (settings: SlackSettings) =>
         );
         // "Slack will return HTTP 200 if the upload is successful."
         if (answer.status !== 200) return yield* Unavailable.make({ code: `http${answer.status}` });
+
         const uploaded: UploadedFile = { id: ticket.file_id, altText: altTextOf(attached.altText) };
         return uploaded;
       });
@@ -433,6 +435,7 @@ export const slackAdapter = (settings: SlackSettings) =>
           Effect.mapError((failure) => plainFailure(failure)),
         );
         if (!Duration.isZero(settle)) yield* Effect.sleep(settle);
+
         return uploaded;
       });
 
@@ -505,6 +508,7 @@ export const slackAdapter = (settings: SlackSettings) =>
           platformPostId,
           permalink: yield* permalinkOf(token, posted.channel, posted.ts),
         };
+
         return outcome;
       });
 
@@ -531,6 +535,7 @@ export const slackAdapter = (settings: SlackSettings) =>
         const message = messageOf(call.platformPostId);
         if (Option.isNone(message) || message.value.channel !== channel)
           return yield* ContentRefused.make({ code: "invalidPlatformId" });
+
         return message.value;
       });
 
@@ -550,6 +555,7 @@ export const slackAdapter = (settings: SlackSettings) =>
           ),
         );
         yield* deleteFiles(token, message.files);
+
         return { alreadyGone: gone };
       });
 

@@ -14,6 +14,7 @@ export class Dispatch extends Domain.Policy(
 export const DispatchLive = Dispatch.toLayer(
   Effect.gen(function* () {
     const sends = yield* SendEmail;
+
     return Effect.fn(function* ({ source, event }) {
       yield* sends.start(event.emailId, { userId: source.id, noticeIds: event.noticeIds });
     });

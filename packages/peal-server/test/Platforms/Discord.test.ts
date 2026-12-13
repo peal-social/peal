@@ -28,12 +28,14 @@ const setUp = Effect.gen(function* () {
   const signIn = adapter.signIn;
   if (signIn._tag !== "Secret")
     return yield* Effect.die("Discord connects with a webhook's address");
+
   return { discord, http, adapter, signIn };
 });
 
 const connected = Effect.gen(function* () {
   const set = yield* setUp;
   const reached = yield* set.signIn.connect({ identifier: "", secret: address });
+
   return { ...set, reached, secret: reached.secret as Secret };
 });
 

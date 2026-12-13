@@ -72,6 +72,7 @@ export const ApiKeyProvider = () =>
     // The tokens are gone: what nuke needs is the id, the rest says so.
     list: Effect.fn(function* () {
       const keys = yield* allKeys;
+
       return Array.from(keys, (key) => ({
         apiKeyId: key.id,
         name: key.name,
@@ -96,6 +97,7 @@ export const ApiKeyProvider = () =>
       // Without state there is no token to give back: nothing to adopt.
       if (output === undefined) return undefined;
       const live = yield* findById(output.apiKeyId);
+
       return live === undefined ? undefined : { ...output, name: live.name };
     }),
 
@@ -137,6 +139,7 @@ export const ApiKeyProvider = () =>
       if (live.name !== news.name) {
         yield* Resend.updateApiKey({ api_key_id: live.id, name: news.name });
       }
+
       return { ...output, name: news.name };
     }),
 

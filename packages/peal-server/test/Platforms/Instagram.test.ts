@@ -61,6 +61,7 @@ const setUp = (
       login: way,
     });
     if (account === undefined) return yield* Effect.die("one account reached");
+
     const store = way === "instagramLogin" ? instagram.login : instagram.page;
     return {
       facebook,

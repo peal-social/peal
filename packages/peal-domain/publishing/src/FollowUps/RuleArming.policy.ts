@@ -23,6 +23,7 @@ export const RuleArmingLive = RuleArming.toLayer(
     const rules = yield* FollowUpRule;
     const posts = yield* Post;
     const arm = yield* Armer;
+
     return Effect.fn(function* ({ source, event }) {
       if (event.scope._tag !== "Post") return;
       const rule = yield* rules.get(source);

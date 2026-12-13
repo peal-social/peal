@@ -72,6 +72,7 @@ export const readAppImagesSettings = Effect.gen(function* () {
   const tagLatest = yield* Config.Boolean("PEAL_APP_IMAGES_TAG_LATEST").pipe(
     Config.withDefault(Option.isSome(pusher)),
   );
+
   return {
     version,
     revision,

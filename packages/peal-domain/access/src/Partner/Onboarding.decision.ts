@@ -45,6 +45,7 @@ export class Onboarding extends Domain.Decision(AddCustomer, {
     if (workspace.state._tag !== "Absent" || id.state._tag !== "Free")
       return yield* WorkspaceExists.make();
     if (claim.state._tag !== "Free") return yield* SlugTaken.make();
+
     return [
       partner.record(
         CustomerAdded.make({

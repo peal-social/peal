@@ -26,6 +26,7 @@ export class PeriodDeadlines extends Domain.Policy(
 export const PeriodDeadlinesLive = PeriodDeadlines.toLayer(
   Effect.gen(function* () {
     const periods = yield* Period;
+
     return Effect.fn(function* ({ source }) {
       const { customerId, month } = periodOf(source.id);
       yield* periods.schedule(ClosePeriod.make({ customerId, month }), {

@@ -134,6 +134,7 @@ export const metaInsightsFromReader = (reader: MetaDeepInsightsReader) =>
               mapNotFound: () => PostNotFound.make({ postId }),
               run: (call) => reader.facebookPostReactions(call, platformPostId),
             });
+
             return { platformPostId, ...data };
           }).pipe(Effect.provide(context)),
       });
@@ -144,6 +145,7 @@ export const MetaInsightsLive = Layer.unwrap(
   Effect.gen(function* () {
     const settings = yield* metaSettings.pipe(Effect.orDie);
     const reader = yield* metaDeepInsights({ meta: settings.meta, hosts: settings.hosts });
+
     return metaInsightsFromReader(reader);
   }),
 );

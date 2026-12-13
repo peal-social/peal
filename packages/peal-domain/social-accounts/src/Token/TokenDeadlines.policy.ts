@@ -30,6 +30,7 @@ export class TokenDeadlines extends Domain.Policy(
 export const TokenDeadlinesLive = TokenDeadlines.toLayer(
   Effect.gen(function* () {
     const accounts = yield* Account;
+
     return Effect.fn(function* ({ source, event }) {
       const accountId = source.id;
       const { generation, lifetime } = event;

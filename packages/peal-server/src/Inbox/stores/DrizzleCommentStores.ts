@@ -52,6 +52,7 @@ export const DrizzleThreadIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<st
     ThreadIndex,
     Effect.gen(function* () {
       const { db, run } = yield* pool(url);
+
       const dueOf = (row: typeof threads.$inferSelect) =>
         ({
           threadId: row.threadId,
@@ -194,6 +195,7 @@ export const DrizzleThreadIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<st
                 .orderBy(desc(threads.publishedAt), desc(threads.threadId))
                 .limit(page.take + 1),
             );
+
             const listed = rows.map(
               ({ thread, comments: count, openComments, unanswered, lastCommentAt }): ThreadRow => {
                 const due = dueOf(thread);
@@ -248,6 +250,7 @@ export const DrizzleCommentStore = <E, R>(url: Effect.Effect<Redacted.Redacted<s
     CommentStore,
     Effect.gen(function* () {
       const { db, run } = yield* pool(url);
+
       return {
         write: (read) =>
           Effect.gen(function* () {
@@ -413,6 +416,7 @@ export const DrizzleCommentStore = <E, R>(url: Effect.Effect<Redacted.Redacted<s
                 .orderBy(desc(comments.writtenAt), desc(comments.commentId))
                 .limit(page.take + 1),
             );
+
             const listed = rows.map(({ comment, answered, archived }): CommentRow => {
               const fact = factOf(comment);
               return {
@@ -458,6 +462,7 @@ export const DrizzleReviewStore = <E, R>(url: Effect.Effect<Redacted.Redacted<st
     ReviewStore,
     Effect.gen(function* () {
       const { db, run } = yield* pool(url);
+
       return {
         write: (read) =>
           Effect.gen(function* () {
@@ -527,6 +532,7 @@ export const DrizzleReviewStore = <E, R>(url: Effect.Effect<Redacted.Redacted<st
                   ),
               );
             }
+
             return { received };
           }),
         facts: (reviewId) =>
@@ -645,6 +651,7 @@ export const DrizzleReviewLocations = <E, R>(url: Effect.Effect<Redacted.Redacte
     ReviewLocations,
     Effect.gen(function* () {
       const { db, run } = yield* pool(url);
+
       return {
         follow: (socialAccountId, workspaceId, at) =>
           run(
@@ -706,6 +713,7 @@ export const DrizzleMentionStore = <E, R>(url: Effect.Effect<Redacted.Redacted<s
     MentionStore,
     Effect.gen(function* () {
       const { db, run } = yield* pool(url);
+
       return {
         upsert: (items) =>
           Effect.gen(function* () {
@@ -778,6 +786,7 @@ export const DrizzleMentionStore = <E, R>(url: Effect.Effect<Redacted.Redacted<s
                   }),
               );
             }
+
             return { received };
           }),
         get: (mentionId) =>

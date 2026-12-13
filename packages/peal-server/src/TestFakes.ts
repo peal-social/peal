@@ -55,6 +55,7 @@ const isJob = (name: string | undefined): name is JobName =>
 export const TestFakeRoutes = Layer.unwrap(
   Effect.gen(function* () {
     const { guarded } = yield* guardTestRoutes;
+
     return Layer.mergeAll(
       HttpRouter.add(
         "POST",
@@ -64,6 +65,7 @@ export const TestFakeRoutes = Layer.unwrap(
             const { name } = yield* HttpRouter.params;
             if (!isJob(name)) return notFound;
             yield* runNow(name);
+
             return HttpServerResponse.empty({ status: 204 });
           }),
         ),
@@ -103,6 +105,7 @@ export const TestFakeRoutes = Layer.unwrap(
                 },
               ]),
             );
+
             return HttpServerResponse.empty({ status: 204 });
           }).pipe(Effect.orElseSucceed(() => badRequest)),
         ),

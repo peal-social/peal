@@ -38,6 +38,7 @@ const appOf = (prefix: string) =>
       return yield* Effect.die(new Error(`${prefix}_APP_ID and ${prefix}_APP_SECRET go together`));
     if (!appIdPattern.test(id))
       return yield* Effect.die(new Error(`${prefix}_APP_ID is not an app id`));
+
     const app: MetaApp = { appId: id, appSecret: Redacted.make(secret) };
     return app;
   });
@@ -116,5 +117,6 @@ export const metaSettings = Effect.gen(function* () {
       new Error("META_INSTAGRAM_CONFIG_ID needs META_APP_ID and META_APP_SECRET"),
     );
   }
+
   return settings;
 }).pipe(Effect.orDie);

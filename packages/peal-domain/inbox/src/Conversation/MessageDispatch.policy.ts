@@ -25,6 +25,7 @@ export const MessageDispatchLive = MessageDispatch.toLayer(
   Effect.gen(function* () {
     const conversations = yield* Conversation;
     const deliveries = yield* MessageDelivery;
+
     return Effect.fn(function* ({ source, event }) {
       yield* deliveries.start(event.messageId, {
         conversationId: source.id,

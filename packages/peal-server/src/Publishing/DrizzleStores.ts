@@ -149,6 +149,7 @@ export const DrizzlePostIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
     PostIndex,
     Effect.gen(function* () {
       const { db, run } = yield* sharedDrizzle(url);
+
       return {
         insert: (row, targets) =>
           run(
@@ -224,10 +225,7 @@ export const DrizzlePostIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
                 and(
                   // As the partial index `posts_first_line_unknown` says it, for any plan.
                   sql`${posts.firstLineKnown} = false`,
-                  ...Option.match(after, {
-                    onNone: () => [],
-                    onSome: (end) => [gt(posts.postId, end)],
-                  }),
+                  ...Option.toArray(Option.map(after, (end) => gt(posts.postId, end))),
                 ),
               )
               .orderBy(asc(posts.postId))
@@ -256,10 +254,7 @@ export const DrizzlePostIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
                   and(
                     eq(posts.workspaceId, workspaceId),
                     ...conditionsOf(filter),
-                    ...Option.match(page.after, {
-                      onNone: () => [],
-                      onSome: (end) => [afterEnd(end)],
-                    }),
+                    ...Option.toArray(Option.map(page.after, afterEnd)),
                   ),
                 )
                 .orderBy(...orderOf(sort))
@@ -268,6 +263,7 @@ export const DrizzlePostIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
             const entries = yield* Effect.forEach(rows.slice(0, page.take), rowOf, {
               concurrency: 1,
             });
+
             const last = entries.at(-1);
             return {
               entries,
@@ -279,10 +275,9 @@ export const DrizzlePostIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
             const within = and(
               eq(posts.status, "scheduled"),
               lt(posts.scheduledAt, toDate(range.to)),
-              ...Option.match(range.from, {
-                onNone: () => [],
-                onSome: (from) => [gte(posts.scheduledAt, toDate(from))],
-              }),
+              ...Option.toArray(
+                Option.map(range.from, (from) => gte(posts.scheduledAt, toDate(from))),
+              ),
             );
             const [counted] = yield* run(db.select({ total: count() }).from(posts).where(within));
             const rows = yield* run(
@@ -294,6 +289,7 @@ export const DrizzlePostIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
                 .limit(take),
             );
             const entries = yield* Effect.forEach(rows, rowOf, { concurrency: 1 });
+
             return { total: counted?.total ?? 0, entries };
           }),
       };
@@ -306,6 +302,7 @@ export const DrizzleClaimLedger = <E, R>(url: Effect.Effect<Redacted.Redacted<st
     ClaimLedger,
     Effect.gen(function* () {
       const { db, run, lockGroup } = yield* sharedDrizzle(url);
+
       const exclusive = lockGroup(4);
       return {
         get: (claimId) =>

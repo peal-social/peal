@@ -42,6 +42,7 @@ export class Boosts extends Domain.Query(
 export const BoostsLive = Boosts.toLayer(
   Effect.gen(function* () {
     const index = yield* BoostIndex;
+
     return Effect.fn(function* (input, page) {
       const actor = yield* memberWith(readAds);
       const after = page.after === undefined ? Option.none() : parseCursor(page.after);

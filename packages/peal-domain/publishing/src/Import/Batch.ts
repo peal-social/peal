@@ -121,6 +121,7 @@ export const sendBatch = Effect.fn(function* (
       outcome: yield* sendAsCaller(workspaceId, command, commandIdOf(workspaceId, key)),
     });
   }
+
   return outcomes;
 });
 

@@ -63,6 +63,7 @@ export const AnnouncementsLive = Layer.effect(
       | Domain.Api.ClientKey<"analytics-internal">
       | typeof AnalyticsInternalApi.Client.Identifier
     >();
+
     return Announcements.of({
       announce: (fact) =>
         Effect.gen(function* () {

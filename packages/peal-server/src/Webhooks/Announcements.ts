@@ -17,6 +17,7 @@ export const AnnouncementsLive = Layer.effect(
   Announcements,
   Effect.gen(function* () {
     const context = yield* Effect.context<Issuing>();
+
     return Announcements.of({
       announce: (fact) =>
         issueNotice({

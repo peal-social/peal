@@ -119,6 +119,7 @@ export const ServerWriterLive = Layer.effect(
     const fallbackOpt = textFallback ?? Option.none();
     if (Option.isNone(fallbackOpt)) return Option.some(primary);
     const fallbackBuilt = yield* Layer.build(languageModelOf(fallbackOpt.value));
+
     const fallback = Context.get(fallbackBuilt, LanguageModel.LanguageModel);
     return Option.some(withFallbackLanguageModel(primary, fallback));
   }),
@@ -214,6 +215,7 @@ export const RoundsLive = Layer.effect(
               },
               { commandId: `open:${requestId}`, consistency: "strong" },
             );
+
             return { requestId, reply };
           });
         const today = calendarDayOf(yield* DateTime.now);
@@ -237,6 +239,7 @@ export const RoundsLive = Layer.effect(
           yield* close("unreachable");
           return yield* refused("keyUnreadable");
         }
+
         return { model: model.value, close };
       });
 
@@ -259,6 +262,7 @@ export const RoundsLive = Layer.effect(
             key: key.value,
           }),
         );
+
         return Option.some(Context.get(built, LanguageModel.LanguageModel));
       });
 
@@ -286,6 +290,7 @@ export const RoundsLive = Layer.effect(
             Scope.provide(scope),
             Effect.onError(() => Scope.close(scope, Exit.void)),
           );
+
           return run(opened.model).pipe(
             Stream.onExit((exit) =>
               opened

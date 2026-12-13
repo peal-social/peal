@@ -213,6 +213,7 @@ describe("the orphan sweep", () => {
           OrphanSweep,
           Effect.gen(function* () {
             const scope = yield* Effect.scope;
+
             return OrphanSweep.of({
               run: Effect.sync(() => {
                 runs += 1;

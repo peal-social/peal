@@ -48,6 +48,7 @@ export const FeedTimingLive = FeedTiming.toLayer(
   Effect.gen(function* () {
     const feeds = yield* Feed;
     const follows = yield* Follows;
+
     const disarm = (feedId: FeedId) =>
       feeds
         .unschedule(feedId, readDeadlineOf(feedId))

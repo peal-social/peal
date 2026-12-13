@@ -15,6 +15,7 @@ export const BlogsPersonalDataLive = Layer.effect(
   Effect.gen(function* () {
     const client = yield* BlogsApi.Client;
     const person = yield* AsPerson;
+
     const articlesIn = (workspaceId: string) => {
       const headers = person.headers(workspaceId);
       return client.List.entries({}, { headers }).pipe(

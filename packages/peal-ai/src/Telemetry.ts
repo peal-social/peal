@@ -217,6 +217,7 @@ export const instrumentLanguageModel = (
           "gen_ai.operation.name": "stream_text",
           "peal.ai.task": task,
         });
+
         return model.streamText(options).pipe(
           Stream.tap((part) => {
             const usage = extractUsage(

@@ -67,12 +67,14 @@ const setUp = Effect.gen(function* () {
   );
   const signIn = adapter.signIn;
   if (signIn._tag !== "Secret") return yield* Effect.die("Telegram connects with a bot's token");
+
   return { telegram, http, adapter, signIn };
 });
 
 const connected = Effect.gen(function* () {
   const set = yield* setUp;
   const reached = yield* set.signIn.connect({ identifier: "@peal_synthetic", secret: botToken });
+
   return { ...set, secret: reached.secret as Secret, reached };
 });
 

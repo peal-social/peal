@@ -51,6 +51,7 @@ export class Deliveries extends Domain.Query(
 export const DeliveriesLive = Deliveries.toLayer(
   Effect.gen(function* () {
     const index = yield* DeliveryIndex;
+
     return Effect.fn(function* (input, page) {
       yield* staffOnly();
       const after = page.after === undefined ? Option.none() : parseCursor(page.after);
@@ -65,6 +66,7 @@ export const DeliveriesLive = Deliveries.toLayer(
         },
         { after, take: page.take },
       );
+
       return { entries: found.entries.map(withoutExcerpts), cursor: found.cursor };
     });
   }),

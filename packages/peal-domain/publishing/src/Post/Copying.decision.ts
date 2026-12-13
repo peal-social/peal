@@ -40,6 +40,7 @@ export class Copying extends Domain.Decision(CopyPost, {
     yield* memberWith(readPosts, s.workspaceId);
     const actor = yield* memberWith(createPosts, s.workspaceId);
     if (copy.state._tag !== "Absent") return yield* PostExists.make({ postId: cmd.postId });
+
     // A post always keeps one social account at least: its last is never dropped (`LastTargetLeft`).
     const targets = copiedTargets(s, cmd.postId);
     return [

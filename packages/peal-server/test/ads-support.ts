@@ -59,6 +59,7 @@ const HeldPostsLive = Layer.effect(HeldPosts, Ref.make({ holds: 0, releases: 0 }
 const FakePosts = Posts.toLayer(
   Effect.gen(function* () {
     const held = yield* HeldPosts;
+
     return {
       hold: () =>
         Ref.update(held, (n) => ({ ...n, holds: n.holds + 1 })).pipe(
@@ -190,6 +191,7 @@ export const connected = (ceiling: number) =>
     yield* waitFor(insights.due(new Date(Date.now() + 60_000), 1_000), (due) =>
       due.includes(adAccountId),
     );
+
     return {
       workspaceId,
       adAccountId,

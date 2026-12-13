@@ -69,6 +69,7 @@ export const PeopleLive = Layer.effect(
   People,
   Effect.gen(function* () {
     const handle = yield* AuthHandle;
+
     return People.of({
       find: Effect.fn("People.find")(
         function* (userId) {
@@ -76,6 +77,7 @@ export const PeopleLive = Layer.effect(
           const instance = yield* auth.auth;
           const context = yield* Effect.promise(() => instance.$context);
           const user = yield* Effect.promise(() => context.internalAdapter.findUserById(userId));
+
           return user === null ? Option.none() : personOf(user);
         },
         Effect.provide(RuntimeContext.phantom),

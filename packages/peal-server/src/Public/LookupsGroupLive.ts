@@ -193,6 +193,7 @@ export const LookupsGroupLive = HttpApiBuilder.group(PublicApi, "lookups", (hand
       if (state === null || state._tag !== "Present" || state.platform !== platform) {
         return yield* SocialAccountNotFound.make({ socialAccountId: id });
       }
+
       return SocialAccountId.make(id);
     });
 
@@ -209,6 +210,7 @@ export const LookupsGroupLive = HttpApiBuilder.group(PublicApi, "lookups", (hand
       );
       if (state === null || state._tag !== "Present")
         return yield* SocialAccountNotFound.make({ socialAccountId: id });
+
       return lookupsOf(state.platform, state.login);
     });
 
@@ -230,6 +232,7 @@ export const LookupsGroupLive = HttpApiBuilder.group(PublicApi, "lookups", (hand
         "list",
         Effect.fn(function* ({ headers, params, request }) {
           yield* workspaceOf(request.headers, headers["peal-workspace"]);
+
           return { items: [...(yield* lookupsOfAccount(params.socialAccountId, request.headers))] };
         }),
       )
@@ -248,6 +251,7 @@ export const LookupsGroupLive = HttpApiBuilder.group(PublicApi, "lookups", (hand
             yield* askOf(lookup, query),
             request.headers,
           );
+
           const result = resultOf(answered);
           return result === undefined ? yield* PlatformUnreachable.make({}) : result;
         }),
@@ -273,6 +277,7 @@ export const LookupsGroupLive = HttpApiBuilder.group(PublicApi, "lookups", (hand
               LookupInputInvalid: () => Effect.fail(PlatformUnreachable.make({})),
             }),
           );
+
           return answered._tag === "TikTokCreator"
             ? tiktokOf(answered)
             : yield* PlatformUnreachable.make({});

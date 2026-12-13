@@ -53,6 +53,7 @@ export const ReleaseLive = Release.toLayer(
     const queues = yield* Queue;
     const fingerprints = yield* Fingerprints;
     const allowance = yield* Allowance;
+
     return Effect.fn(function* ({ source, event }) {
       const post = yield* posts.get(source);
       if (post._tag === "Absent") return;

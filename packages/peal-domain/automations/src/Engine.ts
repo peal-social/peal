@@ -700,6 +700,7 @@ export const dispatchAutomationEvent = (event: IncomingAutomationEvent) =>
       });
       results.push(result);
     }
+
     return results;
   });
 
@@ -1011,5 +1012,6 @@ export const expireDueApprovals = (now: DateTime.Utc, limit = 100) =>
       }
       expiredCount += 1;
     }
+
     return expiredCount;
   });

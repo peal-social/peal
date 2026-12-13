@@ -67,6 +67,7 @@ export const RealPlatforms = Layer.effect(
     if (pinterest !== null) adapters.push(yield* pinterestAdapter(pinterest));
     // Discord, Telegram and Slack, and the blog sites' accounts (`ChatAndSiteSettings.ts`).
     adapters.push(...(yield* chatAndSiteAccounts));
+
     return PlatformAdapters.of({
       of: (platform) => adapters.find((adapter) => adapter.platform === platform),
       platforms: adapters.map((adapter) => adapter.platform),

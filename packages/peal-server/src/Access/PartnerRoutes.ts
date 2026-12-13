@@ -140,6 +140,7 @@ export const listPartnerWorkspaces = Effect.fn(function* (
       ),
     { concurrency: 16 },
   );
+
   const last = slice.at(-1);
   return {
     items,
@@ -169,6 +170,7 @@ const slugOf = Effect.fn(function* (name: string) {
     .slice(0, 36)
     .replaceAll(/-+$/gu, "");
   const tail = (yield* randomUuid).replaceAll("-", "").slice(0, 8);
+
   return Slug.make(words.length >= 2 ? `${words}-${tail}` : `workspace-${tail}`);
 });
 
@@ -214,6 +216,7 @@ export const createPartnerWorkspace = Effect.fn(function* (
       },
     );
   }
+
   return {
     id: workspaceId,
     externalId: input.externalId ?? null,
@@ -273,6 +276,7 @@ export const offboardPartnerWorkspace = Effect.fn(function* (
     { partnerId: caller.partnerId, workspaceId },
     { consistency: "strong", ...(commandId === undefined ? {} : { commandId }) },
   );
+
   return { id: workspaceId, offboarding: true };
 });
 
@@ -280,6 +284,7 @@ export const offboardPartnerWorkspace = Effect.fn(function* (
 const offboard = withScope("workspaces:delete", (caller) =>
   Effect.gen(function* () {
     const params = yield* HttpRouter.params;
+
     const workspaceId = WorkspaceId.make(params["workspaceId"] ?? "");
     return answer(202, yield* offboardPartnerWorkspace(caller, workspaceId));
   }),
@@ -302,6 +307,7 @@ const verifyConnectDomain = Effect.gen(function* () {
   }
   const access = yield* AccessInternalApi.Client;
   const record = yield* access.ConnectDomain.get(ConnectHost.make(domain)).pipe(Effect.orDie);
+
   return record?._tag === "Active"
     ? answer(200, { allowed: true, domain })
     : answer(404, { allowed: false });

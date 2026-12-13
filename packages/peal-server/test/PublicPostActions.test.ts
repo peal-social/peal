@@ -57,6 +57,7 @@ const call = <T = undefined>(
     const request = body === undefined ? base : HttpClientRequest.bodyJsonUnsafe(base, body);
     const response = yield* HttpClient.execute(request);
     const text = yield* response.text;
+
     return {
       status: response.status,
       body: text === "" ? undefined : JSON.parse(text),

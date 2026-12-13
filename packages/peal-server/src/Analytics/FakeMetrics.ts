@@ -81,6 +81,7 @@ export const fakeMetrics = (registered: boolean) =>
             yield* Ref.update(counts, (c) => ({ ...c, posts: c.posts + 1 }));
             yield* refused;
             const held = (yield* Ref.get(postMetrics)).get(platformPostId);
+
             const found: PostFound =
               held === undefined ? { _tag: "Missing" } : { _tag: "Counted", metrics: held };
             return found;
@@ -89,11 +90,13 @@ export const fakeMetrics = (registered: boolean) =>
           Effect.gen(function* () {
             yield* Ref.update(counts, (c) => ({ ...c, socialAccounts: c.socialAccounts + 1 }));
             yield* refused;
+
             return (yield* Ref.get(accountMetrics)).get(socialAccountId) ?? nothing;
           }),
         listPosts: ({ socialAccountId, limit }) =>
           Effect.gen(function* () {
             yield* refused;
+
             return ((yield* Ref.get(externalPosts)).get(socialAccountId) ?? []).slice(0, limit);
           }),
       };
@@ -114,6 +117,7 @@ export const fakeMetrics = (registered: boolean) =>
             ),
           )
         : yield* Layer.build(NoMetrics);
+
       return Context.add(registry, FakeMetrics, controls);
     }),
   );

@@ -81,6 +81,7 @@ export const AutomationsLive = Automations.toLayer(
   Effect.gen(function* () {
     const workspaces = yield* Workspace;
     const automations = yield* Automation;
+
     return Effect.fn(function* () {
       const actor = yield* memberActing(readInbox);
       if (actor._tag !== "Member") return yield* MissingPermission.make({ permission: readInbox });
@@ -116,6 +117,7 @@ export const AutomationsLive = Automations.toLayer(
           ),
         { concurrency: 8 },
       );
+
       return loaded.flat();
     });
   }),

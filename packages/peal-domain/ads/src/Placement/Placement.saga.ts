@@ -217,6 +217,7 @@ export const PlacementLive = Placement.toLayer(
                 PostsUnavailable: () => Effect.succeed<Next>("Retry"),
               }),
             );
+
           return held;
         });
 
@@ -323,6 +324,7 @@ export const PlacementLive = Placement.toLayer(
             const next = yield* step(`${name}/${n}`, run);
             if (next !== "Continue") return next;
           }
+
           return "Stop" as Next;
         });
 

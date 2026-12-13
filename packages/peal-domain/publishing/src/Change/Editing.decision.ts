@@ -57,6 +57,7 @@ export class Editing extends Domain.Decision(EditTarget, {
         ("part" in violation ? violation.part : 0) === cmd.part && "platform" in violation,
     );
     if (violations.length > 0) return yield* ContentRejected.make({ violations });
+
     return [
       post.record(
         requested(target, { kind: "edit", part: cmd.part, text: cmd.text }, [part], actor.userId),

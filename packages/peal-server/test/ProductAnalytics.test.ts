@@ -218,6 +218,7 @@ describe("PostHogProductAnalytics", () => {
               name: "post_scheduled",
               properties: { target_count: 3 },
             });
+
             return forgotten;
           }),
         );
@@ -347,6 +348,7 @@ describe("PostHogProductAnalytics", () => {
               properties: { marker: "grouped_after" },
               groups: { workspace: workspaceId },
             });
+
             return result;
           }),
         );
@@ -396,6 +398,7 @@ describe("PostHogProductAnalytics", () => {
                 ),
               );
             }
+
             if (url.pathname === "/api/projects/4242/persons/bulk_delete/") {
               deletedIds.push(parsed.distinct_ids ?? []);
               return HttpClientResponse.fromWeb(

@@ -290,6 +290,7 @@ export const pinterestAdapter = (settings: PinterestSettings) =>
                 : SignInRefused.make({ reason: "failed" }),
           ),
         );
+
         const id = account.id ?? account.username;
         const name = account.business_name?.trim() ?? "";
         const reached: Reached = {
@@ -337,6 +338,7 @@ export const pinterestAdapter = (settings: PinterestSettings) =>
         }
         // Whether the token sent still works is not said: an answer that cannot be read is tried again later.
         const token = yield* readAs(TokenAnswer)(answer);
+
         const renewed: Renewed = {
           secret: {
             ...grant.secret,
@@ -370,6 +372,7 @@ export const pinterestAdapter = (settings: PinterestSettings) =>
         ) {
           return yield* MediaRefused.make({ code: "unsupportedType" });
         }
+
         return found;
       });
 
@@ -526,15 +529,15 @@ export const pinterestAdapter = (settings: PinterestSettings) =>
         if (sent.title.trim() === "" && sent.description.trim() === "" && sent.link.trim() === "")
           return unknown;
         const found = yield* delivered(call).pipe(Effect.option);
-        const mediaType = Option.match(found, {
-          onNone: () => null,
-          onSome: (each) =>
+        const mediaType = Option.getOrNull(
+          Option.map(found, (each) =>
             each.some(({ kind }) => kind === "video")
               ? "video"
               : each.length > 1
                 ? "multiple_images"
                 : "image",
-        });
+          ),
+        );
         const since = DateTime.toEpochMillis(DateTime.subtractDuration(call.startedAt, clockSkew));
         const section = options?.boardSectionId;
         const pageOf = (bookmark: string | null) => {
@@ -574,6 +577,7 @@ export const pinterestAdapter = (settings: PinterestSettings) =>
           bookmark = next;
           if (bookmark === null || bookmark === "") break;
         }
+
         const [only, ...others] = matches;
         if (only === undefined || others.length > 0) return unknown;
         return {
@@ -696,5 +700,6 @@ export const pinterestAdapter = (settings: PinterestSettings) =>
       updateMetadata,
       listPosts,
     };
+
     return adapter;
   });

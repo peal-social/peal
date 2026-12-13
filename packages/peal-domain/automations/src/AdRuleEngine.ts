@@ -451,6 +451,7 @@ export const undoAdRuleActivity = (args: {
       undoneAt: args.now,
     };
     yield* adRuleStore.putActivity(updated);
+
     return updated;
   });
 

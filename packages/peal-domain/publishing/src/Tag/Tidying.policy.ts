@@ -21,6 +21,7 @@ export const TagTidyingLive = TagTidying.toLayer(
     const names = yield* Name;
     const saved = yield* Saved;
     const tags = yield* Tag;
+
     return Effect.fn(function* ({ source, event }) {
       if (event.freedName !== null)
         yield* names.send(FreeName.make({ nameKey: event.freedName, itemId: source.id }));

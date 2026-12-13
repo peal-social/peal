@@ -48,6 +48,7 @@ export class Account extends Domain.Aggregate(
         const person = yield* signedIn();
         if (person.userId !== cmd.userId) return yield* NotYourAccount.make();
         if (!isInPerson(person.via)) return yield* PersonRequired.make();
+
         return s._tag === "Open" || (s._tag === "Closing" && s.closing === undefined)
           ? [AccountClosing.make()]
           : [];

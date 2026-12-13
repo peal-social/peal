@@ -26,6 +26,7 @@ export const DispatchLive = Dispatch.toLayer(
   Effect.gen(function* () {
     const sends = yield* SendArticle;
     const changes = yield* ChangeArticle;
+
     return Effect.fn(function* ({ source, event }) {
       if (event._tag === "PublishingStarted") {
         yield* sends.start(roundIdOf(source.id, event.round), {

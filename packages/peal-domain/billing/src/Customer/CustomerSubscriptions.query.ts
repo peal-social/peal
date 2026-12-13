@@ -37,6 +37,7 @@ export class CustomerSubscriptions extends Domain.Query(
 export const CustomerSubscriptionsLive = CustomerSubscriptions.toLayer(
   Effect.gen(function* () {
     const customers = yield* Customer;
+
     return Effect.fn(function* ({ customerIds }) {
       const subscriptions: Array<CustomerSubscriptionEntry> = [];
       for (const customerId of customerIds) {
@@ -49,6 +50,7 @@ export const CustomerSubscriptionsLive = CustomerSubscriptions.toLayer(
           });
         }
       }
+
       return { subscriptions };
     });
   }),

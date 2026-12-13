@@ -68,6 +68,7 @@ export const microsoftAdsSettings: Effect.Effect<MicrosoftAdsSettings | null> = 
     const client = yield* oauthClientOf("MICROSOFT_ADS");
     if (client === null) return null;
     const tokenOpt = yield* Config.option(Config.Redacted("MICROSOFT_ADS_DEVELOPER_TOKEN"));
+
     const devToken = Option.filter(tokenOpt, (v) => Redacted.value(v).trim().length > 0);
     if (Option.isNone(devToken)) return null;
     return { client, developerToken: devToken.value };
@@ -184,6 +185,7 @@ export const makeMicrosoftAdsAdapter = (
           code: `http${res.status}`,
         });
       }
+
       if (res.body.length === 0) return {};
       return asRecord(
         yield* Schema.decodeEffect(jsonText)(new TextDecoder().decode(res.body)).pipe(
@@ -278,6 +280,7 @@ export const makeMicrosoftAdsAdapter = (
         );
         const accessToken = strOf(parsed["access_token"]);
         if (!accessToken) return yield* SignInFailed.make({ reason: "codeRejected" });
+
         return { person: "microsoft-ads-user", token: Redacted.make(accessToken) };
       }),
 
@@ -471,6 +474,7 @@ export const makeMicrosoftAdsAdapter = (
             ],
           });
         }
+
         return toManagedAdSet(
           { Id: adGroupId, CampaignId: campaignId, Name: name, Status: "Paused" },
           adGroupId,
@@ -861,6 +865,7 @@ export const makeMicrosoftAdsAdapter = (
           name: `${label} — Ad`,
           creative: {},
         });
+
         return { objectId: a.id };
       }),
 
@@ -879,5 +884,6 @@ export const microsoftNetworks: Effect.Effect<{ microsoft?: NetworkAdapter }, ne
       const http = yield* PlatformHttp;
       entries.microsoft = makeMicrosoftAdsAdapter(settings, http);
     }
+
     return entries;
   });

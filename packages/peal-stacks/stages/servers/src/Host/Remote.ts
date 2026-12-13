@@ -100,6 +100,7 @@ export const runOnHost = (
             : `${program} exited ${code ?? "on a signal"}: ${tail || "no output"}`;
       return yield* HostUnreachable.make({ reason });
     }
+
     return { statuses, exitCode: code, stderr };
   }).pipe(Effect.scoped);
 };

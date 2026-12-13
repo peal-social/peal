@@ -141,6 +141,7 @@ export const SocialAccountsGroupLive = HttpApiBuilder.group(
         }).pipe(answer({ AccountNotFound: notFound }));
         if (state === null || state._tag !== "Present")
           return yield* SocialAccountNotFound.make({ socialAccountId: id });
+
         return {
           id,
           platform: state.platform,
@@ -184,6 +185,7 @@ export const SocialAccountsGroupLive = HttpApiBuilder.group(
             const roster = yield* socialAccounts.Roster.get(workspaceId, {
               headers: atSurface("api", request.headers),
             }).pipe(answer({}));
+
             const take = query.limit ?? defaultSocialAccountPageSize;
             const all = Object.entries(roster?.accounts ?? {})
               .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
@@ -217,6 +219,7 @@ export const SocialAccountsGroupLive = HttpApiBuilder.group(
                 ),
               { concurrency: 8 },
             )).flat();
+
             const healthyCount = items.filter((item) => item.healthy).length;
             return {
               summary: {
@@ -331,6 +334,7 @@ export const SocialAccountsGroupLive = HttpApiBuilder.group(
             if (state === null || state._tag !== "Present") {
               return yield* SocialAccountNotFound.make({ socialAccountId: params.socialAccountId });
             }
+
             return healthOf(params.socialAccountId, state, yield* DateTime.now);
           }),
         )
@@ -361,6 +365,7 @@ export const SocialAccountsGroupLive = HttpApiBuilder.group(
                 (failure) => failure._tag === "TokenRefused",
               )
               .pipe(Effect.mapError(readFailure));
+
             return {
               items: [...page.items],
               nextCursor: page.nextCursor,
@@ -384,6 +389,7 @@ export const SocialAccountsGroupLive = HttpApiBuilder.group(
               answer({ DefaultsNotFound: () => SocialAccountNotFound.make({}) }),
               Effect.catchTag("SocialAccountNotFound", () => Effect.succeed(null)),
             );
+
             return {
               socialAccountId: params.socialAccountId,
               options: state !== null && state._tag === "Kept" ? { ...state.options } : null,
@@ -445,6 +451,7 @@ export const SocialAccountsGroupLive = HttpApiBuilder.group(
                     }),
                 }),
               );
+
             return {
               socialAccountId: params.socialAccountId,
               options: { ...decoded },
@@ -517,6 +524,7 @@ export const SocialAccountsGroupLive = HttpApiBuilder.group(
             const state = yield* inbox.Messaging.get(socialAccountId, {
               headers: atSurface("api", request.headers),
             }).pipe(Effect.orElseSucceed(() => null));
+
             return {
               socialAccountId: params.socialAccountId,
               enabled: state !== null ? state._tag === "On" : payload.enabled,
@@ -567,6 +575,7 @@ export const ConnectLinksGroupLive = HttpApiBuilder.group(PublicApi, "connectLin
               ),
             { concurrency: 8 },
           );
+
           return { items: items.flat() };
         }),
       )
@@ -642,6 +651,7 @@ export const ConnectLinksGroupLive = HttpApiBuilder.group(PublicApi, "connectLin
               connectBaseUrl = tenancy.connectOrigin;
             }
           }
+
           return {
             id: linkId,
             url: `${connectBaseUrl}/connect/link#${token}`,
@@ -659,6 +669,7 @@ export const ConnectLinksGroupLive = HttpApiBuilder.group(PublicApi, "connectLin
             headers: atSurface("api", request.headers),
           }).pipe(answer({ LinkNotFound: ConnectLinkNotFound }));
           if (state === null || state._tag !== "Known") return yield* ConnectLinkNotFound.make({});
+
           return {
             id: id.value,
             status: state.status,

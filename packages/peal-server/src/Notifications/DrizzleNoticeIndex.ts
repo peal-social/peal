@@ -33,6 +33,7 @@ export const DrizzleNoticeIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<st
     NoticeIndex,
     Effect.gen(function* () {
       const { db, scope } = yield* sharedDrizzle(url);
+
       const run = <A, QE, QR>(query: Effect.Effect<A, QE, QR>) =>
         query.pipe(Scope.provide(scope), Effect.orDie);
       const lockUsers = (tx: Pick<typeof db, "execute">, sortedUserIds: ReadonlyArray<UserId>) =>
@@ -261,6 +262,7 @@ export const DrizzleNoticeIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<st
                 })),
               { concurrency: 1 },
             );
+
             const last = entries.at(-1);
             return {
               entries,

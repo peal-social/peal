@@ -26,6 +26,7 @@ export const xSettings = Effect.gen(function* () {
   const client = yield* oauthClientOf("X");
   if (client === null) return null;
   const api = yield* Config.URL("X_API_URL").pipe(Config.withDefault(new URL("https://api.x.com")));
+
   const settings: XSettings = {
     client,
     api: new URL(api.origin),

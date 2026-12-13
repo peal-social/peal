@@ -1,5 +1,6 @@
 import * as DateTime from "effect/DateTime";
 import * as Predicate from "effect/Predicate";
+import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import type { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import type { PostTargetId } from "peal-domain-shared/PostTarget.id";
@@ -670,7 +671,9 @@ type Folded =
 
 type FoldHandler = (state: PostState, event: Folded, at: DateTime.Utc) => PostState;
 
-const foldHandlers = { ...fold, ...liveFold } as Readonly<Record<Folded["_tag"], FoldHandler>>;
+const foldHandlers = { ...fold, ...liveFold } as Readonly<
+  globalThis.Record<Folded["_tag"], FoldHandler>
+>;
 
 /** The state after `events`, committed at `at`: what `decide` reads to see where a step leaves the post. */
 export const applyAll = (
@@ -696,11 +699,10 @@ const canonicalJson = (value: DigestPayload): string =>
   JSON.stringify(value, (_, inner) => {
     if (DateTime.isDateTime(inner)) return DateTime.formatIso(inner);
     if (Predicate.isObject(inner)) {
-      return Object.fromEntries(
-        Object.entries(inner)
-          .filter(([, v]) => v !== undefined)
-          .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
-      );
+      const entries = Record.toEntries(inner)
+        .filter(([, v]) => v !== undefined)
+        .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+      return Record.fromEntries(entries);
     }
     return inner;
   });

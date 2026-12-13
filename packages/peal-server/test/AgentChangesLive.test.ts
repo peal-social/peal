@@ -215,6 +215,7 @@ const harness = (options?: {
     PublishingHost,
     Effect.gen(function* () {
       const ctx = yield* Effect.context<never>();
+
       if (options?.overrideInternals === undefined) return ctx;
       const internals = Context.get(ctx as Context.Context<Internals>, Internals);
       return Context.add(

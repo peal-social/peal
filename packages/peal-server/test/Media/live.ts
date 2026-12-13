@@ -39,6 +39,7 @@ export const underPrefix = (settings: S3Settings) =>
       Bucket: settings.bucket,
       Prefix: settings.prefix,
     });
+
     return {
       keys: (listed.Contents ?? []).flatMap((object) =>
         object.Key === undefined ? [] : [object.Key],

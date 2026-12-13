@@ -49,6 +49,7 @@ const setUp = (options: { readonly processing?: boolean } = {}) =>
     });
     const [location] = reached;
     if (location === undefined) return yield* Effect.die("one location reached");
+
     const secret: Secret = { ...location.secret, scopes: location.scopes };
     return { oauth, business, http, adapter, signIn, started, reached, secret, context };
   }).pipe(Effect.scoped);

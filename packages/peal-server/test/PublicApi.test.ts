@@ -46,6 +46,7 @@ const people = Effect.gen(function* () {
     "audit-logs:read",
   ]);
   const viewer = browser(yield* join(ws, "viewer", "viewer"), ws);
+
   return { owner, admin, viewer };
 });
 

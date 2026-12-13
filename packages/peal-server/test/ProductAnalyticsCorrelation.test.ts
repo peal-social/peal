@@ -440,6 +440,7 @@ describe("ProductAnalytics correlation spine", () => {
           Effect.gen(function* () {
             seenCorrelation = yield* CurrentCorrelation;
             const span = yield* Effect.currentSpan;
+
             recordedSpanAttrs = new Map(span.attributes);
             return HttpServerResponse.empty({ status: 200 });
           }),
@@ -481,6 +482,7 @@ describe("ProductAnalytics correlation spine", () => {
                 Effect.andThen(Effect.currentSpan.pipe(Effect.option)),
                 Effect.map(Option.isSome),
               );
+
               return HttpServerResponse.empty({ status: 204 });
             }),
           ).pipe(

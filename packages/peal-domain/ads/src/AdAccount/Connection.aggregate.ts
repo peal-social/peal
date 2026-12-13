@@ -44,6 +44,7 @@ export class Connection extends Domain.Aggregate(
       RecordSignIn: Effect.fn(function* (s, cmd) {
         if (!reads(yield* CurrentModes, cmd.network))
           return yield* AdsUnavailable.make({ network: cmd.network });
+
         if (s._tag === "SignedIn" && s.access === "working") return [];
         return [
           SignedIn.make({ workspaceId: cmd.workspaceId, network: cmd.network, userId: cmd.userId }),
@@ -57,6 +58,7 @@ export class Connection extends Domain.Aggregate(
         if (s._tag !== "SignedIn")
           return yield* SignInNotFound.make({ connectionId: cmd.connectionId });
         yield* memberWith(manageAds, s.workspaceId);
+
         return [SignInRemoved.make({ workspaceId: s.workspaceId })];
       }),
     },

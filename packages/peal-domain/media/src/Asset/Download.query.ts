@@ -46,6 +46,7 @@ export const DownloadLive = Download.toLayer(
   Effect.gen(function* () {
     const assets = yield* Asset;
     const signer = yield* Signer;
+
     return Effect.fn(function* ({ assetId }) {
       const actor = yield* memberWith(readMedia);
       const s = yield* assets.get(assetId);
@@ -66,6 +67,7 @@ export const DownloadLive = Download.toLayer(
         yield* DateTime.now,
         Duration.minutes(downloadMinutes),
       );
+
       return {
         assetId,
         contentType: s.facts.contentType,

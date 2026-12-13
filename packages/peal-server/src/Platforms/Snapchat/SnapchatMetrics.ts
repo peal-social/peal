@@ -183,13 +183,13 @@ export const snapchatMetrics = (
             return yield* refusedRead(profileAnswer);
           }
           const profile = bodyAs(PublicProfileResponse)(profileAnswer);
-          const followers = Option.match(profile, {
-            onNone: () => null,
-            onSome: (body) =>
+          const followers = Option.getOrNull(
+            Option.map(profile, (body) =>
               countOf(
                 body.public_profile?.subscriber_count ?? body.public_profile?.subscribers_count,
               ),
-          });
+            ),
+          );
 
           const days: Array<SocialAccountDay> = [];
           const statsAnswer = yield* getSnap(

@@ -46,6 +46,7 @@ export class Messaging extends Domain.Decision(SendMessage, {
       if (skill === undefined) return yield* SkillNotFound.make();
       skills.push({ skillId, name: skill.name });
     }
+
     const sent = MessageSent.make({
       messageId: cmd.messageId,
       text: cmd.text,

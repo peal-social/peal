@@ -26,8 +26,10 @@ export class PostLikes extends Domain.Query(
 export const PostLikesLive = PostLikes.toLayer(
   Effect.gen(function* () {
     const snapshots = yield* Snapshots;
+
     return Effect.fn(function* ({ socialAccountId, platformPostId }) {
       const likes = yield* snapshots.likesOf(socialAccountId, platformPostId);
+
       return { likes: Option.getOrNull(likes) };
     });
   }),

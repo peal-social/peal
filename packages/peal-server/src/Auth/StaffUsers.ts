@@ -115,6 +115,7 @@ const users = staffOnly(
               ),
             { concurrency: 2 },
           ).pipe(Effect.map(([byEmail, byName]) => [...(byEmail ?? []), ...(byName ?? [])]));
+
     const seen = new Set<string>();
     const found = (rows ?? [])
       .filter((row) => (seen.has(String(row["id"])) ? false : (seen.add(String(row["id"])), true)))
@@ -160,6 +161,7 @@ const user = staffOnly(
     const { workspaces } = yield* access
       .WorkspacesOf({ userId: UserId.make(userId) })
       .pipe(Effect.orDie);
+
     return answer(200, {
       ...summaryOf(row),
       twoStepEnabled: row["twoFactorEnabled"] === true,

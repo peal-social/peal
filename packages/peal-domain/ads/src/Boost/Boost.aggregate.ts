@@ -194,6 +194,7 @@ const judged = (s: BoostState, boostId: BoostId, permissions: ReadonlyArray<stri
     if (!holds || (actor.via?._tag === "Session" && actor.via.impersonatedBy !== undefined)) {
       return yield* MissingPermission.make({ permission: permissions[0] ?? spendAds });
     }
+
     return s;
   });
 
@@ -295,6 +296,7 @@ export class Boost extends Domain.Aggregate(
         if (callInFlight(s) !== undefined || s.pauseAsked !== null || s.resumeAsked !== null) {
           return yield* CallInFlight.make();
         }
+
         return mayRun(s)
           ? [StopAsked.make()]
           : [BoostStopped.make({ committed: committedWhenStopped(s, now) })];
@@ -305,6 +307,7 @@ export class Boost extends Domain.Aggregate(
         if (callInFlight(b) !== undefined || b.stopAsked !== null || b.resumeAsked !== null) {
           return yield* CallInFlight.make();
         }
+
         return [PauseAsked.make()];
       }),
       ResumeBoost: Effect.fn(function* (s, cmd) {
@@ -313,6 +316,7 @@ export class Boost extends Domain.Aggregate(
         if (callInFlight(b) !== undefined || b.stopAsked !== null || b.pauseAsked !== null) {
           return yield* CallInFlight.make();
         }
+
         return [ResumeAsked.make()];
       }),
       StartCall: (s, cmd) => {

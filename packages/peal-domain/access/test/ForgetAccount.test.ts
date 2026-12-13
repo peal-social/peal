@@ -111,6 +111,7 @@ const makeHarness = (options: HarnessOptions = {}) => {
     Memberships,
     Effect.gen(function* () {
       const real = yield* Memberships;
+
       return {
         ...real,
         get: (key, opts) => {
@@ -125,6 +126,7 @@ const makeHarness = (options: HarnessOptions = {}) => {
     Workspace,
     Effect.gen(function* () {
       const real = yield* Workspace;
+
       return {
         ...real,
         get: (ref) =>
@@ -134,6 +136,7 @@ const makeHarness = (options: HarnessOptions = {}) => {
             if (options.onWorkspaceRead !== undefined) {
               yield* options.onWorkspaceRead(workspaceId, real);
             }
+
             return state;
           }),
       };

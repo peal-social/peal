@@ -272,6 +272,7 @@ const publish = (n: number) =>
       },
       { commandId: `webhook:${eventId}`, consistency: "strong" },
     );
+
     return eventId;
   });
 
@@ -855,6 +856,7 @@ describe("the webhooks model, hosted", () => {
                   EndpointId.make(`ep-never-created-synthetic-${n}`),
                 );
                 yield* aged(drawn.secretId);
+
                 return drawn.secretId;
               }),
             { concurrency: 1 },

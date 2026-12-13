@@ -31,6 +31,7 @@ export const googleAdapters = Effect.gen(function* () {
   }
   const business = yield* googleBusinessSettings;
   if (business !== null) adapters.push(yield* googleBusinessAdapter(business));
+
   return adapters;
 }).pipe(Effect.orDie);
 
@@ -46,6 +47,7 @@ export const googleInbox = Effect.gen(function* () {
     );
   }
   if (business !== null) entries.googleBusiness = yield* googleBusinessInbox;
+
   return entries;
 }).pipe(Effect.orDie);
 
@@ -55,6 +57,7 @@ export const googleMetrics = Effect.gen(function* () {
   if ((yield* youtubeSettings) !== null) entries.youtube = yield* youtubeMetrics;
   if ((yield* googleBusinessSettings) !== null)
     entries.googleBusiness = yield* googleBusinessMetrics;
+
   return entries;
 }).pipe(Effect.orDie);
 
@@ -63,5 +66,6 @@ export const googleNetworks = Effect.gen(function* () {
   const settings = yield* googleAdsSettings;
   const entries: Partial<Record<"google", NetworkAdapter>> = {};
   if (settings !== null) entries.google = yield* googleAdsNetwork(settings);
+
   return entries;
 }).pipe(Effect.orDie);

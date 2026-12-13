@@ -41,6 +41,7 @@ export const Pool = Layer.unwrap(
       return ClusterDocker.SwarmPool("runners", options);
     }
     const engine = yield* Engine;
+
     return ClusterDocker.SwarmPool("runners", {
       ...options,
       // The pool takes the context by its name, which `Engine` fixes

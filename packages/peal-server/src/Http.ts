@@ -127,6 +127,7 @@ const useCases = Effect.context<
 const RedirectLive = HttpApiBuilder.group(ServerApi, "redirect", (handlers) =>
   Effect.gen(function* () {
     const services = yield* useCases;
+
     const answer = (
       code: string,
       request: { readonly method: string; readonly headers: Headers.Headers },
@@ -156,6 +157,7 @@ const TestLive = HttpApiBuilder.group(ServerApi, "test", (handlers) =>
   Effect.gen(function* () {
     const services = yield* useCases;
     const on = yield* Config.String("SHORT_LINKS_TEST_ROUTES").pipe(Config.withDefault("off"));
+
     return handlers.handle("create", ({ payload }) =>
       on === "on"
         ? create(payload).pipe(

@@ -126,6 +126,7 @@ describe("RateCounter limit override", () => {
         const via = { _tag: "ApiKey" as const, keyId: "key_synthetic" };
         const free = yield* counter.count(member(wsFree, [], "user-1", via));
         const overridden = yield* counter.count(member(wsOverride, [], "user-1", via));
+
         return { free, overridden };
       }).pipe(Effect.provide(counterLayer));
 

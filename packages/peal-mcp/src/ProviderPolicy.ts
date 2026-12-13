@@ -153,7 +153,10 @@ export const ProviderVisibility = McpServer.visibility(
     }
     return Effect.map(Effect.serviceOption(HttpServerRequest), (request) => {
       const provider = detectProvider({
-        url: Option.match(request, { onNone: () => undefined, onSome: (r) => r.url }),
+        url: request.pipe(
+          Option.map((r) => r.url),
+          Option.getOrUndefined,
+        ),
         headers,
         clientName: requestContext.clientInfo?.name,
       });

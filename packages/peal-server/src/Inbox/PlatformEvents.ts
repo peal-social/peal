@@ -375,6 +375,7 @@ export const receiveTikTokDmEvents = Effect.fn("Peal.Inbox.receiveTikTokDmEvents
     }
     ingested += 1;
   }
+
   return ingested;
 });
 
@@ -461,6 +462,7 @@ export const receiveTikTokEvents = Effect.fn("Peal.Inbox.receiveTikTokEvents")(f
       if (attached !== null) refreshed++;
     }
   }
+
   return refreshed;
 });
 
@@ -745,6 +747,7 @@ export const receiveMetaEvents = Effect.fn("Peal.Inbox.receiveMetaEvents")(funct
       }
     }
   }
+
   return handled;
 });
 
@@ -1034,6 +1037,7 @@ export const receiveWhatsAppEvents = Effect.fn("Peal.Inbox.receiveWhatsAppEvents
       }
     }
   }
+
   return processed;
 });
 
@@ -1214,6 +1218,7 @@ export const receiveTelegramEvents = Effect.fn("Peal.Inbox.receiveTelegramEvents
       messageId: String(msg.message_id),
     });
   }
+
   return 1;
 });
 
@@ -1395,6 +1400,7 @@ export const receiveSlackEvents = Effect.fn("Peal.Inbox.receiveSlackEvents")(fun
     }
     ingested += 1;
   }
+
   return ingested;
 });
 
@@ -1410,6 +1416,7 @@ const notFound = HttpServerResponse.empty({ status: 404 });
 export const PlatformEventRoutes = Layer.unwrap(
   Effect.gen(function* () {
     const settings = yield* InboxSettings;
+
     const meta = settings.meta;
     const tiktok = settings.tiktok ?? null;
     const whatsapp = settings.whatsapp ?? null;
@@ -1421,6 +1428,7 @@ export const PlatformEventRoutes = Layer.unwrap(
         Effect.gen(function* () {
           if (meta === null) return notFound;
           const request = yield* HttpServerRequest;
+
           const query = new URL(request.url, "http://localhost").searchParams;
           return query.get("hub.mode") === "subscribe" &&
             query.get("hub.verify_token") === Redacted.value(meta.verifyToken)
@@ -1455,6 +1463,7 @@ export const PlatformEventRoutes = Layer.unwrap(
           );
           if (!signed.includes(true)) return HttpServerResponse.empty({ status: 401 });
           yield* receiveMetaEvents(body, yield* DateTime.now);
+
           return HttpServerResponse.empty({ status: 200 });
         }),
       ),
@@ -1470,6 +1479,7 @@ export const PlatformEventRoutes = Layer.unwrap(
           if (!(yield* signedByTikTok(tiktok.webhookSecret, body, signature, now)))
             return HttpServerResponse.empty({ status: 401 });
           yield* receiveTikTokEvents(body, now);
+
           return HttpServerResponse.empty({ status: 200 });
         }),
       ),
@@ -1479,6 +1489,7 @@ export const PlatformEventRoutes = Layer.unwrap(
         Effect.gen(function* () {
           if (whatsapp === null) return notFound;
           const request = yield* HttpServerRequest;
+
           const query = new URL(request.url, "http://localhost").searchParams;
           return query.get("hub.mode") === "subscribe" &&
             query.get("hub.verify_token") === Redacted.value(whatsapp.verifyToken)
@@ -1498,6 +1509,7 @@ export const PlatformEventRoutes = Layer.unwrap(
             return HttpServerResponse.empty({ status: 401 });
           }
           yield* receiveWhatsAppEvents(body, yield* DateTime.now);
+
           return HttpServerResponse.empty({ status: 200 });
         }),
       ),
@@ -1516,6 +1528,7 @@ export const PlatformEventRoutes = Layer.unwrap(
           }
           const body = yield* Effect.orDie(request.text);
           yield* receiveTelegramEvents(SocialAccountId.make(accountId), body, yield* DateTime.now);
+
           return HttpServerResponse.empty({ status: 200 });
         }),
       ),
@@ -1541,6 +1554,7 @@ export const PlatformEventRoutes = Layer.unwrap(
             return HttpServerResponse.jsonUnsafe({ challenge: decoded.value.challenge });
           }
           yield* receiveSlackEvents(body, now);
+
           return HttpServerResponse.empty({ status: 200 });
         }),
       ),

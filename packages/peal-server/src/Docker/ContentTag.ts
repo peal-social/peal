@@ -18,6 +18,7 @@ const filesOf = (
     const nested = yield* Effect.forEach(names, (name) => filesOf(join(path, name)), {
       concurrency: 1,
     });
+
     return nested.flat();
   });
 
@@ -51,6 +52,7 @@ export const contentTag = (
         );
       }
     }
+
     const bytes = new Uint8Array(parts.reduce((total, part) => total + part.byteLength, 0));
     let offset = 0;
     for (const part of parts) {

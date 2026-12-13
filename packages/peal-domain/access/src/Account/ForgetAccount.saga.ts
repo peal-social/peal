@@ -142,6 +142,7 @@ export const ForgetAccountLive = ForgetAccount.toLayer(
                 lastOwnerOf.push(workspaceId);
               else shared.push(workspaceId);
             }
+
             return { alone, shared, lastOwnerOf };
           }),
         });
@@ -194,6 +195,7 @@ export const ForgetAccountLive = ForgetAccount.toLayer(
             if (outcome === "left") left.push(workspaceId);
             else lastOwnerOf.push(workspaceId);
           }
+
           return { left, lastOwnerOf } satisfies Round;
         });
 

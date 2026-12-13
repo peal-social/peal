@@ -163,6 +163,7 @@ export const youtubeInbox = (settings: YouTubeInboxSettings) =>
                 : DateTime.addDuration(yield* DateTime.now, Duration.millis(after)),
           } satisfies Stop;
         }
+
         // Comments turned off on the video: nothing shown now, and nothing kept taken for deleted.
         if (failed.reason === "commentsDisabled") return { _tag: "Off" } satisfies Stop;
         // Only the reasons the method documents say the video or the comment is gone.
@@ -257,6 +258,7 @@ export const youtubeInbox = (settings: YouTubeInboxSettings) =>
             after = listed.success.nextPageToken === "" ? undefined : listed.success.nextPageToken;
           } while (after !== undefined);
         }
+
         return { _tag: "Read", complete: whole, comments, refreshBy } as const;
       });
 
@@ -294,6 +296,7 @@ export const youtubeInbox = (settings: YouTubeInboxSettings) =>
           snippet: { parentId, textOriginal: text },
         }).pipe(sdk(secret), Effect.result);
         if (made._tag === "Failure") return yield* sendFailed(made.failure);
+
         const id = made.success.id;
         if (id === undefined) return { _tag: "Unconfirmed", reason: "noResponse" } as const;
         const videoId = made.success.snippet?.videoId;
@@ -344,6 +347,7 @@ export const youtubeInbox = (settings: YouTubeInboxSettings) =>
           after = listed.success.nextPageToken === "" ? undefined : listed.success.nextPageToken;
           if (after === undefined) break;
         }
+
         const [only] = matching;
         return matching.length === 1 && only?.id !== undefined
           ? ({ _tag: "Sent", platformReplyId: only.id, permalink: null } as const)
@@ -414,6 +418,7 @@ export const youtubeInbox = (settings: YouTubeInboxSettings) =>
           },
         }).pipe(sdk(secret), Effect.result);
         if (made._tag === "Failure") return yield* sendFailed(made.failure);
+
         const id = made.success.snippet?.topLevelComment?.id ?? made.success.id;
         if (id === undefined) return { _tag: "Unconfirmed", reason: "noResponse" } as const;
         return {
@@ -445,6 +450,7 @@ export const youtubeInbox = (settings: YouTubeInboxSettings) =>
             return yield* InboxRefused.make({ reason: "reconnectNeeded" });
           return { _tag: "Unconfirmed", reason: "interrupted" } as const;
         }
+
         const matching = listed.success.items
           .map((item) => item.snippet?.topLevelComment)
           .filter((comment): comment is Comment => {

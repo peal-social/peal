@@ -131,6 +131,7 @@ const repositoryFiles = Effect.fn("repositoryFiles")(function* () {
         .pipe(Effect.map((content) => ({ path: `brand/${file.to}`, content }))),
     { concurrency: 1 },
   );
+
   return { css, brand };
 }, Effect.orDie);
 

@@ -17,6 +17,7 @@ export const NotificationsPersonalDataLive = Layer.effect(
   Effect.gen(function* () {
     const client = yield* NotificationsApi.Client;
     const person = yield* AsPerson;
+
     return PersonalData.of({
       of: (subject) =>
         Effect.all(

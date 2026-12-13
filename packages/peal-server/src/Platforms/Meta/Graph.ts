@@ -420,10 +420,11 @@ export const usageOf = (
 ): GraphUsage | null => {
   const header = (name: string) => headers[name] ?? headers[name.toLowerCase()];
   const app = Option.getOrUndefined(decodeAppUsage(header("x-app-usage") ?? ""));
-  const business = Option.match(decodeBusinessUsage(header("x-business-use-case-usage") ?? ""), {
-    onNone: () => undefined,
-    onSome: (objects) => Object.values(objects).flat(),
-  });
+  const business = Option.getOrUndefined(
+    Option.map(decodeBusinessUsage(header("x-business-use-case-usage") ?? ""), (objects) =>
+      Object.values(objects).flat(),
+    ),
+  );
   const account = Option.getOrUndefined(decodeAccountUsage(header("x-ad-account-usage") ?? ""));
   if (app === undefined && business === undefined && account === undefined) return null;
   const waits = [

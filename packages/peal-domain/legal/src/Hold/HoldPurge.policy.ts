@@ -28,6 +28,7 @@ export const HoldPurgeLive = HoldPurge.toLayer(
   Effect.gen(function* () {
     const holds = yield* Hold;
     const vault = yield* Domain.Vault;
+
     return Effect.fn(function* ({ source, event }) {
       yield* vault.shred(accountSubject(source.id));
       if (event._tag !== "HoldExpired") return;

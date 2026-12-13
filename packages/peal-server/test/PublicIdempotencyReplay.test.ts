@@ -196,6 +196,7 @@ describe("public API Idempotency-Key replay", () => {
           runs += 1;
           yield* Deferred.succeed(started, undefined);
           yield* Deferred.await(finish);
+
           return HttpServerResponse.jsonUnsafe({ id: "post-synthetic-1", run: runs });
         });
         const request = () => requestOf("PATCH", "/api/v1/webhooks/wh1", { description: "x" });
@@ -238,6 +239,7 @@ describe("public API Idempotency-Key replay", () => {
       const handler = Effect.gen(function* () {
         runs += 1;
         yield* Deferred.await(gate);
+
         return HttpServerResponse.jsonUnsafe({ run: runs });
       });
       // The endpoint answers once the four others were refused.
@@ -270,6 +272,7 @@ describe("public API Idempotency-Key replay", () => {
         runs += 1;
         yield* Deferred.succeed(started, undefined);
         yield* Deferred.await(finish);
+
         return HttpServerResponse.jsonUnsafe({ run: runs });
       });
       const request = () => requestOf("POST", "/api/v1/posts", { text: "slow" });

@@ -45,6 +45,7 @@ export const RequestDetailsLive = RequestDetails.toLayer(
   Effect.gen(function* () {
     const requests = yield* ContractRequest;
     const vault = yield* Domain.Vault;
+
     return Effect.fn(function* ({ requestId }) {
       const s = yield* requests.get(ContractRequest.ref(requestId));
       if (s.kind === null || s.receivedAt === null) return null;
@@ -52,13 +53,17 @@ export const RequestDetailsLive = RequestDetails.toLayer(
         s.sender === null
           ? Option.none()
           : yield* vault.open(SealedIdentity, s.sender.identity).pipe(Effect.orDie);
+
       return {
         kind: s.kind,
         phase: s.phase,
         receivedAt: s.receivedAt,
         desiredAt: s.desiredAt,
         until: s.until,
-        email: Option.match(identity, { onNone: () => null, onSome: ({ email }) => email }),
+        email: identity.pipe(
+          Option.map(({ email }) => email),
+          Option.getOrNull,
+        ),
         customerId: s.customerId,
         effectiveAt: s.effectiveAt,
         refunded: s.refunded,

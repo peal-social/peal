@@ -211,6 +211,7 @@ export const fakeSiteOver = <E, R>(
             yield* files.put(assetId, { siteMediaId: `media-${uploads}`, url });
             images.set(assetId, url);
           }
+
           return images;
         });
 
@@ -231,12 +232,14 @@ export const fakeSiteOver = <E, R>(
               }),
             );
             yield* answered;
+
             return live(post, false);
           }),
         resume: (call) =>
           Effect.gen(function* () {
             yield* reached("resume");
             const found = yield* read((state) => search(state.posts, call, call.startedAt));
+
             const [only] = found;
             if (found.length === 1 && only !== undefined) return live(only, true);
             return {
@@ -248,6 +251,7 @@ export const fakeSiteOver = <E, R>(
           Effect.gen(function* () {
             yield* reached("find");
             const found = yield* read((state) => search(state.posts, call, call.since));
+
             const [only] = found;
             if (found.length === 0) return { _tag: "Absent" } satisfies Absent;
             if (found.length === 1 && only !== undefined) return live(only, true);

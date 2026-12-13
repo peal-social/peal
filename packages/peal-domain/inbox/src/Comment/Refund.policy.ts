@@ -27,6 +27,7 @@ export const RefundLive = Refund.toLayer(
   Effect.gen(function* () {
     const comments = yield* Comment;
     const allowance = yield* Allowance;
+
     return Effect.fn(function* ({ source, event }) {
       if (
         (event._tag === "ReplyConfirmed" || event._tag === "PrivateReplyConfirmed") &&

@@ -21,6 +21,7 @@ export class ThreadRefresh extends Domain.Policy(
 export const ThreadRefreshLive = ThreadRefresh.toLayer(
   Effect.gen(function* () {
     const gate = yield* Gate;
+
     return Effect.fn(function* ({ source, event }) {
       yield* gate
         .readThread({

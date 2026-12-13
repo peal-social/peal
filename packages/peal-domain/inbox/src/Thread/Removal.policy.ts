@@ -27,6 +27,7 @@ export const RemovalLive = Removal.toLayer(
     const comments = yield* Comment;
     const socialAccounts = yield* SocialAccount;
     const store = yield* CommentStore;
+
     return Effect.fn(function* ({ source, event }) {
       yield* store.removeThread(source.id);
       for (const commentId of event.comments) {

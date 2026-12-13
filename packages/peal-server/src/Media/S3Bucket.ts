@@ -44,6 +44,7 @@ export interface S3Settings {
  */
 export const s3Settings = Effect.gen(function* () {
   const endpoint = yield* Config.option(Config.String("PEAL_S3_ENDPOINT"));
+
   if (Option.isNone(endpoint)) return Option.none<S3Settings>();
   return Option.some<S3Settings>({
     endpoint: endpoint.value,
@@ -96,6 +97,7 @@ export const s3BucketOwnedBy = (settings: S3Settings) =>
     Effect.gen(function* () {
       const services = yield* Effect.context<S3Services>();
       const ownership = yield* Ownership;
+
       // Runs a delete only while the folder is this database's.
       const owned = <A>(call: Effect.Effect<A>) =>
         Effect.flatMap(ownership.check, (verdict) =>
@@ -226,6 +228,7 @@ export const FolderRecordFromConfig = Layer.unwrap(
         Config.orElse(() => Config.Redacted("CLUSTER_DATABASE_URL")),
       ),
     );
+
     return Option.match(url, {
       onNone: () => memoryFolderRecord().layer,
       onSome: (found) => found.pipe(Effect.succeed, postgresFolderRecord),
@@ -256,6 +259,7 @@ export const s3Signer = (settings: S3Settings) =>
     Signer,
     Effect.gen(function* () {
       const services = yield* Effect.context<S3Services>();
+
       const Bucket = settings.bucket;
       const at = (key: string) => `${settings.prefix}${key}`;
       const sign = <I, O, E, R>(
@@ -269,6 +273,7 @@ export const s3Signer = (settings: S3Settings) =>
           const signed = yield* presignRequest(operation, input, {
             expiresIn: secondsUntil(expiresAt, now),
           });
+
           return { method, url: signed.url, headers: signed.headers, expiresAt };
         }).pipe(Effect.provide(services), Effect.orDie);
       return Signer.of({

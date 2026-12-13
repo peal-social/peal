@@ -62,6 +62,7 @@ export const s3StoredFiles = (settings: S3Settings) =>
     StoredFiles,
     Effect.gen(function* () {
       const services = yield* Effect.context<S3Services>();
+
       const Bucket = settings.bucket;
       const at = (key: string) => `${settings.prefix}${key}`;
       return StoredFiles.of({
@@ -90,6 +91,7 @@ export const s3StoredFiles = (settings: S3Settings) =>
                 return size <= limit;
               }),
             );
+
             if (size > limit) return { _tag: "TooLarge" as const };
             const bytes = new Uint8Array(size);
             let offset = 0;
@@ -136,6 +138,7 @@ export const MemoryStoredFiles = Layer.effect(
   StoredFiles,
   Effect.gen(function* () {
     const files = yield* MemoryFiles;
+
     return StoredFiles.of({
       read: (key, { limit, first }) =>
         Effect.map(files.get(key), (file): Fetched => {
@@ -153,6 +156,7 @@ export const MemoryStoredFiles = Layer.effect(
           const folder = yield* fs.makeTempDirectoryScoped({ prefix: "peal-probe-" });
           const path = (yield* Path.Path).join(folder, "file");
           yield* fs.writeFile(path, file?.bytes ?? new Uint8Array(0));
+
           return { input: `file:${path}`, protocols: "file" };
         }).pipe(Effect.orDie, Effect.provide([NodeFileSystem.layer, NodePath.layer])),
       write: (key, contentType, bytes) =>

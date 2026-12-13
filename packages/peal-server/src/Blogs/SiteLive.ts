@@ -67,6 +67,7 @@ export const SiteGateLive = Layer.effect(
     const calls = yield* PlatformCalls;
     const adapters = yield* SiteAdapters;
     const files = yield* SiteFiles;
+
     return SiteGate.of({
       through: <A>(
         socialAccountId: SocialAccountId,
@@ -127,6 +128,7 @@ export const SiteLive = Site.toLayer(
   Effect.gen(function* () {
     const gate = yield* SiteGate;
     const reader = yield* ArticleReader;
+
     // The article's content and scheduled time (where its status holds a schedule), read authoritatively.
     const articleOf = (articleId: Parameters<typeof reader.current>[0]) =>
       Effect.flatMap(reader.current(articleId), (state) =>

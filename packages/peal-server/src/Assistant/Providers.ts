@@ -105,6 +105,7 @@ const send = (http: PublicHttp["Service"], asked: Asked) =>
       return yield* failed(reasonOfStatus(answer.status));
     if (answer.overflowed || answer.body.byteLength > asked.maxBytes)
       return yield* failed("unusableAnswer");
+
     return answer;
   });
 
@@ -163,6 +164,7 @@ const directHttp: PublicHttp["Service"] = {
       );
       const answer = yield* client.execute(request);
       const bytes = new Uint8Array(yield* answer.arrayBuffer);
+
       return {
         status: answer.status,
         headers: { ...answer.headers },
@@ -226,6 +228,7 @@ const download = (
   Effect.gen(function* () {
     if (!url.startsWith("https://")) return yield* failed("unusableAnswer");
     const answer = yield* send(http, { url, headers, maxBytes });
+
     return {
       bytes: answer.body,
       contentType: answer.headers["content-type"]?.split(";")[0]?.trim(),
@@ -436,6 +439,7 @@ export const multipartOf = Effect.fn(function* (
   file: { readonly name: string; readonly fileName: string; readonly given: Given },
 ) {
   const boundary = `peal-${yield* randomUuid}`;
+
   const encoder = new TextEncoder();
   const head = [
     ...Object.entries(fields).map(
@@ -492,6 +496,7 @@ const transcribe = (http: PublicHttp["Service"], endpoint: Endpoint, audio: Give
       maxBytes: limits.transcript,
     });
     const read = yield* readJson(OpenAiTranscript, answer.body);
+
     return { text: read.text, language: read.language ?? null } satisfies Transcript;
   });
 
@@ -579,6 +584,7 @@ const film = (
         const operation = yield* readJson(VeoOperation, read.body);
         if (operation.done !== true) return Option.none<string>();
         if (operation.error !== undefined) return yield* failed("refused");
+
         const found = operation.response?.generateVideoResponse?.generatedSamples?.[0]?.video?.uri;
         return found === undefined ? yield* failed("unusableAnswer") : Option.some(found);
       }),
@@ -628,6 +634,7 @@ const compose = (
         });
         const { status, url: made } = (yield* readJson(RenderStatus, read.body)).response;
         if (status === "failed") return yield* failed("refused");
+
         if (status !== "done") return Option.none<string>();
         return Predicate.isString(made) ? Option.some(made) : yield* failed("unusableAnswer");
       }),
@@ -655,6 +662,7 @@ export const makersOver = (
     Makers,
     Effect.gen(function* () {
       const http = yield* PublicHttp;
+
       const direct = options.direct ?? directHttp;
       const every = options.pollEvery ?? {
         film: Duration.seconds(10),

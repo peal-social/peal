@@ -94,6 +94,7 @@ const changeableBy = Effect.fn(function* (s: AccountState, accountId: SocialAcco
     return yield* AccountNotFound.make({ accountId });
   }
   yield* memberWith(connectSocialAccounts, s.workspaceId);
+
   return s;
 });
 
@@ -174,6 +175,7 @@ export class Account extends Domain.Aggregate(
         if (cmd.platformAccountId !== account.platformAccountId) {
           return yield* ReconnectMismatch.make({ accountId: cmd.accountId });
         }
+
         // A set no newer than the one in force: this sign-in was recorded already.
         if (cmd.generation <= account.generation) return [];
         return [
@@ -197,6 +199,7 @@ export class Account extends Domain.Aggregate(
       }),
       DisableAccount: Effect.fn(function* (s, cmd) {
         const account = yield* changeableBy(s, cmd.accountId);
+
         return account.disabled
           ? []
           : [
@@ -208,6 +211,7 @@ export class Account extends Domain.Aggregate(
       }),
       EnableAccount: Effect.fn(function* (s, cmd) {
         const account = yield* changeableBy(s, cmd.accountId);
+
         return account.disabled
           ? [
               AccountEnabled.make({
@@ -220,10 +224,12 @@ export class Account extends Domain.Aggregate(
       }),
       RenameAccount: Effect.fn(function* (s, cmd) {
         const account = yield* changeableBy(s, cmd.accountId);
+
         return account.label === cmd.label ? [] : [AccountRenamed.make({ label: cmd.label })];
       }),
       DisconnectAccount: Effect.fn(function* (s, cmd) {
         const account = yield* changeableBy(s, cmd.accountId);
+
         return [
           AccountDisconnected.make({
             workspaceId: account.workspaceId,

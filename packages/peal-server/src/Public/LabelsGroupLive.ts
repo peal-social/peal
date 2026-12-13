@@ -47,6 +47,7 @@ const requireMessagePermission = Effect.fn(function* (
   ) {
     return yield* Forbidden.make({ reason: "missingPermission", permission });
   }
+
   return { actor, workspaceId };
 });
 
@@ -80,6 +81,7 @@ export const LabelsGroupLive = HttpApiBuilder.group(PublicApi, "labels", (handle
           reason: access.reconnectNeeded ? "reconnectNeeded" : "disabled",
         });
       }
+
       return socialAccountId;
     });
 
@@ -118,6 +120,7 @@ export const LabelsGroupLive = HttpApiBuilder.group(PublicApi, "labels", (handle
               : "socialAccountUnavailable",
         });
       }
+
       return {
         conversationId,
         publicId: encodePublicConversationId(conversationId),
@@ -161,6 +164,7 @@ export const LabelsGroupLive = HttpApiBuilder.group(PublicApi, "labels", (handle
           const items = yield* runLabelCall(socialAccountId, (labels, secret) =>
             labels.listLabels({ secret }),
           );
+
           return { socialAccountId, items: [...items] };
         }),
       )
@@ -219,6 +223,7 @@ export const LabelsGroupLive = HttpApiBuilder.group(PublicApi, "labels", (handle
           const items = yield* runLabelCall(conv.socialAccountId, (labels, secret) =>
             labels.listConversationLabels({ secret, psid: conv.psid }),
           );
+
           return { conversationId: conv.publicId, items: [...items] };
         }),
       )
@@ -235,6 +240,7 @@ export const LabelsGroupLive = HttpApiBuilder.group(PublicApi, "labels", (handle
           yield* runLabelCall(conv.socialAccountId, (labels, secret) =>
             labels.assignLabel({ secret, labelId: payload.labelId, psid: conv.psid }),
           );
+
           return { conversationId: conv.publicId, labelId: payload.labelId };
         }),
       )

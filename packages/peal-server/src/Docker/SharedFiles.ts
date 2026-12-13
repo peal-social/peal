@@ -35,6 +35,7 @@ export const sharedFolder = Effect.fn("sharedFolder")(
     yield* fs.makeDirectory(path, { recursive: true });
     for (const folder of missing) yield* fs.chmod(folder, sharedFolderMode);
     yield* fs.chmod(path, sharedFolderMode);
+
     return path;
   },
   Effect.provide(NodePath.layer),

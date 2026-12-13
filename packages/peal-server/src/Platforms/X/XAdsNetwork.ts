@@ -65,6 +65,7 @@ const xAdsScopes = ["tweet.read", "users.read", "offline.access"];
 export const xAdsSettings: Effect.Effect<XAdsSettings | null> = Effect.gen(function* () {
   const dedicated = yield* oauthClientOf("X_ADS");
   const client = dedicated ?? (yield* oauthClientOf("X"));
+
   return client === null ? null : { client };
 }).pipe(Effect.orElseSucceed(() => null));
 
@@ -199,6 +200,7 @@ export const makeXAdsAdapter = (
           code: `http${res.status}`,
         });
       }
+
       if (res.body.length === 0) return {};
       return asRecord(
         yield* Schema.decodeEffect(jsonText)(new TextDecoder().decode(res.body)).pipe(
@@ -283,6 +285,7 @@ export const makeXAdsAdapter = (
         );
         const accessToken = strOf(parsed["access_token"]);
         if (!accessToken) return yield* SignInFailed.make({ reason: "codeRejected" });
+
         return { person: "x-ads-user", token: Redacted.make(accessToken) };
       }),
 
@@ -913,6 +916,7 @@ export const makeXAdsAdapter = (
           name: `${boostLabel} — Promoted Post`,
           creative: {},
         });
+
         return { objectId: a.id };
       }),
 
@@ -931,6 +935,7 @@ export const xNetworks: Effect.Effect<{ x?: NetworkAdapter }, never, PlatformHtt
       const http = yield* PlatformHttp;
       entries.x = makeXAdsAdapter(settings, http);
     }
+
     return entries;
   },
 );

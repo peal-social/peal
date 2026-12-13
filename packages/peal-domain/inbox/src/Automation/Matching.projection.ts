@@ -14,6 +14,7 @@ export class Matching extends Domain.Projection(
 export const MatchingLive = Matching.toLayer(
   Effect.gen(function* () {
     const index = yield* MatchIndex;
+
     return {
       write: Effect.fn(function* (batch) {
         for (const { key, event, envelope } of batch) {

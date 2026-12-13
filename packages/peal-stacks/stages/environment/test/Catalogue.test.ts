@@ -103,6 +103,7 @@ const record = (stage: "sandbox" | "production") => {
       Effect.flatMap((plan) => Apply.apply(plan)),
       Effect.provide(compiled.services),
     );
+
     const recorded: ReadonlyArray<Recorded> = Object.values(rows["Environment"]?.[stage] ?? {}).map(
       (row) => ({
         type: row.resourceType,

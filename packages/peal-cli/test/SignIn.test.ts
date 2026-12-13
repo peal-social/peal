@@ -378,6 +378,7 @@ describe("credentials file lock and read safety", () => {
                 yield* Deferred.await(firstEnteredCs);
               }
             }
+
             return info;
           }),
         remove: (target, options) =>
@@ -452,6 +453,7 @@ describe("credentials file lock and read safety", () => {
                 yield* Deferred.await(firstEnteredCs);
               }
             }
+
             return info;
           }),
         remove: (target, options) =>

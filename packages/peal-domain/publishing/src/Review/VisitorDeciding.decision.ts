@@ -96,6 +96,7 @@ export class VisitorDeciding extends Domain.Decision(DecideThroughLink, {
         name: visit.name,
       },
     );
+
     const released = assetsOf(written);
     return [
       post.record(

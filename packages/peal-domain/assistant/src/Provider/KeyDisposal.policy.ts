@@ -19,6 +19,7 @@ export class KeyDisposal extends Domain.Policy(
 export const KeyDisposalLive = KeyDisposal.toLayer(
   Effect.gen(function* () {
     const keys = yield* Keys;
+
     return Effect.fn(function* ({ source, event }) {
       yield* keys.discard({
         workspaceId: source.id,

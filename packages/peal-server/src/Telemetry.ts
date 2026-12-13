@@ -59,6 +59,7 @@ export const ExportToCollector = (name: string): Layer.Layer<never> =>
   Layer.unwrap(
     Effect.gen(function* () {
       const runs = yield* CollectorRuns;
+
       return runs
         ? Alchemy.Telemetry.layerOtlp({ url: collectorUrl, serviceName: name })
         : Layer.empty;
@@ -133,6 +134,7 @@ export const exportingRootLines = (telemetry: Layer.Layer<never>): Layer.Layer<n
     Effect.gen(function* () {
       const root = yield* Logger.CurrentLoggers;
       const built = yield* Layer.build(telemetry);
+
       const exporting = Context.get(built, Logger.CurrentLoggers);
       // A telemetry that sets no loggers leaves the Reference's default, which is no exporter.
       const unset = Context.get(Context.empty(), Logger.CurrentLoggers);

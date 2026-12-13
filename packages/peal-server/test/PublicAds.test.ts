@@ -74,6 +74,7 @@ const call = <T = undefined>(
     const request = body === undefined ? base : HttpClientRequest.bodyJsonUnsafe(base, body);
     const response = yield* HttpClient.execute(request);
     const text = yield* response.text;
+
     return {
       status: response.status,
       headers: response.headers,
@@ -111,6 +112,7 @@ const openAdsWorkspace = (name: string) =>
       )
       .pipe(Effect.orDie);
     const apiKey = yield* secretOf(owner, workspaceId, allAdsPermissions);
+
     return {
       owner,
       workspaceId,
@@ -169,6 +171,7 @@ const connectAdAccount = (options: {
         { consistency: "strong" },
       )
       .pipe(Effect.orDie);
+
     return adAccountId;
   });
 
@@ -208,6 +211,7 @@ const publishPost = (options: {
       call("GET", `/api/v1/posts/${created.body.id}`, options.key),
       (read) => read.body?.status === "finished",
     );
+
     assert.strictEqual(finished.body.result, "published");
     return {
       socialAccountId,

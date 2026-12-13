@@ -55,6 +55,7 @@ const personOf = (write: boolean) =>
         query: { disableCookieCache: true },
       }),
     ).pipe(Effect.orElseSucceed(() => null));
+
     if (
       session === null ||
       (session.session as { readonly impersonatedBy?: string | null }).impersonatedBy
@@ -140,6 +141,7 @@ const me = Effect.gen(function* () {
   const userId = person.value.user.id;
   const methods = yield* signInMethodsOf(userId);
   const row = yield* userRow(userId);
+
   return answer(200, {
     hasPassword: methods.some(({ providerId }) => providerId === "credential"),
     measurement: standingChoice(row, yield* DateTime.now),
@@ -172,6 +174,7 @@ const chooseMeasurement = Effect.gen(function* () {
       measurementAt: DateTime.toDateUtc(now),
     }),
   );
+
   return answer(200, { choice: body.value.choice, decidedAt: DateTime.formatIso(now) });
 });
 
@@ -235,6 +238,7 @@ const revokeApplication = Effect.gen(function* () {
       });
     }),
   );
+
   return HttpServerResponse.empty({ status: 204 });
 });
 
@@ -329,6 +333,7 @@ const exportData = Effect.gen(function* () {
       }),
     );
   }
+
   return HttpServerResponse.jsonUnsafe(body, {
     headers: {
       "cache-control": "no-store",

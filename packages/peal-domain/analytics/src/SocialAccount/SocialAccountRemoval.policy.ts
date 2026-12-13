@@ -24,6 +24,7 @@ export const SocialAccountRemovalLive = SocialAccountRemoval.toLayer(
     const socialAccounts = yield* SocialAccount;
     const posts = yield* Post;
     const snapshots = yield* Snapshots;
+
     return Effect.fn(function* ({ source }) {
       const targets = yield* snapshots.postsOf(source.id);
       yield* snapshots.forgetSocialAccount(source.id);

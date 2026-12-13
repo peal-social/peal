@@ -99,6 +99,7 @@ export const tiktokAdsSettings: Effect.Effect<TikTokAdsSettings | null> = Effect
   }
   const fallbackId = yield* configOpt("TIKTOK_CLIENT_KEY");
   const fallbackSecret = yield* redactedOpt("TIKTOK_CLIENT_SECRET");
+
   if (Option.isSome(fallbackId) && Option.isSome(fallbackSecret)) {
     return { appId: fallbackId.value, appSecret: fallbackSecret.value };
   }
@@ -392,6 +393,7 @@ export const makeTikTokAdsAdapter = (
         }
         return yield* NetworkRefused.make({ code: `tiktok_${code}`, kind: "other" });
       }
+
       return asRecord(parsed["data"]);
     });
 
@@ -533,6 +535,7 @@ export const makeTikTokAdsAdapter = (
             request_id: requestId,
           }),
         );
+
         const data = asRecord(res.data);
         return toManagedCampaign(
           {
@@ -651,6 +654,7 @@ export const makeTikTokAdsAdapter = (
             request_id: requestId,
           }),
         );
+
         const data = asRecord(res.data);
         return toManagedAdSet(
           {
@@ -1115,6 +1119,7 @@ export const makeTikTokAdsAdapter = (
             file_paths: filePath ? [filePath] : [],
           }),
         );
+
         return {
           id: strOf(asRecord(created.data)["custom_audience_id"]),
           name,
@@ -1193,6 +1198,7 @@ export const makeTikTokAdsAdapter = (
             file_paths: filePath ? [filePath] : [],
           }),
         );
+
         return { receivedCount: hashes.length, sessionId: filePath || null };
       }),
 
@@ -1226,6 +1232,7 @@ export const makeTikTokAdsAdapter = (
             file_paths: filePath ? [filePath] : [],
           }),
         );
+
         return { receivedCount: hashes.length, sessionId: filePath || null };
       }),
 
@@ -1351,6 +1358,7 @@ export const makeTikTokAdsAdapter = (
             },
           }),
         );
+
         return asArray(asRecord(res.data)["list"]).map((row): ManagedTrackingTagStat => ({
           event: strOf(row["event_type"], "PageView"),
           count: Math.round(numOf(row["total_count"])),
@@ -1457,6 +1465,7 @@ export const makeTikTokAdsAdapter = (
           name: `${boostLabel} — Spark Ad`,
           creative: {},
         });
+
         return { objectId: a.id };
       }),
 
@@ -1475,5 +1484,6 @@ export const tiktokNetworks: Effect.Effect<{ tiktok?: NetworkAdapter }, never, P
       const http = yield* PlatformHttp;
       entries.tiktok = makeTikTokAdsAdapter(settings, http);
     }
+
     return entries;
   });

@@ -215,6 +215,7 @@ export class PostingFrequency extends Domain.Query(
 export const PostingFrequencyLive = PostingFrequency.toLayer(
   Effect.gen(function* () {
     const snapshots = yield* Snapshots;
+
     return Effect.fn(function* (input) {
       const actor = yield* memberWith(readAnalytics);
       const range = { from: input.from, to: input.to };

@@ -30,6 +30,7 @@ export const nodeFloor = ">=22.19.0";
 /** The package's folder, packages/peal-cli, and the `Path` service to join under it. */
 const located = Effect.gen(function* () {
   const path = yield* Path.Path;
+
   return { path, root: path.join(import.meta.dirname, "..") };
 });
 
@@ -42,6 +43,7 @@ export const workspaceVersion = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const { path, root } = yield* located;
   const manifest = yield* decodeManifest(yield* fs.readFileString(path.join(root, "package.json")));
+
   return manifest.version;
 });
 
@@ -142,6 +144,7 @@ export const writePackage = (out: string, version: string) =>
     yield* fs.writeFileString(path.join(folder, "package.json"), json(mainManifest(version)));
     yield* fs.writeFileString(path.join(folder, "README.md"), readme(version));
     yield* fs.copyFile(path.join(root, "..", "..", "LICENSE.md"), path.join(folder, "LICENSE.md"));
+
     return folder;
   });
 

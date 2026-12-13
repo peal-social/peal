@@ -17,6 +17,7 @@ export const PostReactionLive = PostReaction.toLayer(
   Effect.gen(function* () {
     const threads = yield* Thread;
     const gate = yield* Gate;
+
     return Effect.fn(function* ({ source, event }) {
       const outcome = yield* gate
         .reactPost({

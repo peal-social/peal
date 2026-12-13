@@ -33,6 +33,7 @@ const setUp = (options: Parameters<typeof fakeFacebook>[0] = {}) =>
     });
     const [page] = reached;
     if (page === undefined) return yield* Effect.die("one Page reached");
+
     const grant = { socialAccountId, secret: page.secret };
     return { graph, http, adapter, signIn, started, page, grant };
   });

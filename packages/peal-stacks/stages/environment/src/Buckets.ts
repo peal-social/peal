@@ -98,6 +98,7 @@ export const buckets = (settings: EnvironmentSettings) =>
             },
           ],
         });
+
         return {
           accessKeyId: token.tokenId,
           secretAccessKey: token.value.pipe(

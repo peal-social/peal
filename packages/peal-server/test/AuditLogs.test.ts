@@ -23,6 +23,7 @@ const ws = WorkspaceId.make("ws-audit");
 const people = Effect.gen(function* () {
   const owner = yield* openWorkspace(ws);
   const viewer = yield* join(ws, "viewer", "viewer");
+
   return { owner, ownerId: owner.userId, as: browser(owner, ws), viewer: browser(viewer, ws) };
 });
 

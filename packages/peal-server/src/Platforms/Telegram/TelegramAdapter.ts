@@ -219,6 +219,7 @@ export const telegramAdapter = (settings: TelegramSettings) =>
           ),
         );
         if (!mayPost(chat.type, member)) return yield* SignInRefused.make({ reason: "cannotPost" });
+
         const title = chat.title === undefined || chat.title.trim() === "" ? null : chat.title;
         const reached: Reached = {
           platformAccountId: String(chat.id),
@@ -370,6 +371,7 @@ export const telegramAdapter = (settings: TelegramSettings) =>
                     : refused.value.parameters.retry_after * 1000,
               },
         );
+
         return { _tag: "Ended" as const, outcome };
       });
 
@@ -390,6 +392,7 @@ export const telegramAdapter = (settings: TelegramSettings) =>
           },
           [{ name: method, file }],
         );
+
         if (sent._tag === "Ended") return sent.outcome;
         const message = bodyAs(OneAnswer)(sent.answer);
         if (Option.isNone(message))
@@ -425,6 +428,7 @@ export const telegramAdapter = (settings: TelegramSettings) =>
           },
           held.map(({ file }, index) => ({ name: `file${index}`, file })),
         );
+
         if (sent._tag === "Ended") return sent.outcome;
         const album = bodyAs(AlbumAnswer)(sent.answer);
         if (Option.isNone(album))
@@ -444,6 +448,7 @@ export const telegramAdapter = (settings: TelegramSettings) =>
         });
         if (!kinds.has(file.contentType))
           return yield* MediaRefused.make({ code: "unsupportedType" });
+
         return { file };
       });
 
@@ -504,6 +509,7 @@ export const telegramAdapter = (settings: TelegramSettings) =>
         const chatId = yield* chatOf(call);
         const sent = sentOf(call.platformPostId);
         if (Option.isNone(sent)) return yield* ContentRefused.make({ code: "invalidPlatformId" });
+
         return { chatId, sent: sent.value };
       });
 
@@ -520,6 +526,7 @@ export const telegramAdapter = (settings: TelegramSettings) =>
           onBot(http, api, call.grant.secret.accessToken),
           Effect.mapError(plainFailure),
         );
+
         return { alreadyGone: false };
       });
 

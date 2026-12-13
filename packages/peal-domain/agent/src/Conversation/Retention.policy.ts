@@ -24,6 +24,7 @@ export class Retention extends Domain.Policy(
 export const RetentionLive = Retention.toLayer(
   Effect.gen(function* () {
     const conversations = yield* Conversation;
+
     return Effect.fn(function* ({ source, event, envelope }) {
       yield* conversations.schedule(ExpireConversation.make({ conversationId: source.id }), {
         at: DateTime.addDuration(

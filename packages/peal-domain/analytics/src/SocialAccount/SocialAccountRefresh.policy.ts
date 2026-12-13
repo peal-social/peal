@@ -42,6 +42,7 @@ export const SocialAccountRefreshLive = SocialAccountRefresh.toLayer(
     const usage = yield* Usage;
     const snapshots = yield* Snapshots;
     const announcements = yield* Effect.serviceOption(Announcements);
+
     return Effect.fn(function* ({ source, event }) {
       const socialAccountId = source.id;
       const { workspaceId, platform, due } = event;

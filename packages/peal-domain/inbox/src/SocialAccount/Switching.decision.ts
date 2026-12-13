@@ -46,6 +46,7 @@ export class Switching extends Domain.Decision(TurnOnMessages, {
       return yield* MessagesUnavailable.make({ standing: "unsupported" });
     if (facts.messaging !== "available")
       return yield* MessagesUnavailable.make({ standing: facts.messaging });
+
     if (messagesOnIn(account, facts.workspaceId)) return [];
     return [
       socialAccount.record(

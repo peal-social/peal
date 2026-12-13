@@ -102,6 +102,7 @@ export const GeneratorsLive = Generators.toLayer(
               const bytes = yield* files
                 .read(actor, file, maxByteSize.image)
                 .pipe(Effect.mapError((failure) => refused(reasonOf(failure))));
+
               return { bytes, contentType: file.contentType };
             });
             const firstFrame = frameAsset === null ? null : yield* firstFrameOf;
@@ -127,6 +128,7 @@ export const GeneratorsLive = Generators.toLayer(
               (slide) =>
                 Effect.gen(function* () {
                   const file = yield* readyOf(actor, slide.assetId, images);
+
                   return {
                     file,
                     imageUrl: yield* linkOf(actor, file),
@@ -169,6 +171,7 @@ export const GeneratorsLive = Generators.toLayer(
             editRenderOf(editWithLinks(edit, links)),
             generated,
           );
+
           return { assetId };
         }),
     };

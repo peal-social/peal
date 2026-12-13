@@ -141,6 +141,7 @@ export const pinterestLookups = (settings: PinterestSettings) =>
 export const pinterestLookup = (settings: PinterestSettings) =>
   Effect.gen(function* () {
     const { boards, sections } = yield* pinterestLookups(settings);
+
     return (
       grant: Grant,
       ask: Ask,

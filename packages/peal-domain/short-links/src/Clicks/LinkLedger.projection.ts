@@ -28,6 +28,7 @@ export class LinkLedger extends Domain.Projection(
 export const LinkLedgerLive = LinkLedger.toLayer(
   Effect.gen(function* () {
     const index = yield* LinkIndex;
+
     return Effect.fn(function* (batch) {
       for (const { key, source, event, envelope } of batch) {
         switch (event._tag) {

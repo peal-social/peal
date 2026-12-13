@@ -41,6 +41,7 @@ export const RequestCarryingLive = RequestCarrying.toLayer(
     const contracts = yield* Contracts;
     const requests = yield* ContractRequest;
     const problems = yield* CreditProblem;
+
     return Effect.fn(function* ({ source, event }) {
       const requestId = source.id;
       const key = `contract-${requestId}-${event.subscriptionId}`;

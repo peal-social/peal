@@ -42,6 +42,7 @@ export const SequenceLedgerLive = SequenceLedger.toLayer(
   Effect.gen(function* () {
     const store = yield* SequenceStore;
     const index = yield* AutomationIndex;
+
     return Effect.fn(function* (batch) {
       for (const { key, event, envelope } of batch) {
         const autoId = AutomationId.make(key.id);
@@ -181,6 +182,7 @@ export class EnrollmentLedger extends Domain.Projection(
 export const EnrollmentLedgerLive = EnrollmentLedger.toLayer(
   Effect.gen(function* () {
     const store = yield* SequenceStore;
+
     return Effect.fn(function* (batch) {
       for (const { key, event, envelope } of batch) {
         switch (event._tag) {

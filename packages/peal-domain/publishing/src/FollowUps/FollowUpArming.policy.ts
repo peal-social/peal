@@ -27,6 +27,7 @@ export const FollowUpArmingLive = FollowUpArming.toLayer(
     const arm = yield* Armer;
     const followed = yield* Followed;
     const rules = yield* FollowUpRule;
+
     return Effect.fn(function* ({ source, event }) {
       const settlement = event.settlement;
       if (settlement._tag !== "Published" || settlement.platformPostId === null) return;

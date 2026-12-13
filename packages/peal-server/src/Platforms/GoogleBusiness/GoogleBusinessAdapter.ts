@@ -274,6 +274,7 @@ export const googleBusinessAdapter = (settings: GoogleBusinessSettings) =>
           );
           pageToken = nonBlank(page.nextPageToken) ?? undefined;
         } while (pageToken !== undefined && names.length < googleBusinessReach.accounts);
+
         return names.slice(0, googleBusinessReach.accounts);
       });
 
@@ -326,6 +327,7 @@ export const googleBusinessAdapter = (settings: GoogleBusinessSettings) =>
           }
           pageToken = nonBlank(page.nextPageToken) ?? undefined;
         } while (pageToken !== undefined && found.length < room);
+
         return found.slice(0, room);
       });
 
@@ -337,6 +339,7 @@ export const googleBusinessAdapter = (settings: GoogleBusinessSettings) =>
           if (room <= 0) break;
           reached.push(...(yield* locationsOf(issued, account, room)));
         }
+
         return reached;
       }).pipe(
         // Quota 0 (no access yet) or the APIs off: the operator's to fix; connecting is unavailable.
@@ -372,6 +375,7 @@ export const googleBusinessAdapter = (settings: GoogleBusinessSettings) =>
           });
           const reached = yield* reachedOf(issued);
           if (reached.length === 0) return yield* SignInRefused.make({ reason: "denied" });
+
           return reached;
         }),
     };
@@ -426,6 +430,7 @@ export const googleBusinessAdapter = (settings: GoogleBusinessSettings) =>
         }
         if (current.state === "REJECTED")
           return yield* ContentRefused.make({ code: googleBusinessRefusalCodes.postRejected });
+
         return {
           _tag: "Live",
           platformPostId: created.name ?? "",
@@ -507,6 +512,7 @@ export const googleBusinessAdapter = (settings: GoogleBusinessSettings) =>
           pageToken = nonBlank(listed.value.nextPageToken) ?? undefined;
           if (pageToken === undefined) break;
         }
+
         const [only] = matches;
         return matches.length === 1 && only?.name !== undefined && postPath.test(only.name)
           ? liveOf(only)

@@ -22,6 +22,7 @@ export class HoldTerms extends Domain.Policy(
 export const HoldTermsLive = HoldTerms.toLayer(
   Effect.gen(function* () {
     const holds = yield* Hold;
+
     return Effect.fn(function* ({ source, event }) {
       const userId = UserId.make(source.id);
       yield* holds.schedule(TrimHold.make({ userId }), {

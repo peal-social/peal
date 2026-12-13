@@ -60,6 +60,7 @@ export const modesConfig = Effect.gen(function* () {
   )
     .trim()
     .toLowerCase();
+
   const googleWrite = googleWriteRaw === "on" || googleWriteRaw === "true";
   const overrides: Partial<Record<Network, Mode>> = {};
   for (const network of Network.literals) {

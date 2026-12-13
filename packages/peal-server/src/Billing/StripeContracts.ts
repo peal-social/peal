@@ -218,6 +218,7 @@ export const stripeContracts = (settings: StripeSettings) => {
           ),
         { concurrency: 1 },
       );
+
       const fromNotes = new Set(
         notes.flatMap(({ refunds: made }) => (made ?? []).map(({ refund }) => idOf(refund))),
       );
@@ -268,10 +269,12 @@ export const stripeContracts = (settings: StripeSettings) => {
               invoice,
               yield* notesOf("describe", invoice.id),
             );
+
             return { ...invoice, left };
           }),
         { concurrency: 1 },
       );
+
       const paid: ReadonlyArray<PaidInvoice> = read
         .filter(({ left }) => left > 0)
         .map((invoice) => ({

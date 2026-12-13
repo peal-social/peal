@@ -124,6 +124,7 @@ const account = (name: string, role: string) =>
     );
     const userId = UserId.make(created.user.id);
     yield* setRole(userId, role);
+
     return userId;
   }).pipe(Effect.provide(RuntimeContext.phantom), Effect.scoped);
 
@@ -220,6 +221,7 @@ describe("a hold the access model's closure places", () => {
         },
         { consistency: "strong" },
       );
+
       return (yield* legal.Answer({ requestId })).accounts.map((a) => ({
         ...a,
         closedAt: DateTime.formatIso(a.closedAt),

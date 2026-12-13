@@ -232,6 +232,7 @@ export const Settings = Effect.gen(function* () {
   const override = yield* StageSettingsOverride;
   if (override !== undefined) return override;
   const stack = yield* Stack;
+
   return settingsOf(stack.stage);
 });
 

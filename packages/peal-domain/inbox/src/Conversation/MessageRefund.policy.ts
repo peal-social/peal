@@ -24,6 +24,7 @@ export const MessageRefundLive = MessageRefund.toLayer(
   Effect.gen(function* () {
     const conversations = yield* Conversation;
     const allowance = yield* Allowance;
+
     return Effect.fn(function* ({ source, event }) {
       if (event._tag === "MessageConfirmed" && event.found) return;
       if (event._tag === "MessageFailed" && !refundsOnFailure(event.reason)) return;

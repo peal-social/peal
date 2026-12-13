@@ -47,6 +47,7 @@ export class Preferences extends Domain.Aggregate("Preferences", {
   decide: {
     ChoosePreferences: Effect.fn(function* (s, cmd) {
       yield* owner(cmd.userId, true);
+
       const email = cmd.email === undefined ? s.email : changed(s.email, cmd.email);
       const everyPost = cmd.everyPost ?? s.everyPost;
       const same =

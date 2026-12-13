@@ -26,6 +26,7 @@ export class WelcomeTiming extends Domain.Policy(
 export const WelcomeTimingLive = WelcomeTiming.toLayer(
   Effect.gen(function* () {
     const welcomes = yield* Welcome;
+
     return Effect.fn(function* ({ source, event }) {
       const check = event._tag === "WelcomeStarted" ? 1 : event.check;
       const wait = checks[check - 1];

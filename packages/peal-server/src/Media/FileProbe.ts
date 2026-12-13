@@ -129,6 +129,7 @@ export const fileProbe = (settings: ProbeSettings) =>
           try: () => sharp.value(fetched.bytes).metadata(),
           catch: (cause) => ImageLibraryFailed.make({ cause }),
         }).pipe(Effect.option);
+
         if (Option.isNone(metadata)) return failed("unreadable");
         if (sharpFormats.get(metadata.value.format) !== declared) return contradicted;
         const { width, height } = metadata.value.autoOrient;
@@ -145,6 +146,7 @@ export const fileProbe = (settings: ProbeSettings) =>
         if (fetched._tag === "TooLarge") return failed("tooLarge");
         if (!isPdf(fetched.bytes)) return contradicted;
         const pages = yield* countPdfPages(fetched.bytes);
+
         if (Option.exists(pages, (count) => count > maxPages)) return failed("tooManyPages");
         return {
           _tag: "Read" as const,
@@ -186,6 +188,7 @@ export const fileProbe = (settings: ProbeSettings) =>
           return failed("unreadable");
         }
         const output = yield* decodeOutput(outcome.stdout).pipe(Effect.option);
+
         return Option.isNone(output)
           ? failed("toolFailed")
           : { _tag: "Read" as const, metadata: metadataFromFfprobe(output.value, kind) };
@@ -239,6 +242,7 @@ export const fileProbe = (settings: ProbeSettings) =>
               outcomeOfReading(reading),
               Math.max(0, ended - started),
             );
+
             return reading;
           }).pipe(slots.withPermits(1)),
       };

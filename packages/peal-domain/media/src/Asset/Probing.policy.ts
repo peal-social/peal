@@ -22,6 +22,7 @@ export const ProbingLive = Probing.toLayer(
   Effect.gen(function* () {
     const assets = yield* Asset;
     const probe = yield* Probe;
+
     return Effect.fn(function* ({ source, event, envelope }) {
       const reading = yield* probe.read({ key: event.key, contentType: event.contentType });
       yield* assets

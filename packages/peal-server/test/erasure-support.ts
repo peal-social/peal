@@ -123,6 +123,7 @@ export const scan = (markers: ReadonlyArray<string>) =>
             }),
           { concurrency: "unbounded" },
         );
+
         return perTable.flat();
       }),
     (pool) => Effect.promise(() => pool.end()),

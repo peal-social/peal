@@ -265,6 +265,7 @@ const sdkClient = Effect.map(Effect.service(PlatformHttp), (http) =>
           }),
         });
       }
+
       return HttpClientResponse.fromWeb(
         request,
         new Response(bodiless.has(answer.status) ? null : new Uint8Array(answer.body), {

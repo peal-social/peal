@@ -28,6 +28,7 @@ export const MediaAllowanceLive = Layer.effect(
     const assets = yield* AssetIndex;
     const socialAccounts = yield* SocialAccountIndex;
     const context = yield* Effect.context<PayerClients>();
+
     const allowanceOf = (workspaceId: WorkspaceId) =>
       Effect.gen(function* () {
         const { workspaces } = yield* poolOf(workspaceId);
@@ -39,6 +40,7 @@ export const MediaAllowanceLive = Layer.effect(
         const pooled = yield* assets.bytes(
           workspaces.filter((other: WorkspaceId) => other !== workspaceId),
         );
+
         return { bytes: limits.limits.mediaStorage, pooled };
       }).pipe(Effect.provide(context));
     return (effect, { payload }) =>

@@ -135,6 +135,7 @@ export const runFfprobe = (program: string, args: ReadonlyArray<string>) =>
         },
         { concurrency: "unbounded" },
       );
+
       return { exitCode: Number(ran.exitCode), stdout: ran.stdout, stderr: ran.stderr } as
         | Ran
         | undefined;

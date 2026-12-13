@@ -14,6 +14,7 @@ export class EventRemoval extends Domain.Policy(
 export const EventRemovalLive = EventRemoval.toLayer(
   Effect.gen(function* () {
     const events = yield* Event;
+
     return Effect.fn(function* ({ source }) {
       yield* events
         .rewrite(source, DropEvent.make(), { rewriteId: `drop:${source.id}` })

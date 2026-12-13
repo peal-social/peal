@@ -76,6 +76,7 @@ const world = (pending?: Month) => {
     Effect.gen(function* () {
       if (month < monthOf(yield* DateTime.now))
         return yield* Effect.die(new Error("NotCurrentPeriod"));
+
       claimed.push(month);
       return { _tag: "Granted" as const, month, fresh: true, round: 1 };
     });
@@ -112,6 +113,7 @@ const decide = (input: {
     });
     const options = rpcMiddlewareOptions({ input });
     yield* Effect.scoped(middleware(decision as never, options));
+
     return read;
   });
 
@@ -200,6 +202,7 @@ describe("the monthly allowance", () => {
                 yield* Deferred.succeed(claimEntered, undefined);
                 yield* Deferred.await(releaseClaim);
               }
+
               const key = options?.commandId ?? `anon-${claimCalls}`;
               if (!receipts.has(key)) {
                 receipts.add(key);
@@ -249,6 +252,7 @@ describe("the monthly allowance", () => {
           const decision = Effect.gen(function* () {
             yield* AllowanceClaim;
             if (postScheduled) return yield* Effect.fail("InvalidTransition" as const);
+
             postScheduled = true;
             return "scheduled" as const;
           });
@@ -351,6 +355,7 @@ describe("the monthly allowance", () => {
           });
           const succeedingDecision = Effect.gen(function* () {
             yield* AllowanceClaim;
+
             return "scheduled" as const;
           });
 

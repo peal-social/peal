@@ -62,5 +62,6 @@ export const follow = Effect.fn("ShortLinks.follow")(function* (code: string, vi
     yield* Effect.logWarning("A short link's destination cannot be written in a redirect");
     return unknown;
   }
+
   return { _tag: "found", destination: location.value } satisfies Followed;
 });

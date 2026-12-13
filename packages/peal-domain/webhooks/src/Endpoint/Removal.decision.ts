@@ -14,6 +14,7 @@ export class Removal extends Domain.Decision(DeleteEndpoint, {
     yield* memberWith(manageWebhooks, cmd.workspaceId);
     const current = registeredIn(endpoint.state, cmd.endpointId, cmd.workspaceId);
     if (current._tag !== "Registered") return yield* current;
+
     return [
       endpoint.record(EndpointDeleted.make({ workspaceId: cmd.workspaceId })),
       roster.record(EndpointUnlisted.make({ endpointId: cmd.endpointId })),

@@ -108,6 +108,7 @@ export const readCreator = (
       Option.fromUndefinedOr(data),
     );
     if (Option.isNone(data)) return yield* Unavailable.make({ code: "unreadableAnswer" });
+
     const info = data.value;
     const seconds = info.max_video_post_duration_sec;
     const creator: TikTokCreator = {

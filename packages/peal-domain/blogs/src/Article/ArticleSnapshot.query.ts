@@ -24,6 +24,7 @@ export class ArticleSnapshot extends Domain.Query(
 export const ArticleSnapshotLive = ArticleSnapshot.toLayer(
   Effect.gen(function* () {
     const articles = yield* Article;
+
     return Effect.fn(function* ({ articleId }) {
       return yield* articles.get(Article.ref(articleId));
     });

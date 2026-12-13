@@ -148,6 +148,7 @@ export const googleBusinessInbox = Effect.gen(function* () {
           } as const;
         }
       }
+
       return { _tag: "Read", complete: false, reviews } as const;
     });
 

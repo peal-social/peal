@@ -171,6 +171,7 @@ export const AuthenticatorLive = Layer.effect(
           const instance = yield* auth.auth;
           const context = yield* Effect.promise(() => instance.$context);
           const user = yield* Effect.promise(() => context.internalAdapter.findUserById(userId));
+
           return user === null ? null : yield* decodeAccount(user).pipe(Effect.orDie);
         }),
       );
@@ -180,6 +181,7 @@ export const AuthenticatorLive = Layer.effect(
       const account = yield* accountOf(userId);
       if (account === null || banned(account, DateTime.toDateUtc(yield* DateTime.now)))
         return yield* refused;
+
       return account;
     });
 
@@ -200,6 +202,7 @@ export const AuthenticatorLive = Layer.effect(
       const role = standing?.members[userId];
       if (standing === null || role === undefined) return yield* notFound;
       if (standing.twoStepRequired && !secondFactor) return yield* secondStep;
+
       return role;
     });
 
@@ -225,6 +228,7 @@ export const AuthenticatorLive = Layer.effect(
           .pipe(Effect.ignore);
         return yield* refused;
       }
+
       const held: ReadonlyArray<string> = roleTable[role];
       const actor: Actor = {
         _tag: "Member",
@@ -256,6 +260,7 @@ export const AuthenticatorLive = Layer.effect(
       const maker = yield* accountOf(bearer.makerId);
       if (role === undefined || maker === null || banned(maker, DateTime.toDateUtc(now)))
         return yield* refused;
+
       const held: ReadonlyArray<string> = roleTable[role];
       return {
         keyId: bearer.keyId,
@@ -274,6 +279,7 @@ export const AuthenticatorLive = Layer.effect(
       const caller = yield* byPartnerKey(token);
       if (named === undefined || named === "" || !(named in caller.tenant.customers))
         return yield* notFound;
+
       const actor: Actor = {
         _tag: "Member",
         userId: caller.makerId,
@@ -328,6 +334,7 @@ export const AuthenticatorLive = Layer.effect(
         return { _tag: "Person", userId, via } satisfies Actor;
       const workspaceId = WorkspaceId.make(asked);
       const role = yield* memberOf(workspaceId, userId, account.twoFactorEnabled === true);
+
       const permissions = grantedPermissions(
         {
           clientId: azp,
@@ -397,6 +404,7 @@ export const AuthenticatorLive = Layer.effect(
       }
       const workspaceId = WorkspaceId.make(named);
       const role = yield* memberOf(workspaceId, userId, secondFactor);
+
       const permissions = roleTable[role].filter(
         (p) => !impersonatedBy || !withheldWhileImpersonating.has(p),
       );

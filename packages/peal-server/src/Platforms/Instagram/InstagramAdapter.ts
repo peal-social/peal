@@ -397,6 +397,7 @@ export const instagramAdapter = (settings: InstagramSettings) =>
               lifetime: lifetimeOf(long.expires_in, yield* DateTime.now),
               scopes: granted,
             };
+
             return [reached];
           }).pipe(
             Effect.mapError((failure) =>
@@ -547,6 +548,7 @@ export const instagramAdapter = (settings: InstagramSettings) =>
             after = nextCursor(listed.paging);
             if (after === null) break;
           }
+
           return reached;
         }).pipe(
           Effect.mapError((failure) =>
@@ -603,6 +605,7 @@ export const instagramAdapter = (settings: InstagramSettings) =>
           lifetime: lifetimeOf(renewed.expires_in, yield* DateTime.now),
           scopes: grant.secret.scopes ?? [],
         };
+
         return answer;
       });
 
@@ -616,6 +619,7 @@ export const instagramAdapter = (settings: InstagramSettings) =>
         const file = yield* files.deliver({ workspaceId: publishCall.workspaceId, assetId });
         if (!formats.has(file.contentType))
           return yield* MediaRefused.make({ code: "unsupportedType" });
+
         return file;
       });
 
@@ -784,6 +788,7 @@ export const instagramAdapter = (settings: InstagramSettings) =>
           ...collaborators,
         });
         yield* processed(secret, [id]);
+
         return id;
       });
 
@@ -880,6 +885,7 @@ export const instagramAdapter = (settings: InstagramSettings) =>
         }
         if (status.value.status_code === "FINISHED" && again)
           return yield* publishContainer(publishCall, accountId, containerId);
+
         return unknown;
       });
 
@@ -893,6 +899,7 @@ export const instagramAdapter = (settings: InstagramSettings) =>
           yield* Schema.encodeEffect(Note)({ step: "publish", containerId }).pipe(Effect.orDie),
         );
         const outcome = yield* publishContainer(publishCall, accountId, containerId);
+
         // No answer: the container says whether it went, and is published again only when it did not.
         return outcome._tag === "Unknown" && outcome.reason === "noResponse"
           ? yield* settle(publishCall, accountId, containerId, true)
@@ -1045,6 +1052,7 @@ export const instagramAdapter = (settings: InstagramSettings) =>
             ...(query.cursor === null ? {} : { after: query.cursor }),
           }),
         ).pipe(Effect.flatMap(decoded(ExternalMediaPage)), Effect.mapError(readRefusal));
+
         const items: ReadonlyArray<ExternalPost> = listed.data.map((media) => ({
           platformPostId: media.id,
           permalink: media.permalink ?? null,

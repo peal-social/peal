@@ -93,6 +93,7 @@ export class Engagement extends Domain.Query(
 export const EngagementLive = Engagement.toLayer(
   Effect.gen(function* () {
     const snapshots = yield* Snapshots;
+
     return Effect.fn(function* (range) {
       const actor = yield* memberWith(readAnalytics);
       const invalid = checkRange(range);
@@ -103,6 +104,7 @@ export const EngagementLive = Engagement.toLayer(
         source: null,
         range,
       });
+
       return {
         days: gainsOf(
           range,

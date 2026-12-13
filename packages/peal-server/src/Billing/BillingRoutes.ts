@@ -87,6 +87,7 @@ const delivery = <R>(
       ],
       { concurrency: 1, discard: true },
     );
+
     return json(answered.status, { outcome: answered.outcome });
   });
 

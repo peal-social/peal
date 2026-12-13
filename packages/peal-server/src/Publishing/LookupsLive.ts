@@ -133,6 +133,7 @@ export const LookupsLive = Lookups.toLayer(
   Effect.gen(function* () {
     const calls = yield* PlatformCalls;
     const adapters = yield* PlatformAdapters;
+
     const isTokenRefused = (failure: { readonly _tag: string }) => failure._tag === "TokenRefused";
     const through = <A, E extends { readonly _tag: string }>(
       socialAccountId: SocialAccountId,

@@ -75,6 +75,7 @@ export const snapchatAdsSettings: Effect.Effect<SnapchatAdsSettings | null> = Ef
   function* () {
     const dedicated = yield* oauthClientOf("SNAPCHAT_ADS");
     const client = dedicated ?? (yield* oauthClientOf("SNAPCHAT"));
+
     return client === null ? null : { client };
   },
 ).pipe(Effect.orElseSucceed(() => null));
@@ -326,6 +327,7 @@ export const makeSnapchatAdsAdapter = (
         );
         const accessToken = strOf(parsed["access_token"]);
         if (!accessToken) return yield* SignInFailed.make({ reason: "codeRejected" });
+
         return { person: "snapchat-ads-user", token: Redacted.make(accessToken) };
       }),
 
@@ -570,6 +572,7 @@ export const makeSnapchatAdsAdapter = (
             ],
           }),
         );
+
         const first = unwrapSnapItems(res, "adsquads", "adsquad")[0] ?? {};
         return toManagedAdSet(first, adSetId);
       }),
@@ -591,6 +594,7 @@ export const makeSnapchatAdsAdapter = (
             adsquads: [{ id: adSetId, status: toSnapStatus(status) }],
           }),
         );
+
         return toManagedAdSet(
           { id: adSetId, campaign_id: campaignId, status: toSnapStatus(status) },
           adSetId,
@@ -682,6 +686,7 @@ export const makeSnapchatAdsAdapter = (
             ads: [{ id: adId, status: toSnapStatus(status) }],
           }),
         );
+
         return toManagedAd(
           { id: adId, ad_squad_id: adSquadId, status: toSnapStatus(status) },
           adId,
@@ -1125,6 +1130,7 @@ export const makeSnapchatAdsAdapter = (
           name: `${boostLabel} — Snap Ad`,
           creative: {},
         });
+
         return { objectId: a.id };
       }),
 
@@ -1143,5 +1149,6 @@ export const snapchatNetworks: Effect.Effect<{ snapchat?: NetworkAdapter }, neve
       const http = yield* PlatformHttp;
       entries.snapchat = makeSnapchatAdsAdapter(settings, http);
     }
+
     return entries;
   });

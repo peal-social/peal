@@ -32,6 +32,7 @@ export const WelcomingLive = Welcoming.toLayer(
     const welcomes = yield* Welcome;
     const readers = yield* Readers;
     const mailer = yield* Mailer;
+
     return Effect.fn(function* ({ source, event }) {
       const standing = yield* readers.find({ userId: source.id });
       const outcome: WelcomeOutcome =

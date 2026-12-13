@@ -82,6 +82,7 @@ const makeSendBudgetApp = (bug: string | undefined): SendBudgetApp => {
                 const key = keyOf(workspaceId, kind, hour);
                 const sent = counts.get(key)?.sent ?? 0;
                 yield* Effect.yieldNow;
+
                 if (sent + count > allowed) return false;
                 const next = sent + count;
                 counts.set(key, { workspaceId, hour, sent: next });
@@ -147,6 +148,7 @@ const makeSendBudgetApp = (bug: string | undefined): SendBudgetApp => {
         if (sendsDone !== undefined) {
           yield* Deferred.await(sendsDone);
         }
+
         sched.runtime.advanceClockByMs(ONE_HOUR_MS);
         return {
           op: "advanceHour" as const,
@@ -173,6 +175,7 @@ const makeSendBudgetApp = (bug: string | undefined): SendBudgetApp => {
       if (action.fail) {
         return yield* Effect.fail("CommandRefused" as const);
       }
+
       if (action.op === "bulk") {
         totalCommittedBulk += action.count;
         committedBulkByHour[hourKey] = (committedBulkByHour[hourKey] ?? 0) + action.count;

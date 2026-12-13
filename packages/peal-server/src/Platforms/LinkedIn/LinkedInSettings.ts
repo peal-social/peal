@@ -61,6 +61,7 @@ export const linkedinSettings = Effect.gen(function* () {
     wholeNumber,
     "LINKEDIN_DAILY_COMMENT_CALLS_PER_MEMBER",
   ).pipe(Config.withDefault(40));
+
   const settings: LinkedInSettings = {
     profiles,
     pages,

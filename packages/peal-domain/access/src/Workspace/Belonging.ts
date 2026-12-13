@@ -78,6 +78,7 @@ export const belongingsOf = (
     const found = yield* Effect.forEach(ids, (id) => belongingOf(workspaces, id, userId), {
       concurrency: 8,
     });
+
     return found
       .flatMap((belonging) => (Option.isSome(belonging) ? [belonging.value] : []))
       .toSorted((a, b) => a.name.localeCompare(b.name) || (a.workspaceId < b.workspaceId ? -1 : 1));

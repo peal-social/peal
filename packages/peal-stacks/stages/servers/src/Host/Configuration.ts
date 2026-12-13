@@ -57,6 +57,7 @@ export const ConfigurationProvider = () =>
     Effect.gen(function* () {
       // The operator's own processes, which `ssh` runs among.
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+
       const run = (...args: Parameters<typeof runOnHost>) =>
         runOnHost(...args).pipe(
           Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
@@ -77,6 +78,7 @@ export const ConfigurationProvider = () =>
                   : `host check exited ${exitCode}: ${tail || "no output"}`,
             });
           }
+
           return statuses.every(({ status }) => status === "ok")
             ? ({ action: "noop" } as const)
             : ({ action: "update" } as const);
@@ -113,6 +115,7 @@ export const ConfigurationProvider = () =>
           if (changed.length > 0) yield* session.note(`changed: ${changed.join(", ")}`);
           if (scheduled.length > 0)
             yield* session.note(`scheduled once this deploy has returned: ${scheduled.join(", ")}`);
+
           return {
             digest: yield* digestOf(news.steps),
             steps: news.steps.map(({ name }) => name),

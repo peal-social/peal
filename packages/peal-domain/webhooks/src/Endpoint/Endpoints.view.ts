@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { memberWith } from "peal-domain-shared/Permission";
@@ -28,9 +29,7 @@ export class Endpoints extends Domain.View(
     evolve: {
       EndpointListed: (v, e) => ({ endpoints: { ...v.endpoints, [e.endpointId]: e.listing } }),
       EndpointUnlisted: (v, e) => ({
-        endpoints: Object.fromEntries(
-          Object.entries(v.endpoints).filter(([id]) => id !== e.endpointId),
-        ),
+        endpoints: Record.remove(v.endpoints, e.endpointId),
       }),
       WebhooksErased: () => ({ endpoints: {} }),
     },

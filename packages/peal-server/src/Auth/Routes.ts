@@ -53,6 +53,7 @@ const handled = (handler: (request: Request) => Promise<Response>) =>
   Effect.gen(function* () {
     const request = yield* HttpServerRequest;
     const web = yield* Effect.orDie(ServerRequest.toWeb(request));
+
     return HttpServerResponse.fromWeb(yield* Effect.promise(() => handler(web)));
   });
 
@@ -82,6 +83,7 @@ const confirmEmail = Effect.gen(function* () {
       asResponse: true,
     }),
   );
+
   return HttpServerResponse.fromWeb(response);
 });
 
@@ -104,6 +106,7 @@ const authRoute = Effect.gen(function* () {
 const resourceMetadata = (resource: (publicUrl: string) => string, scopes: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     const auth = yield* Auth;
+
     const { publicUrl } = auth.settings;
     return HttpServerResponse.jsonUnsafe(
       {
@@ -131,12 +134,14 @@ const serverMetadata = (of: "oauth" | "openid") =>
         ? oauthProviderAuthServerMetadata(instance)
         : oauthProviderOpenIdConfigMetadata(instance),
     );
+
     return HttpServerResponse.setHeader(response, "access-control-allow-origin", "*");
   });
 
 /** OpenAI ChatGPT Apps domain verification challenge token, served as plain text when configured. */
 const openaiAppsChallenge = Effect.gen(function* () {
   const auth = yield* Auth;
+
   return Option.match(auth.settings.openaiAppsChallenge, {
     onNone: () => HttpServerResponse.empty({ status: 404 }),
     onSome: (token) =>
@@ -175,6 +180,7 @@ const personOf = Effect.gen(function* () {
   ) {
     return yield* Impersonated.make();
   }
+
   return Option.fromNullOr(session);
 });
 
@@ -261,6 +267,7 @@ const readerOf = Effect.gen(function* () {
       return Option.none();
     }
   }
+
   return Option.some(session);
 });
 
@@ -304,6 +311,7 @@ const waitingInvitations = Effect.gen(function* () {
       ),
     { concurrency: 8 },
   );
+
   return answer(200, { items: items.flat() });
 });
 
@@ -327,6 +335,7 @@ const signInSettings = Effect.gen(function* () {
     settings.signUp === "open"
       ? 1
       : yield* Effect.promise(() => context.internalAdapter.countTotalUsers());
+
   return HttpServerResponse.jsonUnsafe(
     {
       signUp: settings.signUp === "invitation" && accounts > 0 ? "invitation" : "open",
@@ -372,6 +381,7 @@ const pickWorkspace = Effect.gen(function* () {
       activeWorkspaceId: body.value.workspaceId,
     }),
   );
+
   return answer(200, { workspaceId: body.value.workspaceId });
 }).pipe(Effect.catchTag("Impersonated", refusedToStaff));
 
@@ -499,6 +509,7 @@ export const McpOriginGuard = HttpRouter.middleware(
           CurrentMcpCaller,
           Option.some(caller),
         );
+
         return cors === undefined ? response : HttpServerResponse.setHeaders(response, cors);
       });
   }),

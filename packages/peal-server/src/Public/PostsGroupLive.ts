@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
+import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import {
   ApprovalChanged,
@@ -134,6 +135,7 @@ const targetScheduleOf = (schedule: NonNullable<PublicTarget["schedule"]>, index
       Schema.Struct({ date: LocalDate, time: LocalTime, timeZone: TimeZone }),
       path,
     )({ date: { year, month, day }, time: { hour, minute }, timeZone: schedule.timeZone });
+
     return {
       at: fromWallClock(parsed.date, parsed.time, parsed.timeZone),
       timeZone: parsed.timeZone,
@@ -154,6 +156,7 @@ export const destinationsOf = (
             target.schedule === undefined
               ? undefined
               : yield* targetScheduleOf(target.schedule, index);
+
           return {
             targetId: yield* idOf(`target-${index}`),
             socialAccountId: target.socialAccountId,
@@ -408,10 +411,12 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
                             overrideMedia.push(entry);
                           }
                         }
+
                         return { ...override, media: overrideMedia };
                       }),
                     { concurrency: 1 },
                   );
+
             return {
               text: part.text,
               media: resolvedMedia,
@@ -422,6 +427,7 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
           }),
         { concurrency: 1 },
       );
+
       return {
         parts,
         ...(content.poll === undefined ? {} : { poll: content.poll }),
@@ -467,6 +473,7 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
           body,
           within,
         );
+
         const options = {
           headers: atSurface("api", request.headers),
           consistency: "strong" as const,
@@ -487,6 +494,7 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
               ...(query.cursor === undefined ? {} : { after: query.cursor }),
             })
             .pipe(answer({ InvalidCursor }));
+
           return {
             items: page.entries.map((row) => ({
               id: row.postId,
@@ -644,6 +652,7 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
           const post = yield* read(postId, request.headers, answers).pipe(
             Effect.catchTag("PostNotFound", Effect.die),
           );
+
           return recyclingRuleId === undefined ? post : { ...post, recyclingRuleId };
         }),
       )
@@ -776,6 +785,7 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
                   ImportKeyReused.make({ importId: importIdOf(workspaceId, importKey) }),
               }),
             );
+
           return {
             dryRun: false as const,
             importId: receipt.reply.importId,
@@ -797,6 +807,7 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
           if (state === null || state._tag !== "Accepted") {
             return yield* ImportNotFound.make({ importId: params.importId });
           }
+
           return {
             id: decoded.value,
             importKey: state.importKey,
@@ -811,7 +822,7 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
                     status: "refused" as const,
                     row: outcome.row,
                     postId: outcome.postId,
-                    rejection: Object.fromEntries(Object.entries(outcome.rejection)),
+                    rejection: Record.fromEntries(Object.entries(outcome.rejection)),
                   },
             ),
           };
@@ -1080,6 +1091,7 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
               options,
             )
             .pipe(answer({ PostNotFound, TagNotFound, TooManyTags }));
+
           return { tagIds: [...receipt.reply.tagIds] };
         }),
       )
@@ -1090,6 +1102,7 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
           const state = yield* publishing.PostTagList.get(PostId.make(params.postId), {
             headers: atSurface("api", request.headers),
           }).pipe(answer({ PostNotFound }));
+
           return { tagIds: [...(state?.tagIds ?? [])] };
         }),
       )
@@ -1379,6 +1392,7 @@ export const PendingApprovalsGroupLive = HttpApiBuilder.group(
   (handlers) =>
     Effect.gen(function* () {
       const publishing = yield* PublishingApi.Client;
+
       return handlers.handle(
         "list",
         Effect.fn(function* ({ headers, query, request }) {
@@ -1393,6 +1407,7 @@ export const PendingApprovalsGroupLive = HttpApiBuilder.group(
               },
             )
             .pipe(answer({ InvalidCursor }));
+
           return {
             items: page.entries.map((row) => ({
               id: row.postId,
@@ -1412,6 +1427,7 @@ export const PendingApprovalsGroupLive = HttpApiBuilder.group(
 export const ApprovalsGroupLive = HttpApiBuilder.group(PublicApi, "approvals", (handlers) =>
   Effect.gen(function* () {
     const publishing = yield* PublishingApi.Client;
+
     return handlers
       .handle(
         "get",
@@ -1420,6 +1436,7 @@ export const ApprovalsGroupLive = HttpApiBuilder.group(PublicApi, "approvals", (
           const state = yield* publishing.Approvals.get(workspaceId, {
             headers: atSurface("api", request.headers),
           }).pipe(answer({}));
+
           return { approvals: state?.approvals ?? "never" };
         }),
       )
@@ -1444,6 +1461,7 @@ export const ApprovalsGroupLive = HttpApiBuilder.group(PublicApi, "approvals", (
               },
             )
             .pipe(answer({}));
+
           return { approvals: receipt.reply.approvals };
         }),
       );

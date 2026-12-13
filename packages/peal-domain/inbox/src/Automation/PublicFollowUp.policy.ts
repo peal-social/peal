@@ -22,6 +22,7 @@ export class PublicFollowUp extends Domain.Policy(
 export const PublicFollowUpLive = PublicFollowUp.toLayer(
   Effect.gen(function* () {
     const comments = yield* Comment;
+
     return Effect.fn(function* ({ source, event }) {
       const state = yield* comments.get(source);
       const priv = privateReplyOf(state, event.replyId);

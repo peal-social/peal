@@ -139,6 +139,7 @@ export const DeliveryLive = Delivery.toLayer(
           if (reply.status.attemptedAt !== null)
             return yield* ask(true, s.socialAccountId, reply.status.attemptedAt);
           const { reply: started } = yield* comments.send(StartReply.make({ commentId, replyId }));
+
           return started.call._tag === "Send"
             ? yield* ask(false, started.call.socialAccountId, started.call.startedAt)
             : ({ _tag: "Stopped" } as Called);

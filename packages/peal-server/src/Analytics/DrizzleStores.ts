@@ -390,6 +390,7 @@ export const DrizzleSnapshots = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
                   ) RETURNING 1
                 ) SELECT count(*)::integer AS n FROM gone`);
             }
+
             return { posts: removedPosts, days: removedDays };
           }),
         postsOf: (socialAccountId) =>
@@ -479,6 +480,7 @@ export const DrizzleSnapshots = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
                 .orderBy(asc(snapshots.at)),
             );
             const kept = yield* postRowOf(row);
+
             const taken: Array<Snapshot> = [];
             for (const each of series) {
               const metrics = metricsOf(each);
@@ -514,6 +516,7 @@ export const DrizzleSnapshots = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
                 .orderBy(asc(snapshots.at)),
             );
             const kept = yield* postRowOf(row);
+
             const taken: Array<Snapshot> = [];
             for (const each of series) {
               const metrics = metricsOf(each);
@@ -583,6 +586,7 @@ export const DrizzleSnapshots = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
                 .limit(size + 1),
             );
             const page = yield* Effect.forEach(rows.slice(0, size), postRowOf, { concurrency: 1 });
+
             const last = page.at(-1);
             return {
               posts: page,
@@ -673,6 +677,7 @@ export const DrizzleSnapshots = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
                 }).pipe(Effect.orDie),
               { concurrency: 1 },
             );
+
             return Option.some({
               socialAccountId,
               workspaceId,
@@ -725,6 +730,7 @@ export const DrizzleSnapshots = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
                 ),
               { concurrency: 1 },
             );
+
             return { socialAccounts: lines, totals: addTotals(lines.map((line) => line.totals)) };
           }),
         delta: (workspaceId, { after, take, platform, socialAccountId }) =>
@@ -851,6 +857,7 @@ export const DrizzleSnapshots = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
                 .where(inArray(snapshots.targetId, ids))
                 .orderBy(asc(snapshots.targetId), asc(snapshots.at)),
             );
+
             const byTarget = new Map<string, Array<Snapshot>>();
             for (const snap of rawSnaps) {
               const metrics = metricsOf(snap);
@@ -874,6 +881,7 @@ export const DrizzleReadClaims = <E, R>(url: Effect.Effect<Redacted.Redacted<str
     ReadClaims,
     Effect.gen(function* () {
       const { db, run } = yield* sharedDrizzle(url);
+
       return ReadClaims.of({
         get: (claim) =>
           run(db.select().from(reads).where(eq(reads.claim, claim))).pipe(

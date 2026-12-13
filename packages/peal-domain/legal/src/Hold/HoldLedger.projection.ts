@@ -27,6 +27,7 @@ export const HoldLedgerLive = HoldLedger.toLayer(
   Effect.gen(function* () {
     const index = yield* HoldIndex;
     const vault = yield* Domain.Vault;
+
     return {
       write: Effect.fn(function* (batch) {
         for (const { key, event } of batch) {

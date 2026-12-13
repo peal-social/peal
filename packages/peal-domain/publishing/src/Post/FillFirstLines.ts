@@ -82,5 +82,6 @@ export const fillFirstLines = (read: (postId: PostId) => Effect.Effect<PostState
       after = Option.fromUndefinedOr(ids.at(-1));
       if (ids.length < firstLinesBatch) break;
     }
+
     return run satisfies FirstLinesRun;
   });

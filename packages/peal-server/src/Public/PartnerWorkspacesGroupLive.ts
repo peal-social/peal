@@ -39,6 +39,7 @@ const requirePartnerScope = Effect.fn(function* (headers: Headers.Headers, scope
   if (!caller.scopes.includes(scope)) {
     return yield* Forbidden.make({ reason: "missingPermission", permission: scope });
   }
+
   return caller;
 });
 
@@ -60,6 +61,7 @@ export const PartnerWorkspacesGroupLive = HttpApiBuilder.group(
             const after = decoded?._tag === "Some" ? decoded.value : undefined;
             const limit = query.limit ?? defaultPartnerWorkspacePageSize;
             const { items, nextAfter } = yield* listPartnerWorkspaces(caller, { after, limit });
+
             return {
               items,
               nextCursor: nextAfter === null ? null : yield* encodeCursor(nextAfter),

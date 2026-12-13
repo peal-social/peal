@@ -126,6 +126,7 @@ const world = (
           Internals,
           Effect.gen(function* () {
             const internals = yield* Internals;
+
             return {
               ...internals,
               applied: (receipt, opts) =>
@@ -235,6 +236,7 @@ const seedPriorUnit = () =>
         { commandId: "prior-unrelated-request", consistency: "strong" },
       )
       .pipe(Effect.orDie);
+
     return { now, month, today: calendarDayOf(now) };
   });
 
@@ -242,6 +244,7 @@ const readUsed = (month: ReturnType<typeof monthOf>) =>
   Effect.gen(function* () {
     const billingMember = yield* BillingMemberApi.Client;
     const usage = yield* billingMember.Usage.get(periodId(partnerId, month)).pipe(Effect.orDie);
+
     return usage?.meters.assistantRequests.used ?? 0;
   });
 
@@ -249,6 +252,7 @@ const readForgiven = (month: ReturnType<typeof monthOf>) =>
   Effect.gen(function* () {
     const billingMember = yield* BillingMemberApi.Client;
     const usage = yield* billingMember.Usage.get(periodId(partnerId, month)).pipe(Effect.orDie);
+
     return usage?.meters.assistantRequests.forgiven ?? 0;
   });
 

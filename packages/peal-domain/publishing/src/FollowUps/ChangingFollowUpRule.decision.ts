@@ -29,6 +29,7 @@ export class ChangingFollowUpRule extends Domain.Decision(ChangeFollowUpRule, {
     if (s.status._tag === "Ended")
       return yield* RuleAlreadyEnded.make({ ruleId: cmd.ruleId, reason: s.status.reason });
     if (cmd.comment === null && !cmd.repost) return yield* NothingToFollowUp.make();
+
     const sendsOther = cmd.comment !== s.comment || cmd.repost !== s.repost;
     const approves =
       actor.permissions.includes(approvePosts) &&

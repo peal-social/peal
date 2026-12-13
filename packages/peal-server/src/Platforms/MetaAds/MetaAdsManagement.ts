@@ -699,6 +699,7 @@ export const metaAdsManagement = (
           }),
         ).pipe(Effect.flatMap(decoded(Made)), Effect.mapError(writeFailure));
         const now = yield* DateTime.now;
+
         return {
           id: idOf(created.id),
           name: reach.name,
@@ -844,6 +845,7 @@ export const metaAdsManagement = (
             ...(reach.payer === null ? {} : { dsa_payor: reach.payer }),
           }),
         ).pipe(Effect.flatMap(decoded(Made)), Effect.mapError(writeFailure));
+
         return {
           id: idOf(created.id),
           campaignId: reach.campaignId,
@@ -983,6 +985,7 @@ export const metaAdsManagement = (
           }),
         ).pipe(Effect.flatMap(decoded(Made)), Effect.mapError(writeFailure));
         const now = yield* DateTime.now;
+
         return {
           id: idOf(created.id),
           campaignId: null,
@@ -1138,6 +1141,7 @@ export const metaAdsManagement = (
             ...buildInlineCreativeSpec(reach.creative),
           }),
         ).pipe(Effect.flatMap(decoded(Made)), Effect.mapError(writeFailure));
+
         return {
           id: idOf(created.id),
           name: reach.name,
@@ -1249,6 +1253,7 @@ export const metaAdsManagement = (
           }),
         ).pipe(Effect.flatMap(decoded(Made)), Effect.mapError(writeFailure));
         const now = yield* DateTime.now;
+
         return {
           id: idOf(created.id),
           title: reach.title ?? null,
@@ -1428,6 +1433,7 @@ export const metaAdsManagement = (
                 ),
               )
             : [];
+
         return {
           reportId: reach.reportId,
           status,

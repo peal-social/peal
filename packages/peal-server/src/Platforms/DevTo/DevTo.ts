@@ -120,6 +120,7 @@ const headersOf = (key: string) => ({ "api-key": key, accept: apiV1 });
 export const devtoAccount = (settings: DevToSettings) =>
   Effect.gen(function* () {
     const http = yield* PlatformHttp;
+
     const connect = ({ secret }: { readonly identifier: string; readonly secret: string }) =>
       Effect.gen(function* () {
         const key = secret.trim();
@@ -140,6 +141,7 @@ export const devtoAccount = (settings: DevToSettings) =>
         }
         const me = answer.status === 200 ? bodyAs(Me)(answer) : Option.none();
         if (Option.isNone(me)) return yield* Unavailable.make({ code: `http${answer.status}` });
+
         const name = me.value.name?.trim() ?? "";
         const image = me.value.profile_image ?? "";
         const reached: Reached = {
@@ -278,6 +280,7 @@ export const devtoSite = (settings: DevToSettings) =>
             true,
           );
           const image = yield* read(Image, [200, 201], true)(answer);
+
           // DEV gives a file no id of its own: its address names it.
           const taken: SiteFile = { siteMediaId: image.url, url: image.url };
           return taken;
@@ -348,6 +351,7 @@ export const devtoSite = (settings: DevToSettings) =>
           );
           if (posts.length < searchPageSize) break;
         }
+
         const titled = candidates.filter(
           (post) => titleKey(post.title) === titleKey(expected.title),
         );
@@ -388,6 +392,7 @@ export const devtoSite = (settings: DevToSettings) =>
         const post = bodyAs(Created)(answer);
         if (Option.isNone(post))
           return yield* settledBy(lookUp(call, call.startedAt), "unreadableResponse");
+
         const live: Live = {
           _tag: "Live",
           platformPostId: String(post.value.id),

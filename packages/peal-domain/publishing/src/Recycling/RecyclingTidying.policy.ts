@@ -22,6 +22,7 @@ export const RecyclingTidyingLive = RecyclingTidying.toLayer(
   Effect.gen(function* () {
     const rules = yield* RecyclingRule;
     const tidying = yield* TidyingRecycling;
+
     return Effect.fn(function* ({ source }) {
       const rule = yield* rules.get(source);
       if (rule._tag !== "Kept" || rule.status._tag !== "Ended") return;

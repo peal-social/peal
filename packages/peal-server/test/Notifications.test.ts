@@ -82,6 +82,7 @@ const recording = Effect.gen(function* () {
   const sent = yield* SubscriptionRef.make<ReadonlyArray<Email>>([]);
   const refuse = yield* Ref.make(false);
   const refusals = yield* SubscriptionRef.make(0);
+
   return { sent, refuse, refusals };
 });
 type Recording = Effect.Success<typeof recording>;
@@ -236,6 +237,7 @@ const platformWithDurableObjectScheduleGuard = (observed: ObservedWelcomeCommand
         Platform,
         Effect.gen(function* () {
           const platform = yield* Platform;
+
           const receipts = new Set<string>();
           const armed = new Map<string, { readonly commandId: string; readonly at: number }>();
           return Platform.of({
@@ -382,6 +384,7 @@ const issue = (n: number, author: UserId | null = owner) =>
       { noticeId, workspaceId: ws, kind: failed(n), audience: { ...nobodyNamed, author } },
       { commandId: noticeId },
     );
+
     return noticeId;
   });
 

@@ -23,6 +23,7 @@ export const ReportLive = Report.toLayer(
   Effect.gen(function* () {
     const conversations = yield* Conversation;
     const sessions = yield* Sessions;
+
     return Effect.fn(function* ({ source, event }) {
       const conversation = yield* conversations.get(source);
       if (conversation._tag !== "Open") return;

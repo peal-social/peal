@@ -28,6 +28,7 @@ export class Inbox extends Domain.Aggregate("Inbox", {
   decide: {
     MarkAllRead: Effect.fn(function* (_, cmd, { now }) {
       yield* owner(cmd.userId, true);
+
       return [AllRead.make({ upTo: now })];
     }),
     ForgetPerson: (s) => (s.forgotten ? [] : [PersonForgotten.make()]),

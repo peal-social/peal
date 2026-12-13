@@ -177,6 +177,7 @@ describe("Pinterest, Facebook, Instagram, Business Profile and Slack through the
         (yield* SocialAccountsInternalApi.Client).Access.get(id),
         (access) => access?._tag === "Connected",
       );
+
       return id;
     });
 
@@ -192,6 +193,7 @@ describe("Pinterest, Facebook, Instagram, Business Profile and Slack through the
         workspaceId,
         ...(login === undefined ? {} : { login }),
       });
+
       assert.strictEqual(answer.status, 200, JSON.stringify(answer.json));
       const url = String(answer.json["url"]);
       return { url, state: new URL(url).searchParams.get("state") ?? "" };
@@ -219,6 +221,7 @@ describe("Pinterest, Facebook, Instagram, Business Profile and Slack through the
       });
       yield* media.CompleteUpload({ assetId, workspaceId }, { headers });
       yield* waitFor(media.Details.get(assetId, { headers }), (file) => file?.status === "ready");
+
       return assetId;
     });
 

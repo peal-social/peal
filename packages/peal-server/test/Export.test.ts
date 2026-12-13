@@ -74,6 +74,7 @@ const connect = (owner: Person, workspaceId: string) =>
         }),
       ),
     );
+
     return (yield* Schema.decodeUnknownEffect(Connected)(yield* response.json)).socialAccountId;
   }).pipe(Effect.orDie);
 
@@ -96,6 +97,7 @@ const draft = (
       },
       { headers: browser(author, workspaceId), consistency: "strong" },
     );
+
     return postId;
   }).pipe(Effect.orDie);
 
@@ -125,6 +127,7 @@ const settledCopy = (person: Person) =>
         r.status !== 200 ||
         (r.body.auditLogs.entries.length > 0 && r.body.publishing.posts.length > 0),
     );
+
     return { ...copy, copies: yield* Ref.get(taken) };
   });
 

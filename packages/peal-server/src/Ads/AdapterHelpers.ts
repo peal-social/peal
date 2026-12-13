@@ -166,6 +166,7 @@ export const managementBridge = (
         breakdowns: [],
         currency: "USD",
       });
+
       const days: ReadonlyArray<InsightDay> = rows.flatMap((r) =>
         r.objectId === null || r.day === null
           ? []

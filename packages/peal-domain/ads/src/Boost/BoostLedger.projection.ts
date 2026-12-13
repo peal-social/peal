@@ -40,6 +40,7 @@ export class BoostLedger extends Domain.Projection(
 export const BoostLedgerLive = BoostLedger.toLayer(
   Effect.gen(function* () {
     const index = yield* BoostIndex;
+
     return Effect.fn(function* (batch) {
       for (const { key, event, envelope } of batch) {
         switch (event._tag) {

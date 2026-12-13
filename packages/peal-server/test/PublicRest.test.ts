@@ -105,6 +105,7 @@ const call = <T = undefined>(
       body === undefined ? base : HttpClientRequest.bodyJsonUnsafe(base, body),
     );
     const text = yield* response.text;
+
     return {
       status: response.status,
       headers: response.headers,
@@ -133,6 +134,7 @@ const opened = (name: string) =>
       )
       .pipe(Effect.orDie);
     const key = yield* secretOf(owner, workspaceId, permissions);
+
     return { workspaceId, key: { authorization: `Bearer ${key}` } };
   });
 

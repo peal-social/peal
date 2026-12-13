@@ -26,6 +26,7 @@ export class CountedPlatforms extends Domain.Query(
 export const CountedPlatformsLive = CountedPlatforms.toLayer(
   Effect.gen(function* () {
     const counting = yield* Counting;
+
     return Effect.fn(function* () {
       yield* memberWith(readAnalytics);
       return yield* counting.platforms;

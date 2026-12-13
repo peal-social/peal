@@ -281,6 +281,7 @@ export const xAdapter = (settings: XSettings) =>
           scope: xScopes.join(" "),
           state,
         }).toString();
+
         return { url: url.href, kept: verifier, server: null };
       });
 
@@ -341,6 +342,7 @@ export const xAdapter = (settings: XSettings) =>
           }),
         );
         if (me.data === undefined) return yield* SignInRefused.make({ reason: "failed" });
+
         const reached: Reached = {
           platformAccountId: me.data.id,
           handle: `@${me.data.username}`,
@@ -389,6 +391,7 @@ export const xAdapter = (settings: XSettings) =>
         const token = yield* readAs(TokenAnswer)(answer).pipe(
           Effect.mapError(() => TokenRefused.make()),
         );
+
         const renewed: Renewed = {
           secret: {
             ...grant.secret,
@@ -524,6 +527,7 @@ export const xAdapter = (settings: XSettings) =>
             yield* file.kind === "video" ? described.pipe(Effect.ignore) : described;
           }
           yield* processed(secret, mediaId, finalized.data?.processing_info);
+
           return { mediaId, kind: file.kind, gif: file.contentType === "image/gif" };
         }),
       );
@@ -540,6 +544,7 @@ export const xAdapter = (settings: XSettings) =>
         }
         // A post shows up to four images, or one GIF, or one video.
         if (alone && ids.length > 1) return yield* MediaRefused.make({ code: "mixedMedia" });
+
         return ids;
       });
 
@@ -632,6 +637,7 @@ export const xAdapter = (settings: XSettings) =>
         ).pipe(Effect.option);
         if (Option.isNone(answer)) return Option.none();
         if (answer.value.status === 401) return yield* TokenRefused.make();
+
         if (answer.value.status !== 200) return Option.none();
         return Option.map(bodyAs(PostList)(answer.value), ({ data }) => data ?? []);
       });
@@ -648,6 +654,7 @@ export const xAdapter = (settings: XSettings) =>
         // No note: the call stopped before the post was sent, which is safe to send now.
         if (Option.isNone(yield* notes.read(call.idempotencyKey))) return yield* publish(call);
         const listed = yield* recentOf(call.grant.secret, call.startedAt, call.replyTo !== null);
+
         const unknown: Outcome = { _tag: "Unknown", reason: "noResponse" };
         if (Option.isNone(listed)) return unknown;
         const found = listed.value.filter(
@@ -747,6 +754,7 @@ export const xAdapter = (settings: XSettings) =>
         if (call.kind === "repost") return yield* reply(call);
         if (Option.isNone(yield* notes.read(call.idempotencyKey))) return yield* reply(call);
         const listed = yield* recentOf(call.grant.secret, call.startedAt, true);
+
         const unknown: Outcome = { _tag: "Unknown", reason: "noResponse" };
         if (Option.isNone(listed)) return unknown;
         const found = listed.value.filter(

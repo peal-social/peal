@@ -25,8 +25,10 @@ export class Held extends Domain.Query(
 export const HeldLive = Held.toLayer(
   Effect.gen(function* () {
     const index = yield* HoldIndex;
+
     return Effect.fn(function* ({ userId }) {
       const [row] = yield* index.find({ userId });
+
       return { held: row !== undefined, closedAt: row?.closedAt ?? null };
     });
   }),

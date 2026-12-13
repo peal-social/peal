@@ -66,6 +66,7 @@ export const MailCatcher = Effect.gen(function* () {
     healthcheck: { cmd: ["CMD", "/mailpit", "readyz"], ...timing },
     memory: dockerMemory(budget, "mailCatcher"),
   });
+
   return mailpit;
 });
 

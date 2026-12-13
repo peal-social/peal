@@ -110,6 +110,7 @@ export const makeClusterGate = <Name extends string, Id extends string, ENotTake
             yield* Scope.close(scope, Exit.void);
             return yield* NoTurn.make();
           }
+
           return { holder, scope };
         });
         const held = yield* turn.pipe(
@@ -152,6 +153,7 @@ export const makeClusterGate = <Name extends string, Id extends string, ENotTake
             }),
           ),
         );
+
         return entity.client.pipe(
           Effect.provideServiceEffect(Sharding.Sharding, Deferred.await(joined)),
           gateOver,

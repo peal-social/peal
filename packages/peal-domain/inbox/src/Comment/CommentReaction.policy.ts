@@ -16,6 +16,7 @@ export const CommentReactionLive = CommentReaction.toLayer(
   Effect.gen(function* () {
     const comments = yield* Comment;
     const gate = yield* Gate;
+
     return Effect.fn(function* ({ source, event }) {
       const outcome = yield* gate
         .reactComment({

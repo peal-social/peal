@@ -43,6 +43,7 @@ export class Posts extends Domain.Query(
 export const PostsLive = Posts.toLayer(
   Effect.gen(function* () {
     const snapshots = yield* Snapshots;
+
     return Effect.fn(function* (input) {
       const actor = yield* memberWith(readAnalytics);
       const range = { from: input.from, to: input.to };

@@ -85,6 +85,7 @@ export const EraseWorkspaceLive = EraseWorkspace.toLayer(
               })),
             { concurrency: 1 },
           );
+
           const known = workspace._tag === "Active" || workspace._tag === "Deleted";
           return {
             slug: known ? workspace.slug : null,

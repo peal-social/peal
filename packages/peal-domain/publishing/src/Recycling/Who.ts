@@ -25,6 +25,7 @@ export const mayStart = Effect.fn(function* (workspaceId: WorkspaceId) {
   ) {
     return yield* MissingPermission.make({ permission: schedulePosts });
   }
+
   return actor satisfies MemberActor;
 });
 
@@ -37,6 +38,7 @@ export const mayChange = Effect.fn(function* (workspaceId: WorkspaceId, starter:
   if (!actor.permissions.includes(schedulePosts) && actor.userId !== starter.userId) {
     return yield* MissingPermission.make({ permission: schedulePosts });
   }
+
   return actor;
 });
 

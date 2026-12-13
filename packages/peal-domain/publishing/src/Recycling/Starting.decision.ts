@@ -88,6 +88,7 @@ export class Starting extends Domain.Decision(StartRecycling, {
     const next = nextDueAfter(cmd.interval, anchorAt, timeZone, later(anchorAt, now));
     if (!isWithinEnding(cmd.ending, timeZone, 2, next))
       return yield* RecyclingEndsTooSoon.make({ firstDueAt: next });
+
     return [
       rule.record(
         RecyclingStarted.make({

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import {
@@ -23,7 +24,7 @@ export interface Incoming {
   readonly method: string;
   readonly path: string;
   readonly query: URLSearchParams;
-  readonly headers: Readonly<Record<string, string>>;
+  readonly headers: Readonly<globalThis.Record<string, string>>;
   readonly text: string;
   readonly json: unknown;
   readonly bytes: Uint8Array;
@@ -64,7 +65,7 @@ export interface Reply {
   readonly status: number;
   readonly body?: unknown;
   /** Headers besides the JSON content type (lower-case names): a created resource's id, an upload's ETag. */
-  readonly headers?: Readonly<Record<string, string>>;
+  readonly headers?: Readonly<globalThis.Record<string, string>>;
   /** A body sent as it is, not as JSON (a text answer). */
   readonly text?: string;
 }
@@ -84,7 +85,7 @@ const parse = (text: string): unknown => {
 export type Fate = "answer" | "loseAnswer" | "unreachable";
 
 /** The fakes, by origin, behind `PlatformHttp`; `fates` holds how the next requests to each go. */
-export const fakeHttp = (servers: Readonly<Record<string, Handler>>) => {
+export const fakeHttp = (servers: Readonly<globalThis.Record<string, Handler>>) => {
   const fates = new Map<
     string,
     Array<{ readonly match: (request: Incoming) => boolean; readonly fate: Fate }>
@@ -103,9 +104,7 @@ export const fakeHttp = (servers: Readonly<Record<string, Handler>>) => {
             method: request.method,
             path: request.url.pathname,
             query: request.url.searchParams,
-            headers: Object.fromEntries(
-              Object.entries(request.headers).map(([name, value]) => [name.toLowerCase(), value]),
-            ),
+            headers: Record.mapKeys(request.headers, (name) => name.toLowerCase()),
             text,
             json: parse(text),
             bytes,

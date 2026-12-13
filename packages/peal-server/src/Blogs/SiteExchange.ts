@@ -114,6 +114,7 @@ export const siteFilesOf = <E>(
       yield* granted.files.put(assetId, uploaded);
       addresses.set(assetId, uploaded);
     }
+
     return { addresses, complete };
   });
 

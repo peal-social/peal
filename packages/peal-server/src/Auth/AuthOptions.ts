@@ -383,11 +383,8 @@ const oidcProvider = (client: OidcClient): GenericOAuthConfig => ({
 export const providersOf = (
   settings: Pick<AuthSettings, "google" | "oidc">,
 ): ReadonlyArray<GenericOAuthConfig> => [
-  ...Option.match(settings.google, {
-    onNone: () => [],
-    onSome: (client) => [googleProvider(client)],
-  }),
-  ...Option.match(settings.oidc, { onNone: () => [], onSome: (client) => [oidcProvider(client)] }),
+  ...Option.toArray(Option.map(settings.google, googleProvider)),
+  ...Option.toArray(Option.map(settings.oidc, oidcProvider)),
 ];
 
 /**
@@ -621,9 +618,8 @@ export const authOptions = (settings: AuthSettings, hooks: AuthHooks) => {
         interval: "5s",
         verificationUri: oauthPages.device,
       }),
-      ...Option.match(settings.captcha, {
-        onNone: () => [],
-        onSome: (keys) => [
+      ...Option.toArray(
+        Option.map(settings.captcha, (keys) =>
           captcha({
             provider: "cloudflare-turnstile",
             secretKey: Redacted.value(keys.secretKey),
@@ -633,8 +629,8 @@ export const authOptions = (settings: AuthSettings, hooks: AuthHooks) => {
               onSome: (url) => ({ siteVerifyURLOverride: url }),
             }),
           }),
-        ],
-      }),
+        ),
+      ),
     ],
   } satisfies BetterAuthOptions;
 };

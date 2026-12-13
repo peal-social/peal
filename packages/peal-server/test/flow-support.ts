@@ -136,6 +136,7 @@ export const opened = (name: string, more: ReadonlyArray<string> = []) =>
       "audit-logs:read",
       ...more,
     ]);
+
     return {
       workspaceId,
       owner,
@@ -242,6 +243,7 @@ export const publishOnce = (name: string, mode: FakeMode) =>
       publishing.Details.get(postId, { headers }),
       (state) => state?._tag === "Created" && state.status._tag === "Finished",
     );
+
     return {
       workspaceId,
       headers,
@@ -373,6 +375,7 @@ export const connect = (
       socialAccounts.Access.get(socialAccountId),
       (state) => state?._tag === "Connected" || state?._tag === "Gone",
     );
+
     return { socialAccountId, admitted: access?._tag === "Connected" };
   });
 

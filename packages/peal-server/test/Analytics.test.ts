@@ -150,6 +150,7 @@ const connect = (ws: WorkspaceId, name: string) =>
       reads.Access.get(accountId, { atLeast: [] }),
       (access) => access !== null && access._tag === "Connected",
     );
+
     return { accountId, claim };
   });
 

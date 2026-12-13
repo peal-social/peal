@@ -72,6 +72,7 @@ const call = <T = undefined>(
     const request = body === undefined ? base : HttpClientRequest.bodyJsonUnsafe(base, body);
     const response = yield* HttpClient.execute(request);
     const text = yield* response.text;
+
     return {
       status: response.status,
       body: text === "" ? undefined : JSON.parse(text),
@@ -93,6 +94,7 @@ const setupWorkspace = (name: string) =>
       .pipe(Effect.orDie);
     const apiKey = yield* secretOf(owner, workspaceId, allAdsPermissions);
     const readKey = yield* secretOf(owner, workspaceId, ["ads:read"]);
+
     return {
       owner,
       workspaceId,
@@ -160,6 +162,7 @@ const connectAccount = (options: {
       }),
       Effect.orDie,
     );
+
     return adAccountId;
   });
 

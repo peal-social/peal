@@ -41,6 +41,7 @@ const usedAfterOneMore = (workspaceId: WorkspaceId) =>
       meter: "outboundMessages",
       units: 1,
     });
+
     return claimed.reply.used;
   });
 

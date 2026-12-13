@@ -27,6 +27,7 @@ export const InboxAllowanceLive = Allowance.toLayer(
   Effect.gen(function* () {
     const billing = yield* BillingInternalApi.Client;
     const context = yield* Effect.context<PayerClients>();
+
     const book = (workspaceId: WorkspaceId, at: DateTime.Utc) =>
       Effect.map(payerOf(workspaceId), (customerId) => ({
         workspaceId,
@@ -47,6 +48,7 @@ export const InboxAllowanceLive = Allowance.toLayer(
                 : Effect.die(error),
             ),
           );
+
           return {};
         }).pipe(Effect.provide(context)),
       release: ({ claimId, workspaceId, at }) =>
@@ -68,6 +70,7 @@ export const InboxAllowanceLive = Allowance.toLayer(
             yield* billing
               .ReturnUsage(usage, { commandId: `${claimId}:return` })
               .pipe(Effect.orDie);
+
           return {};
         }).pipe(Effect.provide(context)),
     };
@@ -89,6 +92,7 @@ export const InboxMembersLive = Layer.effect(
   Members,
   Effect.gen(function* () {
     const access = yield* AccessInternalApi.Client;
+
     return Members.of({
       mayReply: (workspaceId, userId) =>
         access.Standing.get(workspaceId, { atLeast: [] }).pipe(

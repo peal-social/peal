@@ -145,6 +145,7 @@ export const ReviewsGroupLive = HttpApiBuilder.group(PublicApi, "reviews", (hand
       if (row === undefined) {
         return yield* ReviewNotFound.make({ reviewId: encodePublicReviewId(reviewId) });
       }
+
       return row;
     });
 
@@ -173,6 +174,7 @@ export const ReviewsGroupLive = HttpApiBuilder.group(PublicApi, "reviews", (hand
               },
             )
             .pipe(answer({ InvalidCursor }));
+
           return {
             items: page.entries.map(reviewOf),
             nextCursor: page.cursor,
@@ -186,6 +188,7 @@ export const ReviewsGroupLive = HttpApiBuilder.group(PublicApi, "reviews", (hand
           const apiHeaders = atSurface("api", request.headers);
           const reviewId = resolveReviewId(params.reviewId);
           const row = yield* loadReview(reviewId, apiHeaders);
+
           return reviewOf(row);
         }),
       )
@@ -220,6 +223,7 @@ export const ReviewsGroupLive = HttpApiBuilder.group(PublicApi, "reviews", (hand
               }),
             );
           const row = yield* loadReview(reviewId, apiHeaders).pipe(Effect.option);
+
           const found =
             row._tag === "Some"
               ? row.value.replies.find((each) => each.replyId === reply.replyId)
@@ -257,6 +261,7 @@ export const ReviewsGroupLive = HttpApiBuilder.group(PublicApi, "reviews", (hand
               }),
             );
           const row = yield* loadReview(reviewId, apiHeaders).pipe(Effect.option);
+
           const mapped = row._tag === "Some" ? withdrawalOf(row.value.withdrawal) : null;
           return {
             reviewId: encodePublicReviewId(reviewId),
@@ -289,6 +294,7 @@ export const ReviewsGroupLive = HttpApiBuilder.group(PublicApi, "reviews", (hand
               }),
             );
           const row = yield* loadReview(reviewId, apiHeaders);
+
           return reviewOf(row);
         }),
       )
@@ -316,6 +322,7 @@ export const ReviewsGroupLive = HttpApiBuilder.group(PublicApi, "reviews", (hand
               }),
             );
           const row = yield* loadReview(reviewId, apiHeaders);
+
           return reviewOf(row);
         }),
       );

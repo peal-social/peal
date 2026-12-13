@@ -91,6 +91,7 @@ export const GmailForwardingProvider = () =>
       const address = yield* getForwardingAddress(userId, forwardingEmail);
       if (address === undefined) return undefined;
       const auto = yield* Gmail.getAutoForwardingUsersSettings({ userId });
+
       const activeForThisAddress =
         (auto.enabled ?? false) &&
         auto.emailAddress !== undefined &&

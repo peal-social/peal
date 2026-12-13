@@ -27,6 +27,7 @@ export class ChangingQueue extends Domain.Decision(ChangeQueue, {
     if (kept === undefined) return yield* QueueNotFound.make({ queueId: cmd.queueId });
     yield* memberWith(updatePosts, cmd.workspaceId);
     if (!isFreeFor(name.state, cmd.queueId)) return yield* NameInUse.make({ name: cmd.name });
+
     const before = nameKeyOf(cmd.workspaceId, "queue", kept.name);
     const after = nameKeyOf(cmd.workspaceId, "queue", cmd.name);
     const wasDefault = saved.state.defaultQueue === cmd.queueId;

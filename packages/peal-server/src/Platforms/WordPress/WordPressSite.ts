@@ -211,6 +211,7 @@ export const wordpressSite = (settings: WordPressSiteSettings) =>
               url: routes.url(`/wp/v2/${taxonomy}`),
               body: json({ name: wanted }),
             });
+
             // A 400 may be the site having it under a name its search did not match: `term_exists` says which.
             if (made.status === 400) {
               const exists = bodyAs(TermExists)(made);
@@ -234,6 +235,7 @@ export const wordpressSite = (settings: WordPressSiteSettings) =>
         const cover = content.coverId === null ? undefined : addresses.get(content.coverId);
         const categories = yield* termIds(routes, "categories", content.categories);
         const tags = yield* termIds(routes, "tags", content.tags);
+
         const leavesEmptyOut = mode !== "change";
         type WordPressPostFields = {
           title: string;
@@ -307,6 +309,7 @@ export const wordpressSite = (settings: WordPressSiteSettings) =>
           );
           if (posts.length < searchPageSize) break;
         }
+
         return searched(
           titled.map((post) => ({
             platformPostId: String(post.id),
@@ -332,6 +335,7 @@ export const wordpressSite = (settings: WordPressSiteSettings) =>
           }),
           body: json(fields),
         }).pipe(Effect.flatMap(read(Post, [200])));
+
         return { fields, post };
       });
 
@@ -391,6 +395,7 @@ export const wordpressSite = (settings: WordPressSiteSettings) =>
         const platformPostId = String(post.value.id);
         if (lostCover(fields, post.value))
           yield* coverAgain(call, routes, platformPostId, call.content);
+
         const live: Live = {
           _tag: "Live",
           platformPostId,

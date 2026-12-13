@@ -27,6 +27,7 @@ export class Editing extends Domain.Decision(EditSkill, {
     const name = cmd.name ?? skill.name;
     const instructions = cmd.instructions ?? skill.instructions;
     if (nameTaken(shelf.state, catalogue.state, name, cmd.skillId)) return yield* NameTaken.make();
+
     if (name === skill.name && instructions === skill.instructions) return [];
     const changed = SkillChanged.make({ skillId: cmd.skillId, name, instructions });
     return [own !== undefined ? shelf.record(changed) : catalogue.record(changed)];

@@ -55,6 +55,7 @@ const setUp = (developerToken: string | null = "synthetic-developer-token") =>
       codeVerifier: Redacted.make(verifier),
       redirectUri,
     });
+
     const reach = {
       networkAccountId: NetworkAccountId.make("google:1234567890"),
       token: signedIn.token,

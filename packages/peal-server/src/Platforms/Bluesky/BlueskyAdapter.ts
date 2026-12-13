@@ -384,6 +384,7 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
         const secretSet = secretOf(session);
         const profile = yield* profileOf(secretSet, session.did);
         const at = yield* DateTime.now;
+
         const reached: Reached = {
           platformAccountId: session.did,
           handle: `@${session.handle}`,
@@ -431,6 +432,7 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
                   lifetime: lifetimeOf(issued.expiresAt, yield* DateTime.now),
                   scopes: issued.scopes,
                 };
+
                 return [reached];
               }),
           };
@@ -462,6 +464,7 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
         );
         const secretSet = secretOf(session);
         const at = yield* DateTime.now;
+
         const renewed: Renewed = {
           secret: {
             ...grant.secret,
@@ -520,6 +523,7 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
         if (found._tag === "Absent") return yield* ContentRefused.make({ code: "replyTargetGone" });
         if (found._tag === "Unknown" || found.stored.cid === undefined)
           return yield* Unavailable.make({ code: "replyTarget" });
+
         return { uri: found.stored.uri, cid: found.stored.cid };
       });
 
@@ -535,6 +539,7 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
           }).pipe(Effect.option);
           if (Option.isSome(resolved)) dids.set(handle, resolved.value.did);
         }
+
         return dids;
       });
 
@@ -556,6 +561,7 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
             failed._tag === "TokenRefused" ? failed : refusalOf(failed, "media"),
           ),
         );
+
         const { width, height } = file.metadata;
         return {
           alt: attached.altText,
@@ -583,6 +589,7 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
             failed._tag === "TokenRefused" ? failed : refusalOf(failed, "media"),
           ),
         );
+
         return reveal(answer.token);
       });
 
@@ -669,6 +676,7 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
           yield* Effect.sleep(settings.videoPoll ?? videoPoll);
           status = yield* jobStatus(call_.grant.secret, status.jobId);
         }
+
         const { width, height } = file.metadata;
         return {
           $type: "app.bsky.embed.video",
@@ -704,6 +712,7 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
           ({ attached, file }) => uploadImage(call_, attached, file),
           { concurrency: 1 },
         );
+
         return { $type: "app.bsky.embed.images", images };
       });
 
@@ -805,6 +814,7 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
         };
         const rkey = recordKeyOf(publishCall.startedAt, publishCall.idempotencyKey);
         const { did } = yield* accountOf(secret);
+
         const gates = gatesOf(
           options,
           publishCall.replyTo === null,
@@ -845,6 +855,7 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
             return outcome;
           }
         }
+
         const unknown: Outcome = { _tag: "Unknown", reason: "noResponse" };
         return unknown;
       });
@@ -872,6 +883,7 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
                   : Effect.fail(refusalOf(failed)),
           ),
         );
+
         return { alreadyGone: false };
       });
 
@@ -982,6 +994,7 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
           replyCall.text ?? "",
           yield* mentionedDids(replyCall.grant.secret, replyCall.text ?? ""),
         );
+
         return replyCall.kind === "repost"
           ? {
               collection: repostCollection,
@@ -1028,6 +1041,7 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
           };
           return outcome;
         }
+
         const unknown: Outcome = { _tag: "Unknown", reason: "noResponse" };
         return unknown;
       });
@@ -1072,6 +1086,7 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
       Effect.gen(function* () {
         const { did } = yield* accountOf(grant.secret);
         const profile = yield* read(grant, Actor.getProfile({ actor: did }));
+
         const counts: AccountCounts = {
           followers: profile.followersCount ?? null,
           following: profile.followsCount ?? null,
@@ -1091,6 +1106,7 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
             filter: "posts_no_replies",
           }),
         );
+
         return answer.feed.flatMap((entry): ReadonlyArray<RecentPost> => {
           if (entry.reason !== undefined || entry.post.author.did !== did) return [];
           const created = postValueOf(entry.post).createdAt ?? entry.post.indexedAt;
@@ -1133,6 +1149,7 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
             failure.code === "http400" ? Effect.succeedNone : Effect.fail(failure),
           ),
         );
+
         if (Option.isNone(answer) || !isPost(answer.value.thread))
           return { _tag: "Missing" as const };
         const found: Array<PlatformComment> = [];
@@ -1183,6 +1200,7 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
         const { posts } = yield* readWith(secret, Feed.getPosts({ uris: [commentUri] }));
         const post = posts.find((each) => each.uri === commentUri);
         if (post === undefined) return yield* ContentRefused.make({ code: "commentGone" });
+
         const parent = { uri: post.uri, cid: post.cid };
         const root = Option.getOrElse(
           Option.map(
@@ -1233,6 +1251,7 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
           };
           return outcome;
         }
+
         const unknown: Outcome = { _tag: "Unknown", reason: "noResponse" };
         return unknown;
       });
@@ -1311,6 +1330,7 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
             ...(query.cursor === null ? {} : { cursor: query.cursor }),
           }),
         );
+
         const items: ReadonlyArray<ExternalPost> = answer.feed.map(({ post }) => {
           const record = postValueOf(post);
           const rkey = keyOf(post.uri);

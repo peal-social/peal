@@ -21,6 +21,7 @@ export class ReadLedger extends Domain.Projection(
 export const ReadLedgerLive = ReadLedger.toLayer(
   Effect.gen(function* () {
     const index = yield* NoticeIndex;
+
     return {
       write: Effect.fn(function* (batch) {
         for (const { key, event } of batch) {

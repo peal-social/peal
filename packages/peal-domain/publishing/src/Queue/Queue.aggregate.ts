@@ -267,6 +267,7 @@ export class Queue extends Domain.Aggregate(
       RemoveQueue: Effect.fn(function* (s, cmd) {
         if (s._tag !== "Kept") return yield* QueueNotFound.make({ queueId: cmd.queueId });
         yield* memberWith(updatePosts, s.workspaceId);
+
         return [QueueRemoved.make({ freedName: nameKeyOf(s.workspaceId, "queue", s.name) })];
       }),
       FreeSlot: (s, cmd) => {
@@ -280,6 +281,7 @@ export class Queue extends Domain.Aggregate(
         const moves = reshufflePlan(s, now);
         if (moves === "noSlots")
           return yield* QueueHasNoRoom.make({ queueId: cmd.queueId, reason: "noSlots" });
+
         if (moves.length === 0) return [];
         return [
           QueueReshuffled.make({

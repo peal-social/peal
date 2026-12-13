@@ -139,6 +139,7 @@ export const ServerPrePrune = Effect.gen(function* () {
     },
     timeout: "10 minutes",
   });
+
   return exec.hash;
 });
 

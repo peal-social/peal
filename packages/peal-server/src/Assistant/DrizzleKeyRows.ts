@@ -20,6 +20,7 @@ export const DrizzleKeyRows = <E, R>(url: Effect.Effect<Redacted.Redacted<string
     KeyRows,
     Effect.gen(function* () {
       const { db, scope } = yield* sharedDrizzle(url);
+
       const run = <A, E2, R2>(query: Effect.Effect<A, E2, R2>) =>
         query.pipe(Scope.provide(scope), Effect.orDie);
       const rowOf = (row: typeof keys.$inferSelect) =>

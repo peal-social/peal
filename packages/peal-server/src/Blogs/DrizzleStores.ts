@@ -20,6 +20,7 @@ export const DrizzleArticleIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<s
     ArticleIndex,
     Effect.gen(function* () {
       const { db, run } = yield* sharedDrizzle(url);
+
       return {
         insert: (row) =>
           run(
@@ -65,20 +66,21 @@ export const DrizzleArticleIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<s
                 .where(
                   and(
                     eq(articles.workspaceId, workspaceId),
-                    ...Option.match(filter.status, {
-                      onNone: () => [],
-                      onSome: (wanted) => [eq(articles.status, wanted)],
-                    }),
-                    ...Option.match(filter.socialAccountId, {
-                      onNone: () => [],
-                      onSome: (wanted) => [eq(articles.socialAccountId, wanted)],
-                    }),
-                    ...Option.match(page.after, {
-                      onNone: () => [],
-                      onSome: (end) => [
-                        sql`(${articles.createdAt}, ${articles.articleId}) < (${DateTime.formatIso(DateTime.makeUnsafe(end.createdAt))}::timestamptz, ${end.id})`,
-                      ],
-                    }),
+                    ...Option.toArray(
+                      Option.map(filter.status, (wanted) => eq(articles.status, wanted)),
+                    ),
+                    ...Option.toArray(
+                      Option.map(filter.socialAccountId, (wanted) =>
+                        eq(articles.socialAccountId, wanted),
+                      ),
+                    ),
+                    ...Option.toArray(
+                      Option.map(
+                        page.after,
+                        (end) =>
+                          sql`(${articles.createdAt}, ${articles.articleId}) < (${DateTime.formatIso(DateTime.makeUnsafe(end.createdAt))}::timestamptz, ${end.id})`,
+                      ),
+                    ),
                   ),
                 )
                 .orderBy(desc(articles.createdAt), desc(articles.articleId))
@@ -95,6 +97,7 @@ export const DrizzleArticleIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<s
                 }).pipe(Effect.orDie),
               { concurrency: 1 },
             );
+
             const last = entries.at(-1);
             return {
               entries,
@@ -162,6 +165,7 @@ export const DrizzleSiteFiles = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
     SiteFiles,
     Effect.gen(function* () {
       const { db, run } = yield* sharedDrizzle(url);
+
       return {
         get: (socialAccountId, assetId) =>
           run(

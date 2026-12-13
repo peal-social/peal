@@ -39,6 +39,7 @@ export const RealSites: Layer.Layer<SiteAdapters, never, PlatformHttp | MediaFil
       },
       { concurrency: 1 },
     );
+
     return SiteAdapters.of({ of: (platform) => adapters[platform] });
     // A setting half set (one of an app's two halves) stops the server, as the platforms' do.
   }).pipe(Effect.orDie),

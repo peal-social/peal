@@ -144,6 +144,7 @@ const makeStore = (bug: string | undefined): IdempotencyKeys["Service"] => {
       Effect.gen(function* () {
         const existing = records.get(scopeKey);
         yield* Effect.yieldNow;
+
         if (existing !== undefined && existing.expiresAt > now.getTime()) {
           if (existing.requestHash !== requestHash) return { _tag: "Conflict" } as const;
           return existing.status === "completed"
@@ -260,6 +261,7 @@ const makeIdempotencyApp = (bug: string | undefined): IdempotencyApp => {
         sched.runtime.advanceClockByMs(deltaMs);
         const now = yield* Clock.currentTimeMillis;
         yield* store.purge(dateAt(now));
+
         return { kind: "advanced", status: 0, replayed: false, tag: null, runId: null, atMs: now };
       });
     }
@@ -276,6 +278,7 @@ const makeIdempotencyApp = (bug: string | undefined): IdempotencyApp => {
         return HttpServerResponse.jsonUnsafe({ _tag: "HandlerFailed" }, { status: 500 });
       }
       const nowMs = yield* Clock.currentTimeMillis;
+
       const runId = nextRunId;
       nextRunId += 1;
       const answerExpiresAt = answerExpiresAtMsByKey[action.key] ?? null;
@@ -313,6 +316,7 @@ const makeIdempotencyApp = (bug: string | undefined): IdempotencyApp => {
         }
         return yield* Effect.failCause(exit.cause).pipe(Effect.orDie);
       }
+
       const response = exit.value;
       const { tag, runId } = parseReplyFields(bodyTextOf(response));
       return {

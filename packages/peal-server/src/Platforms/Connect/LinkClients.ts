@@ -47,6 +47,7 @@ export const LinkClientsLive = Layer.effect(
   LinkClients,
   Effect.gen(function* () {
     const context = yield* Effect.context<ModelInternals | Audited>();
+
     const clientFor = (userId: UserId, workspaceId: WorkspaceId) =>
       // A protocol made for this client: `clientInProcess` builds the Api's
       // one protocol Layer, which the host built already over the real

@@ -53,6 +53,7 @@ export const ConversationsLive = Conversations.toLayer(
     const store = yield* ConversationStore;
     const contactStore = yield* ContactStore;
     const workspaces = yield* Workspace;
+
     return Effect.fn(function* (input, page) {
       const member = yield* memberActing(readMessages);
       if (member._tag !== "Member")

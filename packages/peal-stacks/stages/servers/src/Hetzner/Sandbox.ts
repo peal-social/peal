@@ -81,6 +81,7 @@ export const hetznerServer = (settings: HetznerSettings) =>
     // What the first boot wrote, kept up on the running server: production's
     // configuration, from the same baseline (`Host/`).
     yield* Configuration("Host", { target: sshTarget, steps: hostSteps(settings.host, keys) });
+
     return {
       serverId: server.id,
       hostname: server.name,

@@ -26,6 +26,7 @@ export class Retention extends Domain.Policy(
 export const RetentionLive = Retention.toLayer(
   Effect.gen(function* () {
     const notices = yield* Notice;
+
     return Effect.fn(function* ({ source, event }) {
       if (event._tag === "NoticeIssued") {
         yield* notices.schedule(ExpireNotice.make({ noticeId: source.id }), {

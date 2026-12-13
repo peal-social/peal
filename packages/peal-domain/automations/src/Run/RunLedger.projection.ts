@@ -22,6 +22,7 @@ export class RunLedger extends Domain.Projection(
 export const RunLedgerLive = RunLedger.toLayer(
   Effect.gen(function* () {
     const store = yield* RunStore;
+
     return Effect.fn(function* (batch) {
       for (const { key, event, envelope } of batch) {
         switch (event._tag) {

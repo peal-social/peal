@@ -34,6 +34,7 @@ export class AutomationLedger extends Domain.Projection(
 export const AutomationLedgerLive = AutomationLedger.toLayer(
   Effect.gen(function* () {
     const index = yield* AutomationIndex;
+
     return Effect.fn(function* (batch) {
       for (const { key, event, envelope } of batch) {
         switch (event._tag) {

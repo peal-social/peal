@@ -25,6 +25,7 @@ export class SocialAccountLedger extends Domain.Projection(
 export const SocialAccountLedgerLive = SocialAccountLedger.toLayer(
   Effect.gen(function* () {
     const snapshots = yield* Snapshots;
+
     return {
       write: Effect.fn(function* (batch) {
         for (const { key, event } of batch) {

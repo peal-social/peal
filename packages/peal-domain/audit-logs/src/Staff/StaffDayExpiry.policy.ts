@@ -22,6 +22,7 @@ export class StaffDayExpiry extends Domain.Policy(
 export const StaffDayExpiryLive = StaffDayExpiry.toLayer(
   Effect.gen(function* () {
     const days = yield* StaffDay;
+
     return Effect.fn(function* ({ source, event }) {
       if (event.entriesAfter !== 1) return;
       const book = StaffBook.make(source.id);

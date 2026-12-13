@@ -90,6 +90,7 @@ export const pinterestAdsSettings: Effect.Effect<PinterestAdsSettings | null> = 
     const fallback = dedicated ?? (yield* oauthClientOf("PINTEREST", "APP_ID", "APP_SECRET"));
     if (fallback === null) return null;
     const sandbox = yield* Config.Boolean("PINTEREST_SANDBOX").pipe(Config.withDefault(false));
+
     const pinterest: PinterestSettings = {
       client: fallback,
       api: new URL(sandbox ? "https://api-sandbox.pinterest.com" : "https://api.pinterest.com"),
@@ -334,6 +335,7 @@ export const makePinterestAdsAdapter = (
             NetworkUnavailable: () => Effect.succeed(null),
           }),
         );
+
         const person = strOf(asRecord(user)["id"] ?? asRecord(user)["username"], "pinterest-user");
         return { person, token };
       }),
@@ -1287,6 +1289,7 @@ export const makePinterestAdsAdapter = (
         if (res.status < 200 || res.status >= 300) {
           return yield* NetworkRefused.make({ code: `http${res.status}`, kind: "other" });
         }
+
         return { receivedCount: events.length };
       }),
   };
@@ -1348,6 +1351,7 @@ export const makePinterestAdsAdapter = (
           name: `${boostLabel} — Promoted Pin`,
           creative: {},
         });
+
         return { objectId: a.id };
       }),
 
@@ -1373,5 +1377,6 @@ export const pinterestNetworks: Effect.Effect<{ pinterest?: NetworkAdapter }, ne
         modes.pinterest === "spend" ? "spend" : "read",
       );
     }
+
     return entries;
   });

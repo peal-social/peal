@@ -1,3 +1,4 @@
+import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import type { Role } from "peal-domain-shared/Role";
 import { Membership } from "./Membership.ts";
@@ -23,9 +24,6 @@ export const emptyRoster: Roster = {
   invitations: {},
   twoStepRequired: false,
 };
-
-const without = <A>(record: Readonly<Record<string, A>>, key: string): Record<string, A> =>
-  Object.fromEntries(Object.entries(record).filter(([id]) => id !== key));
 
 /** How both views fold a workspace's events. */
 export const rosterEvolve = {
@@ -57,7 +55,7 @@ export const rosterEvolve = {
   }),
   MemberRemoved: (v: Roster, e: { readonly userId: string }): Roster => ({
     ...v,
-    members: without(v.members, e.userId),
+    members: Record.remove(v.members, e.userId),
   }),
   TwoStepRequirementSet: (v: Roster, e: { readonly required: boolean }): Roster => ({
     ...v,
@@ -80,11 +78,11 @@ export const rosterEvolve = {
   }),
   InvitationCancelled: (v: Roster, e: { readonly invitationId: string }): Roster => ({
     ...v,
-    invitations: without(v.invitations, e.invitationId),
+    invitations: Record.remove(v.invitations, e.invitationId),
   }),
   InvitationExpired: (v: Roster, e: { readonly invitationId: string }): Roster => ({
     ...v,
-    invitations: without(v.invitations, e.invitationId),
+    invitations: Record.remove(v.invitations, e.invitationId),
   }),
   // A deleted workspace has nobody in it: the session refuses everyone from the next request.
   WorkspaceDeleted: (_: Roster): Roster => emptyRoster,
@@ -94,6 +92,6 @@ export const rosterEvolve = {
   ): Roster => ({
     ...v,
     members: { ...v.members, [e.userId]: e.role },
-    invitations: without(v.invitations, e.invitationId),
+    invitations: Record.remove(v.invitations, e.invitationId),
   }),
 };

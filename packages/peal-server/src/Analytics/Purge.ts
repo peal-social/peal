@@ -26,6 +26,7 @@ export const purgeAt = Effect.fn("Analytics.purge")(function* (now: DateTime.Utc
   yield* Effect.logInfo("analytics purged").pipe(
     Effect.annotateLogs({ posts: purged.posts, days: purged.days, reads }),
   );
+
   return { ...purged, reads };
 });
 

@@ -54,6 +54,7 @@ const dediboxServer = (settings: DediboxSettings) =>
     }
     const sshTarget = server.ipv4.pipe(Output.map((ipv4) => sshTargetOf(settings.ssh, ipv4)));
     yield* Configuration("Host", { target: sshTarget, steps: hostSteps(settings.host, keys) });
+
     return {
       serverId: server.serverId,
       hostname: server.hostname,

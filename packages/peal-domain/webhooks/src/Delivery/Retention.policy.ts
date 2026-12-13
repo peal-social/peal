@@ -32,6 +32,7 @@ export const RetentionLive = Retention.toLayer(
   Effect.gen(function* () {
     const deliveries = yield* Delivery;
     const events = yield* Event;
+
     return Effect.fn(function* ({ source, event }) {
       const delivery = yield* deliveries.get(source);
       if (delivery._tag !== "Open" || delivery.expired) return;

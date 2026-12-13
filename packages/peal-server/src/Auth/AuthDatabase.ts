@@ -42,6 +42,7 @@ export const PostgresAuthDatabase = <E, R>(url: Effect.Effect<Redacted.Redacted<
         ),
         (opened) => Effect.promise(() => opened.end()),
       );
+
       const db = drizzle({ client: pool, relations: schema.authRelations });
       const database = Layer.sync(Database, () => ({
         provider: "postgres" as const,

@@ -18,6 +18,7 @@ export class Stops extends Domain.Policy(
 export const StopsLive = Stops.toLayer(
   Effect.gen(function* () {
     const stopping = yield* Stopping;
+
     return Effect.fn(function* ({ source, envelope }) {
       yield* stopping.start(StopId.make(`${source.id}@${envelope.seq}`), { boostId: source.id });
     });

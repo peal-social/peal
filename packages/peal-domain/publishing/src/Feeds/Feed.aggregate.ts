@@ -36,6 +36,7 @@ import { templateProblem } from "./Template.ts";
 export const mayRun = Effect.fn(function* (workspaceId: WorkspaceId, mode: Mode) {
   const actor = yield* memberWith(createPosts, workspaceId);
   if (mode._tag === "Queue") yield* memberWith(schedulePosts, workspaceId);
+
   return actor;
 });
 
@@ -79,6 +80,7 @@ export class Feed extends Domain.Aggregate(
         yield* mayRun(feed.workspaceId, cmd.mode);
         const invalid = templateRejection(cmd.template);
         if (invalid !== undefined) return yield* invalid;
+
         return [
           FeedChanged.make({
             mode: cmd.mode,
@@ -91,12 +93,14 @@ export class Feed extends Domain.Aggregate(
         const feed = followed(s, cmd.feedId);
         if (feed._tag !== "Following") return yield* feed;
         yield* memberWith(createPosts, feed.workspaceId);
+
         return feed.status._tag === "Active" ? [FeedPaused.make()] : [];
       }),
       RemoveFeed: Effect.fn(function* (s, cmd) {
         const feed = followed(s, cmd.feedId);
         if (feed._tag !== "Following") return yield* feed;
         yield* memberWith(createPosts, feed.workspaceId);
+
         return [FeedRemoved.make()];
       }),
       ReadFeed: (s, _, { now }) =>

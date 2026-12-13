@@ -15,6 +15,7 @@ export class FollowUpTriggering extends Domain.Policy(
 export const FollowUpTriggeringLive = FollowUpTriggering.toLayer(
   Effect.gen(function* () {
     const sends = yield* SendFollowUp;
+
     return Effect.fn(function* ({ source, event }) {
       yield* sends.start(attemptIdOf(source.id, event.attempt), {
         followUpId: source.id,

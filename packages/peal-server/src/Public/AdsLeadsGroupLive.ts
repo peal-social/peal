@@ -154,6 +154,7 @@ export const AdsLeadsGroupLive = HttpApiBuilder.group(PublicApi, "adsLeads", (ha
       if (state === null || state._tag !== "Connected") {
         return yield* AdAccountNotFound.make({ adAccountId });
       }
+
       return state;
     });
 
@@ -400,6 +401,7 @@ export const AdsLeadsGroupLive = HttpApiBuilder.group(PublicApi, "adsLeads", (ha
               name: options.payload.name,
               creative: options.payload.creative,
             });
+
             return { campaign, adSet, ad };
           }),
         )
@@ -476,6 +478,7 @@ export const AdsLeadsGroupLive = HttpApiBuilder.group(PublicApi, "adsLeads", (ha
               limit: query.limit ?? defaultLeadPageSize,
               ...(query.cursor === undefined ? {} : { cursor: query.cursor }),
             }).pipe(Effect.mapError(mapNetworkError(adAccountId)));
+
             return {
               items: page.items.map((row) => toLeadForm(adAccountId, row)),
               nextCursor: page.nextCursor,
@@ -509,6 +512,7 @@ export const AdsLeadsGroupLive = HttpApiBuilder.group(PublicApi, "adsLeads", (ha
                 }),
               )
               .pipe(Effect.mapError(mapNetworkError(adAccountId, "leadForm")));
+
             return toLeadForm(adAccountId, created);
           }),
         )
@@ -534,6 +538,7 @@ export const AdsLeadsGroupLive = HttpApiBuilder.group(PublicApi, "adsLeads", (ha
                 objectId: params.formId,
               });
             }
+
             return toLeadForm(adAccountId, found);
           }),
         )
@@ -578,6 +583,7 @@ export const AdsLeadsGroupLive = HttpApiBuilder.group(PublicApi, "adsLeads", (ha
               workspaceId,
               page.items.map((l) => l.id),
             );
+
             return {
               items: page.items.map((row) => toLead(adAccountId, row, metas.get(row.id))),
               nextCursor: page.nextCursor,
@@ -674,6 +680,7 @@ export const AdsLeadsGroupLive = HttpApiBuilder.group(PublicApi, "adsLeads", (ha
               workspaceId,
               page.items.map((l) => l.id),
             );
+
             return {
               items: page.items.map((row) => toLead(adAccountId, row, metas.get(row.id))),
               nextCursor: page.nextCursor,
@@ -703,6 +710,7 @@ export const AdsLeadsGroupLive = HttpApiBuilder.group(PublicApi, "adsLeads", (ha
               updatedAt: now,
             };
             yield* leadMeta.upsert(nextRow);
+
             return {
               id: params.leadId,
               adAccountId,
@@ -801,6 +809,7 @@ export const AdsLeadsGroupLive = HttpApiBuilder.group(PublicApi, "adsLeads", (ha
               adAccountId,
               params.adId,
             );
+
             return { adId: params.adId, adAccountId, tagIds: [...tagIds] };
           }),
         )
@@ -824,6 +833,7 @@ export const AdsLeadsGroupLive = HttpApiBuilder.group(PublicApi, "adsLeads", (ha
               tagIds: uniqueTags,
               updatedAt: now,
             });
+
             return { adId: params.adId, adAccountId, tagIds: uniqueTags };
           }),
         )

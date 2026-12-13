@@ -42,6 +42,7 @@ export const RealNetworks: Layer.Layer<NetworkAdapters, never, PlatformHttp> = L
     Object.assign(adapters, yield* snapchatNetworks);
     // Microsoft Ads, where its OAuth client and developer token are set.
     Object.assign(adapters, yield* microsoftNetworks);
+
     return NetworkAdapters.of({ of: (network) => adapters[network] });
   }),
 );

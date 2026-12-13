@@ -148,12 +148,14 @@ export const exportLines = (
         );
       }
       const first = yield* analytics.Posts({ ...range, after: null }, { headers });
+
       const pages = Stream.paginate(first, (page) =>
         Effect.gen(function* () {
           const next: Option.Option<typeof first> =
             page.cursor === null
               ? Option.none()
               : Option.some(yield* analytics.Posts({ ...range, after: page.cursor }, { headers }));
+
           return [page.posts.map((row) => lineOf(kind, format, postCells(row))), next] as const;
         }),
       );

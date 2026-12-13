@@ -34,6 +34,7 @@ export const RequestMailLive = RequestMail.toLayer(
       fr: optional("PEAL_MAIL_IDENTITY_FR"),
       billingFrom: optional("PEAL_MAIL_BILLING_FROM"),
     });
+
     const links = appLinksAt(publicUrl);
     return {
       acknowledge: (request) =>
@@ -79,6 +80,7 @@ export const RequestMailLive = RequestMail.toLayer(
               idempotencyKey: `contract-request-${request.requestId}-${request.outcome}`,
             })
             .pipe(Effect.orDie);
+
           return {};
         }).pipe(
           Effect.withSpan("Peal.Billing.acknowledgeRequest", {

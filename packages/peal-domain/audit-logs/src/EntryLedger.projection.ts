@@ -20,6 +20,7 @@ export class EntryLedger extends Domain.Projection(
 export const EntryLedgerLive = EntryLedger.toLayer(
   Effect.gen(function* () {
     const index = yield* EntryIndex;
+
     return {
       write: Effect.fn(function* (batch) {
         yield* index.insert(

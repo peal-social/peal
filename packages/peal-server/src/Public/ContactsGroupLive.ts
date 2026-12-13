@@ -158,6 +158,7 @@ const requireInboxPermission = Effect.fn(function* (
   ) {
     return yield* Forbidden.make({ reason: "missingPermission", permission });
   }
+
   return { actor, workspaceId };
 });
 
@@ -202,6 +203,7 @@ export const ContactsGroupLive = HttpApiBuilder.group(PublicApi, "contacts", (ha
             },
             { after, take: query.limit ?? defaultContactPageSize },
           );
+
           return {
             items: page.entries.map(contactOf),
             nextCursor: page.cursor,
@@ -272,6 +274,7 @@ export const ContactsGroupLive = HttpApiBuilder.group(PublicApi, "contacts", (ha
             createdAt: now,
             updatedAt: now,
           });
+
           return contactOf(created);
         }),
       )
@@ -289,6 +292,7 @@ export const ContactsGroupLive = HttpApiBuilder.group(PublicApi, "contacts", (ha
             query.q,
             query.limit ?? defaultAutocompleteLimit,
           );
+
           return { items: rows.map(contactOf) };
         }),
       )
@@ -350,6 +354,7 @@ export const ContactsGroupLive = HttpApiBuilder.group(PublicApi, "contacts", (ha
           if (Option.isNone(found)) {
             return yield* ContactNotFound.make({ contactId: params.contactId });
           }
+
           return contactOf(found.value);
         }),
       )
@@ -379,6 +384,7 @@ export const ContactsGroupLive = HttpApiBuilder.group(PublicApi, "contacts", (ha
           if (Option.isNone(updated)) {
             return yield* ContactNotFound.make({ contactId: params.contactId });
           }
+
           return contactOf(updated.value);
         }),
       )
@@ -410,6 +416,7 @@ export const ContactsGroupLive = HttpApiBuilder.group(PublicApi, "contacts", (ha
           if (Option.isNone(found)) {
             return yield* ContactNotFound.make({ contactId: params.contactId });
           }
+
           return {
             contactId: found.value.contactId,
             items: found.value.channels.flatMap((ch) => {
@@ -444,6 +451,7 @@ export const ContactsGroupLive = HttpApiBuilder.group(PublicApi, "contacts", (ha
           if (Option.isNone(updated)) {
             return yield* ContactNotFound.make({ contactId: params.contactId });
           }
+
           return contactOf(updated.value);
         }),
       )
@@ -466,6 +474,7 @@ export const ContactsGroupLive = HttpApiBuilder.group(PublicApi, "contacts", (ha
           if (Option.isNone(updated)) {
             return yield* ContactNotFound.make({ contactId: params.contactId });
           }
+
           return contactOf(updated.value);
         }),
       );
@@ -490,6 +499,7 @@ export const CustomFieldsGroupLive = HttpApiBuilder.group(PublicApi, "customFiel
             false,
           );
           const rows = yield* store.listCustomFields(workspaceId);
+
           return { items: rows.map(customFieldOf) };
         }),
       )
@@ -524,6 +534,7 @@ export const CustomFieldsGroupLive = HttpApiBuilder.group(PublicApi, "customFiel
           if (Option.isNone(created)) {
             return yield* CustomFieldSlugExists.make({ slug: payload.slug });
           }
+
           return customFieldOf(created.value);
         }),
       )
@@ -562,6 +573,7 @@ export const CustomFieldsGroupLive = HttpApiBuilder.group(PublicApi, "customFiel
           if (Option.isNone(updated)) {
             return yield* CustomFieldNotFound.make({ fieldId: params.fieldId });
           }
+
           return customFieldOf(updated.value);
         }),
       )

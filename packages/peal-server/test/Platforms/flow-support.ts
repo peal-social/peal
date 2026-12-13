@@ -127,6 +127,7 @@ const blueskyReads = Layer.mergeAll(
       const reader = sky === undefined || !makesPosts(sky) ? undefined : metricsOf(sky);
       // YouTube's reader, over the fake Data API.
       const youtube = yield* youtubeMetrics;
+
       return MetricsAdapters.of({
         of: (platform) =>
           platform === "bluesky" ? reader : platform === "youtube" ? youtube : undefined,
@@ -345,6 +346,7 @@ export const opened = (name: string) =>
       "post:update",
       "post:publish",
     ]);
+
     return {
       workspaceId,
       headers: { authorization: `Bearer ${key}`, "peal-workspace": workspaceId, origin },
@@ -379,6 +381,7 @@ export const connectBoth = (
       if (id === undefined) return assert.fail("an account connected");
       yield* waitFor(socialAccounts.Access.get(id), (access) => access?._tag === "Connected");
     }
+
     return { blueskyId: blueskyId as SocialAccountId, mastodonId: mastodonId as SocialAccountId };
   });
 

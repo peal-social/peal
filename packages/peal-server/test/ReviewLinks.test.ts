@@ -73,6 +73,7 @@ const ask = <T>(headers: Record<string, string>, body: T) =>
       ),
     );
     const text = yield* response.text;
+
     const json: any = text === "" ? undefined : JSON.parse(text);
     return { status: response.status, body: json, cache: response.headers["cache-control"] };
   }).pipe(Effect.orDie);

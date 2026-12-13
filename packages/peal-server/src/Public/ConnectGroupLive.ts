@@ -98,6 +98,7 @@ const requireMember = Effect.fn(function* (
   ) {
     return yield* Forbidden.make({ reason: "missingPermission", permission });
   }
+
   return { actor, workspaceId };
 });
 
@@ -134,6 +135,7 @@ export const ConnectGroupLive = HttpApiBuilder.group(PublicApi, "connect", (hand
             readSocialAccounts,
             false,
           );
+
           return {
             platforms: adapters.platforms.flatMap((platform) => {
               const adapter = adapters.of(platform);
@@ -291,6 +293,7 @@ export const ConnectGroupLive = HttpApiBuilder.group(PublicApi, "connect", (hand
               issuer: payload.iss ?? null,
             })
             .pipe(mapConnectFailure(platform));
+
           return outcomeOf(ended);
         }),
       )
@@ -307,6 +310,7 @@ export const ConnectGroupLive = HttpApiBuilder.group(PublicApi, "connect", (hand
           const found = yield* flow
             .getSelection({ workspaceId, platform, selection: params.selection })
             .pipe(Effect.mapError(() => ConnectFailed.make({ reason: "invalidState" })));
+
           return {
             selection: found.selection,
             platform: found.platform,
@@ -336,6 +340,7 @@ export const ConnectGroupLive = HttpApiBuilder.group(PublicApi, "connect", (hand
               picked: payload.picked,
             })
             .pipe(mapConnectFailure(platform));
+
           return outcomeOf(ended);
         }),
       )
@@ -364,6 +369,7 @@ export const ConnectGroupLive = HttpApiBuilder.group(PublicApi, "connect", (hand
               login,
             })
             .pipe(mapConnectFailure(platform));
+
           return outcomeOf(ended);
         }),
       );

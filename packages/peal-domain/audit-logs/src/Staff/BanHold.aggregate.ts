@@ -1,4 +1,5 @@
 import * as Domain from "@alchemy.run/domain";
+import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import { CalendarDay } from "peal-domain-shared/CalendarDay";
 import { BanMark, isCoveredByLift, isLaterBan, isLaterLift, LiftMark } from "./BanMark.ts";
@@ -156,11 +157,9 @@ export class BanHold extends Domain.Aggregate(
       BanLifted: (s, e) => {
         const released = new Set<string>(e.books);
         const books = s.books.filter((book) => !released.has(book));
-        let heldAt: Record<string, BanMark> | undefined;
+        let heldAt: globalThis.Record<string, BanMark> | undefined;
         if (s.heldAt !== undefined) {
-          const remaining = Object.fromEntries(
-            Object.entries(s.heldAt).filter(([book]) => !released.has(book)),
-          );
+          const remaining = Record.filter(s.heldAt, (_, book) => !released.has(book));
           if (Object.keys(remaining).length > 0) heldAt = remaining;
         }
         const lift = liftOf({

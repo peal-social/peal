@@ -25,6 +25,7 @@ export const SignatureTidyingLive = SignatureTidying.toLayer(
     const names = yield* Name;
     const saved = yield* Saved;
     const signatures = yield* Signature;
+
     return Effect.fn(function* ({ source, event }) {
       if (event.freedName !== null)
         yield* names.send(FreeName.make({ nameKey: event.freedName, itemId: source.id }));

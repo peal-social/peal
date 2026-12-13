@@ -35,6 +35,7 @@ export class AssetLedger extends Domain.Projection(
 export const AssetLedgerLive = AssetLedger.toLayer(
   Effect.gen(function* () {
     const index = yield* AssetIndex;
+
     return {
       write: Effect.fn(function* (batch) {
         for (const { key, event, envelope } of batch) {

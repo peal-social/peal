@@ -66,6 +66,7 @@ export const AnnouncementsLive = Layer.effect(
   Announcements,
   Effect.gen(function* () {
     const context = yield* Effect.context<Publishing | Issuing>();
+
     const announce = Effect.fn("Ads.announce")(function* (fact: Fact) {
       if (fact._tag === "ReconnectNeeded") {
         return yield* issueNotice({

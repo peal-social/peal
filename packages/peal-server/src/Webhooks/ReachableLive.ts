@@ -23,6 +23,7 @@ export const ReachableLive = Layer.effect(
   Reachable,
   Effect.gen(function* () {
     const guard = yield* OutboundGuard;
+
     return (effect, { payload }) => {
       const given = Option.flatMap(urlOf(payload), ({ input }) =>
         Option.fromUndefinedOr(input.url),

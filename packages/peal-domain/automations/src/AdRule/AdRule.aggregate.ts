@@ -89,6 +89,7 @@ export class AdRule extends Domain.Aggregate(
         if (violations.length > 0) {
           return yield* InvalidAdRuleSpec.make({ violations: [...violations] });
         }
+
         return [
           AdRuleCreated.make({
             ruleId: cmd.ruleId,
@@ -114,6 +115,7 @@ export class AdRule extends Domain.Aggregate(
         if (violations.length > 0) {
           return yield* InvalidAdRuleSpec.make({ violations: [...violations] });
         }
+
         return [
           AdRuleUpdated.make({
             workspaceId: cmd.workspaceId,
@@ -127,6 +129,7 @@ export class AdRule extends Domain.Aggregate(
         if (s._tag !== "Present" || s.workspaceId !== cmd.workspaceId) {
           return yield* AdRuleNotFound.make({ ruleId: cmd.ruleId });
         }
+
         if (s.status === "active") return [];
         return [AdRuleActivated.make({ workspaceId: cmd.workspaceId, version: s.version + 1 })];
       }),
@@ -135,6 +138,7 @@ export class AdRule extends Domain.Aggregate(
         if (s._tag !== "Present" || s.workspaceId !== cmd.workspaceId) {
           return yield* AdRuleNotFound.make({ ruleId: cmd.ruleId });
         }
+
         if (s.status === "paused") return [];
         return [AdRulePaused.make({ workspaceId: cmd.workspaceId, version: s.version + 1 })];
       }),
@@ -143,6 +147,7 @@ export class AdRule extends Domain.Aggregate(
         if (s._tag !== "Present" || s.workspaceId !== cmd.workspaceId) {
           return yield* AdRuleNotFound.make({ ruleId: cmd.ruleId });
         }
+
         return [AdRuleDeleted.make({ ruleId: cmd.ruleId, workspaceId: cmd.workspaceId })];
       }),
       EraseAdRule: (s) => (s._tag === "Absent" ? [] : [AdRuleErased.make()]),

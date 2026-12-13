@@ -96,23 +96,27 @@ export class Conversation extends Domain.Aggregate("Conversation", {
   decide: {
     StartConversation: Effect.fn(function* (s, cmd) {
       const member = yield* memberInPerson(useAssistant, cmd.workspaceId);
+
       if (s._tag !== "Unstarted") return [];
       return [ConversationStarted.make({ workspaceId: cmd.workspaceId, userId: member.userId })];
     }),
     RenameConversation: Effect.fn(function* (s, cmd) {
       const { open } = yield* authorOf(s);
+
       return open.title === cmd.title && open.named
         ? []
         : [ConversationNamed.make({ title: cmd.title, named: true })];
     }),
     StarConversation: Effect.fn(function* (s, cmd) {
       const { open } = yield* authorInPerson(s);
+
       return open.starred === cmd.starred
         ? []
         : [ConversationStarred.make({ starred: cmd.starred })];
     }),
     DeleteConversation: Effect.fn(function* (s) {
       yield* authorInPerson(s);
+
       return [ConversationDeleted.make()];
     }),
     EraseConversation: (s) => (s._tag === "Open" ? [ConversationErased.make()] : []),
@@ -122,6 +126,7 @@ export class Conversation extends Domain.Aggregate("Conversation", {
         : [],
     RequestApproval: Effect.fn(function* (s, cmd, { commandId }) {
       yield* authorOf(s);
+
       if (approvalIn(s, commandId) !== undefined) return [];
       return [
         ApprovalRequested.make({ approvalId: ApprovalId.make(commandId), change: cmd.change }),
@@ -154,6 +159,7 @@ export class Conversation extends Domain.Aggregate("Conversation", {
         return yield* ApprovalNotPending.make();
       }
       if (approval.digest !== cmd.digest) return yield* DigestMismatch.make();
+
       return [
         ChangeApproved.make({ approvalId: cmd.approvalId, digest: cmd.digest, approvedBy: member }),
       ];
@@ -162,6 +168,7 @@ export class Conversation extends Domain.Aggregate("Conversation", {
       yield* authorInPerson(s);
       const approval = approvalIn(s, cmd.approvalId);
       if (approval === undefined || !pending(approval)) return yield* ApprovalNotPending.make();
+
       return [ChangeRejected.make({ approvalId: cmd.approvalId })];
     }),
     ExpireApproval: (s, cmd) => {

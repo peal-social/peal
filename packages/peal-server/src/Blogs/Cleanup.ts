@@ -58,5 +58,6 @@ export const eraseArticles = Effect.fn("Peal.Blogs.eraseArticles")(function* (
     if (erased) yield* index.remove(articleId);
     else kept.push(articleId);
   }
+
   return kept;
 });

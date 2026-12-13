@@ -492,6 +492,7 @@ export const googleDeepInsights: Effect.Effect<GoogleDeepInsightsReader, never, 
               pageSize: Math.min(Math.max(1, limit), 100),
             }),
           );
+
           return (answer.searchKeywordsCounts ?? []).flatMap(
             (entry): ReadonlyArray<GoogleBusinessSearchKeyword> => {
               const keyword = entry.searchKeyword;

@@ -35,6 +35,7 @@ export const ArrivalLive = Arrival.toLayer(
   Effect.gen(function* () {
     const assets = yield* Asset;
     const bucket = yield* Bucket;
+
     const clear = Effect.fn(function* (key: Key, parts: UploadFinished["parts"]) {
       if (parts !== null) {
         yield* bucket

@@ -29,6 +29,7 @@ export const PersonalDataLive = Layer.effect(
   PersonalData,
   Effect.gen(function* () {
     const index = yield* EntryIndex;
+
     const ofWorkspace = (subject: DataSubject, workspace: DataSubject["workspaces"][number]) =>
       Effect.gen(function* () {
         const filter = {
@@ -49,6 +50,7 @@ export const PersonalDataLive = Layer.effect(
           rows.push(...page.entries);
           after = page.cursor;
         } while (after !== null);
+
         return rows;
       });
     return PersonalData.of({

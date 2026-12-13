@@ -22,6 +22,7 @@ export class Deletion extends Domain.Decision(DeleteSkill, {
     if (find(catalogue.state, cmd.skillId) === undefined) return yield* SkillNotFound.make();
     if (!reader.configures)
       return yield* MissingPermission.make({ permission: configureAssistant });
+
     return [catalogue.record(removed)];
   }),
   reply: replyOf,

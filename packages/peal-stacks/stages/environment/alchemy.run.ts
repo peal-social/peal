@@ -50,6 +50,7 @@ export default Environment.make(
     const stripeKey = yield* Config.option(Config.Redacted("STRIPE_API_KEY")).pipe(Effect.orDie);
     const hasStripe = Option.isSome(stripeKey) && Redacted.value(stripeKey.value).trim() !== "";
     const billing = hasStripe ? yield* catalogue(settings) : undefined;
+
     return { ...outputs, billing };
   }),
 );

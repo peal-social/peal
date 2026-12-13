@@ -22,6 +22,7 @@ export const TellingLive = Telling.toLayer(
   Effect.gen(function* () {
     const posts = yield* Post;
     const webhooks = yield* Webhooks;
+
     return Effect.fn(function* ({ source, event, envelope }) {
       const post = yield* posts.get(source);
       if (post._tag !== "Created") return;

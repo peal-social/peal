@@ -46,6 +46,7 @@ export const AccountsLive = Accounts.toLayer(
   Effect.gen(function* () {
     const index = yield* AccountIndex;
     const insights = yield* Insights;
+
     return Effect.fn(function* (_, page) {
       const actor = yield* memberWith(readAds);
       const found = yield* index.page(actor.workspaceId, {
@@ -53,6 +54,7 @@ export const AccountsLive = Accounts.toLayer(
         take: page.take,
       });
       const described = yield* insights.described(found.entries.map((row) => row.adAccountId));
+
       return {
         cursor: found.cursor,
         entries: found.entries.map((row) => {

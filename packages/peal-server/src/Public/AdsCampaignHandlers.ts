@@ -272,6 +272,7 @@ export const withCampaignHandlers = (
                 name: payload.name,
                 creative: payload.creative,
               });
+
               return { campaign, adSet, ad };
             }),
           )
@@ -491,6 +492,7 @@ export const withCampaignHandlers = (
         if (reservedId !== null) {
           yield* pauseCommitment(adAccountId, reservedId, reservedAmount);
         }
+
         return toCampaignDetails(adAccountId, account.currency, created);
       }),
     )
@@ -567,6 +569,7 @@ export const withCampaignHandlers = (
         if (activatedIds.length > 0) {
           yield* managed.count(adAccountId, activatedIds, yield* nowDate);
         }
+
         return { results };
       }),
     )
@@ -590,6 +593,7 @@ export const withCampaignHandlers = (
             objectId: params.campaignId,
           });
         }
+
         return toCampaignDetails(adAccountId, account.currency, found);
       }),
     )
@@ -681,6 +685,7 @@ export const withCampaignHandlers = (
             ),
             Effect.mapError(mapNetworkError(adAccountId, "campaign", params.campaignId)),
           );
+
         return toCampaignDetails(adAccountId, account.currency, updated);
       }),
     )
@@ -760,6 +765,7 @@ export const withCampaignHandlers = (
         if (result.success.status === "active" || result.success.status === "inReview") {
           yield* managed.count(adAccountId, [result.success.id], yield* nowDate);
         }
+
         return toCampaignDetails(adAccountId, account.currency, result.success);
       }),
     )
@@ -816,6 +822,7 @@ export const withCampaignHandlers = (
             return yield* mapNetworkError(adAccountId, "campaign", copied.copiedId)(turned.failure);
           }
         }
+
         return { sourceId: params.campaignId, copiedId: copied.copiedId, status };
       }),
     )
@@ -856,6 +863,7 @@ export const withCampaignHandlers = (
               const campaignsPage = yield* listCampaignsOp({ ...reach, limit: 200 });
               const adSetsPage = yield* listAdSetsOp({ ...reach, limit: 200 });
               const adsPage = yield* listAdsOp({ ...reach, limit: 200 });
+
               return { campaignsPage, adSetsPage, adsPage };
             }),
           )

@@ -29,6 +29,7 @@ export const webParked = Effect.gen(function* () {
   const project = yield* fs
     .readFileString(`${repositoryRoot}packages/peal-web/project.json`)
     .pipe(Effect.flatMap(Schema.decodeUnknownEffect(ProjectSchema)), Effect.orDie);
+
   return project.tags?.includes("parked") ?? false;
 });
 

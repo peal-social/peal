@@ -22,5 +22,6 @@ export const metaNetworks = Effect.gen(function* () {
       mode: modes.meta,
     });
   }
+
   return entries;
 }).pipe(Effect.orDie);

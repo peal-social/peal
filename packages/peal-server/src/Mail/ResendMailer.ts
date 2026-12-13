@@ -39,6 +39,7 @@ export const ResendMailer = (options: {
     Mailer,
     Effect.gen(function* () {
       const createEmail = yield* Resend.createEmail;
+
       return Mailer.of({
         send: (email) =>
           createEmail({

@@ -53,6 +53,7 @@ const staffMember = Effect.gen(function* () {
   const instance = yield* auth.auth;
   const context = yield* Effect.promise(() => instance.$context);
   yield* Effect.promise(() => context.internalAdapter.updateUser(desk.userId, { role: "admin" }));
+
   return desk;
 }).pipe(Effect.provide(RuntimeContext.phantom), Effect.scoped);
 

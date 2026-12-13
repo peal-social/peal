@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import { staffOnly } from "peal-domain-shared/Permission";
 import { Session } from "peal-domain-shared/Session.middleware";
@@ -56,9 +57,7 @@ export class CreditProblems extends Domain.View(
         },
       }),
       CreditProblemSettled: (v, _, { source }) => ({
-        problems: Object.fromEntries(
-          Object.entries(v.problems).filter(([key]) => key !== source.id),
-        ),
+        problems: Record.remove(v.problems, source.id),
       }),
     },
   },

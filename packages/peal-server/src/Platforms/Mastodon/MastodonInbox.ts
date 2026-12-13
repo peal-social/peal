@@ -41,6 +41,7 @@ const putOff = <A>(
 export const mastodonInbox = (settings: MastodonSettings) =>
   Effect.gen(function* () {
     const { inbox } = yield* mastodonPlatform(settings);
+
     const adapter = {
       comments: {
         read: ({ secret, platformPostId }) =>

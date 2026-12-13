@@ -104,6 +104,7 @@ export const makeXUsage = Effect.gen(function* () {
           held: true,
           metered: answer === "metered",
         });
+
         return { fresh: true };
       }).pipe(Effect.provide(context)),
     giveBack: ({
@@ -122,6 +123,7 @@ export const makeXUsage = Effect.gen(function* () {
           })
           .pipe(Effect.orDie);
         yield* ledger.put({ ...row.value, held: false });
+
         return {};
       }).pipe(Effect.provide(context)),
   };

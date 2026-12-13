@@ -134,6 +134,7 @@ export const attachExternalThread = Effect.fn("Peal.Inbox.attachExternalThread")
       yield* Effect.sleep(Duration.millis(25));
     }
   }
+
   return threadId;
 });
 
@@ -165,6 +166,7 @@ const matchSocialAccountForAdStory = Effect.fn("Peal.Inbox.matchSocialAccountFor
       if (expectedClaim !== null && access.claim === expectedClaim) return accountId;
       if (fallback === null) fallback = accountId;
     }
+
     return fallback;
   },
 );
@@ -211,6 +213,7 @@ export const syncMetaAdThreadsForWorkspace = Effect.fn("Peal.Inbox.syncMetaAdThr
         if (threadId !== null) attached += 1;
       }
     }
+
     return attached;
   },
 );
@@ -267,5 +270,6 @@ export const resolveAdThread = Effect.fn("Peal.Inbox.resolveAdThread")(function*
       adId: story.adId,
     });
   }
+
   return null;
 });

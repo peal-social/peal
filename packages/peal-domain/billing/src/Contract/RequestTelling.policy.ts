@@ -42,6 +42,7 @@ export const RequestTellingLive = RequestTelling.toLayer(
     const announcements = yield* Announcements;
     const recipients = yield* Recipient;
     const vault = yield* Domain.Vault;
+
     return Effect.fn(function* ({ source, event, envelope }) {
       const request = yield* requests.get(ContractRequest.ref(source.id));
       const { kind, receivedAt, sender } = request;

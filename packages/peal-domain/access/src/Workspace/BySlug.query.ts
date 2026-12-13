@@ -35,6 +35,7 @@ export const BySlugLive = BySlug.toLayer(
   Effect.gen(function* () {
     const claims = yield* SlugClaim;
     const workspaces = yield* Workspace;
+
     return Effect.fn(function* ({ slug }) {
       const { userId, only } = yield* reader();
       const claim = yield* claims.get(SlugClaim.ref(slug));
@@ -43,6 +44,7 @@ export const BySlugLive = BySlug.toLayer(
         return yield* WorkspaceNotFound.make();
       const found = yield* belongingOf(workspaces, claim.workspaceId, userId);
       if (Option.isNone(found)) return yield* WorkspaceNotFound.make();
+
       return found.value;
     });
   }),

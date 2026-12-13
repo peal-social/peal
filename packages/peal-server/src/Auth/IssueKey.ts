@@ -38,5 +38,6 @@ export const issueKey = Effect.fn("Access.issueKey")(function* (
     },
     { headers, consistency: "strong" },
   );
+
   return { keyId: receipt.reply.keyId, start, key: secret };
 });

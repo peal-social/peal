@@ -303,6 +303,7 @@ export const WorkspaceTools: Layer.Layer<never, never, McpServer.McpServer> = Mc
     WorkspaceToolkit.toLayer(
       Effect.gen(function* () {
         const resolver = yield* Effect.serviceOption(McpCallerResolver);
+
         return {
           workspace_Current_get: () =>
             Effect.gen(function* () {
@@ -318,6 +319,7 @@ export const WorkspaceTools: Layer.Layer<never, never, McpServer.McpServer> = Mc
                   message: "No authenticated workspace bound to this MCP session.",
                 });
               }
+
               return {
                 workspaceId: caller.value.workspaceId,
                 credential: caller.value.credential,

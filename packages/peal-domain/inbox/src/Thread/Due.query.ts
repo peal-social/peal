@@ -30,6 +30,7 @@ export class Due extends Domain.Query(
 export const DueLive = Due.toLayer(
   Effect.gen(function* () {
     const index = yield* ThreadIndex;
+
     return Effect.fn(function* ({ before, limit }) {
       return yield* index.due(before, limit);
     });

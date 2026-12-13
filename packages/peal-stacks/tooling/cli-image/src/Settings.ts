@@ -52,6 +52,7 @@ export const readCliImageSettings = Effect.gen(function* () {
   const context = yield* Config.String("PEAL_CLI_CONTEXT");
   const username = yield* Config.option(Config.String("GITHUB_ACTOR"));
   const password = yield* Config.option(Config.Redacted("GITHUB_TOKEN"));
+
   const pusher = Option.zipWith(username, password, (user, token) => ({
     username: user,
     password: token,

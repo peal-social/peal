@@ -29,6 +29,7 @@ export class Tagging extends Domain.Decision(TagPost, {
       (tag: (typeof tags)[number]) => tagIn(tag.state, cmd.workspaceId) === undefined,
     );
     if (missing !== undefined) return yield* TagNotFound.make({ tagId: missing.id });
+
     return [labels.record(PostTagged.make({ workspaceId: cmd.workspaceId, tagIds: cmd.tagIds }))];
   }),
   reply: ({ labels }) => ({ tagIds: tagsOf(labels) }),

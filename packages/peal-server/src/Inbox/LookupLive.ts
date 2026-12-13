@@ -104,6 +104,7 @@ export const StandingsLive = Layer.effect(
     const socialAccounts = yield* SocialAccountsInternalApi.Client;
     const settings = yield* InboxSettings;
     const adapters = yield* InboxPlatforms;
+
     return Standings.of({
       of: (socialAccountId) =>
         socialAccounts.Access.get(socialAccountId, { atLeast: [] }).pipe(
@@ -170,6 +171,7 @@ export const LookupLive = Layer.effect(
     const store = yield* CommentStore;
     const standings = yield* Standings;
     const reader = yield* InboxReader;
+
     return (effect, { payload }) =>
       Effect.gen(function* () {
         const call = commentOf(payload);
@@ -213,6 +215,7 @@ export const ReviewLookupLive = Layer.effect(
   Effect.gen(function* () {
     const store = yield* ReviewStore;
     const standings = yield* Standings;
+
     return (effect, { payload }) =>
       Effect.gen(function* () {
         const call = reviewOf(payload);
@@ -249,6 +252,7 @@ export const ConversationLookupLive = Layer.effect(
     const standings = yield* Standings;
     const reader = yield* InboxReader;
     const settings = yield* InboxSettings;
+
     return (effect, { payload }) =>
       Effect.gen(function* () {
         const call = conversationOf(payload);
@@ -290,6 +294,7 @@ export const AccountLookupLive = Layer.effect(
   AccountLookup,
   Effect.gen(function* () {
     const standings = yield* Standings;
+
     return (effect, { payload }) =>
       Effect.gen(function* () {
         const call = accountOf(payload);
@@ -331,6 +336,7 @@ export const ThreadLookupLive = Layer.effect(
   Effect.gen(function* () {
     const index = yield* ThreadIndex;
     const standings = yield* Standings;
+
     return (effect, { payload }) =>
       Effect.gen(function* () {
         const call = threadOf(payload);

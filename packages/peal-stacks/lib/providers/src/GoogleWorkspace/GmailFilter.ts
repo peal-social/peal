@@ -148,6 +148,7 @@ export const GmailFilterProvider = () =>
         );
       }
       const found = yield* findMatching(olds.userId, olds.criteria, olds.action);
+
       if (found?.id === undefined) return undefined;
       return Unowned(toAttributes(olds.userId, found));
     }),
@@ -177,6 +178,7 @@ export const GmailFilterProvider = () =>
           ...(news.action.forward === undefined ? {} : { forward: news.action.forward }),
         },
       });
+
       return toAttributes(news.userId, created);
     }),
 

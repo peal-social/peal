@@ -69,6 +69,7 @@ export class Controls extends Domain.Aggregate(
     decide: {
       UpdateControls: Effect.fn(function* (s, cmd) {
         yield* memberWith(controlAutomations, cmd.workspaceId);
+
         const paused = cmd.paused ?? s.paused;
         const defaultDailyRaiseLimitPercent =
           cmd.defaultDailyRaiseLimitPercent === undefined
@@ -78,6 +79,7 @@ export class Controls extends Domain.Aggregate(
       }),
       UpdateAdAccountControl: Effect.fn(function* (s, cmd) {
         yield* memberWith(controlAutomations, cmd.workspaceId);
+
         const prev = s.adAccounts[cmd.adAccountId] ?? {
           paused: false,
           dailyRaiseLimitPercent: s.defaultDailyRaiseLimitPercent,

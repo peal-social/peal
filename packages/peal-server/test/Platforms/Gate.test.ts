@@ -27,6 +27,7 @@ const OnCluster = Layer.effect(
   Gate,
   Effect.gen(function* () {
     const sharding = yield* Sharding.Sharding;
+
     return gateOver(Effect.provideService(SocialAccountGate.client, Sharding.Sharding, sharding));
   }),
 ).pipe(Layer.provide(SocialAccountGateEntity), Layer.provideMerge(TestRunner.layer));

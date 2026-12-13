@@ -100,6 +100,7 @@ export const WebhooksLive = Layer.effect(
       | Domain.Api.ClientKey<"social-accounts-internal">
       | typeof SocialAccountsInternalApi.Client.Identifier
     >();
+
     return Webhooks.of({
       settled: (round) =>
         Effect.gen(function* () {
@@ -140,6 +141,7 @@ export const NoticesLive = Layer.effect(
   Effect.gen(function* () {
     const notifications = yield* NotificationsInternalApi.Client;
     const context = yield* Effect.context<Domain.Api.ClientKey<"notifications-internal">>();
+
     return Notices.of({
       failed: (round) => {
         const noticeId = NoticeId.make(round.noticeId);
@@ -184,6 +186,7 @@ export const WatchingLive = Layer.effect(
       | typeof SocialAccountsInternalApi.Client.Identifier
       | typeof AnalyticsInternalApi.Client.Identifier
     >();
+
     return Watching.of({
       follow: (live) =>
         Effect.gen(function* () {

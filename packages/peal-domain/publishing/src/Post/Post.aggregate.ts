@@ -255,6 +255,7 @@ export class Post extends Domain.Aggregate(
         if (repeats(cmd.targets)) return yield* DuplicateSocialAccount.make();
         const violations = draftViolations(cmd.content, cmd.targets);
         if (violations.length > 0) return yield* ContentRejected.make({ violations });
+
         return [
           PostEdited.make({
             content: cmd.content,
@@ -294,6 +295,7 @@ export class Post extends Domain.Aggregate(
         } else {
           yield* memberOf(post, schedulePosts);
         }
+
         const released = assetsOf(post);
         return [
           PostUnscheduled.make({
@@ -555,6 +557,7 @@ export class Post extends Domain.Aggregate(
           (target) => target.status._tag === "Failed" && isRetryable(target),
         );
         if (retryable.length === 0) return yield* invalid(post, "retry");
+
         return retryable.map((target) =>
           TargetRetried.make({ targetId: target.targetId, round: target.round + 1 }),
         );
@@ -571,6 +574,7 @@ export class Post extends Domain.Aggregate(
         ) {
           return yield* InvalidTransition.make({ status: target.status._tag, action: "retry" });
         }
+
         return [TargetRetried.make({ targetId: target.targetId, round: target.round + 1 })];
       }),
       ConfirmTarget: Effect.fn(function* (s, cmd, { now }) {
@@ -582,6 +586,7 @@ export class Post extends Domain.Aggregate(
         if (target.status._tag !== "Unconfirmed") {
           return yield* InvalidTransition.make({ status: target.status._tag, action: "confirm" });
         }
+
         const { attemptedAt } = target.status;
         const first = target.liveParts[0];
         const settlement: Settlement = !cmd.found
@@ -633,6 +638,7 @@ export class Post extends Domain.Aggregate(
         if (!late && claim.month !== pending.month) {
           return yield* PlanLimitReached.make({ month: pending.month, reason: "monthFull" });
         }
+
         const released = late ? assetsOf(post) : [];
         return [
           PostApproved.make({
@@ -658,6 +664,7 @@ export class Post extends Domain.Aggregate(
         if (refusal !== undefined) return yield* NotChangeable.make({ reason: refusal });
         const parts = partsToRemove(target);
         if (parts === undefined) return yield* NotChangeable.make({ reason: "noPlatformId" });
+
         return [
           requested(target, { kind: "unpublish", part: null, text: null }, parts, actor.userId),
         ];
@@ -674,6 +681,7 @@ export class Post extends Domain.Aggregate(
         if (refusal !== undefined) return yield* NotChangeable.make({ reason: refusal });
         const part = rootPartOf(target);
         if (part === undefined) return yield* NotChangeable.make({ reason: "noPlatformId" });
+
         return [requested(target, { kind: "pin", part: 0, text: null }, [part], actor.userId)];
       }),
       UnpinTarget: Effect.fn(function* (s, cmd) {
@@ -688,6 +696,7 @@ export class Post extends Domain.Aggregate(
         if (refusal !== undefined) return yield* NotChangeable.make({ reason: refusal });
         const part = rootPartOf(target);
         if (part === undefined) return yield* NotChangeable.make({ reason: "noPlatformId" });
+
         return [requested(target, { kind: "unpin", part: 0, text: null }, [part], actor.userId)];
       }),
       SetCommentsEnabled: Effect.fn(function* (s, cmd) {
@@ -702,6 +711,7 @@ export class Post extends Domain.Aggregate(
         if (refusal !== undefined) return yield* NotChangeable.make({ reason: refusal });
         const part = rootPartOf(target);
         if (part === undefined) return yield* NotChangeable.make({ reason: "noPlatformId" });
+
         return [
           requested(
             target,
@@ -723,6 +733,7 @@ export class Post extends Domain.Aggregate(
         if (refusal !== undefined) return yield* NotChangeable.make({ reason: refusal });
         const part = rootPartOf(target);
         if (part === undefined) return yield* NotChangeable.make({ reason: "noPlatformId" });
+
         return [
           requested(
             target,
@@ -747,6 +758,7 @@ export class Post extends Domain.Aggregate(
           (each) => each.targetId !== target.targetId && each.status._tag === "Pending",
         );
         if (others.length === 0) return yield* LastTargetLeft.make();
+
         const dropped = TargetDropped.make({ targetId: target.targetId });
         const after = applyAll(post, [dropped], now);
         const kept = after._tag === "Created" ? new Set(assetsOf(after)) : new Set<string>();
@@ -774,6 +786,7 @@ export class Post extends Domain.Aggregate(
             action: "leaveOutRest",
           });
         }
+
         return settling(
           post,
           [],
@@ -814,6 +827,7 @@ export class Post extends Domain.Aggregate(
         ) {
           return yield* ApprovalChanged.make();
         }
+
         const released = assetsOf(post);
         return [
           PostRejected.make({

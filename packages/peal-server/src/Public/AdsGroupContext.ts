@@ -258,6 +258,7 @@ export const makeAdsGroupContext = Effect.gen(function* () {
     if (state === null || state._tag !== "Connected") {
       return yield* AdAccountNotFound.make({ adAccountId });
     }
+
     return state;
   });
 

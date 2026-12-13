@@ -111,6 +111,7 @@ export class Endpoint extends Domain.Aggregate(
         yield* memberWith(manageWebhooks, cmd.workspaceId);
         const endpoint = registeredIn(s, cmd.endpointId, cmd.workspaceId);
         if (endpoint._tag !== "Registered") return yield* endpoint;
+
         if (endpoint.secret.current === cmd.secretId) return [];
         return [SecretRotated.make({ secret: rotated(endpoint.secret, cmd.secretId, now) })];
       }),

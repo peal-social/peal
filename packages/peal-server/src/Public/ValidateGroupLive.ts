@@ -100,6 +100,7 @@ export const ValidateGroupLive = HttpApiBuilder.group(PublicApi, "validate", (ha
       ) {
         return yield* Forbidden.make({ reason: "missingPermission", permission: readPosts });
       }
+
       return workspaceId;
     });
 
@@ -202,6 +203,7 @@ export const ValidateGroupLive = HttpApiBuilder.group(PublicApi, "validate", (ha
                     : yield* decodeWith(TargetOptionsSchema, ["body", "options", platform])(
                         rawOptions,
                       );
+
                 const rules = rulesFor(platform, targetOptions);
                 const sendsText = rules.sendsText !== false;
                 const effectiveText = sendsText ? payload.text : "";
@@ -384,11 +386,7 @@ export const ValidateGroupLive = HttpApiBuilder.group(PublicApi, "validate", (ha
               ...(payload.format === undefined ? {} : { format: payload.format }),
               altText,
             });
-            const cleaned = rawViolations.map((violation) =>
-              Object.fromEntries(
-                Object.entries(violation).filter(([key]) => key !== "socialAccountId"),
-              ),
-            );
+            const cleaned = rawViolations.map(({ socialAccountId: _, ...rest }) => rest);
             return { platform, valid: cleaned.length === 0, violations: cleaned };
           });
 

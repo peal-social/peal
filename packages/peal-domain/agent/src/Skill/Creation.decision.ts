@@ -25,6 +25,7 @@ export class Creation extends Domain.Decision(CreateSkill, {
     if (nameTaken(shelf.state, catalogue.state, cmd.name, cmd.skillId))
       return yield* NameTaken.make();
     if (full(shelf.state, catalogue.state)) return yield* TooManySkills.make({ limit: maxSkills });
+
     const added = SkillAdded.make({
       skillId: cmd.skillId,
       name: cmd.name,

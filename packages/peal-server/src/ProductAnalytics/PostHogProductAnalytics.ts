@@ -370,6 +370,7 @@ export const PostHogProductAnalytics = (
                 timestamp,
                 uuid,
               });
+
               return queued ? ("queued" as const) : ("dropped" as const);
             }),
           );
@@ -420,6 +421,7 @@ export const PostHogProductAnalytics = (
                 timestamp,
                 uuid,
               });
+
               return queued ? ("queued" as const) : ("dropped" as const);
             }),
           );
@@ -441,6 +443,7 @@ export const PostHogProductAnalytics = (
               );
               const kept = waiting.filter((event) => !leftOutCaptured(event, gone));
               const refused = yield* Queue.offerAll(queue, kept);
+
               return waiting.length - kept.length + refused.length;
             }),
           );
@@ -486,6 +489,7 @@ export const PostHogProductAnalytics = (
             ),
             untraced,
           );
+
           return "deleted" satisfies ErasureOutcome as ErasureOutcome;
         });
 

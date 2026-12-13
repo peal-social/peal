@@ -1,3 +1,5 @@
+import * as Record from "effect/Record";
+
 // The shape of the OpenAPI document's schemas, for the SDK generator. Effect
 // writes a property's own annotations (`annotateKey({ description })`) as one
 // more `allOf` member next to its type: `{ type: "string", allOf: [{
@@ -107,7 +109,7 @@ const sameJson = (left: OpenApiValue, right: OpenApiValue): boolean => {
 const plain = (node: OpenApiValue): OpenApiValue => {
   if (Array.isArray(node)) return node.map(plain);
   if (!isOpenApiNode(node)) return node;
-  const rebuilt: OpenApiNode = {};
+  const rebuilt: globalThis.Record<string, OpenApiValue> = {};
   for (const [key, child] of Object.entries(node)) {
     rebuilt[key] = dataKeywords.has(key) ? child : plain(child);
   }
@@ -116,9 +118,7 @@ const plain = (node: OpenApiValue): OpenApiValue => {
     Array.isArray(prefix) &&
     "items" in rebuilt &&
     prefix.every((member) => sameJson(member, rebuilt["items"]));
-  return repeatsItems
-    ? Object.fromEntries(Object.entries(rebuilt).filter(([key]) => key !== "prefixItems"))
-    : rebuilt;
+  return repeatsItems ? Record.remove(rebuilt, "prefixItems") : rebuilt;
 };
 
 /**

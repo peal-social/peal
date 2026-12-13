@@ -57,6 +57,7 @@ export const RoomLive = Layer.effect(
   Room,
   Effect.gen(function* () {
     const slot = yield* BillingForRoom;
+
     return (effect, { payload }) =>
       Effect.gen(function* () {
         const named = namedOf(payload);

@@ -57,6 +57,7 @@ export const PostgresReadiness = <E, R>(
     Readiness,
     Effect.gen(function* () {
       const { db, scope } = yield* sharedDrizzle(url);
+
       // A runner that stopped keeps its row, marked healthy, until another
       // registers at its address: the cluster counts only a runner whose
       // heartbeat is younger than its shard lock's expiry (35 s, Effect

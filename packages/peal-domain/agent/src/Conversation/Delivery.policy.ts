@@ -31,6 +31,7 @@ export const DeliveryLive = Delivery.toLayer(
     const shelves = yield* Shelf;
     const catalogues = yield* Catalogue;
     const sessions = yield* Sessions;
+
     return Effect.fn(function* ({ source, event }) {
       const conversation = yield* conversations.get(source);
       if (conversation._tag !== "Open") return;

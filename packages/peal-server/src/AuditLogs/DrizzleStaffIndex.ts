@@ -62,20 +62,21 @@ export const DrizzleStaffIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<str
                 .from(staffEntries)
                 .where(
                   and(
-                    ...Option.match(filter.staffId, {
-                      onNone: () => [],
-                      onSome: (id) => [eq(staffEntries.staffId, id)],
-                    }),
-                    ...Option.match(filter.targetId, {
-                      onNone: () => [],
-                      onSome: (id) => [arrayContains(staffEntries.targetIds, [id])],
-                    }),
-                    ...Option.match(page.after, {
-                      onNone: () => [],
-                      onSome: (end) => [
-                        sql`(${staffEntries.occurredAt}, ${staffEntries.id}) < (${DateTime.formatIso(DateTime.makeUnsafe(end.occurredAt))}::timestamptz, ${end.id})`,
-                      ],
-                    }),
+                    ...Option.toArray(
+                      Option.map(filter.staffId, (id) => eq(staffEntries.staffId, id)),
+                    ),
+                    ...Option.toArray(
+                      Option.map(filter.targetId, (id) =>
+                        arrayContains(staffEntries.targetIds, [id]),
+                      ),
+                    ),
+                    ...Option.toArray(
+                      Option.map(
+                        page.after,
+                        (end) =>
+                          sql`(${staffEntries.occurredAt}, ${staffEntries.id}) < (${DateTime.formatIso(DateTime.makeUnsafe(end.occurredAt))}::timestamptz, ${end.id})`,
+                      ),
+                    ),
                   ),
                 )
                 .orderBy(desc(staffEntries.occurredAt), desc(staffEntries.id))
@@ -89,6 +90,7 @@ export const DrizzleStaffIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<str
                 ),
               { concurrency: 1 },
             );
+
             const last = entries.at(-1);
             return {
               entries,

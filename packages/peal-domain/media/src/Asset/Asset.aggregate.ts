@@ -104,6 +104,7 @@ export class Asset extends Domain.Aggregate(
         const file = yield* ownedBy(s, cmd.assetId, cmd.workspaceId);
         if (file._tag === "Rejected")
           return yield* AssetRejected.make({ assetId: cmd.assetId, reason: file.reason });
+
         if (file._tag === "Pending") {
           if (file.checking) return [];
           const parts =
@@ -186,11 +187,13 @@ export class Asset extends Domain.Aggregate(
             maxLength: maxAltTextLength,
           });
         }
+
         return altText === file.facts.altText ? [] : [AssetDescribed.make({ altText })];
       }),
 
       MarkAiGenerated: Effect.fn(function* (s, cmd) {
         const file = yield* memberOn("media:upload", s, cmd.assetId, cmd.workspaceId);
+
         return (file.facts.aiGenerated === true) === cmd.aiGenerated
           ? []
           : [AiGeneratedMarked.make({ aiGenerated: cmd.aiGenerated })];
@@ -201,6 +204,7 @@ export class Asset extends Domain.Aggregate(
         if (file._tag === "Ready" && file.holders.length > 0) {
           return yield* InUse.make({ assetId: cmd.assetId, holders: file.holders });
         }
+
         return [
           AssetDeleted.make({
             workspaceId: file.facts.workspaceId,
@@ -227,6 +231,7 @@ export class Asset extends Domain.Aggregate(
             status: "ready",
           });
         }
+
         return file.holders.some((holder) => sameHolder(holder, cmd.holder))
           ? []
           : [AssetHeld.make({ holder: cmd.holder })];

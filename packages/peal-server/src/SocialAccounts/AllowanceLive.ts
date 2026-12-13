@@ -20,6 +20,7 @@ export const SocialAccountsAllowanceLive = Allowance.toLayer(
   Effect.gen(function* () {
     const billing = yield* BillingInternalApi.Client;
     const context = yield* Effect.context<PayerClients>();
+
     return {
       reserve: ({ reservation, workspaceId, platform }) =>
         Effect.gen(function* () {
@@ -46,12 +47,14 @@ export const SocialAccountsAllowanceLive = Allowance.toLayer(
         Effect.gen(function* () {
           const customerId = yield* payerOf(workspaceId);
           yield* billing.TransferPlace({ customerId, from, to }).pipe(Effect.orDie);
+
           return {};
         }).pipe(Effect.provide(context)),
       release: ({ reservation, workspaceId }) =>
         Effect.gen(function* () {
           const customerId = yield* payerOf(workspaceId);
           yield* billing.ReleasePlace({ customerId, reservation }).pipe(Effect.orDie);
+
           return {};
         }).pipe(Effect.provide(context)),
     };

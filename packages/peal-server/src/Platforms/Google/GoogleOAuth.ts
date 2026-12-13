@@ -98,6 +98,7 @@ export const authorization = (options: {
       scope: options.scopes.join(" "),
       state: options.state,
     }).toString();
+
     return { url: url.href, kept: verifier };
   });
 
@@ -207,6 +208,7 @@ export const googleOAuth = (client: GoogleClient) =>
           return yield* SignInRefused.make({ reason: "denied" });
         }
         if (issued.refreshToken === null) return yield* SignInRefused.make({ reason: "failed" });
+
         return issued;
       });
 
@@ -242,6 +244,7 @@ export const googleOAuth = (client: GoogleClient) =>
         }
         const read = bodyAs(TokenAnswer)(answer);
         if (Option.isNone(read)) return yield* Unavailable.make({ code: "unreadableAnswer" });
+
         const issued = issuedOf(read.value, issuedAt, scopesBefore);
         // A refresh rarely answers a new refresh token: the old one still works otherwise.
         return { ...issued, refreshToken: issued.refreshToken ?? refreshToken };

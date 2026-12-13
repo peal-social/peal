@@ -152,6 +152,7 @@ const connect = (ws: WorkspaceId, platform: Platform, name: string) =>
       reads.Access.get(accountId, { atLeast: [] }).pipe(Effect.orDie),
       (access) => access?._tag === "Connected",
     );
+
     return accountId;
   });
 

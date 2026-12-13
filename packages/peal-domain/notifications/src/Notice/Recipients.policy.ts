@@ -28,6 +28,7 @@ export const RecipientsLive = Recipients.toLayer(
   Effect.gen(function* () {
     const members = yield* Members;
     const addressing = yield* Addressing;
+
     return Effect.fn(function* ({ source, event }) {
       const read = readerPermissionOf(event.kind);
       const act = actorPermissionOf(event.kind);

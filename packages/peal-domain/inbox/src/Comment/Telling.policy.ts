@@ -17,6 +17,7 @@ export const ReplyTellingLive = ReplyTelling.toLayer(
     const comments = yield* Comment;
     const threads = yield* Thread;
     const announcements = yield* Announcements;
+
     return Effect.fn(function* ({ source, event, envelope }) {
       const comment = yield* comments.get(source);
       if (comment._tag !== "Known") return;

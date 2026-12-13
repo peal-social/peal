@@ -78,6 +78,7 @@ export const GenerateLive = Generate.toLayer(
             const { reply } = yield* slots.send(
               TakeSlot.make({ slotsId: serverSlots, holder: key, lane: "generation", until }),
             );
+
             return reply.taken ? ("taken" as const) : ("wait" as const);
           }),
         });

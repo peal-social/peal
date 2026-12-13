@@ -365,6 +365,7 @@ export const hashnodeAccount = (settings: HashnodeSettings) =>
           else if (host === "") return yield* SignInRefused.make({ reason: "publicationNotFound" });
           else publication = yield* publicationFor(token, host, me.id);
         }
+
         const title = publication.title.trim();
         const picture = me.profilePicture ?? "";
         const reached: Reached = {
@@ -479,6 +480,7 @@ export const hashnodeSite = (settings: HashnodeSettings) =>
             true,
           )).confirmImageUpload;
           if (!confirmed.ok) return yield* MediaRejected.make({ code: "upload_not_confirmed" });
+
           const url = confirmed.cdnUrl ?? presignedPut.cdnUrl;
           const taken: SiteFile = { siteMediaId: url, url };
           return taken;
@@ -529,6 +531,7 @@ export const hashnodeSite = (settings: HashnodeSettings) =>
           : ((yield* call_(call, recentPosts, Posts)).publication?.posts.edges ?? []).map(
               ({ node }) => node,
             );
+
         const matching = listed.filter(
           (post) =>
             (post.title ?? "").trim() === expected.title &&
@@ -610,6 +613,7 @@ export const hashnodeSite = (settings: HashnodeSettings) =>
         const now = yield* DateTime.now;
         if (DateTime.isLessThan(now, DateTime.addDuration(siteCall.startedAt, cacheLife)))
           return yield* PlatformUnavailable.make({ code: "readCache" });
+
         return asFind(yield* lookUp(siteCall, siteCall.since));
       });
 

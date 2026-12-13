@@ -68,6 +68,7 @@ export const AuthMailLive = Layer.effect(
   Effect.gen(function* () {
     const mailer = yield* Mailer;
     const settings = yield* LetterheadSettings;
+
     const letterheadIn = (locale: Locale): Letterhead => ({
       assetsUrl: `${settings.publicUrl.replace(/\/+$/u, "")}/api/email-assets`,
       identity: Option.getOrNull(settings[locale]),

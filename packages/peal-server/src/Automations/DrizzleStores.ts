@@ -131,6 +131,7 @@ export const DrizzleAutomationIndex = <E, R>(url: Url<E, R>) =>
     AutomationIndex,
     Effect.gen(function* () {
       const { db, run } = yield* sharedDrizzle(url);
+
       return AutomationIndex.of({
         put: (row) =>
           run(
@@ -172,6 +173,7 @@ export const DrizzleAutomationIndex = <E, R>(url: Url<E, R>) =>
             const found = yield* run(
               db.select().from(rules).where(eq(rules.automationId, automationId)).limit(1),
             );
+
             const first = found[0];
             return first === undefined ? null : yield* toAutomationRow(first);
           }),
@@ -179,8 +181,8 @@ export const DrizzleAutomationIndex = <E, R>(url: Url<E, R>) =>
           Effect.gen(function* () {
             const filters = [
               eq(rules.workspaceId, workspaceId),
-              ...Option.match(kind, { onNone: () => [], onSome: (k) => [eq(rules.kind, k)] }),
-              ...Option.match(status, { onNone: () => [], onSome: (s) => [eq(rules.status, s)] }),
+              ...Option.toArray(Option.map(kind, (k) => eq(rules.kind, k))),
+              ...Option.toArray(Option.map(status, (s) => eq(rules.status, s))),
             ];
             if (Option.isSome(after)) {
               const cursorRows = yield* run(
@@ -209,6 +211,7 @@ export const DrizzleAutomationIndex = <E, R>(url: Url<E, R>) =>
             const entries = yield* Effect.forEach(fetched.slice(0, take), toAutomationRow, {
               concurrency: 1,
             });
+
             return {
               entries,
               cursor: fetched.length > take ? (entries.at(-1)?.automationId ?? null) : null,
@@ -262,6 +265,7 @@ export const DrizzleRunStore = <E, R>(url: Url<E, R>) =>
     RunStore,
     Effect.gen(function* () {
       const { db, run } = yield* sharedDrizzle(url);
+
       return RunStore.of({
         insertRunIfAbsent: (row) =>
           run(
@@ -335,12 +339,14 @@ export const DrizzleRunStore = <E, R>(url: Url<E, R>) =>
                 )
                 .returning(),
             );
+
             const first = updated[0];
             return first === undefined ? null : yield* toRunRow(first);
           }),
         getRun: (runId) =>
           Effect.gen(function* () {
             const found = yield* run(db.select().from(runs).where(eq(runs.runId, runId)).limit(1));
+
             const first = found[0];
             return first === undefined ? null : yield* toRunRow(first);
           }),
@@ -381,6 +387,7 @@ export const DrizzleRunStore = <E, R>(url: Url<E, R>) =>
             const entries = yield* Effect.forEach(fetched.slice(0, take), toRunRow, {
               concurrency: 1,
             });
+
             return {
               entries,
               cursor: fetched.length > take ? (entries.at(-1)?.runId ?? null) : null,
@@ -445,6 +452,7 @@ export const DrizzleRunStore = <E, R>(url: Url<E, R>) =>
             const entries = yield* Effect.forEach(fetched.slice(0, take), toCheckRow, {
               concurrency: 1,
             });
+
             return {
               entries,
               cursor: fetched.length > take ? (entries.at(-1)?.checkId ?? null) : null,
@@ -478,10 +486,7 @@ export const DrizzleRunStore = <E, R>(url: Url<E, R>) =>
           Effect.gen(function* () {
             const filters = [
               eq(actions.workspaceId, workspaceId),
-              ...Option.match(automationId, {
-                onNone: () => [],
-                onSome: (id) => [eq(actions.automationId, id)],
-              }),
+              ...Option.toArray(Option.map(automationId, (id) => eq(actions.automationId, id))),
             ];
             if (Option.isSome(after)) {
               const cursorRows = yield* run(
@@ -508,6 +513,7 @@ export const DrizzleRunStore = <E, R>(url: Url<E, R>) =>
             const entries = yield* Effect.forEach(fetched.slice(0, take), toActionRow, {
               concurrency: 1,
             });
+
             return {
               entries,
               cursor: fetched.length > take ? (entries.at(-1)?.actionId ?? null) : null,
@@ -776,6 +782,7 @@ export const DrizzleSequenceStore = <E, R>(url: Url<E, R>) =>
     SequenceStore,
     Effect.gen(function* () {
       const { db, run } = yield* sharedDrizzle(url);
+
       return SequenceStore.of({
         putSequence: (row) =>
           run(
@@ -841,6 +848,7 @@ export const DrizzleSequenceStore = <E, R>(url: Url<E, R>) =>
             const entries = yield* Effect.forEach(fetched.slice(0, take), toSequenceRow, {
               concurrency: 1,
             });
+
             return {
               entries,
               cursor: fetched.length > take ? (entries.at(-1)?.sequenceId ?? null) : null,
@@ -945,6 +953,7 @@ export const DrizzleSequenceStore = <E, R>(url: Url<E, R>) =>
             const entries = yield* Effect.forEach(fetched.slice(0, take), toEnrollmentRow, {
               concurrency: 1,
             });
+
             return {
               entries,
               cursor: fetched.length > take ? (entries.at(-1)?.enrollmentId ?? null) : null,
@@ -1097,6 +1106,7 @@ export const DrizzleWorkflowStore = <E, R>(url: Url<E, R>) =>
     WorkflowStore,
     Effect.gen(function* () {
       const { db, run } = yield* sharedDrizzle(url);
+
       return WorkflowStore.of({
         putWorkflow: (row) =>
           run(
@@ -1167,6 +1177,7 @@ export const DrizzleWorkflowStore = <E, R>(url: Url<E, R>) =>
             const entries = yield* Effect.forEach(fetched.slice(0, take), toWorkflowRow, {
               concurrency: 1,
             });
+
             return {
               entries,
               cursor: fetched.length > take ? (entries.at(-1)?.workflowId ?? null) : null,
@@ -1316,6 +1327,7 @@ export const DrizzleWorkflowStore = <E, R>(url: Url<E, R>) =>
             const entries = yield* Effect.forEach(fetched.slice(0, take), toWorkflowExecutionRow, {
               concurrency: 1,
             });
+
             return {
               entries,
               cursor: fetched.length > take ? (entries.at(-1)?.executionId ?? null) : null,
@@ -1490,6 +1502,7 @@ export const DrizzleAdRuleStore = <E, R>(url: Url<E, R>) =>
     AdRuleStore,
     Effect.gen(function* () {
       const { db, run } = yield* sharedDrizzle(url);
+
       return AdRuleStore.of({
         putRule: (row) =>
           run(
@@ -1533,12 +1546,9 @@ export const DrizzleAdRuleStore = <E, R>(url: Url<E, R>) =>
           Effect.gen(function* () {
             const filters = [
               eq(adRules.workspaceId, workspaceId),
-              ...Option.match(status, { onNone: () => [], onSome: (s) => [eq(adRules.status, s)] }),
-              ...Option.match(adAccountId, {
-                onNone: () => [],
-                onSome: (id) => [eq(adRules.adAccountId, id)],
-              }),
-              ...Option.match(level, { onNone: () => [], onSome: (l) => [eq(adRules.level, l)] }),
+              ...Option.toArray(Option.map(status, (s) => eq(adRules.status, s))),
+              ...Option.toArray(Option.map(adAccountId, (id) => eq(adRules.adAccountId, id))),
+              ...Option.toArray(Option.map(level, (l) => eq(adRules.level, l))),
             ];
             if (Option.isSome(after)) {
               const cursorRows = yield* run(
@@ -1565,6 +1575,7 @@ export const DrizzleAdRuleStore = <E, R>(url: Url<E, R>) =>
             const entries = yield* Effect.forEach(fetched.slice(0, take), toAdRuleRow, {
               concurrency: 1,
             });
+
             return {
               entries,
               cursor: fetched.length > take ? (entries.at(-1)?.ruleId ?? null) : null,
@@ -1627,14 +1638,10 @@ export const DrizzleAdRuleStore = <E, R>(url: Url<E, R>) =>
           Effect.gen(function* () {
             const filters = [
               eq(adRuleActivity.workspaceId, workspaceId),
-              ...Option.match(ruleId, {
-                onNone: () => [],
-                onSome: (id) => [eq(adRuleActivity.ruleId, id)],
-              }),
-              ...Option.match(adAccountId, {
-                onNone: () => [],
-                onSome: (id) => [eq(adRuleActivity.adAccountId, id)],
-              }),
+              ...Option.toArray(Option.map(ruleId, (id) => eq(adRuleActivity.ruleId, id))),
+              ...Option.toArray(
+                Option.map(adAccountId, (id) => eq(adRuleActivity.adAccountId, id)),
+              ),
             ];
             if (Option.isSome(after)) {
               const cursorRows = yield* run(
@@ -1664,6 +1671,7 @@ export const DrizzleAdRuleStore = <E, R>(url: Url<E, R>) =>
             const entries = yield* Effect.forEach(fetched.slice(0, take), toAdRuleActivityRow, {
               concurrency: 1,
             });
+
             return {
               entries,
               cursor: fetched.length > take ? (entries.at(-1)?.activityId ?? null) : null,
@@ -1758,6 +1766,7 @@ export const DrizzleApprovalStore = <E, R>(url: Url<E, R>) =>
     ApprovalStore,
     Effect.gen(function* () {
       const { db, run } = yield* sharedDrizzle(url);
+
       return ApprovalStore.of({
         insertApprovalIfAbsent: (row) =>
           run(
@@ -1828,10 +1837,7 @@ export const DrizzleApprovalStore = <E, R>(url: Url<E, R>) =>
             const filters = [
               eq(approvals.workspaceId, workspaceId),
               eq(approvals.automationId, automationId),
-              ...Option.match(status, {
-                onNone: () => [],
-                onSome: (s) => [eq(approvals.status, s)],
-              }),
+              ...Option.toArray(Option.map(status, (s) => eq(approvals.status, s))),
             ];
             if (Option.isSome(after)) {
               const cursorRows = yield* run(
@@ -1858,6 +1864,7 @@ export const DrizzleApprovalStore = <E, R>(url: Url<E, R>) =>
             const entries = yield* Effect.forEach(fetched.slice(0, take), toApprovalRow, {
               concurrency: 1,
             });
+
             return {
               entries,
               cursor: fetched.length > take ? (entries.at(-1)?.approvalId ?? null) : null,
@@ -1894,6 +1901,7 @@ export const DrizzleTemplateStore = <E, R>(url: Url<E, R>) =>
     TemplateStore,
     Effect.gen(function* () {
       const { db, run } = yield* sharedDrizzle(url);
+
       const builtInMap = new Map(builtInTemplates.map((t) => [t.templateId, t]));
       return TemplateStore.of({
         putTemplate: (row) =>
@@ -1978,11 +1986,8 @@ export const DrizzleTemplateStore = <E, R>(url: Url<E, R>) =>
             }
             const filters = [
               eq(templates.workspaceId, workspaceId),
-              ...Option.match(kind, { onNone: () => [], onSome: (k) => [eq(templates.kind, k)] }),
-              ...Option.match(category, {
-                onNone: () => [],
-                onSome: (c) => [eq(templates.category, c)],
-              }),
+              ...Option.toArray(Option.map(kind, (k) => eq(templates.kind, k))),
+              ...Option.toArray(Option.map(category, (c) => eq(templates.category, c))),
             ];
             if (Option.isSome(after)) {
               const cursorRows = yield* run(
@@ -2009,6 +2014,7 @@ export const DrizzleTemplateStore = <E, R>(url: Url<E, R>) =>
             const wsTemplates = yield* Effect.forEach(fetched.slice(0, take), toTemplateRow, {
               concurrency: 1,
             });
+
             if (fetched.length > take) {
               return {
                 entries: wsTemplates,

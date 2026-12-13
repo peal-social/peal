@@ -31,6 +31,7 @@ const readEnvironment = Effect.gen(function* () {
         "Google Workspace credentials not found. Set GOOGLE_WORKSPACE_SERVICE_ACCOUNT_JSON and GOOGLE_WORKSPACE_SUBJECT.",
     });
   }
+
   return {
     serviceAccountJson,
     subject,

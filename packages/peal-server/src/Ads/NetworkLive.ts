@@ -40,6 +40,7 @@ export const ReachingLive = Layer.effect(
     const adapters = yield* NetworkAdapters;
     const index = yield* AccountIndex;
     const tokens = yield* ConnectionTokens;
+
     return Reaching.of({
       reach: (networkAccountId, adAccountId) =>
         Effect.gen(function* () {
@@ -56,6 +57,7 @@ export const ReachingLive = Layer.effect(
             });
           const token = yield* tokens.current(row.connectionId);
           if (Option.isNone(token)) return yield* TokenRejected.make();
+
           return { adapter, reach: { networkAccountId, token: token.value } };
         }),
     });
@@ -72,6 +74,7 @@ export const NetworkLive = Network.toLayer(
   Effect.gen(function* () {
     const reaching = yield* Reaching;
     const placings = yield* Placings;
+
     return {
       describe: ({ networkAccountId, adAccountId }) =>
         Effect.flatMap(reaching.reach(networkAccountId, adAccountId), ({ adapter, reach }) =>

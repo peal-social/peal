@@ -133,6 +133,7 @@ export const MediaGroupLive = HttpApiBuilder.group(PublicApi, "media", (handlers
               ...(query.cursor === undefined ? {} : { after: query.cursor }),
             })
             .pipe(answer({ InvalidCursor }));
+
           return {
             items: page.entries.map((row) => ({
               id: row.assetId,
@@ -221,6 +222,7 @@ export const MediaGroupLive = HttpApiBuilder.group(PublicApi, "media", (handlers
               PartsNotOpen: () => Effect.undefined,
             }),
           );
+
           return {
             media: file,
             upload:
@@ -243,6 +245,7 @@ export const MediaGroupLive = HttpApiBuilder.group(PublicApi, "media", (handlers
           yield* workspaceOf(request.headers, headers["peal-workspace"]);
           const signed = yield* target(params.mediaId, request.headers);
           const file = yield* details(params.mediaId, request.headers, answers);
+
           return uploadOf(signed, file.byteSize, null);
         }),
       )
@@ -328,11 +331,7 @@ export const MediaGroupLive = HttpApiBuilder.group(PublicApi, "media", (handlers
                 altText: file.altText ?? "",
               },
             );
-            const violations = rawViolations.map((violation) =>
-              Object.fromEntries(
-                Object.entries(violation).filter(([key]) => key !== "socialAccountId"),
-              ),
-            );
+            const violations = rawViolations.map(({ socialAccountId: _, ...rest }) => rest);
             const reasons = [...new Set(rawViolations.map((violation) => violation._tag))];
             const transcodeRequired = rawViolations.some((violation) =>
               transcodeViolationTags.has(violation._tag),

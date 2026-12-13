@@ -577,6 +577,7 @@ describe("the command line's sign-in and OAuth discovery", () => {
               client_id: clientId,
               resource,
             });
+
             assert.strictEqual(tokens.status, 200, JSON.stringify(tokens.body));
             return String(tokens.body.access_token);
           });
@@ -819,6 +820,7 @@ describe("OAuth workspace scope permission mapping", () => {
               client_id: "peal-cli",
               resource,
             });
+
             assert.strictEqual(tokens.status, 200, JSON.stringify(tokens.body));
             return {
               authorization: `Bearer ${String(tokens.body.access_token)}`,

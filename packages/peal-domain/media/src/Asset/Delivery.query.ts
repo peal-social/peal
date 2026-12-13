@@ -66,6 +66,7 @@ export const DeliveryLive = Delivery.toLayer(
   Effect.gen(function* () {
     const assets = yield* Asset;
     const signer = yield* Signer;
+
     return Effect.fn(function* ({ workspaceId, assetId, minutes }) {
       const s = yield* assets.get(assetId);
       if (
@@ -89,6 +90,7 @@ export const DeliveryLive = Delivery.toLayer(
         yield* DateTime.now,
         Duration.minutes(minutes ?? defaultDownloadMinutes),
       );
+
       return {
         assetId,
         contentType: facts.contentType,

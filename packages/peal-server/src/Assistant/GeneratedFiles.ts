@@ -89,6 +89,7 @@ export const GeneratedFilesLive = Layer.effect(
         ) {
           return yield* Effect.fail("mediaUnavailable" as const);
         }
+
         return {
           assetId,
           contentType: details.contentType,
@@ -134,6 +135,7 @@ export const GeneratedFilesLive = Layer.effect(
           yield* media
             .CompleteUpload({ assetId, workspaceId }, yield* optionsOf(actor))
             .pipe(Effect.mapError(() => "notStored" as const));
+
           return assetId;
         }),
       ready,
@@ -144,6 +146,7 @@ export const GeneratedFilesLive = Layer.effect(
           const fetched = yield* stored.read(keyOf(workspaceId, file.assetId, file.contentType), {
             limit,
           });
+
           return fetched._tag === "Bytes"
             ? fetched.bytes
             : yield* Effect.fail("mediaUnavailable" as const);

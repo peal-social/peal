@@ -29,6 +29,7 @@ const rootKeyWrap = Layer.unwrap(
     yield* Effect.logWarning(
       "PEAL_LEGAL_ROOT_KEY is not set: the legal model's keys are stored unwrapped",
     );
+
     return Domain.NoKeyWrap;
   }),
 ).pipe(Layer.orDie);

@@ -156,6 +156,7 @@ export const BackupSettings = Effect.gen(function* () {
           RemovalPolicy.retain(settings.keepData),
         )
       : undefined;
+
   const repository =
     bucket === undefined
       ? { PGBACKREST_REPO1_TYPE: "posix", PGBACKREST_REPO1_PATH: localRepositoryPath }
@@ -266,6 +267,7 @@ export const Postgres = Effect.gen(function* () {
     // A clean shutdown spares the next start a crash recovery.
     stopGracePeriod: "60s",
   });
+
   // Ordered after the service: whoever is given it connects once it exists.
   const url = Output.all(service.name, password).pipe(
     Output.map(([, text]) =>
@@ -302,6 +304,7 @@ export const Database = Layer.effect(
       return { url: Redacted.make(""), shardGroups: undefined as never };
     }
     const { url } = yield* Postgres;
+
     return { url, shardGroups: yield* Cluster.Database.clusterShardGroups("Database") };
   }),
 );

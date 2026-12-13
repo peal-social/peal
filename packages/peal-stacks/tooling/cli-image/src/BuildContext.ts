@@ -75,5 +75,6 @@ export const writeBuildContext = (options: {
       path.join(options.context, "Dockerfile"),
       dockerfile(options.version, options.revision),
     );
+
     return options.context;
   });

@@ -55,6 +55,7 @@ const staffOf = (write: boolean) =>
     const actor = yield* authenticator
       .authenticate(request.headers, { write, staff: true })
       .pipe(Effect.option);
+
     if (actor._tag === "None") return Result.fail(answer(401, { _tag: "Unauthorized" }));
     if (actor.value._tag !== "Staff") return Result.fail(answer(403, { _tag: "StaffOnly" }));
     const staffId: string = actor.value.staffId;
@@ -82,6 +83,7 @@ const rateLimits = (perMinute: number) =>
     );
     const busiest = yield* windows.busiest(since, callersListed);
     const own = yield* (yield* WorkspaceLimits).list;
+
     return answer(200, {
       perMinute,
       withoutPaymentMethod: rateCard.apiRequestsPerMinute.withoutPaymentMethod,
@@ -156,6 +158,7 @@ const setLimit = Effect.gen(function* () {
     setBy: staff.success,
     setAt: DateTime.toDateUtc(now),
   });
+
   return answer(200, { workspaceId, requestsPerMinute: body.value.requestsPerMinute });
 });
 

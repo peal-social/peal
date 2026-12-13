@@ -117,6 +117,7 @@ const impersonate = (desk: Person, userId: string) =>
           `impersonating answered ${response.status}: ${yield* Effect.promise(() => response.text())}`,
         ),
       );
+
     // The last value each cookie is set to; one cleared is left out.
     const jar = new Map<string, string>();
     for (const line of response.headers.getSetCookie()) {
@@ -131,6 +132,7 @@ const impersonate = (desk: Person, userId: string) =>
 const access = (person: Person, workspaceId?: string) =>
   Effect.gen(function* () {
     const client = yield* AccessApi.Client;
+
     return { client, headers: Headers.fromInput(browser(person, workspaceId)) };
   });
 
@@ -576,6 +578,7 @@ for (const [name, auth, available] of auths) {
             assert.notStrictEqual(disabled.status, 403);
             const [staffActor, personActor] = yield* Effect.gen(function* () {
               const authenticator = yield* Authenticator;
+
               const headers = Headers.fromInput(browser(officer));
               return [
                 yield* authenticator.authenticate(headers, { write: false, staff: true }),

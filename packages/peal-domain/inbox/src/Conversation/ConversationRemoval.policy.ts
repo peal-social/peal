@@ -21,6 +21,7 @@ export const ConversationRemovalLive = ConversationRemoval.toLayer(
   Effect.gen(function* () {
     const conversations = yield* Conversation;
     const socialAccounts = yield* SocialAccount;
+
     return Effect.fn(function* ({ source, event, envelope }) {
       yield* conversations
         .rewrite(source, DropConversation.make(), {

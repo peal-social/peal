@@ -175,6 +175,7 @@ export const SendArticleLive = SendArticle.toLayer(
           }
           // Refused to start: unless a run started this very call meanwhile, nothing goes.
           const after = yield* articles.get(articleId);
+
           const started = after._tag === "Created" ? callOf(after, round, attempt) : undefined;
           return started !== undefined
             ? yield* foundCall(started, attempt)

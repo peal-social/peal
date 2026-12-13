@@ -74,6 +74,7 @@ export const UploadJournalLive = Layer.effect(
   UploadJournal,
   Effect.gen(function* () {
     const notes = yield* CallNotes;
+
     const find = (key: string) =>
       Effect.map(notes.read(key), (note) =>
         Option.map(Option.flatMap(note, decodeNote), ({ youtubeUpload }) => youtubeUpload),

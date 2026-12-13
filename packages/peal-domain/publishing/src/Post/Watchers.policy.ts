@@ -27,6 +27,7 @@ export const WatchersLive = Watchers.toLayer(
   Effect.gen(function* () {
     const posts = yield* Post;
     const watching = yield* Watching;
+
     return Effect.fn(function* ({ source, event }) {
       const settlement = event.settlement;
       if (settlement._tag !== "Published" || settlement.platformPostId === null) return;

@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import { staffOnly } from "peal-domain-shared/Permission";
 import { Session } from "peal-domain-shared/Session.middleware";
@@ -41,7 +42,7 @@ const changed = (v: State, id: string, change: Partial<OpenRequest>): State => {
 };
 
 const settled = (v: State, id: string): State => ({
-  requests: Object.fromEntries(Object.entries(v.requests).filter(([key]) => key !== id)),
+  requests: Record.remove(v.requests, id),
 });
 
 /**

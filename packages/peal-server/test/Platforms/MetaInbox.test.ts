@@ -44,6 +44,7 @@ const facebookSetUp = Effect.gen(function* () {
   });
   if (page === undefined) return yield* Effect.die("one Page");
   const live = yield* adapter.publish(yield* callOf(page.secret, "key-post", { media: [] }));
+
   const postId = live._tag === "Live" ? live.platformPostId : "";
   return { graph, http, inbox, secret: page.secret, postId };
 });
@@ -327,6 +328,7 @@ describe("Instagram's inbox", () => {
       const live = yield* adapter.publish(
         yield* callOf(account.secret, "key-post", { media: [{ assetId: jpeg, altText: "" }] }),
       );
+
       const postId = live._tag === "Live" ? live.platformPostId : "";
       const store = way === "instagramLogin" ? instagram.login : instagram.page;
       return { instagram, http, inbox, secret: account.secret, postId, store };

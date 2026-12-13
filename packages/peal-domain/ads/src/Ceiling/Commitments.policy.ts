@@ -39,6 +39,7 @@ export const CommitmentsLive = Commitments.toLayer(
   Effect.gen(function* () {
     const boosts = yield* Boost;
     const following = yield* Following;
+
     return Effect.fn(function* ({ source }) {
       const boost = yield* boosts.get(source);
       if (boost._tag !== "Asked") return;

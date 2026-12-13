@@ -69,6 +69,7 @@ export class Link extends Domain.Aggregate(
         const actor = yield* memberWith(approvePosts, s.workspaceId);
         if (isImpersonated(actor.via))
           return yield* MissingPermission.make({ permission: approvePosts });
+
         return s._tag === "Open" ? [LinkRevoked.make()] : [];
       }),
       ExpireLink: (s, _, { now }) =>

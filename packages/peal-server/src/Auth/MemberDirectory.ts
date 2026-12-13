@@ -79,6 +79,7 @@ export const MemberDirectoryRoutes = HttpRouter.add(
                         limit: userIds.length,
                       }),
                     );
+
               const byId = new Map(userRows.map((row) => [String(row.id), row]));
               const items: ReadonlyArray<Listed> = members.map(([userId, role]) => {
                 const row = byId.get(userId);

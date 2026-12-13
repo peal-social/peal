@@ -47,6 +47,7 @@ export const CommentsLive = Comments.toLayer(
   Effect.gen(function* () {
     const index = yield* ThreadIndex;
     const store = yield* CommentStore;
+
     return Effect.fn(function* (input, page) {
       const actor = yield* memberActing(readInbox);
       if (actor._tag !== "Member") return yield* MissingPermission.make({ permission: readInbox });

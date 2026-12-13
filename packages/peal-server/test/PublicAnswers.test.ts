@@ -42,6 +42,7 @@ const answerOf = (
     assert.isTrue(Exit.isFailure(exit));
     if (Exit.isSuccess(exit)) return yield* Effect.die("answered without failing");
     const [response, remaining] = yield* HttpServerError.causeResponse(exit.cause);
+
     return { cause: exit.cause, response, remaining };
   }).pipe(Effect.scoped);
 

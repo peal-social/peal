@@ -33,6 +33,7 @@ export const SendersLive = Senders.toLayer(
   Effect.gen(function* () {
     const requests = yield* ContractRequest;
     const vault = yield* Domain.Vault;
+
     return Effect.fn(function* ({ requestIds }) {
       yield* staffOnly();
       const opened = yield* Effect.forEach(
@@ -44,10 +45,12 @@ export const SendersLive = Senders.toLayer(
               sender === null
                 ? Option.none()
                 : yield* vault.open(SealedIdentity, sender.identity).pipe(Effect.orDie);
+
             return [requestId, Option.getOrNull(identity)] as const;
           }),
         { concurrency: 1 },
       );
+
       return Object.fromEntries(opened);
     });
   }),

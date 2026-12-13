@@ -78,6 +78,7 @@ export const s3MarkerStore = (settings: S3Settings) =>
     MarkerStore,
     Effect.gen(function* () {
       const services = yield* Effect.context<S3Services>();
+
       const Bucket = settings.bucket;
       const Key = `${settings.prefix}${markerKey}`;
       const run = <A, E, R>(call: Effect.Effect<A, E, R>) =>

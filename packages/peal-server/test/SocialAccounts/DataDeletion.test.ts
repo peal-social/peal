@@ -114,6 +114,7 @@ const call = <T = undefined>(
           : HttpClientRequest.bodyJsonUnsafe(base, body);
     const response = yield* HttpClient.execute(request);
     const text = yield* response.text;
+
     const json: any = text === "" ? undefined : JSON.parse(text);
     return { status: response.status, body: json };
   }).pipe(Effect.orDie);
@@ -164,6 +165,7 @@ const pageOf = (name: string, user: string) =>
       .pipe(Effect.orDie);
     // The connect answers once the account waits for its place in the plan; billing's admission connects it later.
     yield* reached(accountId, (access) => access?._tag === "Connected");
+
     return accountId;
   });
 

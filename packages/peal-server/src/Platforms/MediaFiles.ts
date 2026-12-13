@@ -188,6 +188,7 @@ export const BucketBytes = Layer.effect(
   FileBytes,
   Effect.gen(function* () {
     const http = yield* HttpClient.HttpClient;
+
     /** The file, or the range of it, through the signed download: the URL is a credential until it expires, no span carries it. */
     const fetched = (file: Delivered, range: Range | null) =>
       Effect.gen(function* () {
@@ -211,6 +212,7 @@ export const BucketBytes = Layer.effect(
             Effect.mapError(() => Unavailable.make({ code: "mediaStore" })),
           ),
         );
+
         // A store that ignored the range answered the whole file: cut it here.
         return range !== null && response.status === 200
           ? bytes.subarray(range.start, range.end)
@@ -231,6 +233,7 @@ export const MemoryBytes = Layer.effect(
   FileBytes,
   Effect.gen(function* () {
     const files = yield* MemoryFiles;
+
     const read = (file: Delivered) =>
       files
         .get(file.key)
@@ -268,6 +271,7 @@ export const MediaFilesSlot = Layer.effectContext(
     const slot = yield* Deferred.make<MediaClient>();
     const bytes = yield* FileBytes;
     const uploads = yield* Semaphore.make(yield* uploadSlotsConfig.pipe(Effect.orDie));
+
     const files = MediaFiles.of({
       deliver: ({ workspaceId, assetId, minutes }) =>
         Deferred.await(slot).pipe(

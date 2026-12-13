@@ -94,6 +94,7 @@ export class Sequence extends Domain.Aggregate(
         if (violations.length > 0) {
           return yield* InvalidSequenceSpec.make({ violations: [...violations] });
         }
+
         return [
           SequenceCreated.make({
             workspaceId: cmd.workspaceId,
@@ -118,6 +119,7 @@ export class Sequence extends Domain.Aggregate(
         if (violations.length > 0) {
           return yield* InvalidSequenceSpec.make({ violations: [...violations] });
         }
+
         return [
           SequenceUpdated.make({
             spec: cmd.spec,
@@ -130,6 +132,7 @@ export class Sequence extends Domain.Aggregate(
         if (s._tag !== "Present" || s.workspaceId !== cmd.workspaceId) {
           return yield* SequenceNotFound.make({ sequenceId: cmd.sequenceId });
         }
+
         if (s.status === "active") return [];
         return [SequenceActivated.make({ version: s.version + 1 })];
       }),
@@ -138,6 +141,7 @@ export class Sequence extends Domain.Aggregate(
         if (s._tag !== "Present" || s.workspaceId !== cmd.workspaceId) {
           return yield* SequenceNotFound.make({ sequenceId: cmd.sequenceId });
         }
+
         if (s.status === "paused") return [];
         return [SequencePaused.make({ version: s.version + 1 })];
       }),
@@ -146,6 +150,7 @@ export class Sequence extends Domain.Aggregate(
         if (s._tag !== "Present" || s.workspaceId !== cmd.workspaceId) {
           return yield* SequenceNotFound.make({ sequenceId: cmd.sequenceId });
         }
+
         return [SequenceDeleted.make()];
       }),
       EraseSequence: (s, cmd) =>

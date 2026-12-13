@@ -146,6 +146,7 @@ const initialize = (
         },
       );
     }
+
     return { init, session };
   });
 

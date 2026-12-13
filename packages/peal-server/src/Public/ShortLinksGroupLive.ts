@@ -83,6 +83,7 @@ const LinksGroup = HttpApiBuilder.group(PublicApi, "links", (handlers) =>
           const state = yield* links.Default.get(workspaceId, {
             headers: atSurface("api", request.headers),
           }).pipe(answer({}));
+
           return statusOf(state?.byDefault ?? false);
         }),
       )
@@ -97,6 +98,7 @@ const LinksGroup = HttpApiBuilder.group(PublicApi, "links", (handlers) =>
               { headers: atSurface("api", request.headers), consistency: "strong" },
             )
             .pipe(answer({}));
+
           return statusOf(receipt.reply.byDefault);
         }),
       )
@@ -122,6 +124,7 @@ const LinksGroup = HttpApiBuilder.group(PublicApi, "links", (handlers) =>
               },
             )
             .pipe(answer({ InvalidClickRange: invalidRange, InvalidCursor }));
+
           return {
             items: page.entries.map((row) => linkView(row, row.clicks)),
             nextCursor: page.cursor,
@@ -151,6 +154,7 @@ const LinksGroup = HttpApiBuilder.group(PublicApi, "links", (handlers) =>
           ) {
             return yield* ShortLinkNotFound.make({ code: "short_link_not_found" });
           }
+
           const days = Array.from({ length: daysIn(range) }, (_, index) => {
             const day = calendarDayOf(DateTime.add(range.from, { days: index }));
             return { day, clicks: link.days[day] ?? 0 };

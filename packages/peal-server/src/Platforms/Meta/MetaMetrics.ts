@@ -277,6 +277,7 @@ export const metaMetrics = (settings: {
               }),
             ).pipe(Effect.flatMap(decoded(Insights))),
           );
+
           const found: PostFound = {
             _tag: "Counted",
             metrics: {
@@ -321,6 +322,7 @@ export const metaMetrics = (settings: {
               }),
             ).pipe(Effect.flatMap(decoded(Insights))),
           );
+
           return {
             counters: {
               followers: countOf(page.followers_count ?? page.fan_count),
@@ -400,6 +402,7 @@ export const metaMetrics = (settings: {
               }),
             ).pipe(Effect.flatMap(decoded(Insights))),
           );
+
           const views = insight(insights, "views");
           const found: PostFound = {
             _tag: "Counted",
@@ -444,6 +447,7 @@ export const metaMetrics = (settings: {
           const insights = yield* optional(
             onGraph(as, read).pipe(Effect.flatMap(decoded(Insights))),
           );
+
           return {
             counters: {
               followers: countOf(user.followers_count),
@@ -552,6 +556,7 @@ export const metaMetrics = (settings: {
               ...lastMonth(yield* DateTime.now),
             }),
           ).pipe(Effect.flatMap(decoded(Insights)));
+
           return {
             counters: {
               followers: insight(insights, "followers_count"),
@@ -597,6 +602,7 @@ export const metaMetrics = (settings: {
 export const metaMetricsEntry = Effect.gen(function* () {
   const settings = yield* metaSettings;
   const readers = yield* metaMetrics({ meta: settings.meta, hosts: settings.hosts });
+
   const entry: Partial<Record<Platform, MetricsAdapter>> = {};
   if (settings.meta !== null) entry.facebook = readers.facebook;
   if (settings.meta !== null || settings.instagram !== null) entry.instagram = readers.instagram;

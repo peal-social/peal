@@ -28,6 +28,7 @@ const setUp = Effect.gen(function* () {
     identifier: `@${account.handle}`,
     secret: account.appPassword,
   });
+
   return { pds, http, adapter, reached };
 });
 

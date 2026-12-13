@@ -33,6 +33,7 @@ export class Connection extends Domain.Decision(ConnectAccount, {
     }
     if (account.state._tag !== "Absent")
       return yield* AccountIdTaken.make({ accountId: cmd.accountId });
+
     return [
       account.record(
         AccountRequested.make({

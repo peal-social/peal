@@ -197,6 +197,7 @@ export const verifyActivationAllowed = Effect.fn(function* (options: {
       resetsAt: paused.resetsAt,
     });
   }
+
   return account;
 });
 

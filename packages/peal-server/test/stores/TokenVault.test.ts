@@ -242,6 +242,7 @@ for (const [name, rows, available] of implementations) {
                     used.push(sent.refreshToken);
                     yield* Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 100)));
                     if (spent) return yield* TokenRefused.make();
+
                     return {
                       secret: secret(2),
                       lifetime: { _tag: "Lasting" as const },

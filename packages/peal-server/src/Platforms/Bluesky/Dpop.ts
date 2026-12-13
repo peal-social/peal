@@ -200,6 +200,7 @@ export const sendWithProof = <E = never>(
         );
     const sent = nonces.get(origin);
     const first = yield* attempt(sent);
+
     const fresh = nonces.get(origin);
     return wantsNonce(first) && fresh !== undefined && fresh !== sent
       ? yield* attempt(fresh)

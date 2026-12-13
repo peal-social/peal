@@ -114,6 +114,7 @@ export const VisitLive = Visit.toLayer(
     const postThreads = yield* PostThreads;
     const threads = yield* Thread;
     const directory = yield* Directory;
+
     return Effect.fn(function* ({ linkId }) {
       const now = yield* DateTime.now;
       const link = yield* links.get(Link.ref(linkId));
@@ -163,6 +164,7 @@ export const VisitLive = Visit.toLayer(
         socialAccountIds: live.map((target) => target.socialAccountId),
         assetIds: [],
       });
+
       const accounts = live.map((target) => {
         const known = facts.socialAccounts.find(
           (each) => each.socialAccountId === target.socialAccountId,

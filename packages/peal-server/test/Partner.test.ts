@@ -104,6 +104,7 @@ const served = (opts?: {
       : Layer.unwrap(
           Effect.gen(function* () {
             const existing = yield* PlatformAdapters;
+
             return Layer.succeed(PlatformAdapters, {
               of: (platform) => (platform === "slack" ? mockSlack : existing.of(platform)),
               platforms: existing.platforms,

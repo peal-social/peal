@@ -36,6 +36,7 @@ const Organizations = Schema.Struct({
 export const linkedinLookups = (settings: LinkedInSettings) =>
   Effect.gen(function* () {
     const http = yield* PlatformHttp;
+
     /** What a lookup's failure means: no page for a 404 or an answer in another shape. */
     const refused = (failed: Failed): Effect.Effect<null, ReadRefusal> => {
       if (failed._tag === "NoAnswer") return Effect.fail(unanswered(failed.noAnswer));
@@ -78,6 +79,7 @@ const pageUrn = /^urn:li:organization:\d+$/u;
 export const linkedinLookup = (settings: LinkedInSettings) =>
   Effect.gen(function* () {
     const { organization } = yield* linkedinLookups(settings);
+
     return (grant: Grant, ask: Ask): Effect.Effect<Answer | undefined, ReadRefusal> =>
       ask._tag !== "LinkedInOrganizations" || !pageUrn.test(grant.secret.account?.id ?? "")
         ? Effect.undefined

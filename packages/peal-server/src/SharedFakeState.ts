@@ -59,6 +59,7 @@ export const fakeStateOnPostgres = <S, E, R>(
         }),
       ),
     );
+
     const store: FakeStateStore<S> = {
       update: (change) =>
         run(
@@ -74,6 +75,7 @@ export const fakeStateOnPostgres = <S, E, R>(
               yield* db.execute(
                 sql`UPDATE peal_test.fakes SET state = ${yield* encode(next)} WHERE name = ${name}`,
               );
+
               return answer;
             }),
           ),

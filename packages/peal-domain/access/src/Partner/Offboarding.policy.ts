@@ -24,6 +24,7 @@ export class Offboarding extends Domain.Policy(
 export const OffboardingLive = Offboarding.toLayer(
   Effect.gen(function* () {
     const workspaces = yield* Workspace;
+
     return Effect.fn(function* ({ event }) {
       yield* workspaces
         .send(DeleteWorkspace.make({ workspaceId: event.workspaceId, name: "" }), {

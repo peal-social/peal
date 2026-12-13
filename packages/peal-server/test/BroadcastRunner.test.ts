@@ -138,6 +138,7 @@ describe("BroadcastRunner state-machine guarantees (C-22)", () => {
                 yield* Deferred.succeed(firstSendStarted, undefined);
                 yield* Deferred.await(allowFirstSendToFinish);
               }
+
               return { _tag: "Sent" as const, platformReplyId: `wamid-${sendCalls}` };
             }),
           ),
@@ -398,6 +399,7 @@ describe("BroadcastRunner state-machine guarantees (C-22)", () => {
               sentTo.push(input.platformConversationId);
               yield* Deferred.succeed(sendEntered, undefined);
               yield* Deferred.await(releaseSend);
+
               return { _tag: "Sent" as const, platformReplyId: `wamid-${sentTo.length}` };
             }),
           ),

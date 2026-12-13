@@ -32,6 +32,7 @@ export class CreatingSocialAccountSet extends Domain.Decision(CreateSocialAccoun
     if (!hasRoom(saved.state, "set", cmd.setId))
       return yield* LimitReached.make({ kind: "set", maximum: limits.set });
     yield* checkSet(cmd.socialAccountIds, cmd.options);
+
     return [
       set.record(
         SocialAccountSetCreated.make({

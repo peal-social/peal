@@ -48,6 +48,7 @@ export class MakingLink extends Domain.Decision(MakeLink, {
     if (link.state._tag !== "Absent") return yield* LinkExists.make();
     if (openAt(links.state, now) >= maxOpenLinksPerPost)
       return yield* TooManyLinks.make({ maximum: maxOpenLinksPerPost });
+
     const expiresAt = DateTime.addDuration(now, lifetimeOf(cmd.lifetimeHours));
     return [
       link.record(

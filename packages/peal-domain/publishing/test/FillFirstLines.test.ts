@@ -33,6 +33,7 @@ const saying = (body: string): PostState =>
 const linesOf = Effect.gen(function* () {
   const index = yield* PostIndex;
   const page = yield* index.page(ws, { sort: "createdAsc" }, { after: Option.none(), take: 5000 });
+
   return new Map(page.entries.map((row) => [row.postId, row.firstLine]));
 });
 

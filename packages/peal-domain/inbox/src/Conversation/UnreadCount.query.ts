@@ -39,6 +39,7 @@ export const UnreadCountLive = UnreadCount.toLayer(
   Effect.gen(function* () {
     const store = yield* ConversationStore;
     const workspaces = yield* Workspace;
+
     return Effect.fn(function* (input) {
       const member = yield* memberActing(readMessages);
       if (member._tag !== "Member")

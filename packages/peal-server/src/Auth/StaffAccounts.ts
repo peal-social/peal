@@ -120,6 +120,7 @@ const targetOf = (userId: string) =>
         where: [{ field: "id", value: userId }],
       }),
     ).pipe(Effect.orElseSucceed(() => null));
+
     if (row === null) return Option.none();
     const ends = row.banExpires;
     const expiresAt =
@@ -194,6 +195,7 @@ const onAccount = <B extends { readonly reason: StaffReason }, E, R>(
     const request_ = ruled(input);
     const untilLifted = request_.action === "ban" && Option.isNone(request_.expiresAt);
     yield* keep({ staffId, action, userId, reason: input.reason, refusal: null, untilLifted });
+
     return done;
   });
 
@@ -229,6 +231,7 @@ const ban = onAccount(
           headers: headersOf(request),
         }),
       );
+
       return answer(200, {
         banned: true,
         expiresAt: body.expiresAt === null ? null : DateTime.formatIso(body.expiresAt),
@@ -249,6 +252,7 @@ const unban = onAccount(
       yield* Effect.promise(() =>
         instance.api.unbanUser({ body: { userId }, headers: headersOf(request) }),
       );
+
       return answer(200, { banned: false });
     }),
 );
@@ -277,6 +281,7 @@ const impersonate = onAccount(
           returnHeaders: true,
         }),
       );
+
       return withCookies(200, { impersonating: userId }, headers);
     }),
 );
@@ -297,6 +302,7 @@ const signOut = onAccount(
       yield* Effect.promise(() =>
         instance.api.revokeUserSessions({ body: { userId }, headers: headersOf(request) }),
       );
+
       return answer(200, { signedOut: true });
     }),
 );
@@ -320,6 +326,7 @@ const resendConfirmation = onAccount(
       yield* Effect.promise(() =>
         instance.api.sendVerificationEmail({ body: { email: email.value } }),
       );
+
       return answer(200, { sent: true });
     }),
 );
@@ -348,6 +355,7 @@ const resetTwoStep = onAccount(
       yield* Effect.promise(() =>
         context.internalAdapter.updateUser(userId, { twoFactorEnabled: false }),
       );
+
       return answer(200, { twoStep: false });
     }),
 );
@@ -388,6 +396,7 @@ const stop = Effect.gen(function* () {
     reason: null,
     refusal: null,
   });
+
   return withCookies(200, { staffId: via.value }, ended.value.headers);
 });
 

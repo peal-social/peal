@@ -95,6 +95,7 @@ const connectAccount = (
       accounts.Access.get(socialAccountId, { atLeast: [] }).pipe(Effect.orDie),
       (access) => access?._tag === "Connected",
     );
+
     return socialAccountId;
   });
 
