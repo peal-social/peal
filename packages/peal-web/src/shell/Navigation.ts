@@ -797,6 +797,7 @@ export const DesktopSidebar = Html.component({
         return $.evolve({
           isDesktop: false,
           peeking: false,
+          peekSuppressed: false,
           optionsMenuOpen: false,
           pointerInsidePeek: false,
         }).send(ShellUiProvider, ShellUiMessage.PeekSidebarDismissed());
@@ -807,16 +808,23 @@ export const DesktopSidebar = Html.component({
       $.send(ShellUiProvider, ShellUiMessage.ToggleSection({ section })),
     ToggledCollapse: ($) => {
       const collapsing = !$.reads.shell.desktopSidebarCollapsed;
-      const step = $.evolve({ optionsMenuOpen: false, pointerInsidePeek: false }).send(
-        ShellUiProvider,
-        ShellUiMessage.ToggleDesktopSidebar(),
-      );
+      const step = $.evolve({
+        peeking: false,
+        peekSuppressed: false,
+        optionsMenuOpen: false,
+        pointerInsidePeek: false,
+      }).send(ShellUiProvider, ShellUiMessage.ToggleDesktopSidebar());
       return collapsing
         ? step.run(FocusExpandSidebarButtonCommand.make().pipe(Command.asNoop))
         : step;
     },
     CollapsedByDrag: ($) =>
-      $.evolve({ optionsMenuOpen: false, pointerInsidePeek: false, peekSuppressed: true })
+      $.evolve({
+        peeking: false,
+        optionsMenuOpen: false,
+        pointerInsidePeek: false,
+        peekSuppressed: true,
+      })
         .send(ShellUiProvider, ShellUiMessage.CollapseDesktopSidebarByDrag())
         .run(FocusExpandSidebarButtonCommand.make().pipe(Command.asNoop)),
     CollapseSwipeEnded: ($) =>
@@ -875,15 +883,19 @@ export const DesktopSidebar = Html.component({
         : next.send(ShellUiProvider, ShellUiMessage.PeekSidebarLeft());
     },
     PeekDismissed: ($) =>
-      $.evolve({ optionsMenuOpen: false, pointerInsidePeek: false }).send(
-        ShellUiProvider,
-        ShellUiMessage.PeekSidebarDismissed(),
-      ),
+      $.evolve({
+        peeking: false,
+        peekSuppressed: false,
+        optionsMenuOpen: false,
+        pointerInsidePeek: false,
+      }).send(ShellUiProvider, ShellUiMessage.PeekSidebarDismissed()),
     NavigatedFromPeek: ($) =>
-      $.evolve({ optionsMenuOpen: false, pointerInsidePeek: false }).send(
-        ShellUiProvider,
-        ShellUiMessage.PeekSidebarDismissed(),
-      ),
+      $.evolve({
+        peeking: false,
+        peekSuppressed: false,
+        optionsMenuOpen: false,
+        pointerInsidePeek: false,
+      }).send(ShellUiProvider, ShellUiMessage.PeekSidebarDismissed()),
   },
   subscriptions: ({ model }) => [
     Subscription.make("dismiss-stale-peek-on-mount", Stream.make(SidebarMessage.PeekDismissed())),
@@ -911,14 +923,13 @@ export const DesktopSidebar = Html.component({
           ),
         ]
       : []),
-    ...(model.peeking
+    ...(model.peeking || model.peekSuppressed
       ? [HtmlSubscription.onWindow("blur", () => SidebarMessage.PeekDismissed())]
       : []),
     ...(model.peekSuppressed
       ? [
           HtmlSubscription.onDocument("pointerup", () => SidebarMessage.CollapseSwipeEnded()),
           HtmlSubscription.onDocument("pointercancel", () => SidebarMessage.CollapseSwipeEnded()),
-          HtmlSubscription.onWindow("blur", () => SidebarMessage.CollapseSwipeEnded()),
         ]
       : []),
   ],

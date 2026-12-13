@@ -810,6 +810,25 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
         );
         yield* play.click(HtmlLocator.role("option", { name: /Toggle sidebar/u }));
         yield* play.expect(HtmlLocator.role("button", { name: "Show sidebar" })).toHaveCount(0);
+
+        // 5. Out-of-window drag release self-heals peek suppression after timeout without pointerup
+        yield* play.fire(
+          HtmlLocator.role("separator", { name: "Resize sidebar" }),
+          "peal-collapse",
+        );
+        yield* play.fire(Locator.attr("data-sidebar-peek-hotzone", "true"), "pointerenter", {
+          pointerType: "mouse",
+        });
+        yield* play
+          .expect(HtmlLocator.role("navigation", { name: "Workspace navigation" }))
+          .toHaveCount(0);
+        yield* TestClock.adjust("1300 millis");
+        yield* play.fire(Locator.attr("data-sidebar-peek-hotzone", "true"), "pointerenter", {
+          pointerType: "mouse",
+        });
+        yield* play
+          .expect(HtmlLocator.role("navigation", { name: "Workspace navigation" }))
+          .toHaveCount(1);
       }).pipe(
         Effect.provide([
           TestHost.layer(),
@@ -930,6 +949,25 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
         yield* TestHost.settle;
         // Still collapsed — `[` while <= 880px did not flip desktopSidebarCollapsed
         yield* play.expect(HtmlLocator.role("button", { name: "Show sidebar" })).toHaveCount(1);
+
+        // Expand, drag-collapse, immediately jump to Inbox -> back to Posts without pointerup -> peek suppression clears cleanly on route exit/remount
+        yield* play.click(HtmlLocator.role("button", { name: "Show sidebar" }));
+        yield* play.fire(
+          HtmlLocator.role("separator", { name: "Resize sidebar" }),
+          "peal-collapse",
+        );
+        yield* play.press("g");
+        yield* play.press("i");
+        yield* play.expect(HtmlLocator.role("heading", { name: "Inbox" })).toHaveText("Inbox");
+        yield* play.press("g");
+        yield* play.press("p");
+        yield* play.expect(HtmlLocator.role("heading", { name: "Posts" })).toHaveText("Posts");
+        yield* play.fire(Locator.attr("data-sidebar-peek-hotzone", "true"), "pointerenter", {
+          pointerType: "mouse",
+        });
+        yield* play
+          .expect(HtmlLocator.role("navigation", { name: "Workspace navigation" }))
+          .toHaveCount(1);
       }).pipe(
         Effect.provide([
           TestHost.layer(),

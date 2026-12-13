@@ -85,6 +85,12 @@ const DelayPeekHideCommand = Command.make("peal/shell/DelayPeekHide", { mode: "s
   Effect.sleep("180 millis"),
 );
 
+const DelayPeekSuppressionReleaseCommand = Command.make(
+  "peal/shell/DelayPeekSuppressionRelease",
+  { mode: "switch" },
+  () => Effect.sleep("1200 millis"),
+);
+
 export const WorkspaceSummarySchema = Schema.Struct({
   slug: Schema.String,
   name: Schema.String,
@@ -216,10 +222,16 @@ export const ShellUiProvider = Component.define({
               shortcutsOpen: false,
               customizeSidebarOpen: false,
               desktopSidebarPeeking: false,
+              peekSuppressed: false,
             }
           : {}),
       });
-      return open ? next.run(Command.interrupt(DelayPeekHideCommand)) : next;
+      return open
+        ? next.run(
+            Command.interrupt(DelayPeekHideCommand),
+            Command.interrupt(DelayPeekSuppressionReleaseCommand),
+          )
+        : next;
     },
     ToggleMobileDrawer: ($) =>
       $.evolve({
@@ -228,7 +240,11 @@ export const ShellUiProvider = Component.define({
         shortcutsOpen: false,
         customizeSidebarOpen: false,
         desktopSidebarPeeking: false,
-      }).run(Command.interrupt(DelayPeekHideCommand)),
+        peekSuppressed: false,
+      }).run(
+        Command.interrupt(DelayPeekHideCommand),
+        Command.interrupt(DelayPeekSuppressionReleaseCommand),
+      ),
     ToggleDesktopSidebar: ($) => {
       const next = !$.model.desktopSidebarCollapsed;
       return $.evolve({
@@ -237,6 +253,7 @@ export const ShellUiProvider = Component.define({
         peekSuppressed: false,
       }).run(
         Command.interrupt(DelayPeekHideCommand),
+        Command.interrupt(DelayPeekSuppressionReleaseCommand),
         PersistSidebarCollapsed.make({ collapsed: next }).pipe(Command.asNoop),
       );
     },
@@ -254,6 +271,7 @@ export const ShellUiProvider = Component.define({
         peekSuppressed: false,
       }).run(
         Command.interrupt(DelayPeekHideCommand),
+        Command.interrupt(DelayPeekSuppressionReleaseCommand),
         PersistSidebarCollapsed.make({ collapsed }).pipe(Command.asNoop),
       );
     },
@@ -264,10 +282,17 @@ export const ShellUiProvider = Component.define({
         peekSuppressed: true,
       }).run(
         Command.interrupt(DelayPeekHideCommand),
+        DelayPeekSuppressionReleaseCommand.make().pipe(
+          Command.map(() => ShellUiMessage.ReleasePeekSuppression()),
+        ),
         PersistSidebarCollapsed.make({ collapsed: true }).pipe(Command.asNoop),
       ),
     ReleasePeekSuppression: ($) =>
-      $.model.peekSuppressed ? $.evolve({ peekSuppressed: false }) : $.model,
+      $.model.peekSuppressed
+        ? $.evolve({ peekSuppressed: false }).run(
+            Command.interrupt(DelayPeekSuppressionReleaseCommand),
+          )
+        : $.model,
     PeekSidebarEntered: ($) => {
       if (!$.model.desktopSidebarCollapsed || $.model.peekSuppressed) {
         return $.model;
@@ -287,8 +312,11 @@ export const ShellUiProvider = Component.define({
       );
     },
     PeekSidebarDismissed: ($) =>
-      $.model.desktopSidebarPeeking
-        ? $.evolve({ desktopSidebarPeeking: false }).run(Command.interrupt(DelayPeekHideCommand))
+      $.model.desktopSidebarPeeking || $.model.peekSuppressed
+        ? $.evolve({ desktopSidebarPeeking: false, peekSuppressed: false }).run(
+            Command.interrupt(DelayPeekHideCommand),
+            Command.interrupt(DelayPeekSuppressionReleaseCommand),
+          )
         : $.model,
     PeekSidebarHideElapsed: ($) =>
       $.model.desktopSidebarPeeking ? $.evolve({ desktopSidebarPeeking: false }) : $.model,
@@ -300,7 +328,11 @@ export const ShellUiProvider = Component.define({
         shortcutsOpen: false,
         customizeSidebarOpen: false,
         desktopSidebarPeeking: false,
-      }).run(Command.interrupt(DelayPeekHideCommand)),
+        peekSuppressed: false,
+      }).run(
+        Command.interrupt(DelayPeekHideCommand),
+        Command.interrupt(DelayPeekSuppressionReleaseCommand),
+      ),
     ClosePalette: ($) => $.evolve({ paletteOpen: false }),
     TogglePalette: ($) =>
       $.model.paletteOpen
@@ -312,7 +344,11 @@ export const ShellUiProvider = Component.define({
             shortcutsOpen: false,
             customizeSidebarOpen: false,
             desktopSidebarPeeking: false,
-          }).run(Command.interrupt(DelayPeekHideCommand)),
+            peekSuppressed: false,
+          }).run(
+            Command.interrupt(DelayPeekHideCommand),
+            Command.interrupt(DelayPeekSuppressionReleaseCommand),
+          ),
     OpenShortcuts: ($) =>
       $.evolve({
         shortcutsOpen: true,
@@ -320,7 +356,11 @@ export const ShellUiProvider = Component.define({
         mobileDrawerOpen: false,
         customizeSidebarOpen: false,
         desktopSidebarPeeking: false,
-      }).run(Command.interrupt(DelayPeekHideCommand)),
+        peekSuppressed: false,
+      }).run(
+        Command.interrupt(DelayPeekHideCommand),
+        Command.interrupt(DelayPeekSuppressionReleaseCommand),
+      ),
     CloseShortcuts: ($) => $.evolve({ shortcutsOpen: false }),
     ToggleShortcuts: ($) =>
       $.model.shortcutsOpen
@@ -331,7 +371,11 @@ export const ShellUiProvider = Component.define({
             mobileDrawerOpen: false,
             customizeSidebarOpen: false,
             desktopSidebarPeeking: false,
-          }).run(Command.interrupt(DelayPeekHideCommand)),
+            peekSuppressed: false,
+          }).run(
+            Command.interrupt(DelayPeekHideCommand),
+            Command.interrupt(DelayPeekSuppressionReleaseCommand),
+          ),
     OpenCustomizeSidebar: ($) =>
       $.evolve({
         customizeSidebarOpen: true,
@@ -339,7 +383,11 @@ export const ShellUiProvider = Component.define({
         shortcutsOpen: false,
         mobileDrawerOpen: false,
         desktopSidebarPeeking: false,
-      }).run(Command.interrupt(DelayPeekHideCommand)),
+        peekSuppressed: false,
+      }).run(
+        Command.interrupt(DelayPeekHideCommand),
+        Command.interrupt(DelayPeekSuppressionReleaseCommand),
+      ),
     CloseCustomizeSidebar: ($) => $.evolve({ customizeSidebarOpen: false }),
     UpdateSidebarConfig: ($, { config }) => {
       const normalized = normalizeSidebarConfig(config);

@@ -32,7 +32,7 @@ const itemClass =
 const itemVariants = {
   default: "",
   destructive:
-    "text-danger-text data-[highlighted]:bg-danger-soft data-[highlighted]:text-danger-text [&_svg]:text-danger-text",
+    "text-danger-text data-[highlighted]:bg-danger-soft data-[highlighted]:text-danger-text [&_svg:not([data-icon-accent])]:text-danger-text",
 } as const;
 
 const insetClass = "pl-7";
