@@ -1,1 +1,0 @@
-- Pages with in-flight submission/upload or modal state (`WorkspaceArea`, `PostsPage`, `PostComposerPage`, `MediaPage`) define `restore` sanitizers that clear transient flags (`bulkBusy`, `submitting`, open overlays with the command palette's and the shortcut sheet's queries and a shortcut sheet still pending on the palette, uploading attachments, and keyboard modality).
