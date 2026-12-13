@@ -171,10 +171,7 @@ const metaButtonOf = (button: DmButton) =>
  * buttons (`button` template), generic carousel cards (`generic` template),
  * and quick-reply chips (`quick_replies`).
  */
-export const buildMetaMessagePayload = (
-  text: string,
-  dmPayload?: DmRichPayload,
-): Record<string, unknown> => {
+export const buildMetaMessagePayload = (text: string, dmPayload?: DmRichPayload) => {
   const quickReplies =
     dmPayload?.quickReplies !== undefined && dmPayload.quickReplies.length > 0
       ? {
@@ -486,7 +483,7 @@ const parseAttachments = (
     size: typeof raw.size === "number" && Number.isFinite(raw.size) ? Math.trunc(raw.size) : null,
   }));
 
-const messageButtonToMeta = (button: MessageButton): Record<string, unknown> => {
+const messageButtonToMeta = (button: MessageButton) => {
   switch (button.type) {
     case "url":
       return { type: "web_url", title: button.title, url: button.url };
@@ -505,7 +502,7 @@ const buildMetaMessageBody = (
     readonly quickReplies?: ReadonlyArray<QuickReply>;
     readonly cards?: ReadonlyArray<MessageCard>;
   },
-): Record<string, unknown> => {
+) => {
   const quickReplies =
     rich?.quickReplies !== undefined && rich.quickReplies.length > 0
       ? {
@@ -595,6 +592,11 @@ const sentAtOf = (written: string | number | undefined): DateTime.Utc => {
   return DateTime.makeUnsafe(parsed === null ? 0 : parsed.getTime());
 };
 
+export interface MetaMessages {
+  readonly messages: MessageCalls;
+  readonly privateReplies: PrivateReplyCalls;
+}
+
 /**
  * The direct messages of a Page or an Instagram account, as `as(secret)`
  * reaches it (`platform`: `messenger` or `instagram` in the Conversations
@@ -607,7 +609,7 @@ export const metaMessages = (
   platform: "messenger" | "instagram",
   granted: (secret: Secret) => boolean,
   messaging: MessagingSettings = { humanAgent: false },
-): { readonly messages: MessageCalls; readonly privateReplies: PrivateReplyCalls } => {
+): MetaMessages => {
   const paced = messaging.pacer ?? accountPace(messaging.pace ?? conversationsPace);
   const accountIdOf = (secret: Secret) => secret.account?.id ?? "";
 

@@ -27,10 +27,13 @@ export type PeriodId = typeof PeriodId.Type;
 export const periodId = (customerId: WorkspaceId, month: CalendarMonth): PeriodId =>
   PeriodId.make(`${customerId}.${month}`);
 
+export interface PeriodParts {
+  readonly customerId: WorkspaceId;
+  readonly month: CalendarMonth;
+}
+
 /** The customer and the month a book is for. A month holds no `.`, so the last one splits them. */
-export const periodOf = (
-  id: string,
-): { readonly customerId: WorkspaceId; readonly month: CalendarMonth } => {
+export const periodOf = (id: string): PeriodParts => {
   const split = id.lastIndexOf(".");
   return {
     customerId: WorkspaceId.make(id.slice(0, split)),

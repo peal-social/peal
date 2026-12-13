@@ -25,6 +25,7 @@ import {
   workspaceGroupIdentify,
 } from "../src/ProductAnalytics/Catalogue.ts";
 import {
+  type CorrelationContext,
   CurrentCorrelation,
   deterministicEventUuid,
   parsePostHogSessionId,
@@ -143,14 +144,14 @@ describe("ProductAnalytics correlation spine", () => {
     () =>
       Effect.gen(function* () {
         const api = yield* fakeHttp(fakePostHog);
-        const capturedTraceId: { value?: string } = {};
+        let capturedTraceId: string | undefined;
 
         yield* runWithAnalytics(
           api.url,
           Effect.gen(function* () {
             const analytics = yield* ProductAnalytics;
             const span = yield* Effect.currentSpan;
-            capturedTraceId.value = span.traceId;
+            capturedTraceId = span.traceId;
 
             const event = makeEvent(
               "post_published",
@@ -181,7 +182,7 @@ describe("ProductAnalytics correlation spine", () => {
 
         const props = first?.["properties"] as Record<string, unknown>;
         assert.strictEqual(props["$session_id"], consentedSessionId);
-        assert.strictEqual(props["trace_id"], capturedTraceId.value);
+        assert.strictEqual(props["trace_id"], capturedTraceId);
         assert.strictEqual(props["command_id"], "cmd_001");
         assert.strictEqual(props["surface"], "web");
         assert.strictEqual(props["service"], "peal-api");
@@ -423,7 +424,7 @@ describe("ProductAnalytics correlation spine", () => {
           }),
         );
 
-        let seenCorrelation: { readonly sessionId?: string; readonly surface?: string } = {};
+        let seenCorrelation: CorrelationContext = {};
 
         yield* answering(
           Effect.gen(function* () {

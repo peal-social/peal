@@ -1366,7 +1366,7 @@ export const pinterestNetworks: Effect.Effect<{ pinterest?: NetworkAdapter }, ne
     const modes = yield* modesConfig.pipe(
       Effect.orElseSucceed(() => ({ pinterest: "read" as const })),
     );
-    const entries: { pinterest?: NetworkAdapter } = {};
+    const entries: Partial<Record<"pinterest", NetworkAdapter>> = {};
     if (settings !== null) {
       const http = yield* PlatformHttp;
       entries.pinterest = makePinterestAdsAdapter(

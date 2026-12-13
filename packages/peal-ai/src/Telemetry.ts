@@ -59,9 +59,12 @@ const errorTagOf = (cause: Cause.Cause<unknown>): string => {
   return "UnknownError";
 };
 
-const extractUsage = (
-  value: unknown,
-): { readonly inputTokens: number; readonly outputTokens: number } => {
+interface TokenUsage {
+  readonly inputTokens: number;
+  readonly outputTokens: number;
+}
+
+const extractUsage = (value: unknown): TokenUsage => {
   if (typeof value !== "object" || value === null || !("usage" in value)) {
     return { inputTokens: 0, outputTokens: 0 };
   }

@@ -667,23 +667,17 @@ type Folded =
       readonly [K in keyof typeof liveFold]: Parameters<(typeof liveFold)[K]>[1];
     }[keyof typeof liveFold];
 
+type FoldHandler = (state: PostState, event: Folded, at: DateTime.Utc) => PostState;
+
+const foldHandlers = { ...fold, ...liveFold } as Readonly<Record<Folded["_tag"], FoldHandler>>;
+
 /** The state after `events`, committed at `at`: what `decide` reads to see where a step leaves the post. */
 export const applyAll = (
   s: PostState,
   events: ReadonlyArray<Folded>,
   at: DateTime.Utc,
 ): PostState =>
-  events.reduce<PostState>(
-    (state, event) =>
-      (
-        (({ ...fold, ...liveFold }) as Record<string, unknown>)[event._tag] as (
-          state: PostState,
-          event: Folded,
-          at: DateTime.Utc,
-        ) => PostState
-      )(state, event, at),
-    s,
-  );
+  events.reduce<PostState>((state, event) => foldHandlers[event._tag](state, event, at), s);
 
 /** The post's targets, if it exists. */
 export const targetsOf = (s: PostState): ReadonlyArray<Target> =>

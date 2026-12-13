@@ -359,12 +359,12 @@ describe("YouTube", () => {
   it.live("a session whose address is off Google's upload host gets no byte and no token", () =>
     Effect.gen(function* () {
       const elsewhere: Array<string> = [];
-      const others: Record<string, Handler> = {
+      const others = {
         "https://uploads.example.test": (request) => {
           elsewhere.push(`${request.method} ${request.headers["authorization"] ?? ""}`);
           return { status: 308 };
         },
-      };
+      } satisfies Record<string, Handler>;
       const { youtube, adapter, callOf, context } = yield* setUp({ others });
       youtube.moveSessionsTo("https://uploads.example.test");
       const refused = yield* adapter.publish(yield* callOf("key-elsewhere")).pipe(Effect.flip);

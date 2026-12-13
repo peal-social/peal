@@ -737,7 +737,7 @@ export const tickScheduledAutomations = (now: DateTime.Utc) =>
 
       const bucket = String(Math.floor(nowMs / intervalMs));
       for (const candidate of candidates) {
-        const facts: Record<string, unknown> = {
+        const facts = {
           post: {
             id: candidate.postId,
             platform: candidate.platform,

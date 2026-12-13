@@ -14,7 +14,7 @@ import { metaAdsNetwork } from "./MetaAdsNetwork.ts";
 export const metaNetworks = Effect.gen(function* () {
   const settings = yield* metaSettings;
   const modes = yield* modesConfig;
-  const entries: { meta?: NetworkAdapter } = {};
+  const entries: Partial<Record<"meta", NetworkAdapter>> = {};
   if (settings.meta !== null && modes.meta !== "off") {
     entries.meta = yield* metaAdsNetwork({
       app: settings.meta,

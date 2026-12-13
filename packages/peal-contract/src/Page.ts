@@ -151,12 +151,20 @@ const collectLimitBounds = <Id extends string, Groups extends HttpApiGroup.Const
   return boundsByOp;
 };
 
-const limitSchemaOf = (bounds: LimitBounds): Record<string, unknown> => ({
-  type: "integer",
-  ...(bounds.minimum === undefined ? {} : { minimum: bounds.minimum }),
-  ...(bounds.maximum === undefined ? {} : { maximum: bounds.maximum }),
-  ...(bounds.description === undefined ? {} : { description: bounds.description }),
-});
+interface LimitSchema {
+  readonly type: "integer";
+  minimum?: number;
+  maximum?: number;
+  description?: string;
+}
+
+const limitSchemaOf = (bounds: LimitBounds): LimitSchema => {
+  const schema: LimitSchema = { type: "integer" };
+  if (bounds.minimum !== undefined) schema.minimum = bounds.minimum;
+  if (bounds.maximum !== undefined) schema.maximum = bounds.maximum;
+  if (bounds.description !== undefined) schema.description = bounds.description;
+  return schema;
+};
 
 const rewriteLimitParameters = (operation: unknown, bounds: LimitBounds | undefined): void => {
   if (bounds === undefined || !isRecord(operation) || !Array.isArray(operation["parameters"])) {

@@ -26,26 +26,27 @@ const deliveryLimit = 512 * 1024;
 const json = (status: number, body: unknown) => HttpServerResponse.jsonUnsafe(body, { status });
 
 /** The status each refusal is answered with; anything else from the provider is 503, so the web app may try again. */
-const statusOf: Readonly<Record<string, number>> = {
-  Unauthorized: 401,
-  NotSignedIn: 401,
-  MissingPermission: 403,
-  PersonRequired: 403,
-  SecondStepRequired: 403,
-  WorkspaceNotFound: 404,
-  NotBillingWorkspace: 409,
-  AlreadySubscribed: 409,
-  BillingOff: 409,
-  NoProviderCustomer: 409,
-};
+const statusOf = new Map<string, number>([
+  ["Unauthorized", 401],
+  ["NotSignedIn", 401],
+  ["MissingPermission", 403],
+  ["PersonRequired", 403],
+  ["SecondStepRequired", 403],
+  ["WorkspaceNotFound", 404],
+  ["NotBillingWorkspace", 409],
+  ["AlreadySubscribed", 409],
+  ["BillingOff", 409],
+  ["NoProviderCustomer", 409],
+]);
 
 const refused = (error: unknown) => {
   const tag =
     typeof error === "object" && error !== null && "_tag" in error && typeof error._tag === "string"
       ? error._tag
       : "Unknown";
-  return json(statusOf[tag] ?? 503, {
-    _tag: statusOf[tag] === undefined ? "ProviderUnavailable" : tag,
+  const status = statusOf.get(tag);
+  return json(status ?? 503, {
+    _tag: status === undefined ? "ProviderUnavailable" : tag,
   });
 };
 

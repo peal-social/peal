@@ -26,9 +26,55 @@ const forbiddenPiiTokens = [
   "ip_address",
 ] as const;
 
+interface FakeCohort {
+  id: number;
+  name: unknown;
+  description: unknown;
+  filters: unknown;
+  is_static: unknown;
+  deleted: boolean;
+}
+
+interface FakeDashboard {
+  id: number;
+  name: unknown;
+  description: unknown;
+  pinned: unknown;
+  tags: unknown;
+  deleted: boolean;
+  last_accessed_at: null;
+}
+
+interface FakeInsightTile {
+  readonly id: number;
+  readonly dashboard_id: number;
+  readonly deleted: boolean;
+}
+
+interface FakeInsight {
+  id: number;
+  short_id: string;
+  name: unknown;
+  description: unknown;
+  query: unknown;
+  dashboards: ReadonlyArray<number>;
+  dashboard_tiles: ReadonlyArray<FakeInsightTile>;
+  tags: unknown;
+  deleted: boolean;
+}
+
+interface FakeWarehouseView {
+  id: string;
+  name: unknown;
+  description: unknown;
+  query: unknown;
+  sync_frequency: unknown;
+  deleted: boolean;
+}
+
 /** In-memory PostHog API fake covering ProjectSettings, Cohorts, Dashboards, Insights, and Warehouse Saved Queries. */
 const fakePostHogServer = () => {
-  const project: Record<string, unknown> = {
+  const project = {
     id: projectId,
     organization: organizationId,
     name: "Peal EU Synthetic",
@@ -56,10 +102,10 @@ const fakePostHogServer = () => {
   let nextInsightId = 1000;
   let nextViewNum = 1;
 
-  const cohorts = new Map<number, Record<string, unknown>>();
-  const dashboards = new Map<number, Record<string, unknown>>();
-  const insights = new Map<number, Record<string, unknown>>();
-  const views = new Map<string, Record<string, unknown>>();
+  const cohorts = new Map<number, FakeCohort>();
+  const dashboards = new Map<number, FakeDashboard>();
+  const insights = new Map<number, FakeInsight>();
+  const views = new Map<string, FakeWarehouseView>();
 
   const notFound: Answer = {
     status: 404,
@@ -79,7 +125,7 @@ const fakePostHogServer = () => {
     // Cohorts
     if (pathname === `/api/projects/${projectId}/cohorts/` && method === "POST") {
       const id = nextCohortId++;
-      const record: Record<string, unknown> = {
+      const record: FakeCohort = {
         id,
         name: payload["name"] ?? "",
         description: payload["description"] ?? "",
@@ -104,7 +150,7 @@ const fakePostHogServer = () => {
     // Dashboards
     if (pathname === `/api/projects/${projectId}/dashboards/` && method === "POST") {
       const id = nextDashboardId++;
-      const record: Record<string, unknown> = {
+      const record: FakeDashboard = {
         id,
         name: payload["name"] ?? "",
         description: payload["description"] ?? "",
@@ -137,7 +183,7 @@ const fakePostHogServer = () => {
       const dashboardIds = Array.isArray(payload["dashboards"])
         ? (payload["dashboards"] as ReadonlyArray<number>)
         : [];
-      const record: Record<string, unknown> = {
+      const record: FakeInsight = {
         id,
         short_id: `sh_${id}`,
         name: payload["name"] ?? "",
@@ -176,7 +222,7 @@ const fakePostHogServer = () => {
     // Warehouse Saved Queries
     if (pathname === `/api/projects/${projectId}/warehouse_saved_queries/` && method === "POST") {
       const id = `00000000-0000-4000-8000-${String(nextViewNum++).padStart(12, "0")}`;
-      const record: Record<string, unknown> = {
+      const record: FakeWarehouseView = {
         id,
         name: payload["name"] ?? "",
         description: payload["description"] ?? "",

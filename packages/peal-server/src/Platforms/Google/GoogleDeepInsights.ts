@@ -184,7 +184,7 @@ export const googleDeepInsights: Effect.Effect<GoogleDeepInsightsReader, never, 
     const rowMap = (
       headers: ReadonlyArray<{ readonly name?: string | undefined }>,
       row: ReadonlyArray<unknown>,
-    ): Readonly<Record<string, unknown>> => {
+    ) => {
       const out: Record<string, unknown> = {};
       for (let i = 0; i < headers.length; i += 1) {
         const name = headers[i]?.name;
@@ -398,21 +398,23 @@ export const googleDeepInsights: Effect.Effect<GoogleDeepInsightsReader, never, 
             conversations: number | null;
           };
           const byDay = new Map<string, MutableDay>();
-          const fieldByMetric: Readonly<Record<string, keyof MutableDay>> = {
-            BUSINESS_IMPRESSIONS_DESKTOP_MAPS: "desktopMapsImpressions",
-            BUSINESS_IMPRESSIONS_DESKTOP_SEARCH: "desktopSearchImpressions",
-            BUSINESS_IMPRESSIONS_MOBILE_MAPS: "mobileMapsImpressions",
-            BUSINESS_IMPRESSIONS_MOBILE_SEARCH: "mobileSearchImpressions",
-            CALL_CLICKS: "callClicks",
-            WEBSITE_CLICKS: "websiteClicks",
-            BUSINESS_DIRECTION_REQUESTS: "directionRequests",
-            BUSINESS_CONVERSATIONS: "conversations",
-          };
+          const fieldByMetric: ReadonlyMap<string, keyof MutableDay> = new Map([
+            ["BUSINESS_IMPRESSIONS_DESKTOP_MAPS", "desktopMapsImpressions"],
+            ["BUSINESS_IMPRESSIONS_DESKTOP_SEARCH", "desktopSearchImpressions"],
+            ["BUSINESS_IMPRESSIONS_MOBILE_MAPS", "mobileMapsImpressions"],
+            ["BUSINESS_IMPRESSIONS_MOBILE_SEARCH", "mobileSearchImpressions"],
+            ["CALL_CLICKS", "callClicks"],
+            ["WEBSITE_CLICKS", "websiteClicks"],
+            ["BUSINESS_DIRECTION_REQUESTS", "directionRequests"],
+            ["BUSINESS_CONVERSATIONS", "conversations"],
+          ]);
 
           for (const multi of answer.multiDailyMetricTimeSeries ?? []) {
             for (const series of multi.dailyMetricTimeSeries ?? []) {
               const field =
-                series.dailyMetric === undefined ? undefined : fieldByMetric[series.dailyMetric];
+                series.dailyMetric === undefined
+                  ? undefined
+                  : fieldByMetric.get(series.dailyMetric);
               if (field === undefined) continue;
               for (const dated of series.timeSeries?.datedValues ?? []) {
                 const { year, month, day } = dated.date ?? {};

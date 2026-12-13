@@ -97,19 +97,23 @@ export const evaluateCondition = (
   }
 };
 
+export interface ConditionEvaluation {
+  readonly fact: string;
+  readonly operator: Condition["operator"];
+  readonly actual: unknown;
+  readonly passed: boolean;
+}
+
+export interface ConditionsEvaluation {
+  readonly matched: boolean;
+  readonly results: ReadonlyArray<ConditionEvaluation>;
+}
+
 /** Evaluate all conditions (logical AND) with per-condition trace for previews and tests. */
 export const evaluateConditions = (
   conditions: ReadonlyArray<Condition>,
   facts: Readonly<Record<string, unknown>>,
-): {
-  readonly matched: boolean;
-  readonly results: ReadonlyArray<{
-    readonly fact: string;
-    readonly operator: Condition["operator"];
-    readonly actual: unknown;
-    readonly passed: boolean;
-  }>;
-} => {
+): ConditionsEvaluation => {
   const results = conditions.map((condition) => ({
     fact: condition.fact,
     operator: condition.operator,
@@ -173,7 +177,7 @@ export const validateSpec = (spec: AutomationSpec): ReadonlyArray<string> => {
 };
 
 /** Synthetic, PII-free sample facts for testing or previewing an event or scheduled automation. */
-export const sampleFactsForEvent = (event: EventTriggerName): Readonly<Record<string, unknown>> => {
+export const sampleFactsForEvent = (event: EventTriggerName) => {
   switch (event) {
     case "post.failed":
       return {
@@ -241,7 +245,7 @@ export const sampleFactsForEvent = (event: EventTriggerName): Readonly<Record<st
 };
 
 /** Synthetic sample post metrics for testing or previewing a scheduled post-check automation. */
-export const sampleFactsForScheduledPost = (): Readonly<Record<string, unknown>> => ({
+export const sampleFactsForScheduledPost = () => ({
   post: {
     id: "post-sample-1",
     platform: "instagram",

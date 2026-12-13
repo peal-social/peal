@@ -40,13 +40,13 @@ const TranscriptBody = Schema.Struct({
   saveAsDescription: Schema.Boolean,
 });
 
-const refusalStatus: Readonly<Record<string, number>> = {
-  Unauthorized: 401,
-  WorkspaceNotFound: 404,
-  SecondStepRequired: 403,
-  MissingPermission: 403,
-  ImpersonationRefused: 403,
-};
+const refusalStatus = new Map<string, number>([
+  ["Unauthorized", 401],
+  ["WorkspaceNotFound", 404],
+  ["SecondStepRequired", 403],
+  ["MissingPermission", 403],
+  ["ImpersonationRefused", 403],
+]);
 
 /** The route: the body decoded, the member signed in judged, then `run`, its refusal answered with its status. */
 const route = <T, A>(
@@ -66,7 +66,7 @@ const route = <T, A>(
       .authenticate(request.headers, { write: true })
       .pipe(Effect.result);
     if (actor._tag === "Failure")
-      return answer(refusalStatus[actor.failure._tag] ?? 403, { _tag: actor.failure._tag });
+      return answer(refusalStatus.get(actor.failure._tag) ?? 403, { _tag: actor.failure._tag });
     const making = yield* Making;
     return yield* run(making, actor.success, decoded.value).pipe(
       Effect.map((made) => answer(200, made)),

@@ -196,10 +196,11 @@ export const uptime = (settings: UptimeSettings, inputs: UptimeInputs) =>
     // Each heartbeat's token, generated once and kept in the stack's
     // encrypted state; the environment's alerting is given it.
     const heartbeats: Record<string, Input<Redacted.Redacted<string>>> = {};
-    const monitorEnvironment: Record<string, Input<string | Redacted.Redacted<string>>> = {
-      GATUS_CONFIG_PATH: "/config/config.yaml",
-      ...alertingValues,
-    };
+    const monitorEnvironment: Record<string, Input<string | Redacted.Redacted<string>>> = {};
+    monitorEnvironment["GATUS_CONFIG_PATH"] = "/config/config.yaml";
+    for (const [key, value] of Object.entries(alertingValues)) {
+      if (value !== undefined) monitorEnvironment[key] = value;
+    }
     for (const environment of settings.environments) {
       if (environment.heartbeat) {
         const token = yield* Alchemy.makeRandom(`${environment.name}-heartbeat-token`);
@@ -251,7 +252,7 @@ export const uptime = (settings: UptimeSettings, inputs: UptimeInputs) =>
       context,
       name: "peal-uptime-monitor",
       image: monitorImage.imageRef,
-      environment: monitorEnvironment as Record<string, string | Redacted.Redacted<string>>,
+      environment: monitorEnvironment,
       volumes: [{ hostPath: monitorData.name, containerPath: "/data" }],
       networks: on("monitor"),
       // The private dashboard, on the loopback: `ssh -L 18080:127.0.0.1:18080`.
@@ -311,11 +312,10 @@ export const uptime = (settings: UptimeSettings, inputs: UptimeInputs) =>
       `https://${productionEnv?.hostnames.app ?? "app.peal.social"}`,
       settings.statusHostname,
     );
-    const canaryEnv: Record<string, string | Redacted.Redacted<string>> = {
-      CANARY_TARGETS_JSON: yield* Schema.encodeEffect(Schema.fromJsonString(CanaryTargets))(
-        canaryTargets,
-      ).pipe(Effect.orDie),
-    };
+    const canaryEnv: Record<string, string | Redacted.Redacted<string>> = {};
+    canaryEnv["CANARY_TARGETS_JSON"] = yield* Schema.encodeEffect(
+      Schema.fromJsonString(CanaryTargets),
+    )(canaryTargets).pipe(Effect.orDie);
     if (alertingValues.SLACK_ALERTS_WEBHOOK_URL !== undefined) {
       canaryEnv["SLACK_WEBHOOK_URL"] = alertingValues.SLACK_ALERTS_WEBHOOK_URL;
     }

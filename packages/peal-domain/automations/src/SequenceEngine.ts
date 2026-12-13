@@ -383,7 +383,7 @@ export const runDueSequenceSteps = (now: DateTime.Utc, limit = 100) =>
         continue;
       }
 
-      const facts: Record<string, unknown> = {
+      const facts = {
         contact: {
           id: claimed.contactId,
           tags: contact?.tags ?? [],

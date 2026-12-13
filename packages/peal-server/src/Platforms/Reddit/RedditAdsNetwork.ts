@@ -1044,7 +1044,7 @@ export const makeRedditAdsAdapter = (
 export const redditNetworks: Effect.Effect<{ reddit?: NetworkAdapter }, never, PlatformHttp> =
   Effect.gen(function* () {
     const settings = yield* redditAdsSettings;
-    const entries: { reddit?: NetworkAdapter } = {};
+    const entries: Partial<Record<"reddit", NetworkAdapter>> = {};
     if (settings !== null) {
       const http = yield* PlatformHttp;
       entries.reddit = makeRedditAdsAdapter(settings, http);

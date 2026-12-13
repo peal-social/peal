@@ -63,11 +63,14 @@ export const isWeekday = (date: LocalDate, weekday: Weekday): boolean =>
 export const localDateOf = (at: DateTime.Utc, timeZone: TimeZone): LocalDate =>
   dateOf(DateTime.setZone(at, zoneOf(timeZone)));
 
+export interface WallClock {
+  readonly date: LocalDate;
+  readonly time: LocalTime;
+  readonly day: Weekday;
+}
+
 /** The wall-clock date, time, and weekday an instant shows in a zone. */
-export const wallClockOf = (
-  at: DateTime.Utc,
-  timeZone: TimeZone,
-): { readonly date: LocalDate; readonly time: LocalTime; readonly day: Weekday } => {
+export const wallClockOf = (at: DateTime.Utc, timeZone: TimeZone): WallClock => {
   const parts = DateTime.toParts(DateTime.setZone(at, zoneOf(timeZone)));
   return {
     date: { year: parts.year, month: parts.month, day: parts.day },

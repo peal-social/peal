@@ -7,7 +7,7 @@ import type { Use } from "../Provider/Catalogue.ts";
  * request ends with: 500 texts, 50 images, 50 voice-overs, 50 transcripts.
  * Nothing of Peal's quota is read or counted for them.
  */
-export const ownPerDay: { readonly [U in Use]?: number } = {
+export const ownPerDay: Readonly<Partial<Record<Use, number>>> = {
   text: 500,
   image: 50,
   speech: 50,
@@ -26,10 +26,13 @@ export const serverUses: ReadonlyArray<Use> = ["text", "image"];
 export const Lane = Schema.Literals(["serverImage", "ownImage", "ownText", "generation"]);
 export type Lane = typeof Lane.Type;
 
+export interface LaneLimit {
+  readonly workspace: number;
+  readonly server: number;
+}
+
 /** How many slots of a lane a workspace and the whole server hold at once. */
-export const laneLimits: {
-  readonly [L in Lane]: { readonly workspace: number; readonly server: number };
-} = {
+export const laneLimits: Readonly<Record<Lane, LaneLimit>> = {
   serverImage: { workspace: 2, server: 8 },
   ownImage: { workspace: 2, server: 8 },
   ownText: { workspace: 4, server: 32 },

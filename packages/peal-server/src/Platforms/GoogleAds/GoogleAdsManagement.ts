@@ -386,8 +386,12 @@ export const makeGoogleAdsManagement = (deps: GoogleManagementDeps): NetworkMana
           const access = yield* accessFor(reach);
           const customerId = customerIdOf(reach.networkAccountId);
           const resourceName = `customers/${customerId}/campaigns/${reach.campaignId}`;
+          interface CampaignUpdate {
+            resourceName: string;
+            name?: string;
+          }
           const mask: Array<string> = [];
-          const update: { resourceName: string; name?: string } = { resourceName };
+          const update: CampaignUpdate = { resourceName };
           if (reach.name !== undefined) {
             update.name = reach.name;
             mask.push("name");
@@ -616,8 +620,13 @@ export const makeGoogleAdsManagement = (deps: GoogleManagementDeps): NetworkMana
         Effect.gen(function* () {
           const access = yield* accessFor(reach);
           const customerId = customerIdOf(reach.networkAccountId);
+          interface AdGroupUpdate {
+            resourceName: string;
+            name?: string;
+            cpcBidMicros?: string;
+          }
           const mask: Array<string> = [];
-          const update: { resourceName: string; name?: string; cpcBidMicros?: string } = {
+          const update: AdGroupUpdate = {
             resourceName: `customers/${customerId}/adGroups/${reach.adSetId}`,
           };
           if (reach.name !== undefined) {

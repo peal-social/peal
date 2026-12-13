@@ -151,6 +151,11 @@ const oldestFirst = (items: ReadonlyArray<Entry>): ReadonlyArray<Entry> => {
     : reversed;
 };
 
+export interface NewItems {
+  readonly make: ReadonlyArray<Entry>;
+  readonly tooMany: ReadonlyArray<Entry>;
+}
+
 /**
  * What a read's items become: those the feed has not met and, when they
  * carry a date, dated `since` or later, oldest first, `maxItemsPerRun` at
@@ -163,7 +168,7 @@ export const newItems = (
   seen: ReadonlyArray<string>,
   since: DateTime.Utc,
   madeToday: number,
-): { readonly make: ReadonlyArray<Entry>; readonly tooMany: ReadonlyArray<Entry> } => {
+): NewItems => {
   const met = new Set(seen);
   const fresh = oldestFirst(
     items.filter((item) => {

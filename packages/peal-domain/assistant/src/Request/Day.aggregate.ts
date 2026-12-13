@@ -21,11 +21,7 @@ export const DayState = Schema.Struct({
 });
 export type DayState = typeof DayState.Type;
 
-const add = (
-  counts: Readonly<Record<string, number>>,
-  key: string,
-  units: number,
-): Record<string, number> => ({
+const add = (counts: Readonly<Record<string, number>>, key: string, units: number) => ({
   ...counts,
   [key]: Math.max(0, (counts[key] ?? 0) + units),
 });

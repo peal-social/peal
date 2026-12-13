@@ -153,7 +153,7 @@ const runFromNode = (args: {
       args.spec.graph.nodes.map((node) => [node.id, node]),
     );
     const { edges } = args.spec.graph;
-    const vars: Record<string, unknown> = { ...args.execution.variables };
+    const vars = { ...args.execution.variables };
     let seq = args.execution.stepsExecuted;
     let stepsExecuted = args.execution.stepsExecuted;
     let currentId: string | null = args.startNodeId;
@@ -870,7 +870,7 @@ export const executeWorkflowDirectly = (args: {
         ? yield* contacts.getContact(args.workflow.workspaceId, args.contactId)
         : null;
 
-    const initialVars: Record<string, unknown> = {
+    const initialVars = {
       ...args.variables,
       contact: {
         id: args.contactId,

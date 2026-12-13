@@ -884,10 +884,11 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
                 () => ({}),
               )
             : {};
-        const nextRecord: Record<string, unknown> = {
-          ...Object.fromEntries(Object.entries(baseRecord).filter(([key]) => key !== "pinnedPost")),
-          $type: profileCollection,
-        };
+        const nextRecord: Record<string, unknown> = {};
+        for (const [key, value] of Object.entries(baseRecord)) {
+          if (key !== "pinnedPost") nextRecord[key] = value;
+        }
+        nextRecord["$type"] = profileCollection;
         if (pinPost) {
           nextRecord["pinnedPost"] = yield* strongRefOf(
             changeCall.grant.secret,

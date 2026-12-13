@@ -109,68 +109,53 @@ const presentOption = (value: Option.Option<string>): string | undefined => {
 };
 
 /** Optional measurement, support chat, and Discord env vars for the marketing site. */
-export const siteSurfaceEnv = (
-  settings: SiteStageSettings,
-  extras: SurfaceExtras,
-): Readonly<Record<string, string>> => {
+export const siteSurfaceEnv = (settings: SiteStageSettings, extras: SurfaceExtras) => {
   const posthogKey = settings.siteMeasurement ? presentOption(extras.posthogKey) : undefined;
   const crispId = presentOption(extras.crispWebsiteId);
   const discordUrl = presentOption(extras.discordUrl);
-  return {
-    ...(discordUrl === undefined ? {} : { SITE_DISCORD_URL: discordUrl }),
-    ...(crispId === undefined ? {} : { SITE_CRISP_WEBSITE_ID: crispId }),
-    ...(posthogKey === undefined
-      ? {}
-      : {
-          SITE_POSTHOG_KEY: posthogKey,
-          SITE_POSTHOG_HOST: "/pulse/site",
-          SITE_POSTHOG_COOKIE_DOMAIN: settings.domain,
-          SITE_POSTHOG_ENVIRONMENT: settings.environment,
-        }),
-  };
+  const env: Record<string, string> = {};
+  if (discordUrl !== undefined) env["SITE_DISCORD_URL"] = discordUrl;
+  if (crispId !== undefined) env["SITE_CRISP_WEBSITE_ID"] = crispId;
+  if (posthogKey !== undefined) {
+    env["SITE_POSTHOG_KEY"] = posthogKey;
+    env["SITE_POSTHOG_HOST"] = "/pulse/site";
+    env["SITE_POSTHOG_COOKIE_DOMAIN"] = settings.domain;
+    env["SITE_POSTHOG_ENVIRONMENT"] = settings.environment;
+  }
+  return env;
 };
 
 /** Optional measurement, privacy link, and support chat env vars for the docs site. */
-export const docsSurfaceEnv = (
-  settings: SiteStageSettings,
-  extras: SurfaceExtras,
-): Readonly<Record<string, string>> => {
+export const docsSurfaceEnv = (settings: SiteStageSettings, extras: SurfaceExtras) => {
   const posthogKey = settings.siteMeasurement ? presentOption(extras.posthogKey) : undefined;
   const crispId = presentOption(extras.crispWebsiteId);
-  return {
-    ...(crispId === undefined ? {} : { DOCS_CRISP_WEBSITE_ID: crispId }),
-    ...(posthogKey === undefined
-      ? {}
-      : {
-          DOCS_POSTHOG_KEY: posthogKey,
-          DOCS_POSTHOG_HOST: "/pulse/site",
-          DOCS_POSTHOG_COOKIE_DOMAIN: settings.domain,
-          DOCS_POSTHOG_ENVIRONMENT: settings.environment,
-          DOCS_PRIVACY_URL: `${settings.siteUrl}/privacy/`,
-        }),
-  };
+  const env: Record<string, string> = {};
+  if (crispId !== undefined) env["DOCS_CRISP_WEBSITE_ID"] = crispId;
+  if (posthogKey !== undefined) {
+    env["DOCS_POSTHOG_KEY"] = posthogKey;
+    env["DOCS_POSTHOG_HOST"] = "/pulse/site";
+    env["DOCS_POSTHOG_COOKIE_DOMAIN"] = settings.domain;
+    env["DOCS_POSTHOG_ENVIRONMENT"] = settings.environment;
+    env["DOCS_PRIVACY_URL"] = `${settings.siteUrl}/privacy/`;
+  }
+  return env;
 };
 
 /** Optional measurement, support chat, and Discord env vars for the blog Worker. */
-export const blogSurfaceEnv = (
-  settings: SiteStageSettings,
-  extras: SurfaceExtras,
-): Readonly<Record<string, string>> => {
+export const blogSurfaceEnv = (settings: SiteStageSettings, extras: SurfaceExtras) => {
   const posthogKey = settings.siteMeasurement ? presentOption(extras.posthogKey) : undefined;
   const crispId = presentOption(extras.crispWebsiteId);
   const discordUrl = presentOption(extras.discordUrl);
-  return {
-    ...(discordUrl === undefined ? {} : { BLOG_DISCORD_URL: discordUrl }),
-    ...(crispId === undefined ? {} : { BLOG_CRISP_WEBSITE_ID: crispId }),
-    ...(posthogKey === undefined
-      ? {}
-      : {
-          BLOG_POSTHOG_KEY: posthogKey,
-          BLOG_POSTHOG_HOST: "/pulse/site",
-          BLOG_POSTHOG_COOKIE_DOMAIN: settings.domain,
-          BLOG_POSTHOG_ENVIRONMENT: settings.environment,
-        }),
-  };
+  const env: Record<string, string> = {};
+  if (discordUrl !== undefined) env["BLOG_DISCORD_URL"] = discordUrl;
+  if (crispId !== undefined) env["BLOG_CRISP_WEBSITE_ID"] = crispId;
+  if (posthogKey !== undefined) {
+    env["BLOG_POSTHOG_KEY"] = posthogKey;
+    env["BLOG_POSTHOG_HOST"] = "/pulse/site";
+    env["BLOG_POSTHOG_COOKIE_DOMAIN"] = settings.domain;
+    env["BLOG_POSTHOG_ENVIRONMENT"] = settings.environment;
+  }
+  return env;
 };
 
 const deployDocs = (

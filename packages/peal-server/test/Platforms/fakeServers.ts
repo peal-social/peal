@@ -330,8 +330,13 @@ export const fakeBluesky = (
         };
       }
       case "app.bsky.feed.getPostThread": {
+        interface ThreadViewPost {
+          readonly $type: "app.bsky.feed.defs#threadViewPost";
+          readonly post: ReturnType<typeof postView>;
+          readonly replies: ReadonlyArray<ThreadViewPost>;
+        }
         const uri = request.query.get("uri") ?? "";
-        const node = (at: string): unknown => ({
+        const node = (at: string): ThreadViewPost => ({
           $type: "app.bsky.feed.defs#threadViewPost",
           post: postView(
             at,
@@ -341,7 +346,7 @@ export const fakeBluesky = (
           replies: replies
             .values()
             .filter((each) => each.parent === at)
-            .map((each) => ({
+            .map((each): ThreadViewPost => ({
               $type: "app.bsky.feed.defs#threadViewPost",
               post: postView(
                 each.uri,
@@ -419,12 +424,12 @@ export const fakeMastodon = (origin: string, options: { readonly processing?: bo
     readonly sent?: Record<string, unknown>;
   }
   const statuses: Array<FakeStatus> = [];
-  const accts: Readonly<Record<string, string>> = {
-    "109": "synthetic",
-    "77": "reader@elsewhere.example",
-  };
+  const accts = new Map<string, string>([
+    ["109", "synthetic"],
+    ["77", "reader@elsewhere.example"],
+  ]);
   const mentioned = (text: string) =>
-    Object.entries(accts)
+    Array.from(accts.entries())
       .filter(([, acct]) =>
         new RegExp(`(^|\\s)@${acct.replaceAll(".", "\\.")}(\\s|$)`, "u").test(text),
       )
@@ -520,13 +525,17 @@ export const fakeMastodon = (origin: string, options: { readonly processing?: bo
       reblogs_count: 1,
       replies_count: statuses.filter((each) => each.inReplyTo === status.id && !each.deleted)
         .length,
-      account: { id: status.account, acct: accts[status.account] ?? "someone", display_name: "" },
+      account: {
+        id: status.account,
+        acct: accts.get(status.account) ?? "someone",
+        display_name: "",
+      },
       media_attachments: status.mediaIds.map((id) => ({ id })),
       visibility: status.visibility ?? "public",
       spoiler_text: status.spoiler ?? "",
       sensitive: status.sensitive ?? false,
       poll: status.poll ?? null,
-      mentions: mentioned(status.text).map((id) => ({ id, acct: accts[id] ?? "" })),
+      mentions: mentioned(status.text).map((id) => ({ id, acct: accts.get(id) ?? "" })),
     });
     const live = () => statuses.filter((each) => !each.deleted);
     const descendantsOf = (id: string): Array<FakeStatus> =>
@@ -552,7 +561,7 @@ export const fakeMastodon = (origin: string, options: { readonly processing?: bo
             id: `conv-${key.replaceAll(",", "-")}`,
             accounts: key
               .split(",")
-              .map((id) => ({ id, acct: accts[id] ?? "someone", display_name: "" })),
+              .map((id) => ({ id, acct: accts.get(id) ?? "someone", display_name: "" })),
             last_status: last === undefined ? null : view(last),
             unread: false,
           };

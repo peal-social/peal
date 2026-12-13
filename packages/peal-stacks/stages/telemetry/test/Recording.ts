@@ -39,7 +39,7 @@ export interface RecordingOptions {
 }
 
 /** What a recorded resource answers with: its props and the outputs the program reads. */
-const attributesOf = (options: RecordingOptions, type: string, id: string, props: Props): Props => {
+const attributesOf = (options: RecordingOptions, type: string, id: string, props: Props) => {
   if (type === "Axiom.Dataset")
     return { ...props, id: String(props["name"]), edgeDeploymentUrl: options.edgeUrl };
   if (type === "Axiom.ApiToken")

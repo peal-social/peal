@@ -75,7 +75,7 @@ export class StaffDay extends Domain.Aggregate(
         const users = e.targets.flatMap((target) => (target.type === "user" ? [target.id] : []));
         if (users.length === 0) return { ...s, entries: e.entriesAfter };
         const mark: BanMark = { at: envelope.at, seq: envelope.seq };
-        const heldAt: Record<string, BanMark> = { ...s.heldAt };
+        const heldAt = { ...s.heldAt };
         const held = [...s.held];
         for (const userId of users) {
           if (!held.includes(userId)) held.push(userId);

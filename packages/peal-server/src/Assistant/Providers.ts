@@ -184,18 +184,18 @@ const directHttp: PublicHttp["Service"] = {
 // Images ---------------------------------------------------------------
 
 /** The pixels asked for each aspect, as the images API names a size. */
-const sizes: { readonly [A in ImageAspect]: string } = {
+const sizes = {
   square: "1024x1024",
   landscape: "1536x1024",
   portrait: "1024x1536",
-};
+} satisfies Record<ImageAspect, string>;
 
 /** fal's names of the same shapes. */
-const falSizes: { readonly [A in ImageAspect]: string } = {
+const falSizes = {
   square: "square_hd",
   landscape: "landscape_16_9",
   portrait: "portrait_16_9",
-};
+} satisfies Record<ImageAspect, string>;
 
 const ImagesAnswer = Schema.Struct({
   data: Schema.Array(

@@ -143,13 +143,12 @@ export const makeMicrosoftAdsAdapter = (
   ): Effect.Effect<Record<string, unknown>, ManagementReads | E> =>
     Effect.gen(function* () {
       const encoded = body !== undefined ? json(body) : null;
-      const headers: Record<string, string> = {
-        accept: "application/json",
-        authorization: `Bearer ${Redacted.value(token)}`,
-        DeveloperToken: Redacted.value(settings.developerToken),
-        ...(accountId ? { CustomerAccountId: accountId } : {}),
-        ...(encoded !== null ? encoded.headers : {}),
-      };
+      const headers: Record<string, string> = {};
+      headers["accept"] = "application/json";
+      headers["authorization"] = `Bearer ${Redacted.value(token)}`;
+      headers["DeveloperToken"] = Redacted.value(settings.developerToken);
+      if (accountId) headers["CustomerAccountId"] = accountId;
+      if (encoded !== null) Object.assign(headers, encoded.headers);
       const res = yield* http
         .send({
           url: new URL(`${base}${path}`),
@@ -873,7 +872,7 @@ export const makeMicrosoftAdsAdapter = (
 export const microsoftNetworks: Effect.Effect<{ microsoft?: NetworkAdapter }, never, PlatformHttp> =
   Effect.gen(function* () {
     const settings = yield* microsoftAdsSettings;
-    const entries: { microsoft?: NetworkAdapter } = {};
+    const entries: Partial<Record<"microsoft", NetworkAdapter>> = {};
     if (settings !== null) {
       const http = yield* PlatformHttp;
       entries.microsoft = makeMicrosoftAdsAdapter(settings, http);

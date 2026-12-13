@@ -19,36 +19,36 @@ import { type GroupIdentifyEvent, type ProductEvent, workspaceSubject } from "./
  * `domain_command_executed` on success so all 15 member-facing domains are
  * covered 1:1 without event-volume multiplication.
  */
-const commandLifecycleEvent: Readonly<Record<string, CatalogueEventName>> = {
+const commandLifecycleEvent = new Map<string, CatalogueEventName>([
   // Access
-  "access.createWorkspace": "workspace_created",
-  "access.deleteWorkspace": "workspace_deleted",
-  "access.invite": "member_invited",
-  "access.inviteMember": "member_invited",
-  "access.acceptInvitation": "member_joined",
-  "access.createKey": "api_key_created",
-  "access.issueApiKey": "api_key_created",
-  "access.revokeKey": "api_key_revoked",
-  "access.revokeApiKey": "api_key_revoked",
+  ["access.createWorkspace", "workspace_created"],
+  ["access.deleteWorkspace", "workspace_deleted"],
+  ["access.invite", "member_invited"],
+  ["access.inviteMember", "member_invited"],
+  ["access.acceptInvitation", "member_joined"],
+  ["access.createKey", "api_key_created"],
+  ["access.issueApiKey", "api_key_created"],
+  ["access.revokeKey", "api_key_revoked"],
+  ["access.revokeApiKey", "api_key_revoked"],
   // Publishing
-  "publishing.createPost": "post_created",
-  "publishing.sendPost": "post_created",
-  "publishing.schedulePost": "post_scheduled",
+  ["publishing.createPost", "post_created"],
+  ["publishing.sendPost", "post_created"],
+  ["publishing.schedulePost", "post_scheduled"],
   // Short links
-  "shortLinks.createLink": "short_link_created",
+  ["shortLinks.createLink", "short_link_created"],
   // Webhooks
-  "webhooks.createEndpoint": "webhook_endpoint_created",
+  ["webhooks.createEndpoint", "webhook_endpoint_created"],
   // Ads
-  "ads.requestBoost": "ad_boost_requested",
-  "ads.stopBoost": "ad_boost_stopped",
+  ["ads.requestBoost", "ad_boost_requested"],
+  ["ads.stopBoost", "ad_boost_stopped"],
   // Inbox
-  "inbox.sendBroadcast": "inbox_broadcast_sent",
+  ["inbox.sendBroadcast", "inbox_broadcast_sent"],
   // AI assistant & agent
-  "assistant.requestGeneration": "assistant_generation_completed",
-  "assistant.generate": "assistant_generation_completed",
-  "assistant.make": "assistant_generation_completed",
-  "agent.sendMessage": "agent_message_sent",
-};
+  ["assistant.requestGeneration", "assistant_generation_completed"],
+  ["assistant.generate", "assistant_generation_completed"],
+  ["assistant.make", "assistant_generation_completed"],
+  ["agent.sendMessage", "agent_message_sent"],
+]);
 
 const billingLimitRejections: ReadonlySet<string> = new Set([
   "NoPlace",
@@ -72,6 +72,11 @@ export const emitProductEvents = (
     }
   });
 
+export interface AuditedCommandProductEvents {
+  readonly events: ReadonlyArray<ProductEvent>;
+  readonly groups: ReadonlyArray<GroupIdentifyEvent>;
+}
+
 /**
  * Builds the canonical product event(s) (and optional `$groupidentify`) for
  * one audited member command across all 15 hosted member APIs.
@@ -88,10 +93,7 @@ export const eventsForAuditedCommand = (input: {
   readonly sessionId: PostHogSessionId | undefined;
   readonly commandId: string;
   readonly eventId: string;
-}): {
-  readonly events: ReadonlyArray<ProductEvent>;
-  readonly groups: ReadonlyArray<GroupIdentifyEvent>;
-} => {
+}): AuditedCommandProductEvents => {
   const [rawDomain = "unknown", rawOperation = "unknown"] = input.action.split(".");
   const domain = safeToken(rawDomain);
   const operation = safeToken(rawOperation);
@@ -133,7 +135,7 @@ export const eventsForAuditedCommand = (input: {
     return { events, groups: [] };
   }
 
-  const lifecycle = commandLifecycleEvent[input.action];
+  const lifecycle = commandLifecycleEvent.get(input.action);
   const event = makeEvent(lifecycle ?? "domain_command_executed", envelope, {
     domain,
     operation,

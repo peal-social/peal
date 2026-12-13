@@ -41,7 +41,11 @@ describe("an article's body", () => {
   });
 
   it("refuses a document nested deeper than an article may be", () => {
-    let block: unknown = { type: "paragraph" };
+    interface NestedBlock {
+      readonly type: "paragraph" | "blockquote";
+      readonly content?: ReadonlyArray<NestedBlock>;
+    }
+    let block: NestedBlock = { type: "paragraph" };
     for (let depth = 0; depth < maxBodyDepth + 1; depth += 1)
       block = { type: "blockquote", content: [block] };
     expect(decode({ type: "doc", content: [block] })._tag).toBe("Failure");

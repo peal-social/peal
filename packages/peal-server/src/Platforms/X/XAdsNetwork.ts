@@ -160,11 +160,10 @@ export const makeXAdsAdapter = (
   ): Effect.Effect<Record<string, unknown>, ManagementReads | E> =>
     Effect.gen(function* () {
       const encoded = body !== undefined ? json(body) : null;
-      const headers: Record<string, string> = {
-        accept: "application/json",
-        authorization: `Bearer ${Redacted.value(token)}`,
-        ...(encoded !== null ? encoded.headers : {}),
-      };
+      const headers: Record<string, string> = {};
+      headers["accept"] = "application/json";
+      headers["authorization"] = `Bearer ${Redacted.value(token)}`;
+      if (encoded !== null) Object.assign(headers, encoded.headers);
       const res = yield* http
         .send({
           url: new URL(`${X_ADS_BASE}${path}`),
@@ -925,7 +924,7 @@ export const makeXAdsAdapter = (
 export const xNetworks: Effect.Effect<{ x?: NetworkAdapter }, never, PlatformHttp> = Effect.gen(
   function* () {
     const settings = yield* xAdsSettings;
-    const entries: { x?: NetworkAdapter } = {};
+    const entries: Partial<Record<"x", NetworkAdapter>> = {};
     if (settings !== null) {
       const http = yield* PlatformHttp;
       entries.x = makeXAdsAdapter(settings, http);

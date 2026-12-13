@@ -43,18 +43,18 @@ const answer = (status: number, body: unknown) =>
   HttpServerResponse.jsonUnsafe(body, { status, headers: { "cache-control": "no-store" } });
 
 // The refusals of the session and of `MakeLink`, by their status; any other is the model's own (409).
-const refusalStatus: Readonly<Record<string, number>> = {
-  Unauthorized: 401,
-  WorkspaceNotFound: 404,
-  SecondStepRequired: 403,
-  ImpersonationRefused: 403,
-  MissingPermission: 403,
-  ApprovalNeedsPerson: 403,
-  PostNotFound: 404,
-  PostNotReviewable: 409,
-  TooManyLinks: 409,
-  LinkExists: 409,
-};
+const refusalStatus = new Map<string, number>([
+  ["Unauthorized", 401],
+  ["WorkspaceNotFound", 404],
+  ["SecondStepRequired", 403],
+  ["ImpersonationRefused", 403],
+  ["MissingPermission", 403],
+  ["ApprovalNeedsPerson", 403],
+  ["PostNotFound", 404],
+  ["PostNotReviewable", 409],
+  ["TooManyLinks", 409],
+  ["LinkExists", 409],
+]);
 
 interface ReviewLinkRefusal {
   readonly _tag?: string;
@@ -109,7 +109,7 @@ const makeLink = Effect.gen(function* () {
   if (made._tag === "Failure") {
     const refusal = refusalBody(made.failure);
     return answer(
-      refusalStatus[refusal._tag] ?? (refusal._tag === "RpcClientError" ? 503 : 409),
+      refusalStatus.get(refusal._tag) ?? (refusal._tag === "RpcClientError" ? 503 : 409),
       refusal,
     );
   }

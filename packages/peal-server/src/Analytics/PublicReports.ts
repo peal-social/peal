@@ -51,6 +51,11 @@ export const calendarDaysOf = (range: Range): ReadonlyArray<CalendarDay> => {
   return result;
 };
 
+export interface ResolvedRange {
+  readonly range: Range;
+  readonly invalid: ReturnType<typeof checkRange>;
+}
+
 /**
  * Resolves optional `from` / `to` query parameters against `now`:
  * - neither given: the `defaultAnalyticsRangeDays` ending today (UTC)
@@ -61,7 +66,7 @@ export const resolveRange = (
   now: DateTime.Utc,
   from: CalendarDay | undefined,
   to: CalendarDay | undefined,
-): { readonly range: Range; readonly invalid: ReturnType<typeof checkRange> } => {
+): ResolvedRange => {
   const today = calendarDayOf(now);
   const resolvedTo = to ?? today;
   const resolvedFrom = from ?? shiftDay(resolvedTo, -(defaultAnalyticsRangeDays - 1));
@@ -210,6 +215,11 @@ const compareSortKey = (
   return aTargetId < bTargetId ? -1 : aTargetId > bTargetId ? 1 : 0;
 };
 
+export interface PaginatedPosts {
+  readonly items: ReadonlyArray<AnalyticsPost>;
+  readonly nextCursor: string | null;
+}
+
 /** Filters, sorts, and keyset-paginates analytics posts. */
 export const paginatePosts = (
   posts: ReadonlyArray<AnalyticsPost>,
@@ -219,7 +229,7 @@ export const paginatePosts = (
     readonly cursor: PostsCursorPayload | undefined;
     readonly limit: number;
   },
-): { readonly items: ReadonlyArray<AnalyticsPost>; readonly nextCursor: string | null } => {
+): PaginatedPosts => {
   const { sort, order, cursor, limit } = options;
   const sorted = [...posts].sort((a, b) =>
     compareSortKey(sortKeyOf(a, sort), a.targetId, sortKeyOf(b, sort), b.targetId, order),

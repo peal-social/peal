@@ -88,11 +88,14 @@ const deprecations = (): ReadonlyArray<{
 const httpDate = (iso: string) => DateTime.toDateUtc(DateTime.makeUnsafe(iso)).toUTCString();
 
 /** The headers of a deprecated endpoint: `Deprecation` (RFC 9745), `Sunset` (RFC 8594) and its `Link`. */
-const deprecationHeaders = (notice: DeprecationNotice): Record<string, string> => ({
-  deprecation: `@${Math.floor(DateTime.toEpochMillis(DateTime.makeUnsafe(notice.since)) / 1000)}`,
-  ...(notice.sunset === undefined ? {} : { sunset: httpDate(notice.sunset) }),
-  ...(notice.link === undefined ? {} : { link: `<${notice.link}>; rel="deprecation"` }),
-});
+const deprecationHeaders = (notice: DeprecationNotice) => {
+  const headers: Record<string, string> = {};
+  headers["deprecation"] =
+    `@${Math.floor(DateTime.toEpochMillis(DateTime.makeUnsafe(notice.since)) / 1000)}`;
+  if (notice.sunset !== undefined) headers["sunset"] = httpDate(notice.sunset);
+  if (notice.link !== undefined) headers["link"] = `<${notice.link}>; rel="deprecation"`;
+  return headers;
+};
 
 const decoder = new TextDecoder();
 
@@ -274,18 +277,17 @@ export const AnswersLive = HttpRouter.middleware(
             (request.method === "GET" || request.method === "HEAD") &&
             path === "/api/v1/openapi.json" &&
             answered.status === 200;
-          const headers: Record<string, string> = {
-            "x-request-id": requestId,
-            [apiVersionHeader]: apiVersion,
-            ...(notice === undefined ? {} : deprecationHeaders(notice.notice)),
-            ...(answered.headers["cache-control"] === undefined
-              ? {
-                  "cache-control": isOpenApiDoc
-                    ? "public, max-age=300, stale-while-revalidate=3600"
-                    : "private, no-store",
-                }
-              : {}),
-          };
+          const headers: Record<string, string> = {};
+          headers["x-request-id"] = requestId;
+          headers[apiVersionHeader] = apiVersion;
+          if (notice !== undefined) {
+            Object.assign(headers, deprecationHeaders(notice.notice));
+          }
+          if (answered.headers["cache-control"] === undefined) {
+            headers["cache-control"] = isOpenApiDoc
+              ? "public, max-age=300, stale-while-revalidate=3600"
+              : "private, no-store";
+          }
           return HttpServerResponse.setHeaders(answered, headers);
         };
         return annotated(

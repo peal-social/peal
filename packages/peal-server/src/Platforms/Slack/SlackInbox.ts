@@ -119,10 +119,13 @@ const SlackUserInfoAnswer = Schema.Struct({
   ),
 });
 
+export interface SlackTarget {
+  readonly channel: string;
+  readonly threadTs: string | undefined;
+}
+
 /** Splits `"C123:1700000000.000100"` into `{ channel, threadTs }`, or `{ channel, threadTs: undefined }`. */
-export const parseSlackTarget = (
-  platformConversationId: string,
-): { readonly channel: string; readonly threadTs: string | undefined } => {
+export const parseSlackTarget = (platformConversationId: string): SlackTarget => {
   const idx = platformConversationId.indexOf(":");
   if (idx === -1) return { channel: platformConversationId.trim(), threadTs: undefined };
   const channel = platformConversationId.slice(0, idx).trim();

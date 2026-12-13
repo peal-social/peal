@@ -10,7 +10,7 @@ export const AdLookbackWindow = Schema.Literals(["1d", "3d", "7d", "14d", "30d"]
 export type AdLookbackWindow = typeof AdLookbackWindow.Type;
 
 /** Number of days corresponding to each lookback window literal. */
-export const lookbackWindowToDays: { readonly [K in AdLookbackWindow]: number } = {
+export const lookbackWindowToDays: Readonly<Record<AdLookbackWindow, number>> = {
   "1d": 1,
   "3d": 3,
   "7d": 7,

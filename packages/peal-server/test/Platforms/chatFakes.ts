@@ -96,31 +96,35 @@ export const fakeTelegram = () => {
   let revoked = false;
   // The bot was removed from the chats, or may no longer post there: Telegram's 403.
   let kicked = false;
-  const chats: Record<
-    string,
-    {
-      readonly id: number;
-      readonly type: string;
-      readonly title?: string;
-      readonly username?: string;
-    }
-  > = {
-    "@peal_synthetic": {
-      id: -1001234,
-      type: "channel",
-      title: "Peal synthetic",
-      username: "peal_synthetic",
-    },
-    "-1001234": {
-      id: -1001234,
-      type: "channel",
-      title: "Peal synthetic",
-      username: "peal_synthetic",
-    },
-    "@peal_readers": { id: -1005678, type: "supergroup", title: "Peal readers" },
-    "@someone": { id: 42, type: "private" },
-    "@peal_muted": { id: -1009999, type: "channel", title: "Muted" },
-  };
+  interface FakeTelegramChat {
+    readonly id: number;
+    readonly type: string;
+    readonly title?: string;
+    readonly username?: string;
+  }
+  const chats = new Map<string, FakeTelegramChat>([
+    [
+      "@peal_synthetic",
+      {
+        id: -1001234,
+        type: "channel",
+        title: "Peal synthetic",
+        username: "peal_synthetic",
+      },
+    ],
+    [
+      "-1001234",
+      {
+        id: -1001234,
+        type: "channel",
+        title: "Peal synthetic",
+        username: "peal_synthetic",
+      },
+    ],
+    ["@peal_readers", { id: -1005678, type: "supergroup", title: "Peal readers" }],
+    ["@someone", { id: 42, type: "private" }],
+    ["@peal_muted", { id: -1009999, type: "channel", title: "Muted" }],
+  ]);
   const ok = (result: unknown): Reply => ({ status: 200, body: { ok: true, result } });
   const refused = (status: number, parameters?: unknown): Reply => ({
     status,
@@ -132,7 +136,7 @@ export const fakeTelegram = () => {
     },
   });
   const chatOf = (id: string) =>
-    chats[id] ?? Object.values(chats).find((chat) => String(chat.id) === id);
+    chats.get(id) ?? Array.from(chats.values()).find((chat) => String(chat.id) === id);
   const messageOf = (
     chat: { readonly id: number; readonly type: string; readonly username?: string },
     id: number,

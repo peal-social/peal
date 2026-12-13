@@ -47,20 +47,20 @@ export type Failed =
   | { readonly _tag: "Unreadable" };
 
 // The status of each of core's classes for a failed response.
-const statusOfClass: Readonly<Record<string, number>> = {
-  BadRequest: 400,
-  Unauthorized: 401,
-  Forbidden: 403,
-  NotFound: 404,
-  Conflict: 409,
-  UnprocessableEntity: 422,
-  Locked: 423,
-  TooManyRequests: 429,
-  InternalServerError: 500,
-  BadGateway: 502,
-  ServiceUnavailable: 503,
-  GatewayTimeout: 504,
-};
+const statusOfClass: ReadonlyMap<string, number> = new Map([
+  ["BadRequest", 400],
+  ["Unauthorized", 401],
+  ["Forbidden", 403],
+  ["NotFound", 404],
+  ["Conflict", 409],
+  ["UnprocessableEntity", 422],
+  ["Locked", 423],
+  ["TooManyRequests", 429],
+  ["InternalServerError", 500],
+  ["BadGateway", 502],
+  ["ServiceUnavailable", 503],
+  ["GatewayTimeout", 504],
+]);
 
 /**
  * Google's error envelope (`{ error: { code, status, errors, details } }`),
@@ -143,7 +143,7 @@ export const failedOf = (error: { readonly _tag: string }): Failed => {
   if (error._tag === "GCPParseError") return { _tag: "Unreadable" };
   const none: typeof Fields.Type = {};
   const fields = Option.getOrElse(Schema.decodeUnknownOption(Fields)(error), () => none);
-  const classStatus = statusOfClass[error._tag];
+  const classStatus = statusOfClass.get(error._tag);
   if (classStatus !== undefined) return answered(classStatus, fields.body, retryAfterOf(error));
   if (error._tag === "UnknownGCPError")
     return answered(typeof fields.status === "number" ? fields.status : 0, fields.body, null);

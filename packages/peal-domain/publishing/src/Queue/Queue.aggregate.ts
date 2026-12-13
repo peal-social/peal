@@ -111,21 +111,19 @@ const byTimeThenId = (one: Held, other: Held): number =>
   DateTime.toEpochMillis(one.at) - DateTime.toEpochMillis(other.at) ||
   (one.postId < other.postId ? -1 : one.postId > other.postId ? 1 : 0);
 
+export interface PreviewSlots {
+  readonly slots: ReadonlyArray<PreviewSlot>;
+  readonly free: ReadonlyArray<PreviewSlot>;
+  readonly occupied: ReadonlyArray<PreviewSlot>;
+}
+
 /**
  * The next `count` free slots of a queue strictly after `now` (within
  * `horizonDays`), its future occupied slots, and the chronological merged
  * timeline covering up through the last returned free slot (or all future
  * occupied slots when no free slots exist). Never mutates or locks anything.
  */
-export const previewSlotsOf = (
-  queue: Kept,
-  now: DateTime.Utc,
-  count: number,
-): {
-  readonly slots: ReadonlyArray<PreviewSlot>;
-  readonly free: ReadonlyArray<PreviewSlot>;
-  readonly occupied: ReadonlyArray<PreviewSlot>;
-} => {
+export const previewSlotsOf = (queue: Kept, now: DateTime.Utc, count: number): PreviewSlots => {
   const occupied = queue.held
     .filter((held) => DateTime.isGreaterThan(held.at, now))
     .toSorted(byTimeThenId)

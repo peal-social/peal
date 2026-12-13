@@ -235,16 +235,24 @@ export const wordpressSite = (settings: WordPressSiteSettings) =>
         const categories = yield* termIds(routes, "categories", content.categories);
         const tags = yield* termIds(routes, "tags", content.tags);
         const leavesEmptyOut = mode !== "change";
-        const fields: Record<string, unknown> = {
+        type WordPressPostFields = {
+          title: string;
+          content: string;
+          excerpt: string;
+          featured_media: number;
+          categories?: ReadonlyArray<number>;
+          tags?: ReadonlyArray<number>;
+        };
+        const fields: WordPressPostFields = {
           title: siteTitle(content),
           content: articleHtml(content.body, urlsOf(addresses)),
           // None removes the site's, as a change on the site must.
           excerpt: content.excerpt === null ? "" : escapeHtml(content.excerpt),
           featured_media: cover === undefined ? 0 : Number(cover.siteMediaId),
-          // A new post naming no category takes the site's default one, which an empty list would take away.
-          ...(leavesEmptyOut && categories.length === 0 ? {} : { categories }),
-          ...(leavesEmptyOut && tags.length === 0 ? {} : { tags }),
         };
+        // A new post naming no category takes the site's default one, which an empty list would take away.
+        if (!leavesEmptyOut || categories.length > 0) fields.categories = categories;
+        if (!leavesEmptyOut || tags.length > 0) fields.tags = tags;
         if (mode !== "create") return fields;
         if (content.siteStatus === "future" && scheduledAt !== null)
           return { ...fields, status: "future", date_gmt: isoGmt(scheduledAt) };

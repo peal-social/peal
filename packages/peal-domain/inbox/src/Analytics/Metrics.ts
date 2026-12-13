@@ -71,15 +71,15 @@ export const isValidTimeZone = (timeZone: string): boolean => {
   }
 };
 
-const weekdayIndex: Readonly<Record<string, number>> = {
-  Sun: 0,
-  Mon: 1,
-  Tue: 2,
-  Wed: 3,
-  Thu: 4,
-  Fri: 5,
-  Sat: 6,
-};
+const weekdayIndex = new Map<string, number>([
+  ["Sun", 0],
+  ["Mon", 1],
+  ["Tue", 2],
+  ["Wed", 3],
+  ["Thu", 4],
+  ["Fri", 5],
+  ["Sat", 6],
+]);
 
 const zonedPartsOf = (at: DateTime.Utc, timeZone: string) => {
   const formatter = new Intl.DateTimeFormat("en-US", {
@@ -94,7 +94,7 @@ const zonedPartsOf = (at: DateTime.Utc, timeZone: string) => {
   const parts = formatter.formatToParts(DateTime.toDateUtc(at));
   const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
   const date = `${get("year")}-${get("month")}-${get("day")}`;
-  const dayOfWeek = weekdayIndex[get("weekday")] ?? 0;
+  const dayOfWeek = weekdayIndex.get(get("weekday")) ?? 0;
   const hour = Number.parseInt(get("hour"), 10) % 24;
   return { date, dayOfWeek, hour };
 };
@@ -191,11 +191,16 @@ export interface HeatmapCell {
   readonly mentions: number;
 }
 
+export interface HeatmapReport {
+  readonly total: number;
+  readonly cells: ReadonlyArray<HeatmapCell>;
+}
+
 /** 7 (Sun=0..Sat=6) x 24 (0..23) activity heatmap in `timeZone`. */
 export const computeHeatmap = (
   events: ReadonlyArray<InboxActivityEvent>,
   timeZone: string,
-): { readonly total: number; readonly cells: ReadonlyArray<HeatmapCell> } => {
+): HeatmapReport => {
   const grid: Array<{
     dayOfWeek: number;
     hour: number;

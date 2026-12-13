@@ -270,17 +270,25 @@ const toManagedAd = (row: Record<string, unknown>, fallbackId = ""): ManagedAd =
   createdAt: parseUtc(row["create_time"]),
 });
 
-const toTargetingSpecPayload = (targeting: AdTargetingSpec): Record<string, unknown> => ({
-  ...(targeting.countries && targeting.countries.length > 0
-    ? { location_ids: targeting.countries }
-    : {}),
-  ...(targeting.interestIds && targeting.interestIds.length > 0
-    ? { interest_keyword_ids: targeting.interestIds }
-    : {}),
-  ...(targeting.customAudienceIds && targeting.customAudienceIds.length > 0
-    ? { audience_ids: targeting.customAudienceIds }
-    : {}),
-});
+type TikTokTargetingSpecPayload = {
+  location_ids?: Array<string>;
+  interest_keyword_ids?: Array<string>;
+  audience_ids?: Array<string>;
+};
+
+const toTargetingSpecPayload = (targeting: AdTargetingSpec): TikTokTargetingSpecPayload => {
+  const payload: TikTokTargetingSpecPayload = {};
+  if (targeting.countries && targeting.countries.length > 0) {
+    payload.location_ids = [...targeting.countries];
+  }
+  if (targeting.interestIds && targeting.interestIds.length > 0) {
+    payload.interest_keyword_ids = [...targeting.interestIds];
+  }
+  if (targeting.customAudienceIds && targeting.customAudienceIds.length > 0) {
+    payload.audience_ids = [...targeting.customAudienceIds];
+  }
+  return payload;
+};
 
 const toInsightRow = (
   row: Record<string, unknown>,
@@ -1455,7 +1463,7 @@ export const makeTikTokAdsAdapter = (
 export const tiktokNetworks: Effect.Effect<{ tiktok?: NetworkAdapter }, never, PlatformHttp> =
   Effect.gen(function* () {
     const settings = yield* tiktokAdsSettings;
-    const entries: { tiktok?: NetworkAdapter } = {};
+    const entries: Partial<Record<"tiktok", NetworkAdapter>> = {};
     if (settings !== null) {
       const http = yield* PlatformHttp;
       entries.tiktok = makeTikTokAdsAdapter(settings, http);

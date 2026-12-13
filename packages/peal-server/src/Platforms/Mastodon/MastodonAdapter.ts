@@ -133,13 +133,13 @@ export const instanceOf = (named: string): Option.Option<string> => {
 };
 
 /** The entities a status's HTML escapes, each decoded once. */
-const entities: Readonly<Record<string, string>> = {
-  "&amp;": "&",
-  "&lt;": "<",
-  "&gt;": ">",
-  "&quot;": '"',
-  "&#39;": "'",
-};
+const entities: ReadonlyMap<string, string> = new Map([
+  ["&amp;", "&"],
+  ["&lt;", "<"],
+  ["&gt;", ">"],
+  ["&quot;", '"'],
+  ["&#39;", "'"],
+]);
 
 /**
  * A status's HTML without its tags: each tag removed, then any `<` left
@@ -154,7 +154,7 @@ const withoutTags = (html: string): string => html.replace(/<[^>]*>/gu, "").repl
 const textOf = (html: string) =>
   withoutTags(html.replace(/<br\s*\/?>/giu, "\n").replace(/<\/p>\s*<p>/giu, "\n\n")).replace(
     /&(?:amp|lt|gt|quot|#39);/gu,
-    (entity) => entities[entity] ?? entity,
+    (entity) => entities.get(entity) ?? entity,
   );
 
 /**

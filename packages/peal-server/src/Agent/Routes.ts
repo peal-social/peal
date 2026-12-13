@@ -71,13 +71,13 @@ const services = Effect.context<
   | Domain.Api.ClientKey<"agent">
 >();
 
-const refusalStatus: Readonly<Record<string, number>> = {
-  Unauthorized: 401,
-  WorkspaceNotFound: 404,
-  SecondStepRequired: 403,
-  MissingPermission: 403,
-  ImpersonationRefused: 403,
-};
+const refusalStatus = new Map<string, number>([
+  ["Unauthorized", 401],
+  ["WorkspaceNotFound", 404],
+  ["SecondStepRequired", 403],
+  ["MissingPermission", 403],
+  ["ImpersonationRefused", 403],
+]);
 
 /**
  * `POST /api/assistant/suggestions` with `Peal-Workspace`: a suggestion on
@@ -95,7 +95,7 @@ const suggestion = Effect.gen(function* () {
     .authenticate(request.headers, { write: true })
     .pipe(Effect.result);
   if (actor._tag === "Failure")
-    return answer(refusalStatus[actor.failure._tag] ?? 403, { _tag: actor.failure._tag });
+    return answer(refusalStatus.get(actor.failure._tag) ?? 403, { _tag: actor.failure._tag });
   return yield* suggestAs(
     actor.success,
     body.value.requestId,
@@ -166,7 +166,7 @@ const sealProviderKey = Effect.gen(function* () {
     .authenticate(request.headers, { write: true })
     .pipe(Effect.result);
   if (actor._tag === "Failure")
-    return answer(refusalStatus[actor.failure._tag] ?? 403, { _tag: actor.failure._tag });
+    return answer(refusalStatus.get(actor.failure._tag) ?? 403, { _tag: actor.failure._tag });
   const caller = actor.success;
   const impersonated =
     caller._tag === "Member" &&
@@ -222,7 +222,7 @@ const transcript = Effect.gen(function* () {
   }).pipe(Effect.result);
   if (judged._tag === "Failure") {
     const tag = "_tag" in judged.failure ? String(judged.failure._tag) : "ConversationNotFound";
-    return answer(refusalStatus[tag] ?? 404, { _tag: tag });
+    return answer(refusalStatus.get(tag) ?? 404, { _tag: tag });
   }
   if (judged.success === null || judged.success.userId === null)
     return answer(404, { _tag: "ConversationNotFound" });

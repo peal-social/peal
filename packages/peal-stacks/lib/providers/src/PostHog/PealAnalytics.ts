@@ -62,13 +62,15 @@ export const pealProjectPrivacySettings = (stage: PealPostHogStage): ManagedSett
   recording_domains: [],
 });
 
-/** Canonical internal/excluded traffic filter cohort (non-PII property based). */
-export const pealInternalCohortSpec: {
+export interface PealCohortSpec {
   readonly id: string;
   readonly name: string;
   readonly description: string;
   readonly filters: Cohorts.CohortFilters;
-} = {
+}
+
+/** Canonical internal/excluded traffic filter cohort (non-PII property based). */
+export const pealInternalCohortSpec: PealCohortSpec = {
   id: "InternalTraffic",
   name: "Peal Internal & Synthetic Traffic",
   description:

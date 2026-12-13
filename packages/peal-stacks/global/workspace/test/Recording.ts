@@ -25,9 +25,15 @@ export interface Recorded {
   readonly removalPolicy: string | undefined;
 }
 
-type Props = Readonly<Record<string, unknown>>;
+interface RecordedProps {
+  readonly [key: string]: unknown;
+}
 
-const identifiers: Readonly<Record<string, (id: string, props: Props) => Props>> = {
+interface IdentifierRegistry {
+  readonly [type: string]: (id: string, props: RecordedProps) => RecordedProps;
+}
+
+const identifiers: IdentifierRegistry = {
   "GoogleWorkspace.GmailForwarding": () => ({
     verificationStatus: "accepted",
     enabled: true,
@@ -40,7 +46,7 @@ const identifiers: Readonly<Record<string, (id: string, props: Props) => Props>>
   }),
 };
 
-const attributesOf = (type: string, id: string, props: Props): Props => ({
+const attributesOf = (type: string, id: string, props: RecordedProps): RecordedProps => ({
   ...props,
   ...identifiers[type]?.(id, props),
 });
@@ -48,7 +54,8 @@ const attributesOf = (type: string, id: string, props: Props): Props => ({
 const recordingProvider = <R extends ResourceLike>(type: string): ProviderService<R> => ({
   list: () => Effect.succeed([]),
   read: () => Effect.undefined,
-  reconcile: ({ id, news }) => Effect.succeed(attributesOf(type, id, (news ?? {}) as Props) as any),
+  reconcile: ({ id, news }) =>
+    Effect.succeed(attributesOf(type, id, (news ?? {}) as RecordedProps) as any),
   delete: () => Effect.void,
 });
 

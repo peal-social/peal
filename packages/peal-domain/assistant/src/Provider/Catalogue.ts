@@ -57,7 +57,7 @@ const text: ReadonlyArray<ProviderId> = [
 ];
 
 /** Which providers offer each use, as the old catalogue listed them. */
-export const offers: { readonly [U in Use]: ReadonlyArray<ProviderId> } = {
+export const offers: Readonly<Record<Use, ReadonlyArray<ProviderId>>> = {
   text,
   image: ["openai", "google", "xai", "togetherai", "openai-compatible", "fal"],
   video: ["google", "xai"],
@@ -74,7 +74,7 @@ export const offersUse = (provider: ProviderId, use: Use): boolean =>
  * Each provider's own address: where a connection goes unless a proxy is
  * named. `openai-compatible` has none, so a connection names one.
  */
-export const homeOf: { readonly [P in ProviderId]: string | null } = {
+export const homeOf: Readonly<Record<ProviderId, string | null>> = {
   anthropic: "https://api.anthropic.com",
   openai: "https://api.openai.com/v1",
   google: "https://generativelanguage.googleapis.com/v1beta",
@@ -97,7 +97,7 @@ export const homeOf: { readonly [P in ProviderId]: string | null } = {
  * says (their client libraries send to their own hosts): Shotstack's
  * production API or its sandbox, ElevenLabs and fal.
  */
-export const fixedAddresses: { readonly [P in ProviderId]?: ReadonlyArray<string> } = {
+export const fixedAddresses: Readonly<Partial<Record<ProviderId, ReadonlyArray<string>>>> = {
   elevenlabs: ["https://api.elevenlabs.io"],
   fal: ["https://fal.run"],
   shotstack: ["https://api.shotstack.io/edit/v1", "https://api.shotstack.io/edit/stage"],

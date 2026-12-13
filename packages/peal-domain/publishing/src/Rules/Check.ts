@@ -47,14 +47,13 @@ interface On {
 
 const at = (on: On, part: number): On => (part === 0 ? on : { ...on, part });
 
-/** The social accounts and files the post names: what `LookUp` asks `Directory` for. */
-export const namedBy = (
-  content: Content,
-  targets: ReadonlyArray<Destination>,
-): {
+export interface NamedResources {
   readonly socialAccountIds: ReadonlyArray<SocialAccountId>;
   readonly assetIds: ReadonlyArray<MediaAssetId>;
-} => ({
+}
+
+/** The social accounts and files the post names: what `LookUp` asks `Directory` for. */
+export const namedBy = (content: Content, targets: ReadonlyArray<Destination>): NamedResources => ({
   socialAccountIds: targets.map((target) => target.socialAccountId),
   assetIds: [
     ...new Set([

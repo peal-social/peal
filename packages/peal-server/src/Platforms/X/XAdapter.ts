@@ -138,11 +138,13 @@ const categoryOf = (file: { readonly kind: string; readonly contentType: string 
   return file.kind === "image" && imageTypes.has(file.contentType) ? "tweet_image" : null;
 };
 
+interface PostOptions {
+  readonly fields: Partial<CreatePostsRequest>;
+  readonly optioned: boolean;
+}
+
 /** The post's body fields its options give, each only where it says more than X's default. */
-const withOptions = (
-  call: PublishCall,
-  hasMedia: boolean,
-): { readonly fields: Partial<CreatePostsRequest>; readonly optioned: boolean } => {
+const withOptions = (call: PublishCall, hasMedia: boolean): PostOptions => {
   const options: XOptions | undefined = call.options?.platform === "x" ? call.options : undefined;
   if (options === undefined) return { fields: {}, optioned: false };
   const first = call.replyTo === null;

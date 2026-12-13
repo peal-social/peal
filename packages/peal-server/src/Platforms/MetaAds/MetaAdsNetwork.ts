@@ -128,18 +128,18 @@ const accountStatuses: ReadonlyMap<number, AccountStatus> = new Map([
 ]);
 
 // `effective_status` of a campaign.
-const campaignStatuses: Readonly<Record<string, Campaign["status"]>> = {
-  ACTIVE: "active",
-  PAUSED: "paused",
-  CAMPAIGN_PAUSED: "paused",
-  ADSET_PAUSED: "paused",
-  PENDING_REVIEW: "inReview",
-  PREAPPROVED: "inReview",
-  IN_PROCESS: "inReview",
-  DISAPPROVED: "rejected",
-  ARCHIVED: "archived",
-  DELETED: "archived",
-};
+const campaignStatuses: ReadonlyMap<string, Campaign["status"]> = new Map([
+  ["ACTIVE", "active"],
+  ["PAUSED", "paused"],
+  ["CAMPAIGN_PAUSED", "paused"],
+  ["ADSET_PAUSED", "paused"],
+  ["PENDING_REVIEW", "inReview"],
+  ["PREAPPROVED", "inReview"],
+  ["IN_PROCESS", "inReview"],
+  ["DISAPPROVED", "rejected"],
+  ["ARCHIVED", "archived"],
+  ["DELETED", "archived"],
+]);
 
 // Meta's "Currencies" page: amounts in the currency's smallest denomination,
 // a hundredth for most (offset 100) and the unit itself for these (offset 1).
@@ -607,7 +607,7 @@ export const metaAdsNetwork = (settings: MetaAdsSettings) =>
             campaigns.push({
               campaignId: idOf(row.id),
               name: nameText(row.name, idOf(row.id), 1024),
-              status: campaignStatuses[row.effective_status ?? row.status ?? ""] ?? "other",
+              status: campaignStatuses.get(row.effective_status ?? row.status ?? "") ?? "other",
             });
           }
           after = nextCursor(listed.paging);

@@ -52,11 +52,13 @@ export const signUp = (name: string) =>
   }).pipe(Effect.orDie);
 
 /** What a browser sends with its session: the cookie, the page's origin, and the workspace it acts in. */
-export const browser = (person: Person, workspaceId?: string): Record<string, string> => ({
-  cookie: person.cookie,
-  origin,
-  ...(workspaceId === undefined ? {} : { [workspaceHeader]: workspaceId }),
-});
+export const browser = (person: Person, workspaceId?: string) => {
+  const headers: Record<string, string> = {};
+  headers["cookie"] = person.cookie;
+  headers["origin"] = origin;
+  if (workspaceId !== undefined) headers[workspaceHeader] = workspaceId;
+  return headers;
+};
 
 /** A slug made from any id: lower case, other characters as hyphens, 48 at most. */
 export const slugOf = (id: string) =>
@@ -111,5 +113,5 @@ export const secretOf = (maker: Person, workspaceId: string, permissions: Readon
 /** The same, as the header that presents it. */
 export const keyOf = (maker: Person, workspaceId: string, permissions: ReadonlyArray<string>) =>
   secretOf(maker, workspaceId, permissions).pipe(
-    Effect.map((key): Record<string, string> => ({ authorization: `Bearer ${key}` })),
+    Effect.map((key) => ({ authorization: `Bearer ${key}` })),
   );

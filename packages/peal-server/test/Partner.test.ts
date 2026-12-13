@@ -163,10 +163,12 @@ const issue = (
     headers,
   );
 
-const bearer = (key: string, workspaceId?: string): Record<string, string> => ({
-  authorization: `Bearer ${key}`,
-  ...(workspaceId === undefined ? {} : { "peal-workspace": workspaceId }),
-});
+const bearer = (key: string, workspaceId?: string) => {
+  const headers: Record<string, string> = {};
+  headers["authorization"] = `Bearer ${key}`;
+  if (workspaceId !== undefined) headers["peal-workspace"] = workspaceId;
+  return headers;
+};
 
 const until = <A, E, R>(read: Effect.Effect<A, E, R>, done: (a: A) => boolean) =>
   read.pipe(

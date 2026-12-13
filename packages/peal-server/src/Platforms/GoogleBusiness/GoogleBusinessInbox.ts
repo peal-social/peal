@@ -33,7 +33,13 @@ import { locationPath } from "./GoogleBusinessAdapter.ts";
 export const reviewsPageSize = 50;
 export const reviewsPagesPerRead = 10;
 
-const ratings: Readonly<Record<string, number>> = { ONE: 1, TWO: 2, THREE: 3, FOUR: 4, FIVE: 5 };
+const ratings: ReadonlyMap<string, number> = new Map([
+  ["ONE", 1],
+  ["TWO", 2],
+  ["THREE", 3],
+  ["FOUR", 4],
+  ["FIVE", 5],
+]);
 
 // Decoded one by one, so a review Peal cannot read is passed over and the read is not complete.
 const ReviewJson = Schema.Struct({
@@ -55,7 +61,7 @@ const decodeReview = Schema.decodeUnknownOption(ReviewJson);
 /** A review as the inbox keeps it, when it is the location's and has a rating and a time Peal reads. */
 const readingOf = (location: string, raw: unknown): Option.Option<ReadReview> =>
   Option.flatMap(decodeReview(raw), (review) => {
-    const stars = ratings[review.starRating ?? ""];
+    const stars = ratings.get(review.starRating ?? "");
     const updatedAt = DateTime.make(review.updateTime);
     if (
       !review.name.startsWith(`${location}/reviews/`) ||

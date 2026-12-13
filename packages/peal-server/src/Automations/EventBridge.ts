@@ -57,10 +57,7 @@ export const automationsEventSlot = () => {
 };
 
 /** Maps a webhook catalogue payload `{ type, data }` to dotted fact objects for condition evaluation. */
-export const factsFromAnnouncement = (
-  type: string,
-  data: Readonly<Record<string, unknown>>,
-): Readonly<Record<string, unknown>> => {
+export const factsFromAnnouncement = (type: string, data: Readonly<Record<string, unknown>>) => {
   if (type.startsWith("post.")) {
     return {
       post: {

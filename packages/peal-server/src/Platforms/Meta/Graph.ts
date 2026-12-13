@@ -163,20 +163,20 @@ const errorOf = (body: unknown) =>
   });
 
 // The status of each of core's classes for a failed response.
-const statusOfClass: Readonly<Record<string, number>> = {
-  BadRequest: 400,
-  Unauthorized: 401,
-  Forbidden: 403,
-  NotFound: 404,
-  Conflict: 409,
-  UnprocessableEntity: 422,
-  Locked: 423,
-  TooManyRequests: 429,
-  InternalServerError: 500,
-  BadGateway: 502,
-  ServiceUnavailable: 503,
-  GatewayTimeout: 504,
-};
+const statusOfClass: ReadonlyMap<string, number> = new Map([
+  ["BadRequest", 400],
+  ["Unauthorized", 401],
+  ["Forbidden", 403],
+  ["NotFound", 404],
+  ["Conflict", 409],
+  ["UnprocessableEntity", 422],
+  ["Locked", 423],
+  ["TooManyRequests", 429],
+  ["InternalServerError", 500],
+  ["BadGateway", 502],
+  ["ServiceUnavailable", 503],
+  ["GatewayTimeout", 504],
+]);
 
 const Fields = Schema.Struct({
   status: Schema.optional(Schema.Finite),
@@ -216,7 +216,7 @@ export const failedOf = (error: { readonly _tag: string }): Failed => {
     Schema.decodeUnknownOption(Fields)(error),
     (): typeof Fields.Type => ({}),
   );
-  const status = statusOfClass[error._tag] ?? fields.status;
+  const status = statusOfClass.get(error._tag) ?? fields.status;
   if (status === undefined) {
     // The SDK could not make the request (its input, its configuration): nothing left.
     return { _tag: "NoAnswer", noAnswer: { _tag: "NoAnswer", sent: "unsent", reason: null } };

@@ -121,12 +121,16 @@ const writeMeta = (
   workspaceBinding: options.workspaceBinding ?? "none",
 });
 
+export interface ToolMetaCatalog {
+  readonly [toolName: string]: ToolMeta;
+}
+
 /**
  * Authoritative metadata for every MCP tool registered by `PealMcp`.
  * Core tier stays strictly <= 35 tools so Claude, OpenAI, Cursor, and generic directory scanners
  * pass tool-count, token-frugality, annotation, and policy checks simultaneously.
  */
-export const toolMeta: Readonly<Record<string, ToolMeta>> = {
+export const toolMeta: ToolMetaCatalog = {
   // Workspace (1 core)
   workspace_Current_get: coreRead("Get Current Workspace", "workspace"),
 
@@ -532,9 +536,11 @@ export const toolMeta: Readonly<Record<string, ToolMeta>> = {
   webhooks_List_ask: extendedRead("List Webhook Deliveries", "webhooks"),
 };
 
-type JsonObject = Record<string, unknown>;
+export interface JsonSchemaObject {
+  [key: string]: unknown;
+}
 
-const isRecord = (value: unknown): value is JsonObject =>
+const isRecord = (value: unknown): value is JsonSchemaObject =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 const isSpecialNumberUnionMember = (node: unknown): boolean => {
@@ -550,17 +556,7 @@ const isSpecialNumberUnionMember = (node: unknown): boolean => {
 
 const isEmptySchema = (node: unknown): boolean => isRecord(node) && Object.keys(node).length === 0;
 
-/**
- * Recursively strips JSON Schema features that break Claude, ChatGPT, Codex, Cursor, or Gemini
- * MCP schema validators: `$ref`/`$defs`, `not`, empty `{}` schemas, and Effect's `Infinity`/`NaN`
- * number unions.
- */
-const sanitizeSchemaNode = (node: unknown, depth: number): unknown => {
-  if (Array.isArray(node)) {
-    return node.map((item) => sanitizeSchemaNode(item, depth + 1));
-  }
-  if (!isRecord(node)) return node;
-
+const sanitizeSchemaObject = (node: JsonSchemaObject, depth: number): JsonSchemaObject => {
   // Replace externalized `$ref`s (TargetOptions / Suspend_ rich-text AST) with compact open objects
   // while keeping full runtime schema validation inside the Alchemy Domain handler.
   if (typeof node["$ref"] === "string") {
@@ -579,11 +575,12 @@ const sanitizeSchemaNode = (node: unknown, depth: number): unknown => {
 
   // Cap pathological recursion depth safely.
   if (depth >= 8 && node["type"] === "object") {
-    return {
+    const capped: JsonSchemaObject = {
       type: "object",
       additionalProperties: true,
-      ...(typeof node["description"] === "string" ? { description: node["description"] } : {}),
     };
+    if (typeof node["description"] === "string") capped["description"] = node["description"];
+    return capped;
   }
 
   // Simplify `anyOf` by removing Infinity/NaN string enums and empty `{}` schemas.
@@ -596,19 +593,20 @@ const sanitizeSchemaNode = (node: unknown, depth: number): unknown => {
       return description === undefined ? filtered[0] : { ...filtered[0], description };
     }
     if (filtered.length > 1) {
-      return {
-        anyOf: filtered,
-        ...(description === undefined ? {} : { description }),
-      };
+      const union: JsonSchemaObject = { anyOf: filtered };
+      if (description !== undefined) union["description"] = description;
+      return union;
     }
-    return { type: "string", ...(description === undefined ? {} : { description }) };
+    const fallback: JsonSchemaObject = { type: "string" };
+    if (description !== undefined) fallback["description"] = description;
+    return fallback;
   }
 
-  const out: JsonObject = {};
+  const out: JsonSchemaObject = {};
   for (const [key, value] of Object.entries(node)) {
     if (key === "$defs" || key === "not") continue;
     if (key === "properties" && isRecord(value)) {
-      const cleanedProps: JsonObject = {};
+      const cleanedProps: JsonSchemaObject = {};
       for (const [propName, propSchema] of Object.entries(value)) {
         cleanedProps[propName] = isEmptySchema(propSchema)
           ? { type: "string" }
@@ -630,6 +628,19 @@ const sanitizeSchemaNode = (node: unknown, depth: number): unknown => {
   return out;
 };
 
+/**
+ * Recursively strips JSON Schema features that break Claude, ChatGPT, Codex, Cursor, or Gemini
+ * MCP schema validators: `$ref`/`$defs`, `not`, empty `{}` schemas, and Effect's `Infinity`/`NaN`
+ * number unions.
+ */
+const sanitizeSchemaNode = (node: unknown, depth: number): unknown => {
+  if (Array.isArray(node)) {
+    return node.map((item) => sanitizeSchemaNode(item, depth + 1));
+  }
+  if (!isRecord(node)) return node;
+  return sanitizeSchemaObject(node, depth);
+};
+
 const internalRpcFields: ReadonlySet<string> = new Set(["atLeast", "where", "consistency"]);
 
 /**
@@ -638,13 +649,13 @@ const internalRpcFields: ReadonlySet<string> = new Set(["atLeast", "where", "con
  * - Strips `not`, empty `{}`, and `Infinity`/`-Infinity`/`NaN` unions
  * - Makes `key` or `input.workspaceId` optional when auto-bound from the signed-in caller
  */
-export const sanitizeInputSchema = (raw: unknown, meta: ToolMeta): JsonObject => {
+export const sanitizeInputSchema = (raw: unknown, meta: ToolMeta): JsonSchemaObject => {
   const sanitized = sanitizeSchemaNode(raw, 0);
   if (!isRecord(sanitized)) {
     return { type: "object", properties: {}, additionalProperties: false };
   }
 
-  const properties: JsonObject = {};
+  const properties: JsonSchemaObject = {};
   const rawProps = isRecord(sanitized["properties"]) ? sanitized["properties"] : {};
   for (const [name, propSchema] of Object.entries(rawProps)) {
     if (internalRpcFields.has(name)) continue;
@@ -683,10 +694,18 @@ export const sanitizeInputSchema = (raw: unknown, meta: ToolMeta): JsonObject =>
     properties["input"] = inputObj;
   }
 
+  if (required.length > 0) {
+    return {
+      type: "object",
+      properties,
+      required,
+      additionalProperties: false,
+    };
+  }
+
   return {
     type: "object",
     properties,
-    ...(required.length > 0 ? { required } : {}),
     additionalProperties: false,
   };
 };
@@ -711,11 +730,7 @@ export const cleanDescription = (raw: string | undefined, meta: ToolMeta): strin
 export const CompactResultSchema = Schema.Record(Schema.String, Schema.Unknown);
 
 /** Injects the signed-in caller's bound `workspaceId` when omitted on workspace-scoped tools. */
-const injectWorkspaceId = (
-  payload: unknown,
-  meta: ToolMeta,
-  workspaceId: string | undefined,
-): unknown => {
+const injectWorkspaceId = (payload: unknown, meta: ToolMeta, workspaceId: string | undefined) => {
   if (workspaceId === undefined || meta.workspaceBinding === "none") return payload;
   const record = isRecord(payload) ? payload : {};
   if (meta.workspaceBinding === "key") {

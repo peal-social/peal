@@ -31,7 +31,7 @@ export const ScheduleInterval = Schema.Literals(["5m", "15m", "30m", "1h", "6h",
 export type ScheduleInterval = typeof ScheduleInterval.Type;
 
 /** Interval in milliseconds for each schedule cadence. */
-export const scheduleIntervalMs: { readonly [K in ScheduleInterval]: number } = {
+export const scheduleIntervalMs: Readonly<Record<ScheduleInterval, number>> = {
   "5m": 5 * 60_000,
   "15m": 15 * 60_000,
   "30m": 30 * 60_000,

@@ -488,13 +488,18 @@ export const fakeOAuthWorld = (
         return { status: 200, body: { posts } };
       }
       case "app.bsky.feed.getPostThread": {
+        interface ThreadViewPost {
+          readonly $type: "app.bsky.feed.defs#threadViewPost";
+          readonly post: ReturnType<typeof postView>;
+          readonly replies: ReadonlyArray<ThreadViewPost>;
+        }
         const uri = request.query.get("uri") ?? "";
         const node = (
           at: string,
           author: { readonly did: string; readonly handle: string },
           record: unknown,
           cid: string,
-        ): unknown => ({
+        ): ThreadViewPost => ({
           $type: "app.bsky.feed.defs#threadViewPost",
           post: postView(at, author, record, cid),
           replies: [

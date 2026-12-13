@@ -45,7 +45,7 @@ export const SpendGroup = Schema.Literals(["assistant", "x"]);
 export type SpendGroup = typeof SpendGroup.Type;
 
 /** The meters of each group. */
-export const metersOf: { readonly [G in SpendGroup]: ReadonlyArray<BilledMeter> } = {
+export const metersOf: Readonly<Record<SpendGroup, ReadonlyArray<BilledMeter>>> = {
   assistant: ["assistantImages", "assistantRequests"],
   x: ["xApi"],
 };

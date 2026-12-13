@@ -333,26 +333,26 @@ export const oauthClient = (
         settings.mode.keys[0]);
 
   /** The client's authentication at a server: a signed assertion for a confidential client, its id alone otherwise. */
-  const clientAuth = (issuer: string, kid?: string): Record<string, string> => {
+  const clientAuth = (issuer: string, kid?: string) => {
+    const auth: Record<string, string> = {};
+    auth["client_id"] = clientId;
     const first = signingKey(kid);
-    if (first === undefined) return { client_id: clientId };
+    if (first === undefined) return auth;
     const now = Math.floor(DateTime.toEpochMillis(DateTime.nowUnsafe()) / 1000);
-    return {
-      client_id: clientId,
-      client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
-      client_assertion: signedJwt(
-        first.key,
-        { kid: first.kid, typ: "JWT" },
-        {
-          iss: clientId,
-          sub: clientId,
-          aud: issuer,
-          jti: randomToken(16),
-          iat: now,
-          exp: now + 60,
-        },
-      ),
-    };
+    auth["client_assertion_type"] = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
+    auth["client_assertion"] = signedJwt(
+      first.key,
+      { kid: first.kid, typ: "JWT" },
+      {
+        iss: clientId,
+        sub: clientId,
+        aud: issuer,
+        jti: randomToken(16),
+        iat: now,
+        exp: now + 60,
+      },
+    );
+    return auth;
   };
 
   /** A form posted to the authorization server with a proof under the session's key. */

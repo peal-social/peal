@@ -1271,7 +1271,7 @@ export const linkedinAdsNetwork = (settings: LinkedInAdsSettings) =>
 /** LinkedIn Ads, where its OAuth client is set, for `RealNetworks`. */
 export const linkedinNetworks = Effect.gen(function* () {
   const settings = yield* linkedinAdsSettings;
-  const entries: { linkedin?: NetworkAdapter } = {};
+  const entries: Partial<Record<"linkedin", NetworkAdapter>> = {};
   if (settings !== null) entries.linkedin = yield* linkedinAdsNetwork(settings);
   return entries;
 }).pipe(Effect.orDie);

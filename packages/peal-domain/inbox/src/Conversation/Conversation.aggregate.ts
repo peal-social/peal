@@ -99,10 +99,14 @@ const absentWithCounter = (s: ConversationState): ConversationState => {
   return next > 1 ? { _tag: "Absent", nextMessage: next } : { _tag: "Absent" };
 };
 
+interface CarriedNextMessage {
+  readonly nextMessage?: number;
+}
+
 const carriedNextMessage = (
   s: Extract<ConversationState, { readonly _tag: "Absent" }>,
   seq?: number,
-): { readonly nextMessage?: number } => {
+): CarriedNextMessage => {
   if (s.nextMessage !== undefined) return { nextMessage: s.nextMessage };
   return seq !== undefined && seq > 1 ? { nextMessage: seq } : {};
 };

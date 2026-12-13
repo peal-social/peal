@@ -172,19 +172,18 @@ export const telemetryAttributesOf = (context: {
   readonly stripeEventId?: string | undefined;
   readonly stripeCustomerId?: string | undefined;
   readonly stripeSubscriptionId?: string | undefined;
-}): Readonly<Record<string, string>> => ({
-  ...(context.workspaceId === undefined ? {} : { "peal.workspace_id": context.workspaceId }),
-  ...(context.billingAccountId === undefined
-    ? {}
-    : { "peal.billing_account_id": context.billingAccountId }),
-  ...(context.surface === undefined ? {} : { "peal.surface": context.surface }),
-  ...(context.plan === undefined ? {} : { "peal.plan": context.plan }),
-  ...(context.sessionId === undefined ? {} : { "posthog.session_id": context.sessionId }),
-  ...(context.stripeEventId === undefined ? {} : { "stripe.event_id": context.stripeEventId }),
-  ...(context.stripeCustomerId === undefined
-    ? {}
-    : { "stripe.customer_id": context.stripeCustomerId }),
-  ...(context.stripeSubscriptionId === undefined
-    ? {}
-    : { "stripe.subscription_id": context.stripeSubscriptionId }),
-});
+}) => {
+  const attributes: Record<string, string> = {};
+  if (context.workspaceId !== undefined) attributes["peal.workspace_id"] = context.workspaceId;
+  if (context.billingAccountId !== undefined)
+    attributes["peal.billing_account_id"] = context.billingAccountId;
+  if (context.surface !== undefined) attributes["peal.surface"] = context.surface;
+  if (context.plan !== undefined) attributes["peal.plan"] = context.plan;
+  if (context.sessionId !== undefined) attributes["posthog.session_id"] = context.sessionId;
+  if (context.stripeEventId !== undefined) attributes["stripe.event_id"] = context.stripeEventId;
+  if (context.stripeCustomerId !== undefined)
+    attributes["stripe.customer_id"] = context.stripeCustomerId;
+  if (context.stripeSubscriptionId !== undefined)
+    attributes["stripe.subscription_id"] = context.stripeSubscriptionId;
+  return attributes;
+};

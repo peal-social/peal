@@ -100,14 +100,14 @@ const pinterestCodeOf = (answer: PlatformAnswer): number | null =>
 // The names the SDK gives the form fields Pinterest's API description
 // lists, and the names they go under; any other field Pinterest gives
 // (the SDK keeps it as it came) goes as it came.
-const wireNames: Readonly<Record<string, string>> = {
-  x_amz_date: "x-amz-date",
-  x_amz_signature: "x-amz-signature",
-  x_amz_security_token: "x-amz-security-token",
-  x_amz_algorithm: "x-amz-algorithm",
-  x_amz_credential: "x-amz-credential",
-  Content_Type: "Content-Type",
-};
+const wireNames: ReadonlyMap<string, string> = new Map([
+  ["x_amz_date", "x-amz-date"],
+  ["x_amz_signature", "x-amz-signature"],
+  ["x_amz_security_token", "x-amz-security-token"],
+  ["x_amz_algorithm", "x-amz-algorithm"],
+  ["x_amz_credential", "x-amz-credential"],
+  ["Content_Type", "Content-Type"],
+]);
 
 /**
  * The form fields of a video's upload, every one Pinterest gave, under the
@@ -121,7 +121,7 @@ type PinterestUploadParameters = NonNullable<
 const uploadFields = (parameters: PinterestUploadParameters) =>
   Object.entries(parameters).flatMap(([name, value]: [string, unknown]) => {
     const text = Redacted.isRedacted(value) ? Redacted.value(value) : value;
-    return Predicate.isString(text) ? [{ name: wireNames[name] ?? name, value: text }] : [];
+    return Predicate.isString(text) ? [{ name: wireNames.get(name) ?? name, value: text }] : [];
   });
 
 // What the adapter reads of Pinterest's answers, checked against these

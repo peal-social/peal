@@ -270,7 +270,7 @@ describe("the document's writes a client does not send again", () => {
       "/MessagesUnavailable",
       "/LabelUnavailable",
     ];
-    const safeToSendAgain: Readonly<Record<string, string>> = {
+    const safeToSendAgain = {
       "PUT /api/v1/social-accounts/{socialAccountId}/messages":
         "a command id from the key, and it sets the same on or off state again",
       "POST /api/v1/inbox/conversations":
@@ -281,7 +281,7 @@ describe("the document's writes a client does not send again", () => {
         "the message goes through a command id from the key",
       "POST /api/v1/inbox/conversations/{conversationId}/labels":
         "it assigns the same label to the conversation again",
-    };
+    } as const satisfies Readonly<Record<string, string>>;
     const seen = new Set<string>();
     for (const { path, method, operation } of writes) {
       const responses = JSON.stringify(operation.responses);

@@ -39,14 +39,18 @@ import { environmentSettings } from "../src/Settings.ts";
 type Props = Readonly<Record<string, unknown>>;
 
 /** What each recorded Stripe resource answers with besides its props: ids named after its logical id. */
-const attributesOf = (type: string, id: string, props: Props): Props => ({
-  ...props,
-  id: `${id}-id`,
-  ...(type === "Stripe.WebhookEndpoint" ? { secret: Redacted.make(`${id}-secret-synthetic`) } : {}),
-  ...(type === "Stripe.EventDestination"
-    ? { signingSecret: Redacted.make(`${id}-secret-synthetic`) }
-    : {}),
-});
+const attributesOf = (type: string, id: string, props: Props) => {
+  const attrs: Record<string, unknown> = {};
+  Object.assign(attrs, props);
+  attrs["id"] = `${id}-id`;
+  if (type === "Stripe.WebhookEndpoint") {
+    attrs["secret"] = Redacted.make(`${id}-secret-synthetic`);
+  }
+  if (type === "Stripe.EventDestination") {
+    attrs["signingSecret"] = Redacted.make(`${id}-secret-synthetic`);
+  }
+  return attrs;
+};
 
 const recording: ProviderCollectionService = {
   kind: "ProviderCollection",

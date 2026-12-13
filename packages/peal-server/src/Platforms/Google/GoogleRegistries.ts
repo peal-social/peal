@@ -38,7 +38,7 @@ export const googleAdapters = Effect.gen(function* () {
 export const googleInbox = Effect.gen(function* () {
   const youtube = yield* youtubeSettings;
   const business = yield* googleBusinessSettings;
-  const entries: { youtube?: InboxAdapter; googleBusiness?: InboxAdapter } = {};
+  const entries: Partial<Record<"youtube" | "googleBusiness", InboxAdapter>> = {};
   if (youtube !== null) {
     const quota = yield* Layer.build(QuotaLedgerFromConfig);
     entries.youtube = yield* youtubeInbox({ dailyCommentUnits: youtube.dailyCommentUnits }).pipe(
@@ -51,7 +51,7 @@ export const googleInbox = Effect.gen(function* () {
 
 /** YouTube's and Business Profile's numbers, for `RealMetrics`. */
 export const googleMetrics = Effect.gen(function* () {
-  const entries: { youtube?: MetricsAdapter; googleBusiness?: MetricsAdapter } = {};
+  const entries: Partial<Record<"youtube" | "googleBusiness", MetricsAdapter>> = {};
   if ((yield* youtubeSettings) !== null) entries.youtube = yield* youtubeMetrics;
   if ((yield* googleBusinessSettings) !== null)
     entries.googleBusiness = yield* googleBusinessMetrics;
@@ -61,7 +61,7 @@ export const googleMetrics = Effect.gen(function* () {
 /** Google Ads, read only, for `RealNetworks`. */
 export const googleNetworks = Effect.gen(function* () {
   const settings = yield* googleAdsSettings;
-  const entries: { google?: NetworkAdapter } = {};
+  const entries: Partial<Record<"google", NetworkAdapter>> = {};
   if (settings !== null) entries.google = yield* googleAdsNetwork(settings);
   return entries;
 }).pipe(Effect.orDie);

@@ -371,7 +371,7 @@ const pickWorkspace = Effect.gen(function* () {
   return answer(200, { workspaceId: body.value.workspaceId });
 }).pipe(Effect.catchTag("Impersonated", refusedToStaff));
 
-const mcpCorsHeaders = (origin: string): Record<string, string> => ({
+const mcpCorsHeaders = (origin: string) => ({
   "access-control-allow-headers":
     "authorization, content-type, accept, mcp-protocol-version, mcp-session-id, x-peal-mcp-provider",
   "access-control-allow-methods": "GET, POST, DELETE, OPTIONS",

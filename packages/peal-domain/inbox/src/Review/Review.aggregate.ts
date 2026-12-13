@@ -95,10 +95,14 @@ export const nextReplyNumber = (s: ReviewState, version: number): number => {
   return version + 1;
 };
 
+interface CarriedNextReply {
+  readonly nextReply?: number;
+}
+
 const carriedNextReply = (
   s: Extract<ReviewState, { readonly _tag: "Absent" }>,
   seq?: number,
-): { readonly nextReply?: number } => {
+): CarriedNextReply => {
   if (s.nextReply !== undefined) return { nextReply: s.nextReply };
   return seq !== undefined && seq > 1 ? { nextReply: seq } : {};
 };

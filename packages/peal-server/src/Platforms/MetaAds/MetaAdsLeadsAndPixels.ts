@@ -189,7 +189,7 @@ const toMetaActionSource = (source: string): string => {
   }
 };
 
-const toMetaConversionPayload = (event: HashedConversionEvent): Record<string, unknown> => ({
+const toMetaConversionPayload = (event: HashedConversionEvent) => ({
   event_id: event.eventId,
   event_name: event.eventName,
   event_time: Math.floor(DateTime.toEpochMillis(event.eventTime) / 1000),

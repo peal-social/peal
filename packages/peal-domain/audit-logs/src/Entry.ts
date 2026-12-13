@@ -68,11 +68,11 @@ export const Targets = Schema.Array(Target);
 export type Targets = typeof Targets.Type;
 
 // The fields whose type is not their name without `Id`. `accountId` is the social accounts model's own name for its account.
-const typeByField: Readonly<Record<string, string>> = {
-  code: "link",
-  targetId: "postTarget",
-  accountId: "socialAccount",
-};
+const typeByField = new Map<string, string>([
+  ["code", "link"],
+  ["targetId", "postTarget"],
+  ["accountId", "socialAccount"],
+]);
 
 /**
  * What a command acted on, from its input, by field name: `code` is a
@@ -84,7 +84,7 @@ const typeByField: Readonly<Record<string, string>> = {
  */
 export const targetsOf = (input: Readonly<Record<string, unknown>>): Targets =>
   Object.entries(input).flatMap(([field, value]) => {
-    const type = typeByField[field] ?? (field.endsWith("Id") ? field.slice(0, -2) : undefined);
+    const type = typeByField.get(field) ?? (field.endsWith("Id") ? field.slice(0, -2) : undefined);
     return type !== undefined &&
       targetType.test(type) &&
       typeof value === "string" &&

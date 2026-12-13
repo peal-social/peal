@@ -189,17 +189,17 @@ export const refusalOf = (failed: Failed): Reads => {
   return NetworkRefused.make({ kind: kinds.get(`${key}.${value}`) ?? "other", code });
 };
 
-const accountStatuses: Readonly<Record<string, AccountStatus>> = {
-  ENABLED: "active",
-  CANCELED: "closed",
-  CLOSED: "closed",
-  SUSPENDED: "disabled",
-};
-const campaignStatuses: Readonly<Record<string, Campaign["status"]>> = {
-  ENABLED: "active",
-  PAUSED: "paused",
-  REMOVED: "archived",
-};
+const accountStatuses: ReadonlyMap<string, AccountStatus> = new Map([
+  ["ENABLED", "active"],
+  ["CANCELED", "closed"],
+  ["CLOSED", "closed"],
+  ["SUSPENDED", "disabled"],
+]);
+const campaignStatuses: ReadonlyMap<string, Campaign["status"]> = new Map([
+  ["ENABLED", "active"],
+  ["PAUSED", "paused"],
+  ["REMOVED", "archived"],
+]);
 
 // The ISO 4217 currencies without minor units; every other Google Ads currency has two.
 const wholeUnitCurrencies: ReadonlySet<string> = new Set([
@@ -315,7 +315,7 @@ export const googleAdsNetwork = (settings: GoogleAdsSettings) =>
         return {
           // Google Ads gives no account-level cap Peal reads.
           currency: currency.value,
-          status: accountStatuses[customer.status ?? ""] ?? "unknown",
+          status: accountStatuses.get(customer.status ?? "") ?? "unknown",
           spendCap: null,
           amountSpent: null,
         };
@@ -408,7 +408,7 @@ export const googleAdsNetwork = (settings: GoogleAdsSettings) =>
               name: name === "" ? `Account ${id}` : name,
               currency: currency.value,
               timeZone: Option.getOrNull(Schema.decodeUnknownOption(TimeZone)(customer.timeZone)),
-              status: accountStatuses[customer.status ?? ""] ?? "unknown",
+              status: accountStatuses.get(customer.status ?? "") ?? "unknown",
             });
           }
           return { accounts, complete };
@@ -480,7 +480,7 @@ export const googleAdsNetwork = (settings: GoogleAdsSettings) =>
                     {
                       campaignId: row.campaign.id,
                       name: (row.campaign.name ?? "").slice(0, 1024),
-                      status: campaignStatuses[row.campaign.status ?? ""] ?? "other",
+                      status: campaignStatuses.get(row.campaign.status ?? "") ?? "other",
                     },
                   ],
             ),

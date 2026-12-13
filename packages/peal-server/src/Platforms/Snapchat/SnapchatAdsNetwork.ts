@@ -1135,7 +1135,7 @@ export const makeSnapchatAdsAdapter = (
 export const snapchatNetworks: Effect.Effect<{ snapchat?: NetworkAdapter }, never, PlatformHttp> =
   Effect.gen(function* () {
     const settings = yield* snapchatAdsSettings;
-    const entries: { snapchat?: NetworkAdapter } = {};
+    const entries: Partial<Record<"snapchat", NetworkAdapter>> = {};
     if (settings !== null) {
       const http = yield* PlatformHttp;
       entries.snapchat = makeSnapchatAdsAdapter(settings, http);

@@ -234,11 +234,9 @@ export const materializeTemplateSpec = (
     return value.map((item) => materializeTemplateSpec(item, overrides));
   }
   if (typeof value === "object" && value !== null) {
-    const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(value)) {
-      out[k] = materializeTemplateSpec(v, overrides);
-    }
-    return out;
+    return Object.fromEntries(
+      Object.entries(value).map(([k, v]) => [k, materializeTemplateSpec(v, overrides)]),
+    );
   }
   return value;
 };

@@ -185,9 +185,8 @@ export const Collector = (destinations: TelemetryDestinations) =>
     const secrets: Record<
       string,
       Output.Output<Redacted.Redacted<string>> | Redacted.Redacted<string>
-    > = {
-      [postgresMetricsPasswordVariable]: postgres.metricsRole.password,
-    };
+    > = {};
+    secrets[postgresMetricsPasswordVariable] = postgres.metricsRole.password;
     if (axiom !== undefined) secrets[axiomTokenVariable] = axiom.token;
     if (operator !== undefined) {
       operatorHeaders.forEach((header, index) => {

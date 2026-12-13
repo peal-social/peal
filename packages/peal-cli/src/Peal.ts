@@ -366,18 +366,12 @@ const headers = Effect.all(
   },
   { concurrency: 1 },
 ).pipe(
-  Effect.map(({ key, workspace }) => ({
-    ...Option.match(key, {
-      onNone: () => ({}),
-      onSome: (secret): Record<string, string> => ({
-        authorization: `Bearer ${Redacted.value(secret)}`,
-      }),
-    }),
-    ...Option.match(workspace, {
-      onNone: () => ({}),
-      onSome: (id): Record<string, string> => ({ "peal-workspace": id }),
-    }),
-  })),
+  Effect.map(({ key, workspace }) => {
+    const out: Record<string, string> = {};
+    if (Option.isSome(key)) out["authorization"] = `Bearer ${Redacted.value(key.value)}`;
+    if (Option.isSome(workspace)) out["peal-workspace"] = workspace.value;
+    return out;
+  }),
 );
 
 /** The server's address, from `PEAL_URL`, Peal Cloud by default. */

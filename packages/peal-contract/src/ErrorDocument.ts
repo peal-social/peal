@@ -65,18 +65,29 @@ const renameReferences = (value: unknown, renames: ReadonlyMap<string, string>):
 };
 
 /** The schema of a general error: the envelope alone, under its tag. */
-const generalErrorSchema = ({ message, tag }: GeneralError): JsonObject => ({
-  type: "object",
-  description: unenveloped.has(tag) ? `${message}${unenvelopedNote}` : message,
-  properties: {
+const generalErrorSchema = ({ message, tag }: GeneralError) => {
+  const properties = {
     _tag: { type: "string", enum: [tag] },
     code: { type: "string", enum: [errorCodeOf(tag)] },
     message: { type: "string" },
     requestId: { type: "string" },
-  },
-  ...(unenveloped.has(tag) ? {} : { required: ["_tag", ...envelope] }),
-  additionalProperties: false,
-});
+  };
+  if (unenveloped.has(tag)) {
+    return {
+      type: "object",
+      description: `${message}${unenvelopedNote}`,
+      properties,
+      additionalProperties: false,
+    };
+  }
+  return {
+    type: "object",
+    description: message,
+    properties,
+    required: ["_tag", ...envelope],
+    additionalProperties: false,
+  };
+};
 
 /** Adds the general errors to an operation's answers, beside any of the same status. */
 const answerGeneralErrors = (operation: unknown): void => {

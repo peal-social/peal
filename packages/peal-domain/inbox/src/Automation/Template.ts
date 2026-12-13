@@ -30,15 +30,15 @@ export const renderTemplate = (template: string, author: Author | null): string 
   const fullName = author?.displayName?.trim() || username;
   const firstName = firstNameOf(author?.displayName ?? null, username);
 
-  const values: Record<string, string> = {
-    first_name: firstName,
-    name: fullName,
-    username,
-  };
+  const values = new Map<string, string>([
+    ["first_name", firstName],
+    ["name", fullName],
+    ["username", username],
+  ]);
 
   let hadEmptySubstitution = false;
   const rendered = template.replaceAll(placeholderPattern, (_match, rawKey: string) => {
-    const value = values[rawKey.toLowerCase()] ?? "";
+    const value = values.get(rawKey.toLowerCase()) ?? "";
     if (value === "") hadEmptySubstitution = true;
     return value;
   });

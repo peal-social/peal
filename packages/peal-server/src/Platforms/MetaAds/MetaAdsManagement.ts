@@ -364,22 +364,22 @@ const intOf = (value: string | number | undefined): number | null => {
 const dateOf = (value: string | undefined): DateTime.Utc | null =>
   value === undefined ? null : Option.getOrNull(DateTime.make(value));
 
-const statusMap: Readonly<Record<string, AdEntityStatus>> = {
-  ACTIVE: "active",
-  PAUSED: "paused",
-  CAMPAIGN_PAUSED: "paused",
-  ADSET_PAUSED: "paused",
-  PENDING_REVIEW: "inReview",
-  PREAPPROVED: "inReview",
-  IN_PROCESS: "inReview",
-  DISAPPROVED: "rejected",
-  WITH_ISSUES: "rejected",
-  ARCHIVED: "archived",
-  DELETED: "deleted",
-};
+const statusMap: ReadonlyMap<string, AdEntityStatus> = new Map([
+  ["ACTIVE", "active"],
+  ["PAUSED", "paused"],
+  ["CAMPAIGN_PAUSED", "paused"],
+  ["ADSET_PAUSED", "paused"],
+  ["PENDING_REVIEW", "inReview"],
+  ["PREAPPROVED", "inReview"],
+  ["IN_PROCESS", "inReview"],
+  ["DISAPPROVED", "rejected"],
+  ["WITH_ISSUES", "rejected"],
+  ["ARCHIVED", "archived"],
+  ["DELETED", "deleted"],
+]);
 
 const normalizeStatus = (effective?: string, configured?: string): AdEntityStatus =>
-  statusMap[effective ?? configured ?? ""] ?? "other";
+  statusMap.get(effective ?? configured ?? "") ?? "other";
 
 const metaWritableStatus: Readonly<Record<AdWritableStatus, "ACTIVE" | "PAUSED" | "ARCHIVED">> = {
   active: "ACTIVE",
@@ -421,8 +421,21 @@ const metaBidStrategyMap: Readonly<Record<AdBidStrategy, string>> = {
   manualCpc: "LOWEST_COST_WITH_BID_CAP",
 };
 
-const toMetaTargeting = (targeting: AdTargetingSpec): Record<string, unknown> => {
-  const result: Record<string, unknown> = {
+type MetaTargetingPayload = {
+  geo_locations: { countries: Array<string> };
+  age_min: number;
+  age_max: number;
+  targeting_automation: { advantage_audience: number };
+  genders?: Array<number>;
+  flexible_spec?: Array<{ interests: Array<{ id: string }> }>;
+  custom_audiences?: Array<{ id: string }>;
+  excluded_custom_audiences?: Array<{ id: string }>;
+  publisher_platforms?: Array<string>;
+  device_platforms?: Array<string>;
+};
+
+const toMetaTargeting = (targeting: AdTargetingSpec): MetaTargetingPayload => {
+  const result: MetaTargetingPayload = {
     geo_locations: { countries: [...targeting.countries] },
     age_min: targeting.ageMin ?? 18,
     age_max: targeting.ageMax ?? 65,
@@ -432,28 +445,28 @@ const toMetaTargeting = (targeting: AdTargetingSpec): Record<string, unknown> =>
     const mapped = targeting.genders.flatMap((g) =>
       g === "male" ? [1] : g === "female" ? [2] : [],
     );
-    if (mapped.length > 0) result["genders"] = mapped;
+    if (mapped.length > 0) result.genders = mapped;
   }
   if (targeting.interestIds !== undefined && targeting.interestIds.length > 0) {
-    result["flexible_spec"] = [{ interests: targeting.interestIds.map((id) => ({ id })) }];
+    result.flexible_spec = [{ interests: targeting.interestIds.map((id) => ({ id })) }];
   }
   if (targeting.customAudienceIds !== undefined && targeting.customAudienceIds.length > 0) {
-    result["custom_audiences"] = targeting.customAudienceIds.map((id) => ({ id }));
+    result.custom_audiences = targeting.customAudienceIds.map((id) => ({ id }));
   }
   if (
     targeting.excludedCustomAudienceIds !== undefined &&
     targeting.excludedCustomAudienceIds.length > 0
   ) {
-    result["excluded_custom_audiences"] = targeting.excludedCustomAudienceIds.map((id) => ({ id }));
+    result.excluded_custom_audiences = targeting.excludedCustomAudienceIds.map((id) => ({ id }));
   }
   if (targeting.publisherPlatforms !== undefined && targeting.publisherPlatforms.length > 0) {
     const metaPlatforms = targeting.publisherPlatforms.filter(
       (p) => p === "facebook" || p === "instagram" || p === "audience_network" || p === "messenger",
     );
-    if (metaPlatforms.length > 0) result["publisher_platforms"] = metaPlatforms;
+    if (metaPlatforms.length > 0) result.publisher_platforms = metaPlatforms;
   }
   if (targeting.devicePlatforms !== undefined && targeting.devicePlatforms.length > 0) {
-    result["device_platforms"] = [...targeting.devicePlatforms];
+    result.device_platforms = [...targeting.devicePlatforms];
   }
   return result;
 };
@@ -540,51 +553,81 @@ const adFields = [
   "issues_info",
 ];
 
-const buildInlineCreativeSpec = (creative: AdCreativeSpec): Record<string, unknown> => {
+type MetaCallToAction = {
+  type: NonNullable<AdCreativeSpec["callToAction"]>;
+  value?: { lead_gen_form_id: string } | { link: string };
+};
+
+type MetaCreativeLinkData = {
+  message?: string;
+  name?: string;
+  description?: string;
+  link?: string;
+  image_hash?: string;
+  picture?: string;
+  call_to_action?: MetaCallToAction;
+};
+
+type MetaVideoData = {
+  video_id: string;
+  message?: string;
+  title?: string;
+  image_hash?: string;
+};
+
+type MetaObjectStorySpec = {
+  page_id?: string;
+  instagram_user_id?: string;
+  video_data?: MetaVideoData;
+  link_data?: MetaCreativeLinkData;
+};
+
+type MetaInlineCreativeSpec = {
+  object_story_id?: string;
+  name?: string;
+  object_story_spec?: MetaObjectStorySpec;
+};
+
+const buildInlineCreativeSpec = (creative: AdCreativeSpec): MetaInlineCreativeSpec => {
   if (creative.postId !== undefined) {
     return { object_story_id: creative.postId };
   }
-  const linkData: Record<string, unknown> = {
-    ...(creative.primaryText === undefined ? {} : { message: creative.primaryText }),
-    ...(creative.headline === undefined ? {} : { name: creative.headline }),
-    ...(creative.description === undefined ? {} : { description: creative.description }),
-    ...(creative.destinationUrl === undefined ? {} : { link: creative.destinationUrl }),
-    ...(creative.imageHash === undefined ? {} : { image_hash: creative.imageHash }),
-    ...(creative.imageUrl === undefined ? {} : { picture: creative.imageUrl }),
-    ...(creative.callToAction === undefined
-      ? {}
-      : {
-          call_to_action: {
-            type: creative.callToAction,
-            ...(creative.leadFormId !== undefined
-              ? { value: { lead_gen_form_id: creative.leadFormId } }
-              : creative.phoneNumber !== undefined
-                ? { value: { link: `tel:${creative.phoneNumber}` } }
-                : creative.destinationUrl !== undefined
-                  ? { value: { link: creative.destinationUrl } }
-                  : {}),
-          },
-        }),
-  };
-  return {
-    ...(creative.name === undefined ? {} : { name: creative.name }),
-    object_story_spec: {
-      ...(creative.pageId === undefined ? {} : { page_id: creative.pageId }),
-      ...(creative.instagramAccountId === undefined
-        ? {}
-        : { instagram_user_id: creative.instagramAccountId }),
-      ...(creative.videoId !== undefined
-        ? {
-            video_data: {
-              video_id: creative.videoId,
-              ...(creative.primaryText === undefined ? {} : { message: creative.primaryText }),
-              ...(creative.headline === undefined ? {} : { title: creative.headline }),
-              ...(creative.imageHash === undefined ? {} : { image_hash: creative.imageHash }),
-            },
-          }
-        : { link_data: linkData }),
-    },
-  };
+  const storySpec: MetaObjectStorySpec = {};
+  if (creative.pageId !== undefined) storySpec.page_id = creative.pageId;
+  if (creative.instagramAccountId !== undefined) {
+    storySpec.instagram_user_id = creative.instagramAccountId;
+  }
+  if (creative.videoId !== undefined) {
+    const videoData: MetaVideoData = { video_id: creative.videoId };
+    if (creative.primaryText !== undefined) videoData.message = creative.primaryText;
+    if (creative.headline !== undefined) videoData.title = creative.headline;
+    if (creative.imageHash !== undefined) videoData.image_hash = creative.imageHash;
+    storySpec.video_data = videoData;
+  } else {
+    const linkData: MetaCreativeLinkData = {};
+    if (creative.primaryText !== undefined) linkData.message = creative.primaryText;
+    if (creative.headline !== undefined) linkData.name = creative.headline;
+    if (creative.description !== undefined) linkData.description = creative.description;
+    if (creative.destinationUrl !== undefined) linkData.link = creative.destinationUrl;
+    if (creative.imageHash !== undefined) linkData.image_hash = creative.imageHash;
+    if (creative.imageUrl !== undefined) linkData.picture = creative.imageUrl;
+    if (creative.callToAction !== undefined) {
+      const cta: MetaCallToAction = { type: creative.callToAction };
+      if (creative.leadFormId !== undefined) {
+        cta.value = { lead_gen_form_id: creative.leadFormId };
+      } else if (creative.phoneNumber !== undefined) {
+        cta.value = { link: `tel:${creative.phoneNumber}` };
+      } else if (creative.destinationUrl !== undefined) {
+        cta.value = { link: creative.destinationUrl };
+      }
+      linkData.call_to_action = cta;
+    }
+    storySpec.link_data = linkData;
+  }
+  const spec: MetaInlineCreativeSpec = {};
+  if (creative.name !== undefined) spec.name = creative.name;
+  spec.object_story_spec = storySpec;
+  return spec;
 };
 
 export const metaAdsManagement = (

@@ -76,10 +76,17 @@ export const fakeSnapchat = (options: SnapchatFakeOptions = {}) => {
   let refresh = "";
   const media: Array<SnapMedia> = [];
   const spotlights: Array<Record<string, unknown>> = [];
+  interface SnapTokenBody {
+    readonly access_token: string;
+    readonly token_type: "Bearer";
+    readonly expires_in: number;
+    readonly scope: string;
+    refresh_token?: string;
+  }
   const issue = () => {
     issued += 1;
     access = `synthetic-snap-access-${issued}`;
-    const body: Record<string, unknown> = {
+    const body: SnapTokenBody = {
       access_token: access,
       token_type: "Bearer",
       expires_in: 3600,
@@ -87,7 +94,7 @@ export const fakeSnapchat = (options: SnapchatFakeOptions = {}) => {
     };
     if (!(issued > 1 && options.refreshWithoutToken === true)) {
       refresh = `synthetic-snap-refresh-${issued}`;
-      body["refresh_token"] = refresh;
+      body.refresh_token = refresh;
     }
     return body;
   };

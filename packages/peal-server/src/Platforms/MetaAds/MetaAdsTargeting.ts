@@ -277,7 +277,7 @@ const toTargetingOption = (row: typeof TargetingNode.Type): AdTargetingOption =>
 const toMetaHashedUsersPayload = (
   users: ReadonlyArray<HashedAudienceUser>,
   customerFileSource: string,
-): Record<string, unknown> => ({
+) => ({
   schema: ["EMAIL", "PHONE", "FN", "LN", "CT", "ST", "COUNTRY", "ZIP", "EXTERN_ID"],
   data: users.map((u) => [
     u.emailHash ?? "",

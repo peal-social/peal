@@ -38,13 +38,19 @@ export const syntheticAccountId = "account-synthetic";
 
 const synthetic = (id: string, value: string) => Redacted.make(`${id}-${value}-synthetic`);
 
-type Props = Readonly<Record<string, unknown>>;
+interface RecordedProps {
+  readonly [key: string]: unknown;
+}
+
+interface IdentifierRegistry {
+  readonly [type: string]: (id: string, props: RecordedProps) => RecordedProps;
+}
 
 /**
  * The identifiers a recorded resource answers with, by type: what the
  * stacks read of each Cloudflare resource, named after its logical id.
  */
-const identifiers: Readonly<Record<string, (id: string, props: Props) => Props>> = {
+const identifiers: IdentifierRegistry = {
   "Cloudflare.Zone.Zone": (id, props) => ({
     zoneId: `${id}-zone-id`,
     name: props["name"],
@@ -134,7 +140,7 @@ const identifiers: Readonly<Record<string, (id: string, props: Props) => Props>>
 };
 
 /** What a recorded resource answers with: its props and its identifiers. */
-const attributesOf = (type: string, id: string, props: Props): Props => ({
+const attributesOf = (type: string, id: string, props: RecordedProps): RecordedProps => ({
   ...props,
   ...identifiers[type]?.(id, props),
 });
@@ -148,7 +154,7 @@ const recordingProvider = <R extends ResourceLike>(type: string): ProviderServic
   list: () => Effect.succeed([]),
   read: () => Effect.undefined,
   lookup: (props) => {
-    const record = (props ?? {}) as Props;
+    const record = (props ?? {}) as RecordedProps;
     return Effect.succeed(
       attributesOf(
         type,
@@ -157,7 +163,8 @@ const recordingProvider = <R extends ResourceLike>(type: string): ProviderServic
       ) as any,
     );
   },
-  reconcile: ({ id, news }) => Effect.succeed(attributesOf(type, id, (news ?? {}) as Props) as any),
+  reconcile: ({ id, news }) =>
+    Effect.succeed(attributesOf(type, id, (news ?? {}) as RecordedProps) as any),
   delete: () => Effect.void,
 });
 

@@ -47,17 +47,17 @@ const refuse = (status: number, refusal: MakingRefused["refusal"]) =>
   new MakingRefused({ status, refusal });
 
 /** The status a rejection of `OpenRequest` is answered with. */
-const openStatus: Readonly<Record<string, number>> = {
-  MissingPermission: 403,
-  ImpersonationRefused: 403,
-  RequestExists: 409,
-  ProviderChanged: 409,
-  AssistantUnavailable: 503,
-  QuotaReached: 429,
-  OwnLimitReached: 429,
-  Busy: 429,
-  UsageRefused: 402,
-};
+const openStatus = new Map<string, number>([
+  ["MissingPermission", 403],
+  ["ImpersonationRefused", 403],
+  ["RequestExists", 409],
+  ["ProviderChanged", 409],
+  ["AssistantUnavailable", 503],
+  ["QuotaReached", 429],
+  ["OwnLimitReached", 429],
+  ["Busy", 429],
+  ["UsageRefused", 402],
+]);
 
 /** A transcript: what it says, its language when the provider named one, and whether it became the file's description. */
 export interface TranscriptAnswer {
@@ -169,7 +169,7 @@ const MakingOverClient = Layer.effect(
         const opened = yield* ask(workspaceId, calendarDayOf(yield* DateTime.now)).pipe(
           Effect.catchTag("Outdated", ({ poolId, day }) => ask(poolId as WorkspaceId, day)),
           Effect.mapError((rejection: { readonly _tag: string }) =>
-            refuse(openStatus[rejection._tag] ?? 503, { ...rejection, _tag: rejection._tag }),
+            refuse(openStatus.get(rejection._tag) ?? 503, { ...rejection, _tag: rejection._tag }),
           ),
         );
         const close = (outcome: Outcome) =>

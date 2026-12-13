@@ -398,10 +398,11 @@ export const AutomationsGroupLive = HttpApiBuilder.group(PublicApi, "automations
               string,
               unknown
             >;
-            const candidate: Record<string, unknown> = {
-              ...materialized,
-              ...(target.name === undefined ? {} : { name: target.name }),
-            };
+            const candidate: Record<string, unknown> = {};
+            Object.assign(candidate, materialized);
+            if (target.name !== undefined) {
+              candidate["name"] = target.name;
+            }
             const { commandId, idOf } = yield* idempotency(
               workspaceId,
               `automations.templates.install.${index}`,

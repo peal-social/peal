@@ -84,10 +84,11 @@ const boundValue = (process: Bound, name: string) =>
   });
 
 /** The settings the operator gives a server's stage here: none of its own secrets but one. */
-const given: Readonly<Record<string, string>> = {
+const given = {
   PUBLIC_URL: "https://sandbox.peal.test",
   PEAL_INBOX_DIGEST_KEY: "synthetic-given-digest-key",
-};
+} as const;
+const givenByName = new Map<string, string>(Object.entries(given));
 
 /** The checks a process's start-up runs, which refuse a public address without their secret. */
 const checks = Effect.gen(function* () {
@@ -131,7 +132,7 @@ const assertGenerated = (processes: Declared) =>
         );
         assert.strictEqual(
           value,
-          given[secret.name] ?? secret.format(bytesOf(secret.random)),
+          givenByName.get(secret.name) ?? secret.format(bytesOf(secret.random)),
           `${processName}'s ${secret.name}`,
         );
       }

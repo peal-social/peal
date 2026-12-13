@@ -101,9 +101,12 @@ const requestOf = (key: KeyName, payload: PayloadName) =>
 const bodyTextOf = (response: HttpServerResponse.HttpServerResponse): string =>
   response.body._tag === "Uint8Array" ? new TextDecoder().decode(response.body.body) : "";
 
-const parseReplyFields = (
-  text: string,
-): { readonly tag: string | null; readonly runId: number | null } => {
+interface ReplyFields {
+  readonly tag: string | null;
+  readonly runId: number | null;
+}
+
+const parseReplyFields = (text: string): ReplyFields => {
   if (text === "") return { tag: null, runId: null };
   const parsed = JSON.parse(text) as { readonly _tag?: unknown; readonly runId?: unknown };
   return {
@@ -220,10 +223,10 @@ const makeIdempotencyApp = (bug: string | undefined): IdempotencyApp => {
   });
   const store = makeStore(bug);
 
-  const committedWhileAnswerValidByKey: Record<string, number> = { k1: 0, k2: 0 };
-  const answerExpiresAtMsByKey: Record<string, number | null> = { k1: null, k2: null };
-  const firstCommittedRunByKey: Record<string, number | null> = { k1: null, k2: null };
-  const committedPayloadsByKey: Record<string, Set<PayloadName>> = {
+  const committedWhileAnswerValidByKey: Record<KeyName, number> = { k1: 0, k2: 0 };
+  const answerExpiresAtMsByKey: Record<KeyName, number | null> = { k1: null, k2: null };
+  const firstCommittedRunByKey: Record<KeyName, number | null> = { k1: null, k2: null };
+  const committedPayloadsByKey: Record<KeyName, Set<PayloadName>> = {
     k1: new Set(),
     k2: new Set(),
   };

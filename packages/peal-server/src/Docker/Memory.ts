@@ -183,10 +183,7 @@ export const MemoryBudget = Effect.gen(function* () {
 });
 
 /** A Go program's soft limit, a tenth under its budget for what Go keeps outside its heap. */
-export const goMemoryLimit = (
-  budget: Budget,
-  service: Budgeted,
-): Readonly<Record<string, string>> => ({
+export const goMemoryLimit = (budget: Budget, service: Budgeted) => ({
   GOMEMLIMIT: `${mib(budget.processes[service] * 0.9)}MiB`,
 });
 
@@ -216,7 +213,7 @@ export const postgresConnections = 100;
  * connection, two sorts or hashes each at once, never under Postgres's
  * own default of 4 MiB.
  */
-export const postgresMemorySettings = (budget: Budget): Readonly<Record<string, string>> => {
+export const postgresMemorySettings = (budget: Budget) => {
   const total = budget.processes.postgres;
   const sharedBuffers = mib(total / 4);
   const maintenance = Math.min(2048, Math.max(16, mib(total / 16)));

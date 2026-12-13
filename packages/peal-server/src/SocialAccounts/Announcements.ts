@@ -28,7 +28,7 @@ const typeOf = (fact: Fact): string => {
   }
 };
 
-const dataOf = (fact: Fact): Record<string, unknown> => {
+const dataOf = (fact: Fact) => {
   const base = { socialAccountId: fact.socialAccountId, platform: fact.platform };
   switch (fact._tag) {
     case "Connected":

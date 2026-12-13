@@ -116,7 +116,7 @@ export interface Standing {
 }
 
 /** The headers that tell a caller where it stands (`RateLimit-Limit`, `-Remaining`, `-Reset`). */
-export const standingHeaders = ({ limit, count, reset }: Standing): Record<string, string> => ({
+export const standingHeaders = ({ limit, count, reset }: Standing) => ({
   "ratelimit-limit": String(limit),
   "ratelimit-remaining": String(Math.max(0, limit - count)),
   "ratelimit-reset": String(reset),
