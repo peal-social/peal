@@ -12,6 +12,7 @@ type ResizeHandleEl = InstanceType<Window["HTMLElement"]> & {
   minWidth: number;
   maxWidth: number;
   defaultWidth: number;
+  collapseThreshold: number;
   growDirection: "right" | "left";
 };
 
@@ -259,5 +260,29 @@ describe("peal-web <peal-resize-handle> behavioral contract", () => {
     expect(handle.getAttribute("aria-valuenow")).toBe("244");
     handle.dispatchEvent(new win.KeyboardEvent("keydown", { key: "ArrowRight" }));
     expect(doc.documentElement.style.getPropertyValue("--peal-sidebar-width")).toBe("260px");
+
+    // Dragging left past collapseThreshold restores pre-drag width, finishes drag, and fires peal-collapse
+    handle.collapseThreshold = 110;
+    let collapseCount = 0;
+    handle.addEventListener("peal-collapse", () => {
+      collapseCount += 1;
+    });
+    handle.setPointerCapture = () => {
+      throw new Error("no capture");
+    };
+    handle.dispatchEvent(
+      new win.PointerEvent("pointerdown", { button: 0, clientX: 260, pointerId: 12 }),
+    );
+    expect(doc.documentElement.getAttribute("data-resizing")).toBe("true");
+    // Dragging within bounds resizes without collapsing
+    win.dispatchEvent(new win.PointerEvent("pointermove", { clientX: 200, pointerId: 12 }));
+    expect(doc.documentElement.style.getPropertyValue("--peal-sidebar-width")).toBe("200px");
+    expect(collapseCount).toBe(0);
+    // Dragging past collapseThreshold (260 + (100 - 260) = 100 <= 110) collapses and restores pre-drag 260px
+    win.dispatchEvent(new win.PointerEvent("pointermove", { clientX: 100, pointerId: 12 }));
+    expect(collapseCount).toBe(1);
+    expect(doc.documentElement.getAttribute("data-resizing")).toBeNull();
+    expect(doc.documentElement.style.getPropertyValue("--peal-sidebar-width")).toBe("260px");
+    expect(handle.getAttribute("aria-valuenow")).toBe("260");
   });
 });

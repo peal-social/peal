@@ -1502,7 +1502,11 @@ export const PostsScreen = Html.component({
                   : CollectionList(h, {
                       key: "posts-virtual-list",
                       flattened,
-                      activeId: activePostId,
+                      activeId: model.inspectorOpen
+                        ? activePostId
+                        : model.activeId !== null && visibleIdSet.has(model.activeId)
+                          ? model.activeId
+                          : null,
                       selectedIds: visibleSelected,
                       scrollSeq: model.scrollSeq,
                       listLabel: t("posts.title"),
@@ -1530,32 +1534,34 @@ export const PostsScreen = Html.component({
                         const showStatusPill =
                           isFailedOutcome || model.display.groupBy !== "status";
                         return rowH.div
-                          .class("flex min-w-0 flex-1 items-center justify-between gap-3")
+                          .class("flex min-w-0 flex-1 items-center justify-between gap-2")
                           .children(
-                            rowH.div
-                              .class("flex min-w-0 flex-1 items-center gap-2.5")
-                              .children(
-                                rowH.span
-                                  .attr("aria-hidden", "true")
-                                  .class("size-2 shrink-0 rounded-full")
-                                  .style({ backgroundColor: status.color }),
-                                showStatusPill
-                                  ? undefined
-                                  : rowH.span.class("sr-only").children(status.label),
-                                visibleProps.has("code")
-                                  ? rowH.span
-                                      .class(
-                                        "hidden w-[72px] shrink-0 text-[13px] font-[450] tracking-[-0.02em] " +
-                                          "text-ink-tertiary tabular-nums tablet:inline",
-                                      )
-                                      .children(shortPostCode(post.postId))
-                                  : undefined,
-                                rowH.span
-                                  .class(
-                                    "min-w-0 flex-1 truncate text-[13px] font-medium text-ink-primary",
-                                  )
-                                  .children(titleOfRow(post)),
-                              ),
+                            rowH.div.class("flex min-w-0 flex-1 items-center gap-2").children(
+                              rowH.span
+                                .attr("aria-hidden", "true")
+                                .class("inline-flex w-4 shrink-0 items-center justify-center")
+                                .children(
+                                  rowH.span
+                                    .class("size-2 rounded-full")
+                                    .style({ backgroundColor: status.color }),
+                                ),
+                              showStatusPill
+                                ? undefined
+                                : rowH.span.class("sr-only").children(status.label),
+                              visibleProps.has("code")
+                                ? rowH.span
+                                    .class(
+                                      "hidden shrink-0 text-xs font-[450] tracking-[-0.01em] " +
+                                        "text-ink-tertiary tabular-nums tablet:inline",
+                                    )
+                                    .children(shortPostCode(post.postId))
+                                : undefined,
+                              rowH.span
+                                .class(
+                                  "min-w-0 flex-1 truncate text-[13px] font-medium text-ink-primary",
+                                )
+                                .children(titleOfRow(post)),
+                            ),
                             rowH.div.class("flex shrink-0 items-center gap-2").children(
                               showStatusPill
                                 ? Badge(rowH, {
@@ -1581,7 +1587,9 @@ export const PostsScreen = Html.component({
                                 : undefined,
                               visibleProps.has("date")
                                 ? rowH.span
-                                    .class("shrink-0 text-xs text-ink-tertiary tabular-nums")
+                                    .class(
+                                      "w-[46px] shrink-0 text-right text-xs text-ink-tertiary tabular-nums",
+                                    )
                                     .children(formatShortDate(dateMs))
                                 : undefined,
                             ),

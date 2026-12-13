@@ -205,10 +205,11 @@ describe("peal-web collection engine model", () => {
 
     const flat = flattenGroupedRows(groupsHiddenEmpty, ["approval"], (p) => p.id);
     expect(flat.visibleItemIds).toEqual(["post-4", "post-3", "post-8", "post-7"]);
-    // First group header sits flush with SplitInspector (36px); subsequent group headers keep 8px top gap (44px)
+    // First group header and any header immediately after a collapsed group use 38px (36px card + 2px bottom gap);
+    // group headers following an item row use 40px (2px top gap + 36px card + 2px bottom gap) so every boundary is 2px.
     expect(flat.sizes).toEqual([
       FIRST_GROUP_HEADER_HEIGHT,
-      GROUP_HEADER_HEIGHT,
+      FIRST_GROUP_HEADER_HEIGHT,
       ITEM_ROW_HEIGHT,
       ITEM_ROW_HEIGHT,
       GROUP_HEADER_HEIGHT,

@@ -16,6 +16,14 @@ import { AppRoute } from "../src/routes.ts";
 import { AppShell } from "../src/shell/AppShell.ts";
 import { DESKTOP_SIDEBAR_QUERY, SidebarDrawerTrigger } from "../src/shell/Navigation.ts";
 import { ShellUiProvider, ThemeProvider } from "../src/shell/providers.ts";
+import {
+  DEFAULT_SIDEBAR_CONFIG,
+  moveSidebarItemTo,
+  normalizeSidebarConfig,
+  setSidebarItemVisible,
+  stepSidebarItem,
+  swapSidebarGroups,
+} from "../src/shell/sections.ts";
 import { OfflineConnectCommandsLayer } from "../src/sync/connect.ts";
 import { DefaultTestWorkspaceDomainsLayer } from "../src/sync/workspace-layers.ts";
 import { DialogBackdrop, DialogPopup, DialogTitle, DialogViewport } from "../src/ui/dialog.ts";
@@ -45,12 +53,14 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
   beforeEach(() => {
     if (typeof globalThis.localStorage !== "undefined") {
       globalThis.localStorage.removeItem("peal.sidebarCollapsed");
+      globalThis.localStorage.removeItem("peal.sidebarConfig");
     }
   });
 
   afterEach(() => {
     if (typeof globalThis.localStorage !== "undefined") {
       globalThis.localStorage.removeItem("peal.sidebarCollapsed");
+      globalThis.localStorage.removeItem("peal.sidebarConfig");
     }
   });
 
@@ -249,10 +259,16 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
         yield* play.keydown(input, "Escape");
         yield* play.expect(HtmlLocator.role("heading", { name: "Agent" })).toHaveText("Agent");
 
-        // Rail bottom exposes User Avatar menu + Help menu (Docs, Support, Keyboard shortcuts, Status, Discord, Changelog)
-        yield* play.click(HtmlLocator.role("button", { name: "Account menu" }));
+        // Top workspace menu owns Workspace settings + Sign out; bottom rail has no separate Account menu
+        yield* play.expect(HtmlLocator.role("button", { name: "Account menu" })).toHaveCount(0);
+        yield* play.click(HtmlLocator.role("button", { name: "Workspace menu" }));
+        yield* play
+          .expect(HtmlLocator.role("menuitem", { name: "Workspace settings" }))
+          .toHaveCount(1);
         yield* play.expect(HtmlLocator.role("menuitem", { name: "Sign out" })).toHaveCount(1);
+        // Bottom Peal logo opens Help & resources (Docs, Support, Keyboard shortcuts, Status, Discord, Changelog) with no Sign out
         yield* play.click(HtmlLocator.role("button", { name: "Help and resources" }));
+        yield* play.expect(HtmlLocator.role("menuitem", { name: "Sign out" })).toHaveCount(0);
         const docsItem = HtmlLocator.role("menuitem", { name: "Docs" });
         yield* play.expect(docsItem).toHaveAttributes({
           href: "https://docs.peal.social",
@@ -564,23 +580,36 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
           .toHaveCount(1);
         yield* play.expect(HtmlLocator.role("button", { name: "Show sidebar" })).toHaveCount(0);
 
-        // Toggling collapsible Workspace section & opening Sidebar options menu
+        // Sidebar header has no Hide/Pin sidebar button; Sidebar options opens Customize sidebar & Reset width
+        yield* play.expect(HtmlLocator.role("button", { name: "Hide sidebar" })).toHaveCount(0);
+        yield* play.expect(HtmlLocator.role("button", { name: "Account menu" })).toHaveCount(0);
         yield* play.click(HtmlLocator.role("button", { name: "Workspace" }));
         yield* play.click(HtmlLocator.role("button", { name: "Workspace" }));
         yield* play.click(HtmlLocator.role("button", { name: "Sidebar options" }));
-        yield* play.expect(HtmlLocator.role("menuitem", { name: "Hide sidebar" })).toHaveCount(1);
+        yield* play
+          .expect(HtmlLocator.role("menuitem", { name: "Customize sidebar…" }))
+          .toHaveCount(1);
         yield* play
           .expect(HtmlLocator.role("menuitem", { name: "Reset sidebar width" }))
           .toHaveCount(1);
-        yield* play.click(HtmlLocator.role("menuitem", { name: "Hide sidebar" }));
-        yield* play.expect(HtmlLocator.role("button", { name: "Show sidebar" })).toHaveCount(1);
-        yield* play.press("[");
-        yield* play.expect(HtmlLocator.role("button", { name: "Show sidebar" })).toHaveCount(0);
+        yield* play.click(HtmlLocator.role("menuitem", { name: "Customize sidebar…" }));
+        yield* play
+          .expect(HtmlLocator.role("dialog", { name: "Customize sidebar" }))
+          .toHaveCount(1);
+
+        // Reorder Personal <-> Workspace sections, step Channels up into Personal, and close dialog
+        yield* play.click(HtmlLocator.role("button", { name: "Move Personal section down" }));
+        yield* play.click(HtmlLocator.role("button", { name: "Move Channels down" }));
+        yield* play.click(HtmlLocator.role("button", { name: "Reset to default" }));
+        yield* play.click(HtmlLocator.role("button", { name: "Done" }));
+        yield* play
+          .expect(HtmlLocator.role("dialog", { name: "Customize sidebar" }))
+          .toHaveCount(0);
 
         // Toggle tablet sidebar drawer
         yield* play.click(HtmlLocator.role("button", { name: "Open navigation menu" }));
 
-        // Main screen never re-rendered during AuthProvider verify, palette, shortcuts, drawer, collapse, or peek
+        // Main screen never re-rendered during AuthProvider verify, palette, shortcuts, customize dialog, drawer, collapse, or peek
         expect(mainCanvasRenders).toBe(1);
       }).pipe(
         Effect.provide([
@@ -669,26 +698,40 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
           .toHaveCount(0);
         expect(mainEscapes).toBe(1);
 
-        // 3. Open hover-peek -> open Sidebar options menu -> pointerleave does NOT hide while menu is open -> Pin sidebar locks open
+        // 3. Open hover-peek -> open Sidebar options menu -> pointerleave does NOT hide while menu is open -> no Pin button on sidebar
         yield* play.fire(Locator.attr("data-sidebar-peek-hotzone", "true"), "pointerenter");
+        yield* play.expect(HtmlLocator.role("button", { name: "Pin sidebar" })).toHaveCount(0);
         yield* play.click(HtmlLocator.role("button", { name: "Sidebar options" }));
         yield* play.fire(Locator.attr("data-sidebar-peek", "open"), "pointerleave");
         yield* TestClock.adjust("300 millis");
-        yield* play.expect(HtmlLocator.role("menuitem", { name: "Pin sidebar" })).toHaveCount(1);
-        yield* play.click(HtmlLocator.role("menuitem", { name: "Pin sidebar" }));
+        yield* play
+          .expect(HtmlLocator.role("menuitem", { name: "Customize sidebar…" }))
+          .toHaveCount(1);
+        yield* play.click(HtmlLocator.role("menuitem", { name: "Customize sidebar…" }));
+        yield* play
+          .expect(HtmlLocator.role("dialog", { name: "Customize sidebar" }))
+          .toHaveCount(1);
+        yield* play.click(HtmlLocator.role("button", { name: "Done" }));
+        // Expand sidebar via Show sidebar header button
+        yield* play.click(HtmlLocator.role("button", { name: "Show sidebar" }));
         yield* play.expect(HtmlLocator.role("button", { name: "Show sidebar" })).toHaveCount(0);
         yield* play
           .expect(HtmlLocator.role("navigation", { name: "Workspace navigation" }))
           .toHaveCount(1);
 
-        // 4. Command Palette "Toggle sidebar" collapses cleanly
+        // 4. Dragging the sidebar resize handle collapses via `peal-collapse`, and Command Palette toggles back open
+        yield* play.fire(
+          HtmlLocator.role("separator", { name: "Resize sidebar" }),
+          "peal-collapse",
+        );
+        yield* play.expect(HtmlLocator.role("button", { name: "Show sidebar" })).toHaveCount(1);
         yield* play.press("k", { meta: true });
         yield* play.type(
           HtmlLocator.role("combobox", { name: "Command palette" }),
           "Toggle sidebar",
         );
         yield* play.click(HtmlLocator.role("option", { name: /Toggle sidebar/u }));
-        yield* play.expect(HtmlLocator.role("button", { name: "Show sidebar" })).toHaveCount(1);
+        yield* play.expect(HtmlLocator.role("button", { name: "Show sidebar" })).toHaveCount(0);
       }).pipe(
         Effect.provide([
           TestHost.layer(),
@@ -818,4 +861,54 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
         ]),
       ),
   );
+
+  it("normalizes, reorders across Personal and Workspace, and guards minimum visibility for sidebarConfig", () => {
+    // Corrupted / partial configs self-heal cleanly
+    expect(normalizeSidebarConfig(null)).toEqual(DEFAULT_SIDEBAR_CONFIG);
+    expect(
+      normalizeSidebarConfig({
+        groupOrder: ["workspace", "bogus", "workspace"],
+        personal: ["media", "media", "unknown"],
+        workspace: ["posts"],
+        hidden: ["posts", "channels", "media", "analytics", "settings"],
+      }),
+    ).toEqual({
+      groupOrder: ["workspace", "personal"],
+      personal: ["media"],
+      workspace: ["posts", "channels", "analytics", "settings"],
+      hidden: ["posts", "channels", "media", "analytics"],
+    });
+
+    // Swapping groups flips Personal <-> Workspace
+    const swapped = swapSidebarGroups(DEFAULT_SIDEBAR_CONFIG);
+    expect(swapped.groupOrder).toEqual(["workspace", "personal"]);
+
+    // Stepping crosses group boundary seamlessly
+    const crossed = stepSidebarItem(DEFAULT_SIDEBAR_CONFIG, "posts", 1);
+    expect(crossed.personal).toEqual([]);
+    expect(crossed.workspace).toEqual(["posts", "channels", "media", "analytics", "settings"]);
+
+    // Direct drag-drop moves an item across groups at exact index
+    const moved = moveSidebarItemTo(DEFAULT_SIDEBAR_CONFIG, "analytics", "personal", 0);
+    expect(moved.personal).toEqual(["analytics", "posts"]);
+    expect(moved.workspace).toEqual(["channels", "media", "settings"]);
+
+    // Guard prevents hiding the last visible destination
+    let cfg = DEFAULT_SIDEBAR_CONFIG;
+    for (const id of ["channels", "media", "analytics", "settings"] as const) {
+      cfg = setSidebarItemVisible(cfg, id, false);
+    }
+    expect(cfg.hidden).toEqual(["channels", "media", "analytics", "settings"]);
+    expect(setSidebarItemVisible(cfg, "posts", false).hidden).toEqual([
+      "channels",
+      "media",
+      "analytics",
+      "settings",
+    ]);
+    expect(setSidebarItemVisible(cfg, "media", true).hidden).toEqual([
+      "channels",
+      "analytics",
+      "settings",
+    ]);
+  });
 });

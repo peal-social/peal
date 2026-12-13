@@ -2610,29 +2610,31 @@ export const ChannelsScreen = Html.component({
                         model.display.groupBy !== "status";
 
                       return rowH.div
-                        .class("flex min-w-0 flex-1 items-center justify-between gap-3")
+                        .class("flex min-w-0 flex-1 items-center justify-between gap-2")
                         .children(
-                          rowH.div
-                            .class("flex min-w-0 flex-1 items-center gap-2.5")
-                            .children(
-                              rowH.span
-                                .attr("aria-hidden", "true")
-                                .class("size-2 shrink-0 rounded-full")
-                                .style({ backgroundColor: meta.color }),
-                              showStatusPill
-                                ? undefined
-                                : rowH.span.class("sr-only").children(status.label),
-                              rowH.span
-                                .class("min-w-0 truncate text-[13px] font-medium text-ink-primary")
-                                .children(title),
-                              visibleProps.has("handle") && handle !== "" && handle !== title
-                                ? rowH.span
-                                    .class(
-                                      "hidden min-w-0 truncate text-xs text-ink-tertiary tablet:inline",
-                                    )
-                                    .children(handle)
-                                : undefined,
-                            ),
+                          rowH.div.class("flex min-w-0 flex-1 items-center gap-2").children(
+                            rowH.span
+                              .attr("aria-hidden", "true")
+                              .class("inline-flex w-4 shrink-0 items-center justify-center")
+                              .children(
+                                rowH.span
+                                  .class("size-2 rounded-full")
+                                  .style({ backgroundColor: meta.color }),
+                              ),
+                            showStatusPill
+                              ? undefined
+                              : rowH.span.class("sr-only").children(status.label),
+                            rowH.span
+                              .class("min-w-0 truncate text-[13px] font-medium text-ink-primary")
+                              .children(title),
+                            visibleProps.has("handle") && handle !== "" && handle !== title
+                              ? rowH.span
+                                  .class(
+                                    "hidden min-w-0 truncate text-xs text-ink-tertiary tablet:inline",
+                                  )
+                                  .children(handle)
+                              : undefined,
+                          ),
                           rowH.div
                             .class("flex shrink-0 items-center gap-2")
                             .children(

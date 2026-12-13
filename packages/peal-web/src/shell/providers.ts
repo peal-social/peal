@@ -2,8 +2,54 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Command, Component, UiSchema } from "effect/ui";
 import { PersistTheme, readDocumentTheme, ThemeModeSchema } from "#lib/theme";
+import {
+  DEFAULT_SIDEBAR_CONFIG,
+  normalizeSidebarConfig,
+  SidebarConfigSchema,
+  type SidebarConfig,
+} from "#shell/sections";
 
 const SIDEBAR_COLLAPSED_STORAGE_KEY = "peal.sidebarCollapsed";
+const SIDEBAR_CONFIG_STORAGE_KEY = "peal.sidebarConfig";
+
+const SidebarConfigJson = Schema.fromJsonString(SidebarConfigSchema);
+const UnknownJson = Schema.fromJsonString(Schema.Unknown);
+
+const readSidebarConfig = (): SidebarConfig => {
+  if (typeof globalThis.localStorage === "undefined") {
+    return DEFAULT_SIDEBAR_CONFIG;
+  }
+  try {
+    const raw = globalThis.localStorage.getItem(SIDEBAR_CONFIG_STORAGE_KEY);
+    if (raw === null) {
+      return DEFAULT_SIDEBAR_CONFIG;
+    }
+    return normalizeSidebarConfig(Schema.decodeSync(UnknownJson)(raw));
+  } catch {
+    return DEFAULT_SIDEBAR_CONFIG;
+  }
+};
+
+const PersistSidebarConfig = Command.make(
+  "peal/shell/PersistSidebarConfig",
+  { args: { config: SidebarConfigSchema } },
+  ({ config }) =>
+    Schema.encodeEffect(SidebarConfigJson)(config).pipe(
+      Effect.andThen((encoded) =>
+        Effect.sync(() => {
+          if (typeof globalThis.localStorage === "undefined") {
+            return;
+          }
+          try {
+            globalThis.localStorage.setItem(SIDEBAR_CONFIG_STORAGE_KEY, encoded);
+          } catch {
+            // Ignore private-mode / quota rejections.
+          }
+        }),
+      ),
+      Effect.ignore,
+    ),
+);
 
 const readSidebarCollapsed = (): boolean => {
   if (typeof globalThis.localStorage === "undefined") {
@@ -88,6 +134,10 @@ export const ShellUiMessage = UiSchema.TaggedEnum({
   OpenShortcuts: {},
   CloseShortcuts: {},
   ToggleShortcuts: {},
+  OpenCustomizeSidebar: {},
+  CloseCustomizeSidebar: {},
+  UpdateSidebarConfig: { config: SidebarConfigSchema },
+  ResetSidebarConfig: {},
   ToggleSection: { section: Schema.String },
 });
 
@@ -98,6 +148,8 @@ const ShellUiModel = Schema.Struct({
   paletteOpen: Schema.Boolean,
   paletteOpenSeq: Schema.Finite,
   shortcutsOpen: Schema.Boolean,
+  customizeSidebarOpen: Schema.Boolean,
+  sidebarConfig: SidebarConfigSchema,
   collapsedSections: Schema.Array(Schema.String),
 });
 
@@ -129,6 +181,10 @@ export const ShellUiProvider = Component.define({
       "OpenShortcuts",
       "CloseShortcuts",
       "ToggleShortcuts",
+      "OpenCustomizeSidebar",
+      "CloseCustomizeSidebar",
+      "UpdateSidebarConfig",
+      "ResetSidebarConfig",
       "ToggleSection",
     ],
   },
@@ -140,13 +196,22 @@ export const ShellUiProvider = Component.define({
     paletteOpen: false,
     paletteOpenSeq: 0,
     shortcutsOpen: false,
+    customizeSidebarOpen: false,
+    sidebarConfig: readSidebarConfig(),
     collapsedSections: [],
   }),
   update: {
     SetMobileDrawerOpen: ($, { open }) => {
       const next = $.evolve({
         mobileDrawerOpen: open,
-        ...(open ? { paletteOpen: false, shortcutsOpen: false, desktopSidebarPeeking: false } : {}),
+        ...(open
+          ? {
+              paletteOpen: false,
+              shortcutsOpen: false,
+              customizeSidebarOpen: false,
+              desktopSidebarPeeking: false,
+            }
+          : {}),
       });
       return open ? next.run(Command.interrupt(DelayPeekHideCommand)) : next;
     },
@@ -155,6 +220,7 @@ export const ShellUiProvider = Component.define({
         mobileDrawerOpen: (open) => !open,
         paletteOpen: false,
         shortcutsOpen: false,
+        customizeSidebarOpen: false,
         desktopSidebarPeeking: false,
       }).run(Command.interrupt(DelayPeekHideCommand)),
     ToggleDesktopSidebar: ($) => {
@@ -209,6 +275,7 @@ export const ShellUiProvider = Component.define({
         paletteOpenSeq: (seq) => seq + 1,
         mobileDrawerOpen: false,
         shortcutsOpen: false,
+        customizeSidebarOpen: false,
         desktopSidebarPeeking: false,
       }).run(Command.interrupt(DelayPeekHideCommand)),
     ClosePalette: ($) => $.evolve({ paletteOpen: false }),
@@ -220,6 +287,7 @@ export const ShellUiProvider = Component.define({
             paletteOpenSeq: (seq) => seq + 1,
             mobileDrawerOpen: false,
             shortcutsOpen: false,
+            customizeSidebarOpen: false,
             desktopSidebarPeeking: false,
           }).run(Command.interrupt(DelayPeekHideCommand)),
     OpenShortcuts: ($) =>
@@ -227,6 +295,7 @@ export const ShellUiProvider = Component.define({
         shortcutsOpen: true,
         paletteOpen: false,
         mobileDrawerOpen: false,
+        customizeSidebarOpen: false,
         desktopSidebarPeeking: false,
       }).run(Command.interrupt(DelayPeekHideCommand)),
     CloseShortcuts: ($) => $.evolve({ shortcutsOpen: false }),
@@ -237,8 +306,28 @@ export const ShellUiProvider = Component.define({
             shortcutsOpen: true,
             paletteOpen: false,
             mobileDrawerOpen: false,
+            customizeSidebarOpen: false,
             desktopSidebarPeeking: false,
           }).run(Command.interrupt(DelayPeekHideCommand)),
+    OpenCustomizeSidebar: ($) =>
+      $.evolve({
+        customizeSidebarOpen: true,
+        paletteOpen: false,
+        shortcutsOpen: false,
+        mobileDrawerOpen: false,
+        desktopSidebarPeeking: false,
+      }).run(Command.interrupt(DelayPeekHideCommand)),
+    CloseCustomizeSidebar: ($) => $.evolve({ customizeSidebarOpen: false }),
+    UpdateSidebarConfig: ($, { config }) => {
+      const normalized = normalizeSidebarConfig(config);
+      return $.evolve({ sidebarConfig: normalized }).run(
+        PersistSidebarConfig.make({ config: normalized }).pipe(Command.asNoop),
+      );
+    },
+    ResetSidebarConfig: ($) =>
+      $.evolve({ sidebarConfig: DEFAULT_SIDEBAR_CONFIG }).run(
+        PersistSidebarConfig.make({ config: DEFAULT_SIDEBAR_CONFIG }).pipe(Command.asNoop),
+      ),
     ToggleSection: ($, { section }) =>
       $.evolve({
         collapsedSections: (current) =>
