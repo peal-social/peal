@@ -29,12 +29,11 @@ import { slideTimelineOf } from "./Timeline.ts";
 const refused = (reason: FailureReason) => GenerationRefused.make({ reason });
 
 /** A provider's failure, as the generation's: a provider this server has no adapter for is `unavailable`. */
-const reasonOf = (failure: MakeFailed | FileFailure): FailureReason =>
-  Predicate.isString(failure)
-    ? failure
-    : failure.reason === "notOffered"
-      ? "unavailable"
-      : failure.reason;
+const reasonOf = (failure: MakeFailed | FileFailure): FailureReason => {
+  if (Predicate.isString(failure)) return failure;
+  if (failure.reason === "notOffered") return "unavailable";
+  return failure.reason;
+};
 
 /**
  * The `Generators` external system over the real providers (`Makers`),

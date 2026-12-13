@@ -197,26 +197,28 @@ export const idempotency = <T>(
 ): Effect.Effect<{
   readonly commandId: string | undefined;
   readonly idOf: (kind: string) => Effect.Effect<string>;
-}> =>
-  Effect.map(
-    key === undefined
-      ? Effect.undefined
-      : within === undefined
-        ? digest(workspaceId, operation, key)
-        : digest(workspaceId, operation, within, key),
-    (commandDigest) => ({
-      commandId: commandDigest === undefined ? undefined : `api-${commandDigest}`,
-      idOf: (kind) =>
-        key === undefined
-          ? randomUuid
-          : Effect.map(
-              within === undefined
-                ? digest(workspaceId, operation, kind, key)
-                : digest(workspaceId, operation, within, kind, key),
-              uuidOf,
-            ),
-    }),
-  );
+}> => {
+  let digestEffect: Effect.Effect<string | undefined>;
+  if (key === undefined) {
+    digestEffect = Effect.undefined;
+  } else if (within === undefined) {
+    digestEffect = digest(workspaceId, operation, key);
+  } else {
+    digestEffect = digest(workspaceId, operation, within, key);
+  }
+  return Effect.map(digestEffect, (commandDigest) => ({
+    commandId: commandDigest === undefined ? undefined : `api-${commandDigest}`,
+    idOf: (kind) =>
+      key === undefined
+        ? randomUuid
+        : Effect.map(
+            within === undefined
+              ? digest(workspaceId, operation, kind, key)
+              : digest(workspaceId, operation, within, kind, key),
+            uuidOf,
+          ),
+  }));
+};
 
 /** A UUID-shaped id from a digest's first 32 hex digits. */
 const uuidOf = (hex: string): string =>

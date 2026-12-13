@@ -62,12 +62,12 @@ export const disclosureReader = Effect.gen(function* () {
 
   return Effect.fn(function* (requestId: RequestId, request: Answered, now: DateTime.Utc) {
     const covers = new Set(request.covers);
-    const key: HoldKey | null =
-      "email" in request.subject
-        ? { email: request.subject.email }
-        : "userId" in request.subject
-          ? { userId: request.subject.userId }
-          : null;
+    let key: HoldKey | null = null;
+    if ("email" in request.subject) {
+      key = { email: request.subject.email };
+    } else if ("userId" in request.subject) {
+      key = { userId: request.subject.userId };
+    }
     const rows =
       key === null
         ? []
@@ -80,16 +80,20 @@ export const disclosureReader = Effect.gen(function* () {
       const identity = covers.has("identity")
         ? Option.getOrNull(yield* vault.open(Identity, held.identity).pipe(Effect.orDie))
         : null;
-      const identifiers = !covers.has("identifiers")
-        ? null
-        : held.identifiers === null
-          ? []
-          : opened(yield* vault.open(Identifiers, held.identifiers).pipe(Effect.orDie), []);
-      const payments = !covers.has("payments")
-        ? null
-        : held.payments === null
-          ? []
-          : opened(yield* vault.open(Payments, held.payments).pipe(Effect.orDie), []);
+      let identifiers: DisclosedAccount["identifiers"] = null;
+      if (covers.has("identifiers")) {
+        identifiers =
+          held.identifiers === null
+            ? []
+            : opened(yield* vault.open(Identifiers, held.identifiers).pipe(Effect.orDie), []);
+      }
+      let payments: DisclosedAccount["payments"] = null;
+      if (covers.has("payments")) {
+        payments =
+          held.payments === null
+            ? []
+            : opened(yield* vault.open(Payments, held.payments).pipe(Effect.orDie), []);
+      }
       accounts.push({
         userId: row.userId,
         closedAt: held.closedAt,

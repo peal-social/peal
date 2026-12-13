@@ -15,12 +15,9 @@ export const RequestValidationLive = HttpApiMiddleware.layerSchemaErrorTransform
   RequestValidation,
   (error) => {
     if (error.kind === "Body" || error.kind === "ResponseHeaders") return Effect.die(error);
-    const slot =
-      error.kind === "Params"
-        ? "path"
-        : error.kind === "Payload"
-          ? "body"
-          : error.kind.toLowerCase();
+    let slot = error.kind.toLowerCase();
+    if (error.kind === "Params") slot = "path";
+    else if (error.kind === "Payload") slot = "body";
     const issues = issuesOf(error.cause, [slot]);
     const first = issues[0];
     return Effect.fail(

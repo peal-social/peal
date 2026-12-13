@@ -184,9 +184,10 @@ export const MemoryWorkflowStore = Layer.sync(WorkflowStore, () => {
     });
     const slice = sorted.slice(start, start + take + 1);
     const entries = slice.slice(0, take);
+    const last = entries.at(-1);
     return {
       entries,
-      cursor: slice.length > take ? (entries.at(-1) ? idOf(entries.at(-1)!) : null) : null,
+      cursor: slice.length > take && last !== undefined ? idOf(last) : null,
     };
   };
 

@@ -103,18 +103,15 @@ const suggestion = Effect.gen(function* () {
     body.value.text,
   ).pipe(
     Effect.map((suggested) => answer(200, suggested)),
-    Effect.catchTag("SuggestionRefused", ({ refusal }) =>
-      Effect.succeed(
-        answer(
-          refusal._tag === "MissingPermission" || refusal._tag === "ImpersonationRefused"
-            ? 403
-            : refusal._tag.includes("Quota") || refusal._tag.includes("Limit")
-              ? 429
-              : 503,
-          { _tag: refusal._tag },
-        ),
-      ),
-    ),
+    Effect.catchTag("SuggestionRefused", ({ refusal }) => {
+      let status = 503;
+      if (refusal._tag === "MissingPermission" || refusal._tag === "ImpersonationRefused") {
+        status = 403;
+      } else if (refusal._tag.includes("Quota") || refusal._tag.includes("Limit")) {
+        status = 429;
+      }
+      return Effect.succeed(answer(status, { _tag: refusal._tag }));
+    }),
     // An answer that broke the task's rules, or a model that could not be reached: nothing to offer.
     Effect.orElseSucceed(() => answer(502, { _tag: "NoSuggestion" })),
   );
@@ -247,12 +244,13 @@ const transcript = Effect.gen(function* () {
           item,
         }): ReadonlyArray<
           { role: "person"; seq: number } | { role: "agent"; text: string; seq: number }
-        > =>
-          item.type === "user"
-            ? [{ role: "person" as const, seq }]
-            : item.type === "assistant" && item.text.trim() !== ""
-              ? [{ role: "agent" as const, text: item.text, seq }]
-              : [],
+        > => {
+          if (item.type === "user") return [{ role: "person" as const, seq }];
+          if (item.type === "assistant" && item.text.trim() !== "") {
+            return [{ role: "agent" as const, text: item.text, seq }];
+          }
+          return [];
+        },
       );
       if (messages.length === 0 && page.items.length === 0 && after <= 0)
         return answer(404, { _tag: "NothingWritten" });

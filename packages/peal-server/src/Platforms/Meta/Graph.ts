@@ -275,12 +275,11 @@ const isRateLimitCode = (code: number) =>
   (code >= 80_001 && code <= 80_014);
 
 /** Meta's code as kept for support: `graph<code>[.<subcode>]`, else the status. */
-export const codeName = (failed: Extract<Failed, { _tag: "Answered" }>): string =>
-  failed.code === null
-    ? `http${failed.status}`
-    : failed.subcode === null
-      ? `graph${failed.code}`
-      : `graph${failed.code}.${failed.subcode}`;
+export const codeName = (failed: Extract<Failed, { _tag: "Answered" }>): string => {
+  if (failed.code === null) return `http${failed.status}`;
+  if (failed.subcode === null) return `graph${failed.code}`;
+  return `graph${failed.code}.${failed.subcode}`;
+};
 
 /** What an answered failure means, by its status, code and subcode. */
 export const refusalOf = (failed: Extract<Failed, { _tag: "Answered" }>): Refusal => {

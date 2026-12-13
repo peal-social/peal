@@ -35,11 +35,10 @@ export class ChangingFollowUpRule extends Domain.Decision(ChangeFollowUpRule, {
       actor.permissions.includes(approvePosts) &&
       !isApplication(actor.via) &&
       !isHeld(settings.state.approvals, actor.permissions, actor.via);
-    const approval: RuleApproval = !sendsOther
-      ? s.approval
-      : approves
-        ? { _tag: "Approved", by: actor.userId, at: now }
-        : { _tag: "Pending" };
+    let approval: RuleApproval = s.approval;
+    if (sendsOther) {
+      approval = approves ? { _tag: "Approved", by: actor.userId, at: now } : { _tag: "Pending" };
+    }
     return [
       rule.record(
         FollowUpRuleChanged.make({

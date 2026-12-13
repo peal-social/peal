@@ -78,12 +78,13 @@ export const linkedinMetrics = (settings: LinkedInSettings) =>
       });
 
     /** A read's refusal: LinkedIn's own 401 the token's, a 403 the member's role (unsupported), anything else put off. */
-    const refused = (failed: Failed): Effect.Effect<never, TokenRefused | Unreadable | PutOff> =>
-      tokenRefused(failed)
-        ? Effect.fail(TokenRefused.make())
-        : failed._tag === "Answered" && failed.status === 403
-          ? Effect.fail(Unreadable.make({ reason: "unsupported" }))
-          : Effect.fail(PutOff.make());
+    const refused = (failed: Failed): Effect.Effect<never, TokenRefused | Unreadable | PutOff> => {
+      if (tokenRefused(failed)) return Effect.fail(TokenRefused.make());
+      if (failed._tag === "Answered" && failed.status === 403) {
+        return Effect.fail(Unreadable.make({ reason: "unsupported" }));
+      }
+      return Effect.fail(PutOff.make());
+    };
 
     /** A post's statistics (share or `ugcPost`) through `@distilled.cloud/linkedin`. */
     const statisticsOf = (call: ReadCall, page: string, urn: string, list: "shares" | "ugcPosts") =>
@@ -100,7 +101,12 @@ export const linkedinMetrics = (settings: LinkedInSettings) =>
       Effect.gen(function* () {
         const page = yield* pageOf(call);
         const urn = call.platformPostId;
-        const list = share.test(urn) ? "shares" : ugcPost.test(urn) ? "ugcPosts" : null;
+        let list: "shares" | "ugcPosts" | null = null;
+        if (share.test(urn)) {
+          list = "shares";
+        } else if (ugcPost.test(urn)) {
+          list = "ugcPosts";
+        }
         if (list === null) return { _tag: "Missing" } satisfies PostFound;
         const found = yield* statisticsOf(call, page, urn, list);
 

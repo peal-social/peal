@@ -328,12 +328,13 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
     };
 
     /** A call that changes something and failed: maybe landed when no answer came back, else refused. */
-    const writeFailed = (failed: Failed) =>
-      failed._tag === "NoAnswer"
-        ? unknownOutcome(failed.noAnswer)
-        : failed._tag === "Unreadable"
-          ? Effect.succeed<Outcome>({ _tag: "Unknown", reason: "unreadableResponse" })
-          : Effect.fail(refusalOf(failed));
+    const writeFailed = (failed: Failed) => {
+      if (failed._tag === "NoAnswer") return unknownOutcome(failed.noAnswer);
+      if (failed._tag === "Unreadable") {
+        return Effect.succeed<Outcome>({ _tag: "Unknown", reason: "unreadableResponse" });
+      }
+      return Effect.fail(refusalOf(failed));
+    };
 
     const lifetimeOf = (expiresAt: DateTime.Utc, at: DateTime.Utc) => ({
       _tag: "Renewable" as const,
@@ -772,13 +773,13 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
             platformPostId: `at://${did}/${postCollection}/${rkey}`,
             permalink: permalinkOf(did, rkey),
           })),
-          Effect.catch((failed) =>
-            failed._tag === "TokenRefused"
-              ? Effect.fail(failed)
-              : failed._tag === "Answered" && failed.status === 403
-                ? Effect.fail(ContentRefused.make({ code: "optionRefused" }))
-                : writeFailed(failed),
-          ),
+          Effect.catch((failed) => {
+            if (failed._tag === "TokenRefused") return Effect.fail(failed);
+            if (failed._tag === "Answered" && failed.status === 403) {
+              return Effect.fail(ContentRefused.make({ code: "optionRefused" }));
+            }
+            return writeFailed(failed);
+          }),
         );
       });
 
@@ -872,16 +873,13 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
           removeCall.grant.secret,
           Repo.deleteRecord({ repo: did, collection: postCollection, rkey }),
         ).pipe(
-          Effect.catch((failed) =>
-            failed._tag === "TokenRefused"
-              ? Effect.fail(failed)
-              : // A delete whose answer was lost is made again (a post gone says so): unavailable, never a defect.
-                failed._tag === "NoAnswer"
-                ? Effect.fail(unanswered(failed.noAnswer))
-                : failed._tag === "Unreadable"
-                  ? Effect.void
-                  : Effect.fail(refusalOf(failed)),
-          ),
+          Effect.catch((failed) => {
+            if (failed._tag === "TokenRefused") return Effect.fail(failed);
+            // A delete whose answer was lost is made again (a post gone says so): unavailable, never a defect.
+            if (failed._tag === "NoAnswer") return Effect.fail(unanswered(failed.noAnswer));
+            if (failed._tag === "Unreadable") return Effect.void;
+            return Effect.fail(refusalOf(failed));
+          }),
         );
 
         return { alreadyGone: false };
@@ -929,15 +927,12 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
           }),
         ).pipe(
           Effect.asVoid,
-          Effect.catch((failed) =>
-            failed._tag === "TokenRefused"
-              ? Effect.fail(failed)
-              : failed._tag === "NoAnswer"
-                ? Effect.fail(unanswered(failed.noAnswer))
-                : failed._tag === "Unreadable"
-                  ? Effect.void
-                  : Effect.fail(refusalOf(failed)),
-          ),
+          Effect.catch((failed) => {
+            if (failed._tag === "TokenRefused") return Effect.fail(failed);
+            if (failed._tag === "NoAnswer") return Effect.fail(unanswered(failed.noAnswer));
+            if (failed._tag === "Unreadable") return Effect.void;
+            return Effect.fail(refusalOf(failed));
+          }),
         );
       });
 
@@ -972,15 +967,12 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
             });
         yield* call(changeCall.grant.secret, op).pipe(
           Effect.asVoid,
-          Effect.catch((failed) =>
-            failed._tag === "TokenRefused"
-              ? Effect.fail(failed)
-              : failed._tag === "NoAnswer"
-                ? Effect.fail(unanswered(failed.noAnswer))
-                : failed._tag === "Unreadable"
-                  ? Effect.void
-                  : Effect.fail(refusalOf(failed)),
-          ),
+          Effect.catch((failed) => {
+            if (failed._tag === "TokenRefused") return Effect.fail(failed);
+            if (failed._tag === "NoAnswer") return Effect.fail(unanswered(failed.noAnswer));
+            if (failed._tag === "Unreadable") return Effect.void;
+            return Effect.fail(refusalOf(failed));
+          }),
         );
       });
 

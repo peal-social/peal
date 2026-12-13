@@ -55,26 +55,18 @@ const rowOf = (row: typeof posts.$inferSelect) =>
 const conditionsOf = (filter: PostFilter): ReadonlyArray<SQL> => {
   const sort = filter.sort ?? "createdDesc";
   const byTime = sort === "scheduledAsc" || sort === "scheduledDesc";
-  const list = <A extends string>(
-    ids: ReadonlyArray<A> | undefined,
-    column: typeof posts.socialAccountIds,
-  ) =>
-    ids === undefined ? [] : ids.length === 0 ? [sql`false`] : [arrayOverlaps(column, [...ids])];
+  const inList = <A>(values: ReadonlyArray<A> | undefined, build: (items: Array<A>) => SQL) => {
+    if (values === undefined) return [];
+    if (values.length === 0) return [sql`false`];
+    return [build([...values])];
+  };
   return [
     ...(filter.status === undefined ? [] : [eq(posts.status, filter.status)]),
-    ...(filter.statuses === undefined
-      ? []
-      : filter.statuses.length === 0
-        ? [sql`false`]
-        : [inArray(posts.status, [...filter.statuses])]),
+    ...inList(filter.statuses, (statuses) => inArray(posts.status, statuses)),
     ...(filter.result === undefined ? [] : [eq(posts.result, filter.result)]),
-    ...list(filter.socialAccountIds, posts.socialAccountIds),
-    ...list(filter.tagIds, posts.tagIds),
-    ...(filter.queueIds === undefined
-      ? []
-      : filter.queueIds.length === 0
-        ? [sql`false`]
-        : [inArray(posts.queueId, [...filter.queueIds])]),
+    ...inList(filter.socialAccountIds, (ids) => arrayOverlaps(posts.socialAccountIds, ids)),
+    ...inList(filter.tagIds, (ids) => arrayOverlaps(posts.tagIds, ids)),
+    ...inList(filter.queueIds, (ids) => inArray(posts.queueId, ids)),
     ...(byTime || filter.from !== undefined || filter.before !== undefined
       ? [isNotNull(posts.scheduledAt)]
       : []),

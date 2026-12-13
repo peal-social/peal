@@ -121,12 +121,14 @@ export const DmTriggeringLive = DmTriggering.toLayer(
             if (DateTime.toEpochMillis(msg.sentAt) < DateTime.toEpochMillis(rule.answersFrom)) {
               continue;
             }
-            const wantsTrigger =
-              trigger === "dm"
-                ? rule.dmEnabled
-                : trigger === "story_reply"
-                  ? rule.listensStoryReply
-                  : rule.listensStoryMention;
+            let wantsTrigger: boolean;
+            if (trigger === "dm") {
+              wantsTrigger = rule.dmEnabled;
+            } else if (trigger === "story_reply") {
+              wantsTrigger = rule.listensStoryReply;
+            } else {
+              wantsTrigger = rule.listensStoryMention;
+            }
             if (!wantsTrigger) continue;
             if (!matches(rule.keywords, msg.text, rule.matchMode)) continue;
 
@@ -142,8 +144,13 @@ export const DmTriggeringLive = DmTriggering.toLayer(
                   conversationId,
                 })
                 .pipe(Effect.catchDefect(() => Effect.succeed({ _tag: "Unknown" as const })));
-              isFollower =
-                check._tag === "Following" ? true : check._tag === "NotFollowing" ? false : null;
+              if (check._tag === "Following") {
+                isFollower = true;
+              } else if (check._tag === "NotFollowing") {
+                isFollower = false;
+              } else {
+                isFollower = null;
+              }
             }
             yield* answeringDm.send(
               AnswerDirectMessage.make({

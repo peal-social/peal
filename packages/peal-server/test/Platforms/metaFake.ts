@@ -78,13 +78,15 @@ export const paramsOf = (request: Incoming): MetaParams => {
     )) {
       if (name === undefined || value === undefined) continue;
       try {
-        fields[name] = /^[[{]/u.test(value)
-          ? JSON.parse(value)
-          : value === "true"
-            ? true
-            : value === "false"
-              ? false
-              : value;
+        if (/^[[{]/u.test(value)) {
+          fields[name] = JSON.parse(value);
+        } else if (value === "true") {
+          fields[name] = true;
+        } else if (value === "false") {
+          fields[name] = false;
+        } else {
+          fields[name] = value;
+        }
       } catch {
         fields[name] = value;
       }
@@ -567,16 +569,20 @@ export const fakeFacebook = (
     if (video !== undefined && edge === undefined) {
       video.reads += 1;
       const processed = video.reads > (options.processingReads ?? 0);
+      let videoStatus: "ready" | "processing" | "upload_in_progress";
+      if (!video.uploaded) {
+        videoStatus = "upload_in_progress";
+      } else if (processed) {
+        videoStatus = "ready";
+      } else {
+        videoStatus = "processing";
+      }
       return {
         status: 200,
         body: {
           id: node,
           status: {
-            video_status: video.uploaded
-              ? processed
-                ? "ready"
-                : "processing"
-              : "upload_in_progress",
+            video_status: videoStatus,
             uploading_phase: { status: video.uploaded ? "complete" : "in_progress" },
             processing_phase: { status: video.finished && processed ? "complete" : "in_progress" },
             publishing_phase: { status: video.finished && processed ? "complete" : "not_started" },

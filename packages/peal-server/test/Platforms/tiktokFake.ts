@@ -130,11 +130,12 @@ export const fakeTikTok = (options: TikTokFakeOptions = {}) => {
     ) {
       const body = request.json as Record<string, { readonly source?: string } | undefined>;
       const publishId = `v_pub_synthetic~${posts.length + 1}`;
-      const source = request.path.includes("content")
-        ? "PHOTO"
-        : body["source_info"]?.source === "PULL_FROM_URL"
-          ? "PULL_FROM_URL"
-          : "FILE_UPLOAD";
+      let source: "PHOTO" | "PULL_FROM_URL" | "FILE_UPLOAD" = "FILE_UPLOAD";
+      if (request.path.includes("content")) {
+        source = "PHOTO";
+      } else if (body["source_info"]?.source === "PULL_FROM_URL") {
+        source = "PULL_FROM_URL";
+      }
       posts.push({
         publishId,
         source,

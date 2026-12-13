@@ -291,6 +291,11 @@ const readFailed = (failed: SdkFailure): Effect.Effect<CommentsRead, InboxRefuse
   return Effect.succeed({ _tag: "PutOff", until: null });
 };
 
+const formatHandle = (raw: string | undefined): string => {
+  if (raw === undefined || raw === "") return "";
+  return raw.startsWith("@") ? raw : `@${raw}`;
+};
+
 const mapComment = (
   businessId: string,
   videoId: string,
@@ -317,12 +322,7 @@ const mapComment = (
     raw.user_id !== undefined && raw.user_id !== ""
       ? String(raw.user_id)
       : (raw.unique_identifier ?? "");
-  const handle =
-    raw.username !== undefined && raw.username !== ""
-      ? raw.username.startsWith("@")
-        ? raw.username
-        : `@${raw.username}`
-      : "";
+  const handle = formatHandle(raw.username);
   const fromSocialAccount =
     raw.owner === true || (businessId !== "" && userId !== "" && userId === businessId);
   return {
@@ -741,12 +741,10 @@ export const tiktokInbox = (settings: TikTokInboxSettings) =>
               });
             }
             const participantId = conv.participant_id ?? conv.conversation_id;
-            const handleRaw = conv.participant_username ?? "";
             const participants: Array<Participant> = [
               {
                 platformId: participantId,
-                handle:
-                  handleRaw === "" ? "" : handleRaw.startsWith("@") ? handleRaw : `@${handleRaw}`,
+                handle: formatHandle(conv.participant_username),
                 displayName: conv.participant_display_name ?? null,
               },
             ];

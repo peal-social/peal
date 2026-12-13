@@ -110,10 +110,16 @@ const makeLayer = (opts: {
             const found = opts.objects?.find((o) => o.objectId === objectId);
             const prevBudget = found?.budgetAmount ?? 1000;
             const prevStatus = found?.status === "paused" ? "paused" : "active";
+            let nextStatus: "active" | "paused" = prevStatus;
+            if (action === "pause") {
+              nextStatus = "paused";
+            } else if (action === "resume") {
+              nextStatus = "active";
+            }
             return {
               previousState: { status: prevStatus, budgetAmount: prevBudget },
               appliedState: {
-                status: action === "pause" ? "paused" : action === "resume" ? "active" : prevStatus,
+                status: nextStatus,
                 budgetAmount: newBudgetAmount ?? prevBudget,
               },
             };

@@ -766,6 +766,13 @@ export const threadsAdapter = (settings: ThreadsSettings) =>
           }),
         ).pipe(Effect.flatMap(decoded(ExternalThreadsPage)), Effect.mapError(readRefusal));
 
+        const mediaTypeOf = (raw: string | undefined): ExternalPost["mediaType"] => {
+          if (raw === "CAROUSEL_ALBUM") return "carousel";
+          if (raw === "VIDEO") return "video";
+          if (raw === "IMAGE") return "image";
+          if (raw === "TEXT_POST") return "text";
+          return "unknown";
+        };
         const items: ReadonlyArray<ExternalPost> = listed.data.map((thread) => ({
           platformPostId: thread.id,
           permalink: thread.permalink ?? null,
@@ -774,16 +781,7 @@ export const threadsAdapter = (settings: ThreadsSettings) =>
             thread.timestamp === undefined
               ? null
               : Option.getOrNull(DateTime.make(thread.timestamp)),
-          mediaType:
-            thread.media_type === "CAROUSEL_ALBUM"
-              ? "carousel"
-              : thread.media_type === "VIDEO"
-                ? "video"
-                : thread.media_type === "IMAGE"
-                  ? "image"
-                  : thread.media_type === "TEXT_POST"
-                    ? "text"
-                    : "unknown",
+          mediaType: mediaTypeOf(thread.media_type),
           likes: null,
           comments: null,
           shares: null,

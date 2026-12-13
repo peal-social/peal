@@ -147,12 +147,15 @@ export const refusalOf = (failed: Extract<Failed, { readonly _tag: "Answered" }>
 };
 
 /** A call that changes nothing (a read, a delete looked at again) refused: the outages and the token as they are, the rest by code. */
-const readRefusalOf = (failed: Failed): CallRefusal =>
-  failed._tag === "NoAnswer"
-    ? Unavailable.make({ code: failed.noAnswer.reason ?? "noAnswer" })
-    : failed._tag === "Unreadable"
-      ? Unavailable.make({ code: "unreadableAnswer" })
-      : refusalOf(failed);
+const readRefusalOf = (failed: Failed): CallRefusal => {
+  if (failed._tag === "NoAnswer") {
+    return Unavailable.make({ code: failed.noAnswer.reason ?? "noAnswer" });
+  }
+  if (failed._tag === "Unreadable") {
+    return Unavailable.make({ code: "unreadableAnswer" });
+  }
+  return refusalOf(failed);
+};
 
 const topicTypes = { standard: "STANDARD", event: "EVENT", offer: "OFFER" } as const;
 const actionTypes = {

@@ -351,11 +351,14 @@ export const runAutomationSteps = <F extends Readonly<Record<string, unknown>>>(
       if (waitingApproval) break;
     }
 
-    const status: RunStatus = waitingApproval
-      ? "waiting_approval"
-      : firstError === null
-        ? "succeeded"
-        : "failed";
+    let status: RunStatus;
+    if (waitingApproval) {
+      status = "waiting_approval";
+    } else if (firstError === null) {
+      status = "succeeded";
+    } else {
+      status = "failed";
+    }
     return { status, steps: outcomes, errorCode: firstError };
   });
 

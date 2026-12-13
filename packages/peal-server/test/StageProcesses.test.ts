@@ -26,7 +26,8 @@ const root = new URL("..", import.meta.url).pathname;
 const sourcesIn = (folder: string): ReadonlyArray<string> =>
   readdirSync(folder).flatMap((name) => {
     const path = join(folder, name);
-    return statSync(path).isDirectory() ? sourcesIn(path) : path.endsWith(".ts") ? [path] : [];
+    if (statSync(path).isDirectory()) return sourcesIn(path);
+    return path.endsWith(".ts") ? [path] : [];
   });
 
 /** The settings a source names: `Config.<kind>("NAME")`, `optional("NAME")`, `platformsOf("NAME")`. */

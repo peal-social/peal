@@ -242,8 +242,10 @@ const revokeApplication = Effect.gen(function* () {
   return HttpServerResponse.empty({ status: 204 });
 });
 
-const isoOf = (value: Date | string | null | undefined): string | null =>
-  value instanceof Date ? value.toISOString() : Predicate.isString(value) ? value : null;
+const isoOf = (value: Date | string | null | undefined): string | null => {
+  if (value instanceof Date) return value.toISOString();
+  return Predicate.isString(value) ? value : null;
+};
 
 /**
  * `GET /api/me/export`: the right of access, a copy of what this server

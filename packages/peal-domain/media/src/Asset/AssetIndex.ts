@@ -111,9 +111,13 @@ export class AssetIndex extends Context.Service<
   }
 >()("Peal/Media/AssetIndex") {}
 
-const newestFirst = (a: AssetRow, b: AssetRow): number =>
-  DateTime.toEpochMillis(b.createdAt) - DateTime.toEpochMillis(a.createdAt) ||
-  (a.assetId < b.assetId ? 1 : a.assetId > b.assetId ? -1 : 0);
+const newestFirst = (a: AssetRow, b: AssetRow): number => {
+  const diff = DateTime.toEpochMillis(b.createdAt) - DateTime.toEpochMillis(a.createdAt);
+  if (diff !== 0) return diff;
+  if (a.assetId < b.assetId) return 1;
+  if (a.assetId > b.assetId) return -1;
+  return 0;
+};
 
 const after =
   (end: PageEnd) =>

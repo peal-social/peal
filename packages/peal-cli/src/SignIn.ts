@@ -253,22 +253,18 @@ const post = (url: string, form: Record<string, string>) =>
 
 const savedFrom = (answer: typeof TokenAnswer.Type, resource: string, previous?: Saved) =>
   Effect.all([DateTime.now, randomUuid], { concurrency: 1 }).pipe(
-    Effect.map(([now, signIn]) => ({
-      accessToken: answer.access_token,
-      ...(answer.refresh_token !== undefined
-        ? { refreshToken: answer.refresh_token }
-        : previous?.refreshToken !== undefined
-          ? { refreshToken: previous.refreshToken }
-          : {}),
-      expiresAt: DateTime.add(now, { seconds: answer.expires_in }),
-      scope: answer.scope ?? previous?.scope ?? scope,
-      resource,
-      ...(previous === undefined
-        ? { signIn }
-        : previous.signIn === undefined
-          ? {}
-          : { signIn: previous.signIn }),
-    })),
+    Effect.map(([now, signIn]) => {
+      const refreshToken = answer.refresh_token ?? previous?.refreshToken;
+      const savedSignIn = previous === undefined ? signIn : previous.signIn;
+      return {
+        accessToken: answer.access_token,
+        ...(refreshToken !== undefined ? { refreshToken } : {}),
+        expiresAt: DateTime.add(now, { seconds: answer.expires_in }),
+        scope: answer.scope ?? previous?.scope ?? scope,
+        resource,
+        ...(savedSignIn !== undefined ? { signIn: savedSignIn } : {}),
+      };
+    }),
   );
 
 /** Signed in at a terminal and refused or abandoned. */

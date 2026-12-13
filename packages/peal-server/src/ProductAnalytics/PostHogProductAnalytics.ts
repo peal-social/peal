@@ -189,7 +189,9 @@ export const PostHogProductAnalytics = (
           const results = answer.results ?? {};
           const outcomes = batch.map(({ uuid }): EventOutcome => {
             const result = results[uuid]?.result;
-            return result === "drop" ? "rejected" : result === "retry" ? "failed" : "sent";
+            if (result === "drop") return "rejected";
+            if (result === "retry") return "failed";
+            return "sent";
           });
           for (const outcome of ["sent", "rejected", "failed"] as const) {
             yield* count(outcome, outcomes.filter((each) => each === outcome).length);

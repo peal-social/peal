@@ -244,11 +244,12 @@ const runFromNode = (args: {
           const rawField = cfg["field"];
           const field = Predicate.isString(rawField) ? rawField : "";
           const rawVal = cfg["value"];
-          const resolved = Predicate.isString(rawVal)
-            ? renderTemplate(rawVal, vars)
-            : Predicate.isNumber(rawVal) || Predicate.isBoolean(rawVal)
-              ? rawVal
-              : null;
+          let resolved: string | number | boolean | null = null;
+          if (Predicate.isString(rawVal)) {
+            resolved = renderTemplate(rawVal, vars);
+          } else if (Predicate.isNumber(rawVal) || Predicate.isBoolean(rawVal)) {
+            resolved = rawVal;
+          }
           if (!args.execution.testMode && args.execution.contactId !== null && field.length > 0) {
             yield* contacts.setField(
               args.execution.workspaceId,

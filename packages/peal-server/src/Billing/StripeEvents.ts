@@ -459,11 +459,9 @@ const dispatchThin = (settings: StripeSettings, notification: typeof ThinNotific
 /** What failed, by its tag alone (`ProviderUnavailable`, a model's rejection), never its words. */
 const failureOf = (cause: Cause.Cause<unknown>): string => {
   const failed = Cause.squash(cause);
-  return Predicate.hasProperty(failed, "_tag") && Predicate.isString(failed._tag)
-    ? failed._tag
-    : failed instanceof Error
-      ? failed.name
-      : "unknown";
+  if (Predicate.hasProperty(failed, "_tag") && Predicate.isString(failed._tag)) return failed._tag;
+  if (failed instanceof Error) return failed.name;
+  return "unknown";
 };
 
 /**

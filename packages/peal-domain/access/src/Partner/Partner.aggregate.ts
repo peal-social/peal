@@ -64,12 +64,11 @@ const changed = (
   before: string | null,
   given: string | null | undefined,
   check: (input: string) => Result.Result<string, Problem>,
-) =>
-  given === undefined
-    ? Effect.succeed(before)
-    : given === null
-      ? Effect.succeed(null)
-      : checked(check(given));
+) => {
+  if (given === undefined) return Effect.succeed(before);
+  if (given === null) return Effect.succeed(null);
+  return checked(check(given));
+};
 
 /**
  * One workspace's partner account, keyed by that workspace (its home): what

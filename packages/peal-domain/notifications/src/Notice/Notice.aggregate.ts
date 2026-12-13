@@ -80,12 +80,11 @@ export class Notice extends Domain.Aggregate("Notice", {
       resolvedAt: null,
     }),
     NoticeAddressed: (s, e) => (s._tag === "Issued" ? { ...s, readers: e.readers } : s),
-    NoticeResolved: (s, e) =>
-      s._tag === "Issued"
-        ? { ...s, resolvedAt: e.resolvedAt }
-        : s._tag === "Absent"
-          ? { _tag: "Settled" as const, resolvedAt: e.resolvedAt }
-          : s,
+    NoticeResolved: (s, e) => {
+      if (s._tag === "Issued") return { ...s, resolvedAt: e.resolvedAt };
+      if (s._tag === "Absent") return { _tag: "Settled" as const, resolvedAt: e.resolvedAt };
+      return s;
+    },
     NoticeExpired: (_, e) => ({ _tag: "Expired" as const, expiredAt: e.expiredAt }),
   },
 }) {}

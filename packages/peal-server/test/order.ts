@@ -10,5 +10,7 @@ export const byText = (
 ): number => {
   const x = String(a);
   const y = String(b);
-  return x < y ? -1 : x > y ? 1 : 0;
+  if (x < y) return -1;
+  if (x > y) return 1;
+  return 0;
 };

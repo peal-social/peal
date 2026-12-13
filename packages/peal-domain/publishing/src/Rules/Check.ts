@@ -516,12 +516,15 @@ export const validateMediaFile = (
   file: KnownFile,
   options?: { readonly format?: "feed" | "story" | "reel"; readonly altText?: string },
 ): ReadonlyArray<Violation> => {
-  const targetOptions: TargetOptions | undefined =
-    platform === "instagram" && options?.format === "story"
-      ? { platform: "instagram", format: "story" }
-      : platform === "facebook" && (options?.format === "story" || options?.format === "reel")
-        ? { platform: "facebook", format: options.format }
-        : undefined;
+  let targetOptions: TargetOptions | undefined;
+  if (platform === "instagram" && options?.format === "story") {
+    targetOptions = { platform: "instagram", format: "story" };
+  } else if (
+    platform === "facebook" &&
+    (options?.format === "story" || options?.format === "reel")
+  ) {
+    targetOptions = { platform: "facebook", format: options.format };
+  }
   const rules = rulesFor(platform, targetOptions).media;
   const on: On = { socialAccountId: "validation" as SocialAccountId, platform };
   if (rules === undefined) {

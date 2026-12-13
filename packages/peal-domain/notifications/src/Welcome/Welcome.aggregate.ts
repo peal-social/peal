@@ -49,13 +49,13 @@ export class Welcome extends Domain.Aggregate("Welcome", {
     RecordWelcome: (s, cmd) => {
       if (s._tag !== "Waiting" || s.check !== cmd.check || !s.due) return [];
       const outcome = cmd.outcome;
-      return outcome._tag === "Sent"
-        ? [WelcomeSent.make({ check: cmd.check })]
-        : outcome._tag === "Skipped"
-          ? [WelcomeSkipped.make({ check: cmd.check, reason: outcome.reason })]
-          : cmd.check < checks.length
-            ? [WelcomePostponed.make({ check: cmd.check + 1 })]
-            : [WelcomeExpired.make()];
+      if (outcome._tag === "Sent") return [WelcomeSent.make({ check: cmd.check })];
+      if (outcome._tag === "Skipped") {
+        return [WelcomeSkipped.make({ check: cmd.check, reason: outcome.reason })];
+      }
+      return cmd.check < checks.length
+        ? [WelcomePostponed.make({ check: cmd.check + 1 })]
+        : [WelcomeExpired.make()];
     },
   },
   evolve: {

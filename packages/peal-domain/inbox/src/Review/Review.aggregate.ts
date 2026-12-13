@@ -156,8 +156,12 @@ export const markFold = {
 const ownReview = Effect.fn(function* (s: ReviewState, reviewId: ReviewId) {
   const facts = yield* ReviewFacts;
   const actor = yield* memberActing(replyInInbox);
-  const where = s._tag === "Known" ? s : facts._tag === "Known" ? facts : undefined;
-  if (where === undefined || actor._tag !== "Member" || actor.workspaceId !== where.workspaceId) {
+  const where = s._tag === "Known" ? s : facts;
+  if (
+    where._tag !== "Known" ||
+    actor._tag !== "Member" ||
+    actor.workspaceId !== where.workspaceId
+  ) {
     return yield* ReviewNotFound.make({ reviewId });
   }
 

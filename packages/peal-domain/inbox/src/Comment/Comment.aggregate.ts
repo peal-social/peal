@@ -570,8 +570,12 @@ export class Comment extends Domain.Aggregate(
       ArchiveComment: Effect.fn(function* (s, cmd) {
         const facts = yield* Facts;
         yield* memberActing(replyInInbox);
-        const where: Pick<Known, "workspaceId" | "socialAccountId" | "threadId"> | undefined =
-          s._tag === "Known" ? s : facts._tag === "Known" ? facts : undefined;
+        let where: Pick<Known, "workspaceId" | "socialAccountId" | "threadId"> | undefined;
+        if (s._tag === "Known") {
+          where = s;
+        } else if (facts._tag === "Known") {
+          where = facts;
+        }
         if (where === undefined) return yield* CommentNotFound.make({ commentId: cmd.commentId });
         yield* ownComment(where.workspaceId, cmd.commentId);
 
@@ -587,12 +591,12 @@ export class Comment extends Domain.Aggregate(
       OpenComment: Effect.fn(function* (s, cmd) {
         const facts = yield* Facts;
         yield* memberActing(replyInInbox);
-        const workspaceId =
-          s._tag === "Known"
-            ? s.workspaceId
-            : facts._tag === "Known"
-              ? facts.workspaceId
-              : undefined;
+        let workspaceId: Known["workspaceId"] | undefined;
+        if (s._tag === "Known") {
+          workspaceId = s.workspaceId;
+        } else if (facts._tag === "Known") {
+          workspaceId = facts.workspaceId;
+        }
         if (workspaceId === undefined)
           return yield* CommentNotFound.make({ commentId: cmd.commentId });
         yield* ownComment(workspaceId, cmd.commentId);

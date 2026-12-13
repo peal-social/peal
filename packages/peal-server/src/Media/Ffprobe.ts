@@ -59,9 +59,15 @@ export const metadataFromFfprobe = (output: FfprobeOutput, kind: "video" | "audi
   const width = positive(video?.width);
   const height = positive(video?.height);
   const known = width !== null && height !== null;
+  let displayWidth: number | null = null;
+  let displayHeight: number | null = null;
+  if (known) {
+    displayWidth = quarterTurn ? height : width;
+    displayHeight = quarterTurn ? width : height;
+  }
   return {
-    width: known ? (quarterTurn ? height : width) : null,
-    height: known ? (quarterTurn ? width : height) : null,
+    width: displayWidth,
+    height: displayHeight,
     durationMs,
     codec: codecOf(video?.codec_name),
     pages: null,

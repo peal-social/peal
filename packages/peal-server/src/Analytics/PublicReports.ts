@@ -194,6 +194,12 @@ const sortKeyOf = (post: AnalyticsPost, sort: AnalyticsPostSort): number | null 
   return post.metrics[sort];
 };
 
+const compareIds = (a: string, b: string): number => {
+  if (a < b) return -1;
+  if (a > b) return 1;
+  return 0;
+};
+
 /**
  * Compares two posts under `(sort, order)` with deterministic tie-breaking on
  * `targetId`. Null metric values ALWAYS sort last regardless of `order`,
@@ -207,12 +213,12 @@ const compareSortKey = (
   order: AnalyticsSortOrder,
 ): number => {
   if (aVal === null && bVal === null) {
-    return aTargetId < bTargetId ? -1 : aTargetId > bTargetId ? 1 : 0;
+    return compareIds(aTargetId, bTargetId);
   }
   if (aVal === null) return 1;
   if (bVal === null) return -1;
   if (aVal !== bVal) return order === "asc" ? aVal - bVal : bVal - aVal;
-  return aTargetId < bTargetId ? -1 : aTargetId > bTargetId ? 1 : 0;
+  return compareIds(aTargetId, bTargetId);
 };
 
 export interface PaginatedPosts {
@@ -377,7 +383,7 @@ export const buildDashboard = (options: {
       return diff !== 0
         ? diff
         : DateTime.toEpochMillis(b.publishedAt) - DateTime.toEpochMillis(a.publishedAt) ||
-            (a.targetId < b.targetId ? -1 : a.targetId > b.targetId ? 1 : 0);
+            compareIds(a.targetId, b.targetId);
     })
     .slice(0, options.topPostsLimit);
 
@@ -385,7 +391,7 @@ export const buildDashboard = (options: {
     .toSorted(
       (a, b) =>
         DateTime.toEpochMillis(b.publishedAt) - DateTime.toEpochMillis(a.publishedAt) ||
-        (a.targetId < b.targetId ? -1 : a.targetId > b.targetId ? 1 : 0),
+        compareIds(a.targetId, b.targetId),
     )
     .slice(0, options.recentPostsLimit);
 

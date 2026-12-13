@@ -49,7 +49,11 @@ export const WorkspaceGroupLive = HttpApiBuilder.group(PublicApi, "workspace", (
 
           return {
             items: Object.entries(members.members)
-              .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+              .toSorted(([a], [b]) => {
+                if (a < b) return -1;
+                if (a > b) return 1;
+                return 0;
+              })
               .map(([userId, role]) => ({ userId, role })),
           };
         }),

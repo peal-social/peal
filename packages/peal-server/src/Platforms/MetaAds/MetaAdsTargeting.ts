@@ -76,7 +76,11 @@ const toMetaTargetingSpec = (targeting: AdTargetingSpec) => {
   const genders =
     targeting.genders === undefined
       ? []
-      : targeting.genders.flatMap((g) => (g === "male" ? [1] : g === "female" ? [2] : []));
+      : targeting.genders.flatMap((g) => {
+          if (g === "male") return [1];
+          if (g === "female") return [2];
+          return [];
+        });
   return {
     geo_locations: { countries: [...targeting.countries] },
     ...(targeting.ageMin === undefined ? {} : { age_min: targeting.ageMin }),

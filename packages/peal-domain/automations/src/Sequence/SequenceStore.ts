@@ -134,9 +134,10 @@ export const MemorySequenceStore = Layer.sync(SequenceStore, () => {
     });
     const window = sorted.slice(start, start + take + 1);
     const entries = window.slice(0, take);
+    const last = entries.at(-1);
     return {
       entries,
-      cursor: window.length > take ? (entries.at(-1) ? idOf(entries.at(-1)!) : null) : null,
+      cursor: window.length > take && last !== undefined ? idOf(last) : null,
     };
   };
 

@@ -129,8 +129,11 @@ const blueskyReads = Layer.mergeAll(
       const youtube = yield* youtubeMetrics;
 
       return MetricsAdapters.of({
-        of: (platform) =>
-          platform === "bluesky" ? reader : platform === "youtube" ? youtube : undefined,
+        of: (platform) => {
+          if (platform === "bluesky") return reader;
+          if (platform === "youtube") return youtube;
+          return undefined;
+        },
       });
     }),
   ),

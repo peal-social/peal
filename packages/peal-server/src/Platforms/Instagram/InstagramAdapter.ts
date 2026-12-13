@@ -248,15 +248,18 @@ const errorCodeOf = (status: string | undefined) => {
   return code === undefined ? "processingFailed" : `ig${code}`;
 };
 
-const permissionsOf = (value: string | ReadonlyArray<string> | undefined): ReadonlyArray<string> =>
-  value === undefined
-    ? []
-    : Predicate.isString(value)
-      ? value
-          .split(",")
-          .map((each) => each.trim())
-          .filter((each) => each !== "")
-      : value;
+const permissionsOf = (
+  value: string | ReadonlyArray<string> | undefined,
+): ReadonlyArray<string> => {
+  if (value === undefined) return [];
+  if (Predicate.isString(value)) {
+    return value
+      .split(",")
+      .map((each) => each.trim())
+      .filter((each) => each !== "");
+  }
+  return value;
+};
 
 /** A long-lived Instagram Login token: renewed with itself a week before its sixty days run out. */
 const lifetimeOf = (expiresIn: number | undefined, now: DateTime.Utc) => {
@@ -743,17 +746,19 @@ export const instagramAdapter = (settings: InstagramSettings) =>
             options?.coverMediaId === undefined
               ? undefined
               : (yield* fileOf(publishCall, options.coverMediaId)).download.url;
+          const coverField = cover !== undefined ? { cover_url: cover } : {};
+          const thumbField =
+            cover === undefined && options?.thumbOffsetMs !== undefined
+              ? { thumb_offset: String(options.thumbOffsetMs) }
+              : {};
           const id = yield* container(secret, accountId, {
             media_type: "REELS",
             video_url: file.download.url,
             ...caption,
             ...collaborators,
             ...(options?.shareToFeed === undefined ? {} : { share_to_feed: options.shareToFeed }),
-            ...(cover !== undefined
-              ? { cover_url: cover }
-              : options?.thumbOffsetMs === undefined
-                ? {}
-                : { thumb_offset: String(options.thumbOffsetMs) }),
+            ...coverField,
+            ...thumbField,
             ...(options?.audioName === undefined ? {} : { audio_name: options.audioName }),
             ...(options?.trialReel === undefined
               ? {}
@@ -920,13 +925,15 @@ export const instagramAdapter = (settings: InstagramSettings) =>
     const remove = (changeCall: ChangeCall) =>
       call(changeCall.grant.secret, deleteIGMedia({ ig_media_id: changeCall.platformPostId })).pipe(
         Effect.as({ alreadyGone: false }),
-        Effect.catch((failed) =>
-          failed._tag === "Answered" && refusalOf(failed)._tag === "gone"
-            ? Effect.succeed({ alreadyGone: true })
-            : failed._tag === "NoAnswer" && failed.noAnswer.sent === "lost"
-              ? Effect.die(failed.noAnswer)
-              : Effect.fail(callRefusal(failed)),
-        ),
+        Effect.catch((failed) => {
+          if (failed._tag === "Answered" && refusalOf(failed)._tag === "gone") {
+            return Effect.succeed({ alreadyGone: true });
+          }
+          if (failed._tag === "NoAnswer" && failed.noAnswer.sent === "lost") {
+            return Effect.die(failed.noAnswer);
+          }
+          return Effect.fail(callRefusal(failed));
+        }),
       );
 
     const setCommentsEnabled = (changeCall: ChangeCall & { readonly enabled: boolean }) =>
@@ -1053,20 +1060,19 @@ export const instagramAdapter = (settings: InstagramSettings) =>
           }),
         ).pipe(Effect.flatMap(decoded(ExternalMediaPage)), Effect.mapError(readRefusal));
 
+        const mediaTypeOf = (mediaType: string | undefined): ExternalPost["mediaType"] => {
+          if (mediaType === "CAROUSEL_ALBUM") return "carousel";
+          if (mediaType === "VIDEO") return "video";
+          if (mediaType === "IMAGE") return "image";
+          return "unknown";
+        };
         const items: ReadonlyArray<ExternalPost> = listed.data.map((media) => ({
           platformPostId: media.id,
           permalink: media.permalink ?? null,
           text: media.caption ?? "",
           publishedAt:
             media.timestamp === undefined ? null : Option.getOrNull(DateTime.make(media.timestamp)),
-          mediaType:
-            media.media_type === "CAROUSEL_ALBUM"
-              ? "carousel"
-              : media.media_type === "VIDEO"
-                ? "video"
-                : media.media_type === "IMAGE"
-                  ? "image"
-                  : "unknown",
+          mediaType: mediaTypeOf(media.media_type),
           likes: media.like_count ?? null,
           comments: media.comments_count ?? null,
           shares: null,

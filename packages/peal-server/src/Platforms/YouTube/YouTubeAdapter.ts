@@ -782,12 +782,15 @@ export const youtubeAdapter = (settings: YouTubeSettings) =>
         return { _tag: "Unknown", reason: "noResponse" } as const;
       });
 
-    const metadataFailure = (failed: Failed): CallRefusal =>
-      failed._tag === "NoAnswer"
-        ? Unavailable.make({ code: failed.noAnswer.reason ?? "noAnswer" })
-        : failed._tag === "Unreadable"
-          ? Unavailable.make({ code: "unreadableAnswer" })
-          : refusalOf(failed, nowUtc());
+    const metadataFailure = (failed: Failed): CallRefusal => {
+      if (failed._tag === "NoAnswer") {
+        return Unavailable.make({ code: failed.noAnswer.reason ?? "noAnswer" });
+      }
+      if (failed._tag === "Unreadable") {
+        return Unavailable.make({ code: "unreadableAnswer" });
+      }
+      return refusalOf(failed, nowUtc());
+    };
 
     const updateMetadata = (call: ChangeCall & { readonly metadata: LiveMetadata }) =>
       Effect.gen(function* () {
@@ -810,37 +813,30 @@ export const youtubeAdapter = (settings: YouTubeSettings) =>
           meta.madeForKids !== undefined ||
           meta.embeddable !== undefined;
         if (needsVideoUpdate) {
+          const tags = meta.tags !== undefined ? [...meta.tags] : existing.snippet?.tags;
+          const defaultLanguage =
+            meta.defaultLanguage !== undefined
+              ? meta.defaultLanguage
+              : existing.snippet?.defaultLanguage;
           const snippet: VideoSnippet = {
             title: meta.title ?? existing.snippet?.title ?? "",
             description: meta.description ?? existing.snippet?.description ?? "",
             categoryId: meta.categoryId ?? existing.snippet?.categoryId ?? "22",
-            ...(meta.tags !== undefined
-              ? { tags: [...meta.tags] }
-              : existing.snippet?.tags === undefined
-                ? {}
-                : { tags: existing.snippet.tags }),
-            ...(meta.defaultLanguage !== undefined
-              ? { defaultLanguage: meta.defaultLanguage }
-              : existing.snippet?.defaultLanguage === undefined
-                ? {}
-                : { defaultLanguage: existing.snippet.defaultLanguage }),
+            ...(tags === undefined ? {} : { tags }),
+            ...(defaultLanguage === undefined ? {} : { defaultLanguage }),
           };
+          const privacyStatus =
+            meta.privacy !== undefined ? meta.privacy : existing.status?.privacyStatus;
+          const selfDeclaredMadeForKids =
+            meta.madeForKids !== undefined
+              ? meta.madeForKids
+              : existing.status?.selfDeclaredMadeForKids;
+          const embeddable =
+            meta.embeddable !== undefined ? meta.embeddable : existing.status?.embeddable;
           const status: VideoStatus = {
-            ...(meta.privacy !== undefined
-              ? { privacyStatus: meta.privacy }
-              : existing.status?.privacyStatus === undefined
-                ? {}
-                : { privacyStatus: existing.status.privacyStatus }),
-            ...(meta.madeForKids !== undefined
-              ? { selfDeclaredMadeForKids: meta.madeForKids }
-              : existing.status?.selfDeclaredMadeForKids === undefined
-                ? {}
-                : { selfDeclaredMadeForKids: existing.status.selfDeclaredMadeForKids }),
-            ...(meta.embeddable !== undefined
-              ? { embeddable: meta.embeddable }
-              : existing.status?.embeddable === undefined
-                ? {}
-                : { embeddable: existing.status.embeddable }),
+            ...(privacyStatus === undefined ? {} : { privacyStatus }),
+            ...(selfDeclaredMadeForKids === undefined ? {} : { selfDeclaredMadeForKids }),
+            ...(embeddable === undefined ? {} : { embeddable }),
           };
           yield* updateVideos({
             part: ["snippet", "status"],

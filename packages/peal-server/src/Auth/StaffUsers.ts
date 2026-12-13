@@ -58,8 +58,10 @@ interface StaffUserRow {
   readonly banExpires?: Date | string | null | undefined;
 }
 
-const isoOf = (value: Date | string | null | undefined): string | null =>
-  value instanceof Date ? value.toISOString() : Predicate.isString(value) ? value : null;
+const isoOf = (value: Date | string | null | undefined): string | null => {
+  if (value instanceof Date) return value.toISOString();
+  return Predicate.isString(value) ? value : null;
+};
 
 /** One account as the search lists it. */
 const summaryOf = (row: StaffUserRow) => ({

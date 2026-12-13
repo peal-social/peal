@@ -296,12 +296,10 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
       return null;
     };
 
-    const askedOf = (kind: "profiles" | "pages"): ReadonlyArray<string> =>
-      kind === "profiles"
-        ? profileScopes
-        : settings.inbox
-          ? [...pageScopes, ...commentScopes]
-          : pageScopes;
+    const askedOf = (kind: "profiles" | "pages"): ReadonlyArray<string> => {
+      if (kind === "profiles") return profileScopes;
+      return settings.inbox ? [...pageScopes, ...commentScopes] : pageScopes;
+    };
 
     const start = ({
       state,
@@ -877,12 +875,12 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
       });
 
     /** A change that may have gone through is made again by its run: deleting and editing twice are safe. */
-    const changed = (failed: Failed, refused: (failed: Failed) => CallRefusal) =>
-      failed._tag === "NoAnswer"
-        ? failed.noAnswer.sent === "unsent"
-          ? Effect.fail(unanswered(failed.noAnswer))
-          : Effect.die(failed.noAnswer)
-        : Effect.fail(refused(failed));
+    const changed = (failed: Failed, refused: (failed: Failed) => CallRefusal) => {
+      if (failed._tag !== "NoAnswer") return Effect.fail(refused(failed));
+      return failed.noAnswer.sent === "unsent"
+        ? Effect.fail(unanswered(failed.noAnswer))
+        : Effect.die(failed.noAnswer);
+    };
 
     const remove = (change: { readonly grant: Grant; readonly platformPostId: string }) =>
       Effect.gen(function* () {
@@ -957,13 +955,12 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
 
         const given = made.success.commentUrn?.trim() || null;
         const header = made.success.xRestliId?.trim() ?? "";
-        const urn =
-          given ??
-          (header === ""
-            ? null
-            : header.startsWith("urn:")
-              ? header
-              : `urn:li:comment:(${call.platformPostId},${header})`);
+        let urn = given;
+        if (urn === null && header !== "") {
+          urn = header.startsWith("urn:")
+            ? header
+            : `urn:li:comment:(${call.platformPostId},${header})`;
+        }
         if (urn === null)
           return { _tag: "Unknown", reason: "unreadableResponse" } satisfies Outcome;
         return { _tag: "Live", platformPostId: urn, permalink: null } satisfies Outcome;

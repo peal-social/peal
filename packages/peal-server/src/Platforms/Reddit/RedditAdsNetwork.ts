@@ -606,8 +606,9 @@ export const makeRedditAdsAdapter = (
       ).pipe(Effect.asVoid),
 
     queryInsights: ({ token, networkAccountId, level, objectId, since, until, breakdowns }) => {
-      const levelBreakdown =
-        level === "ad" ? "AD_ID" : level === "adSet" ? "AD_GROUP_ID" : "CAMPAIGN_ID";
+      let levelBreakdown: "AD_ID" | "AD_GROUP_ID" | "CAMPAIGN_ID" = "CAMPAIGN_ID";
+      if (level === "ad") levelBreakdown = "AD_ID";
+      else if (level === "adSet") levelBreakdown = "AD_GROUP_ID";
       const allBreakdowns = [
         "DATE",
         levelBreakdown,

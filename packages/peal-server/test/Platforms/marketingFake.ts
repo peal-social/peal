@@ -189,8 +189,12 @@ export const fakeMarketing = (options: { readonly declined?: ReadonlyArray<strin
         if (params["status"] !== "PAUSED") return graphError(400, 100);
         if (kind === "campaign" && params["special_ad_categories"] === undefined)
           return graphError(400, 100);
-        const parent =
-          kind === "adSet" ? params["campaign_id"] : kind === "ad" ? params["adset_id"] : null;
+        let parent: MetaParams[string] | null = null;
+        if (kind === "adSet") {
+          parent = params["campaign_id"];
+        } else if (kind === "ad") {
+          parent = params["adset_id"];
+        }
         if (parent !== null && !objects.some((each) => each.id === textOf(parent)))
           return graphError(400, 100, 1_487_390);
         counter += 1n;

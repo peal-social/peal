@@ -97,14 +97,16 @@ export const ConfigurationProvider = () =>
           );
           if (exitCode !== 0 || missing.length > 0 || unexpected !== undefined) {
             const tail = stderr.trim().slice(-2000);
-            return yield* HostUnreachable.make({
-              reason:
-                missing.length > 0
-                  ? `host apply exited ${exitCode} before all steps completed (missing: ${missing.join(", ")})${tail ? `: ${tail}` : ""}`
-                  : unexpected !== undefined
-                    ? `host apply reported unexpected status "${unexpected.status}" for step "${unexpected.step}"`
-                    : `host apply exited ${exitCode}: ${tail || "no output"}`,
-            });
+            let reason: string;
+            if (missing.length > 0) {
+              const suffix = tail ? `: ${tail}` : "";
+              reason = `host apply exited ${exitCode} before all steps completed (missing: ${missing.join(", ")})${suffix}`;
+            } else if (unexpected !== undefined) {
+              reason = `host apply reported unexpected status "${unexpected.status}" for step "${unexpected.step}"`;
+            } else {
+              reason = `host apply exited ${exitCode}: ${tail || "no output"}`;
+            }
+            return yield* HostUnreachable.make({ reason });
           }
           const changed = statuses
             .filter(({ status }) => status === "changed")

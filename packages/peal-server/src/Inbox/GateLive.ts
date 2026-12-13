@@ -217,11 +217,9 @@ export const GateLive = Gate.toLayer(
           const text = item?.automated === true ? renderTemplate(rawText, fact.author) : rawText;
           if (!lookUp && text.trim() === "") return yield* refused("refused");
           const dmPayload =
-            item?.dmPayload === undefined
-              ? undefined
-              : item.automated === true
-                ? renderDmRichPayload(item.dmPayload, fact.author)
-                : item.dmPayload;
+            item?.dmPayload !== undefined && item.automated === true
+              ? renderDmRichPayload(item.dmPayload, fact.author)
+              : item?.dmPayload;
           return yield* run({
             secret,
             platformCommentId: fact.platformCommentId,
@@ -319,11 +317,9 @@ export const GateLive = Gate.toLayer(
             const rawText = item?.text ?? "";
             const text = item?.automated === true ? renderTemplate(rawText, participant) : rawText;
             const dmPayload =
-              item?.dmPayload === undefined
-                ? undefined
-                : item.automated === true
-                  ? renderDmRichPayload(item.dmPayload, participant)
-                  : item.dmPayload;
+              item?.dmPayload !== undefined && item.automated === true
+                ? renderDmRichPayload(item.dmPayload, participant)
+                : item?.dmPayload;
 
             let resolvedAttachments: ReadonlyArray<ResolvedOutgoingAttachment> | undefined;
             if (!lookUp && item?.attachments !== undefined && item.attachments.length > 0) {

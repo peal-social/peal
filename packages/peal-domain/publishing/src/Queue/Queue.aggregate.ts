@@ -1,6 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Order from "effect/Order";
 import * as Schema from "effect/Schema";
 import { memberWith } from "peal-domain-shared/Permission";
 import { PostId } from "peal-domain-shared/Post.id";
@@ -109,7 +110,7 @@ const previewSlotOf = (
 // By time, then by id, so two posts on one instant keep one order.
 const byTimeThenId = (one: Held, other: Held): number =>
   DateTime.toEpochMillis(one.at) - DateTime.toEpochMillis(other.at) ||
-  (one.postId < other.postId ? -1 : one.postId > other.postId ? 1 : 0);
+  Order.String(one.postId, other.postId);
 
 export interface PreviewSlots {
   readonly slots: ReadonlyArray<PreviewSlot>;

@@ -270,11 +270,9 @@ export const registerHostedAdsTests = (where: keyof typeof stores) => {
             assert.isDefined(refused);
             assert.include(
               String(
-                refused === undefined
-                  ? ""
-                  : Exit.isFailure(refused)
-                    ? JSON.stringify(refused.cause)
-                    : "",
+                refused !== undefined && Exit.isFailure(refused)
+                  ? JSON.stringify(refused.cause)
+                  : "",
               ),
               "CeilingExceeded",
             );

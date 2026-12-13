@@ -212,9 +212,10 @@ export const settleActivationOutcome = (
   objectId: string,
 ): Effect.Effect<AdEntityStatus> =>
   adapter.isRunning({ ...reach, objectId }).pipe(
-    Effect.map((looked): AdEntityStatus =>
-      looked._tag === "Found" ? (looked.running ? "active" : "paused") : "unconfirmed",
-    ),
+    Effect.map((looked): AdEntityStatus => {
+      if (looked._tag !== "Found") return "unconfirmed";
+      return looked.running ? "active" : "paused";
+    }),
     Effect.orElseSucceed((): AdEntityStatus => "unconfirmed"),
   );
 

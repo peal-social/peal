@@ -49,8 +49,11 @@ export const asRecord = <T>(value: T): WireRecord =>
 export const asArray = <T>(value: T): ReadonlyArray<WireRecord> =>
   Array.isArray(value) ? value.map(asRecord) : [];
 
-export const strOf = (value: WireValue, fallback = ""): string =>
-  Predicate.isString(value) ? value : Predicate.isNumber(value) ? String(value) : fallback;
+export const strOf = (value: WireValue, fallback = ""): string => {
+  if (Predicate.isString(value)) return value;
+  if (Predicate.isNumber(value)) return String(value);
+  return fallback;
+};
 
 export const numOf = (value: WireValue, fallback = 0): number => {
   if (Predicate.isNumber(value) && Number.isFinite(value)) return value;
@@ -148,11 +151,12 @@ export const managementBridge = (
   read: (reach) =>
     Effect.gen(function* () {
       const list = yield* management.listCampaigns!(reach);
-      const campaigns: ReadonlyArray<Campaign> = list.items.map((c) => ({
-        campaignId: c.id,
-        name: c.name,
-        status: c.status === "active" ? "active" : c.status === "paused" ? "paused" : "other",
-      }));
+      const campaigns: ReadonlyArray<Campaign> = list.items.map((c) => {
+        let status: Campaign["status"] = "other";
+        if (c.status === "active") status = "active";
+        else if (c.status === "paused") status = "paused";
+        return { campaignId: c.id, name: c.name, status };
+      });
       if (options.insightsLevel === null) {
         const snapshot: Snapshot = { campaigns, days: [], complete: true };
         return snapshot;

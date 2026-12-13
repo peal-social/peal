@@ -77,8 +77,12 @@ export const TermsLive = Layer.effect(
             claim: Option.none(),
           };
         }
-        const served =
-          use === "text" ? models.text : use === "image" ? models.image : Option.none();
+        const servedOf = (kind: Use) => {
+          if (kind === "text") return models.text;
+          if (kind === "image") return models.image;
+          return Option.none();
+        };
+        const served = servedOf(use);
         if (Option.isNone(served)) {
           return {
             terms: { _tag: "Off", poolId: workspaceId } satisfies TermsValue,

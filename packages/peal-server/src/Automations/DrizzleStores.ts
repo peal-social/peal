@@ -290,6 +290,14 @@ export const DrizzleRunStore = <E, R>(url: Url<E, R>) =>
           ).pipe(Effect.asVoid),
         putRun: (row) => {
           const incomingTerminal = isTerminalRunStatus(row.status);
+          let setWhere: ReturnType<typeof sql>;
+          if (incomingTerminal) {
+            setWhere = sql`${runs.status} IN ('running', 'waiting_approval')`;
+          } else if (row.status === "waiting_approval") {
+            setWhere = sql`${runs.status} = 'running' OR (${runs.status} = 'waiting_approval' AND jsonb_array_length(${runs.steps}) <= ${row.steps.length})`;
+          } else {
+            setWhere = sql`${runs.status} = 'running' AND jsonb_array_length(${runs.steps}) <= ${row.steps.length}`;
+          }
           return run(
             db
               .insert(runs)
@@ -316,11 +324,7 @@ export const DrizzleRunStore = <E, R>(url: Url<E, R>) =>
                   errorCode: row.errorCode,
                   finishedAt: row.finishedAt === null ? null : toDate(row.finishedAt),
                 },
-                setWhere: incomingTerminal
-                  ? sql`${runs.status} IN ('running', 'waiting_approval')`
-                  : row.status === "waiting_approval"
-                    ? sql`${runs.status} = 'running' OR (${runs.status} = 'waiting_approval' AND jsonb_array_length(${runs.steps}) <= ${row.steps.length})`
-                    : sql`${runs.status} = 'running' AND jsonb_array_length(${runs.steps}) <= ${row.steps.length}`,
+                setWhere,
               }),
           ).pipe(Effect.asVoid);
         },

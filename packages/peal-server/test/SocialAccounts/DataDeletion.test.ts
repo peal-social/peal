@@ -106,12 +106,12 @@ const call = <T = undefined>(
 ) =>
   Effect.gen(function* () {
     const base = HttpClientRequest.make(method)(path).pipe(HttpClientRequest.setHeaders(headers));
-    const request =
-      body === undefined
-        ? base
-        : Predicate.isString(body)
-          ? HttpClientRequest.bodyText(base, body, "application/x-www-form-urlencoded")
-          : HttpClientRequest.bodyJsonUnsafe(base, body);
+    let request = base;
+    if (body !== undefined) {
+      request = Predicate.isString(body)
+        ? HttpClientRequest.bodyText(base, body, "application/x-www-form-urlencoded")
+        : HttpClientRequest.bodyJsonUnsafe(base, body);
+    }
     const response = yield* HttpClient.execute(request);
     const text = yield* response.text;
 

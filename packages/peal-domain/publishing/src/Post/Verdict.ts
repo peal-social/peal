@@ -158,16 +158,16 @@ export const verdictOf = (w: Weighed): Verdict => {
   const pastTarget = timed
     ? w.targets.find((target) => target.schedule !== undefined && isPast(target.schedule, w.now))
     : undefined;
-  const time: TimeVerdict | null =
-    w.when === null
-      ? null
-      : pastTarget?.schedule !== undefined
-        ? { _tag: "InPast", at: pastTarget.schedule.at }
-        : schedule !== undefined
-          ? { _tag: "Kept", at: schedule.at, timeZone: schedule.timeZone }
-          : w.when._tag === "NextSlot"
-            ? null
-            : { _tag: "InPast", at: instantOf(w.when, w.now) };
+  let time: TimeVerdict | null = null;
+  if (w.when !== null) {
+    if (pastTarget?.schedule !== undefined) {
+      time = { _tag: "InPast", at: pastTarget.schedule.at };
+    } else if (schedule !== undefined) {
+      time = { _tag: "Kept", at: schedule.at, timeZone: schedule.timeZone };
+    } else if (w.when._tag !== "NextSlot") {
+      time = { _tag: "InPast", at: instantOf(w.when, w.now) };
+    }
+  }
   const digest = digestOf(w.content);
   const duplicates =
     schedule === undefined || w.allowDuplicate

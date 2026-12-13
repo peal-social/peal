@@ -167,17 +167,18 @@ export const telegramAdapter = (settings: TelegramSettings) =>
     // --- Connecting -----------------------------------------------------
 
     /** A step of the sign-in Telegram answered: its refusal of the token or the chat, or unavailable. */
-    const signInFailure = (failure: SdkFailure, refused: (status: number) => SignInRefused) =>
-      failure._tag === "Answered" && failure.status < 500 && failure.status !== 429
-        ? refused(failure.status)
-        : Unavailable.make({
-            code:
-              failure._tag === "Answered"
-                ? `http${failure.status}`
-                : failure._tag === "NoAnswer"
-                  ? (failure.noAnswer.reason ?? "noAnswer")
-                  : "unreadableAnswer",
-          });
+    const signInFailure = (failure: SdkFailure, refused: (status: number) => SignInRefused) => {
+      if (failure._tag === "Answered" && failure.status < 500 && failure.status !== 429) {
+        return refused(failure.status);
+      }
+      if (failure._tag === "Answered") {
+        return Unavailable.make({ code: `http${failure.status}` });
+      }
+      if (failure._tag === "NoAnswer") {
+        return Unavailable.make({ code: failure.noAnswer.reason ?? "noAnswer" });
+      }
+      return Unavailable.make({ code: "unreadableAnswer" });
+    };
 
     const connect = ({
       identifier,

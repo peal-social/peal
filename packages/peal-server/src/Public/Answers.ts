@@ -59,7 +59,8 @@ const versions = Metric.counter("peal.api.versions", {
 
 const versionSent = (headers: Headers.Headers): string => {
   const sent = headers[apiVersionHeader];
-  return sent === undefined ? "none" : apiVersions.includes(sent) ? sent : "unknown";
+  if (sent === undefined) return "none";
+  return apiVersions.includes(sent) ? sent : "unknown";
 };
 
 /** The deprecated endpoints, by method and path pattern, read from the contract's annotations. */

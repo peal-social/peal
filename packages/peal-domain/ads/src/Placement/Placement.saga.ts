@@ -5,7 +5,7 @@ import { Activity, DurableClock } from "effect/workflow";
 import { networkAccountOf } from "../AdAccount/AdAccount.id.ts";
 import { Boost } from "../Boost/Boost.aggregate.ts";
 import { BoostId } from "../Boost/Boost.id.ts";
-import { type Asked, type BoostState, lastCallOf } from "../Boost/BoostState.ts";
+import { type Asked, type BoostState, lastCallOf, objectOf } from "../Boost/BoostState.ts";
 import { CurrentModes } from "../CurrentModes.context.ts";
 import { Activation } from "./Activation.decision.ts";
 import { callsOf, creates } from "./Calls.ts";
@@ -100,12 +100,7 @@ export const PlacementLive = Placement.toLayer(
           const pending = yield* settlePending(s);
           s = asked(yield* read);
           if (s === undefined) return "Stop" as Next;
-          const current =
-            step.step === "createCampaign"
-              ? s.objects.campaignId
-              : step.step === "createAdSet"
-                ? s.objects.adSetId
-                : s.objects.adId;
+          const current = objectOf(s.objects, step.step);
           if (current !== null) return "Continue" as Next;
           // A call of this step just settled: unknown waits for the next attempt, absent is made now.
           if (pending !== undefined && pending.outcome._tag === "Unknown") return "Retry" as Next;
@@ -124,12 +119,9 @@ export const PlacementLive = Placement.toLayer(
             if (looked._tag !== "Absent") return yield* end(seq, looked);
           }
           const account = networkAccountOf(s.order.adAccountId);
-          const parentId =
-            step.step === "createAdSet"
-              ? s.objects.campaignId
-              : step.step === "createAd"
-                ? s.objects.adSetId
-                : null;
+          let parentId: string | null = null;
+          if (step.step === "createAdSet") parentId = s.objects.campaignId;
+          else if (step.step === "createAd") parentId = s.objects.adSetId;
           const create = network.create({
             networkAccountId: account,
             adAccountId: s.order.adAccountId,
@@ -256,16 +248,15 @@ export const PlacementLive = Placement.toLayer(
                 // A read the gate did not take, or lost, changed nothing: tried again later.
                 NotTaken: () => Effect.succeed<Next>("Retry"),
                 Lost: () => Effect.succeed<Next>("Retry"),
-                NetworkRefused: (refused) =>
-                  refused.kind === "unavailable"
-                    ? Effect.succeed<Next>("Retry")
-                    : refused.kind === "tokenRejected"
-                      ? fail(name, "reconnectNeeded")
-                      : fail(
-                          name,
-                          refused.kind === "accountUnusable" ? "accountUnusable" : "refused",
-                          refused.code,
-                        ),
+                NetworkRefused: (refused) => {
+                  if (refused.kind === "unavailable") return Effect.succeed<Next>("Retry");
+                  if (refused.kind === "tokenRejected") return fail(name, "reconnectNeeded");
+                  return fail(
+                    name,
+                    refused.kind === "accountUnusable" ? "accountUnusable" : "refused",
+                    refused.code,
+                  );
+                },
               }),
             );
         });

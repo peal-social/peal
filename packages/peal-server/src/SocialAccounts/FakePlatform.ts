@@ -447,17 +447,21 @@ export const fakePlatformOver = <E, R>(
               const offset =
                 query.cursor === null ? 0 : Math.max(0, Number.parseInt(query.cursor, 10) || 0);
               const page = all.slice(offset, offset + query.limit);
-              const items: ReadonlyArray<ExternalPost> = page.map((post) => ({
-                platformPostId: post.platformPostId,
-                permalink: `https://fake.invalid/${post.platformPostId}`,
-                text: post.text,
-                publishedAt: null,
-                mediaType:
-                  post.media.length > 1 ? "carousel" : post.media.length === 1 ? "image" : "text",
-                likes: 0,
-                comments: 0,
-                shares: 0,
-              }));
+              const items: ReadonlyArray<ExternalPost> = page.map((post) => {
+                let mediaType: ExternalPost["mediaType"] = "text";
+                if (post.media.length > 1) mediaType = "carousel";
+                else if (post.media.length === 1) mediaType = "image";
+                return {
+                  platformPostId: post.platformPostId,
+                  permalink: `https://fake.invalid/${post.platformPostId}`,
+                  text: post.text,
+                  publishedAt: null,
+                  mediaType,
+                  likes: 0,
+                  comments: 0,
+                  shares: 0,
+                };
+              });
               const nextOffset = offset + page.length;
               return {
                 items,

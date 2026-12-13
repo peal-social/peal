@@ -308,11 +308,10 @@ export const WorkspaceTools: Layer.Layer<never, never, McpServer.McpServer> = Mc
           workspace_Current_get: () =>
             Effect.gen(function* () {
               const current = yield* CurrentMcpCaller;
-              const caller = Option.isSome(current)
-                ? current
-                : Option.isNone(resolver)
-                  ? Option.none()
-                  : yield* resolver.value.resolve(yield* headers);
+              let caller = current;
+              if (Option.isNone(caller) && Option.isSome(resolver)) {
+                caller = yield* resolver.value.resolve(yield* headers);
+              }
               if (Option.isNone(caller)) {
                 return yield* Effect.fail({
                   _tag: "Unauthorized" as const,

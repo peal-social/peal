@@ -701,7 +701,11 @@ const canonicalJson = (value: DigestPayload): string =>
     if (Predicate.isObject(inner)) {
       const entries = Record.toEntries(inner)
         .filter(([, v]) => v !== undefined)
-        .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+        .toSorted(([a], [b]) => {
+          if (a < b) return -1;
+          if (a > b) return 1;
+          return 0;
+        });
       return Record.fromEntries(entries);
     }
     return inner;

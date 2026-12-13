@@ -77,9 +77,13 @@ export class LinkIndex extends Context.Service<
   }
 >()("ShortLinks/LinkIndex") {}
 
-const newestFirst = (a: LinkRow, b: LinkRow): number =>
-  DateTime.toEpochMillis(b.createdAt) - DateTime.toEpochMillis(a.createdAt) ||
-  (a.code < b.code ? 1 : a.code > b.code ? -1 : 0);
+const newestFirst = (a: LinkRow, b: LinkRow): number => {
+  const byTime = DateTime.toEpochMillis(b.createdAt) - DateTime.toEpochMillis(a.createdAt);
+  if (byTime !== 0) return byTime;
+  if (a.code < b.code) return 1;
+  if (a.code > b.code) return -1;
+  return 0;
+};
 
 const after =
   (end: PageEnd) =>

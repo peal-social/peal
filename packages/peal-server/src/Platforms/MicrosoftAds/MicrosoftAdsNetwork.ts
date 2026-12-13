@@ -293,8 +293,12 @@ export const makeMicrosoftAdsAdapter = (
           const accounts: Array<ListedAccount> = asArray(res["Accounts"]).map((acc) => {
             const id = strOf(acc["Id"]);
             const life = strOf(acc["AccountLifeCycleStatus"], "Active").toUpperCase();
-            const status: AccountStatus =
-              life === "ACTIVE" ? "active" : life === "PENDING" ? "pendingReview" : "disabled";
+            let status: AccountStatus = "disabled";
+            if (life === "ACTIVE") {
+              status = "active";
+            } else if (life === "PENDING") {
+              status = "pendingReview";
+            }
             const tz = Option.getOrNull(decodeTimeZone("UTC"));
             return {
               networkAccountId: NetworkAccountId.make(`microsoft:${id}`),
@@ -588,12 +592,12 @@ export const makeMicrosoftAdsAdapter = (
 
     createReport: ({ token, networkAccountId, level, since, until }) => {
       const accountId = rawAccountId(networkAccountId);
-      const reportType =
-        level === "ad"
-          ? "AdPerformanceReportRequest"
-          : level === "adSet"
-            ? "AdGroupPerformanceReportRequest"
-            : "CampaignPerformanceReportRequest";
+      let reportType = "CampaignPerformanceReportRequest";
+      if (level === "ad") {
+        reportType = "AdPerformanceReportRequest";
+      } else if (level === "adSet") {
+        reportType = "AdGroupPerformanceReportRequest";
+      }
       return callWrite(MS_REPORTING_BASE, "/GenerateReport/Submit", "POST", token, accountId, {
         ReportRequest: {
           Type: reportType,
@@ -631,8 +635,12 @@ export const makeMicrosoftAdsAdapter = (
       }).pipe(
         Effect.map((res): ManagedReport => {
           const st = strOf(asRecord(res["ReportRequestStatus"])["Status"], "Pending").toUpperCase();
-          const status: ManagedReport["status"] =
-            st === "SUCCESS" ? "completed" : st === "ERROR" ? "failed" : "running";
+          let status: ManagedReport["status"] = "running";
+          if (st === "SUCCESS") {
+            status = "completed";
+          } else if (st === "ERROR") {
+            status = "failed";
+          }
           return {
             reportId,
             status,

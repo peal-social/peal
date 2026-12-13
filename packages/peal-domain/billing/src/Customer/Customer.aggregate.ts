@@ -100,7 +100,13 @@ const subscriptionChanges = (
   if (plan !== "payAsYouGo" || !billsAt(cmd.status)) return [changed];
   const live = Object.entries(withSubscription(s, changed).subscriptions)
     .filter(([, sub]) => sub.plan === "payAsYouGo" && billsAt(sub.status))
-    .sort(([a, x], [b, y]) => startOf(x) - startOf(y) || (a < b ? -1 : a > b ? 1 : 0));
+    .sort(([a, x], [b, y]) => {
+      const delta = startOf(x) - startOf(y);
+      if (delta !== 0) return delta;
+      if (a < b) return -1;
+      if (a > b) return 1;
+      return 0;
+    });
   const kept = live[0]?.[0];
   if (kept === undefined) return [changed];
   const found = live

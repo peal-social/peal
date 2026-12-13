@@ -289,14 +289,16 @@ export const readFailure = (failed: Failed): Reads => {
       const subcode = failed.subcode;
       if (subcode !== null && blockedSubcodes.has(subcode))
         return NetworkUnavailable.make({ code, retryAfterMillis: failed.retryAfterMillis });
-      const kind: RefusalKind =
-        subcode !== null && budgetSubcodes.has(subcode)
-          ? "budgetTooLow"
-          : subcode !== null && accountSubcodes.has(subcode)
-            ? "accountUnusable"
-            : failed.code === 3
-              ? "permission"
-              : "other";
+      let kind: RefusalKind;
+      if (subcode !== null && budgetSubcodes.has(subcode)) {
+        kind = "budgetTooLow";
+      } else if (subcode !== null && accountSubcodes.has(subcode)) {
+        kind = "accountUnusable";
+      } else if (failed.code === 3) {
+        kind = "permission";
+      } else {
+        kind = "other";
+      }
       return NetworkRefused.make({ kind, code });
     }
   }
@@ -526,11 +528,9 @@ export const metaAdsNetwork = (settings: MetaAdsSettings) =>
             limit: pageSize,
             ...(after === null ? {} : { after }),
           };
-          return object === "campaign"
-            ? on(reach.token, listAdAccountCampaigns(request))
-            : object === "adSet"
-              ? on(reach.token, listAdAccountAdsets(request))
-              : on(reach.token, listAdAccountAds(request));
+          if (object === "campaign") return on(reach.token, listAdAccountCampaigns(request));
+          if (object === "adSet") return on(reach.token, listAdAccountAdsets(request));
+          return on(reach.token, listAdAccountAds(request));
         };
         let after: string | null = null;
         for (let page = 0; page < maxPages; page += 1) {
@@ -563,12 +563,11 @@ export const metaAdsNetwork = (settings: MetaAdsSettings) =>
         Effect.flatMap(decoded(Status)),
         Effect.mapBoth({
           onFailure: readFailure,
-          onSuccess: ({ status }) =>
-            status === "ACTIVE"
-              ? ({ _tag: "Found", running: true } as const)
-              : status === "PAUSED"
-                ? ({ _tag: "Found", running: false } as const)
-                : ({ _tag: "Unknown" } as const),
+          onSuccess: ({ status }) => {
+            if (status === "ACTIVE") return { _tag: "Found", running: true } as const;
+            if (status === "PAUSED") return { _tag: "Found", running: false } as const;
+            return { _tag: "Unknown" } as const;
+          },
         }),
       );
 

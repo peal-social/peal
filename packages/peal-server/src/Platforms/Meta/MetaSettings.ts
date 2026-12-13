@@ -103,13 +103,11 @@ export const metaSettings = Effect.gen(function* () {
     comments: yield* listed("PEAL_INBOX_PLATFORMS"),
     messages: yield* listed("PEAL_INBOX_MESSAGES"),
     humanAgent: yield* humanAgentConfig,
-    instagramConfigId: yield* Effect.flatMap(configIdConfig, (value) =>
-      value === ""
-        ? Effect.succeed(null)
-        : /^\d{1,32}$/u.test(value)
-          ? Effect.succeed(value)
-          : Effect.die(new Error("META_INSTAGRAM_CONFIG_ID is not a configuration id")),
-    ),
+    instagramConfigId: yield* Effect.flatMap(configIdConfig, (value) => {
+      if (value === "") return Effect.succeed(null);
+      if (/^\d{1,32}$/u.test(value)) return Effect.succeed(value);
+      return Effect.die(new Error("META_INSTAGRAM_CONFIG_ID is not a configuration id"));
+    }),
   };
   // Unified login runs on the main app's Facebook Login for Business.
   if (settings.instagramConfigId !== null && settings.meta === null) {

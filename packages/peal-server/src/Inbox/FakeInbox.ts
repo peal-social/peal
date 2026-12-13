@@ -527,12 +527,14 @@ export const makeFakeInbox = (store: FakeInboxStore): FakeInbox["Service"] => {
         store.update((state) => {
           const target = (participantId ?? participantUsername ?? "").trim();
           const platformConversationId = `conv-${target}`;
-          const handle =
-            participantUsername === undefined
-              ? `@${target}`
-              : participantUsername.startsWith("@")
-                ? participantUsername
-                : `@${participantUsername}`;
+          let handle: string;
+          if (participantUsername === undefined) {
+            handle = `@${target}`;
+          } else if (participantUsername.startsWith("@")) {
+            handle = participantUsername;
+          } else {
+            handle = `@${participantUsername}`;
+          }
           const participant = {
             platformId: participantId ?? target,
             handle,

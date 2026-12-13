@@ -116,12 +116,14 @@ export const decodeRecyclingQueueId = (
   input === undefined || input === null ? Effect.succeed(null) : decodeWith(QueueId, path)(input);
 
 const ruleFrom = (id: string, state: Kept) => {
-  const status =
-    state.status._tag === "Active"
-      ? ("active" as const)
-      : state.status._tag === "Paused"
-        ? ("paused" as const)
-        : ("ended" as const);
+  let status: "active" | "paused" | "ended";
+  if (state.status._tag === "Active") {
+    status = "active";
+  } else if (state.status._tag === "Paused") {
+    status = "paused";
+  } else {
+    status = "ended";
+  }
   return {
     id,
     sourcePostId: state.sourcePostId,
@@ -194,12 +196,12 @@ export const RecyclingGroupLive = HttpApiBuilder.group(
           const filter = query.status;
           const activeIds = shelf === null ? [] : shelf.recyclingRule;
           const endedIds = shelf === null ? [] : shelf.endedRecyclingRule;
-          const ids =
-            filter === "ended"
-              ? endedIds
-              : filter === "all"
-                ? [...new Set([...activeIds, ...endedIds])]
-                : activeIds;
+          let ids = activeIds;
+          if (filter === "ended") {
+            ids = endedIds;
+          } else if (filter === "all") {
+            ids = [...new Set([...activeIds, ...endedIds])];
+          }
           const cards = yield* Effect.forEach(
             ids,
             (id) =>

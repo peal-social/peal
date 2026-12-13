@@ -268,14 +268,16 @@ export const AuditedLive = Layer.effect(
             hasSessionCookie: actor.via?._tag === "Session",
             userAgent,
           });
-          const actorKind =
-            actor.via?._tag === "ApiKey"
-              ? ("api_key" as const)
-              : actor.via?._tag === "PartnerKey"
-                ? ("partner_key" as const)
-                : actor.via?._tag === "OAuth"
-                  ? ("oauth" as const)
-                  : ("user" as const);
+          let actorKind: "api_key" | "partner_key" | "oauth" | "user";
+          if (actor.via?._tag === "ApiKey") {
+            actorKind = "api_key";
+          } else if (actor.via?._tag === "PartnerKey") {
+            actorKind = "partner_key";
+          } else if (actor.via?._tag === "OAuth") {
+            actorKind = "oauth";
+          } else {
+            actorKind = "user";
+          }
           const sessionId = Option.getOrUndefined(parsePostHogSessionId(headers));
           const commandId = Option.getOrElse(
             Option.flatMap(call, (p) => Option.fromNullishOr(p.commandId)),

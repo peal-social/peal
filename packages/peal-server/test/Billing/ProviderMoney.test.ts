@@ -46,21 +46,23 @@ const standIn = async (routes: Record<string, Answer | ((taken: Taken) => Answer
       taken.push(one);
       const key = `${one.method} ${path}`;
       const route = Object.hasOwn(routes, key) ? routes[key] : undefined;
-      const answer: Answer =
-        route === undefined
-          ? {
-              status: 404,
-              body: {
-                error: {
-                  type: "invalid_request_error",
-                  code: "resource_missing",
-                  message: "synthetic",
-                },
-              },
-            }
-          : Predicate.isFunction(route)
-            ? route(one)
-            : route;
+      let answer: Answer;
+      if (route === undefined) {
+        answer = {
+          status: 404,
+          body: {
+            error: {
+              type: "invalid_request_error",
+              code: "resource_missing",
+              message: "synthetic",
+            },
+          },
+        };
+      } else if (Predicate.isFunction(route)) {
+        answer = route(one);
+      } else {
+        answer = route;
+      }
       response.statusCode = answer.status ?? 200;
       response.setHeader("content-type", "application/json");
       response.end(JSON.stringify(answer.body));

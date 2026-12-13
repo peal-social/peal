@@ -107,17 +107,20 @@ const platformConversationIdOf = (row: ConversationRow): string => {
 
 const outgoingMessageOf = (message: Message): PublicOutgoingMessage => {
   const { status } = message;
+  let statusText: PublicOutgoingMessage["status"];
+  if (status._tag === "Pending") {
+    statusText = "pending";
+  } else if (status._tag === "Sent") {
+    statusText = "sent";
+  } else if (status._tag === "Failed") {
+    statusText = "failed";
+  } else {
+    statusText = "unconfirmed";
+  }
   return {
     id: encodePublicMessageId(message.messageId),
     text: message.text,
-    status:
-      status._tag === "Pending"
-        ? "pending"
-        : status._tag === "Sent"
-          ? "sent"
-          : status._tag === "Failed"
-            ? "failed"
-            : "unconfirmed",
+    status: statusText,
     writtenAt: message.writtenAt,
     settledAt: status._tag === "Pending" ? null : status.at,
     platformMessageId: status._tag === "Sent" ? status.platformReplyId : null,
@@ -153,6 +156,14 @@ const conversationOf = (
 ): PublicConversation => {
   const win = windowOf(row.platform, row.lastFromOthersAt, options.humanAgent);
   const open = windowOpen(win, options.now);
+  let replyWindow: PublicConversation["replyWindow"];
+  if (win._tag === "Open") {
+    replyWindow = { state: "open", closesAt: null };
+  } else if (win._tag === "Until") {
+    replyWindow = open ? { state: "until", closesAt: win.at } : { state: "shut", closesAt: win.at };
+  } else {
+    replyWindow = { state: "shut", closesAt: null };
+  }
   return {
     id: encodePublicConversationId(row.conversationId),
     platformConversationId: platformConversationIdOf(row),
@@ -166,14 +177,7 @@ const conversationOf = (
     lastFromOthersAt: row.lastFromOthersAt,
     readAt: row.readAt,
     unread: row.unread,
-    replyWindow:
-      win._tag === "Open"
-        ? { state: "open", closesAt: null }
-        : win._tag === "Until"
-          ? open
-            ? { state: "until", closesAt: win.at }
-            : { state: "shut", closesAt: win.at }
-          : { state: "shut", closesAt: null },
+    replyWindow,
     canSend: options.messagesOn && options.abilities?.messages === "available" && open,
   };
 };
@@ -459,6 +463,12 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
           if (Option.isNone(conversationStoreOption)) {
             return yield* MessagesUnavailable.make({ standing: "unsupported" });
           }
+          let fallbackHandle = "";
+          if (participantUsername !== undefined) {
+            fallbackHandle = participantUsername.startsWith("@")
+              ? participantUsername
+              : `@${participantUsername}`;
+          }
           const opened = Option.isSome(inboxGateOption)
             ? yield* inboxGateOption.value
                 .through(socialAccountId, ({ adapter, secret }) =>
@@ -472,12 +482,7 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
                         platformConversationId: participantId ?? participantUsername ?? "",
                         participant: {
                           platformId: participantId ?? participantUsername ?? "",
-                          handle:
-                            participantUsername === undefined
-                              ? ""
-                              : participantUsername.startsWith("@")
-                                ? participantUsername
-                                : `@${participantUsername}`,
+                          handle: fallbackHandle,
                           displayName: null,
                         },
                       }),
@@ -487,12 +492,7 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
                 platformConversationId: participantId ?? participantUsername ?? "",
                 participant: {
                   platformId: participantId ?? participantUsername ?? "",
-                  handle:
-                    participantUsername === undefined
-                      ? ""
-                      : participantUsername.startsWith("@")
-                        ? participantUsername
-                        : `@${participantUsername}`,
+                  handle: fallbackHandle,
                   displayName: null,
                 },
               };

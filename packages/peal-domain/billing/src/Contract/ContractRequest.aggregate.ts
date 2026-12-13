@@ -47,12 +47,11 @@ const received = (s: RequestState, event: RequestReceived): ReadonlyArray<Reques
   s.phase === "none" ? [event] : [];
 
 /** A request staff may handle: received, and waiting for them or its sender. */
-const forStaff = (s: RequestState, requestId: string) =>
-  s.phase === "none"
-    ? Effect.fail(RequestNotFound.make({ requestId }))
-    : waitsForStaff(s)
-      ? Effect.void
-      : Effect.fail(RequestNotOpen.make({ phase: s.phase }));
+const forStaff = (s: RequestState, requestId: string) => {
+  if (s.phase === "none") return Effect.fail(RequestNotFound.make({ requestId }));
+  if (waitsForStaff(s)) return Effect.void;
+  return Effect.fail(RequestNotOpen.make({ phase: s.phase }));
+};
 
 /** What refusing for want of a subscription is called, by kind. */
 const noContract = (kind: RequestKind) =>

@@ -82,13 +82,17 @@ export const repliesOn = (s: Live, day: string): number => (s.day === day ? s.re
 export const dmOf = (s: Live): DmAction | null => s.dm ?? null;
 
 /** Effective public comment reply variations of a live automation. */
-export const commentReplyOf = (s: Live): CommentReplyAction | null =>
-  s.commentReply !== undefined ? s.commentReply : s.reply !== "" ? { variations: [s.reply] } : null;
+export const commentReplyOf = (s: Live): CommentReplyAction | null => {
+  if (s.commentReply !== undefined) return s.commentReply;
+  return s.reply !== "" ? { variations: [s.reply] } : null;
+};
 
 /** Effective public reply policy of a live automation. */
-export const publicReplyPolicyOf = (s: Live): PublicReplyPolicy =>
-  s.publicReplyPolicy ??
-  (dmOf(s) !== null ? (commentReplyOf(s) !== null ? "after_dm" : "never") : "always");
+export const publicReplyPolicyOf = (s: Live): PublicReplyPolicy => {
+  if (s.publicReplyPolicy !== undefined) return s.publicReplyPolicy;
+  if (dmOf(s) === null) return "always";
+  return commentReplyOf(s) !== null ? "after_dm" : "never";
+};
 
 /** Effective keyword match mode of a live automation. */
 export const matchModeOf = (s: Live): MatchMode => s.matchMode ?? "word";
@@ -262,24 +266,32 @@ export class Automation extends Domain.Aggregate(
         const currentTriggers = triggersOf(live);
 
         const nextDm = cmd.dm === undefined ? currentDm : cmd.dm;
-        const nextCommentReply =
-          cmd.commentReply !== undefined
-            ? cmd.commentReply
-            : cmd.reply !== undefined
-              ? { variations: [cmd.reply] }
-              : currentCommentReply;
-        const nextPolicy =
-          cmd.publicReplyPolicy !== undefined
-            ? cmd.publicReplyPolicy
-            : cmd.dm !== undefined || cmd.commentReply !== undefined || cmd.reply !== undefined
-              ? nextDm !== null
-                ? nextCommentReply !== null
-                  ? currentPolicy === "always"
-                    ? "always"
-                    : "after_dm"
-                  : "never"
-                : "always"
-              : currentPolicy;
+        let nextCommentReply: CommentReplyAction | null;
+        if (cmd.commentReply !== undefined) {
+          nextCommentReply = cmd.commentReply;
+        } else if (cmd.reply !== undefined) {
+          nextCommentReply = { variations: [cmd.reply] };
+        } else {
+          nextCommentReply = currentCommentReply;
+        }
+        let nextPolicy: PublicReplyPolicy;
+        if (cmd.publicReplyPolicy !== undefined) {
+          nextPolicy = cmd.publicReplyPolicy;
+        } else if (
+          cmd.dm !== undefined ||
+          cmd.commentReply !== undefined ||
+          cmd.reply !== undefined
+        ) {
+          if (nextDm === null) {
+            nextPolicy = "always";
+          } else if (nextCommentReply === null) {
+            nextPolicy = "never";
+          } else {
+            nextPolicy = currentPolicy === "always" ? "always" : "after_dm";
+          }
+        } else {
+          nextPolicy = currentPolicy;
+        }
         const nextMatchMode = cmd.matchMode ?? currentMatchMode;
         const nextRepeat = cmd.repeatPolicy ?? currentRepeat;
         const nextAudience = cmd.audience ?? currentAudience;

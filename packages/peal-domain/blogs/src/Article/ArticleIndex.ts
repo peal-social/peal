@@ -114,9 +114,13 @@ export class ArticleIndex extends Context.Service<
   }
 >()("Peal/Blogs/ArticleIndex") {}
 
-const newestFirst = (a: ArticleRow, b: ArticleRow): number =>
-  DateTime.toEpochMillis(b.createdAt) - DateTime.toEpochMillis(a.createdAt) ||
-  (a.articleId < b.articleId ? 1 : a.articleId > b.articleId ? -1 : 0);
+const newestFirst = (a: ArticleRow, b: ArticleRow): number => {
+  const delta = DateTime.toEpochMillis(b.createdAt) - DateTime.toEpochMillis(a.createdAt);
+  if (delta !== 0) return delta;
+  if (a.articleId < b.articleId) return 1;
+  if (a.articleId > b.articleId) return -1;
+  return 0;
+};
 
 const after =
   (end: PageEnd) =>

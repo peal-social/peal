@@ -65,12 +65,11 @@ const delivered = (
 const filesOf = (sliced: Array<{ start: number; end: number }>) =>
   Layer.succeed(MediaFiles, {
     hold: () => Effect.void,
-    deliver: ({ assetId }) =>
-      assetId === video
-        ? Effect.succeed(delivered(video, "video/mp4", videoBytes))
-        : assetId === thumbnail
-          ? Effect.succeed(delivered(thumbnail, "image/png", png))
-          : Effect.fail(MediaRefused.make({ code: "mediaUnavailable" })),
+    deliver: ({ assetId }) => {
+      if (assetId === video) return Effect.succeed(delivered(video, "video/mp4", videoBytes));
+      if (assetId === thumbnail) return Effect.succeed(delivered(thumbnail, "image/png", png));
+      return Effect.fail(MediaRefused.make({ code: "mediaUnavailable" }));
+    },
     bytes: (file) => Effect.succeed(file.assetId === video ? videoBytes : png),
     slice: (file, range) =>
       Effect.sync(() => {

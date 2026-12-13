@@ -107,15 +107,12 @@ const failedOf = (failure: Failure): LookupFailed => {
       return LookupFailed.make({ reason: "notFound" });
     case "TokenRefused":
       return LookupFailed.make({ reason: "reconnectNeeded" });
-    case "Unusable":
-      return LookupFailed.make({
-        reason:
-          failure.reason === "noAdapter"
-            ? "notSupported"
-            : failure.reason === "disconnected"
-              ? "notFound"
-              : "reconnectNeeded",
-      });
+    case "Unusable": {
+      let reason: LookupFailed["reason"] = "reconnectNeeded";
+      if (failure.reason === "noAdapter") reason = "notSupported";
+      else if (failure.reason === "disconnected") reason = "notFound";
+      return LookupFailed.make({ reason });
+    }
     default:
       return LookupFailed.make({ reason: "unavailable" });
   }
@@ -160,20 +157,19 @@ export const LookupsLive = Lookups.toLayer(
               ),
             );
           }
+          const fallback =
+            ask._tag === "Restrictions"
+              ? Effect.succeed(unrestricted)
+              : Effect.fail(LookupFailed.make({ reason: "notSupported" }));
           if (looks(adapter)) {
             return through(socialAccountId, (grant) => adapter.lookup(grant, ask)).pipe(
-              Effect.flatMap((answer) =>
-                answer !== undefined
-                  ? Effect.succeed(answer)
-                  : ask._tag === "Restrictions"
-                    ? Effect.succeed(unrestricted)
-                    : Effect.fail(LookupFailed.make({ reason: "notSupported" })),
+              Effect.filterOrElse(
+                (answer): answer is Answer => answer !== undefined,
+                () => fallback,
               ),
             );
           }
-          return ask._tag === "Restrictions"
-            ? Effect.succeed(unrestricted)
-            : Effect.fail(LookupFailed.make({ reason: "notSupported" }));
+          return fallback;
         })();
         return asked.pipe(Effect.mapError(failedOf));
       },

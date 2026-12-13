@@ -414,12 +414,9 @@ export const facebookInbox = (settings: {
               rawRating <= 5
                 ? rawRating
                 : null;
-            const recommendationType =
-              item.recommendation_type === "positive"
-                ? ("positive" as const)
-                : item.recommendation_type === "negative"
-                  ? ("negative" as const)
-                  : null;
+            let recommendationType: "positive" | "negative" | null = null;
+            if (item.recommendation_type === "positive") recommendationType = "positive";
+            else if (item.recommendation_type === "negative") recommendationType = "negative";
             const pageReply = (item.open_graph_story?.comments?.data ?? []).find(
               (c) =>
                 c.from !== undefined && String(c.from.id) === pageId && c.message !== undefined,

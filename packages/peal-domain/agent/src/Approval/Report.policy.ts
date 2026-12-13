@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as Schema from "effect/Schema";
 import { Conversation } from "../Conversation/Conversation.aggregate.ts";
 import { Sessions } from "../Sessions.external.ts";
@@ -27,22 +28,21 @@ export const ReportLive = Report.toLayer(
     return Effect.fn(function* ({ source, event }) {
       const conversation = yield* conversations.get(source);
       if (conversation._tag !== "Open") return;
-      const result =
-        event._tag === "ApprovalSettled"
-          ? event.outcome._tag === "Applied"
-            ? { made: true }
-            : {
-                made: false,
-                why: event.outcome._tag === "Changed" ? "changedSinceShown" : event.outcome.reason,
-              }
-          : event._tag === "ChangeRejected"
-            ? { made: false, why: "rejectedByPerson" }
-            : event._tag === "ApprovalExpired"
-              ? {
-                  made: false,
-                  why: event.why === "newMessage" ? "personWroteAgain" : "notAnsweredInTime",
-                }
-              : { made: false, why: event.reason };
+      const result = Match.valueTags(event, {
+        ApprovalSettled: (settled) => {
+          if (settled.outcome._tag === "Applied") return { made: true };
+          return {
+            made: false,
+            why: settled.outcome._tag === "Changed" ? "changedSinceShown" : settled.outcome.reason,
+          };
+        },
+        ChangeRejected: () => ({ made: false, why: "rejectedByPerson" }),
+        ApprovalExpired: (expired) => ({
+          made: false,
+          why: expired.why === "newMessage" ? "personWroteAgain" : "notAnsweredInTime",
+        }),
+        ApprovalWithdrawn: (withdrawn) => ({ made: false, why: withdrawn.reason }),
+      });
       yield* sessions.tell({
         conversationId: source.id,
         as: { workspaceId: conversation.workspaceId, userId: conversation.userId },

@@ -93,16 +93,13 @@ export const ArticleLedgerLive = ArticleLedger.toLayer(
             case "ArticleMissed":
               yield* index.update(articleId, { status: "failed" });
               break;
-            case "ArticleSettled":
-              yield* index.update(articleId, {
-                status:
-                  event.settlement._tag === "Published"
-                    ? "published"
-                    : event.settlement._tag === "Failed"
-                      ? "failed"
-                      : "unconfirmed",
-              });
+            case "ArticleSettled": {
+              let status: "published" | "failed" | "unconfirmed" = "unconfirmed";
+              if (event.settlement._tag === "Published") status = "published";
+              else if (event.settlement._tag === "Failed") status = "failed";
+              yield* index.update(articleId, { status });
               break;
+            }
             case "UpdateRequested":
               yield* index.stage(articleId, event.content.title);
               yield* index.show(articleId, assetsShown(event.content));

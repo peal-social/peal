@@ -112,12 +112,11 @@ const formatOf = (
 const counted = (kind: keyof FakeSiteCalls) => (state: FakeSiteState) =>
   [state.mode, { ...state, calls: { ...state.calls, [kind]: state.calls[kind] + 1 } }] as const;
 
-const refusalOf = (mode: FakeSiteMode): Option.Option<Refusal> =>
-  mode === "refuse"
-    ? Option.some(BadRequest.make({ code: "fakeRefused" }))
-    : mode === "unavailable"
-      ? Option.some(PlatformUnavailable.make({ code: "fakeDown" }))
-      : Option.none();
+const refusalOf = (mode: FakeSiteMode): Option.Option<Refusal> => {
+  if (mode === "refuse") return Option.some(BadRequest.make({ code: "fakeRefused" }));
+  if (mode === "unavailable") return Option.some(PlatformUnavailable.make({ code: "fakeDown" }));
+  return Option.none();
+};
 
 /** One post's change, where it exists; the post as it was before, if any. */
 const replace =

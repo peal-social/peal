@@ -59,12 +59,15 @@ export const unreached = (noAnswer: NoAnswer): PlatformUnavailable | BadRequest 
 export const outageOf = (
   answer: PlatformAnswer,
   now: number,
-): RateLimited | PlatformUnavailable | null =>
-  answer.status === 429
-    ? RateLimited.make({ code: null, retryAfterMillis: retryAfterMillis(answer, now) })
-    : answer.status >= 500
-      ? PlatformUnavailable.make({ code: `http${answer.status}` })
-      : null;
+): RateLimited | PlatformUnavailable | null => {
+  if (answer.status === 429) {
+    return RateLimited.make({ code: null, retryAfterMillis: retryAfterMillis(answer, now) });
+  }
+  if (answer.status >= 500) {
+    return PlatformUnavailable.make({ code: `http${answer.status}` });
+  }
+  return null;
+};
 
 /** The media model's refusal of a file, in the blogs model's words. */
 export const mediaFailure = (
@@ -140,17 +143,18 @@ export const searched = (
 };
 
 /** A search as `find` answers it: the post, absent, or several. */
-export const asFind = (search: Search): Live | Absent | Unknown =>
-  search._tag === "Found"
-    ? {
-        _tag: "Live",
-        platformPostId: search.platformPostId,
-        permalink: search.permalink,
-        found: true,
-      }
-    : search._tag === "None"
-      ? { _tag: "Absent" }
-      : { _tag: "Unknown", reason: "severalOnSite" };
+export const asFind = (search: Search): Live | Absent | Unknown => {
+  if (search._tag === "Found") {
+    return {
+      _tag: "Live",
+      platformPostId: search.platformPostId,
+      permalink: search.permalink,
+      found: true,
+    };
+  }
+  if (search._tag === "None") return { _tag: "Absent" };
+  return { _tag: "Unknown", reason: "severalOnSite" };
+};
 
 /**
  * A search for the post a call may have made, as `publish` (after an

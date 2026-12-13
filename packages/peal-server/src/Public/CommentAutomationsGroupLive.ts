@@ -161,8 +161,24 @@ const templateTextsOf = (
   return texts;
 };
 
+const commentReplyOfRow = (row: AutomationRow) => {
+  if (row.commentReply !== undefined) return row.commentReply;
+  return row.reply !== "" ? { variations: [row.reply] } : null;
+};
+
+const defaultPublicReplyPolicy = (hasDm: boolean, hasCommentReply: boolean) => {
+  if (!hasDm) return "always" as const;
+  return hasCommentReply ? ("after_dm" as const) : ("never" as const);
+};
+
 const toLogEntry = (row: MatchRow): PublicLogEntry => {
   const status = executionStatusOf(row);
+  let failureCode: PublicLogEntry["failureCode"] = null;
+  if (row.failureCode !== undefined) {
+    failureCode = row.failureCode;
+  } else if (row.outcome._tag === "Skipped") {
+    failureCode = row.outcome.reason;
+  }
   return {
     commentId: row.commentId,
     status,
@@ -170,12 +186,7 @@ const toLogEntry = (row: MatchRow): PublicLogEntry => {
     publicReplyStatus: row.publicReplyStatus ?? null,
     dmReplyId: row.dmReplyId ?? null,
     publicReplyId: row.publicReplyId ?? null,
-    failureCode:
-      row.failureCode !== undefined
-        ? row.failureCode
-        : row.outcome._tag === "Skipped"
-          ? row.outcome.reason
-          : null,
+    failureCode,
     at: row.at,
     updatedAt: row.updatedAt ?? row.at,
   };
@@ -289,15 +300,9 @@ export const CommentAutomationsGroupLive = HttpApiBuilder.group(
         prefetched?: ReadonlyMap<string, PublicLinkClicks>,
       ): Effect.fn.Return<PublicAutomation> {
         const dm = row.dm ?? null;
-        const commentReply =
-          row.commentReply !== undefined
-            ? row.commentReply
-            : row.reply !== ""
-              ? { variations: [row.reply] }
-              : null;
+        const commentReply = commentReplyOfRow(row);
         const publicReplyPolicy =
-          row.publicReplyPolicy ??
-          (dm !== null ? (commentReply !== null ? "after_dm" : "never") : "always");
+          row.publicReplyPolicy ?? defaultPublicReplyPolicy(dm !== null, commentReply !== null);
         const linkClicks = yield* resolveLinkClicks(
           templateTextsOf(dm, commentReply),
           requestHeaders,
@@ -441,12 +446,7 @@ export const CommentAutomationsGroupLive = HttpApiBuilder.group(
             });
             const allTexts = filtered.flatMap((row) => {
               const dm = row.dm ?? null;
-              const commentReply =
-                row.commentReply !== undefined
-                  ? row.commentReply
-                  : row.reply !== ""
-                    ? { variations: [row.reply] }
-                    : null;
+              const commentReply = commentReplyOfRow(row);
               return templateTextsOf(dm, commentReply);
             });
             const resolvedClicks = yield* resolveLinkClicks(allTexts, request.headers);

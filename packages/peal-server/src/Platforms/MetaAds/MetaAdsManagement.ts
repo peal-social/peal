@@ -318,22 +318,21 @@ const toInsightRow = (
   if (row.publisher_platform !== undefined)
     breakdowns["publisher_platform"] = row.publisher_platform;
   if (row.device_platform !== undefined) breakdowns["device_platform"] = row.device_platform;
-  const objectId =
-    level === "ad"
-      ? row.ad_id
-      : level === "adSet"
-        ? row.adset_id
-        : level === "campaign"
-          ? row.campaign_id
-          : row.account_id;
-  const objectName =
-    level === "ad"
-      ? row.ad_name
-      : level === "adSet"
-        ? row.adset_name
-        : level === "campaign"
-          ? row.campaign_name
-          : row.account_name;
+  let objectId: string | number | undefined;
+  let objectName: string | undefined;
+  if (level === "ad") {
+    objectId = row.ad_id;
+    objectName = row.ad_name;
+  } else if (level === "adSet") {
+    objectId = row.adset_id;
+    objectName = row.adset_name;
+  } else if (level === "campaign") {
+    objectId = row.campaign_id;
+    objectName = row.campaign_name;
+  } else {
+    objectId = row.account_id;
+    objectName = row.account_name;
+  }
   return {
     objectId: objectId === undefined ? null : idOf(objectId),
     objectName: objectName ?? null,
@@ -442,9 +441,11 @@ const toMetaTargeting = (targeting: AdTargetingSpec): MetaTargetingPayload => {
     targeting_automation: { advantage_audience: 0 },
   };
   if (targeting.genders !== undefined && targeting.genders.length > 0) {
-    const mapped = targeting.genders.flatMap((g) =>
-      g === "male" ? [1] : g === "female" ? [2] : [],
-    );
+    const mapped = targeting.genders.flatMap((g) => {
+      if (g === "male") return [1];
+      if (g === "female") return [2];
+      return [];
+    });
     if (mapped.length > 0) result.genders = mapped;
   }
   if (targeting.interestIds !== undefined && targeting.interestIds.length > 0) {
@@ -1069,29 +1070,29 @@ export const metaAdsManagement = (
           onFailure: readFailure,
           onSuccess: (ad): ManagedAdReview => {
             const eff = ad.effective_status ?? ad.status ?? null;
-            const issues = (ad.issues_info ?? []).map((issue) => ({
-              code:
-                issue.error_code === undefined ? "meta_issue" : `meta.${idOf(issue.error_code)}`,
-              level:
-                issue.level === "WARNING"
-                  ? ("warning" as const)
-                  : issue.level === "INFO"
-                    ? ("info" as const)
-                    : ("error" as const),
-              field: issue.error_type ?? null,
-            }));
-            const reviewStatus: ManagedAdReview["reviewStatus"] =
-              eff === "DISAPPROVED"
-                ? "rejected"
-                : eff === "WITH_ISSUES" || issues.length > 0
-                  ? "withIssues"
-                  : eff === "PENDING_REVIEW" || eff === "PREAPPROVED" || eff === "IN_PROCESS"
-                    ? "inReview"
-                    : eff === "PAUSED" || eff === "CAMPAIGN_PAUSED" || eff === "ADSET_PAUSED"
-                      ? "paused"
-                      : eff === "ACTIVE"
-                        ? "approved"
-                        : "unknown";
+            const issues = (ad.issues_info ?? []).map((issue) => {
+              let level: "warning" | "info" | "error" = "error";
+              if (issue.level === "WARNING") level = "warning";
+              else if (issue.level === "INFO") level = "info";
+              return {
+                code:
+                  issue.error_code === undefined ? "meta_issue" : `meta.${idOf(issue.error_code)}`,
+                level,
+                field: issue.error_type ?? null,
+              };
+            });
+            let reviewStatus: ManagedAdReview["reviewStatus"] = "unknown";
+            if (eff === "DISAPPROVED") {
+              reviewStatus = "rejected";
+            } else if (eff === "WITH_ISSUES" || issues.length > 0) {
+              reviewStatus = "withIssues";
+            } else if (eff === "PENDING_REVIEW" || eff === "PREAPPROVED" || eff === "IN_PROCESS") {
+              reviewStatus = "inReview";
+            } else if (eff === "PAUSED" || eff === "CAMPAIGN_PAUSED" || eff === "ADSET_PAUSED") {
+              reviewStatus = "paused";
+            } else if (eff === "ACTIVE") {
+              reviewStatus = "approved";
+            }
             return {
               adId: idOf(ad.id),
               reviewStatus,
@@ -1337,23 +1338,26 @@ export const metaAdsManagement = (
         fields,
         limit: reach.limit ?? 200,
       };
-      const call =
-        reach.level === "ad" && reach.objectId !== undefined
-          ? on(reach.token, listAdInsights({ ad_id: reach.objectId, ...commonParams }))
-          : reach.level === "campaign" && reach.objectId !== undefined
-            ? on(
-                reach.token,
-                listCampaignInsights({ campaign_id: reach.objectId, ...commonParams }),
-              )
-            : on(
-                reach.token,
-                listAdAccountInsights({
-                  ad_account_id: actOf(reach),
-                  level: metaLevel,
-                  ...commonParams,
-                }),
-              );
-      return call.pipe(
+      const fetchInsights = () => {
+        if (reach.level === "ad" && reach.objectId !== undefined) {
+          return on(reach.token, listAdInsights({ ad_id: reach.objectId, ...commonParams }));
+        }
+        if (reach.level === "campaign" && reach.objectId !== undefined) {
+          return on(
+            reach.token,
+            listCampaignInsights({ campaign_id: reach.objectId, ...commonParams }),
+          );
+        }
+        return on(
+          reach.token,
+          listAdAccountInsights({
+            ad_account_id: actOf(reach),
+            level: metaLevel,
+            ...commonParams,
+          }),
+        );
+      };
+      return fetchInsights().pipe(
         Effect.flatMap(decoded(LiveInsightPage)),
         Effect.mapBoth({
           onFailure: readFailure,
@@ -1413,14 +1417,14 @@ export const metaAdsManagement = (
           }),
         ).pipe(Effect.flatMap(decoded(ReportRunDetail)));
         const asyncStatus = run.async_status ?? "";
-        const status: ManagedReport["status"] =
-          asyncStatus === "Job Completed"
-            ? "completed"
-            : asyncStatus === "Job Failed" || asyncStatus === "Job Skipped"
-              ? "failed"
-              : asyncStatus === "Job Started" || asyncStatus === "Job Running"
-                ? "running"
-                : "pending";
+        let status: ManagedReport["status"] = "pending";
+        if (asyncStatus === "Job Completed") {
+          status = "completed";
+        } else if (asyncStatus === "Job Failed" || asyncStatus === "Job Skipped") {
+          status = "failed";
+        } else if (asyncStatus === "Job Started" || asyncStatus === "Job Running") {
+          status = "running";
+        }
         const rows =
           status === "completed"
             ? yield* on(

@@ -68,12 +68,13 @@ export const waitingOf = (link: {
 }) => link.platforms.filter((platform) => !link.connectedPlatforms.includes(platform));
 
 /** The link, while it can still connect something at `now`. */
-const usableAt = (s: ConnectLinkState, now: DateTime.Utc): Pending | LinkUnusable =>
-  s._tag === "Over"
-    ? LinkUnusable.make({ reason: s.how })
-    : s._tag === "Absent" || !DateTime.isLessThan(now, s.expiresAt)
-      ? LinkUnusable.make({ reason: "expired" })
-      : s;
+const usableAt = (s: ConnectLinkState, now: DateTime.Utc): Pending | LinkUnusable => {
+  if (s._tag === "Over") return LinkUnusable.make({ reason: s.how });
+  if (s._tag === "Absent" || !DateTime.isLessThan(now, s.expiresAt)) {
+    return LinkUnusable.make({ reason: "expired" });
+  }
+  return s;
+};
 
 const over = (s: ConnectLinkState, how: "completed" | "revoked" | "expired"): ConnectLinkState =>
   s._tag === "Pending" ? { ...s, _tag: "Over" as const, how, browser: null, forgotten: false } : s;
@@ -218,29 +219,32 @@ export class ConnectLink extends Domain.Aggregate(
         s._tag === "Pending"
           ? { ...s, continuing: [...s.continuing, { browser: e.browser, platform: e.platform }] }
           : s,
-      LinkProgressed: (s, e) =>
-        s._tag === "Pending"
-          ? {
-              ...s,
-              // A sign-in started since at another platform keeps its browser.
-              ...(s.startedPlatform === e.platform ? { browser: null, startedPlatform: null } : {}),
-              connectedPlatforms: s.connectedPlatforms.includes(e.platform)
-                ? s.connectedPlatforms
-                : [...s.connectedPlatforms, e.platform],
-              connectedAccounts: [
-                ...s.connectedAccounts,
-                ...newOnly(s.connectedAccounts, e.accountIds),
-              ],
-            }
-          : s._tag === "Over"
-            ? {
-                ...s,
-                connectedAccounts: [
-                  ...s.connectedAccounts,
-                  ...newOnly(s.connectedAccounts, e.accountIds),
-                ],
-              }
-            : s,
+      LinkProgressed: (s, e) => {
+        if (s._tag === "Pending") {
+          return {
+            ...s,
+            // A sign-in started since at another platform keeps its browser.
+            ...(s.startedPlatform === e.platform ? { browser: null, startedPlatform: null } : {}),
+            connectedPlatforms: s.connectedPlatforms.includes(e.platform)
+              ? s.connectedPlatforms
+              : [...s.connectedPlatforms, e.platform],
+            connectedAccounts: [
+              ...s.connectedAccounts,
+              ...newOnly(s.connectedAccounts, e.accountIds),
+            ],
+          };
+        }
+        if (s._tag === "Over") {
+          return {
+            ...s,
+            connectedAccounts: [
+              ...s.connectedAccounts,
+              ...newOnly(s.connectedAccounts, e.accountIds),
+            ],
+          };
+        }
+        return s;
+      },
       LinkCompleted: (s) => over(s, "completed"),
       LinkRevoked: (s) => over(s, "revoked"),
       LinkExpired: (s) => over(s, "expired"),

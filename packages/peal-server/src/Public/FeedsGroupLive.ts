@@ -74,6 +74,12 @@ const feedDetailsOf = (payload: {
     template: payload.template ?? defaultTemplate,
   });
 
+const feedStatusOf = (status: Following["status"]): "active" | "paused" | "stopped" => {
+  if (status._tag === "Active") return "active";
+  if (status._tag === "Paused") return "paused";
+  return "stopped";
+};
+
 const feedFrom = (id: string, state: Following) => ({
   id,
   address: state.address,
@@ -87,12 +93,7 @@ const feedFrom = (id: string, state: Following) => ({
     ...(each.options === undefined ? {} : { options: { ...each.options } }),
   })),
   template: state.template,
-  status:
-    state.status._tag === "Active"
-      ? ("active" as const)
-      : state.status._tag === "Paused"
-        ? ("paused" as const)
-        : ("stopped" as const),
+  status: feedStatusOf(state.status),
   stopReason: state.status._tag === "Stopped" ? state.status.reason : null,
   pausedAt: state.status._tag === "Paused" ? state.status.pausedAt : null,
   stoppedAt: state.status._tag === "Stopped" ? state.status.stoppedAt : null,

@@ -88,8 +88,7 @@ export const nodeTransport = (options: TransportOptions) =>
         Effect.suspend(() => {
           const { url } = destination;
           const hostname = url.hostname.replace(/^\[|\]$/gu, "");
-          const length =
-            stream === undefined ? (body === null ? null : body.byteLength) : stream.length;
+          const length = stream !== undefined ? stream.length : (body?.byteLength ?? null);
           const answered = Deferred.makeUnsafe<Answer, TransportFailed>();
           const open = () =>
             (options.secure ? https.request : http.request)({

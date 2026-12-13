@@ -24,11 +24,8 @@ export const statusOf = (account: {
   readonly _tag: "Pending" | "Connected";
   readonly disabled: boolean;
   readonly reconnectNeeded: boolean;
-}): Status =>
-  account._tag === "Pending"
-    ? "pending"
-    : account.disabled
-      ? "disabled"
-      : account.reconnectNeeded
-        ? "reconnectNeeded"
-        : "active";
+}): Status => {
+  if (account._tag === "Pending") return "pending";
+  if (account.disabled) return "disabled";
+  return account.reconnectNeeded ? "reconnectNeeded" : "active";
+};

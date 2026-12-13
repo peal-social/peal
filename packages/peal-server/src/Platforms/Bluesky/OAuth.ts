@@ -215,12 +215,13 @@ export const oauthClient = (
     http.send({ url, method: "GET", headers: { accept: "application/json" }, body: null });
 
   /** No answer while signing in: a server Peal may not call is the member's to fix; anything else is down. */
-  const unreachable = (noAnswer: NoAnswer) =>
-    noAnswer.reason === "unknownHost"
-      ? SignInRefused.make({ reason: "invalidServer" })
-      : noAnswer.sent === "unsent" && noAnswer.reason !== "lookupFailed"
-        ? SignInRefused.make({ reason: "serverNotAllowed" })
-        : Unavailable.make({ code: noAnswer.reason ?? "noAnswer" });
+  const unreachable = (noAnswer: NoAnswer) => {
+    if (noAnswer.reason === "unknownHost") return SignInRefused.make({ reason: "invalidServer" });
+    if (noAnswer.sent === "unsent" && noAnswer.reason !== "lookupFailed") {
+      return SignInRefused.make({ reason: "serverNotAllowed" });
+    }
+    return Unavailable.make({ code: noAnswer.reason ?? "noAnswer" });
+  };
 
   /** An answer that is not the one wanted: down when the server failed or slowed us, else unusable. */
   const downOr = (answer: PlatformAnswer) =>
@@ -280,12 +281,13 @@ export const oauthClient = (
   const identityOf = (did: string) =>
     Effect.gen(function* () {
       const document = yield* documentOf(did);
-      const handle =
-        document.named === null
-          ? null
-          : Option.exists(yield* didOfHandle(document.named), (resolved) => resolved === did)
-            ? document.named
-            : null;
+      let handle: string | null = null;
+      if (document.named !== null) {
+        const resolvedDid = yield* didOfHandle(document.named);
+        if (Option.exists(resolvedDid, (resolved) => resolved === did)) {
+          handle = document.named;
+        }
+      }
 
       const identity: Identity = { did, pds: document.pds, handle };
       return identity;

@@ -77,9 +77,11 @@ export const DrizzleNoticeIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<st
         // Reconciles against per-user watermarks (forgotten / read_up_to) and pre-addressed read marks.
         address: (noticeId, userIds) =>
           Effect.gen(function* () {
-            const uniqueUsers = [...new Set(userIds)].toSorted((a, b) =>
-              a < b ? -1 : a > b ? 1 : 0,
-            );
+            const uniqueUsers = [...new Set(userIds)].toSorted((a, b) => {
+              if (a < b) return -1;
+              if (a > b) return 1;
+              return 0;
+            });
             if (uniqueUsers.length === 0) return;
             yield* run(
               db.transaction((tx) =>

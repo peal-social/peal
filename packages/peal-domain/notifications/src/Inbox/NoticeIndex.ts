@@ -106,11 +106,13 @@ export const memoryNoticeIndex = () => {
               },
             ];
       })
-      .sort(
-        (a, b) =>
-          DateTime.toEpochMillis(b.issuedAt) - DateTime.toEpochMillis(a.issuedAt) ||
-          (a.noticeId < b.noticeId ? 1 : a.noticeId > b.noticeId ? -1 : 0),
-      );
+      .sort((a, b) => {
+        const delta = DateTime.toEpochMillis(b.issuedAt) - DateTime.toEpochMillis(a.issuedAt);
+        if (delta !== 0) return delta;
+        if (a.noticeId < b.noticeId) return 1;
+        if (a.noticeId > b.noticeId) return -1;
+        return 0;
+      });
   return Layer.succeed(NoticeIndex, {
     issue: (issued) =>
       Effect.sync(() => {

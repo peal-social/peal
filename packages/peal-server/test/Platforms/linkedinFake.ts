@@ -99,12 +99,9 @@ export const fakeLinkedIn = (
 
   const tokenHandler: Handler = (request) => {
     const fields = new URLSearchParams(request.text);
-    const app =
-      fields.get("client_id") === apps.pages.id
-        ? "pages"
-        : fields.get("client_id") === apps.profiles.id
-          ? "profiles"
-          : null;
+    let app: "pages" | "profiles" | null = null;
+    if (fields.get("client_id") === apps.pages.id) app = "pages";
+    else if (fields.get("client_id") === apps.profiles.id) app = "profiles";
     const secret = app === null ? null : apps[app].secret;
     if (app === null || fields.get("client_secret") !== secret)
       return { status: 401, body: { error: "invalid_client" } };

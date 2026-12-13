@@ -414,10 +414,15 @@ export const totalsOf = (all: ReadonlyArray<PostMetrics>): Totals => ({
   views: sumGiven(all.map((m) => m.views)),
 });
 
+const compareString = (a: string, b: string): number => {
+  if (a < b) return -1;
+  if (a > b) return 1;
+  return 0;
+};
+
 /** The order pages follow: when a post went live, then its target. */
 export const byPublication = (a: PostRow, b: PostRow): number =>
-  millis(a.publishedAt) - millis(b.publishedAt) ||
-  (a.targetId < b.targetId ? -1 : a.targetId > b.targetId ? 1 : 0);
+  millis(a.publishedAt) - millis(b.publishedAt) || compareString(a.targetId, b.targetId);
 
 /** A store in memory, for stories and tests. */
 export const memorySnapshots = () => {
@@ -761,7 +766,7 @@ export const memorySnapshots = () => {
           .sort(
             (a, b) =>
               millis(a.refreshedAt) - millis(b.refreshedAt) ||
-              (a.targetId < b.targetId ? -1 : a.targetId > b.targetId ? 1 : 0),
+              compareString(a.targetId, b.targetId),
           );
         const pagePosts = changedPosts.slice(0, size);
 
@@ -785,11 +790,7 @@ export const memorySnapshots = () => {
           .sort(
             (a, b) =>
               millis(a.refreshedAt) - millis(b.refreshedAt) ||
-              (a.socialAccountId < b.socialAccountId
-                ? -1
-                : a.socialAccountId > b.socialAccountId
-                  ? 1
-                  : 0),
+              compareString(a.socialAccountId, b.socialAccountId),
           );
         const pageAccounts = changedAccounts.slice(0, size).map((entry) => ({
           socialAccountId: entry.socialAccountId,

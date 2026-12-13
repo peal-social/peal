@@ -309,13 +309,15 @@ export const AutomationsAdsActionsLive = Layer.effect(
               clicks: 0,
               results: 0,
             };
+            let status: "active" | "paused" | "archived" = "archived";
+            if (c.status === "active") status = "active";
+            else if (c.status === "paused") status = "paused";
             return {
               adAccountId,
               objectId: c.campaignId,
               level,
               name: c.name,
-              status:
-                c.status === "active" ? "active" : c.status === "paused" ? "paused" : "archived",
+              status,
               budgetAmount: null,
               currency: "USD",
               spend: t.spend,

@@ -261,18 +261,19 @@ const draw = (
       );
     }
     // OpenAI's images API, which xAI, Together AI, Google (under `/openai`) and any compatible endpoint serve.
-    const shape =
-      endpoint.provider === "xai"
-        ? { response_format: "b64_json" }
-        : endpoint.provider === "togetherai"
-          ? {
-              width: Number(sizes[aspect].split("x")[0]),
-              height: Number(sizes[aspect].split("x")[1]),
-              response_format: "base64",
-            }
-          : endpoint.provider === "google"
-            ? { size: sizes[aspect], response_format: "b64_json" }
-            : { size: sizes[aspect] };
+    const imageShape = (provider: typeof endpoint.provider) => {
+      if (provider === "xai") return { response_format: "b64_json" };
+      if (provider === "togetherai") {
+        return {
+          width: Number(sizes[aspect].split("x")[0]),
+          height: Number(sizes[aspect].split("x")[1]),
+          response_format: "base64",
+        };
+      }
+      if (provider === "google") return { size: sizes[aspect], response_format: "b64_json" };
+      return { size: sizes[aspect] };
+    };
+    const shape = imageShape(endpoint.provider);
     const answer = yield* send(api, {
       url: `${compatibleBase(endpoint)}/images/generations`,
       headers: bearer(endpoint),

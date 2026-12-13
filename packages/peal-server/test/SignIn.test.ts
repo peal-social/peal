@@ -351,26 +351,27 @@ describe("sign-up by invitation", () => {
       const fakeAccess = Layer.succeed(AccessInternalApi.Client, {
         Standing: { get: () => Effect.succeed(null) },
         Invitations: {
-          get: (id: InvitationId) =>
-            Effect.succeed(
-              id === expiredId
-                ? {
-                    _tag: "Pending" as const,
-                    workspaceId: WorkspaceId.make("ws-1"),
-                    addressDigest: digest,
-                    role: "editor" as const,
-                    expiresAt: DateTime.subtract(now, { minutes: 1 }),
-                  }
-                : id === activeId
-                  ? {
-                      _tag: "Pending" as const,
-                      workspaceId: WorkspaceId.make("ws-1"),
-                      addressDigest: digest,
-                      role: "editor" as const,
-                      expiresAt: DateTime.add(now, { hours: 1 }),
-                    }
-                  : { _tag: "Unknown" as const },
-            ),
+          get: (id: InvitationId) => {
+            if (id === expiredId) {
+              return Effect.succeed({
+                _tag: "Pending" as const,
+                workspaceId: WorkspaceId.make("ws-1"),
+                addressDigest: digest,
+                role: "editor" as const,
+                expiresAt: DateTime.subtract(now, { minutes: 1 }),
+              });
+            }
+            if (id === activeId) {
+              return Effect.succeed({
+                _tag: "Pending" as const,
+                workspaceId: WorkspaceId.make("ws-1"),
+                addressDigest: digest,
+                role: "editor" as const,
+                expiresAt: DateTime.add(now, { hours: 1 }),
+              });
+            }
+            return Effect.succeed({ _tag: "Unknown" as const });
+          },
         },
       } as never);
       const memberships = yield* Effect.provide(

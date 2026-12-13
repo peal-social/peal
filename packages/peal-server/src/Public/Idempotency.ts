@@ -466,30 +466,32 @@ export const withIdempotencyGuard = <E, R>(
             // `onExit` runs this even when the request is interrupted, and
             // uninterruptibly: only the endpoint itself is restored.
             return yield* restore(httpEffect).pipe(
-              Effect.onExit((exit) =>
-                Fiber.interrupt(renewing).pipe(
-                  Effect.andThen(
-                    bookkeeping(
-                      Exit.isSuccess(exit) && isSuccess(exit.value)
-                        ? Effect.flatMap(Clock.currentTimeMillis, (doneMs) =>
-                            store.complete(
-                              scopeKey,
-                              claim.token,
-                              dateAt(doneMs + completedRetentionMs),
-                              keepsAnswer ? storable(exit.value, principal) : undefined,
-                              dateAt(doneMs + answerRetentionMs),
-                            ),
-                          )
-                        : Exit.hasInterrupts(exit)
-                          ? // Cut off mid-run, its effects unknown: the key stays held one lease, then lapses.
-                            Effect.flatMap(Clock.currentTimeMillis, (cutMs) =>
-                              store.renew(scopeKey, claim.token, dateAt(cutMs + pendingLeaseMs)),
-                            )
-                          : store.release(scopeKey, claim.token),
+              Effect.onExit((exit) => {
+                if (Exit.isSuccess(exit) && isSuccess(exit.value)) {
+                  return Fiber.interrupt(renewing).pipe(
+                    Effect.andThen(
+                      bookkeeping(
+                        Effect.flatMap(Clock.currentTimeMillis, (doneMs) =>
+                          store.complete(
+                            scopeKey,
+                            claim.token,
+                            dateAt(doneMs + completedRetentionMs),
+                            keepsAnswer ? storable(exit.value, principal) : undefined,
+                            dateAt(doneMs + answerRetentionMs),
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-              ),
+                  );
+                }
+                const cleanup = Exit.hasInterrupts(exit)
+                  ? // Cut off mid-run, its effects unknown: the key stays held one lease, then lapses.
+                    Effect.flatMap(Clock.currentTimeMillis, (cutMs) =>
+                      store.renew(scopeKey, claim.token, dateAt(cutMs + pendingLeaseMs)),
+                    )
+                  : store.release(scopeKey, claim.token);
+                return Fiber.interrupt(renewing).pipe(Effect.andThen(bookkeeping(cleanup)));
+              }),
             );
           }
         }

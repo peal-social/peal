@@ -71,12 +71,14 @@ const delivery = <R>(
     }
     const answered = yield* receive(payload, request.headers["stripe-signature"]);
     const ended = yield* Clock.currentTimeMillis;
-    const outcome =
-      answered.status >= 200 && answered.status < 300
-        ? "ok"
-        : answered.status >= 500
-          ? "failed"
-          : "rejected";
+    let outcome: "ok" | "failed" | "rejected";
+    if (answered.status >= 200 && answered.status < 300) {
+      outcome = "ok";
+    } else if (answered.status >= 500) {
+      outcome = "failed";
+    } else {
+      outcome = "rejected";
+    }
     yield* Effect.all(
       [
         Metric.update(Metric.withAttributes(billingWebhooks, { kind, outcome }), 1),

@@ -365,7 +365,11 @@ describe("partner accounts, served", () => {
         assert.strictEqual(page2.status, 200, JSON.stringify(page2.body));
         assert.strictEqual(page2.body.items.length, 1);
         assert.isNull(page2.body.nextCursor);
-        const byId = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+        const byId = (a: string, b: string) => {
+          if (a < b) return -1;
+          if (a > b) return 1;
+          return 0;
+        };
         assert.deepStrictEqual(
           [page1.body.items[0].id, page2.body.items[0].id].toSorted(byId),
           [customerId, customerTwoId].toSorted(byId),

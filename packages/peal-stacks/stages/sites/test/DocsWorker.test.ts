@@ -4,11 +4,14 @@ import { handleDocsStatic, markdownPathFor, prefersMarkdown } from "../src/DocsW
 
 const makeAssets = (files: Readonly<Record<string, string>>) => ({
   fetch: async (input: Request | string | URL): Promise<Response> => {
-    const url = Predicate.isString(input)
-      ? new URL(input)
-      : input instanceof URL
-        ? input
-        : new URL(input.url);
+    let url: URL;
+    if (Predicate.isString(input)) {
+      url = new URL(input);
+    } else if (input instanceof URL) {
+      url = input;
+    } else {
+      url = new URL(input.url);
+    }
     const resolved = url.pathname === "/" ? "/index.html" : url.pathname;
     const body = files[resolved];
     if (body === undefined) return new Response("Not found", { status: 404 });

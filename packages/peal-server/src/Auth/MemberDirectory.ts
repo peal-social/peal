@@ -65,9 +65,11 @@ export const MemberDirectoryRoutes = HttpRouter.add(
           : Effect.gen(function* () {
               const instance = yield* auth.auth;
               const context = yield* Effect.promise(() => instance.$context);
-              const members = Object.entries(roster.members).toSorted(([a], [b]) =>
-                a < b ? -1 : a > b ? 1 : 0,
-              );
+              const members = Object.entries(roster.members).toSorted(([a], [b]) => {
+                if (a < b) return -1;
+                if (a > b) return 1;
+                return 0;
+              });
               const userIds = members.map(([userId]) => userId);
               const userRows =
                 userIds.length === 0

@@ -282,13 +282,13 @@ export const pinterestAdapter = (settings: PinterestSettings) =>
         const account = yield* getUserAccount({}).pipe(
           answerAs(Account),
           on(token.access_token),
-          Effect.mapError((failed: Failed) =>
-            failed._tag === "NoAnswer"
-              ? unanswered(failed.noAnswer)
-              : failed._tag === "Answered" && (failed.status === 429 || failed.status >= 500)
-                ? Unavailable.make({ code: `http${failed.status}` })
-                : SignInRefused.make({ reason: "failed" }),
-          ),
+          Effect.mapError((failed: Failed) => {
+            if (failed._tag === "NoAnswer") return unanswered(failed.noAnswer);
+            if (failed._tag === "Answered" && (failed.status === 429 || failed.status >= 500)) {
+              return Unavailable.make({ code: `http${failed.status}` });
+            }
+            return SignInRefused.make({ reason: "failed" });
+          }),
         );
 
         const id = account.id ?? account.username;
@@ -453,20 +453,22 @@ export const pinterestAdapter = (settings: PinterestSettings) =>
         const options = optionsOf(call);
         const [first] = found;
         if (first === undefined) return yield* MediaRefused.make({ code: "mediaRequired" });
-        const mediaSource: PinMediaSource =
-          first.kind === "video"
-            ? {
-                source_type: "video_id",
-                media_id: yield* uploadVideo(call.grant.secret, first),
-                cover_image_key_frame_time: options?.coverSecond ?? 0,
-              }
-            : found.length === 1
-              ? // Pinterest fetches the image itself, while it makes the Pin: the signed address is a credential, never logged.
-                { source_type: "image_url", url: first.download.url }
-              : {
-                  source_type: "multiple_image_urls",
-                  items: found.map((file) => ({ url: file.download.url })),
-                };
+        let mediaSource: PinMediaSource;
+        if (first.kind === "video") {
+          mediaSource = {
+            source_type: "video_id",
+            media_id: yield* uploadVideo(call.grant.secret, first),
+            cover_image_key_frame_time: options?.coverSecond ?? 0,
+          };
+        } else if (found.length === 1) {
+          // Pinterest fetches the image itself, while it makes the Pin: the signed address is a credential, never logged.
+          mediaSource = { source_type: "image_url", url: first.download.url };
+        } else {
+          mediaSource = {
+            source_type: "multiple_image_urls",
+            items: found.map((file) => ({ url: file.download.url })),
+          };
+        }
         const altText = call.media[0]?.altText.trim() ?? "";
         const pin = {
           board_id: board,
@@ -530,13 +532,10 @@ export const pinterestAdapter = (settings: PinterestSettings) =>
           return unknown;
         const found = yield* delivered(call).pipe(Effect.option);
         const mediaType = Option.getOrNull(
-          Option.map(found, (each) =>
-            each.some(({ kind }) => kind === "video")
-              ? "video"
-              : each.length > 1
-                ? "multiple_images"
-                : "image",
-          ),
+          Option.map(found, (each) => {
+            if (each.some(({ kind }) => kind === "video")) return "video";
+            return each.length > 1 ? "multiple_images" : "image";
+          }),
         );
         const since = DateTime.toEpochMillis(DateTime.subtractDuration(call.startedAt, clockSkew));
         const section = options?.boardSectionId;
@@ -655,26 +654,29 @@ export const pinterestAdapter = (settings: PinterestSettings) =>
             return Unavailable.make({ code: `http${failed.status}` });
           },
           onSuccess: (listed) => {
-            const items: ReadonlyArray<ExternalPost> = listed.items.map((pin) => ({
-              platformPostId: pin.id,
-              permalink: permalinkOf(pin.id),
-              text: pin.description ?? pin.title ?? "",
-              publishedAt:
-                pin.created_at === undefined || pin.created_at === null
-                  ? null
-                  : Option.getOrNull(DateTime.make(pin.created_at)),
-              mediaType:
-                pin.media?.media_type === "video"
-                  ? "video"
-                  : pin.media?.media_type === "multiple_images"
-                    ? "carousel"
-                    : pin.media?.media_type === "image"
-                      ? "image"
-                      : "unknown",
-              likes: null,
-              comments: null,
-              shares: null,
-            }));
+            const items: ReadonlyArray<ExternalPost> = listed.items.map((pin) => {
+              let mediaType: ExternalPost["mediaType"] = "unknown";
+              if (pin.media?.media_type === "video") {
+                mediaType = "video";
+              } else if (pin.media?.media_type === "multiple_images") {
+                mediaType = "carousel";
+              } else if (pin.media?.media_type === "image") {
+                mediaType = "image";
+              }
+              return {
+                platformPostId: pin.id,
+                permalink: permalinkOf(pin.id),
+                text: pin.description ?? pin.title ?? "",
+                publishedAt:
+                  pin.created_at === undefined || pin.created_at === null
+                    ? null
+                    : Option.getOrNull(DateTime.make(pin.created_at)),
+                mediaType,
+                likes: null,
+                comments: null,
+                shares: null,
+              };
+            });
             const bookmark = listed.bookmark ?? null;
             return {
               items,

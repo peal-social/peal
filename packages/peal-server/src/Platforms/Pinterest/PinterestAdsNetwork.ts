@@ -679,14 +679,16 @@ export const makePinterestAdsAdapter = (
         Effect.map((res): ManagedAdReview => {
           const rec = asRecord(res);
           const raw = strOf(rec["review_status"]).toUpperCase();
-          const reviewStatus: ManagedAdReview["reviewStatus"] =
-            raw === "APPROVED"
-              ? "approved"
-              : raw === "REJECTED"
-                ? "rejected"
-                : raw === "PENDING"
-                  ? "inReview"
-                  : "unknown";
+          let reviewStatus: ManagedAdReview["reviewStatus"];
+          if (raw === "APPROVED") {
+            reviewStatus = "approved";
+          } else if (raw === "REJECTED") {
+            reviewStatus = "rejected";
+          } else if (raw === "PENDING") {
+            reviewStatus = "inReview";
+          } else {
+            reviewStatus = "unknown";
+          }
           const reasons = Array.isArray(rec["rejected_reasons"])
             ? rec["rejected_reasons"].map((code) => ({
                 code: strOf(code, "policy_violation"),
@@ -741,22 +743,25 @@ export const makePinterestAdsAdapter = (
       ).pipe(Effect.map((res) => asArray(res).map((row) => toInsightRow(row, objectId ?? null))));
     },
 
-    createReport: ({ token, networkAccountId, level, since, until }) =>
-      callWrite(
+    createReport: ({ token, networkAccountId, level, since, until }) => {
+      let reportLevel: "PIN_PROMOTION" | "AD_GROUP" | "CAMPAIGN" | "ADVERTISER";
+      if (level === "ad") {
+        reportLevel = "PIN_PROMOTION";
+      } else if (level === "adSet") {
+        reportLevel = "AD_GROUP";
+      } else if (level === "campaign") {
+        reportLevel = "CAMPAIGN";
+      } else {
+        reportLevel = "ADVERTISER";
+      }
+      return callWrite(
         token,
         Pinterest.createAnalyticsReport({
           ad_account_id: rawAccountId(networkAccountId),
           start_date: since,
           end_date: until,
           granularity: "DAY",
-          level:
-            level === "ad"
-              ? "PIN_PROMOTION"
-              : level === "adSet"
-                ? "AD_GROUP"
-                : level === "campaign"
-                  ? "CAMPAIGN"
-                  : "ADVERTISER",
+          level: reportLevel,
           columns: ["SPEND_IN_DOLLAR", "IMPRESSION_1", "CLICKTHROUGH_1", "TOTAL_CONVERSIONS"],
         }),
       ).pipe(
@@ -766,7 +771,8 @@ export const makePinterestAdsAdapter = (
           percentComplete: 0,
           rows: [],
         })),
-      ),
+      );
+    },
 
     getReport: ({ token, networkAccountId, reportId }) =>
       callRead(
@@ -778,12 +784,14 @@ export const makePinterestAdsAdapter = (
       ).pipe(
         Effect.map((res): ManagedReport => {
           const st = strOf(asRecord(res)["report_status"], "IN_PROGRESS").toUpperCase();
-          const status: ManagedReport["status"] =
-            st === "FINISHED"
-              ? "completed"
-              : st === "FAILED" || st === "EXPIRED"
-                ? "failed"
-                : "running";
+          let status: ManagedReport["status"];
+          if (st === "FINISHED") {
+            status = "completed";
+          } else if (st === "FAILED" || st === "EXPIRED") {
+            status = "failed";
+          } else {
+            status = "running";
+          }
           return {
             reportId,
             status,

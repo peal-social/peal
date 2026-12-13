@@ -13,9 +13,11 @@ import * as Option from "effect/Option";
  * formatting (`*bold*`, `_italic_`) stays.
  */
 export const escapedForSlack = (text: string): string =>
-  text.replaceAll(/[&<>]/gu, (character) =>
-    character === "&" ? "&amp;" : character === "<" ? "&lt;" : "&gt;",
-  );
+  text.replaceAll(/[&<>]/gu, (character) => {
+    if (character === "&") return "&amp;";
+    if (character === "<") return "&lt;";
+    return "&gt;";
+  });
 
 // An address in a text already escaped: up to a space, a `|` or an escaped `<` or `>`.
 const addresses = /https?:\/\/(?:(?!&lt;|&gt;)[^\s|])+/gu;

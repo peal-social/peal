@@ -76,15 +76,18 @@ export const applyChange = (row: Row, change: Change): Row => {
   switch (change._tag) {
     case "Attempted": {
       const { status } = change;
+      let nextStatus: Row["status"];
+      if (status._tag === "Pending") {
+        nextStatus = "pending";
+      } else if (status._tag === "Succeeded") {
+        nextStatus = "succeeded";
+      } else {
+        nextStatus = "failed";
+      }
       return {
         ...row,
         attempts: [...row.attempts, change.attempt],
-        status:
-          status._tag === "Pending"
-            ? "pending"
-            : status._tag === "Succeeded"
-              ? "succeeded"
-              : "failed",
+        status: nextStatus,
         reason: status._tag === "Failed" ? status.reason : null,
         nextAttemptAt: status._tag === "Pending" ? status.nextAttemptAt : null,
       };
@@ -126,9 +129,13 @@ export class DeliveryIndex extends Context.Service<
   }
 >()("Peal/Webhooks/DeliveryIndex") {}
 
-const newestFirst = (a: Row, b: Row): number =>
-  DateTime.toEpochMillis(b.createdAt) - DateTime.toEpochMillis(a.createdAt) ||
-  (a.deliveryId < b.deliveryId ? 1 : a.deliveryId > b.deliveryId ? -1 : 0);
+const newestFirst = (a: Row, b: Row): number => {
+  const delta = DateTime.toEpochMillis(b.createdAt) - DateTime.toEpochMillis(a.createdAt);
+  if (delta !== 0) return delta;
+  if (a.deliveryId < b.deliveryId) return 1;
+  if (a.deliveryId > b.deliveryId) return -1;
+  return 0;
+};
 
 const after =
   (end: PageEnd) =>

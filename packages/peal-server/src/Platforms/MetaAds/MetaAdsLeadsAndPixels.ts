@@ -358,26 +358,20 @@ export const makeMetaAdsLeadsAndPixels = (
     ).pipe(Effect.asVoid, Effect.mapError(writeFailure)),
 
   listLeads: (reach) => {
-    const call =
-      reach.formId !== undefined
-        ? on(
-            reach.token,
-            listLeadgenFormLeads({
-              leadgen_form_id: reach.formId,
-              limit: reach.limit ?? 50,
-              ...(reach.cursor === undefined ? {} : { after: reach.cursor }),
-            }),
-          )
-        : reach.adId !== undefined
-          ? on(
-              reach.token,
-              listAdLeads({
-                ad_id: reach.adId,
-                limit: reach.limit ?? 50,
-                ...(reach.cursor === undefined ? {} : { after: reach.cursor }),
-              }),
-            )
-          : null;
+    const paging = {
+      limit: reach.limit ?? 50,
+      ...(reach.cursor === undefined ? {} : { after: reach.cursor }),
+    };
+    const fetchLeads = () => {
+      if (reach.formId !== undefined) {
+        return on(reach.token, listLeadgenFormLeads({ leadgen_form_id: reach.formId, ...paging }));
+      }
+      if (reach.adId !== undefined) {
+        return on(reach.token, listAdLeads({ ad_id: reach.adId, ...paging }));
+      }
+      return null;
+    };
+    const call = fetchLeads();
     if (call === null) {
       return Effect.fail(NetworkRefused.make({ kind: "other", code: "formOrAdIdRequired" }));
     }

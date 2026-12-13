@@ -119,14 +119,13 @@ export const discordAdapter = (settings: DiscordSettings) =>
               if (code === codes.unknownWebhook || code === codes.invalidWebhookToken)
                 return SignInRefused.make({ reason: "webhookNotFound" });
             }
-            return Unavailable.make({
-              code:
-                failure._tag === "Answered"
-                  ? `http${failure.status}`
-                  : failure._tag === "NoAnswer"
-                    ? (failure.noAnswer.reason ?? "noAnswer")
-                    : "unreadableAnswer",
-            });
+            let code = "unreadableAnswer";
+            if (failure._tag === "Answered") {
+              code = `http${failure.status}`;
+            } else if (failure._tag === "NoAnswer") {
+              code = failure.noAnswer.reason ?? "noAnswer";
+            }
+            return Unavailable.make({ code });
           }),
         );
         const guild = "guild_id" in found ? found.guild_id : null;

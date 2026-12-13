@@ -2,6 +2,7 @@ import type * as Domain from "@alchemy.run/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Order from "effect/Order";
 import * as Schema from "effect/Schema";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Currency } from "../Money.ts";
@@ -90,9 +91,7 @@ export const MemoryAccountIndex = Layer.sync(AccountIndex, () => {
         const all = [...rows.values()]
           .filter((row) => row.workspaceId === workspaceId && row.connected)
           .filter((row) => page.after === null || row.adAccountId > page.after)
-          .sort((a, b) =>
-            a.adAccountId < b.adAccountId ? -1 : a.adAccountId > b.adAccountId ? 1 : 0,
-          );
+          .sort((a, b) => Order.String(a.adAccountId, b.adAccountId));
         const entries = all.slice(0, page.take);
         return {
           entries,

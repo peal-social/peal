@@ -727,12 +727,12 @@ export const makeGoogleAdsManagement = (deps: GoogleManagementDeps): NetworkMana
       Effect.gen(function* () {
         const access = yield* accessFor(reach);
         const customerId = customerIdOf(reach.networkAccountId);
-        const where =
-          reach.adSetId !== undefined && /^\d{1,20}$/u.test(reach.adSetId)
-            ? ` WHERE ad_group.id = ${reach.adSetId}`
-            : reach.campaignId !== undefined && /^\d{1,20}$/u.test(reach.campaignId)
-              ? ` WHERE campaign.id = ${reach.campaignId}`
-              : "";
+        let where = "";
+        if (reach.adSetId !== undefined && /^\d{1,20}$/u.test(reach.adSetId)) {
+          where = ` WHERE ad_group.id = ${reach.adSetId}`;
+        } else if (reach.campaignId !== undefined && /^\d{1,20}$/u.test(reach.campaignId)) {
+          where = ` WHERE campaign.id = ${reach.campaignId}`;
+        }
         const rows = yield* gaql(
           access,
           customerId,
@@ -868,14 +868,14 @@ export const makeGoogleAdsManagement = (deps: GoogleManagementDeps): NetworkMana
         const row = rows[0];
         if (row === undefined) return null;
         const approval = row.adGroupAd.policySummary?.approvalStatus ?? "";
-        const reviewStatus: ManagedAdReview["reviewStatus"] =
-          approval === "APPROVED" || approval === "APPROVED_LIMITED"
-            ? "approved"
-            : approval === "DISAPPROVED"
-              ? "rejected"
-              : approval === "AREA_OF_INTEREST_ONLY"
-                ? "withIssues"
-                : "inReview";
+        let reviewStatus: ManagedAdReview["reviewStatus"] = "inReview";
+        if (approval === "APPROVED" || approval === "APPROVED_LIMITED") {
+          reviewStatus = "approved";
+        } else if (approval === "DISAPPROVED") {
+          reviewStatus = "rejected";
+        } else if (approval === "AREA_OF_INTEREST_ONLY") {
+          reviewStatus = "withIssues";
+        }
         return {
           adId: reach.adId,
           reviewStatus,
@@ -888,15 +888,18 @@ export const makeGoogleAdsManagement = (deps: GoogleManagementDeps): NetworkMana
       Effect.gen(function* () {
         const access = yield* accessFor(reach);
         const customerId = customerIdOf(reach.networkAccountId);
-        const fromResource =
-          reach.level === "ad" ? "ad_group_ad" : reach.level === "adSet" ? "ad_group" : "campaign";
         const deviceSeg = reach.breakdowns.includes("device_platform") ? ", segments.device" : "";
-        const selectCols =
-          reach.level === "ad"
-            ? `ad_group_ad.ad.id, ad_group_ad.ad.name, segments.date${deviceSeg}, metrics.cost_micros, metrics.impressions, metrics.clicks, metrics.conversions`
-            : reach.level === "adSet"
-              ? `ad_group.id, ad_group.name, segments.date${deviceSeg}, metrics.cost_micros, metrics.impressions, metrics.clicks, metrics.conversions`
-              : `campaign.id, campaign.name, segments.date${deviceSeg}, metrics.cost_micros, metrics.impressions, metrics.clicks, metrics.conversions`;
+        const metricCols = `segments.date${deviceSeg}, metrics.cost_micros, metrics.impressions, metrics.clicks, metrics.conversions`;
+        let fromResource = "campaign";
+        let idCols = "campaign.id, campaign.name";
+        if (reach.level === "ad") {
+          fromResource = "ad_group_ad";
+          idCols = "ad_group_ad.ad.id, ad_group_ad.ad.name";
+        } else if (reach.level === "adSet") {
+          fromResource = "ad_group";
+          idCols = "ad_group.id, ad_group.name";
+        }
+        const selectCols = `${idCols}, ${metricCols}`;
         const rows = yield* gaql(
           access,
           customerId,

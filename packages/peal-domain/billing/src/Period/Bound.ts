@@ -18,12 +18,11 @@ export const includedOf = (
   meter: Meter,
   standing: Standing,
   freeTier: boolean,
-): number =>
-  standing !== "free"
-    ? termsOf(card, meter).included
-    : freeTier
-      ? termsOf(card, meter).includedWithout
-      : 0;
+): number => {
+  if (standing !== "free") return termsOf(card, meter).included;
+  if (freeTier) return termsOf(card, meter).includedWithout;
+  return 0;
+};
 
 /** The most units of a meter this period, and what set it. */
 export interface Bound {
@@ -76,14 +75,14 @@ export const boundOf = (
     : card.threshold -
       customer.unpaid -
       others.reduce((sum, other) => sum + period.meters[other].charge, 0);
-  const tightest =
-    byThreshold === undefined
-      ? byCap === undefined
-        ? undefined
-        : { room: byCap, by: "spendCap" as const }
-      : byCap !== undefined && byCap <= byThreshold
-        ? { room: byCap, by: "spendCap" as const }
-        : { room: byThreshold, by: "threshold" as const };
+  let tightest: { readonly room: number; readonly by: "spendCap" | "threshold" } | undefined;
+  if (byThreshold === undefined) {
+    if (byCap !== undefined) tightest = { room: byCap, by: "spendCap" };
+  } else if (byCap !== undefined && byCap <= byThreshold) {
+    tightest = { room: byCap, by: "spendCap" };
+  } else {
+    tightest = { room: byThreshold, by: "threshold" };
+  }
   return tightest === undefined
     ? undefined
     : {
@@ -93,16 +92,13 @@ export const boundOf = (
 };
 
 /** Why a meter refuses past its bound: the threshold in words of its own, else the standing's. */
-export const reasonOf = (bound: Bound, standing: Standing): LimitReason =>
-  bound.by === "threshold"
-    ? "thresholdReached"
-    : standing === "free"
-      ? "paymentMethodRequired"
-      : standing === "legacy"
-        ? "planIncluded"
-        : standing === "pastDue"
-          ? "paymentFailed"
-          : "spendCapReached";
+export const reasonOf = (bound: Bound, standing: Standing): LimitReason => {
+  if (bound.by === "threshold") return "thresholdReached";
+  if (standing === "free") return "paymentMethodRequired";
+  if (standing === "legacy") return "planIncluded";
+  if (standing === "pastDue") return "paymentFailed";
+  return "spendCapReached";
+};
 
 /** Units past what is included with a payment method: what per-social-account pricing bills. */
 export const billableOf = (card: RateCard, meter: Meter, used: number): number =>

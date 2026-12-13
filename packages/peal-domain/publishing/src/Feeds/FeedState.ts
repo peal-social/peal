@@ -101,12 +101,11 @@ const clamp = (
   duration: Duration.Duration,
   minimum: Duration.Duration,
   maximum: Duration.Duration,
-) =>
-  Duration.isLessThan(duration, minimum)
-    ? minimum
-    : Duration.isGreaterThan(duration, maximum)
-      ? maximum
-      : duration;
+) => {
+  if (Duration.isLessThan(duration, minimum)) return minimum;
+  if (Duration.isGreaterThan(duration, maximum)) return maximum;
+  return duration;
+};
 
 /**
  * After a failed read at `now`: stopped at once when the host says the
@@ -295,14 +294,14 @@ export const fold = {
     ),
 };
 
+const feedStatusOf = (s: FeedState): "active" | "paused" | "stopped" => {
+  if (s._tag !== "Following") return "stopped";
+  if (s.status._tag === "Active") return "active";
+  if (s.status._tag === "Paused") return "paused";
+  return "stopped";
+};
+
 /** Where a feed stands, as its commands answer. */
 export const standingOf = (s: FeedState) => ({
-  status:
-    s._tag !== "Following"
-      ? ("stopped" as const)
-      : s.status._tag === "Active"
-        ? ("active" as const)
-        : s.status._tag === "Paused"
-          ? ("paused" as const)
-          : ("stopped" as const),
+  status: feedStatusOf(s),
 });

@@ -66,9 +66,13 @@ export class StaffIndex extends Context.Service<
   }
 >()("Peal/StaffIndex") {}
 
-const newestFirst = (a: StaffRow, b: StaffRow): number =>
-  DateTime.toEpochMillis(b.occurredAt) - DateTime.toEpochMillis(a.occurredAt) ||
-  (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
+const newestFirst = (a: StaffRow, b: StaffRow): number => {
+  const delta = DateTime.toEpochMillis(b.occurredAt) - DateTime.toEpochMillis(a.occurredAt);
+  if (delta !== 0) return delta;
+  if (a.id < b.id) return 1;
+  if (a.id > b.id) return -1;
+  return 0;
+};
 
 const after =
   (end: PageEnd) =>

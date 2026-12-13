@@ -53,12 +53,11 @@ export class Account extends Domain.Aggregate(
           ? [AccountClosing.make()]
           : [];
       }),
-      EndClosing: (s, cmd) =>
-        s._tag !== "Closing"
-          ? []
-          : cmd.outcome === "closed"
-            ? [AccountClosed.make()]
-            : [ClosureRefused.make({ reason: cmd.outcome, workspaceIds: cmd.workspaceIds })],
+      EndClosing: (s, cmd) => {
+        if (s._tag !== "Closing") return [];
+        if (cmd.outcome === "closed") return [AccountClosed.make()];
+        return [ClosureRefused.make({ reason: cmd.outcome, workspaceIds: cmd.workspaceIds })];
+      },
     },
     evolve: {
       AccountClosing: (_, __, { seq }) => ({ _tag: "Closing" as const, closing: seq }),

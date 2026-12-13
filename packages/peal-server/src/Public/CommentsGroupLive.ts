@@ -104,19 +104,32 @@ const threadOf = (row: ThreadRow): PublicThread => ({
   adId: row.adId,
 });
 
+const actionStatusOf = (
+  entry: { readonly action: string; readonly status: { readonly _tag: string } } | null | undefined,
+  action: string,
+): "pending" | "done" | "failed" => {
+  if (entry?.action !== action) return "pending";
+  if (entry.status._tag === "Done") return "done";
+  if (entry.status._tag === "Failed") return "failed";
+  return "pending";
+};
+
 const outgoingOf = (reply: Reply): PublicOutgoingReply => {
   const { status } = reply;
+  let publicStatus: PublicOutgoingReply["status"];
+  if (status._tag === "Pending") {
+    publicStatus = "pending";
+  } else if (status._tag === "Sent") {
+    publicStatus = "sent";
+  } else if (status._tag === "Failed") {
+    publicStatus = "failed";
+  } else {
+    publicStatus = "unconfirmed";
+  }
   return {
     id: reply.replyId,
     text: reply.text,
-    status:
-      status._tag === "Pending"
-        ? "pending"
-        : status._tag === "Sent"
-          ? "sent"
-          : status._tag === "Failed"
-            ? "failed"
-            : "unconfirmed",
+    status: publicStatus,
     writtenAt: reply.writtenAt,
     settledAt: status._tag === "Pending" ? null : status.at,
     platformReplyId: status._tag === "Sent" ? status.platformReplyId : null,
@@ -499,14 +512,7 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
         const state = yield* handlingOf(commentId, atSurface("api", request.headers));
 
         const mod = state._tag === "Known" ? state.moderation : undefined;
-        const status: "pending" | "done" | "failed" =
-          mod?.action === action
-            ? mod.status._tag === "Done"
-              ? "done"
-              : mod.status._tag === "Failed"
-                ? "failed"
-                : "pending"
-            : "pending";
+        const status = actionStatusOf(mod, action);
         return {
           commentId: encodePublicCommentId(commentId),
           threadId,
@@ -573,14 +579,7 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
         const state = yield* handlingOf(commentId, atSurface("api", request.headers));
 
         const react = state._tag === "Known" ? state.reaction : undefined;
-        const status: "pending" | "done" | "failed" =
-          react?.action === action
-            ? react.status._tag === "Done"
-              ? "done"
-              : react.status._tag === "Failed"
-                ? "failed"
-                : "pending"
-            : "pending";
+        const status = actionStatusOf(react, action);
         return {
           commentId: encodePublicCommentId(commentId),
           threadId,
@@ -647,14 +646,7 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
         const state = yield* handlingOf(commentId, atSurface("api", request.headers));
 
         const pin = state._tag === "Known" ? state.pin : undefined;
-        const status: "pending" | "done" | "failed" =
-          pin?.action === action
-            ? pin.status._tag === "Done"
-              ? "done"
-              : pin.status._tag === "Failed"
-                ? "failed"
-                : "pending"
-            : "pending";
+        const status = actionStatusOf(pin, action);
         return {
           commentId: encodePublicCommentId(commentId),
           threadId,
@@ -901,14 +893,7 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
           const state = yield* handlingOf(commentId, atSurface("api", request.headers));
 
           const mod = state._tag === "Known" ? state.moderation : undefined;
-          const status: "pending" | "done" | "failed" =
-            mod?.action === action
-              ? mod.status._tag === "Done"
-                ? "done"
-                : mod.status._tag === "Failed"
-                  ? "failed"
-                  : "pending"
-              : "pending";
+          const status = actionStatusOf(mod, action);
           return {
             commentId: encodePublicCommentId(commentId),
             threadId,
@@ -1353,14 +1338,7 @@ export const AdCommentsGroupLive = HttpApiBuilder.group(PublicApi, "adComments",
           const state = yield* handlingOf(commentId, atSurface("api", request.headers));
 
           const mod = state._tag === "Known" ? state.moderation : undefined;
-          const status: "pending" | "done" | "failed" =
-            mod?.action === "delete"
-              ? mod.status._tag === "Done"
-                ? "done"
-                : mod.status._tag === "Failed"
-                  ? "failed"
-                  : "pending"
-              : "pending";
+          const status = actionStatusOf(mod, "delete");
           return {
             commentId: encodePublicCommentId(commentId),
             threadId,
@@ -1438,14 +1416,7 @@ export const InboxPostsGroupLive = HttpApiBuilder.group(PublicApi, "inboxPosts",
         }).pipe(Effect.orElseSucceed(() => null));
 
         const react = threadState?._tag === "Known" ? threadState.reaction : undefined;
-        const status: "pending" | "done" | "failed" =
-          react?.action === action
-            ? react.status._tag === "Done"
-              ? "done"
-              : react.status._tag === "Failed"
-                ? "failed"
-                : "pending"
-            : "pending";
+        const status = actionStatusOf(react, action);
         return {
           threadId,
           action,

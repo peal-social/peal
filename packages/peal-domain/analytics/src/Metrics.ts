@@ -79,14 +79,10 @@ export const engagementRateOf = (
     "likes" | "comments" | "shares" | "quotes" | "saves" | "impressions" | "reach" | "views"
   >,
 ): number | null => {
-  const exposure =
-    metrics.impressions !== null && metrics.impressions > 0
-      ? metrics.impressions
-      : metrics.reach !== null && metrics.reach > 0
-        ? metrics.reach
-        : metrics.views !== null && metrics.views > 0
-          ? metrics.views
-          : null;
+  let exposure: number | null = null;
+  if (metrics.impressions !== null && metrics.impressions > 0) exposure = metrics.impressions;
+  else if (metrics.reach !== null && metrics.reach > 0) exposure = metrics.reach;
+  else if (metrics.views !== null && metrics.views > 0) exposure = metrics.views;
   if (exposure === null) return null;
   return Math.round((engagementOf(metrics) / exposure) * 1_000_000) / 10_000;
 };

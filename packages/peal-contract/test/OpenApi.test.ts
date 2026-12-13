@@ -417,15 +417,18 @@ describe("the document's errors", () => {
 const objectsOf = (
   value: OpenApiValue | OpenApi.OpenAPISpec,
   at: string,
-): ReadonlyArray<{ at: string; node: Json }> =>
-  Array.isArray(value)
-    ? value.flatMap((item, index) => objectsOf(item, `${at}/${String(index)}`))
-    : isJson(value)
-      ? [
-          { at, node: value },
-          ...Object.entries(value).flatMap(([key, child]) => objectsOf(child, `${at}/${key}`)),
-        ]
-      : [];
+): ReadonlyArray<{ at: string; node: Json }> => {
+  if (Array.isArray(value)) {
+    return value.flatMap((item, index) => objectsOf(item, `${at}/${String(index)}`));
+  }
+  if (isJson(value)) {
+    return [
+      { at, node: value },
+      ...Object.entries(value).flatMap(([key, child]) => objectsOf(child, `${at}/${key}`)),
+    ];
+  }
+  return [];
+};
 const annotationKeywords = new Set([
   "title",
   "description",

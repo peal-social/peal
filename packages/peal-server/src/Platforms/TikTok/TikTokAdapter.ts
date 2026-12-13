@@ -251,18 +251,17 @@ const postInfo = (
           is_aigc: chosen.aiGenerated === true,
         }
       : comments;
-  const chosenFields =
-    kind === "video"
-      ? chosen.videoCoverTimestampMs === undefined
-        ? {}
-        : { video_cover_timestamp_ms: chosen.videoCoverTimestampMs }
-      : chosen.autoAddMusic === true
-        ? { auto_add_music: true }
-        : {};
+  const videoCoverField =
+    kind === "video" && chosen.videoCoverTimestampMs !== undefined
+      ? { video_cover_timestamp_ms: chosen.videoCoverTimestampMs }
+      : {};
+  const autoAddMusicField =
+    kind !== "video" && chosen.autoAddMusic === true ? { auto_add_music: true } : {};
   return {
     ...textFields(call, kind, chosen),
     ...interactions,
-    ...chosenFields,
+    ...videoCoverField,
+    ...autoAddMusicField,
     brand_content_toggle: commercial && chosen.brandContent === true,
     brand_organic_toggle: commercial && chosen.brandOrganic === true,
     privacy_level: privacyLevel,

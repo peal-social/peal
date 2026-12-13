@@ -224,6 +224,16 @@ export const listedStatus = {
   Cancelled: "cancelled",
 } as const;
 
+const targetStatusByTag: Record<Target["status"]["_tag"], PublicPost["targets"][number]["status"]> =
+  {
+    Pending: "pending",
+    Publishing: "publishing",
+    Published: "published",
+    Failed: "failed",
+    Unconfirmed: "unconfirmed",
+    Cancelled: "cancelled",
+  };
+
 const targetOf = (target: Target, postSchedule: Schedule | null): PublicPost["targets"][number] => {
   const { status } = target;
   const published = status._tag === "Published" ? status : undefined;
@@ -234,18 +244,7 @@ const targetOf = (target: Target, postSchedule: Schedule | null): PublicPost["ta
     options: target.options === undefined ? null : { ...target.options },
     scheduledAt: effectiveSchedule?.at ?? null,
     timeZone: effectiveSchedule?.timeZone ?? null,
-    status:
-      status._tag === "Pending"
-        ? "pending"
-        : status._tag === "Publishing"
-          ? "publishing"
-          : status._tag === "Published"
-            ? "published"
-            : status._tag === "Failed"
-              ? "failed"
-              : status._tag === "Unconfirmed"
-                ? "unconfirmed"
-                : "cancelled",
+    status: targetStatusByTag[status._tag],
     publishedAt: published?.publishedAt ?? null,
     platformPostId: published?.platformPostId ?? null,
     permalink: published?.permalink ?? null,

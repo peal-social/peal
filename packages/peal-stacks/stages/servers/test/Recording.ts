@@ -79,20 +79,22 @@ const recordingProvider = <R extends ResourceLike>(type: string): ProviderServic
   },
   reconcile: ({ news }) => {
     const record = (news ?? {}) as Props;
-    return Effect.succeed(
-      (type === "Hetzner.Server"
-        ? {
-            ...record,
-            id: 3003,
-            serverId: 3003,
-            ipv4: "192.0.2.20",
-            firewallIds: [],
-            labels: record["labels"],
-          }
-        : type === "Hetzner.Firewall" || type === "Hetzner.SshKey"
-          ? { ...record, id: type === "Hetzner.Firewall" ? 4004 : 5005 }
-          : record) as any,
-    );
+    let output: Props = record;
+    if (type === "Hetzner.Server") {
+      output = {
+        ...record,
+        id: 3003,
+        serverId: 3003,
+        ipv4: "192.0.2.20",
+        firewallIds: [],
+        labels: record["labels"],
+      };
+    } else if (type === "Hetzner.Firewall") {
+      output = { ...record, id: 4004 };
+    } else if (type === "Hetzner.SshKey") {
+      output = { ...record, id: 5005 };
+    }
+    return Effect.succeed(output as any);
   },
   delete: () => Effect.void,
 });

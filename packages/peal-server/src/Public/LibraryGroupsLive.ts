@@ -100,12 +100,11 @@ const queueDetailsOf = (payload: typeof WriteQueueSchema.Type) =>
 
 const pad = (value: number) => String(value).padStart(2, "0");
 
-const scopeOf = (scope: typeof SignatureScopeSchema.Type) =>
-  scope.type === "workspace"
-    ? { _tag: "workspace" }
-    : scope.type === "platform"
-      ? { _tag: "platform", platform: scope.platform }
-      : { _tag: "socialAccount", socialAccountId: scope.socialAccountId };
+const scopeOf = (scope: typeof SignatureScopeSchema.Type) => {
+  if (scope.type === "workspace") return { _tag: "workspace" };
+  if (scope.type === "platform") return { _tag: "platform", platform: scope.platform };
+  return { _tag: "socialAccount", socialAccountId: scope.socialAccountId };
+};
 
 const publicSlotOf = (slot: PreviewSlot) => ({
   at: slot.at,
@@ -408,17 +407,17 @@ export const SignaturesGroupLive = HttpApiBuilder.group(PublicApi, "signatures",
       if (state === null || state._tag !== "Kept")
         return yield* SignatureNotFound.make({ signatureId: id });
 
-      const scope = state.scope;
+      const publicScopeOf = (scope: typeof state.scope) => {
+        if (scope._tag === "workspace") return { type: "workspace" as const };
+        if (scope._tag === "platform")
+          return { type: "platform" as const, platform: scope.platform };
+        return { type: "socialAccount" as const, socialAccountId: scope.socialAccountId };
+      };
       return {
         id,
         name: state.name,
         text: state.text,
-        scope:
-          scope._tag === "workspace"
-            ? { type: "workspace" as const }
-            : scope._tag === "platform"
-              ? { type: "platform" as const, platform: scope.platform }
-              : { type: "socialAccount" as const, socialAccountId: scope.socialAccountId },
+        scope: publicScopeOf(state.scope),
       };
     });
     const details = decodeWith(Schema.Struct(SignatureDetails));

@@ -46,16 +46,14 @@ export const admissionOf = Effect.fn(function* (
   const maySchedule = actor.permissions.includes(schedulePosts);
   const mayAsk = actor.permissions.includes(createPosts) || maySchedule;
   if (!mayAsk) return yield* MissingPermission.make({ permission: schedulePosts });
-  const admission: Admission =
-    approvedSubject === subject
-      ? "admitted"
-      : approvals === "never"
-        ? "admitted"
-        : approvals === "always"
-          ? "held"
-          : maySchedule && !isApplication(actor.via)
-            ? "admitted"
-            : "held";
+  let admission: Admission;
+  if (approvedSubject === subject || approvals === "never") {
+    admission = "admitted";
+  } else if (approvals === "always") {
+    admission = "held";
+  } else {
+    admission = maySchedule && !isApplication(actor.via) ? "admitted" : "held";
+  }
   if (approvals === "never" && !maySchedule)
     return yield* MissingPermission.make({ permission: schedulePosts });
   if (admission === "held" && isImpersonated(actor.via)) {

@@ -107,11 +107,9 @@ export const blueskyInbox = (settings: BlueskySettings) =>
           inbox.findAnswer(callOf(call)).pipe(
             Effect.map(sendingOf),
             Effect.catch((refusal) =>
-              refusal._tag === "TokenRefused"
-                ? refusal.pipe(refusedAs, Effect.fail)
-                : refusal._tag === "Unavailable" || refusal._tag === "RateLimited"
-                  ? Effect.succeed<Sending>({ _tag: "Unconfirmed", reason: "interrupted" })
-                  : refusal.pipe(refusedAs, Effect.fail),
+              refusal._tag === "Unavailable" || refusal._tag === "RateLimited"
+                ? Effect.succeed<Sending>({ _tag: "Unconfirmed", reason: "interrupted" })
+                : refusal.pipe(refusedAs, Effect.fail),
             ),
           ),
         comment: ({ platformPostId, ...rest }) =>
@@ -122,11 +120,9 @@ export const blueskyInbox = (settings: BlueskySettings) =>
           inbox.findAnswer(callOf({ ...rest, platformCommentId: platformPostId })).pipe(
             Effect.map(sendingOf),
             Effect.catch((refusal) =>
-              refusal._tag === "TokenRefused"
-                ? refusal.pipe(refusedAs, Effect.fail)
-                : refusal._tag === "Unavailable" || refusal._tag === "RateLimited"
-                  ? Effect.succeed<Sending>({ _tag: "Unconfirmed", reason: "interrupted" })
-                  : refusal.pipe(refusedAs, Effect.fail),
+              refusal._tag === "Unavailable" || refusal._tag === "RateLimited"
+                ? Effect.succeed<Sending>({ _tag: "Unconfirmed", reason: "interrupted" })
+                : refusal.pipe(refusedAs, Effect.fail),
             ),
           ),
       },

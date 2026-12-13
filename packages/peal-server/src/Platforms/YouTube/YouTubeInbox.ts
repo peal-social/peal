@@ -98,18 +98,21 @@ const readingOf = (
   if (comment.id === undefined || snippet === undefined || writtenAt._tag === "None") return [];
   const authorId = snippet.authorChannelId?.value ?? "";
   const name = snippet.authorDisplayName?.trim() ?? "";
+  // A name YouTube gives as a handle (`@name`) is that handle; any other is a name.
+  let author: ReadComment["author"] = null;
+  if (authorId !== "") {
+    if (name.startsWith("@")) {
+      author = { platformId: authorId, handle: name.slice(1), displayName: null };
+    } else {
+      author = { platformId: authorId, handle: "", displayName: name === "" ? null : name };
+    }
+  }
   return [
     {
       platformCommentId: comment.id,
       parentId:
         snippet.parentId !== undefined && snippet.parentId !== "" ? snippet.parentId : parent,
-      // A name YouTube gives as a handle (`@name`) is that handle; any other is a name.
-      author:
-        authorId === ""
-          ? null
-          : name.startsWith("@")
-            ? { platformId: authorId, handle: name.slice(1), displayName: null }
-            : { platformId: authorId, handle: "", displayName: name === "" ? null : name },
+      author,
       fromSocialAccount: authorId !== "" && authorId === ownChannel,
       text: snippet.textDisplay ?? snippet.textOriginal ?? "",
       permalink: permalinkOf(videoId, comment.id),
@@ -181,19 +184,21 @@ export const youtubeInbox = (settings: YouTubeInboxSettings) =>
         const short: Array<string> = [];
         const refreshBy = DateTime.addDuration(yield* DateTime.now, youtubeRefreshWithin);
         const partial = () => ({ _tag: "Read", complete: false, comments, refreshBy }) as const;
-        const halted = (stop: Stop) =>
-          stop._tag === "Token"
-            ? Effect.fail(InboxRefused.make({ reason: "reconnectNeeded" }))
-            : Effect.succeed(
-                stop._tag === "Gone" && comments.length === 0
-                  ? ({ _tag: "Missing" } as const)
-                  : comments.length > 0 || stop._tag === "Off"
-                    ? partial()
-                    : ({
-                        _tag: "PutOff",
-                        until: stop._tag === "Wait" ? stop.until : null,
-                      } as const),
-              );
+        const halted = (stop: Stop) => {
+          if (stop._tag === "Token") {
+            return Effect.fail(InboxRefused.make({ reason: "reconnectNeeded" }));
+          }
+          if (stop._tag === "Gone" && comments.length === 0) {
+            return Effect.succeed({ _tag: "Missing" } as const);
+          }
+          if (comments.length > 0 || stop._tag === "Off") {
+            return Effect.succeed(partial());
+          }
+          return Effect.succeed({
+            _tag: "PutOff",
+            until: stop._tag === "Wait" ? stop.until : null,
+          } as const);
+        };
 
         let pageToken: string | undefined;
         let whole = false;
@@ -367,18 +372,18 @@ export const youtubeInbox = (settings: YouTubeInboxSettings) =>
       platformCommentId,
       action,
     }) => {
+      let moderationStatus: "rejected" | "heldForReview" | "published";
+      if (action === "hide" || action === "reject") {
+        moderationStatus = "rejected";
+      } else if (action === "holdForReview") {
+        moderationStatus = "heldForReview";
+      } else {
+        moderationStatus = "published";
+      }
       const request =
         action === "delete"
           ? deleteComments({ id: platformCommentId })
-          : setModerationStatusComments({
-              id: [platformCommentId],
-              moderationStatus:
-                action === "hide" || action === "reject"
-                  ? "rejected"
-                  : action === "holdForReview"
-                    ? "heldForReview"
-                    : "published",
-            });
+          : setModerationStatusComments({ id: [platformCommentId], moderationStatus });
       return request.pipe(
         sdk(secret),
         Effect.asVoid,

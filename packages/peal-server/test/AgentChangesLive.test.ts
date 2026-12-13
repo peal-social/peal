@@ -131,14 +131,15 @@ const harness = (options?: {
 
   const access = Layer.succeed(AccessInternalApi.Client, {
     Standing: {
-      get: (workspaceId: WorkspaceId) =>
-        Effect.succeed(
-          workspaceId === ws
-            ? { members: { [alice]: "owner", [viewer]: "viewer" } }
-            : workspaceId === otherWs
-              ? { members: { [alice]: "owner" } }
-              : null,
-        ),
+      get: (workspaceId: WorkspaceId) => {
+        if (workspaceId === ws) {
+          return Effect.succeed({ members: { [alice]: "owner", [viewer]: "viewer" } });
+        }
+        if (workspaceId === otherWs) {
+          return Effect.succeed({ members: { [alice]: "owner" } });
+        }
+        return Effect.succeed(null);
+      },
     },
   } as never);
 

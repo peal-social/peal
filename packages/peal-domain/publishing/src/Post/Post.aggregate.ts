@@ -177,13 +177,14 @@ export const quiet = (before: PostState, after: PostState): boolean =>
     return later === undefined || quietWhileUnconfirmed(target, later);
   });
 
+const statusOf = (s: PostState) => {
+  if (s._tag === "Created") return s.status._tag;
+  if (s._tag === "Deleted") return "Deleted" as const;
+  return "Draft" as const;
+};
+
 const replyOf = (s: PostState) => ({
-  status:
-    s._tag === "Created"
-      ? s.status._tag
-      : s._tag === "Deleted"
-        ? ("Deleted" as const)
-        : ("Draft" as const),
+  status: statusOf(s),
   revision: s._tag === "Created" ? s.revision : 0,
 });
 
@@ -589,18 +590,21 @@ export class Post extends Domain.Aggregate(
 
         const { attemptedAt } = target.status;
         const first = target.liveParts[0];
-        const settlement: Settlement = !cmd.found
-          ? { _tag: "Failed", reason: "notPublished", code: null }
-          : target.liveParts.length + 1 < post.content.parts.length
-            ? { _tag: "Failed", reason: "partsNotSent", code: null }
-            : {
-                _tag: "Published",
-                platformPostId: first === undefined ? cmd.platformPostId : first.platformPostId,
-                permalink: first === undefined ? cmd.permalink : first.permalink,
-                keptPrivate: false,
-                thumbnailNotSet: false,
-                publishedAt: attemptedAt,
-              };
+        let settlement: Settlement;
+        if (!cmd.found) {
+          settlement = { _tag: "Failed", reason: "notPublished", code: null };
+        } else if (target.liveParts.length + 1 < post.content.parts.length) {
+          settlement = { _tag: "Failed", reason: "partsNotSent", code: null };
+        } else {
+          settlement = {
+            _tag: "Published",
+            platformPostId: first === undefined ? cmd.platformPostId : first.platformPostId,
+            permalink: first === undefined ? cmd.permalink : first.permalink,
+            keptPrivate: false,
+            thumbnailNotSet: false,
+            publishedAt: attemptedAt,
+          };
+        }
         return settling(post, [], target, settlement, now);
       }),
       ApprovePost: Effect.fn(function* (s, cmd, { now }) {

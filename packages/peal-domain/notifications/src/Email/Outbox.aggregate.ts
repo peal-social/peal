@@ -63,36 +63,43 @@ export class Outbox extends Domain.Aggregate("Outbox", {
     RecordEmail: (s, cmd) => {
       if (!s.sending.includes(cmd.emailId)) return [];
       const outcome = cmd.outcome;
-      return outcome._tag === "Sent"
-        ? [EmailSent.make({ emailId: cmd.emailId, sent: outcome.sent, skipped: outcome.skipped })]
-        : outcome._tag === "Skipped"
-          ? [
-              EmailSkipped.make({
-                emailId: cmd.emailId,
-                reason: outcome.reason,
-                skipped: outcome.skipped,
-              }),
-            ]
-          : [
-              EmailFailed.make({
-                emailId: cmd.emailId,
-                reason: outcome.reason,
-                noticeIds: outcome.noticeIds,
-              }),
-            ];
+      if (outcome._tag === "Sent") {
+        return [
+          EmailSent.make({ emailId: cmd.emailId, sent: outcome.sent, skipped: outcome.skipped }),
+        ];
+      }
+      if (outcome._tag === "Skipped") {
+        return [
+          EmailSkipped.make({
+            emailId: cmd.emailId,
+            reason: outcome.reason,
+            skipped: outcome.skipped,
+          }),
+        ];
+      }
+      return [
+        EmailFailed.make({
+          emailId: cmd.emailId,
+          reason: outcome.reason,
+          noticeIds: outcome.noticeIds,
+        }),
+      ];
     },
   },
   evolve: {
-    NoticeQueued: (s, e) =>
-      e.opened
-        ? {
-            ...s,
-            opened: s.opened + 1,
-            open: { emailId: e.emailId, closesAt: e.closesAt, noticeIds: [e.noticeId] },
-          }
-        : s.open !== null
-          ? { ...s, open: { ...s.open, noticeIds: [...s.open.noticeIds, e.noticeId] } }
-          : s,
+    NoticeQueued: (s, e) => {
+      if (e.opened) {
+        return {
+          ...s,
+          opened: s.opened + 1,
+          open: { emailId: e.emailId, closesAt: e.closesAt, noticeIds: [e.noticeId] },
+        };
+      }
+      if (s.open !== null) {
+        return { ...s, open: { ...s.open, noticeIds: [...s.open.noticeIds, e.noticeId] } };
+      }
+      return s;
+    },
     EmailClosed: (s, e) => ({ ...s, open: null, sending: [...s.sending, e.emailId] }),
     EmailSent: (s, e) => ({ ...s, sending: s.sending.filter((id) => id !== e.emailId) }),
     EmailSkipped: (s, e) => ({ ...s, sending: s.sending.filter((id) => id !== e.emailId) }),

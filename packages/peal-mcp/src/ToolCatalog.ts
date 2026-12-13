@@ -581,11 +581,13 @@ const sanitizeSchemaObject = (node: JsonSchemaObject, depth: number): JsonSchema
   // while keeping full runtime schema validation inside the Alchemy Domain handler.
   const ref = node["$ref"];
   if (Predicate.isString(ref)) {
-    const description = ref.endsWith("/TargetOptions")
-      ? "Optional platform-specific target options (inspect available options with publishing_Lookup_ask)."
-      : ref.endsWith("/Suspend_")
-        ? "Structured rich-text document node."
-        : "Structured object value.";
+    let description = "Structured object value.";
+    if (ref.endsWith("/TargetOptions")) {
+      description =
+        "Optional platform-specific target options (inspect available options with publishing_Lookup_ask).";
+    } else if (ref.endsWith("/Suspend_")) {
+      description = "Structured rich-text document node.";
+    }
     return {
       type: "object",
       additionalProperties: true,
@@ -749,12 +751,12 @@ export const cleanDescription = (raw: string | undefined, meta: ToolMeta): strin
     .replace(/^Ask the [A-Za-z0-9]+ query for a page of entries\.\s*/u, "")
     .replace(/^Ask the [A-Za-z0-9]+ query\.\s*/u, "")
     .trim();
-  const suffix =
-    meta.workspaceBinding === "key"
-      ? " Defaults `key` to the signed-in workspace when omitted."
-      : meta.workspaceBinding === "input.workspaceId"
-        ? " Defaults `input.workspaceId` to the signed-in workspace when omitted."
-        : "";
+  let suffix = "";
+  if (meta.workspaceBinding === "key") {
+    suffix = " Defaults `key` to the signed-in workspace when omitted.";
+  } else if (meta.workspaceBinding === "input.workspaceId") {
+    suffix = " Defaults `input.workspaceId` to the signed-in workspace when omitted.";
+  }
   return `${base}${suffix}`;
 };
 

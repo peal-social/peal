@@ -51,12 +51,11 @@ export const metersOf: Readonly<Record<SpendGroup, ReadonlyArray<BilledMeter>>> 
 };
 
 /** The group whose spend cap bounds the meter; undefined for messages and ads. */
-export const groupOf = (meter: Meter): SpendGroup | undefined =>
-  meter === "assistantImages" || meter === "assistantRequests"
-    ? "assistant"
-    : meter === "xApi"
-      ? "x"
-      : undefined;
+export const groupOf = (meter: Meter): SpendGroup | undefined => {
+  if (meter === "assistantImages" || meter === "assistantRequests") return "assistant";
+  if (meter === "xApi") return "x";
+  return undefined;
+};
 
 /** A count of units: a whole number, zero or more. */
 export const Units = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));

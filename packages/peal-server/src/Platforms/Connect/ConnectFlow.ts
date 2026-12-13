@@ -769,12 +769,12 @@ const ConnectFlowOverLedger = Layer.effect(
             useServerCallback === true || (handoff !== undefined && handoff !== null)
               ? redirectUriOf(platform)
               : (redirectUrl ?? byo?.redirectUri ?? redirectUriOf(platform));
-          const resolvedScopes =
-            scopes !== undefined && scopes !== null && scopes.length > 0
-              ? scopes
-              : byo !== null && byo !== undefined && byo.scopes.length > 0
-                ? byo.scopes
-                : null;
+          let resolvedScopes: ReadonlyArray<string> | null = null;
+          if (scopes !== undefined && scopes !== null && scopes.length > 0) {
+            resolvedScopes = scopes;
+          } else if (byo !== null && byo !== undefined && byo.scopes.length > 0) {
+            resolvedScopes = byo.scopes;
+          }
           const state = yield* drawn;
           const attemptId = AttemptId.make(state.digest);
           const started = yield* client.StartAttempt(

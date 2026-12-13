@@ -286,16 +286,17 @@ export const hashnodeAccount = (settings: HashnodeSettings) =>
       switch (answered._tag) {
         case "Data":
           return Effect.succeed(answered.data);
-        case "Refused":
-          return Effect.fail(
-            answered.codes.includes("UNAUTHENTICATED")
-              ? SignInRefused.make({ reason: "credentialsRefused" })
-              : answered.planRequired
-                ? SignInRefused.make({ reason: "planRequired" })
-                : answered.codes.includes("NOT_FOUND")
-                  ? SignInRefused.make({ reason: "publicationNotFound" })
-                  : Unavailable.make({ code: "refused" }),
-          );
+        case "Refused": {
+          let refusal: SignInRefused | Unavailable = Unavailable.make({ code: "refused" });
+          if (answered.codes.includes("UNAUTHENTICATED")) {
+            refusal = SignInRefused.make({ reason: "credentialsRefused" });
+          } else if (answered.planRequired) {
+            refusal = SignInRefused.make({ reason: "planRequired" });
+          } else if (answered.codes.includes("NOT_FOUND")) {
+            refusal = SignInRefused.make({ reason: "publicationNotFound" });
+          }
+          return Effect.fail(refusal);
+        }
         case "RateLimited":
           return Effect.fail(Unavailable.make({ code: "http429" }));
         case "Unreadable":

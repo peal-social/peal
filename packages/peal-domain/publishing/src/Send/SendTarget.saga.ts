@@ -152,24 +152,22 @@ export const SendTargetLive = SendTarget.toLayer(
       // A call begun by an earlier run: its outcome if it ended; never
       // dispatched, it sent nothing and ends as such (tried again as a new
       // attempt, or cancelled); dispatched, look it up.
-      const found = (target: Target, existing: Call, part: number, attempt: number) =>
-        existing.outcome !== null && existing.after !== null
-          ? Effect.succeed<Called>({ _tag: "Ended", after: existing.after })
-          : !existing.dispatched
-            ? Effect.succeed<Called>({ _tag: "Called", outcome: notSent })
-            : target.status._tag === "Publishing" && target.status.cancelRequested
-              ? // A resume may send the post: once cancelled, what went counts, nothing more.
-                Effect.succeed<Called>({
-                  _tag: "Called",
-                  outcome: { _tag: "Unknown", reason: "interrupted" },
-                })
-              : ask(
-                  part,
-                  attempt,
-                  existing,
-                  idempotencyKeyOf(targetId, round, part, attempt),
-                  true,
-                );
+      const found = (target: Target, existing: Call, part: number, attempt: number) => {
+        if (existing.outcome !== null && existing.after !== null) {
+          return Effect.succeed<Called>({ _tag: "Ended", after: existing.after });
+        }
+        if (!existing.dispatched) {
+          return Effect.succeed<Called>({ _tag: "Called", outcome: notSent });
+        }
+        if (target.status._tag === "Publishing" && target.status.cancelRequested) {
+          // A resume may send the post: once cancelled, what went counts, nothing more.
+          return Effect.succeed<Called>({
+            _tag: "Called",
+            outcome: { _tag: "Unknown", reason: "interrupted" },
+          });
+        }
+        return ask(part, attempt, existing, idempotencyKeyOf(targetId, round, part, attempt), true);
+      };
 
       const call = (part: number, attempt: number) =>
         Effect.gen(function* () {

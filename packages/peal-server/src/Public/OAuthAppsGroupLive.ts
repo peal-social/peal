@@ -162,12 +162,12 @@ export const OAuthAppsGroupLive = HttpApiBuilder.group(PublicApi, "oauthApps", (
             headers["peal-workspace"],
             true,
           );
-          const redirectUri =
-            payload.redirectUri === undefined
-              ? undefined
-              : payload.redirectUri === null
-                ? null
-                : yield* validateRedirectUrl(payload.redirectUri, "body.redirectUri");
+          let redirectUri: string | null | undefined;
+          if (payload.redirectUri === null) {
+            redirectUri = null;
+          } else if (payload.redirectUri !== undefined) {
+            redirectUri = yield* validateRedirectUrl(payload.redirectUri, "body.redirectUri");
+          }
           const updated = yield* store.update(workspaceId, params.oauthAppId, {
             ...(payload.name === undefined ? {} : { name: payload.name.trim() }),
             ...(payload.clientId === undefined ? {} : { clientId: payload.clientId.trim() }),

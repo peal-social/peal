@@ -101,32 +101,25 @@ export const telegramInbox = (options?: {
         }
         const first = attachments?.[0];
         const caption = text.trim().length > 0 ? text : undefined;
-        const call =
-          first === undefined
-            ? Telegram.sendMessage({ chat_id: chatId, text })
-            : first.type === "image"
-              ? Telegram.sendPhoto({
-                  chat_id: chatId,
-                  photo: first.url,
-                  ...(caption === undefined ? {} : { caption }),
-                })
-              : first.type === "video"
-                ? Telegram.sendVideo({
-                    chat_id: chatId,
-                    video: first.url,
-                    ...(caption === undefined ? {} : { caption }),
-                  })
-                : first.type === "audio"
-                  ? Telegram.sendAudio({
-                      chat_id: chatId,
-                      audio: first.url,
-                      ...(caption === undefined ? {} : { caption }),
-                    })
-                  : Telegram.sendDocument({
-                      chat_id: chatId,
-                      document: first.url,
-                      ...(caption === undefined ? {} : { caption }),
-                    });
+        const captionField = caption === undefined ? {} : { caption };
+        const callFor = (attachment: typeof first) => {
+          if (attachment === undefined) return Telegram.sendMessage({ chat_id: chatId, text });
+          if (attachment.type === "image") {
+            return Telegram.sendPhoto({ chat_id: chatId, photo: attachment.url, ...captionField });
+          }
+          if (attachment.type === "video") {
+            return Telegram.sendVideo({ chat_id: chatId, video: attachment.url, ...captionField });
+          }
+          if (attachment.type === "audio") {
+            return Telegram.sendAudio({ chat_id: chatId, audio: attachment.url, ...captionField });
+          }
+          return Telegram.sendDocument({
+            chat_id: chatId,
+            document: attachment.url,
+            ...captionField,
+          });
+        };
+        const call = callFor(first);
 
         return call.pipe(
           answerAs(SentMessage),
@@ -144,7 +137,7 @@ export const telegramInbox = (options?: {
         const raw = (participantId ?? participantUsername ?? "").trim();
         if (raw === "") return Effect.fail(InboxRefused.make({ reason: "refused" }));
         const isNumeric = /^-?\d{1,20}$/u.test(raw);
-        const target = isNumeric ? raw : raw.startsWith("@") ? raw : `@${raw}`;
+        const target = isNumeric || raw.startsWith("@") ? raw : `@${raw}`;
         return Effect.succeed({
           platformConversationId: target,
           participant: {

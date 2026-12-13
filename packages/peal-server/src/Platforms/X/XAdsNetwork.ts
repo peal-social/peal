@@ -149,6 +149,31 @@ const toManagedAd = (row: WireRecord, fallbackId = ""): ManagedAd => ({
   createdAt: parseIso(row["created_at"]),
 });
 
+const xAccountStatusOf = (approval: string): AccountStatus => {
+  if (approval === "ACCEPTED") return "active";
+  if (approval === "UNDER_REVIEW") return "pendingReview";
+  return "disabled";
+};
+
+const xEntityOf = (level: string): "PROMOTED_TWEET" | "LINE_ITEM" | "CAMPAIGN" => {
+  if (level === "ad") return "PROMOTED_TWEET";
+  if (level === "adSet") return "LINE_ITEM";
+  return "CAMPAIGN";
+};
+
+const xReportStatusOf = (st: string): ManagedReport["status"] => {
+  if (st === "SUCCESS") return "completed";
+  if (st === "FAILED") return "failed";
+  if (st === "PROCESSING") return "running";
+  return "pending";
+};
+
+const xReportPercentOf = (status: ManagedReport["status"]): number => {
+  if (status === "completed") return 100;
+  if (status === "running") return 50;
+  return 0;
+};
+
 /** Builds the X Ads API v12 `NetworkAdapter` over `PlatformHttp`. */
 export const makeXAdsAdapter = (
   settings: XAdsSettings,
@@ -295,12 +320,7 @@ export const makeXAdsAdapter = (
           const accounts: Array<ListedAccount> = asArray(res["data"]).map((acc) => {
             const id = strOf(acc["id"]);
             const approval = strOf(acc["approval_status"], "ACCEPTED").toUpperCase();
-            const status: AccountStatus =
-              approval === "ACCEPTED"
-                ? "active"
-                : approval === "UNDER_REVIEW"
-                  ? "pendingReview"
-                  : "disabled";
+            const status = xAccountStatusOf(approval);
             const tz = Option.getOrNull(decodeTimeZone(strOf(acc["timezone"], "UTC")));
             return {
               networkAccountId: NetworkAccountId.make(`x:${id}`),
@@ -558,8 +578,7 @@ export const makeXAdsAdapter = (
 
     queryInsights: ({ token, networkAccountId, level, objectId, since, until }) => {
       const id = encodeURIComponent(rawAccountId(networkAccountId));
-      const entity =
-        level === "ad" ? "PROMOTED_TWEET" : level === "adSet" ? "LINE_ITEM" : "CAMPAIGN";
+      const entity = xEntityOf(level);
       const params = new URLSearchParams({
         entity,
         start_time: `${since}T00:00:00Z`,
@@ -602,8 +621,7 @@ export const makeXAdsAdapter = (
 
     createReport: ({ token, networkAccountId, level, objectId, since, until }) => {
       const id = encodeURIComponent(rawAccountId(networkAccountId));
-      const entity =
-        level === "ad" ? "PROMOTED_TWEET" : level === "adSet" ? "LINE_ITEM" : "CAMPAIGN";
+      const entity = xEntityOf(level);
       return callWrite("POST", `/stats/jobs/accounts/${id}`, token, {
         entity,
         entity_ids: objectId ? [objectId] : [],
@@ -630,18 +648,11 @@ export const makeXAdsAdapter = (
         Effect.map((res): ManagedReport => {
           const row = asArray(res["data"])[0] ?? {};
           const st = strOf(row["status"], "QUEUED").toUpperCase();
-          const status: ManagedReport["status"] =
-            st === "SUCCESS"
-              ? "completed"
-              : st === "FAILED"
-                ? "failed"
-                : st === "PROCESSING"
-                  ? "running"
-                  : "pending";
+          const status = xReportStatusOf(st);
           return {
             reportId,
             status,
-            percentComplete: status === "completed" ? 100 : status === "running" ? 50 : 0,
+            percentComplete: xReportPercentOf(status),
             rows: [],
           };
         }),
@@ -863,12 +874,7 @@ export const makeXAdsAdapter = (
         Effect.map((res) => {
           const data = asRecord(res["data"]);
           const approval = strOf(data["approval_status"], "ACCEPTED").toUpperCase();
-          const status: AccountStatus =
-            approval === "ACCEPTED"
-              ? "active"
-              : approval === "UNDER_REVIEW"
-                ? "pendingReview"
-                : "disabled";
+          const status = xAccountStatusOf(approval);
           return {
             currency: Option.getOrElse(
               decodeCurrency(strOf(data["currency"], "USD").toUpperCase()),

@@ -739,13 +739,13 @@ export const xAdapter = (settings: XSettings) =>
             platformPostId: call.platformPostId,
             permalink: permalinkOf(call.platformPostId),
           })),
-          Effect.catch((failed: Failed) =>
-            failed._tag === "NoAnswer"
-              ? unknownOutcome(failed.noAnswer)
-              : failed._tag === "Unreadable"
-                ? Effect.succeed<Outcome>({ _tag: "Unknown", reason: "unreadableResponse" })
-                : Effect.fail(refusalOf(failed, "post")),
-          ),
+          Effect.catch((failed: Failed) => {
+            if (failed._tag === "NoAnswer") return unknownOutcome(failed.noAnswer);
+            if (failed._tag === "Unreadable") {
+              return Effect.succeed<Outcome>({ _tag: "Unknown", reason: "unreadableResponse" });
+            }
+            return Effect.fail(refusalOf(failed, "post"));
+          }),
         );
       });
 

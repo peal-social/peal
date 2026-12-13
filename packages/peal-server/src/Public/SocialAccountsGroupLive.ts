@@ -2,6 +2,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import * as Option from "effect/Option";
+import * as Order from "effect/Order";
 import * as Schema from "effect/Schema";
 import {
   ConnectLinkNotFound,
@@ -90,13 +91,10 @@ export const SocialAccountsGroupLive = HttpApiBuilder.group(
           !state.tokenRenews &&
           DateTime.isLessThanOrEqualTo(state.tokenExpiresAt, now);
         const tokenValid = !state.reconnectNeeded && !expiredNow && state.status !== "pending";
-        const reconnectReason =
-          state.reconnectReason ??
-          (expiredNow
-            ? ("tokenExpired" as const)
-            : state.reconnectNeeded
-              ? ("tokenRejected" as const)
-              : null);
+        let fallbackReconnectReason: "tokenRejected" | "tokenExpired" | null = null;
+        if (expiredNow) fallbackReconnectReason = "tokenExpired";
+        else if (state.reconnectNeeded) fallbackReconnectReason = "tokenRejected";
+        const reconnectReason = state.reconnectReason ?? fallbackReconnectReason;
         const healthy =
           state.status === "active" &&
           tokenValid &&
@@ -188,7 +186,7 @@ export const SocialAccountsGroupLive = HttpApiBuilder.group(
 
             const take = query.limit ?? defaultSocialAccountPageSize;
             const all = Object.entries(roster?.accounts ?? {})
-              .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+              .toSorted(([a], [b]) => Order.String(a, b))
               .filter(([id]) => after === undefined || id > after);
             const page = all.slice(0, take);
             const last = page.at(-1);

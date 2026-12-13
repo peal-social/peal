@@ -263,22 +263,26 @@ export const memoryMatchIndexOf = (
           const publicReplyStatus = matchesPublic
             ? deliveryStatus
             : (existing.publicReplyStatus ?? null);
+          let dmFailureCode: string | null = null;
+          if (matchesDm) {
+            dmFailureCode = failureCode;
+          } else if (dmStatus === "failed") {
+            dmFailureCode = existing.failureCode ?? null;
+          }
+          let publicFailureCode: string | null = null;
+          if (matchesPublic) {
+            publicFailureCode = failureCode;
+          } else if (publicReplyStatus === "failed") {
+            publicFailureCode = existing.failureCode ?? null;
+          }
           const computed = computeMatchStatus({
             outcome: existing.outcome,
             dmReplyId,
             publicReplyId,
             dmStatus,
             publicReplyStatus,
-            dmFailureCode: matchesDm
-              ? failureCode
-              : dmStatus === "failed"
-                ? (existing.failureCode ?? null)
-                : null,
-            publicFailureCode: matchesPublic
-              ? failureCode
-              : publicReplyStatus === "failed"
-                ? (existing.failureCode ?? null)
-                : null,
+            dmFailureCode,
+            publicFailureCode,
           });
           rows.set(key, {
             ...existing,

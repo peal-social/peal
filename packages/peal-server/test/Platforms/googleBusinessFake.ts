@@ -62,12 +62,13 @@ export const fakeGoogleBusiness = (
       ? {}
       : { reviewReply: { comment: review.reply, updateTime: review.updateTime } }),
   });
-  const guard = (request: Incoming): Reply | null =>
-    !oauth.accepts(request.headers["authorization"])
-      ? googleError(401, "UNAUTHENTICATED")
-      : quotaZero
-        ? googleError(429, "RESOURCE_EXHAUSTED")
-        : null;
+  const guard = (request: Incoming): Reply | null => {
+    if (!oauth.accepts(request.headers["authorization"])) {
+      return googleError(401, "UNAUTHENTICATED");
+    }
+    if (quotaZero) return googleError(429, "RESOURCE_EXHAUSTED");
+    return null;
+  };
 
   const accounts: Handler = (request) =>
     guard(request) ?? {

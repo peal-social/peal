@@ -312,14 +312,15 @@ export const evolveAll = {
     fold.ChangeFailed(s, e, at),
 };
 
+const statusOf = (s: ArticleState) => {
+  if (s._tag === "Created") return s.status._tag;
+  if (s._tag === "Deleted") return "Deleted" as const;
+  return "Draft" as const;
+};
+
 /** A member command's reply, from the article after its events. */
 export const standingOf = (s: ArticleState) => ({
-  status:
-    s._tag === "Created"
-      ? s.status._tag
-      : s._tag === "Deleted"
-        ? ("Deleted" as const)
-        : ("Draft" as const),
+  status: statusOf(s),
   revision: s._tag === "Created" ? s.revision : 0,
   round: s._tag === "Created" ? s.round : 0,
 });

@@ -131,12 +131,12 @@ export class Asset extends Domain.Aggregate(
         const { arrival } = cmd;
         if (arrival._tag === "Missing") return [UploadIncomplete.make()];
         const { facts } = s;
-        const reason =
-          arrival.byteSize !== facts.byteSize
-            ? ("sizeMismatch" as const)
-            : contentTypeOf(arrival.contentType) !== facts.contentType
-              ? ("typeMismatch" as const)
-              : null;
+        let reason: "sizeMismatch" | "typeMismatch" | null = null;
+        if (arrival.byteSize !== facts.byteSize) {
+          reason = "sizeMismatch";
+        } else if (contentTypeOf(arrival.contentType) !== facts.contentType) {
+          reason = "typeMismatch";
+        }
         return reason === null
           ? [UploadStored.make({ key: facts.key, contentType: facts.contentType })]
           : [
@@ -242,19 +242,22 @@ export class Asset extends Domain.Aggregate(
           ? [AssetReleased.make({ holder: cmd.holder })]
           : [],
 
-      CloseUpload: (s) =>
-        s._tag === "Pending"
-          ? [
-              UploadExpired.make({
-                workspaceId: s.facts.workspaceId,
-                key: s.facts.key,
-                uploadId: s.uploadId,
-                released: s.facts.byteSize,
-              }),
-            ]
-          : s._tag === "Rejected" || s._tag === "Deleted"
-            ? [UploadWindowClosed.make({ key: s.facts.key })]
-            : [],
+      CloseUpload: (s) => {
+        if (s._tag === "Pending") {
+          return [
+            UploadExpired.make({
+              workspaceId: s.facts.workspaceId,
+              key: s.facts.key,
+              uploadId: s.uploadId,
+              released: s.facts.byteSize,
+            }),
+          ];
+        }
+        if (s._tag === "Rejected" || s._tag === "Deleted") {
+          return [UploadWindowClosed.make({ key: s.facts.key })];
+        }
+        return [];
+      },
     },
     evolve: {
       UploadCreated: (_, e, { at }) => ({

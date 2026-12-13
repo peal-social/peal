@@ -55,17 +55,20 @@ const platformReviewIdOf = (row: ReviewRow): string => {
 
 const outgoingReplyOf = (reply: Reply): PublicReviewReply => {
   const { status } = reply;
+  let publicStatus: PublicReviewReply["status"];
+  if (status._tag === "Pending") {
+    publicStatus = "pending";
+  } else if (status._tag === "Sent") {
+    publicStatus = "sent";
+  } else if (status._tag === "Failed") {
+    publicStatus = "failed";
+  } else {
+    publicStatus = "unconfirmed";
+  }
   return {
     id: reply.replyId,
     text: reply.text,
-    status:
-      status._tag === "Pending"
-        ? "pending"
-        : status._tag === "Sent"
-          ? "sent"
-          : status._tag === "Failed"
-            ? "failed"
-            : "unconfirmed",
+    status: publicStatus,
     writtenAt: reply.writtenAt,
     settledAt: status._tag === "Pending" ? null : status.at,
     failureReason: status._tag === "Failed" ? status.reason : null,

@@ -138,17 +138,20 @@ export const AnnouncingLive = Announcing.toLayer(
           const list = kept.length === 0 ? post.targets : kept;
           const finishedTargets: ReadonlyArray<FinishedTarget> = list.map((each) => {
             const st = each.status;
+            let status: FinishedTarget["status"];
+            if (st._tag === "Published") {
+              status = "published";
+            } else if (st._tag === "Failed") {
+              status = "failed";
+            } else if (st._tag === "Unconfirmed") {
+              status = "unconfirmed";
+            } else {
+              status = "cancelled";
+            }
             return {
               targetId: each.targetId,
               socialAccountId: each.socialAccountId,
-              status:
-                st._tag === "Published"
-                  ? "published"
-                  : st._tag === "Failed"
-                    ? "failed"
-                    : st._tag === "Unconfirmed"
-                      ? "unconfirmed"
-                      : "cancelled",
+              status,
               failureReason: st._tag === "Failed" ? st.reason : null,
               permalink: st._tag === "Published" ? st.permalink : null,
             };

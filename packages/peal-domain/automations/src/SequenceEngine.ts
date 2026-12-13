@@ -73,12 +73,14 @@ export const enrollContactFromAutomation = (args: {
     const platform = args.platform ?? contact?.platform ?? seq.spec.platform ?? null;
 
     const existing = yield* store.getEnrollment(enrollmentId);
-    const nextCycle =
-      existing === null
-        ? 1
-        : existing.status === "active"
-          ? enrollmentCycleOf(existing)
-          : enrollmentCycleOf(existing) + 1;
+    let nextCycle: number;
+    if (existing === null) {
+      nextCycle = 1;
+    } else if (existing.status === "active") {
+      nextCycle = enrollmentCycleOf(existing);
+    } else {
+      nextCycle = enrollmentCycleOf(existing) + 1;
+    }
 
     const result = yield* internal
       .EnrollContactInternal(

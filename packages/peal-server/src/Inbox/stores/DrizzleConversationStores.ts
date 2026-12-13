@@ -794,20 +794,26 @@ export const DrizzleMatchIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<str
                 kind === "reply"
                   ? deliveryStatus
                   : (existing.publicReplyStatus as DeliveryStatus | null);
+              let dmFailureCode: string | null = null;
+              if (kind === "dm") {
+                dmFailureCode = failureCode;
+              } else if (dmStatus === "failed") {
+                dmFailureCode = existing.failureCode;
+              }
+              let publicFailureCode: string | null = null;
+              if (kind === "reply") {
+                publicFailureCode = failureCode;
+              } else if (publicReplyStatus === "failed") {
+                publicFailureCode = existing.failureCode;
+              }
               const computed = computeMatchStatus({
                 outcome: existing.outcome as MatchRow["outcome"],
                 dmReplyId,
                 publicReplyId,
                 dmStatus,
                 publicReplyStatus,
-                dmFailureCode:
-                  kind === "dm" ? failureCode : dmStatus === "failed" ? existing.failureCode : null,
-                publicFailureCode:
-                  kind === "reply"
-                    ? failureCode
-                    : publicReplyStatus === "failed"
-                      ? existing.failureCode
-                      : null,
+                dmFailureCode,
+                publicFailureCode,
               });
               yield* run(
                 db

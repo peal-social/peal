@@ -319,11 +319,12 @@ export const devtoSite = (settings: DevToSettings) =>
         const expected = fieldsOf(call.content, addresses);
         const draft = call.content.siteStatus === "draft";
         const scheduled = call.content.siteStatus === "future" && call.scheduledAt !== null;
-        const listing = draft
-          ? "/api/articles/me/unpublished"
-          : scheduled
-            ? "/api/articles/me/all"
-            : "/api/articles/me/published";
+        let listing = "/api/articles/me/published";
+        if (draft) {
+          listing = "/api/articles/me/unpublished";
+        } else if (scheduled) {
+          listing = "/api/articles/me/all";
+        }
         const candidates: Array<typeof Listed.Type> = [];
         for (let page = 1; page <= maxSearchPages; page += 1) {
           const posts = yield* request(

@@ -46,15 +46,15 @@ export type DetailsState = typeof DetailsState.Type;
 const whilePresent = (v: DetailsState, f: (present: Present) => Present): DetailsState =>
   v._tag === "Present" ? f(v) : v;
 
+const statusOf = (disabled: boolean, reconnectNeeded: boolean): Present["status"] => {
+  if (disabled) return "disabled";
+  if (reconnectNeeded) return "reconnectNeeded";
+  return "active";
+};
+
 // The status once the flags changed: pending stays pending until connected.
 const restatus = (p: Present, disabled: boolean): Present["status"] =>
-  p.status === "pending"
-    ? "pending"
-    : disabled
-      ? "disabled"
-      : p.reconnectNeeded
-        ? "reconnectNeeded"
-        : "active";
+  p.status === "pending" ? "pending" : statusOf(disabled, p.reconnectNeeded);
 
 /**
  * One account as its workspace's members see it: where it stands, what
@@ -125,11 +125,7 @@ export class Details extends Domain.View(
         displayName: e.displayName,
         avatarUrl: e.avatarUrl,
         label: e.label,
-        status: e.disabled
-          ? ("disabled" as const)
-          : e.reconnectNeeded
-            ? ("reconnectNeeded" as const)
-            : ("active" as const),
+        status: statusOf(e.disabled, e.reconnectNeeded),
         reconnectNeeded: e.reconnectNeeded,
         scopes: e.scopes,
         tokenExpiresAt: expiryOf(e.lifetime),

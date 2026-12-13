@@ -183,16 +183,20 @@ export const FakeNetworkLive = Layer.sync(FakeNetwork, () => {
   };
 
   // Every answer that is not a success, as the model's errors; `lose` is the caller's.
-  const refusal = (given: FakeAnswer): Effect.Effect<never, Reads> | undefined =>
-    given._tag === "refuse"
-      ? Effect.fail(NetworkRefused.make({ kind: given.kind, code: given.code ?? "synthetic" }))
-      : given._tag === "unavailable"
-        ? Effect.fail(
-            NetworkUnavailable.make({ code: "synthetic-unavailable", retryAfterMillis: null }),
-          )
-        : given._tag === "tokenRejected"
-          ? Effect.fail(TokenRejected.make())
-          : undefined;
+  const refusal = (given: FakeAnswer): Effect.Effect<never, Reads> | undefined => {
+    if (given._tag === "refuse") {
+      return Effect.fail(
+        NetworkRefused.make({ kind: given.kind, code: given.code ?? "synthetic" }),
+      );
+    }
+    if (given._tag === "unavailable") {
+      return Effect.fail(
+        NetworkUnavailable.make({ code: "synthetic-unavailable", retryAfterMillis: null }),
+      );
+    }
+    if (given._tag === "tokenRejected") return Effect.fail(TokenRejected.make());
+    return undefined;
+  };
 
   const lostRead: Effect.Effect<never, Reads> = Effect.fail(
     NetworkUnavailable.make({ code: "noAnswer", retryAfterMillis: null }),
@@ -291,19 +295,17 @@ export const FakeNetworkLive = Layer.sync(FakeNetwork, () => {
         const managedCampaign = managedCampaigns.get(reach.objectId);
         const managedAdSet = managedAdSets.get(reach.objectId);
         const managedAd = managedAds.get(reach.objectId);
+        let object: ObjectKind | null = target?.object ?? null;
+        if (object === null) {
+          if (managedCampaign !== undefined) object = "campaign";
+          else if (managedAdSet !== undefined) object = "adSet";
+          else if (managedAd !== undefined) object = "ad";
+        }
         const given = take(
           {
             op: "isRunning",
             networkAccountId: reach.networkAccountId,
-            object:
-              target?.object ??
-              (managedCampaign !== undefined
-                ? "campaign"
-                : managedAdSet !== undefined
-                  ? "adSet"
-                  : managedAd !== undefined
-                    ? "ad"
-                    : null),
+            object,
             running: null,
           },
           reach.token,
@@ -850,16 +852,13 @@ export const FakeNetworkLive = Layer.sync(FakeNetwork, () => {
             if (found === undefined || found.account !== reach.networkAccountId) {
               return Effect.succeed(null);
             }
+            let reviewStatus: "approved" | "rejected" | "inReview" | "paused" = "approved";
+            if (found.status === "rejected") reviewStatus = "rejected";
+            else if (found.status === "inReview") reviewStatus = "inReview";
+            else if (found.status === "paused") reviewStatus = "paused";
             return Effect.succeed({
               adId: found.id,
-              reviewStatus:
-                found.status === "rejected"
-                  ? ("rejected" as const)
-                  : found.status === "inReview"
-                    ? ("inReview" as const)
-                    : found.status === "paused"
-                      ? ("paused" as const)
-                      : ("approved" as const),
+              reviewStatus,
               effectiveStatus: found.effectiveStatus,
               issues: [],
             });

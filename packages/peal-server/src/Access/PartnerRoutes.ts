@@ -4,6 +4,7 @@ import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Order from "effect/Order";
 import * as Schema from "effect/Schema";
 import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
@@ -128,7 +129,7 @@ export const listPartnerWorkspaces = Effect.fn(function* (
 ) {
   const access = yield* AccessInternalApi.Client;
   const all = Object.entries(caller.tenant.customers)
-    .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .toSorted(([a], [b]) => Order.String(a, b))
     .filter(([id]) => page?.after === undefined || id > page.after);
   const slice = page?.limit === undefined ? all : all.slice(0, page.limit);
   const items = yield* Effect.forEach(

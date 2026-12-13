@@ -38,23 +38,26 @@ const Step = Schema.Union([
 ]);
 type Step = typeof Step.Type;
 
-const outcomeOf = (kind: "live" | "unknown" | "unavailable" | "badRequest", n: number): Outcome =>
-  kind === "live"
-    ? {
-        _tag: "Live",
-        platformPostId: `status-${n}`,
-        permalink: null,
-        keptPrivate: false,
-        thumbnailNotSet: false,
-      }
-    : kind === "unknown"
-      ? { _tag: "Unknown", reason: "noResponse" }
-      : {
-          _tag: "Refused",
-          refusal: kind === "unavailable" ? "PlatformUnavailable" : "BadRequest",
-          code: null,
-          retryAfterMillis: null,
-        };
+const outcomeOf = (kind: "live" | "unknown" | "unavailable" | "badRequest", n: number): Outcome => {
+  if (kind === "live") {
+    return {
+      _tag: "Live",
+      platformPostId: `status-${n}`,
+      permalink: null,
+      keptPrivate: false,
+      thumbnailNotSet: false,
+    };
+  }
+  if (kind === "unknown") {
+    return { _tag: "Unknown", reason: "noResponse" };
+  }
+  return {
+    _tag: "Refused",
+    refusal: kind === "unavailable" ? "PlatformUnavailable" : "BadRequest",
+    code: null,
+    retryAfterMillis: null,
+  };
+};
 
 const decide = Post.definition.decide;
 

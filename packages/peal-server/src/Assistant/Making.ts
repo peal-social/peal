@@ -121,8 +121,11 @@ const outcomeOf = (reason: MakeFailed["reason"]): Outcome =>
 const fileOutcomeOf = (failure: FileFailure): Outcome =>
   failure === "unusableAnswer" ? "failed" : "unreachable";
 
-const fileStatus = (failure: FileFailure) =>
-  failure === "storageFull" ? 413 : failure === "mediaUnavailable" ? 404 : 502;
+const fileStatus = (failure: FileFailure) => {
+  if (failure === "storageFull") return 413;
+  if (failure === "mediaUnavailable") return 404;
+  return 502;
+};
 
 const providerFailed = <A>(failure: MakeFailed): Ended<A> =>
   stopped(
@@ -180,25 +183,23 @@ const MakingOverClient = Layer.effect(
             )
             .pipe(Effect.orDie, Effect.asVoid);
         const source = opened.reply.source;
-        const endpoint: Option.Option<Endpoint> =
-          source._tag === "Server"
-            ? use === "image"
-              ? models.image
-              : Option.none()
-            : Option.map(
-                yield* keys.open(
-                  workspaceId,
-                  source.provider,
-                  source.address,
-                  source.keyGeneration,
-                ),
-                (key): Endpoint => ({
-                  provider: source.provider,
-                  address: source.address,
-                  model: source.model,
-                  key,
-                }),
-              );
+        let endpoint: Option.Option<Endpoint>;
+        if (source._tag === "Server") {
+          endpoint = use === "image" ? models.image : Option.none();
+        } else {
+          const openedKey = yield* keys.open(
+            workspaceId,
+            source.provider,
+            source.address,
+            source.keyGeneration,
+          );
+          endpoint = Option.map(openedKey, (key): Endpoint => ({
+            provider: source.provider,
+            address: source.address,
+            model: source.model,
+            key,
+          }));
+        }
         if (Option.isNone(endpoint)) {
           yield* close("unreachable");
           return yield* source._tag === "Server"

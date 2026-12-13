@@ -415,9 +415,11 @@ export const AdsLeadsGroupLive = HttpApiBuilder.group(PublicApi, "adsLeads", (ha
         // Innermost-out activation: ad -> adSet -> campaign.
         const settle = () =>
           settleActivationOutcome(adapter, reach, created.ad.id).pipe(
-            Effect.map((s): "active" | "paused" | "unconfirmed" =>
-              s === "active" ? "active" : s === "paused" ? "paused" : "unconfirmed",
-            ),
+            Effect.map((s): "active" | "paused" | "unconfirmed" => {
+              if (s === "active") return "active";
+              if (s === "paused") return "paused";
+              return "unconfirmed";
+            }),
           );
         finalStatus = yield* gate
           .serial(
@@ -749,15 +751,16 @@ export const AdsLeadsGroupLive = HttpApiBuilder.group(PublicApi, "adsLeads", (ha
           "createMessagingAd",
           Effect.fn(function* ({ headers, payload, request }) {
             const { validateOnly: _ignored, ...canonicalBody } = payload;
+            let defaultCallToAction: "WHATSAPP_MESSAGE" | "INSTAGRAM_MESSAGE" | "SEND_MESSAGE" =
+              "SEND_MESSAGE";
+            if (payload.channel === "whatsapp") {
+              defaultCallToAction = "WHATSAPP_MESSAGE";
+            } else if (payload.channel === "instagramDirect") {
+              defaultCallToAction = "INSTAGRAM_MESSAGE";
+            }
             const creativeWithChannel: AdCreativeSpec = {
               ...payload.creative,
-              callToAction:
-                payload.creative.callToAction ??
-                (payload.channel === "whatsapp"
-                  ? "WHATSAPP_MESSAGE"
-                  : payload.channel === "instagramDirect"
-                    ? "INSTAGRAM_MESSAGE"
-                    : "SEND_MESSAGE"),
+              callToAction: payload.creative.callToAction ?? defaultCallToAction,
               ...(payload.pageId === undefined ? {} : { pageId: payload.pageId }),
             };
             return yield* createSpecializedAd({

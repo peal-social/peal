@@ -51,12 +51,15 @@ const CellValueSchema = Schema.Union([Schema.String, Schema.Finite]);
 type CellValue = typeof CellValueSchema.Type | undefined;
 const decodeCellValue = Schema.decodeUnknownOption(CellValueSchema);
 
-const intOf = (value: CellValue): number | null =>
-  Predicate.isNumber(value) && Number.isFinite(value)
-    ? Math.min(Math.max(0, Math.round(value)), maxCount)
-    : Predicate.isString(value) && /^\d{1,12}$/u.test(value)
-      ? Math.min(Number(value), maxCount)
-      : null;
+const intOf = (value: CellValue): number | null => {
+  if (Predicate.isNumber(value) && Number.isFinite(value)) {
+    return Math.min(Math.max(0, Math.round(value)), maxCount);
+  }
+  if (Predicate.isString(value) && /^\d{1,12}$/u.test(value)) {
+    return Math.min(Number(value), maxCount);
+  }
+  return null;
+};
 
 const numOf = (value: CellValue): number | null =>
   Predicate.isNumber(value) && Number.isFinite(value) ? Math.round(value * 10_000) / 10_000 : null;

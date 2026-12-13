@@ -113,11 +113,9 @@ export const StandingsLive = Layer.effect(
             if (access === null || access._tag !== "Connected" || !isInboxPlatform(access.platform))
               return Option.none();
             const platform = access.platform;
-            const usable: Standing = access.disabled
-              ? "unsupported"
-              : access.reconnectNeeded
-                ? "reconnect"
-                : "available";
+            let usable: Standing = "available";
+            if (access.disabled) usable = "unsupported";
+            else if (access.reconnectNeeded) usable = "reconnect";
             const adapter = settings.platforms.has(platform) ? adapters.of(platform) : undefined;
             // Each kind where the platform's adapter has its calls, and only there: the inbox refuses the rest before any call.
             const where = (has: boolean): Standing =>

@@ -92,13 +92,11 @@ export const DataDeletionRoutes = Layer.unwrap(
   Effect.gen(function* () {
     const settings = yield* metaSettings;
     const origin = yield* publicUrlConfig.pipe(Effect.orDie);
-    const secretOf = (app: MetaApp) =>
-      (app === "facebook"
-        ? settings.meta
-        : app === "instagram"
-          ? settings.instagram
-          : settings.threads
-      )?.appSecret ?? null;
+    const secretOf = (app: MetaApp) => {
+      if (app === "facebook") return settings.meta?.appSecret ?? null;
+      if (app === "instagram") return settings.instagram?.appSecret ?? null;
+      return settings.threads?.appSecret ?? null;
+    };
 
     /** The app named in the path, its secret, and the user its signed request names. */
     const signed = Effect.gen(function* () {

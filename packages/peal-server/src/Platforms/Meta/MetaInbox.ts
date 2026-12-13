@@ -249,29 +249,28 @@ const humanAgentWindow = Duration.days(7);
  * Meta's warning that tag use is bothersome, which may follow a message
  * that went out: never taken for not sent.
  */
-const tagRefusal = (code: number, subcode: number): "notGranted" | "restricted" | null =>
-  (code === 100 && subcode === 2_018_276) || (code === 10 && subcode === 2_534_044)
-    ? "notGranted"
-    : code === 613 && subcode === 2_018_338
-      ? "restricted"
-      : null;
+const tagRefusal = (code: number, subcode: number): "notGranted" | "restricted" | null => {
+  if ((code === 100 && subcode === 2_018_276) || (code === 10 && subcode === 2_534_044)) {
+    return "notGranted";
+  }
+  if (code === 613 && subcode === 2_018_338) return "restricted";
+  return null;
+};
 
 /** Why a call refused by Meta changed nothing, as the inbox records it. */
 export const refusedAs = (failed: Failed): InboxRefused => {
   if (failed._tag !== "Answered") return InboxRefused.make({ reason: "platformUnavailable" });
   const refusal = refusalOf(failed);
-  const reason: FailureReason =
-    refusal._tag === "token"
-      ? refusal.permission
-        ? "refused"
-        : "reconnectNeeded"
-      : refusal._tag === "rateLimited"
-        ? "rateLimited"
-        : refusal._tag === "unavailable"
-          ? "platformUnavailable"
-          : refusal._tag === "gone"
-            ? "commentGone"
-            : "refused";
+  let reason: FailureReason = "refused";
+  if (refusal._tag === "token") {
+    reason = refusal.permission ? "refused" : "reconnectNeeded";
+  } else if (refusal._tag === "rateLimited") {
+    reason = "rateLimited";
+  } else if (refusal._tag === "unavailable") {
+    reason = "platformUnavailable";
+  } else if (refusal._tag === "gone") {
+    reason = "commentGone";
+  }
   return InboxRefused.make({ reason });
 };
 
@@ -315,14 +314,12 @@ export const sendFailed = (
 };
 
 /** A comment reply's refusals that left nothing: the comment gone, a limit, a permission; anything else may have gone. */
-export const replyCodes = (code: number, subcode: number): FailureReason | null =>
-  code === 100 && subcode === 33
-    ? "commentGone"
-    : code === 4 || code === 17 || code === 32 || code === 613
-      ? "rateLimited"
-      : code === 10 || (code >= 200 && code <= 299) || code === 100
-        ? "refused"
-        : null;
+export const replyCodes = (code: number, subcode: number): FailureReason | null => {
+  if (code === 100 && subcode === 33) return "commentGone";
+  if (code === 4 || code === 17 || code === 32 || code === 613) return "rateLimited";
+  if (code === 10 || (code >= 200 && code <= 299) || code === 100) return "refused";
+  return null;
+};
 
 /** A message's refusals that left nothing (the Messenger Platform's error codes page). */
 export const messageCodes = (code: number, subcode: number): FailureReason | null => {
@@ -365,12 +362,14 @@ export const moderated = (
     Effect.matchEffect({
       onSuccess: ({ success }) =>
         success ? Effect.void : Effect.fail(InboxRefused.make({ reason: "refused" })),
-      onFailure: (failed) =>
-        failed._tag === "Answered" && refusalOf(failed)._tag === "gone"
-          ? action === "delete"
+      onFailure: (failed) => {
+        if (failed._tag === "Answered" && refusalOf(failed)._tag === "gone") {
+          return action === "delete"
             ? Effect.void
-            : Effect.fail(InboxRefused.make({ reason: "commentGone" }))
-          : Effect.fail(refusedAs(failed)),
+            : Effect.fail(InboxRefused.make({ reason: "commentGone" }));
+        }
+        return Effect.fail(refusedAs(failed));
+      },
     }),
   );
 
@@ -691,12 +690,9 @@ export const metaMessages = (
             revision,
             complete: true,
             messages: (read.messages?.data ?? []).map((message) => {
-              const triggerKind =
-                message.story?.reply_to !== undefined
-                  ? ("story_reply" as const)
-                  : message.story?.mention !== undefined
-                    ? ("story_mention" as const)
-                    : undefined;
+              let triggerKind: "story_reply" | "story_mention" | undefined;
+              if (message.story?.reply_to !== undefined) triggerKind = "story_reply";
+              else if (message.story?.mention !== undefined) triggerKind = "story_mention";
               const attachments = parseAttachments(message.attachments?.data);
               return {
                 platformMessageId: message.id,

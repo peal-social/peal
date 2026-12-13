@@ -226,12 +226,12 @@ export const resolveAndValidateActions = (input: {
   | { readonly ok: true; readonly value: ResolvedActions }
   | { readonly ok: false; readonly error: ActionValidationError } => {
   const dm = input.dm ?? null;
-  const commentReply =
-    input.commentReply !== undefined
-      ? input.commentReply
-      : input.reply !== undefined
-        ? { variations: [input.reply] }
-        : null;
+  let commentReply: CommentReplyAction | null = null;
+  if (input.commentReply !== undefined) {
+    commentReply = input.commentReply;
+  } else if (input.reply !== undefined) {
+    commentReply = { variations: [input.reply] };
+  }
   const audience: AudienceFilter = input.audience ?? "all";
   const actions: ReadonlyArray<AutomationSideEffect> =
     input.actions === undefined ? [] : [...new Set(input.actions)];
@@ -270,9 +270,14 @@ export const resolveAndValidateActions = (input: {
     return { ok: false, error: ReplyEmpty.make() };
   }
 
-  const publicReplyPolicy: PublicReplyPolicy =
-    input.publicReplyPolicy ??
-    (dm !== null ? (commentReply !== null ? "after_dm" : "never") : "always");
+  let publicReplyPolicy: PublicReplyPolicy;
+  if (input.publicReplyPolicy !== undefined) {
+    publicReplyPolicy = input.publicReplyPolicy;
+  } else if (dm === null) {
+    publicReplyPolicy = "always";
+  } else {
+    publicReplyPolicy = commentReply !== null ? "after_dm" : "never";
+  }
 
   if (
     (dm !== null || alsoMatchInDms) &&

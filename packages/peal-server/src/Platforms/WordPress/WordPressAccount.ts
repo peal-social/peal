@@ -72,12 +72,19 @@ const rootFromLink = (header: string | undefined, base: URL): Option.Option<URL>
 const handleOf = (home: URL) => `${home.host}${home.pathname.replace(/\/+$/u, "")}`;
 
 /** A request the guard refused (the address's fault), the site down, or a name that does not resolve. */
-const unreachable = (noAnswer: NoAnswer) =>
-  noAnswer.sent === "unsent" && noAnswer.reason === "unknownHost"
-    ? SignInRefused.make({ reason: "notWordPress" })
-    : noAnswer.sent === "unsent" && noAnswer.reason !== null && noAnswer.reason !== "lookupFailed"
-      ? SignInRefused.make({ reason: "serverNotAllowed" })
-      : unanswered(noAnswer);
+const unreachable = (noAnswer: NoAnswer) => {
+  if (noAnswer.sent === "unsent" && noAnswer.reason === "unknownHost") {
+    return SignInRefused.make({ reason: "notWordPress" });
+  }
+  if (
+    noAnswer.sent === "unsent" &&
+    noAnswer.reason !== null &&
+    noAnswer.reason !== "lookupFailed"
+  ) {
+    return SignInRefused.make({ reason: "serverNotAllowed" });
+  }
+  return unanswered(noAnswer);
+};
 
 const isDown = (status: number) => status >= 500 || status === 429;
 

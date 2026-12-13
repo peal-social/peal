@@ -393,17 +393,15 @@ export const sites = (settings: SiteStageSettings, inputs: SitesInputs) =>
         ? undefined
         : yield* cliHost(settings, settings.cliHost, inputs.zoneId);
 
+    const scripts = {
+      sitePulse: sitePulse.workerName,
+      blog: blog?.workerName,
+      site: site.workerName,
+      docs: docs.workerName,
+      optOut: undefined,
+    } as const;
     for (const spec of routeSpecsOf(settings)) {
-      const script =
-        spec.target === "sitePulse"
-          ? sitePulse.workerName
-          : spec.target === "blog"
-            ? blog?.workerName
-            : spec.target === "site"
-              ? site.workerName
-              : spec.target === "docs"
-                ? docs.workerName
-                : undefined;
+      const script = scripts[spec.target];
       yield* Cloudflare.Workers.WorkerRoute(
         spec.id,
         script === undefined

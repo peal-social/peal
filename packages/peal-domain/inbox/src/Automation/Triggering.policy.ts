@@ -128,8 +128,13 @@ export const TriggeringLive = Triggering.toLayer(
                 commentId: fact.commentId,
               })
               .pipe(Effect.catchDefect(() => Effect.succeed({ _tag: "Unknown" as const })));
-            isFollower =
-              check._tag === "Following" ? true : check._tag === "NotFollowing" ? false : null;
+            if (check._tag === "Following") {
+              isFollower = true;
+            } else if (check._tag === "NotFollowing") {
+              isFollower = false;
+            } else {
+              isFollower = null;
+            }
           }
           yield* answering.send(
             AnswerComment.make({

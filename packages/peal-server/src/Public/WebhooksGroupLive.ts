@@ -1,6 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import type * as Headers from "effect/http/Headers";
+import * as Order from "effect/Order";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import {
@@ -156,7 +157,7 @@ export const WebhooksGroupLive = HttpApiBuilder.group(PublicApi, "webhooks", (ha
 
           const take = query.limit ?? defaultWebhookPageSize;
           const all = Object.entries(endpoints)
-            .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+            .toSorted(([a], [b]) => Order.String(a, b))
             .filter(([id]) => after === undefined || id > after);
           const page = all.slice(0, take);
           const last = page.at(-1);

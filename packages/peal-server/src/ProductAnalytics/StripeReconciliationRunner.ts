@@ -253,12 +253,12 @@ export const liveReconciliationSources = (
         for (const sub of rawSubscriptions) {
           const fromSubMeta = sub.metadata?.[customerKey];
           const stripeCustomerId = idOf(sub.customer);
-          const billingAccountId =
-            Predicate.isString(fromSubMeta) && fromSubMeta.trim() !== ""
-              ? fromSubMeta.trim()
-              : stripeCustomerId === null
-                ? undefined
-                : pealByStripeCustomer.get(stripeCustomerId);
+          let billingAccountId: string | undefined;
+          if (Predicate.isString(fromSubMeta) && fromSubMeta.trim() !== "") {
+            billingAccountId = fromSubMeta.trim();
+          } else if (stripeCustomerId !== null) {
+            billingAccountId = pealByStripeCustomer.get(stripeCustomerId);
+          }
           if (billingAccountId === undefined) continue;
           stripeActiveSubscriptions.push({
             subscriptionId: sub.id,

@@ -226,12 +226,13 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
         ? SignInRefused.make({ reason: "failed" })
         : Unavailable.make({ code: `http${answer.status}` });
 
-    const unreachable = (noAnswer: NoAnswer) =>
-      noAnswer.reason === "unknownHost"
-        ? SignInRefused.make({ reason: "invalidServer" })
-        : noAnswer.sent === "unsent" && noAnswer.reason !== "lookupFailed"
-          ? SignInRefused.make({ reason: "serverNotAllowed" })
-          : unanswered(noAnswer);
+    const unreachable = (noAnswer: NoAnswer) => {
+      if (noAnswer.reason === "unknownHost") return SignInRefused.make({ reason: "invalidServer" });
+      if (noAnswer.sent === "unsent" && noAnswer.reason !== "lookupFailed") {
+        return SignInRefused.make({ reason: "serverNotAllowed" });
+      }
+      return unanswered(noAnswer);
+    };
 
     const scopesOf = (instance: string) =>
       http
@@ -843,12 +844,20 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
 
         const items: ReadonlyArray<ExternalPost> = statuses.map((status) => {
           const mediaCount = status.media_attachments?.length ?? 0;
+          let mediaType: ExternalPost["mediaType"];
+          if (mediaCount > 1) {
+            mediaType = "carousel";
+          } else if (mediaCount === 1) {
+            mediaType = "image";
+          } else {
+            mediaType = "text";
+          }
           return {
             platformPostId: status.id,
             permalink: status.url ?? status.uri ?? null,
             text: textOf(status.content ?? ""),
             publishedAt: status.created_at === undefined ? null : createdAtOf(status),
-            mediaType: mediaCount > 1 ? "carousel" : mediaCount === 1 ? "image" : "text",
+            mediaType,
             likes: status.favourites_count ?? null,
             comments: status.replies_count ?? null,
             shares: status.reblogs_count ?? null,
@@ -929,15 +938,17 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
       );
 
     /** A read the inbox makes before a send: the token refused, or the instance unavailable. */
-    const readForSend = (failure: TokenRefused | Unavailable | RateLimited) =>
-      InboxRefused.make({
-        reason:
-          failure._tag === "TokenRefused"
-            ? "reconnectNeeded"
-            : failure._tag === "RateLimited"
-              ? "rateLimited"
-              : "platformUnavailable",
-      });
+    const readForSend = (failure: TokenRefused | Unavailable | RateLimited) => {
+      let reason: FailureReason;
+      if (failure._tag === "TokenRefused") {
+        reason = "reconnectNeeded";
+      } else if (failure._tag === "RateLimited") {
+        reason = "rateLimited";
+      } else {
+        reason = "platformUnavailable";
+      }
+      return InboxRefused.make({ reason });
+    };
 
     /**
      * A reply to someone's comment: the comment read first (gone, it is

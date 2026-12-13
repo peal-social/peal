@@ -40,14 +40,11 @@ export const laneLimits: Readonly<Record<Lane, LaneLimit>> = {
 };
 
 /** The lane a request of a use takes, on the server's model or the workspace's own; none for the rest. */
-export const laneOf = (use: Use, own: boolean): Lane | undefined =>
-  use === "image"
-    ? own
-      ? "ownImage"
-      : "serverImage"
-    : use === "text" && own
-      ? "ownText"
-      : undefined;
+export const laneOf = (use: Use, own: boolean): Lane | undefined => {
+  if (use === "image") return own ? "ownImage" : "serverImage";
+  if (use === "text" && own) return "ownText";
+  return undefined;
+};
 
 /**
  * How long a request stays open at most. Its provider answers within 90

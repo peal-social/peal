@@ -333,8 +333,13 @@ export const withCampaignHandlers = (
         if (activation._tag === "Failure") {
           if (activation.failure._tag === "OutcomeUnknown" || activation.failure._tag === "Lost") {
             const settled = yield* settleActivationOutcome(adapter, reach, created.campaign.id);
-            finalStatus =
-              settled === "active" ? "active" : settled === "paused" ? "paused" : "unconfirmed";
+            if (settled === "active") {
+              finalStatus = "active";
+            } else if (settled === "paused") {
+              finalStatus = "paused";
+            } else {
+              finalStatus = "unconfirmed";
+            }
             if (finalStatus === "paused") {
               yield* pauseCommitment(adAccountId, commitmentId, reserved.committed);
             }
@@ -969,12 +974,12 @@ export const withCampaignHandlers = (
           const campaignPrimary = primaryMap.has(campaign.id)
             ? metricsFor(primaryMap, campaign.id)
             : sumTreeMetrics(childSets.map((s) => s.metrics));
-          const campaignCompare =
-            compareMap === null
-              ? null
-              : compareMap.has(campaign.id)
-                ? metricsFor(compareMap, campaign.id)
-                : sumTreeMetrics(childSets.map((s) => s.comparison ?? emptyTreeMetrics));
+          let campaignCompare: ReturnType<typeof sumTreeMetrics> | null = null;
+          if (compareMap !== null) {
+            campaignCompare = compareMap.has(campaign.id)
+              ? metricsFor(compareMap, campaign.id)
+              : sumTreeMetrics(childSets.map((s) => s.comparison ?? emptyTreeMetrics));
+          }
           return {
             id: campaign.id,
             name: campaign.name,
