@@ -1,20 +1,12 @@
-import {
-  BarChart3,
-  Calendar,
-  FileEdit,
-  Image,
-  Inbox,
-  LayoutList,
-  Radio,
-  Settings,
-  Sparkles,
-} from "lucide";
+import { BarChart3, Image, Inbox, LayoutList, Radio, Settings, Sparkles } from "lucide";
 import type { MessageKey } from "#lib/i18n";
 import type { WorkspaceSection } from "#routes";
 
 export interface WorkspaceSectionSpec {
   readonly section: WorkspaceSection;
   readonly group: "primary" | "workspace";
+  /** Whether this section lives in the contextual Home sidebar (Inbox & Agent live on the main rail). */
+  readonly inHomeSidebar: boolean;
   readonly labelKey: MessageKey;
   readonly iconNode: typeof LayoutList;
   readonly shortcutKey: string;
@@ -29,38 +21,25 @@ export const workspaceSections: ReadonlyArray<WorkspaceSectionSpec> = [
   {
     section: "posts",
     group: "primary",
+    inHomeSidebar: true,
     labelKey: "nav.posts",
     iconNode: LayoutList,
     shortcutKey: "p",
-    keywords: "posts publishing schedule queue",
+    keywords: "posts publishing schedule queue calendar drafts",
   },
   {
     section: "inbox",
     group: "primary",
+    inHomeSidebar: false,
     labelKey: "nav.inbox",
     iconNode: Inbox,
     shortcutKey: "i",
-    keywords: "inbox comments messages mentions",
-  },
-  {
-    section: "calendar",
-    group: "primary",
-    labelKey: "nav.calendar",
-    iconNode: Calendar,
-    shortcutKey: "l",
-    keywords: "calendar schedule timeline week month",
-  },
-  {
-    section: "drafts",
-    group: "primary",
-    labelKey: "nav.drafts",
-    iconNode: FileEdit,
-    shortcutKey: "d",
-    keywords: "drafts composing writing",
+    keywords: "inbox comments messages mentions reviews",
   },
   {
     section: "channels",
     group: "workspace",
+    inHomeSidebar: true,
     labelKey: "nav.channels",
     iconNode: Radio,
     shortcutKey: "c",
@@ -69,6 +48,7 @@ export const workspaceSections: ReadonlyArray<WorkspaceSectionSpec> = [
   {
     section: "media",
     group: "workspace",
+    inHomeSidebar: true,
     labelKey: "nav.media",
     iconNode: Image,
     shortcutKey: "m",
@@ -77,6 +57,7 @@ export const workspaceSections: ReadonlyArray<WorkspaceSectionSpec> = [
   {
     section: "analytics",
     group: "workspace",
+    inHomeSidebar: true,
     labelKey: "nav.analytics",
     iconNode: BarChart3,
     shortcutKey: "n",
@@ -85,6 +66,7 @@ export const workspaceSections: ReadonlyArray<WorkspaceSectionSpec> = [
   {
     section: "agent",
     group: "workspace",
+    inHomeSidebar: false,
     labelKey: "nav.agent",
     iconNode: Sparkles,
     shortcutKey: "a",
@@ -93,20 +75,20 @@ export const workspaceSections: ReadonlyArray<WorkspaceSectionSpec> = [
   {
     section: "settings",
     group: "workspace",
+    inHomeSidebar: true,
     labelKey: "nav.settings",
     iconNode: Settings,
     shortcutKey: "s",
-    keywords: "settings workspace preferences billing members",
+    keywords: "settings workspace preferences billing members appearance",
   },
 ];
 
-export const primarySections: ReadonlyArray<WorkspaceSectionSpec> = workspaceSections.filter(
-  (spec) => spec.group === "primary",
+export const sidebarPrimarySections: ReadonlyArray<WorkspaceSectionSpec> = workspaceSections.filter(
+  (spec) => spec.inHomeSidebar && spec.group === "primary",
 );
 
-export const workspaceGroupSections: ReadonlyArray<WorkspaceSectionSpec> = workspaceSections.filter(
-  (spec) => spec.group === "workspace",
-);
+export const sidebarWorkspaceSections: ReadonlyArray<WorkspaceSectionSpec> =
+  workspaceSections.filter((spec) => spec.inHomeSidebar && spec.group === "workspace");
 
 export const sectionSpecById: Readonly<Record<WorkspaceSection, WorkspaceSectionSpec>> =
   Object.fromEntries(workspaceSections.map((spec) => [spec.section, spec])) as Readonly<

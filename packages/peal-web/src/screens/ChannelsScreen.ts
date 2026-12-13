@@ -2389,7 +2389,6 @@ export const ChannelsScreen = Html.component({
         }),
         inspectorOpen: model.inspectorOpen,
         onToggleInspector: ChannelsScreenMsg.ToggledInspector(),
-        onOpenAgent: ChannelsScreenMsg.OpenedPalette(),
       }),
       // Persistent assertive live container so VoiceOver/WebKit reliably announces errors
       h.div

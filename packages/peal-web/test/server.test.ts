@@ -20,7 +20,10 @@ describe("peal-web production server", () => {
     tmpRoot = mkdtempSync(path.join(os.tmpdir(), "peal-web-server-"));
     clientDir = path.join(tmpRoot, "client");
     mkdirSync(path.join(clientDir, "assets"), { recursive: true });
-    writeFileSync(path.join(clientDir, "index.html"), "<!doctype html><div id='app'>spa</div>");
+    writeFileSync(
+      path.join(clientDir, "index.html"),
+      "<!doctype html><html><head><title>Peal</title></head><body><div id='app'>spa</div></body></html>",
+    );
     writeFileSync(path.join(clientDir, "assets", "app-123.js"), "console.log('ok');");
     writeFileSync(path.join(clientDir, "empty.txt"), "");
     outsideSecret = path.join(tmpRoot, "secret.txt");
@@ -36,6 +39,7 @@ describe("peal-web production server", () => {
     upstreamHandler: (
       request: Parameters<Parameters<typeof HttpClient.make>[0]>[0],
     ) => Response | Promise<Response>,
+    extraOptions?: { readonly crispWebsiteId?: string | null | undefined },
   ) => {
     const mockClient = Layer.succeed(
       HttpClient.HttpClient,
@@ -49,6 +53,9 @@ describe("peal-web production server", () => {
     const appLayer = makeWebRoutes({
       apiBase: "http://api.internal:8787",
       clientDir,
+      ...(extraOptions?.crispWebsiteId === undefined
+        ? {}
+        : { crispWebsiteId: extraOptions.crispWebsiteId }),
     }).pipe(Layer.provideMerge(NodeHttpServer.layerHttpServices), Layer.provideMerge(mockClient));
     return HttpRouter.toWebHandler(appLayer);
   };
@@ -205,6 +212,40 @@ describe("peal-web production server", () => {
       expect([404, 405]).toContain(unknownMethod.status);
     } finally {
       await dispose();
+    }
+  });
+
+  it("injects runtime peal-crisp-website-id meta tag into HTML only when configured", async () => {
+    const websiteId = "123e4567-e89b-12d3-a456-426614174000";
+    const { handler, dispose } = makeHandler(() => new Response("unused"), {
+      crispWebsiteId: websiteId,
+    });
+    try {
+      const spa = await handler(new Request("http://localhost/acme/posts"));
+      expect(spa.status).toBe(200);
+      expect(spa.headers.get("content-type")).toContain("text/html");
+      const body = await spa.text();
+      expect(body).toContain(`<meta name="peal-crisp-website-id" content="${websiteId}" />`);
+      expect(body).toContain("<div id='app'>spa</div>");
+
+      // Non-HTML assets are never mutated
+      const asset = await handler(new Request("http://localhost/assets/app-123.js"));
+      expect(await asset.text()).not.toContain("peal-crisp-website-id");
+    } finally {
+      await dispose();
+    }
+
+    // Malformed / XSS website IDs are rejected even when passed directly to makeWebRoutes
+    const xssHandler = makeHandler(() => new Response("unused"), {
+      crispWebsiteId: '"><script>alert(1)</script>',
+    });
+    try {
+      const spa = await xssHandler.handler(new Request("http://localhost/acme/posts"));
+      const body = await spa.text();
+      expect(body).not.toContain("peal-crisp-website-id");
+      expect(body).not.toContain("<script>");
+    } finally {
+      await xssHandler.dispose();
     }
   });
 });

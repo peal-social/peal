@@ -107,7 +107,6 @@ export const App = Html.component({
         route._tag === "WorkspacePosts" ||
         route._tag === "WorkspaceChannels" ||
         route._tag === "WorkspaceInbox" ||
-        route._tag === "WorkspaceCalendar" ||
         route._tag === "WorkspaceMedia" ||
         route._tag === "WorkspaceAnalytics" ||
         route._tag === "WorkspaceSettings"
@@ -115,14 +114,14 @@ export const App = Html.component({
           : undefined;
       const sectionFilter =
         route._tag === "WorkspacePosts" ||
-        route._tag === "WorkspaceDrafts" ||
         route._tag === "WorkspaceChannels" ||
         route._tag === "WorkspaceInbox" ||
-        route._tag === "WorkspaceCalendar" ||
         route._tag === "WorkspaceMedia"
           ? route.search.filter
           : undefined;
-      const sectionDate = route._tag === "WorkspaceCalendar" ? route.search.date : undefined;
+      const sectionLayout = route._tag === "WorkspacePosts" ? route.search.layout : undefined;
+      const sectionCalView = route._tag === "WorkspacePosts" ? route.search.calView : undefined;
+      const sectionDate = route._tag === "WorkspacePosts" ? route.search.date : undefined;
 
       return WorkspaceGate(h, {
         key: "workspace-gate",
@@ -130,6 +129,8 @@ export const App = Html.component({
           routeSlug,
           activeSection,
           ...(sectionView === undefined ? {} : { sectionView }),
+          ...(sectionLayout === undefined ? {} : { sectionLayout }),
+          ...(sectionCalView === undefined ? {} : { sectionCalView }),
           ...(sectionDate === undefined ? {} : { sectionDate }),
           ...(sectionFilter === undefined ? {} : { sectionFilter }),
         },

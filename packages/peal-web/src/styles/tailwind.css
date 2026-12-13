@@ -94,7 +94,12 @@
     border-color: var(--peal-border-hairline);
   }
 
-  html,
+  html {
+    height: 100%;
+    overflow: hidden;
+    font-size: 100%;
+  }
+
   body {
     height: 100%;
     overflow: hidden;
@@ -146,6 +151,16 @@
 :root[data-theme-switching] *::before,
 :root[data-theme-switching] *::after {
   transition: none !important;
+}
+
+/* Lock cursor and prevent accidental text selection during panel drag-resize */
+:root[data-resizing] {
+  cursor: col-resize;
+  user-select: none;
+}
+
+:root[data-resizing] * {
+  cursor: col-resize !important;
 }
 
 /* Frosted glass surface used by mobile bottom dock & compose FAB */

@@ -13,6 +13,7 @@ import {
   signOutEffect,
   signUpEmailEffect,
 } from "#auth/session";
+import { forgetCrispConversation } from "#lib/support";
 import {
   forgetUserQueryCacheEffect,
   sweepExpiredCacheEffect,
@@ -139,6 +140,7 @@ export const makeAuthCommandsLayer = (options?: {
       Effect.gen(function* () {
         if (purgeUserId !== null) {
           clearPendingOAuthContext();
+          forgetCrispConversation();
           yield* forgetUserQueryCacheEffect(purgeUserId, options?.backend);
         }
         return yield* fetchCurrentSessionEffect(options);
@@ -156,6 +158,7 @@ export const makeAuthCommandsLayer = (options?: {
           clearSessionHint();
         }
         if (userId !== null) {
+          forgetCrispConversation();
           yield* forgetUserQueryCacheEffect(userId, options?.backend);
           if (broadcastSwitchTo !== null) {
             broadcastAuthEvent({
@@ -176,12 +179,16 @@ export const makeAuthCommandsLayer = (options?: {
       }),
     ),
     SignOutCommand.toLayer(({ userId }) =>
-      signOutEffect({
-        userId,
-        baseUrl: options?.baseUrl,
-        fetchImpl: options?.fetchImpl,
-        backend: options?.backend,
-      }),
+      Effect.sync(forgetCrispConversation).pipe(
+        Effect.andThen(
+          signOutEffect({
+            userId,
+            baseUrl: options?.baseUrl,
+            fetchImpl: options?.fetchImpl,
+            backend: options?.backend,
+          }),
+        ),
+      ),
     ),
     SignInCommand.toLayer((args) => signInEmailEffect(args, options)),
     SignUpCommand.toLayer((args) => signUpEmailEffect(args, options)),

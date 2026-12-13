@@ -635,7 +635,7 @@ describe("peal-web InboxScreen (Comments, Messages, Reviews, & Zero-IDB Privacy)
 
         yield* Effect.gen(function* () {
           const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
-          yield* play.expect(Locator.attr("href", "/south-brand/inbox")).toHaveCount(3);
+          yield* play.expect(Locator.attr("href", "/south-brand/inbox")).toHaveCount(2);
         }).pipe(Effect.provide(layer));
       }),
   );
