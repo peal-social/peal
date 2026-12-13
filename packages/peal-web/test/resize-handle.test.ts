@@ -145,6 +145,7 @@ describe("peal-web <peal-resize-handle> behavioral contract", () => {
       new win.PointerEvent("pointerdown", { button: 0, clientX: 500, pointerId: 1 }),
     );
     expect(doc.documentElement.getAttribute("data-resizing")).toBe("true");
+    expect(doc.documentElement.getAttribute("data-resizing-continuous")).toBe("true");
 
     // Second pointerdown & foreign pointermove are ignored
     handle.dispatchEvent(
@@ -161,6 +162,7 @@ describe("peal-web <peal-resize-handle> behavioral contract", () => {
     // Releasing on window finishes drag and persists
     win.dispatchEvent(new win.PointerEvent("pointerup", { clientX: 420, pointerId: 1 }));
     expect(doc.documentElement.getAttribute("data-resizing")).toBeNull();
+    expect(doc.documentElement.getAttribute("data-resizing-continuous")).toBeNull();
     expect(win.localStorage.getItem("peal.inspectorWidth")).toBe("500");
 
     // pointercancel reverts width without persisting
@@ -173,14 +175,17 @@ describe("peal-web <peal-resize-handle> behavioral contract", () => {
     expect(doc.documentElement.style.getPropertyValue("--peal-inspector-width")).toBe("500px");
     expect(win.localStorage.getItem("peal.inspectorWidth")).toBe("500");
     expect(doc.documentElement.getAttribute("data-resizing")).toBeNull();
+    expect(doc.documentElement.getAttribute("data-resizing-continuous")).toBeNull();
 
-    // Disconnecting mid-drag clears data-resizing cleanly
+    // Disconnecting mid-drag clears data-resizing and data-resizing-continuous cleanly
     handle.dispatchEvent(
       new win.PointerEvent("pointerdown", { button: 0, clientX: 420, pointerId: 4 }),
     );
     expect(doc.documentElement.getAttribute("data-resizing")).toBe("true");
+    expect(doc.documentElement.getAttribute("data-resizing-continuous")).toBe("true");
     handle.remove();
     expect(doc.documentElement.getAttribute("data-resizing")).toBeNull();
+    expect(doc.documentElement.getAttribute("data-resizing-continuous")).toBeNull();
   });
 
   it("supports keyboard resizing, double-click reset, and preserves user-adjusted width when localStorage throws", () => {
@@ -272,13 +277,18 @@ describe("peal-web <peal-resize-handle> behavioral contract", () => {
     expect(doc.documentElement.style.getPropertyValue("--peal-rail-width")).toBe("48px");
     expect(railHandle.getAttribute("aria-valuenow")).toBe("48");
 
-    // Partial drag below snapThreshold (48 + 10 = 58 < 68) does not snap
+    // Partial drag below snapThreshold (48 + 10 = 58 < 68) does not snap.
+    // Snap handles set data-resizing for cursor lock, NEVER data-resizing-continuous,
+    // so the rail's 220ms width transition animates smoothly mid-drag.
     railHandle.dispatchEvent(
       new win.PointerEvent("pointerdown", { button: 0, clientX: 48, pointerId: 21 }),
     );
+    expect(doc.documentElement.getAttribute("data-resizing")).toBe("true");
+    expect(doc.documentElement.getAttribute("data-resizing-continuous")).toBeNull();
     win.dispatchEvent(new win.PointerEvent("pointermove", { clientX: 58, pointerId: 21 }));
     expect(snaps).toEqual([]);
     expect(doc.documentElement.style.getPropertyValue("--peal-rail-width")).toBe("48px");
+    expect(doc.documentElement.getAttribute("data-resizing-continuous")).toBeNull();
 
     // Crossing snapThreshold (48 + 25 = 73 >= 68) snaps immediately to 88px
     win.dispatchEvent(new win.PointerEvent("pointermove", { clientX: 73, pointerId: 21 }));
@@ -388,6 +398,7 @@ describe("peal-web <peal-resize-handle> behavioral contract", () => {
     win.dispatchEvent(new win.PointerEvent("pointermove", { clientX: 100, pointerId: 12 }));
     expect(sidebarCollapses).toBe(1);
     expect(doc.documentElement.getAttribute("data-resizing")).toBeNull();
+    expect(doc.documentElement.getAttribute("data-resizing-continuous")).toBeNull();
     expect(doc.documentElement.style.getPropertyValue("--peal-sidebar-width")).toBe("260px");
     expect(win.localStorage.getItem("peal.sidebarWidth")).toBe("260");
     expect(sidebarHandle.getAttribute("aria-valuenow")).toBe("260");

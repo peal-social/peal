@@ -1,13 +1,8 @@
 import { Input as KitInput, type InputElement, type InputProps } from "effect/ui/kit";
 import { cn } from "#lib/cn";
+import { fieldControlClass } from "#ui/surface";
 
-const base =
-  "flex h-8 w-full min-w-0 rounded-control border border-control bg-canvas px-2.5 " +
-  "text-[13px] leading-none text-ink-primary placeholder:text-ink-tertiary " +
-  "transition-[border-color,background-color] duration-120 " +
-  "focus-visible:border-brand focus-visible:outline-[1.5px] focus-visible:outline-offset-0 " +
-  "focus-visible:outline-[var(--peal-focus-ring)] " +
-  "disabled:cursor-not-allowed disabled:opacity-50";
+const base = cn("flex h-8 leading-none", fieldControlClass);
 
 /**
  * Styled wrapper around `effect/ui/kit` `Input`.

@@ -1,0 +1,1181 @@
+import { describe, expect, it } from "@effect/vitest";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
+import {
+  Accordion,
+  AccordionItem,
+  AlertDialog,
+  Autocomplete,
+  Calendar,
+  Checkbox,
+  CheckboxGroup,
+  Collapsible,
+  Combobox,
+  ContextMenu,
+  DateField,
+  DatePicker,
+  Field,
+  Fieldset,
+  FileDrop,
+  Form,
+  Menu,
+  Menubar,
+  Meter,
+  NavigationLinks,
+  NavigationMenu,
+  NumberField,
+  OTPField,
+  PreviewCard,
+  Progress,
+  RadioGroup,
+  RangeCalendar,
+  ScrollArea,
+  Slider,
+  TimeField,
+  ToggleGroup,
+  Toolbar,
+  VirtualGrid,
+  VirtualList,
+} from "effect/ui/kit";
+import { Locator, TestHost } from "effect/ui/testing";
+import {
+  AccordionChevron,
+  AccordionHeader,
+  AccordionItemRoot,
+  AccordionPanel,
+  AccordionRoot,
+  AccordionTrigger,
+  Alert,
+  AlertDescription,
+  AlertDialogAction,
+  AlertDialogBackdrop,
+  AlertDialogCancel,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogPopup,
+  AlertDialogTitle,
+  AlertDialogViewport,
+  AlertTitle,
+  AutocompleteEmpty,
+  AutocompleteInput,
+  AutocompleteInputGroup,
+  AutocompleteItem,
+  AutocompleteList,
+  AutocompletePopup,
+  AutocompletePositioner,
+  AutocompleteTrigger,
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+  Button,
+  ButtonGroup,
+  ButtonGroupSeparator,
+  CalendarHeading,
+  CalendarMonthGrid,
+  CalendarNav,
+  CalendarNext,
+  CalendarPrevious,
+  CalendarRoot,
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+  CheckboxGroupRoot,
+  CheckboxRoot,
+  CollapsiblePanel,
+  CollapsibleRoot,
+  CollapsibleTrigger,
+  ComboboxChip,
+  ComboboxChips,
+  ComboboxEmpty,
+  ComboboxInput,
+  ComboboxInputGroup,
+  ComboboxItem,
+  ComboboxList,
+  ComboboxPopup,
+  ComboboxPositioner,
+  ComboboxTrigger,
+  ContextMenuItem,
+  ContextMenuPopup,
+  ContextMenuPositioner,
+  ContextMenuTrigger,
+  DateFieldInput,
+  DatePickerCalendar,
+  DatePickerInput,
+  DatePickerPopup,
+  DatePickerPositioner,
+  DatePickerRoot,
+  DatePickerTrigger,
+  DirectionProvider,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+  FieldRoot,
+  FieldsetLegend,
+  FieldsetRoot,
+  FileDropRoot,
+  FileDropTrigger,
+  FormRoot,
+  Input,
+  MenubarRoot,
+  MenuItem,
+  MenuPopup,
+  MenuPositioner,
+  MenuTrigger,
+  MeterIndicator,
+  MeterLabel,
+  MeterRoot,
+  MeterTrack,
+  MeterValue,
+  NavigationLinksItem,
+  NavigationLinksLink,
+  NavigationLinksList,
+  NavigationLinksRoot,
+  NavigationMenuChevron,
+  NavigationMenuItem,
+  NavigationMenuLink,
+  NavigationMenuList,
+  NavigationMenuPopup,
+  NavigationMenuPortal,
+  NavigationMenuPositioner,
+  NavigationMenuRoot,
+  NavigationMenuTrigger,
+  NavigationMenuViewport,
+  NumberFieldDecrement,
+  NumberFieldGroup,
+  NumberFieldIncrement,
+  NumberFieldInput,
+  NumberFieldRoot,
+  OTPFieldRoot,
+  OTPFieldSeparator,
+  OTPFieldSlot,
+  Pagination,
+  PaginationButton,
+  PaginationContent,
+  PaginationEllipsis,
+  PaginationItem,
+  PaginationNext,
+  PaginationPrevious,
+  PreviewCardPopup,
+  PreviewCardPortal,
+  PreviewCardPositioner,
+  PreviewCardTrigger,
+  ProgressIndicator,
+  ProgressLabel,
+  ProgressRoot,
+  ProgressTrack,
+  ProgressValue,
+  RadioGroupItem,
+  RadioGroupRoot,
+  RangeCalendarHeading,
+  RangeCalendarMonthGrid,
+  RangeCalendarNav,
+  RangeCalendarRoot,
+  Rating,
+  ScrollAreaContent,
+  ScrollAreaRoot,
+  ScrollAreaScrollbar,
+  ScrollAreaViewport,
+  Skeleton,
+  SliderControl,
+  SliderIndicator,
+  SliderRoot,
+  SliderThumb,
+  SliderTrack,
+  SliderValue,
+  Spinner,
+  Stepper,
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableHeader,
+  TableRow,
+  Textarea,
+  TimeFieldInput,
+  Timeline,
+  TimelineContent,
+  TimelineDescription,
+  TimelineHeader,
+  TimelineItem,
+  TimelineRail,
+  TimelineTime,
+  TimelineTitle,
+  Toggle,
+  ToggleGroupItem,
+  ToggleGroupRoot,
+  ToolbarButton,
+  ToolbarGroup,
+  ToolbarInput,
+  ToolbarLink,
+  ToolbarRoot,
+  ToolbarSeparator,
+  VirtualGridBody,
+  VirtualGridCell,
+  VirtualGridRoot,
+  VirtualGridRow,
+  VirtualGridViewport,
+  VirtualListContent,
+  VirtualListItem,
+  VirtualListViewport,
+  pealCollisionPadding,
+  withPealPositioning,
+} from "../src/ui/index.ts";
+
+describe("peal-web complete UI kit behavioral contracts", () => {
+  it.effect(
+    "toggles Accordion panels, Collapsible disclosure, and AlertDialog actions cleanly",
+    () =>
+      Effect.gen(function* () {
+        const Msg = UiSchema.TaggedEnum({
+          SetAccordion: { open: Schema.Array(Schema.String) },
+          SetCollapsible: { open: Schema.Boolean },
+          SetAlertOpen: { open: Schema.Boolean },
+          ConfirmedDelete: {},
+        });
+
+        const Harness = Html.component({
+          name: "DisclosureHarness",
+          model: Schema.Struct({
+            accordion: Schema.Array(Schema.String),
+            collapsibleOpen: Schema.Boolean,
+            alertOpen: Schema.Boolean,
+            confirmed: Schema.Boolean,
+          }),
+          message: Msg,
+        }).make({
+          init: () => ({
+            accordion: ["one"],
+            collapsibleOpen: false,
+            alertOpen: false,
+            confirmed: false,
+          }),
+          update: {
+            SetAccordion: ($, { open }) => $.evolve({ accordion: open }),
+            SetCollapsible: ($, { open }) => $.evolve({ collapsibleOpen: open }),
+            SetAlertOpen: ($, { open }) => $.evolve({ alertOpen: open }),
+            ConfirmedDelete: ($) => $.evolve({ alertOpen: false, confirmed: true }),
+          },
+          view: (h, model) =>
+            h.div.children(
+              Accordion(h, {
+                key: "acc",
+                props: { value: model.accordion },
+                onEmit: { Toggled: ({ value }) => Msg.SetAccordion({ open: value }) },
+                view: (acc) =>
+                  AccordionRoot(h, acc).children(
+                    ...["one", "two"].map((id) =>
+                      AccordionItem(h, {
+                        key: id,
+                        props: { value: id },
+                        view: (item) =>
+                          AccordionItemRoot(h, item).children(
+                            AccordionHeader(h, item).children(
+                              AccordionTrigger(h, item).children(
+                                h.span.children(`Section ${id}`),
+                                AccordionChevron(h),
+                              ),
+                            ),
+                            AccordionPanel(h, item)?.children(`Body ${id}`),
+                          ),
+                      }),
+                    ),
+                  ),
+              }),
+              Collapsible(h, {
+                key: "col",
+                props: { open: model.collapsibleOpen },
+                onEmit: {
+                  Toggled: ({ open }) => Msg.SetCollapsible({ open }),
+                  Settled: () => undefined,
+                },
+                view: (col) =>
+                  CollapsibleRoot(h, col).children(
+                    CollapsibleTrigger(h, col).children("Advanced options"),
+                    CollapsiblePanel(h, col)?.children("Hidden setting body"),
+                  ),
+              }),
+              Button(h, { onPress: Msg.SetAlertOpen({ open: true }) }).children("Delete item"),
+              AlertDialog(h, {
+                key: "confirm-delete",
+                props: { open: model.alertOpen },
+                onEmit: {
+                  RequestedOpen: () => Msg.SetAlertOpen({ open: true }),
+                  RequestedClose: () => Msg.SetAlertOpen({ open: false }),
+                  Settled: () => undefined,
+                },
+                view: (dialog) =>
+                  h.div.children(
+                    dialog.mounted
+                      ? h.div.children(
+                          AlertDialogBackdrop(h, dialog),
+                          AlertDialogViewport(h, dialog).children(
+                            AlertDialogPopup(h, dialog).children(
+                              AlertDialogTitle(h, dialog).children("Delete draft?"),
+                              AlertDialogDescription(h, dialog).children(
+                                "This action cannot be undone.",
+                              ),
+                              AlertDialogFooter(h).children(
+                                AlertDialogCancel(h, dialog).children("Cancel"),
+                                AlertDialogAction(h, {
+                                  onPress: Msg.ConfirmedDelete(),
+                                }).children("Confirm delete"),
+                              ),
+                            ),
+                          ),
+                        )
+                      : undefined,
+                  ),
+              }),
+              model.confirmed ? h.p.children("Draft deleted") : undefined,
+            ),
+        });
+
+        const play = yield* HtmlPlay.make(Harness, {});
+
+        // Accordion: item "one" starts open, clicking "Section two" opens two and marks one closed
+        yield* play.expect(Locator.text("Body one")).toHaveCount(1);
+        yield* play.expect(Locator.text("Body two")).toHaveCount(0);
+        yield* play.click(HtmlLocator.role("button", { name: "Section two" }));
+        yield* play.expect(Locator.text("Body two")).toHaveCount(1);
+        yield* play
+          .expect(HtmlLocator.role("button", { name: "Section one", expanded: false }))
+          .toHaveCount(1);
+        yield* play
+          .expect(HtmlLocator.role("button", { name: "Section two", expanded: true }))
+          .toHaveCount(1);
+
+        // Collapsible: starts closed, clicking expands panel
+        yield* play.expect(Locator.text("Hidden setting body")).toHaveCount(0);
+        yield* play.click(HtmlLocator.role("button", { name: "Advanced options" }));
+        yield* play.expect(Locator.text("Hidden setting body")).toHaveCount(1);
+
+        // AlertDialog: open, cancel closes cleanly, reopen and confirm executes action
+        yield* play.click(HtmlLocator.role("button", { name: "Delete item" }));
+        yield* play.expect(HtmlLocator.role("alertdialog")).toHaveCount(1);
+        yield* play.click(HtmlLocator.role("button", { name: "Cancel" }));
+        yield* play.expect(HtmlLocator.role("alertdialog")).toHaveCount(0);
+
+        yield* play.click(HtmlLocator.role("button", { name: "Delete item" }));
+        yield* play.click(HtmlLocator.role("button", { name: "Confirm delete" }));
+        yield* play.expect(HtmlLocator.role("alertdialog")).toHaveCount(0);
+        yield* play.expect(Locator.text("Draft deleted")).toHaveCount(1);
+      }).pipe(Effect.provide(TestHost.layer())),
+  );
+
+  it.effect(
+    "drives Field, Fieldset, Form, Toggle, ToggleGroup, Toolbar, RadioGroup, CheckboxGroup, Combobox, and Autocomplete",
+    () =>
+      Effect.gen(function* () {
+        const Msg = UiSchema.TaggedEnum({
+          SetName: { value: Schema.String },
+          SetPressed: { pressed: Schema.Boolean },
+          SetModes: { values: Schema.Array(Schema.String) },
+          SetPlan: { value: Schema.String },
+          SetChannels: { values: Schema.Array(Schema.String) },
+          SetComboOpen: { open: Schema.Boolean },
+          SetComboValue: { value: Schema.Array(Schema.String) },
+          SetComboQuery: { query: Schema.String },
+          SetAutoOpen: { open: Schema.Boolean },
+          SetAutoValue: { value: Schema.String },
+          Submitted: {},
+        });
+
+        const tagItems = [
+          { value: "launch", label: "Launch" },
+          { value: "tips", label: "Tips" },
+        ];
+
+        const Harness = Html.component({
+          name: "FormSelectionHarness",
+          model: Schema.Struct({
+            name: Schema.String,
+            pressed: Schema.Boolean,
+            modes: Schema.Array(Schema.String),
+            plan: Schema.String,
+            channels: Schema.Array(Schema.String),
+            comboOpen: Schema.Boolean,
+            comboValue: Schema.Array(Schema.String),
+            comboQuery: Schema.String,
+            autoOpen: Schema.Boolean,
+            autoValue: Schema.String,
+            submitted: Schema.Boolean,
+          }),
+          message: Msg,
+        }).make({
+          init: () => ({
+            name: "",
+            pressed: false,
+            modes: ["bold"],
+            plan: "starter",
+            channels: ["ig"],
+            comboOpen: true,
+            comboValue: ["launch"],
+            comboQuery: "",
+            autoOpen: true,
+            autoValue: "",
+            submitted: false,
+          }),
+          update: {
+            SetName: ($, { value }) => $.evolve({ name: value }),
+            SetPressed: ($, { pressed }) => $.evolve({ pressed }),
+            SetModes: ($, { values }) => $.evolve({ modes: values }),
+            SetPlan: ($, { value }) => $.evolve({ plan: value }),
+            SetChannels: ($, { values }) => $.evolve({ channels: values }),
+            SetComboOpen: ($, { open }) => $.evolve({ comboOpen: open }),
+            SetComboValue: ($, { value }) => $.evolve({ comboValue: value }),
+            SetComboQuery: ($, { query }) => $.evolve({ comboQuery: query }),
+            SetAutoOpen: ($, { open }) => $.evolve({ autoOpen: open }),
+            SetAutoValue: ($, { value }) => $.evolve({ autoValue: value }),
+            Submitted: ($) => $.evolve({ submitted: true }),
+          },
+          view: (h, model) =>
+            Form(h, {
+              key: "form",
+              props: {},
+              onEmit: { Submitted: () => Msg.Submitted() },
+              view: (form) =>
+                FormRoot(h, form).children(
+                  Fieldset(h, {
+                    key: "fs",
+                    props: {},
+                    view: (fs) =>
+                      FieldsetRoot(h, fs).children(
+                        FieldsetLegend(h, fs).children("Campaign details"),
+                        Field(h, {
+                          key: "name-field",
+                          props: {
+                            invalid: model.name.trim().length === 0,
+                            filled: model.name.length > 0,
+                            described: true,
+                          },
+                          view: (field) =>
+                            FieldRoot(h, field).children(
+                              FieldLabel(h, field).children("Title"),
+                              Input(h, {
+                                element: field.control(h.input),
+                                props: { value: model.name },
+                                onUpdate: ({ value }) => Msg.SetName({ value }),
+                              }),
+                              FieldDescription(h, field).children("Short internal title"),
+                              FieldError(h, field)?.children("Title is required"),
+                            ),
+                        }),
+                        Textarea(h, {
+                          label: "Campaign notes",
+                          value: "Initial notes",
+                          rows: 3,
+                        }),
+                      ),
+                  }),
+                  Toggle(h, {
+                    props: { pressed: model.pressed },
+                    onToggle: ({ pressed }) => Msg.SetPressed({ pressed }),
+                  }).children("Pin post"),
+                  ToggleGroup(h, {
+                    key: "tg",
+                    props: {
+                      value: model.modes,
+                      multiple: true,
+                      items: [{ value: "bold" }, { value: "italic" }],
+                    },
+                    onEmit: { Toggled: ({ value }) => Msg.SetModes({ values: value }) },
+                    view: (tg) =>
+                      ToggleGroupRoot(h, tg, { label: "Formatting" }).children(
+                        ToggleGroupItem(h, tg, { value: "bold" }).children("Bold"),
+                        ToggleGroupItem(h, tg, { value: "italic" }).children("Italic"),
+                      ),
+                  }),
+                  Toolbar(h, {
+                    key: "tb",
+                    props: {
+                      items: [{ value: "copy" }, { value: "docs" }, { value: "filter" }],
+                      groups: [{ value: "actions" }],
+                    },
+                    view: (tb) =>
+                      ToolbarRoot(h, tb, { label: "Editor actions" }).children(
+                        ToolbarGroup(h, tb, { value: "actions" }).children(
+                          ToolbarButton(h, tb, { value: "copy" }).children("Copy"),
+                          ToolbarLink(h, tb, { value: "docs", href: "/docs" }).children("Docs"),
+                        ),
+                        ToolbarSeparator(h, tb),
+                        ToolbarInput(h, tb, { value: "filter" }),
+                      ),
+                  }),
+                  RadioGroup(h, {
+                    key: "rg",
+                    props: {
+                      value: model.plan,
+                      items: [{ value: "starter" }, { value: "pro" }],
+                    },
+                    onEmit: { Picked: ({ value }) => Msg.SetPlan({ value }) },
+                    view: (rg) =>
+                      RadioGroupRoot(h, rg, { label: "Plan tier" }).children(
+                        RadioGroupItem(h, rg, { value: "starter", label: "Starter" }),
+                        RadioGroupItem(h, rg, { value: "pro", label: "Pro" }),
+                      ),
+                  }),
+                  CheckboxGroup(h, {
+                    key: "cg",
+                    props: { value: model.channels, allValues: ["ig", "li"] },
+                    onEmit: { Updated: ({ value }) => Msg.SetChannels({ values: value }) },
+                    view: (cg) =>
+                      CheckboxGroupRoot(h, cg, { label: "Destinations" }).children(
+                        Checkbox(h, {
+                          key: "cb-ig",
+                          props: { value: "ig" },
+                          view: (cb) => CheckboxRoot(h, cb, { label: "Instagram" }),
+                        }),
+                        Checkbox(h, {
+                          key: "cb-li",
+                          props: { value: "li" },
+                          view: (cb) => CheckboxRoot(h, cb, { label: "LinkedIn" }),
+                        }),
+                      ),
+                  }),
+                  Combobox(h, {
+                    key: "combo",
+                    props: {
+                      open: model.comboOpen,
+                      multiple: true,
+                      value: model.comboValue,
+                      inputValue: model.comboQuery,
+                      items: tagItems,
+                    },
+                    onEmit: (event) => {
+                      if (event._tag === "RequestedOpen") return Msg.SetComboOpen({ open: true });
+                      if (event._tag === "RequestedClose") return Msg.SetComboOpen({ open: false });
+                      if (event._tag === "RequestedInputValue")
+                        return Msg.SetComboQuery({ query: event.inputValue });
+                      if (event._tag === "Picked") {
+                        const next = Array.isArray(event.value) ? event.value : [];
+                        return Msg.SetComboValue({ value: next });
+                      }
+                      return undefined;
+                    },
+                    view: (combo) =>
+                      h.div.children(
+                        ComboboxChips(h, combo).children(
+                          ...combo.selectedItems.map((item) =>
+                            ComboboxChip(h, combo, { value: item.value, label: item.label }),
+                          ),
+                        ),
+                        ComboboxInputGroup(h, combo).children(
+                          ComboboxInput(h, combo, { label: "Filter tags" }),
+                          ComboboxTrigger(h, combo),
+                        ),
+                        combo.mounted
+                          ? ComboboxPositioner(h, combo).children(
+                              ComboboxPopup(h, combo).children(
+                                combo.listEmpty
+                                  ? ComboboxEmpty(h, combo).children("No tags")
+                                  : ComboboxList(h, combo).children(
+                                      ...combo.items.map((item) =>
+                                        ComboboxItem(h, combo, {
+                                          value: item.value,
+                                          label: item.label,
+                                        }),
+                                      ),
+                                    ),
+                              ),
+                            )
+                          : undefined,
+                      ),
+                  }),
+                  Autocomplete(h, {
+                    key: "auto",
+                    props: {
+                      open: model.autoOpen,
+                      value: model.autoValue,
+                      items: tagItems,
+                    },
+                    onEmit: (event) => {
+                      if (event._tag === "RequestedOpen") return Msg.SetAutoOpen({ open: true });
+                      if (event._tag === "RequestedClose") return Msg.SetAutoOpen({ open: false });
+                      if (event._tag === "Updated") return Msg.SetAutoValue({ value: event.value });
+                      return undefined;
+                    },
+                    view: (auto) =>
+                      h.div.children(
+                        AutocompleteInputGroup(h, auto).children(
+                          AutocompleteInput(h, auto, { label: "Quick suggest" }),
+                          AutocompleteTrigger(h, auto),
+                        ),
+                        auto.mounted
+                          ? AutocompletePositioner(h, auto).children(
+                              AutocompletePopup(h, auto).children(
+                                auto.listEmpty
+                                  ? AutocompleteEmpty(h, auto).children("No matches")
+                                  : AutocompleteList(h, auto).children(
+                                      ...auto.items.map((item) =>
+                                        AutocompleteItem(h, auto, { value: item.value }).children(
+                                          item.label,
+                                        ),
+                                      ),
+                                    ),
+                              ),
+                            )
+                          : undefined,
+                      ),
+                  }),
+                  Button(h, { props: { type: "submit" } }).children("Save form"),
+                  h.span.attr("data-testid", "state-summary").children(
+                    JSON.stringify({
+                      pressed: model.pressed,
+                      modes: model.modes,
+                      plan: model.plan,
+                      channels: model.channels,
+                      comboValue: model.comboValue,
+                      submitted: model.submitted,
+                    }),
+                  ),
+                ),
+            }),
+        });
+
+        const play = yield* HtmlPlay.make(Harness, {});
+
+        // Field shows error while empty and hides once filled
+        yield* play.expect(Locator.text("Title is required")).toHaveCount(1);
+        yield* play.type(HtmlLocator.role("textbox", { name: "Title" }), "Spring campaign");
+        yield* play.expect(Locator.text("Title is required")).toHaveCount(0);
+
+        // Toggle & ToggleGroup update pressed state
+        yield* play.click(HtmlLocator.role("button", { name: "Pin post" }));
+        yield* play.click(HtmlLocator.role("button", { name: "Italic" }));
+
+        // RadioGroup switches active radio
+        yield* play.click(HtmlLocator.role("radio", { name: "Pro" }));
+        yield* play
+          .expect(HtmlLocator.role("radio", { name: "Pro", checked: true }))
+          .toHaveCount(1);
+
+        // CheckboxGroup appends LinkedIn
+        yield* play.click(HtmlLocator.role("checkbox", { name: "LinkedIn" }));
+
+        // Combobox chip removal updates selected values
+        yield* play.click(HtmlLocator.role("button", { name: "Remove Launch" }));
+
+        // Toolbar landmark renders cleanly
+        yield* play.expect(HtmlLocator.role("toolbar", { name: "Editor actions" })).toHaveCount(1);
+
+        const summaryNode = play.root.get(Locator.attr("data-testid", "state-summary"));
+        expect(summaryNode._tag).toBe("Element");
+        if (summaryNode._tag === "Element") {
+          const text = summaryNode.children
+            .map((child) => (child._tag === "Text" ? child.text : ""))
+            .join("");
+          expect(JSON.parse(text)).toEqual({
+            pressed: true,
+            modes: ["bold", "italic"],
+            plan: "pro",
+            channels: ["ig", "li"],
+            comboValue: [],
+            submitted: false,
+          });
+        }
+      }).pipe(Effect.provide(TestHost.layer())),
+  );
+
+  it.effect(
+    "drives Date/Time, Calendar, RangeCalendar, NumberField, OTPField, Progress, Meter, Slider, FileDrop, Rating, Stepper, Navigation, Virtual, and Display primitives",
+    () =>
+      Effect.gen(function* () {
+        const anchorDate = DateTime.makeUnsafe("2026-06-15T00:00:00Z");
+        const rangeEnd = DateTime.makeUnsafe("2026-06-18T00:00:00Z");
+
+        const Msg = UiSchema.TaggedEnum({
+          SetCount: { value: Schema.NullOr(Schema.Finite) },
+          SetRating: { value: Schema.Finite },
+          SetStep: { index: Schema.Finite },
+          SetPage: { page: Schema.Finite },
+          SetNavValue: { value: Schema.NullOr(Schema.String) },
+          SetDate: { value: Schema.NullOr(Schema.String) },
+        });
+
+        const Harness = Html.component({
+          name: "RichKitHarness",
+          model: Schema.Struct({
+            count: Schema.NullOr(Schema.Finite),
+            rating: Schema.Finite,
+            step: Schema.Finite,
+            page: Schema.Finite,
+            navValue: Schema.NullOr(Schema.String),
+            pickedIso: Schema.NullOr(Schema.String),
+          }),
+          message: Msg,
+        }).make({
+          init: () => ({
+            count: 2,
+            rating: 3,
+            step: 1,
+            page: 1,
+            navValue: null,
+            pickedIso: null,
+          }),
+          update: {
+            SetCount: ($, { value }) => $.evolve({ count: value }),
+            SetRating: ($, { value }) => $.evolve({ rating: value }),
+            SetStep: ($, { index }) => $.evolve({ step: index }),
+            SetPage: ($, { page }) => $.evolve({ page }),
+            SetNavValue: ($, { value }) => $.evolve({ navValue: value }),
+            SetDate: ($, { value }) => $.evolve({ pickedIso: value }),
+          },
+          view: (h, model) =>
+            DirectionProvider(h, {
+              key: "dir",
+              props: { direction: "ltr" },
+              view: () =>
+                h.div.children(
+                  Alert(h, { variant: "danger" }).children(
+                    h.div.children(
+                      AlertTitle(h).children("Publish failed"),
+                      AlertDescription(h).children("Reconnect your channel to retry."),
+                    ),
+                  ),
+                  Breadcrumb(h).children(
+                    BreadcrumbList(h).children(
+                      BreadcrumbItem(h).children(
+                        BreadcrumbLink(h, { href: "/studio/posts" }).children("Posts"),
+                      ),
+                      BreadcrumbSeparator(h),
+                      BreadcrumbItem(h).children(BreadcrumbPage(h).children("Draft #42")),
+                    ),
+                  ),
+                  ButtonGroup(h, { label: "View actions" }).children(
+                    Button(h, { variant: "outline", size: "sm" }).children("Day"),
+                    ButtonGroupSeparator(h),
+                    Button(h, { variant: "outline", size: "sm" }).children("Week"),
+                  ),
+                  Card(h).children(
+                    CardHeader(h).children(
+                      h.div.children(
+                        CardTitle(h).children("Monthly reach"),
+                        CardDescription(h).children("Organic impressions"),
+                      ),
+                    ),
+                    CardContent(h).children("12,480"),
+                    CardFooter(h).children("Updated now"),
+                  ),
+                  ContextMenu(h, {
+                    key: "ctx",
+                    props: { open: false, items: [{ value: "dup", label: "Duplicate" }] },
+                    view: (ctx) =>
+                      h.div.children(
+                        ContextMenuTrigger(h, ctx).children("Context target"),
+                        ctx.mounted
+                          ? ContextMenuPositioner(h, ctx).children(
+                              ContextMenuPopup(h, ctx).children(
+                                ContextMenuItem(h, ctx, { value: "dup" }).children("Duplicate"),
+                              ),
+                            )
+                          : undefined,
+                      ),
+                  }),
+                  Menubar(h, {
+                    key: "mb",
+                    props: {},
+                    view: (mb) =>
+                      MenubarRoot(h, mb, { label: "Workspace menu bar" }).children(
+                        Menu(h, {
+                          key: "mb-file",
+                          props: { open: false, items: [{ value: "new", label: "New" }] },
+                          view: (menu) =>
+                            h.div.children(
+                              MenuTrigger(h, menu).children("File"),
+                              menu.mounted
+                                ? MenuPositioner(h, menu).children(
+                                    MenuPopup(h, menu).children(
+                                      MenuItem(h, menu, { value: "new" }).children("New"),
+                                    ),
+                                  )
+                                : undefined,
+                            ),
+                        }),
+                      ),
+                  }),
+                  NavigationLinks(h, {
+                    key: "nl",
+                    props: {},
+                    view: (nl) =>
+                      NavigationLinksRoot(h, nl, { label: "Subnav" }).children(
+                        NavigationLinksList(h, nl).children(
+                          NavigationLinksItem(h, nl).children(
+                            NavigationLinksLink(h, nl, {
+                              href: "/studio/posts",
+                              active: true,
+                            }).children("All posts"),
+                          ),
+                        ),
+                      ),
+                  }),
+                  NavigationMenu(h, {
+                    key: "nm",
+                    props: { value: model.navValue },
+                    onEmit: (event) => {
+                      if (event._tag === "RequestedOpen")
+                        return Msg.SetNavValue({ value: event.value });
+                      if (event._tag === "RequestedClose") return Msg.SetNavValue({ value: null });
+                      return undefined;
+                    },
+                    view: (nm) =>
+                      NavigationMenuRoot(h, nm, { label: "Product menu" }).children(
+                        NavigationMenuList(h, nm).children(
+                          NavigationMenuItem(h, nm).children(
+                            NavigationMenuTrigger(h, nm, { value: "guides" }).children(
+                              "Guides",
+                              NavigationMenuChevron(h),
+                            ),
+                          ),
+                        ),
+                        NavigationMenuPortal(h, nm)?.children(
+                          NavigationMenuPositioner(h, nm).children(
+                            NavigationMenuPopup(h, nm).children(
+                              NavigationMenuViewport(h, nm).children(
+                                NavigationMenuLink(h, nm, { href: "/docs" }).children("API docs"),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  }),
+                  PreviewCard(h, {
+                    key: "pc",
+                    props: { open: false },
+                    view: (pc) =>
+                      h.div.children(
+                        PreviewCardTrigger(h, pc, { href: "/studio/channels" }).children("@peal"),
+                        PreviewCardPortal(h, pc)?.children(
+                          PreviewCardPositioner(h, pc).children(
+                            PreviewCardPopup(h, pc).children("Channel summary"),
+                          ),
+                        ),
+                      ),
+                  }),
+                  ScrollArea(h, {
+                    key: "sa",
+                    props: {},
+                    view: (sa) =>
+                      ScrollAreaRoot(h, sa).children(
+                        ScrollAreaViewport(h, sa).children(
+                          ScrollAreaContent(h, sa).children("Scrollable content"),
+                        ),
+                        ScrollAreaScrollbar(h, sa, { keepMounted: true }),
+                      ),
+                  }),
+                  Calendar(h, {
+                    key: "cal",
+                    props: {
+                      value: anchorDate,
+                      month: anchorDate,
+                      today: anchorDate,
+                    },
+                    onEmit: {
+                      Picked: ({ date }) => Msg.SetDate({ value: DateTime.formatIsoDateUtc(date) }),
+                      RequestedMonth: () => undefined,
+                    },
+                    view: (cal) => {
+                      const [month] = cal.months;
+                      return CalendarRoot(h, cal).children(
+                        CalendarNav(h).children(
+                          CalendarPrevious(h, cal),
+                          CalendarHeading(h, month),
+                          CalendarNext(h, cal),
+                        ),
+                        CalendarMonthGrid(h, cal, month),
+                      );
+                    },
+                  }),
+                  RangeCalendar(h, {
+                    key: "rcal",
+                    props: {
+                      value: { start: anchorDate, end: rangeEnd },
+                      month: anchorDate,
+                      today: anchorDate,
+                    },
+                    view: (rcal) => {
+                      const [month] = rcal.months;
+                      return RangeCalendarRoot(h, rcal).children(
+                        RangeCalendarNav(h).children(RangeCalendarHeading(h, month)),
+                        RangeCalendarMonthGrid(h, rcal, month),
+                      );
+                    },
+                  }),
+                  DateField(h, {
+                    key: "df",
+                    props: { value: anchorDate },
+                    view: (df) => DateFieldInput(h, df, { label: "Publish date" }),
+                  }),
+                  TimeField(h, {
+                    key: "tf",
+                    props: { value: null },
+                    view: (tf) => TimeFieldInput(h, tf, { label: "Publish time" }),
+                  }),
+                  DatePicker(h, {
+                    key: "dp",
+                    props: {
+                      open: false,
+                      value: anchorDate,
+                      month: anchorDate,
+                      today: anchorDate,
+                    },
+                    view: (dp) =>
+                      DatePickerRoot(h, dp).children(
+                        DatePickerInput(h, dp, { label: "Schedule date" }),
+                        DatePickerTrigger(h, dp),
+                        dp.open
+                          ? DatePickerPositioner(h, dp).children(
+                              DatePickerPopup(h, dp).children(DatePickerCalendar(h, dp)),
+                            )
+                          : undefined,
+                      ),
+                  }),
+                  NumberField(h, {
+                    key: "nf",
+                    props: { value: model.count, min: 0, max: 10, step: 1 },
+                    onEmit: (event) =>
+                      event._tag === "Committed" || event._tag === "Updated"
+                        ? Msg.SetCount({ value: event.value })
+                        : undefined,
+                    view: (nf) =>
+                      NumberFieldRoot(h, nf).children(
+                        NumberFieldGroup(h, nf).children(
+                          NumberFieldDecrement(h, nf),
+                          NumberFieldInput(h, nf, { label: "Retry count" }),
+                          NumberFieldIncrement(h, nf),
+                        ),
+                      ),
+                  }),
+                  OTPField(h, {
+                    key: "otp",
+                    props: { length: 4, value: Redacted.make("") },
+                    view: (otp) =>
+                      OTPFieldRoot(h, otp, { label: "Verification code" }).children(
+                        OTPFieldSlot(h, otp, { index: 0 }),
+                        OTPFieldSlot(h, otp, { index: 1 }),
+                        OTPFieldSeparator(h),
+                        OTPFieldSlot(h, otp, { index: 2 }),
+                        OTPFieldSlot(h, otp, { index: 3 }),
+                      ),
+                  }),
+                  FileDrop(h, {
+                    key: "fd",
+                    props: { accept: ["image/*"] },
+                    view: (fd) =>
+                      FileDropRoot(h, fd).children(FileDropTrigger(h, fd).children("Upload media")),
+                  }),
+                  Meter(h, {
+                    key: "meter",
+                    props: { value: 75, min: 0, max: 100 },
+                    view: (meter) =>
+                      MeterRoot(h, meter).children(
+                        MeterLabel(h, meter).children("Storage used"),
+                        MeterValue(h, meter).children(meter.valueText),
+                        MeterTrack(h, meter).children(MeterIndicator(h, meter)),
+                      ),
+                  }),
+                  Progress(h, {
+                    key: "progress",
+                    props: { value: 100, min: 0, max: 100 },
+                    view: (progress) =>
+                      ProgressRoot(h, progress).children(
+                        ProgressLabel(h, progress).children("Upload complete"),
+                        ProgressValue(h, progress).children(progress.valueText ?? ""),
+                        ProgressTrack(h, progress).children(ProgressIndicator(h, progress)),
+                      ),
+                  }),
+                  Slider(h, {
+                    key: "slider",
+                    props: { value: 40, min: 0, max: 100 },
+                    view: (slider) =>
+                      SliderRoot(h, slider, { label: "Image quality" }).children(
+                        SliderValue(h, slider).children("40%"),
+                        SliderControl(h, slider).children(
+                          SliderTrack(h, slider).children(
+                            SliderIndicator(h, slider),
+                            SliderThumb(h, slider, { label: "Quality thumb" }),
+                          ),
+                        ),
+                      ),
+                  }),
+                  Rating(h, {
+                    value: model.rating,
+                    max: 5,
+                    label: "Draft score",
+                    onChange: (value) => Msg.SetRating({ value }),
+                  }),
+                  Rating(h, {
+                    value: 4,
+                    max: 5,
+                    readOnly: true,
+                    label: "4 out of 5 stars",
+                  }),
+                  Stepper(h, {
+                    activeIndex: model.step,
+                    onSelect: (index) => Msg.SetStep({ index }),
+                    steps: [
+                      { id: "draft", label: "Draft" },
+                      { id: "review", label: "Review" },
+                      { id: "publish", label: "Publish" },
+                    ],
+                  }),
+                  Pagination(h).children(
+                    PaginationContent(h).children(
+                      PaginationItem(h).children(
+                        PaginationPrevious(h, {
+                          disabled: model.page <= 1,
+                          onPress: Msg.SetPage({ page: model.page - 1 }),
+                        }),
+                      ),
+                      PaginationItem(h).children(
+                        PaginationButton(h, {
+                          active: model.page === 1,
+                          onPress: Msg.SetPage({ page: 1 }),
+                        }).children("1"),
+                      ),
+                      PaginationItem(h).children(PaginationEllipsis(h)),
+                      PaginationItem(h).children(
+                        PaginationNext(h, {
+                          onPress: Msg.SetPage({ page: model.page + 1 }),
+                        }),
+                      ),
+                    ),
+                  ),
+                  TableContainer(h).children(
+                    Table(h).children(
+                      TableCaption(h).children("Channel summary"),
+                      TableHeader(h).children(
+                        TableRow(h).children(TableHead(h).children("Channel")),
+                      ),
+                      TableBody(h).children(
+                        TableRow(h).children(TableCell(h).children("Instagram")),
+                      ),
+                    ),
+                  ),
+                  Timeline(h).children(
+                    TimelineItem(h).children(
+                      TimelineRail(h, { tone: "success" }),
+                      TimelineContent(h).children(
+                        TimelineHeader(h).children(
+                          TimelineTitle(h).children("Published"),
+                          TimelineTime(h).children("09:00"),
+                        ),
+                        TimelineDescription(h).children("Live on Instagram"),
+                      ),
+                    ),
+                  ),
+                  Skeleton(h, { shape: "pill", class: "h-4 w-24" }),
+                  Spinner(h, { label: "Syncing workspace" }),
+                  VirtualList(h, {
+                    key: "vl",
+                    props: { count: 3, itemSize: 32, initialCount: 3, measure: false },
+                    view: (vl) =>
+                      VirtualListViewport(h, vl).children(
+                        VirtualListContent(h, vl).children(
+                          ...vl.items.map((index) =>
+                            VirtualListItem(h, vl, { index }).children(`Row ${String(index)}`),
+                          ),
+                        ),
+                      ),
+                  }),
+                  VirtualGrid(h, {
+                    key: "vg",
+                    props: {
+                      rows: { count: 2, size: 32, initialCount: 2 },
+                      columns: { count: 2, size: 80, initialCount: 2 },
+                    },
+                    view: (vg) =>
+                      VirtualGridViewport(h, vg).children(
+                        VirtualGridRoot(h, vg).children(
+                          VirtualGridBody(h, vg).children(
+                            ...vg.rows.map((rowIndex) =>
+                              VirtualGridRow(h, vg, { index: rowIndex }).children(
+                                ...vg.columns.map((colIndex) =>
+                                  VirtualGridCell(h, vg, { index: colIndex }).children(
+                                    `${String(rowIndex)}:${String(colIndex)}`,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  }),
+                  h.span.attr("data-testid", "rich-state").children(
+                    JSON.stringify({
+                      count: model.count,
+                      rating: model.rating,
+                      step: model.step,
+                      page: model.page,
+                    }),
+                  ),
+                ),
+            }),
+        });
+
+        const play = yield* HtmlPlay.make(Harness, {});
+
+        // Verify semantic landmarks & roles
+        yield* play.expect(HtmlLocator.role("alert")).toHaveCount(1);
+        yield* play.expect(HtmlLocator.role("navigation", { name: "Breadcrumb" })).toHaveCount(1);
+        yield* play.expect(HtmlLocator.role("navigation", { name: "Pagination" })).toHaveCount(1);
+        yield* play
+          .expect(HtmlLocator.role("menubar", { name: "Workspace menu bar" }))
+          .toHaveCount(1);
+        yield* play.expect(HtmlLocator.role("meter")).toHaveCount(1);
+        yield* play.expect(HtmlLocator.role("progressbar")).toHaveCount(1);
+        yield* play
+          .expect(HtmlLocator.role("status", { name: "Syncing workspace" }))
+          .toHaveCount(1);
+        yield* play.expect(HtmlLocator.role("img", { name: "4 out of 5 stars" })).toHaveCount(1);
+        yield* play.expect(Locator.text("Row 2")).toHaveCount(1);
+        yield* play.expect(Locator.text("1:1")).toHaveCount(1);
+
+        // NumberField increment updates count (2 -> 3) via ArrowUp on spinbutton input
+        yield* play.keydown(HtmlLocator.role("textbox", { name: "Retry count" }), "ArrowUp");
+
+        // Interactive Rating updates on click & keyboard ArrowRight (3 -> 4 -> 5)
+        yield* play.click(HtmlLocator.role("radio", { name: "4 of 5" }));
+        yield* play.keydown(HtmlLocator.role("radio", { name: "4 of 5" }), "ArrowRight");
+
+        // Stepper interactive selection (1 -> 2)
+        yield* play.click(HtmlLocator.role("button", { name: "Publish" }));
+
+        // Pagination Next button advances page (1 -> 2)
+        yield* play.click(HtmlLocator.role("button", { name: "Next page" }));
+
+        const richStateNode = play.root.get(Locator.attr("data-testid", "rich-state"));
+        expect(richStateNode._tag).toBe("Element");
+        if (richStateNode._tag === "Element") {
+          const text = richStateNode.children
+            .map((child) => (child._tag === "Text" ? child.text : ""))
+            .join("");
+          expect(JSON.parse(text)).toEqual({
+            count: 3,
+            rating: 5,
+            step: 2,
+            page: 2,
+          });
+        }
+
+        // Positioning helper preserves explicit overrides and injects default padding
+        expect(withPealPositioning()).toEqual({ collisionPadding: pealCollisionPadding });
+        expect(withPealPositioning({ side: "top", collisionPadding: 16 })).toEqual({
+          side: "top",
+          collisionPadding: 16,
+        });
+      }).pipe(Effect.provide(TestHost.layer())),
+  );
+});

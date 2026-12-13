@@ -1,0 +1,104 @@
+import type { Component } from "effect/ui";
+import type { Html } from "effect/ui/html";
+import type { Slider as KitSlider } from "effect/ui/kit";
+import { cn } from "#lib/cn";
+
+export type SliderParts = Component.Headless.Parts<typeof KitSlider>;
+
+interface ClassOption {
+  readonly class?: string | undefined;
+}
+
+export const SliderRoot = <Msg>(
+  h: Html.H<Msg>,
+  slider: SliderParts,
+  options: ClassOption & { readonly label?: string | undefined } = {},
+) =>
+  slider.root(
+    h.div
+      .attr("aria-label", options.label)
+      .class(
+        cn(
+          "flex w-full flex-col gap-2 select-none data-[orientation=vertical]:h-44 data-[orientation=vertical]:w-fit " +
+            "data-[disabled]:opacity-50",
+          options.class,
+        ),
+      ),
+  );
+
+export const SliderValue = <Msg>(h: Html.H<Msg>, slider: SliderParts, options: ClassOption = {}) =>
+  slider.value(h.output.class(cn("text-xs tabular-nums text-ink-tertiary", options.class)));
+
+export const SliderControl = <Msg>(
+  h: Html.H<Msg>,
+  slider: SliderParts,
+  options: ClassOption = {},
+) =>
+  slider.control(
+    h.div.class(
+      cn(
+        "relative flex touch-none items-center select-none " +
+          "data-[orientation=horizontal]:h-5 data-[orientation=horizontal]:w-full " +
+          "data-[orientation=vertical]:h-full data-[orientation=vertical]:w-5 data-[orientation=vertical]:flex-col",
+        options.class,
+      ),
+    ),
+  );
+
+export const SliderTrack = <Msg>(h: Html.H<Msg>, slider: SliderParts, options: ClassOption = {}) =>
+  slider.track(
+    h.div.class(
+      cn(
+        "relative rounded-full bg-surface-active " +
+          "data-[orientation=horizontal]:h-1.5 data-[orientation=horizontal]:w-full " +
+          "data-[orientation=vertical]:h-full data-[orientation=vertical]:w-1.5",
+        options.class,
+      ),
+    ),
+  );
+
+export const SliderIndicator = <Msg>(
+  h: Html.H<Msg>,
+  slider: SliderParts,
+  options: ClassOption = {},
+) =>
+  slider.indicator(
+    h.div.class(
+      cn(
+        "absolute rounded-full bg-brand " +
+          "data-[orientation=horizontal]:top-0 data-[orientation=horizontal]:left-[var(--slider-indicator-start)] " +
+          "data-[orientation=horizontal]:h-full data-[orientation=horizontal]:w-[var(--slider-indicator-size)] " +
+          "data-[orientation=vertical]:bottom-[var(--slider-indicator-start)] data-[orientation=vertical]:left-0 " +
+          "data-[orientation=vertical]:h-[var(--slider-indicator-size)] data-[orientation=vertical]:w-full",
+        options.class,
+      ),
+    ),
+  );
+
+export const SliderThumb = <Msg>(
+  h: Html.H<Msg>,
+  slider: SliderParts,
+  options: ClassOption & {
+    readonly index?: number | undefined;
+    readonly label?: string | undefined;
+  } = {},
+) =>
+  slider.thumb({
+    index: options.index,
+    element: h.div.class(
+      cn(
+        "absolute size-4 cursor-pointer rounded-full border border-control bg-canvas shadow-xs " +
+          "transition-[scale,border-color] duration-[var(--peal-duration-fast)] ease-[var(--peal-ease-out)] " +
+          "hover:scale-110 hover:border-brand " +
+          "focus-within:border-brand focus-within:ring-2 focus-within:ring-[var(--peal-focus-ring)] focus-within:ring-offset-1 focus-within:ring-offset-canvas " +
+          "data-[dragging]:scale-110 data-[dragging]:border-brand " +
+          "data-[orientation=horizontal]:top-1/2 data-[orientation=horizontal]:left-[var(--slider-thumb-position)] " +
+          "data-[orientation=horizontal]:-translate-x-1/2 data-[orientation=horizontal]:-translate-y-1/2 " +
+          "data-[orientation=vertical]:bottom-[var(--slider-thumb-position)] data-[orientation=vertical]:left-1/2 " +
+          "data-[orientation=vertical]:-translate-x-1/2 data-[orientation=vertical]:translate-y-1/2 " +
+          "data-[disabled]:cursor-not-allowed",
+        options.class,
+      ),
+    ),
+    input: h.input.attr("aria-label", options.label),
+  });

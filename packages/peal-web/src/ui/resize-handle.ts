@@ -329,7 +329,11 @@ export const ensureResizeHandleRegistered = (): boolean => {
       this.#snapExpanded = this.#dragStartExpanded;
       this.#pendingDefaultSync = false;
       this.setAttribute("data-dragging", "true");
-      this.#rootElement()?.setAttribute("data-resizing", "true");
+      const root = this.#rootElement();
+      root?.setAttribute("data-resizing", "true");
+      if (this.#snapThreshold <= 0) {
+        root?.setAttribute("data-resizing-continuous", "true");
+      }
       let captured = false;
       try {
         this.setPointerCapture(event.pointerId);
@@ -430,7 +434,9 @@ export const ensureResizeHandleRegistered = (): boolean => {
       this.#activePointerId = null;
       this.#unbindWindowDragListeners();
       this.removeAttribute("data-dragging");
-      this.#rootElement()?.removeAttribute("data-resizing");
+      const root = this.#rootElement();
+      root?.removeAttribute("data-resizing");
+      root?.removeAttribute("data-resizing-continuous");
       if (pointerId !== null) {
         try {
           if (this.hasPointerCapture(pointerId)) {

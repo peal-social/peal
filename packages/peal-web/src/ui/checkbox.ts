@@ -26,7 +26,7 @@ export const CheckboxRoot = <Msg>(
           cn(
             "inline-flex size-4 shrink-0 items-center justify-center rounded-[4px] " +
               "border border-control bg-transparent text-brand-foreground " +
-              "transition-[background-color,border-color] duration-120 " +
+              "transition-[background-color,border-color] duration-[var(--peal-duration-fast)] " +
               "hover:border-ink-secondary " +
               "data-[checked]:border-brand data-[checked]:bg-brand " +
               "data-[indeterminate]:border-brand data-[indeterminate]:bg-brand " +
@@ -39,7 +39,7 @@ export const CheckboxRoot = <Msg>(
       checkbox
         .indicator(
           h.span.class(
-            "inline-flex items-center justify-center opacity-0 transition-opacity duration-100 " +
+            "inline-flex items-center justify-center opacity-0 transition-opacity duration-[var(--peal-duration-fast)] " +
               "data-[checked]:opacity-100 data-[indeterminate]:opacity-100",
           ),
         )

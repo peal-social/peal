@@ -153,7 +153,7 @@
   transition: none !important;
 }
 
-/* Lock cursor, disable layout transitions, and prevent accidental text selection during drag-resize */
+/* Lock cursor and prevent accidental text selection during any drag-resize */
 :root[data-resizing] {
   cursor: col-resize;
   user-select: none;
@@ -161,7 +161,53 @@
 
 :root[data-resizing] * {
   cursor: col-resize !important;
+}
+
+/* Pause layout width transitions ONLY on continuously tracked panes while actively dragged
+   so snap-resize (e.g. primary rail 48px <-> 88px) and drag-to-collapse stay animated */
+:root[data-resizing-continuous] [data-resize-continuous] {
   transition: none !important;
+}
+
+@layer utilities {
+  /* Shared smooth shell pane geometry transition (rail, sidebar, inspector, history) */
+  .peal-motion-pane {
+    transition-property: width, opacity;
+    transition-duration: var(--peal-duration-layout);
+    transition-timing-function: var(--peal-ease-layout);
+  }
+
+  /* Asymmetric hover response: instant 0ms highlight on hover/press, calm 150ms fade-out */
+  .peal-motion-interactive:not(.peal-motion-rail-tile) {
+    transition-property: background-color, border-color, color, box-shadow, opacity, scale;
+    transition-duration: var(--peal-duration-hover-out);
+    transition-timing-function: var(--peal-ease-out);
+  }
+
+  /* Shared primary rail tile transition (smooth layout geometry + crisp hover) */
+  .peal-motion-rail-tile {
+    transition:
+      width var(--peal-duration-layout) var(--peal-ease-layout),
+      padding var(--peal-duration-layout) var(--peal-ease-layout),
+      border-radius var(--peal-duration-layout) var(--peal-ease-layout),
+      background-color var(--peal-duration-hover-out) var(--peal-ease-out),
+      color var(--peal-duration-hover-out) var(--peal-ease-out),
+      scale var(--peal-duration-fast) var(--peal-ease-out);
+  }
+
+  @media (any-hover: hover) and (any-pointer: fine) {
+    .peal-motion-interactive:not(.peal-motion-rail-tile):hover,
+    .peal-motion-interactive:not(.peal-motion-rail-tile):active {
+      transition-duration: var(--peal-duration-hover-in);
+    }
+
+    .peal-motion-rail-tile:hover,
+    .peal-motion-rail-tile:active {
+      transition-duration:
+        var(--peal-duration-layout), var(--peal-duration-layout), var(--peal-duration-layout),
+        var(--peal-duration-hover-in), var(--peal-duration-hover-in), var(--peal-duration-fast);
+    }
+  }
 }
 
 @keyframes peal-pop-up {

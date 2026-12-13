@@ -2,6 +2,7 @@ import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import type { Dialog as KitDialog } from "effect/ui/kit";
 import { cn } from "#lib/cn";
+import { dialogBackdropClass, dialogPopupClass, dialogViewportClass } from "#ui/surface";
 
 export type DialogParts = Component.Headless.Parts<typeof KitDialog>;
 
@@ -17,9 +18,8 @@ export const DialogBackdrop = <Msg>(
   dialog.backdrop(
     h.div.class(
       cn(
-        "fixed inset-0 z-50 transition-opacity duration-160 ease-[var(--peal-ease-out)] " +
-          "data-[starting-style]:opacity-0 data-[ending-style]:opacity-0 data-[ending-style]:duration-110",
-        options.subtle === true ? "bg-transparent" : "bg-black/35 dark:bg-black/55",
+        dialogBackdropClass,
+        options.subtle === true && "bg-transparent dark:bg-transparent",
         options.class,
       ),
     ),
@@ -33,7 +33,7 @@ export const DialogViewport = <Msg>(
   dialog.viewport(
     h.div.class(
       cn(
-        "fixed inset-0 z-50 flex justify-center overflow-y-auto p-3 outline-none",
+        dialogViewportClass,
         options.align === "top" ? "items-start pt-[13vh]" : "items-center",
         options.class,
       ),
@@ -57,17 +57,7 @@ export const DialogPopup = <Msg>(
   } = {},
 ) =>
   dialog.popup(
-    h.div.class(
-      cn(
-        "relative flex flex-col rounded-canvas border-[0.5px] border-overlay " +
-          "bg-surface-overlay text-[13px] text-ink-primary outline-none " +
-          "transition-[opacity,translate,scale] duration-160 ease-[var(--peal-ease-out)] " +
-          "data-[starting-style]:translate-y-1 data-[starting-style]:scale-[0.97] data-[starting-style]:opacity-0 " +
-          "data-[ending-style]:translate-y-1 data-[ending-style]:scale-[0.98] data-[ending-style]:opacity-0 data-[ending-style]:duration-110",
-        popupVariants[options.variant ?? "default"],
-        options.class,
-      ),
-    ),
+    h.div.class(cn(dialogPopupClass, popupVariants[options.variant ?? "default"], options.class)),
   );
 
 export const DialogTitle = <Msg>(h: Html.H<Msg>, dialog: DialogParts, options: ClassOption = {}) =>

@@ -1288,8 +1288,9 @@ export const AgentScreen = Html.component({
       }),
       h.div.class("flex min-h-0 flex-1 overflow-hidden").children(
         h.aside
+          .attr("data-resize-continuous", "")
           .class(
-            "hidden w-[var(--peal-agent-sidebar-width,244px)] max-w-[45%] shrink-0 flex-col border-r-[0.5px] border-hairline bg-canvas tablet:flex",
+            "peal-motion-pane hidden w-[var(--peal-agent-sidebar-width,244px)] max-w-[45%] shrink-0 flex-col border-r-[0.5px] border-hairline bg-canvas tablet:flex",
           )
           .children(
             h.div

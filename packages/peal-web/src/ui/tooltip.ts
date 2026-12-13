@@ -12,6 +12,7 @@ import {
   type ButtonVariant,
 } from "#ui/button";
 import { Kbd } from "#ui/kbd";
+import { overlayPositionerClass } from "#ui/surface";
 
 export type TooltipParts = Component.Headless.Parts<typeof KitTooltip>;
 
@@ -27,8 +28,8 @@ export const TooltipPositioner = <Msg>(
   tooltip.positioner(
     h.div.class(
       cn(
-        "pointer-events-none z-50 m-0 overflow-visible border-0 bg-transparent p-0 outline-none " +
-          "transition-[display,overlay] transition-discrete duration-100 " +
+        overlayPositionerClass,
+        "pointer-events-none transition-[display,overlay] transition-discrete duration-[var(--peal-duration-fast)] " +
           "has-[[data-instant]]:transition-none",
         options.class,
       ),
@@ -50,11 +51,11 @@ export const TooltipPopup = <Msg>(
         "flex origin-[var(--transform-origin)] items-center gap-2 rounded-control " +
           "border-[0.5px] border-overlay bg-surface-overlay px-2.5 py-1 text-xs " +
           "font-[450] whitespace-nowrap text-ink-secondary shadow-popover outline-none select-none " +
-          "transition-[opacity,translate,scale] duration-140 ease-[var(--peal-ease-out)] " +
+          "transition-[opacity,translate,scale] duration-[var(--peal-duration-normal)] ease-[var(--peal-ease-out)] " +
           "starting:scale-[0.96] starting:opacity-0 " +
           "data-[side=bottom]:starting:-translate-y-0.5 data-[side=top]:starting:translate-y-0.5 " +
           "data-[side=right]:starting:-translate-x-0.5 data-[side=left]:starting:translate-x-0.5 " +
-          "data-[closed]:scale-[0.96] data-[closed]:opacity-0 data-[closed]:duration-100 " +
+          "data-[closed]:scale-[0.96] data-[closed]:opacity-0 data-[closed]:duration-[var(--peal-duration-fast)] " +
           "data-[instant]:transition-none",
         options.class,
       ),
