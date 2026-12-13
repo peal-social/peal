@@ -130,7 +130,7 @@
   /* Borders (0.5px layout hairlines + >= 3:1 SC 1.4.11 form control border) */
   --peal-border-hairline: lch(17.871% 7.768 282.863);
   --peal-border-subtle: lch(21.471% 7.768 282.863);
-  --peal-border-control: #666b7a;
+  --peal-border-control: #6b7080;
   --peal-border-overlay: lch(31.871% 8.268 282.863);
   --peal-border-kbd: lch(25.871% 8.268 282.863);
 

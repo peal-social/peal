@@ -12,9 +12,25 @@ import {
   TabletSidebarDrawer,
 } from "#shell/Navigation";
 import { WorkspaceSummarySchema } from "#shell/providers";
+import { isHomeWorkspaceSection } from "#shell/sections";
 import { ShortcutSheet } from "#shell/ShortcutSheet";
 
 const MainContentRef = Html.ref("MainContent", "main");
+
+/**
+ * Shared accessible `"Skip to content"` bypass link targeting `#main-content`.
+ * Rendered by `AppShell` on standard workspace screens and by `SettingsScreen`
+ * directly before `<nav aria-label="Settings">` in dedicated Settings mode.
+ */
+export const skipToContentLink = <Msg>(h: Html.H<Msg>, onSkip: Msg) =>
+  h.a
+    .attrs({ href: "#main-content" })
+    .class(
+      "sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 " +
+        "focus:rounded-control focus:bg-brand focus:px-3 focus:py-1.5 focus:text-xs focus:font-medium focus:text-brand-foreground",
+    )
+    .on("click", onSkip, { preventDefault: true })
+    .children(t("app.skipToContent"));
 
 const AppShellProps = Schema.Struct({
   workspace: Schema.String,
@@ -58,23 +74,18 @@ export const AppShell = Html.component({
       ...(h.props.workspaces === undefined ? {} : { workspaces: h.props.workspaces }),
     };
 
-    const showDesktopSidebar =
-      h.props.activeSection !== "inbox" && h.props.activeSection !== "agent";
+    const isSettingsMode = h.props.activeSection === "settings";
+    const showDesktopSidebar = isHomeWorkspaceSection(h.props.activeSection);
 
     return h.div.class("flex h-dvh w-full overflow-hidden bg-chrome text-ink-primary").children(
-      h.a
-        .attrs({ href: "#main-content" })
-        .class(
-          "sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 " +
-            "focus:rounded-control focus:bg-brand focus:px-3 focus:py-1.5 focus:text-xs focus:font-medium focus:text-brand-foreground",
-        )
-        .on("click", AppShellMessage.SkippedToMain(), { preventDefault: true })
-        .children(t("app.skipToContent")),
-      DesktopRail(h, { key: "desktop-rail", props: navProps }),
+      isSettingsMode ? undefined : skipToContentLink(h, AppShellMessage.SkippedToMain()),
+      isSettingsMode ? undefined : DesktopRail(h, { key: "desktop-rail", props: navProps }),
       showDesktopSidebar
         ? DesktopSidebar(h, { key: "desktop-sidebar", props: navProps })
         : undefined,
-      TabletSidebarDrawer(h, { key: "tablet-drawer", props: navProps }),
+      isSettingsMode
+        ? undefined
+        : TabletSidebarDrawer(h, { key: "tablet-drawer", props: navProps }),
       // Mount CommandPaletteIsland and ShortcutSheet before `<main>` so shell
       // sequences always take precedence over single-key screen shortcuts.
       CommandPaletteIsland(h, {
@@ -87,17 +98,21 @@ export const AppShell = Html.component({
       }),
       ShortcutSheet(h, { key: "shortcut-sheet" }),
       CustomizeSidebarDialog(h, { key: "customize-sidebar-dialog" }),
-      h.main
-        .ref(MainContentRef)
-        .id("main-content")
-        .attrs({ tabindex: "-1" })
-        .class(
-          "relative flex min-w-0 flex-1 flex-col overflow-hidden bg-canvas outline-none " +
-            "sidebar:my-2 sidebar:mr-2 sidebar:rounded-canvas sidebar:border-[0.5px] " +
-            "sidebar:border-hairline sidebar:shadow-canvas",
-        )
-        .children(h.slots.main),
-      MobileBottomDock(h, { key: "mobile-dock", props: navProps }),
+      isSettingsMode
+        ? h.div
+            .class("relative flex min-w-0 flex-1 flex-col overflow-hidden bg-chrome")
+            .children(h.slots.main)
+        : h.main
+            .ref(MainContentRef)
+            .id("main-content")
+            .attrs({ tabindex: "-1" })
+            .class(
+              "relative flex min-w-0 flex-1 flex-col overflow-hidden bg-canvas outline-none " +
+                "sidebar:my-2 sidebar:mr-2 sidebar:rounded-canvas sidebar:border-[0.5px] " +
+                "sidebar:border-hairline sidebar:shadow-canvas",
+            )
+            .children(h.slots.main),
+      isSettingsMode ? undefined : MobileBottomDock(h, { key: "mobile-dock", props: navProps }),
     );
   },
 });

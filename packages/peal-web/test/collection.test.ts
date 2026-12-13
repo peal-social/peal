@@ -426,6 +426,15 @@ describe("peal-web collection UI interactions", () => {
         yield* play.expect(HtmlLocator.role("complementary")).toHaveCount(1);
         yield* play.expect(HtmlLocator.role("dialog")).toHaveCount(0);
 
+        // Dragging the desktop inspector handle past collapseThreshold closes it cleanly
+        yield* play.fire(
+          HtmlLocator.role("separator", { name: "Resize details panel" }),
+          "peal-collapse",
+        );
+        yield* play.expect(HtmlLocator.role("complementary")).toHaveCount(0);
+        yield* play.press("i", { meta: true });
+        yield* play.expect(HtmlLocator.role("complementary")).toHaveCount(1);
+
         // Switch viewport media query below 1024px -> transitions live to accessible Drawer dialog
         yield* TestMediaQueries.set(DESKTOP_SPLIT_QUERY, false);
         yield* TestHost.settle;

@@ -47,6 +47,7 @@ import {
   WorkspaceSummarySchema,
 } from "#shell/providers";
 import {
+  isHomeWorkspaceSection,
   sectionSpecById,
   type SidebarConfig,
   type SidebarGroupId,
@@ -76,9 +77,6 @@ const SIDEBAR_WIDTH_STORAGE_KEY = "peal.sidebarWidth";
 const SIDEBAR_DEFAULT_WIDTH = 244;
 const SIDEBAR_COLLAPSE_THRESHOLD = 110;
 const EXPAND_SIDEBAR_TRIGGER_ID = "peal-expand-sidebar-trigger";
-
-const isHomeWorkspaceSection = (section: WorkspaceSection | null): boolean =>
-  section !== null && section !== "inbox" && section !== "agent";
 
 const SupportIdentitySchema = Schema.Struct({
   userId: Schema.String,

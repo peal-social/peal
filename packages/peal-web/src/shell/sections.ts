@@ -89,6 +89,17 @@ export const sectionSpecById: Readonly<Record<WorkspaceSection, WorkspaceSection
     Record<WorkspaceSection, WorkspaceSectionSpec>
   >;
 
+/**
+ * True for Home-scoped sections that render the contextual desktop sidebar
+ * (Inbox, Agent, and Settings use their own dedicated full-focus layouts).
+ */
+export const isHomeWorkspaceSection = (section: WorkspaceSection | null | undefined): boolean =>
+  section !== null &&
+  section !== undefined &&
+  section !== "inbox" &&
+  section !== "agent" &&
+  section !== "settings";
+
 const SIDEBAR_SECTION_IDS = ["posts", "channels", "media", "analytics", "settings"] as const;
 const SIDEBAR_GROUP_IDS = ["personal", "workspace"] as const;
 

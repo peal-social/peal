@@ -30,7 +30,7 @@ import {
   ThemeProvider,
   WorkspaceSummarySchema,
 } from "#shell/providers";
-import { workspaceSections } from "#shell/sections";
+import { isHomeWorkspaceSection, workspaceSections } from "#shell/sections";
 import { DialogBackdrop, DialogPopup, DialogTitle, DialogViewport } from "#ui/dialog";
 import { Kbd } from "#ui/kbd";
 
@@ -550,8 +550,7 @@ export const CommandPaletteIsland = Html.component({
     },
     ToggledSidebarFromPalette: ($) => {
       const closed = $.send(ShellUiProvider, ShellUiMessage.ClosePalette());
-      const canToggle =
-        $.model.isDesktop && $.props.activeSection !== "inbox" && $.props.activeSection !== "agent";
+      const canToggle = $.model.isDesktop && isHomeWorkspaceSection($.props.activeSection);
       return canToggle
         ? closed.send(ShellUiProvider, ShellUiMessage.ToggleDesktopSidebar())
         : closed;
@@ -615,8 +614,7 @@ export const CommandPaletteIsland = Html.component({
     const { paletteOpen, paletteOpenSeq } = h.reads.shell;
     const isDark = h.reads.theme === "dark";
     const isSignedIn = h.reads.auth?.status === "signed-in";
-    const canToggleSidebar =
-      model.isDesktop && h.props.activeSection !== "inbox" && h.props.activeSection !== "agent";
+    const canToggleSidebar = model.isDesktop && isHomeWorkspaceSection(h.props.activeSection);
 
     return Dialog(h, {
       key: "command-palette-dialog",

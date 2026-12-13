@@ -214,6 +214,9 @@ export const ShellUiProvider = Component.define({
   }),
   update: {
     SetMobileDrawerOpen: ($, { open }) => {
+      if (!open && !$.model.mobileDrawerOpen) {
+        return $.model;
+      }
       const next = $.evolve({
         mobileDrawerOpen: open,
         ...(open
