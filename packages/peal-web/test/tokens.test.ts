@@ -148,11 +148,22 @@ describe("peal-web design tokens WCAG 2.1 AA contrast", () => {
       expect(contrastRatio(fg, bg), `${name} ${textKey} on ${bgKey}`).toBeGreaterThanOrEqual(4.5);
     }
 
-    // Form control border >= 3:1 against canvas (WCAG SC 1.4.11)
+    const chrome = parseColor(get("--peal-chrome"), canvas);
+
+    // Form control border >= 3:1 against canvas, subtle cards, and chrome (WCAG SC 1.4.11)
     const controlBorder = parseColor(get("--peal-border-control"), canvas);
-    expect(contrastRatio(controlBorder, canvas), `${name} control border`).toBeGreaterThanOrEqual(
-      3,
-    );
+    expect(
+      contrastRatio(controlBorder, canvas),
+      `${name} control border on canvas`,
+    ).toBeGreaterThanOrEqual(3);
+    expect(
+      contrastRatio(controlBorder, subtle),
+      `${name} control border on subtle`,
+    ).toBeGreaterThanOrEqual(3);
+    expect(
+      contrastRatio(controlBorder, chrome),
+      `${name} control border on chrome`,
+    ).toBeGreaterThanOrEqual(3);
   };
 
   it("satisfies WCAG 2.1 AA contrast in Light mode and anchors Peal brand accent", () => {

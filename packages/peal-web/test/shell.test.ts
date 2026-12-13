@@ -978,6 +978,58 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
         yield* play
           .expect(HtmlLocator.role("navigation", { name: "Workspace navigation" }))
           .toHaveCount(1);
+
+        // Entering Settings from open hover-peek / drag-collapse clears peek & omits "Toggle sidebar" in Command Palette
+        yield* play.press("g");
+        yield* play.press("s");
+        yield* play.expect(HtmlLocator.role("heading", { name: "General" })).toHaveText("General");
+        yield* play.press("k", { meta: true });
+        yield* play.type(
+          HtmlLocator.role("combobox", { name: "Command palette" }),
+          "Toggle sidebar",
+        );
+        yield* play.expect(HtmlLocator.role("option", { name: /Toggle sidebar/u })).toHaveCount(0);
+        yield* play.press("k", { meta: true, modal: true });
+        yield* play.click(HtmlLocator.role("link", { name: "Back to app" }));
+        yield* play.expect(HtmlLocator.role("heading", { name: "Posts" })).toHaveText("Posts");
+        yield* play
+          .expect(HtmlLocator.role("navigation", { name: "Workspace navigation" }))
+          .toHaveCount(0);
+
+        // Entering Settings via external Router navigation while TabletSidebarDrawer is open clears mobileDrawerOpen
+        yield* play.click(HtmlLocator.role("button", { name: "Open navigation menu" }));
+        yield* play
+          .expect(HtmlLocator.role("dialog", { name: "Workspace navigation" }))
+          .toHaveCount(1);
+        const router = yield* Router.Router;
+        yield* router.push(
+          AppRoute.WorkspaceSettings({ params: { workspace: "studio" }, search: {} }),
+        );
+        yield* TestHost.settle;
+        yield* play.expect(HtmlLocator.role("heading", { name: "General" })).toHaveText("General");
+        yield* play.click(HtmlLocator.role("link", { name: "Back to app" }));
+        yield* play.expect(HtmlLocator.role("heading", { name: "Posts" })).toHaveText("Posts");
+        yield* play
+          .expect(HtmlLocator.role("dialog", { name: "Workspace navigation" }))
+          .toHaveCount(0);
+
+        // Drag-collapse (`peekSuppressed`) -> Settings -> Back to app clears suppression so fresh hover-peek works
+        yield* play.click(HtmlLocator.role("button", { name: "Show sidebar" }));
+        yield* play.fire(
+          HtmlLocator.role("separator", { name: "Resize sidebar" }),
+          "peal-collapse",
+        );
+        yield* play.press("g");
+        yield* play.press("s");
+        yield* play.expect(HtmlLocator.role("heading", { name: "General" })).toHaveText("General");
+        yield* play.click(HtmlLocator.role("link", { name: "Back to app" }));
+        yield* play.expect(HtmlLocator.role("heading", { name: "Posts" })).toHaveText("Posts");
+        yield* play.fire(Locator.attr("data-sidebar-peek-hotzone", "true"), "pointerenter", {
+          pointerType: "mouse",
+        });
+        yield* play
+          .expect(HtmlLocator.role("navigation", { name: "Workspace navigation" }))
+          .toHaveCount(1);
       }).pipe(
         Effect.provide([
           TestHost.layer(),

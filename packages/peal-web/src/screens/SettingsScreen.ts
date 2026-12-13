@@ -7,7 +7,7 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { Command, Router, Subscription, UiSchema, type View } from "effect/ui";
-import { Html, HtmlSubscription } from "effect/ui/html";
+import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html";
 import { makeTabs } from "effect/ui/kit";
 import {
   Bell,
@@ -65,6 +65,7 @@ import { formatShortDate } from "#lib/intl-cache";
 import { ThemeModeSchema } from "#lib/theme";
 import { UrlSearchSync } from "#lib/url-search-sync";
 import { AppRoute, sectionHref, sectionRoute } from "#routes";
+import { skipToContentLink } from "#shell/AppShell";
 import { DESKTOP_SIDEBAR_QUERY } from "#shell/Navigation";
 import { ShellUiMessage, ShellUiProvider, ThemeMessage, ThemeProvider } from "#shell/providers";
 import { AccessUI, BillingUI, NotificationsUI, WebhooksUI } from "#sync/domain";
@@ -189,7 +190,7 @@ const settingsGroups: ReadonlyArray<{
   },
   {
     id: "workspace",
-    labelKey: "settings.group.workspace",
+    labelKey: "nav.workspace",
     items: settingsTabs.filter((tab) => tab.group === "workspace"),
   },
 ];
@@ -206,16 +207,19 @@ const normalizeSettingsTab = (raw: string | null | undefined): SettingsTab =>
     : "general";
 
 const filterSettingsTabs = (query: string): ReadonlyArray<SettingsTabSpec> => {
-  const needle = query.trim().toLowerCase();
-  if (needle === "") {
+  const tokens = query
+    .trim()
+    .toLowerCase()
+    .split(/\s+/u)
+    .filter((token) => token !== "");
+  if (tokens.length === 0) {
     return settingsTabs;
   }
-  return settingsTabs.filter(
-    (tab) =>
-      t(tab.labelKey).toLowerCase().includes(needle) ||
-      t(tab.descriptionKey).toLowerCase().includes(needle) ||
-      tab.keywords.includes(needle),
-  );
+  return settingsTabs.filter((tab) => {
+    const rawHaystack = `${t(tab.labelKey)} ${t(tab.descriptionKey)} ${tab.keywords}`.toLowerCase();
+    const haystack = `${rawHaystack} ${rawHaystack.replaceAll("-", " ")}`;
+    return tokens.every((token) => haystack.includes(token));
+  });
 };
 
 /** Shared elevated Settings card surface (`bg-surface-subtle` with 0.5px hairlines). */
@@ -247,9 +251,6 @@ const settingsSection = <Msg>(
         ),
       ...children,
     );
-
-const cardSwitchClass =
-  "rounded-none border-0 bg-transparent px-4 py-3.5 text-[13px] hover:bg-surface-active/45";
 
 const roleLabelKey: Readonly<Record<Role, MessageKey>> = {
   owner: "settings.role.owner",
@@ -498,7 +499,7 @@ const SettingsPreferencesTab = Html.component({
               "transition-[background-color,border-color,box-shadow] duration-150 ease-[var(--peal-ease-out)]",
             options.active
               ? "border-brand bg-canvas shadow-xs"
-              : "border-hairline bg-canvas/60 hover:border-subtle hover:bg-canvas",
+              : "border-subtle bg-canvas hover:border-control",
           ),
         )
         .on("click", PreferencesTabMsg.SelectedTheme({ theme: options.mode }))
@@ -508,7 +509,7 @@ const SettingsPreferencesTab = Html.component({
             .attr("aria-hidden", "true")
             .class(
               cn(
-                "flex h-16 w-full overflow-hidden rounded-[6px] border-[0.5px] border-hairline p-1.5",
+                "flex h-16 w-full overflow-hidden rounded-[6px] border-[0.5px] border-subtle p-1.5",
                 options.chromeBg,
               ),
             )
@@ -523,7 +524,7 @@ const SettingsPreferencesTab = Html.component({
               h.div
                 .class(
                   cn(
-                    "flex flex-1 flex-col gap-1.5 rounded-[4px] border-[0.5px] border-hairline p-1.5",
+                    "flex flex-1 flex-col gap-1.5 rounded-[4px] border-[0.5px] border-subtle p-1.5",
                     options.canvasBg,
                   ),
                 )
@@ -632,7 +633,7 @@ const SettingsPreferencesTab = Html.component({
                 .children(
                   h.span
                     .class("text-[13px] font-medium text-ink-primary")
-                    .children(t("settings.preferences.shortcutsLabel")),
+                    .children(t("shortcuts.title")),
                   h.span
                     .class("text-xs text-ink-tertiary")
                     .children(t("settings.preferences.shortcutsHint")),
@@ -844,7 +845,7 @@ const SettingsGeneralTab = Html.component({
             hint: t("settings.general.twoStepHint"),
             checked: twoStepRequired,
             disabled: model.savingTwoStep,
-            class: cardSwitchClass,
+            variant: "row",
             onToggle: GeneralTabMsg.ToggledTwoStep({ nextRequired: !twoStepRequired }),
           }),
         ),
@@ -1184,7 +1185,7 @@ const SettingsMembersTab = Html.component({
                 h.div.class("flex shrink-0 items-center gap-2").children(
                   h.select
                     .attrs({
-                      "aria-label": `${t("settings.members.roleLabel")} ${dir?.name ?? rawUserId}`,
+                      "aria-label": `${t("settings.members.roleLabel")} ${displayName}`,
                     })
                     .value(memberRole)
                     .class(
@@ -2004,7 +2005,7 @@ const SettingsNotificationsTab = Html.component({
         ToggleSwitchRow(h, {
           label: t("settings.notifications.everyPost"),
           checked: choices.everyPost,
-          class: cardSwitchClass,
+          variant: "row",
           onToggle: NotificationsTabMsg.ToggledEveryPost({ nextValue: !choices.everyPost }),
         }),
       ),
@@ -2018,7 +2019,7 @@ const SettingsNotificationsTab = Html.component({
             ToggleSwitchRow(h, {
               label: t(item.labelKey),
               checked: choices.email[item.key],
-              class: cardSwitchClass,
+              variant: "row",
               onToggle: NotificationsTabMsg.ToggledEmail({
                 category: item.key,
                 nextValue: !choices.email[item.key],
@@ -2061,21 +2062,27 @@ const SettingsBillingStanding = Html.component({
   },
   view: (h) => {
     if (isMissingPermissionResult(h.queries.standing)) {
-      return h.p
-        .class(
-          "m-0 rounded-control border-[0.5px] border-hairline bg-surface-subtle p-3 text-xs text-ink-secondary",
-        )
-        .children(t("settings.error.permission"));
+      return settingsCard(
+        h,
+        h.p
+          .class("m-0 px-4 py-3.5 text-xs text-ink-secondary")
+          .children(t("settings.error.permission")),
+      );
     }
     const standingSnap = Option.getOrUndefined(AsyncResult.value(h.queries.standing));
     if (AsyncResult.isFailure(h.queries.standing) && standingSnap === undefined) {
       return h.p
         .attrs({ role: "alert" })
-        .class("m-0 rounded-control bg-danger-soft p-3 text-xs text-danger-text")
+        .class("m-0 rounded-canvas bg-danger-soft px-4 py-3.5 text-xs text-danger-text")
         .children(t("settings.billing.loadError"));
     }
     if (standingSnap === undefined) {
-      return h.p.class("m-0 text-xs text-ink-tertiary").children(t("settings.billing.loading"));
+      return settingsCard(
+        h,
+        h.p
+          .class("m-0 px-4 py-3.5 text-xs text-ink-tertiary")
+          .children(t("settings.billing.loading")),
+      );
     }
     const standing = Option.getOrElse(standingSnap.state, () => ({
       plan: "free" as const,
@@ -2198,6 +2205,9 @@ const SettingsBillingTab = Html.component({
 // Settings screen shell (full WAI-ARIA APG Tabs + per-tab stream isolation)
 // ---------------------------------------------------------------------------
 
+const SettingsMainRef = Html.ref("SettingsMain", "main");
+const SettingsSearchInputRef = Html.ref("SettingsSearchInput", "input");
+
 const SettingsScreenProps = Schema.Struct({
   workspace: Schema.String,
   workspaceId: WorkspaceId,
@@ -2218,7 +2228,8 @@ const SettingsScreenModel = Schema.Struct({
 const SettingsScreenMsg = UiSchema.TaggedEnum({
   SyncedExternalSearch: { view: Schema.NullOr(Schema.String) },
   MediaChanged: { isDesktop: Schema.Boolean },
-  DismissedShellPeek: {},
+  DismissedShellChrome: {},
+  SkippedToMain: {},
   BackToApp: {},
   SelectedTab: { tab: SettingsTabSchema, clearSearch: Schema.Boolean },
   SearchChanged: { value: Schema.String },
@@ -2241,8 +2252,8 @@ const SettingsScreenEvents = UiSchema.TaggedEnum({
 /**
  * Dedicated full-focus Settings shell (`200px` chrome sidebar with `< Back to app`,
  * live `"Search settings…"` filter, and grouped Account / Workspace navigation
- * beside a centered `640px` inset rounded settings canvas). Mounts only the
- * active page's isolated `restore: false` component and Domain stream(s).
+ * beside a centered `640px` inset rounded settings `<main>` canvas). Mounts only
+ * the active page's isolated `restore: false` component and Domain stream(s).
  */
 export const SettingsScreen = Html.component({
   name: "SettingsScreen",
@@ -2267,32 +2278,45 @@ export const SettingsScreen = Html.component({
         ? $.model
         : $.evolve({
             activeTab: nextTab,
+            searchQuery: "",
             errorBanner: null,
             statusBanner: null,
           });
     },
     MediaChanged: ($, { isDesktop }) =>
       $.model.isDesktop === isDesktop ? $.model : $.evolve({ isDesktop }),
-    DismissedShellPeek: ($) => $.send(ShellUiProvider, ShellUiMessage.PeekSidebarDismissed()),
+    DismissedShellChrome: ($) =>
+      $.send(ShellUiProvider, ShellUiMessage.PeekSidebarDismissed()).send(
+        ShellUiProvider,
+        ShellUiMessage.SetMobileDrawerOpen({ open: false }),
+      ),
+    SkippedToMain: ($) =>
+      $.run(HtmlCommand.Focus.make({ ref: SettingsMainRef }).pipe(Command.asNoop)),
     BackToApp: ($) =>
       $.run(Router.push(AppRoute, sectionRoute($.props.workspace, "posts")).pipe(Command.asNoop)),
-    SelectedTab: ($, { tab, clearSearch }) =>
-      $.evolve({
+    SelectedTab: ($, { tab, clearSearch }) => {
+      const navCmd = Router.replace(
+        AppRoute,
+        AppRoute.WorkspaceSettings({
+          params: { workspace: $.props.workspace },
+          search: tab === "general" ? {} : { view: tab },
+        }),
+      ).pipe(Command.asNoop);
+      const next = $.evolve({
         activeTab: tab,
         searchQuery: clearSearch ? "" : $.model.searchQuery,
         errorBanner: null,
         statusBanner: null,
-      }).run(
-        Router.replace(
-          AppRoute,
-          AppRoute.WorkspaceSettings({
-            params: { workspace: $.props.workspace },
-            search: tab === "general" ? {} : { view: tab },
-          }),
-        ).pipe(Command.asNoop),
-      ),
+      });
+      return clearSearch
+        ? next.run(navCmd, HtmlCommand.Focus.make({ ref: SettingsMainRef }).pipe(Command.asNoop))
+        : next.run(navCmd);
+    },
     SearchChanged: ($, { value }) => $.evolve({ searchQuery: value }),
     SearchSubmitted: ($) => {
+      if ($.model.searchQuery.trim() === "") {
+        return $.model;
+      }
       const first = filterSettingsTabs($.model.searchQuery)[0];
       if (first === undefined) {
         return $.model;
@@ -2310,9 +2334,15 @@ export const SettingsScreen = Html.component({
             search: first.id === "general" ? {} : { view: first.id },
           }),
         ).pipe(Command.asNoop),
+        HtmlCommand.Focus.make({ ref: SettingsMainRef }).pipe(Command.asNoop),
       );
     },
-    SearchCleared: ($) => ($.model.searchQuery === "" ? $.model : $.evolve({ searchQuery: "" })),
+    SearchCleared: ($) =>
+      $.model.searchQuery === ""
+        ? $.model
+        : $.evolve({ searchQuery: "" }).run(
+            HtmlCommand.Focus.make({ ref: SettingsSearchInputRef }).pipe(Command.asNoop),
+          ),
     BannerChanged: ($, { status, error }) => $.evolve({ statusBanner: status, errorBanner: error }),
     WorkspaceUpdated: ($) => $.emit(SettingsScreenEvents.WorkspaceUpdated()),
     DetectedDenial: ($, { tag }) => {
@@ -2331,8 +2361,8 @@ export const SettingsScreen = Html.component({
   },
   subscriptions: () => [
     Subscription.make(
-      "dismiss-shell-peek-on-settings",
-      Stream.make(SettingsScreenMsg.DismissedShellPeek()),
+      "dismiss-shell-chrome-on-settings",
+      Stream.make(SettingsScreenMsg.DismissedShellChrome()),
     ),
     HtmlSubscription.onMediaQuery(DESKTOP_SIDEBAR_QUERY, (isDesktop) =>
       SettingsScreenMsg.MediaChanged({ isDesktop }),
@@ -2402,12 +2432,15 @@ export const SettingsScreen = Html.component({
     };
 
     const activeSpec = settingsTabById[model.activeTab];
+    const hasSearchInput = model.searchQuery !== "";
     const trimmedSearch = model.searchQuery.trim();
     const isSearching = trimmedSearch !== "";
     const matchedTabs = isSearching ? filterSettingsTabs(trimmedSearch) : settingsTabs;
+    const isSearchEmpty = isSearching && matchedTabs.length === 0;
     const backHref = sectionHref(h.props.workspace, "posts");
 
     return h.div.class("flex min-h-0 flex-1 flex-col").children(
+      skipToContentLink(h, SettingsScreenMsg.SkippedToMain()),
       UrlSearchSync(h, {
         key: `settings-url-sync-${h.props.initialView ?? ""}`,
         props: { view: h.props.initialView ?? null },
@@ -2445,10 +2478,10 @@ export const SettingsScreen = Html.component({
                     h.a
                       .attrs({ href: backHref })
                       .class(
-                        "inline-flex h-7 items-center gap-1.5 self-start rounded-control px-1.5 " +
-                          "text-[13px] font-medium text-ink-secondary no-underline " +
+                        "inline-flex h-8 shrink-0 items-center gap-1.5 self-start rounded-control px-1.5 " +
+                          "text-[13px] font-medium whitespace-nowrap text-ink-secondary no-underline " +
                           "transition-[background-color,color] duration-150 ease-[var(--peal-ease-out)] " +
-                          "hover:bg-surface-active/60 hover:text-ink-primary",
+                          "hover:bg-surface-active/60 hover:text-ink-primary sidebar:h-7",
                       )
                       .on(
                         "click",
@@ -2467,101 +2500,115 @@ export const SettingsScreen = Html.component({
                         t("settings.backToApp"),
                       ),
                     h.form
-                      .class("relative flex flex-1 items-center sidebar:flex-none")
+                      .class("relative flex min-w-0 flex-1 items-center sidebar:flex-none")
                       .on("submit", SettingsScreenMsg.SearchSubmitted(), { preventDefault: true })
                       .children(
                         icon(h, Search, {
                           class: "pointer-events-none absolute left-2.5 size-3.5 text-ink-tertiary",
                         }),
                         h.input
+                          .ref(SettingsSearchInputRef)
                           .attrs({
                             type: "search",
+                            name: "settings-search",
                             placeholder: t("settings.searchPlaceholder"),
                             "aria-label": t("settings.searchPlaceholder"),
                           })
                           .value(model.searchQuery)
                           .class(
-                            "h-7 w-full rounded-full border-[0.5px] border-subtle bg-surface-control " +
-                              "pr-7 pl-7 text-xs text-ink-primary placeholder:text-ink-tertiary " +
-                              "outline-none transition-[border-color,box-shadow] duration-120 " +
-                              "focus:border-brand focus:ring-2 focus:ring-focus-ring [&::-webkit-search-cancel-button]:hidden",
+                            "h-8 w-full min-w-0 rounded-full border border-control bg-canvas " +
+                              "pr-8 pl-7 text-xs text-ink-primary placeholder:text-ink-tertiary " +
+                              "transition-[border-color,background-color] duration-120 " +
+                              "focus-visible:border-brand focus-visible:outline-[1.5px] focus-visible:outline-offset-0 " +
+                              "focus-visible:outline-[var(--peal-focus-ring)] sidebar:h-7 [&::-webkit-search-cancel-button]:hidden",
                           )
                           .on("input", ({ value }) => SettingsScreenMsg.SearchChanged({ value }))
-                          .on("keydown", (event) =>
-                            event.key === "Escape" && isSearching
-                              ? SettingsScreenMsg.SearchCleared()
-                              : undefined,
+                          .on(
+                            "keydown",
+                            (event) =>
+                              event.key === "Escape" && hasSearchInput
+                                ? SettingsScreenMsg.SearchCleared()
+                                : undefined,
+                            { preventDefault: true },
                           ),
-                        isSearching
+                        hasSearchInput
                           ? h.button
                               .attrs({
                                 type: "button",
                                 "aria-label": t("settings.searchClear"),
                               })
                               .class(
-                                "absolute right-1.5 inline-flex size-4 cursor-pointer items-center justify-center " +
+                                "absolute right-0.5 inline-flex size-6 cursor-pointer items-center justify-center " +
                                   "rounded-full text-ink-tertiary hover:bg-surface-active hover:text-ink-primary",
                               )
                               .on("click", SettingsScreenMsg.SearchCleared())
-                              .children(icon(h, X, { class: "size-2.5" }))
+                              .children(icon(h, X, { class: "size-3" }))
                           : undefined,
                       ),
                   ),
-                // Search results view (when filtering)
-                isSearching
+                // Keep live status node mounted so screen readers reliably announce empty search results
+                h.p
+                  .attrs({ role: "status", "aria-live": "polite", "aria-atomic": "true" })
+                  .class(
+                    cn(
+                      "m-0 text-xs text-ink-tertiary",
+                      isSearchEmpty ? "px-5 pb-2.5 sidebar:px-4 sidebar:py-2" : "sr-only",
+                    ),
+                  )
+                  .children(isSearchEmpty ? t("settings.searchEmpty") : undefined),
+                // Search results view (when filtering with matches)
+                isSearching && matchedTabs.length > 0
                   ? h.div
                       .attrs({
                         role: "region",
-                        "aria-label": t("settings.searchPlaceholder"),
+                        "aria-label": t("settings.searchResults"),
                       })
                       .class(
-                        "flex flex-row gap-1 overflow-x-auto px-3 pb-2.5 sidebar:flex-1 sidebar:flex-col sidebar:overflow-y-auto sidebar:px-2 sidebar:py-1",
+                        "flex flex-row gap-1 overflow-x-auto px-3 pt-1 pb-2.5 " +
+                          "sidebar:flex-1 sidebar:flex-col sidebar:overflow-y-auto sidebar:px-2 sidebar:py-1",
                       )
                       .children(
-                        ...(matchedTabs.length === 0
-                          ? [
-                              h.p
-                                .class("m-0 px-2 py-2 text-xs text-ink-tertiary")
-                                .children(t("settings.searchEmpty")),
-                            ]
-                          : matchedTabs.map((spec) =>
-                              h.button
-                                .key(`settings-search-${spec.id}`)
-                                .attrs({ type: "button" })
-                                .class(
-                                  cn(
-                                    "flex shrink-0 cursor-pointer items-center gap-2 rounded-control px-2 py-1.5 text-left " +
-                                      "transition-[background-color,color] duration-120 sidebar:w-full",
-                                    model.activeTab === spec.id
-                                      ? "bg-surface-active font-medium text-ink-primary"
-                                      : "text-ink-secondary hover:bg-surface-active/60 hover:text-ink-primary",
-                                  ),
-                                )
-                                .on(
-                                  "click",
-                                  SettingsScreenMsg.SelectedTab({
-                                    tab: spec.id,
-                                    clearSearch: true,
-                                  }),
-                                )
+                        ...matchedTabs.map((spec) =>
+                          h.button
+                            .key(`settings-search-${spec.id}`)
+                            .attrs({
+                              type: "button",
+                              "aria-current": model.activeTab === spec.id ? "page" : undefined,
+                            })
+                            .class(
+                              cn(
+                                "flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-control px-2 py-1.5 text-left " +
+                                  "transition-[background-color,color] duration-120 sidebar:h-auto sidebar:w-full",
+                                model.activeTab === spec.id
+                                  ? "bg-surface-active font-medium text-ink-primary"
+                                  : "text-ink-secondary hover:bg-surface-active/60 hover:text-ink-primary",
+                              ),
+                            )
+                            .on(
+                              "click",
+                              SettingsScreenMsg.SelectedTab({
+                                tab: spec.id,
+                                clearSearch: true,
+                              }),
+                            )
+                            .children(
+                              icon(h, spec.iconNode, {
+                                class: "size-3.5 shrink-0 text-ink-tertiary",
+                              }),
+                              h.div
+                                .class("flex min-w-0 flex-col")
                                 .children(
-                                  icon(h, spec.iconNode, {
-                                    class: "size-3.5 shrink-0 text-ink-tertiary",
-                                  }),
-                                  h.div
-                                    .class("flex min-w-0 flex-col")
-                                    .children(
-                                      h.span
-                                        .class("truncate text-[13px] leading-tight")
-                                        .children(t(spec.labelKey)),
-                                      h.span
-                                        .class(
-                                          "hidden truncate text-[11px] leading-tight text-ink-tertiary sidebar:block",
-                                        )
-                                        .children(t(spec.descriptionKey)),
-                                    ),
+                                  h.span
+                                    .class("truncate text-[13px] leading-tight")
+                                    .children(t(spec.labelKey)),
+                                  h.span
+                                    .class(
+                                      "hidden truncate text-[11px] leading-tight text-ink-tertiary sidebar:block",
+                                    )
+                                    .children(t(spec.descriptionKey)),
                                 ),
-                            )),
+                            ),
+                        ),
                       )
                   : undefined,
                 // Full grouped Settings tablist (kept in DOM while searching so panel aria-labelledby stays valid)
@@ -2571,7 +2618,7 @@ export const SettingsScreen = Html.component({
                       .attr("aria-label", t("settings.title"))
                       .class(
                         cn(
-                          "flex items-center gap-1 overflow-x-auto px-3 pb-2.5 " +
+                          "flex items-center gap-1 overflow-x-auto px-3 pt-1 pb-2.5 " +
                             "sidebar:flex-1 sidebar:flex-col sidebar:items-stretch sidebar:gap-4 sidebar:overflow-y-auto sidebar:px-2 sidebar:py-2",
                           isSearching && "hidden",
                         ),
@@ -2581,6 +2628,7 @@ export const SettingsScreen = Html.component({
                     ...settingsGroups.map((group) =>
                       h.div
                         .key(`settings-group-${group.id}`)
+                        .attr("role", "presentation")
                         .class(
                           "flex items-center gap-1 sidebar:flex-col sidebar:items-stretch sidebar:gap-0.5",
                         )
@@ -2599,13 +2647,13 @@ export const SettingsScreen = Html.component({
                                   .key(`settings-tab-${tab.id}`)
                                   .attrs({ type: "button" })
                                   .class(
-                                    "inline-flex h-7 shrink-0 cursor-pointer items-center gap-2 rounded-full px-2.5 " +
+                                    "inline-flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-full px-2.5 " +
                                       "text-xs font-medium whitespace-nowrap text-ink-secondary select-none " +
                                       "transition-[background-color,color,box-shadow] duration-120 " +
                                       "hover:bg-surface-active/60 hover:text-ink-primary " +
                                       "data-[active]:bg-surface-tab-active data-[active]:text-ink-primary " +
                                       "data-[active]:shadow-pill-ring-active " +
-                                      "sidebar:w-full sidebar:rounded-control sidebar:px-2 sidebar:text-[13px] " +
+                                      "sidebar:h-7 sidebar:w-full sidebar:rounded-control sidebar:px-2 sidebar:text-[13px] " +
                                       "sidebar:font-normal sidebar:data-[active]:bg-surface-active " +
                                       "sidebar:data-[active]:font-medium sidebar:data-[active]:shadow-none",
                                   ),
@@ -2626,10 +2674,13 @@ export const SettingsScreen = Html.component({
                     ),
                   ),
               ),
-            // Right inset rounded Settings canvas with centered 640px column
-            h.div
+            // Right inset rounded Settings `<main>` canvas with centered 640px column
+            h.main
+              .ref(SettingsMainRef)
+              .id("main-content")
+              .attrs({ tabindex: "-1" })
               .class(
-                "flex min-h-0 flex-1 flex-col overflow-hidden bg-canvas " +
+                "flex min-h-0 flex-1 flex-col overflow-hidden bg-canvas outline-none " +
                   "sidebar:my-2 sidebar:mr-2 sidebar:rounded-canvas sidebar:border-[0.5px] " +
                   "sidebar:border-hairline sidebar:shadow-canvas",
               )
@@ -2639,7 +2690,10 @@ export const SettingsScreen = Html.component({
                     value: model.activeTab,
                     element: h.div
                       .key(`settings-panel-${model.activeTab}`)
-                      .class("flex min-h-0 flex-1 flex-col overflow-y-auto"),
+                      .class(
+                        "flex min-h-0 flex-1 flex-col overflow-y-auto " +
+                          "focus-visible:outline-offset-[-1.5px] sidebar:rounded-canvas",
+                      ),
                   })
                   ?.children(
                     h.div

@@ -52,6 +52,11 @@ export const AlertBanner = <Msg>(
  * Shared WCAG 1.4.11-compliant switch row (`role="switch"` + `aria-checked`).
  * Unchecked track uses `bg-canvas` with `ring-ink-tertiary` (>= 4.9:1 across
  * Light & Dark) and an `ink-tertiary` thumb (>= 6.1:1 against `bg-canvas`).
+ *
+ * - `variant: "card"` (default): standalone bordered subtle card.
+ * - `variant: "row"`: borderless inset row meant for `divide-y-[0.5px]` cards
+ *   (omits `border-*` utility classes so parent `divide-y` hairlines paint, and
+ *   insets `:focus-visible` outline inside `overflow-hidden rounded-canvas`).
  */
 export const ToggleSwitchRow = <Msg>(
   h: Html.H<Msg>,
@@ -61,10 +66,12 @@ export const ToggleSwitchRow = <Msg>(
     readonly onToggle: Msg;
     readonly hint?: string | undefined;
     readonly disabled?: boolean | undefined;
+    readonly variant?: "card" | "row" | undefined;
     readonly class?: string | undefined;
   },
-) =>
-  h.button
+) => {
+  const isRow = options.variant === "row";
+  return h.button
     .attrs({
       type: "button",
       role: "switch",
@@ -73,9 +80,14 @@ export const ToggleSwitchRow = <Msg>(
     })
     .class(
       cn(
-        "flex w-full cursor-pointer items-center justify-between gap-3 rounded-control " +
-          "border-[0.5px] border-hairline bg-surface-subtle px-3 py-2.5 text-left text-xs text-ink-primary " +
-          "hover:bg-surface-active disabled:cursor-not-allowed disabled:opacity-50",
+        isRow
+          ? "flex w-full cursor-pointer items-center justify-between gap-3 bg-transparent px-4 py-3.5 " +
+              "text-left text-[13px] text-ink-primary first:rounded-t-canvas last:rounded-b-canvas " +
+              "hover:bg-surface-active/45 focus-visible:outline-offset-[-1.5px] " +
+              "disabled:cursor-not-allowed disabled:opacity-50"
+          : "flex w-full cursor-pointer items-center justify-between gap-3 rounded-control " +
+              "border-[0.5px] border-hairline bg-surface-subtle px-3 py-2.5 text-left text-xs text-ink-primary " +
+              "hover:bg-surface-active disabled:cursor-not-allowed disabled:opacity-50",
         options.class,
       ),
     )
@@ -87,7 +99,9 @@ export const ToggleSwitchRow = <Msg>(
           h.span.class("font-medium text-ink-primary").children(options.label),
           options.hint === undefined
             ? undefined
-            : h.span.class("text-[11px] text-ink-tertiary").children(options.hint),
+            : h.span
+                .class(isRow ? "text-xs text-ink-tertiary" : "text-[11px] text-ink-tertiary")
+                .children(options.hint),
         ),
       h.span
         .attr("aria-hidden", "true")
@@ -108,3 +122,4 @@ export const ToggleSwitchRow = <Msg>(
           ),
         ),
     );
+};
