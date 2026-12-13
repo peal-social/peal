@@ -422,7 +422,9 @@ export const CommandPaletteIsland = Html.component({
         ComposeUiProvider,
         ComposeUiMessage.RequestCompose(),
       );
-      return $.props.activeSection === "posts" || $.props.activeSection === "calendar"
+      return $.props.activeSection === "posts" ||
+        $.props.activeSection === "drafts" ||
+        $.props.activeSection === "calendar"
         ? step
         : step.run(
             Router.push(AppRoute, sectionRoute($.props.workspace, "posts")).pipe(Command.asNoop),

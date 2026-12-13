@@ -8,10 +8,18 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { Component, UiSchema } from "effect/ui";
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
+import { MemberApi as AgentApi } from "peal-domain-agent/MemberApi.api";
+import { MemberApi as AnalyticsApi } from "peal-domain-analytics/MemberApi.api";
+import { MemberApi as BillingApi } from "peal-domain-billing/MemberApi.api";
 import type { CommentRow } from "peal-domain-inbox/Comment/CommentStore";
 import type { ConversationRow } from "peal-domain-inbox/Conversation/ConversationStore";
 import { MemberApi as InboxApi } from "peal-domain-inbox/MemberApi.api";
 import type { ReviewRow } from "peal-domain-inbox/Review/Reviews.query";
+import type { AssetRow } from "peal-domain-media/Asset/AssetIndex";
+import { altTextOf, maxAltTextLength } from "peal-domain-media/Asset/Text";
+import { MemberApi as MediaApi } from "peal-domain-media/MemberApi.api";
+import { MemberApi as NotificationsApi } from "peal-domain-notifications/MemberApi.api";
+import { changed as applyEmailChange } from "peal-domain-notifications/Preferences/Email";
 import { hasChangeCallInFlight } from "peal-domain-publishing/Change/Change";
 import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
 import { PostRow } from "peal-domain-publishing/Post/PostIndex";
@@ -28,6 +36,7 @@ import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { Entry as RosterEntrySchema } from "peal-domain-social-accounts/Account/Roster.view";
 import type { Entry as RosterEntry } from "peal-domain-social-accounts/Account/Roster.view";
 import { MemberApi as SocialAccountsApi } from "peal-domain-social-accounts/MemberApi.api";
+import { MemberApi as WebhooksApi } from "peal-domain-webhooks/MemberApi.api";
 import { extractQueryDenialTag, isRejectionQueryCause } from "#sync/refusals";
 
 /**
@@ -71,11 +80,29 @@ export const headersForAccessOperation = (
     ? {}
     : { [workspaceHeader]: workspaceId };
 
+const ownerCountOf = (members: Readonly<Record<string, string>>): number =>
+  Object.values(members).filter((role) => role === "owner").length;
+
+/**
+ * Short idle TTL for Domain.View stream queries so unwatched HTTP/1.1 `watch`
+ * streams close promptly on route/inspector/tab unmount instead of holding
+ * browser per-origin connection slots for Effect UI's 5-minute default, while
+ * surviving same-frame handoffs (e.g., Posts -> Drafts) without reconnecting.
+ */
+export const VIEW_IDLE_TTL = "500 millis" as const;
+
 export const AccessUI = EffectUI.make(AccessApi, {
   staleTime: "30 seconds",
   queries: {
     Workspaces: { persist: true },
     BySlug: { persist: true },
+  },
+  views: {
+    Members: { idleTimeToLive: VIEW_IDLE_TTL },
+    Keys: { idleTimeToLive: VIEW_IDLE_TTL },
+    Closure: { idleTimeToLive: VIEW_IDLE_TTL },
+    Partnership: { idleTimeToLive: VIEW_IDLE_TTL },
+    PartnerKeys: { idleTimeToLive: VIEW_IDLE_TTL },
   },
   commands: {
     CreateWorkspace: {
@@ -83,13 +110,110 @@ export const AccessUI = EffectUI.make(AccessApi, {
       invalidates: (_args, queries) => [queries.Workspaces, queries.BySlug],
     },
     RenameWorkspace: {
-      invalidates: (_args, queries) => [queries.Workspaces, queries.BySlug],
+      optimistic: ({ input }, queries) => [
+        queries.Members.patch({ key: input.workspaceId }, (snap) => ({
+          ...snap,
+          state: Option.map(snap.state, (roster) => ({ ...roster, name: input.name })),
+        })),
+      ],
+      invalidates: (_args, queries) => [queries.Workspaces, queries.BySlug, queries.Members],
     },
     ChangeSlug: {
-      invalidates: (_args, queries) => [queries.Workspaces, queries.BySlug],
+      invalidates: (_args, queries) => [queries.Workspaces, queries.BySlug, queries.Members],
     },
     DeleteWorkspace: {
       invalidates: (_args, queries) => [queries.Workspaces, queries.BySlug],
+    },
+    RequireTwoStep: {
+      optimistic: ({ input }, queries) => [
+        queries.Members.patch({ key: input.workspaceId }, (snap) => ({
+          ...snap,
+          state: Option.map(snap.state, (roster) => ({
+            ...roster,
+            twoStepRequired: input.required,
+          })),
+        })),
+      ],
+      invalidates: (_args, queries) => [queries.Members, queries.Workspaces, queries.BySlug],
+    },
+    ChangeRole: {
+      optimistic: ({ input }, queries) => [
+        queries.Members.patch({ key: input.workspaceId }, (snap) => ({
+          ...snap,
+          state: Option.map(snap.state, (roster) => {
+            const currentRole = roster.members[input.userId];
+            if (currentRole === undefined) {
+              return roster;
+            }
+            if (
+              currentRole === "owner" &&
+              input.role !== "owner" &&
+              ownerCountOf(roster.members) <= 1
+            ) {
+              return roster;
+            }
+            return { ...roster, members: { ...roster.members, [input.userId]: input.role } };
+          }),
+        })),
+      ],
+      invalidates: (_args, queries) => [queries.Members],
+    },
+    RemoveMember: {
+      optimistic: ({ input }, queries) => [
+        queries.Members.patch({ key: input.workspaceId }, (snap) => ({
+          ...snap,
+          state: Option.map(snap.state, (roster) => {
+            const currentRole = roster.members[input.userId];
+            if (
+              currentRole === undefined ||
+              (currentRole === "owner" && ownerCountOf(roster.members) <= 1)
+            ) {
+              return roster;
+            }
+            const { [input.userId]: _removed, ...members } = roster.members;
+            return { ...roster, members };
+          }),
+        })),
+      ],
+      invalidates: (_args, queries) => [queries.Members],
+    },
+    Invite: {
+      invalidates: (_args, queries) => [queries.Members, queries.PendingInvitations],
+    },
+    CancelInvitation: {
+      optimistic: ({ input }, queries) => [
+        queries.Members.patch({ key: input.workspaceId }, (snap) => ({
+          ...snap,
+          state: Option.map(snap.state, (roster) => {
+            if (roster.invitations[input.invitationId] === undefined) {
+              return roster;
+            }
+            const { [input.invitationId]: _removed, ...invitations } = roster.invitations;
+            return { ...roster, invitations };
+          }),
+        })),
+      ],
+      invalidates: (_args, queries) => [queries.Members, queries.PendingInvitations],
+    },
+    RevokeKey: {
+      optimistic: ({ input }, queries) => [
+        queries.Keys.patchAll((snap) => ({
+          ...snap,
+          state: Option.map(snap.state, (state) => {
+            const existing = state.keys[input.keyId];
+            if (existing === undefined || existing.revokedAt !== null) {
+              return state;
+            }
+            return {
+              keys: {
+                ...state.keys,
+                [input.keyId]: { ...existing, revokedAt: DateTime.nowUnsafe() },
+              },
+            };
+          }),
+        })),
+      ],
+      invalidates: (_args, queries) => [queries.Keys],
     },
   },
 });
@@ -161,9 +285,9 @@ export const PublishingUI = EffectUI.make(PublishingApi, {
     Abilities: { persist: true },
   },
   views: {
-    Details: { persist: true },
-    TagCard: { persist: true },
-    Approvals: { persist: true },
+    Details: { persist: true, idleTimeToLive: VIEW_IDLE_TTL },
+    TagCard: { persist: true, idleTimeToLive: VIEW_IDLE_TTL },
+    Approvals: { persist: true, idleTimeToLive: VIEW_IDLE_TTL },
   },
   commands: {
     DeletePost: {
@@ -401,8 +525,8 @@ const patchRosterEntry = (
 export const SocialAccountsUI = EffectUI.make(SocialAccountsApi, {
   staleTime: "30 seconds",
   views: {
-    Roster: { persist: true },
-    Details: { persist: true },
+    Roster: { persist: true, idleTimeToLive: VIEW_IDLE_TTL },
+    Details: { persist: true, idleTimeToLive: VIEW_IDLE_TTL },
   },
   commands: {
     DisableAccount: {
@@ -603,6 +727,15 @@ export const InboxUI = EffectUI.make(InboxApi, {
     Messages: { key: (row) => row.platformMessageId, take: 50 },
     Reviews: { key: (row) => row.reviewId, take: 50 },
   },
+  views: {
+    Handling: { idleTimeToLive: VIEW_IDLE_TTL },
+    ThreadHandling: { idleTimeToLive: VIEW_IDLE_TTL },
+    Details: { idleTimeToLive: VIEW_IDLE_TTL },
+    PrivateReplies: { idleTimeToLive: VIEW_IDLE_TTL },
+    Messaging: { idleTimeToLive: VIEW_IDLE_TTL },
+    Applications: { idleTimeToLive: VIEW_IDLE_TTL },
+    Outbox: { idleTimeToLive: VIEW_IDLE_TTL },
+  },
   commands: {
     ArchiveComment: {
       optimistic: ({ input }, queries) => [
@@ -710,6 +843,273 @@ export const InboxUI = EffectUI.make(InboxApi, {
     WithdrawReviewReply: {
       invalidates: (_args, queries) => [queries.Reviews],
     },
+  },
+});
+
+const patchAssetRow = (
+  rows: ReadonlyArray<AssetRow>,
+  assetId: string,
+  update: (row: AssetRow) => AssetRow,
+): ReadonlyArray<AssetRow> => {
+  let changed = false;
+  const next = rows.map((row) => {
+    if (row.assetId !== assetId) {
+      return row;
+    }
+    const updated = update(row);
+    if (updated !== row) {
+      changed = true;
+    }
+    return updated;
+  });
+  return changed ? next : rows;
+};
+
+/**
+ * Strictly in-memory Agent domain client: personal prompts, conversation
+ * history, and approval digests must never be written to IndexedDB.
+ */
+export const AgentUI = EffectUI.make(AgentApi, {
+  staleTime: "15 seconds",
+  views: {
+    Details: { idleTimeToLive: VIEW_IDLE_TTL },
+    History: { idleTimeToLive: VIEW_IDLE_TTL },
+    PersonalSkills: { idleTimeToLive: VIEW_IDLE_TTL },
+    WorkspaceSkills: { idleTimeToLive: VIEW_IDLE_TTL },
+  },
+  commands: {
+    StartConversation: {
+      consistency: "strong",
+      invalidates: (_args, queries) => [queries.History, queries.Details],
+    },
+    SendMessage: {
+      invalidates: (_args, queries) => [queries.History, queries.Details],
+    },
+    RenameConversation: {
+      optimistic: ({ input }, queries) => [
+        queries.History.patchAll((snap) => ({
+          ...snap,
+          state: Option.map(snap.state, (history) => ({
+            listed: history.listed.map((item) =>
+              item.conversationId === input.conversationId ? { ...item, title: input.title } : item,
+            ),
+          })),
+        })),
+        queries.Details.patch({ key: input.conversationId }, (snap) => ({
+          ...snap,
+          state: Option.map(snap.state, (details) => ({ ...details, title: input.title })),
+        })),
+      ],
+      invalidates: (_args, queries) => [queries.History, queries.Details],
+    },
+    StarConversation: {
+      optimistic: ({ input }, queries) => [
+        queries.History.patchAll((snap) => ({
+          ...snap,
+          state: Option.map(snap.state, (history) => ({
+            listed: history.listed.map((item) =>
+              item.conversationId === input.conversationId
+                ? { ...item, starred: input.starred }
+                : item,
+            ),
+          })),
+        })),
+        queries.Details.patch({ key: input.conversationId }, (snap) => ({
+          ...snap,
+          state: Option.map(snap.state, (details) => ({ ...details, starred: input.starred })),
+        })),
+      ],
+      invalidates: (_args, queries) => [queries.History, queries.Details],
+    },
+    DeleteConversation: {
+      optimistic: ({ input }, queries) => [
+        queries.History.patchAll((snap) => ({
+          ...snap,
+          state: Option.map(snap.state, (history) => ({
+            listed: history.listed.filter((item) => item.conversationId !== input.conversationId),
+          })),
+        })),
+      ],
+      invalidates: (_args, queries) => [queries.History, queries.Details],
+    },
+    ApproveChange: {
+      optimistic: ({ input }, queries) => [
+        queries.Details.patch({ key: input.conversationId }, (snap) => ({
+          ...snap,
+          state: Option.map(snap.state, (details) => {
+            const current = details.approvals[input.approvalId];
+            if (
+              current === undefined ||
+              current.status !== "asked" ||
+              current.digest !== input.digest
+            ) {
+              return details;
+            }
+            return {
+              ...details,
+              approvals: {
+                ...details.approvals,
+                [input.approvalId]: { ...current, status: "approved" as const },
+              },
+            };
+          }),
+        })),
+      ],
+      invalidates: (_args, queries) => [queries.Details],
+    },
+    RejectChange: {
+      optimistic: ({ input }, queries) => [
+        queries.Details.patch({ key: input.conversationId }, (snap) => ({
+          ...snap,
+          state: Option.map(snap.state, (details) => {
+            const current = details.approvals[input.approvalId];
+            if (current === undefined || current.status !== "asked") {
+              return details;
+            }
+            return {
+              ...details,
+              approvals: {
+                ...details.approvals,
+                [input.approvalId]: { ...current, status: "rejected" as const },
+              },
+            };
+          }),
+        })),
+      ],
+      invalidates: (_args, queries) => [queries.Details],
+    },
+  },
+});
+
+/**
+ * Strictly in-memory Media domain client: signed 15-minute bucket URLs,
+ * user-supplied filenames, and alt-text personal data never persist to IndexedDB.
+ */
+export const MediaUI = EffectUI.make(MediaApi, {
+  staleTime: "15 seconds",
+  queries: {
+    List: { key: (row) => row.assetId, take: 30 },
+  },
+  views: {
+    Details: { idleTimeToLive: VIEW_IDLE_TTL },
+    Usage: { idleTimeToLive: VIEW_IDLE_TTL },
+  },
+  commands: {
+    CreateUpload: {
+      consistency: "strong",
+      invalidates: (_args, queries) => [queries.List, queries.Usage],
+    },
+    CompleteUpload: {
+      invalidates: (_args, queries) => [queries.List, queries.Details, queries.Usage],
+    },
+    DescribeAsset: {
+      optimistic: ({ input }, queries) => [
+        queries.Details.patch({ key: input.assetId }, (snap) => ({
+          ...snap,
+          state: Option.map(snap.state, (details) => {
+            const cleaned = altTextOf(input.altText);
+            if (cleaned !== null && cleaned.length > maxAltTextLength) {
+              return details;
+            }
+            return { ...details, altText: cleaned };
+          }),
+        })),
+      ],
+      invalidates: (_args, queries) => [queries.Details],
+    },
+    MarkAiGenerated: {
+      optimistic: ({ input }, queries) => [
+        queries.List.patchAll((page) => ({
+          ...page,
+          entries: patchAssetRow(page.entries, input.assetId, (row) =>
+            row.aiGenerated === input.aiGenerated
+              ? row
+              : { ...row, aiGenerated: input.aiGenerated },
+          ),
+        })),
+        queries.Details.patch({ key: input.assetId }, (snap) => ({
+          ...snap,
+          state: Option.map(snap.state, (details) =>
+            details.aiGenerated === input.aiGenerated
+              ? details
+              : { ...details, aiGenerated: input.aiGenerated },
+          ),
+        })),
+      ],
+      invalidates: (_args, queries) => [queries.List, queries.Details],
+    },
+    DeleteAsset: {
+      invalidates: (_args, queries) => [queries.List, queries.Details, queries.Usage],
+    },
+  },
+});
+
+/** Strictly in-memory Analytics domain client. */
+export const AnalyticsUI = EffectUI.make(AnalyticsApi, {
+  staleTime: "60 seconds",
+});
+
+/** Strictly in-memory Webhooks domain client. */
+export const WebhooksUI = EffectUI.make(WebhooksApi, {
+  staleTime: "30 seconds",
+  views: {
+    Endpoints: { idleTimeToLive: VIEW_IDLE_TTL },
+    Standing: { idleTimeToLive: VIEW_IDLE_TTL },
+  },
+  commands: {
+    DeleteEndpoint: {
+      optimistic: ({ input }, queries) => [
+        queries.Endpoints.patch({ key: input.workspaceId }, (snap) => ({
+          ...snap,
+          state: Option.map(snap.state, (state) => {
+            if (state.endpoints[input.endpointId] === undefined) {
+              return state;
+            }
+            const { [input.endpointId]: _removed, ...endpoints } = state.endpoints;
+            return { endpoints };
+          }),
+        })),
+      ],
+      invalidates: (_args, queries) => [queries.Endpoints],
+    },
+    SendTest: {},
+  },
+});
+
+/** Strictly in-memory Notifications domain client. */
+export const NotificationsUI = EffectUI.make(NotificationsApi, {
+  staleTime: "30 seconds",
+  views: {
+    Choices: { idleTimeToLive: VIEW_IDLE_TTL },
+  },
+  commands: {
+    ChoosePreferences: {
+      optimistic: ({ input }, queries) => [
+        queries.Choices.patch({ key: input.userId }, (snap) => ({
+          ...snap,
+          state: Option.map(snap.state, (choice) => ({
+            email:
+              input.email === undefined
+                ? choice.email
+                : applyEmailChange(choice.email, input.email),
+            everyPost: input.everyPost ?? choice.everyPost,
+          })),
+        })),
+      ],
+      invalidates: (_args, queries) => [queries.Choices],
+    },
+  },
+});
+
+/** Strictly in-memory Billing domain client: billing state is never persisted to IndexedDB. */
+export const BillingUI = EffectUI.make(BillingApi, {
+  staleTime: "60 seconds",
+  views: {
+    Standing: { idleTimeToLive: VIEW_IDLE_TTL },
+    Usage: { idleTimeToLive: VIEW_IDLE_TTL },
+    Billed: { idleTimeToLive: VIEW_IDLE_TTL },
+    AccountDays: { idleTimeToLive: VIEW_IDLE_TTL },
+    ContractRequests: { idleTimeToLive: VIEW_IDLE_TTL },
   },
 });
 
@@ -869,15 +1269,70 @@ export const makeBrowserWorkspaceDomainLayers = (options?: {
     Layer.provide(browserHttpLayer),
   );
 
-  return Layer.mergeAll(publishingLayer, socialAccountsLayer, inboxLayer);
+  const agentLayer = AgentUI.layer.pipe(
+    Layer.provide(wsHeaders),
+    Layer.provide(AgentApi.layerClientHttp(`${baseUrl}/api/rpc/agent`)),
+    Layer.provide(browserHttpLayer),
+  );
+
+  const mediaLayer = MediaUI.layer.pipe(
+    Layer.provide(wsHeaders),
+    Layer.provide(MediaApi.layerClientHttp(`${baseUrl}/api/rpc/media`)),
+    Layer.provide(browserHttpLayer),
+  );
+
+  const analyticsLayer = AnalyticsUI.layer.pipe(
+    Layer.provide(wsHeaders),
+    Layer.provide(AnalyticsApi.layerClientHttp(`${baseUrl}/api/rpc/analytics`)),
+    Layer.provide(browserHttpLayer),
+  );
+
+  const webhooksLayer = WebhooksUI.layer.pipe(
+    Layer.provide(wsHeaders),
+    Layer.provide(WebhooksApi.layerClientHttp(`${baseUrl}/api/rpc/webhooks`)),
+    Layer.provide(browserHttpLayer),
+  );
+
+  // NotificationsApi is person-scoped (`owner(userId)`), so omit `peal-workspace`
+  // so members can manage their email preferences even if a workspace requires 2FA.
+  const notificationsLayer = NotificationsUI.layer.pipe(
+    Layer.provide(workspaceHeadersLayer(undefined)),
+    Layer.provide(NotificationsApi.layerClientHttp(`${baseUrl}/api/rpc/notifications`)),
+    Layer.provide(browserHttpLayer),
+  );
+
+  const billingLayer = BillingUI.layer.pipe(
+    Layer.provide(wsHeaders),
+    Layer.provide(BillingApi.layerClientHttp(`${baseUrl}/api/rpc/billing`)),
+    Layer.provide(browserHttpLayer),
+  );
+
+  // Also mount workspace-scoped AccessUI inside WorkspaceBoundary so Settings
+  // reads/commands (`Members`, `Keys`, `PendingInvitations`, `RenameWorkspace`,
+  // `RequireTwoStep`, etc.) send `peal-workspace` while person-scoped ops still omit it.
+  const workspaceAccessLayer = makeBrowserAccessLayer(options);
+
+  return Layer.mergeAll(
+    workspaceAccessLayer,
+    publishingLayer,
+    socialAccountsLayer,
+    inboxLayer,
+    agentLayer,
+    mediaLayer,
+    analyticsLayer,
+    webhooksLayer,
+    notificationsLayer,
+    billingLayer,
+  );
 };
 
 /**
  * Builds browser RPC layers for Access (omitting `peal-workspace` on
  * person-scoped operations) and workspace domains (`Publishing`,
- * `SocialAccounts`, `Inbox`) over `/api/rpc/<api>`.
+ * `SocialAccounts`, `Inbox`, `Agent`, `Media`, `Analytics`, `Webhooks`,
+ * `Notifications`, `Billing`) over `/api/rpc/<api>`.
  */
 export const makeBrowserDomainLayers = (options?: {
   readonly baseUrl?: string | undefined;
   readonly workspaceId?: string | undefined;
-}) => Layer.mergeAll(makeBrowserAccessLayer(options), makeBrowserWorkspaceDomainLayers(options));
+}) => makeBrowserWorkspaceDomainLayers(options);

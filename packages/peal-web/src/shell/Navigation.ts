@@ -411,7 +411,9 @@ export const DesktopSidebar = Html.component({
     OpenedPalette: ($) => $.send(ShellUiProvider, ShellUiMessage.OpenPalette()),
     RequestedCompose: ($) => {
       const triggered = $.send(ComposeUiProvider, ComposeUiMessage.RequestCompose());
-      return $.props.activeSection === "posts" || $.props.activeSection === "calendar"
+      return $.props.activeSection === "posts" ||
+        $.props.activeSection === "drafts" ||
+        $.props.activeSection === "calendar"
         ? triggered
         : triggered.run(
             Router.push(AppRoute, sectionRoute($.props.workspace, "posts")).pipe(Command.asNoop),
@@ -476,7 +478,9 @@ export const TabletSidebarDrawer = Html.component({
         ShellUiProvider,
         ShellUiMessage.SetMobileDrawerOpen({ open: false }),
       ).send(ComposeUiProvider, ComposeUiMessage.RequestCompose());
-      return $.props.activeSection === "posts" || $.props.activeSection === "calendar"
+      return $.props.activeSection === "posts" ||
+        $.props.activeSection === "drafts" ||
+        $.props.activeSection === "calendar"
         ? base
         : base.run(
             Router.push(AppRoute, sectionRoute($.props.workspace, "posts")).pipe(Command.asNoop),
@@ -650,7 +654,9 @@ export const MobileBottomDock = Html.component({
     ToggledDrawer: ($) => $.send(ShellUiProvider, ShellUiMessage.ToggleMobileDrawer()),
     RequestedCompose: ($) => {
       const triggered = $.send(ComposeUiProvider, ComposeUiMessage.RequestCompose());
-      return $.props.activeSection === "posts" || $.props.activeSection === "calendar"
+      return $.props.activeSection === "posts" ||
+        $.props.activeSection === "drafts" ||
+        $.props.activeSection === "calendar"
         ? triggered
         : triggered.run(
             Router.push(AppRoute, sectionRoute($.props.workspace, "posts")).pipe(Command.asNoop),

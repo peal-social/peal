@@ -148,6 +148,7 @@ const UrlSearchSync = Html.component({
 const PostsScreenProps = Schema.Struct({
   workspace: Schema.String,
   workspaceId: WorkspaceId,
+  mode: Schema.optionalKey(Schema.Literals(["all", "drafts"])),
   initialView: Schema.optionalKey(Schema.String),
   initialFilter: Schema.optionalKey(Schema.String),
 });
@@ -381,8 +382,22 @@ const extractRowsAndRoster = (queries: {
   return { rows, roster };
 };
 
-const syncSearchUrl = (workspace: string, activeTab: string, rules: ReadonlyArray<FilterRule>) => {
+const syncSearchUrl = (
+  workspace: string,
+  activeTab: string,
+  rules: ReadonlyArray<FilterRule>,
+  mode: "all" | "drafts" | undefined,
+) => {
   const filter = serializeFilters(rules);
+  if (mode === "drafts") {
+    return Router.replace(
+      AppRoute,
+      AppRoute.WorkspaceDrafts({
+        params: { workspace },
+        search: filter === undefined ? {} : { filter },
+      }),
+    ).pipe(Command.asNoop);
+  }
   return Router.replace(
     AppRoute,
     AppRoute.WorkspacePosts({
@@ -441,7 +456,9 @@ export const PostsScreen = Html.component({
   queries: {
     list: {
       query: PublishingUI.List,
-      args: () => ({ input: {} }),
+      args: ({ props }) => ({
+        input: props.mode === "drafts" ? { status: "draft" as const } : {},
+      }),
       restore: false,
       onChange: (result) => {
         const denial = extractInfiniteQueryDenialTag(result);
@@ -470,16 +487,19 @@ export const PostsScreen = Html.component({
 }).make({
   init: ({ props }) => ({
     favorite: false,
-    activeTab: normalizeTab(props.initialView),
+    activeTab: props.mode === "drafts" ? "drafts" : normalizeTab(props.initialView),
     filterOpen: false,
     displayOpen: false,
     inspectorOpen: false,
     composerOpen: false,
     composerSeq: 0,
-    rules: [...parsePostUrlFilters(props.initialFilter)],
+    rules:
+      props.mode === "drafts"
+        ? parsePostUrlFilters(props.initialFilter).filter((rule) => rule.facet !== "status")
+        : [...parsePostUrlFilters(props.initialFilter)],
     display: {
       layout: "list",
-      groupBy: "status",
+      groupBy: props.mode === "drafts" ? "none" : "status",
       orderBy: "createdAt",
       orderDirection: "desc",
       showEmptyGroups: false,
@@ -497,6 +517,9 @@ export const PostsScreen = Html.component({
   update: {
     ToggledFavorite: ($) => $.evolve({ favorite: (v) => !v }),
     SelectedTab: ($, { id }) => {
+      if ($.props.mode === "drafts") {
+        return $.model;
+      }
       const { rows, roster } = extractRowsAndRoster($.queries);
       const { state, previewAction } = reconcileVisibility(
         $.model.activeId,
@@ -505,13 +528,19 @@ export const PostsScreen = Html.component({
         roster,
       );
       return withPreviewSync(
-        $.set(state).run(syncSearchUrl($.props.workspace, state.activeTab, state.rules)),
+        $.set(state).run(
+          syncSearchUrl($.props.workspace, state.activeTab, state.rules, $.props.mode),
+        ),
         previewAction,
       );
     },
     SyncedExternalSearch: ($, { view, filter }) => {
-      const nextTab = normalizeTab(view);
-      const nextRules = [...parsePostUrlFilters(filter ?? undefined)];
+      const nextTab = $.props.mode === "drafts" ? "drafts" : normalizeTab(view);
+      const parsedRules = parsePostUrlFilters(filter ?? undefined);
+      const nextRules =
+        $.props.mode === "drafts"
+          ? parsedRules.filter((rule) => rule.facet !== "status")
+          : [...parsedRules];
       const normalizedNextFilter = serializeFilters(nextRules) ?? null;
       const currentFilter = serializeFilters($.model.rules) ?? null;
       if (nextTab === $.model.activeTab && normalizedNextFilter === currentFilter) {
@@ -577,7 +606,9 @@ export const PostsScreen = Html.component({
         roster,
       );
       return withPreviewSync(
-        $.set(state).run(syncSearchUrl($.props.workspace, state.activeTab, state.rules)),
+        $.set(state).run(
+          syncSearchUrl($.props.workspace, state.activeTab, state.rules, $.props.mode),
+        ),
         previewAction,
       );
     },
@@ -591,7 +622,9 @@ export const PostsScreen = Html.component({
         roster,
       );
       return withPreviewSync(
-        $.set(state).run(syncSearchUrl($.props.workspace, state.activeTab, state.rules)),
+        $.set(state).run(
+          syncSearchUrl($.props.workspace, state.activeTab, state.rules, $.props.mode),
+        ),
         previewAction,
       );
     },
@@ -605,7 +638,9 @@ export const PostsScreen = Html.component({
         roster,
       );
       return withPreviewSync(
-        $.set(state).run(syncSearchUrl($.props.workspace, state.activeTab, state.rules)),
+        $.set(state).run(
+          syncSearchUrl($.props.workspace, state.activeTab, state.rules, $.props.mode),
+        ),
         previewAction,
       );
     },
@@ -618,7 +653,7 @@ export const PostsScreen = Html.component({
         roster,
       );
       return withPreviewSync(
-        $.set(state).run(syncSearchUrl($.props.workspace, state.activeTab, [])),
+        $.set(state).run(syncSearchUrl($.props.workspace, state.activeTab, [], $.props.mode)),
         previewAction,
       );
     },
@@ -989,6 +1024,15 @@ export const PostsScreen = Html.component({
 
     const urlSearchKey = `${h.props.initialView ?? ""}|${h.props.initialFilter ?? ""}`;
 
+    const isDrafts = h.props.mode === "drafts";
+    const visibleFacetViews = isDrafts
+      ? facetViews.filter((facet) => facet.id !== "status")
+      : [...facetViews];
+    const visibleGroupOptions = (
+      isDrafts ? groupsSpec.filter((g) => g.id !== "status") : groupsSpec
+    ).map((g) => ({ id: g.id, label: g.label }));
+    const boardFallbackLabel = isDrafts ? t("drafts.title") : t("posts.title");
+
     return h.div.class("flex min-h-0 flex-1 flex-col").children(
       h.reads.compose === true
         ? ComposeAutoOpener(h, {
@@ -1009,7 +1053,7 @@ export const PostsScreen = Html.component({
         },
       }),
       CollectionHeader(h, {
-        title: t("posts.title"),
+        title: h.props.mode === "drafts" ? t("drafts.title") : t("posts.title"),
         count: filteredPosts.length,
         favorite: model.favorite,
         onToggleFavorite: PostsScreenMsg.ToggledFavorite(),
@@ -1018,14 +1062,15 @@ export const PostsScreen = Html.component({
           label: t("posts.new"),
           onPress: PostsScreenMsg.OpenedComposer(),
         },
-        tabs: [...viewTabs],
-        activeTab: model.activeTab,
+        tabs:
+          h.props.mode === "drafts" ? [{ id: "drafts", label: t("nav.drafts") }] : [...viewTabs],
+        activeTab: h.props.mode === "drafts" ? "drafts" : model.activeTab,
         onSelectTab: (id) => PostsScreenMsg.SelectedTab({ id }),
         filterControl: FilterMenuPopover(h, {
           key: "posts-filter-menu",
           props: {
             open: model.filterOpen,
-            facets: [...facetViews],
+            facets: visibleFacetViews,
             rules: [...model.rules],
             triggerMode: "header",
           },
@@ -1041,7 +1086,7 @@ export const PostsScreen = Html.component({
             open: model.displayOpen,
             display: model.display,
             layouts: layoutOptions,
-            groupOptions: groupsSpec.map((g) => ({ id: g.id, label: g.label })),
+            groupOptions: visibleGroupOptions,
             sortOptions: postSorts.map((s) => ({ id: s.id, label: s.label })),
             propertyOptions,
           },
@@ -1095,7 +1140,7 @@ export const PostsScreen = Html.component({
           ActiveFilterCard(h, {
             key: "posts-active-filters",
             props: {
-              facets: [...facetViews],
+              facets: [...visibleFacetViews],
               rules: [...model.rules],
             },
             onEmit: {
@@ -1121,12 +1166,20 @@ export const PostsScreen = Html.component({
                       illustration: EmptyPostsIllustration(h),
                       title:
                         hiddenByFilters > 0
-                          ? t("posts.filteredEmpty.title")
-                          : t("posts.empty.title"),
+                          ? h.props.mode === "drafts"
+                            ? t("drafts.filteredEmpty.title")
+                            : t("posts.filteredEmpty.title")
+                          : h.props.mode === "drafts"
+                            ? t("drafts.empty.title")
+                            : t("posts.empty.title"),
                       description:
                         hiddenByFilters > 0
-                          ? t("posts.filteredEmpty.description")
-                          : t("posts.empty.description"),
+                          ? h.props.mode === "drafts"
+                            ? t("drafts.filteredEmpty.description")
+                            : t("posts.filteredEmpty.description")
+                          : h.props.mode === "drafts"
+                            ? t("drafts.empty.description")
+                            : t("posts.empty.description"),
                       action:
                         hiddenByFilters > 0
                           ? undefined
@@ -1151,7 +1204,7 @@ export const PostsScreen = Html.component({
                           ...groups.map((group) =>
                             h.section
                               .key(`board-col-${group.id}`)
-                              .attr("aria-label", group.label || t("posts.title"))
+                              .attr("aria-label", group.label || boardFallbackLabel)
                               .class(
                                 "flex w-[280px] shrink-0 flex-col rounded-control border-[0.5px] " +
                                   "border-hairline bg-surface-subtle p-2",
@@ -1168,7 +1221,7 @@ export const PostsScreen = Html.component({
                                           .style({ backgroundColor: group.color }),
                                     h.h2
                                       .class("m-0 truncate text-xs font-medium text-ink-primary")
-                                      .children(group.label || t("posts.title")),
+                                      .children(group.label || boardFallbackLabel),
                                     h.span
                                       .class("text-xs text-ink-tertiary tabular-nums")
                                       .children(String(group.items.length)),
