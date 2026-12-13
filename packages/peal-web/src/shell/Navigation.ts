@@ -46,6 +46,7 @@ import {
   workspaceGroupSections,
   type WorkspaceSectionSpec,
 } from "#shell/sections";
+import { InboxUnreadProvider } from "#sync/domain";
 import { Button } from "#ui/button";
 import { DrawerBackdrop, DrawerPopup, DrawerTitle, DrawerViewport } from "#ui/drawer";
 import { MenuItem, MenuPopup, MenuPositioner, MenuSeparator } from "#ui/menu";
@@ -77,6 +78,7 @@ export const DesktopRail = Html.component({
   reads: {
     theme: ThemeProvider,
     auth: { owner: AuthProvider, optional: true },
+    inboxUnread: { owner: InboxUnreadProvider, optional: true },
   },
 }).make({
   init: () => ({ menuOpen: false }),
@@ -110,7 +112,8 @@ export const DesktopRail = Html.component({
     ToggledTheme: ($) => $.send(ThemeProvider, ThemeMessage.Toggled()),
   },
   view: (h, model) => {
-    const { workspace, activeSection, unreadInbox, workspaces } = h.props;
+    const { workspace, activeSection, workspaces } = h.props;
+    const unreadInbox = h.props.unreadInbox || h.reads.inboxUnread === true;
     const isDark = h.reads.theme === "dark";
     const isSignedIn = h.reads.auth?.status === "signed-in";
     const switchableWorkspaces =
@@ -236,7 +239,7 @@ export const DesktopRail = Html.component({
           h.a
             .attrs({
               href: sectionHref(workspace, "inbox"),
-              "aria-label": t("nav.inbox"),
+              "aria-label": unreadInbox ? t("nav.inboxUnread") : t("nav.inbox"),
               "aria-current": activeSection === "inbox" ? "page" : undefined,
             })
             .class(railLinkClass(activeSection === "inbox"))
@@ -321,7 +324,12 @@ const renderSidebarList = <Msg>(
         }),
         h.span.class("min-w-0 flex-1 truncate").children(t(spec.labelKey)),
         spec.section === "inbox" && options.unreadInbox
-          ? h.span.attr("aria-hidden", "true").class("size-1.5 shrink-0 rounded-full bg-brand")
+          ? h.span
+              .class("inline-flex shrink-0 items-center")
+              .children(
+                h.span.attr("aria-hidden", "true").class("size-1.5 rounded-full bg-brand"),
+                h.span.class("sr-only").children(` (${t("inbox.status.unread")})`),
+              )
           : undefined,
       );
 
@@ -393,6 +401,7 @@ export const DesktopSidebar = Html.component({
   reads: {
     shell: ShellUiProvider,
     compose: { owner: ComposeUiProvider, optional: true },
+    inboxUnread: { owner: InboxUnreadProvider, optional: true },
   },
 }).make({
   init: () => null,
@@ -402,7 +411,7 @@ export const DesktopSidebar = Html.component({
     OpenedPalette: ($) => $.send(ShellUiProvider, ShellUiMessage.OpenPalette()),
     RequestedCompose: ($) => {
       const triggered = $.send(ComposeUiProvider, ComposeUiMessage.RequestCompose());
-      return $.props.activeSection === "posts"
+      return $.props.activeSection === "posts" || $.props.activeSection === "calendar"
         ? triggered
         : triggered.run(
             Router.push(AppRoute, sectionRoute($.props.workspace, "posts")).pipe(Command.asNoop),
@@ -411,6 +420,7 @@ export const DesktopSidebar = Html.component({
   },
   view: (h) => {
     const collapsed = h.reads.shell.collapsedSections.includes("workspace");
+    const unreadInbox = h.props.unreadInbox || h.reads.inboxUnread === true;
     return h.nav
       .attr("aria-label", t("nav.sidebar"))
       .class("hidden w-[244px] shrink-0 flex-col bg-chrome select-none sidebar:flex")
@@ -418,7 +428,7 @@ export const DesktopSidebar = Html.component({
         renderSidebarList(h, {
           workspace: h.props.workspace,
           activeSection: h.props.activeSection,
-          unreadInbox: h.props.unreadInbox,
+          unreadInbox,
           workspaceCollapsed: collapsed,
           onToggleWorkspaceSection: SidebarMessage.ToggledSection({
             section: "workspace",
@@ -452,6 +462,7 @@ export const TabletSidebarDrawer = Html.component({
     shell: ShellUiProvider,
     auth: { owner: AuthProvider, optional: true },
     compose: { owner: ComposeUiProvider, optional: true },
+    inboxUnread: { owner: InboxUnreadProvider, optional: true },
   },
 }).make({
   init: () => null,
@@ -465,7 +476,7 @@ export const TabletSidebarDrawer = Html.component({
         ShellUiProvider,
         ShellUiMessage.SetMobileDrawerOpen({ open: false }),
       ).send(ComposeUiProvider, ComposeUiMessage.RequestCompose());
-      return $.props.activeSection === "posts"
+      return $.props.activeSection === "posts" || $.props.activeSection === "calendar"
         ? base
         : base.run(
             Router.push(AppRoute, sectionRoute($.props.workspace, "posts")).pipe(Command.asNoop),
@@ -506,7 +517,7 @@ export const TabletSidebarDrawer = Html.component({
               renderSidebarList(h, {
                 workspace: h.props.workspace,
                 activeSection: h.props.activeSection,
-                unreadInbox: h.props.unreadInbox,
+                unreadInbox: h.props.unreadInbox || h.reads.inboxUnread === true,
                 workspaceCollapsed: collapsedSections.includes("workspace"),
                 onToggleWorkspaceSection: DrawerMessage.ToggledSection({
                   section: "workspace",
@@ -630,6 +641,7 @@ export const MobileBottomDock = Html.component({
   message: MobileDockMessage,
   reads: {
     compose: { owner: ComposeUiProvider, optional: true },
+    inboxUnread: { owner: InboxUnreadProvider, optional: true },
   },
 }).make({
   init: () => null,
@@ -638,7 +650,7 @@ export const MobileBottomDock = Html.component({
     ToggledDrawer: ($) => $.send(ShellUiProvider, ShellUiMessage.ToggleMobileDrawer()),
     RequestedCompose: ($) => {
       const triggered = $.send(ComposeUiProvider, ComposeUiMessage.RequestCompose());
-      return $.props.activeSection === "posts"
+      return $.props.activeSection === "posts" || $.props.activeSection === "calendar"
         ? triggered
         : triggered.run(
             Router.push(AppRoute, sectionRoute($.props.workspace, "posts")).pipe(Command.asNoop),
@@ -646,7 +658,8 @@ export const MobileBottomDock = Html.component({
     },
   },
   view: (h) => {
-    const { workspace, activeSection, unreadInbox } = h.props;
+    const { workspace, activeSection } = h.props;
+    const unreadInbox = h.props.unreadInbox || h.reads.inboxUnread === true;
     const dockBtn = (active: boolean) =>
       cn(
         "relative flex h-12 flex-1 items-center justify-center rounded-full no-underline " +
@@ -675,7 +688,7 @@ export const MobileBottomDock = Html.component({
           h.a
             .attrs({
               href: sectionHref(workspace, "inbox"),
-              "aria-label": t("nav.inbox"),
+              "aria-label": unreadInbox ? t("nav.inboxUnread") : t("nav.inbox"),
               "aria-current": activeSection === "inbox" ? "page" : undefined,
             })
             .class(dockBtn(activeSection === "inbox"))

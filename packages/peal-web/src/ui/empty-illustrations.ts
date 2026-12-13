@@ -104,3 +104,96 @@ export const EmptyChannelsIllustration = <Msg>(
         "stroke-linecap": "round",
       }),
     );
+
+export const EmptyInboxIllustration = <Msg>(
+  h: Html.H<Msg>,
+  options: { readonly class?: string | undefined } = {},
+) =>
+  h
+    .el("svg")
+    .attrs({
+      class: cn("h-[84px] w-[112px] text-ink-tertiary", options.class),
+      viewBox: "0 0 112 84",
+      fill: "none",
+      "aria-hidden": "true",
+    })
+    .children(
+      h.el("rect").attrs({
+        x: "18",
+        y: "16",
+        width: "76",
+        height: "52",
+        rx: "10",
+        fill: "var(--peal-surface-subtle)",
+        stroke: "var(--peal-border-subtle)",
+        "stroke-width": "1",
+      }),
+      h.el("path").attrs({
+        d: "M18 45 H40 L46 53 H66 L72 45 H94",
+        stroke: "var(--peal-border-control)",
+        "stroke-width": "1.25",
+        "stroke-linejoin": "round",
+      }),
+      h.el("circle").attrs({
+        cx: "56",
+        cy: "31",
+        r: "6",
+        fill: "var(--peal-accent)",
+        "fill-opacity": "0.75",
+      }),
+    );
+
+export const EmptyCalendarIllustration = <Msg>(
+  h: Html.H<Msg>,
+  options: { readonly class?: string | undefined } = {},
+) =>
+  h
+    .el("svg")
+    .attrs({
+      class: cn("h-[84px] w-[112px] text-ink-tertiary", options.class),
+      viewBox: "0 0 112 84",
+      fill: "none",
+      "aria-hidden": "true",
+    })
+    .children(
+      h.el("rect").attrs({
+        x: "18",
+        y: "18",
+        width: "76",
+        height: "52",
+        rx: "10",
+        fill: "var(--peal-surface-subtle)",
+        stroke: "var(--peal-border-subtle)",
+        "stroke-width": "1",
+      }),
+      h.el("path").attrs({
+        d: "M18 32 H94",
+        stroke: "var(--peal-border-subtle)",
+        "stroke-width": "1",
+      }),
+      h.el("rect").attrs({
+        x: "28",
+        y: "40",
+        width: "16",
+        height: "10",
+        rx: "3",
+        fill: "var(--peal-accent)",
+        "fill-opacity": "0.75",
+      }),
+      h.el("rect").attrs({
+        x: "48",
+        y: "40",
+        width: "16",
+        height: "10",
+        rx: "3",
+        fill: "var(--peal-border-overlay)",
+      }),
+      h.el("rect").attrs({
+        x: "68",
+        y: "54",
+        width: "16",
+        height: "10",
+        rx: "3",
+        fill: "var(--peal-border-subtle)",
+      }),
+    );
