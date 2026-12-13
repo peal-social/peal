@@ -67,7 +67,7 @@ const common = (error: {
 };
 
 type ErrorClass = (new (props: any) => { readonly _tag: string }) & {
-  readonly fields: Record<string, unknown>;
+  readonly fields: Schema.Struct.Fields;
 };
 type Mapping = ErrorClass | ((rejection: any) => { readonly _tag: string });
 type Produced<M> = M extends new (props: never) => infer I
@@ -95,10 +95,11 @@ export const answer =
       const mapping = map[tagged._tag];
       if (mapping !== undefined) {
         if ("fields" in mapping) {
+          const fieldNames = new Set(Object.keys(mapping.fields));
           const props = Object.fromEntries(
-            Object.keys(mapping.fields)
-              .filter((key) => key !== "_tag" && key in (error as object))
-              .map((key) => [key, (error as Record<string, unknown>)[key]]),
+            Object.entries(error as object).filter(
+              ([key]) => key !== "_tag" && fieldNames.has(key),
+            ),
           );
           return Effect.fail(new mapping(props) as Produced<Map[keyof Map]>);
         }

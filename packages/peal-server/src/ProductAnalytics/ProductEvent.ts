@@ -59,7 +59,8 @@ export const PropertyValue = Schema.Union([ProductAnalyticsToken, Schema.Finite,
  */
 export const Properties = Schema.Record(Schema.String, PropertyValue).check(
   Schema.makeFilter(
-    (properties: Readonly<Record<string, unknown>>) => Object.keys(properties).every(isPropertyKey),
+    (properties: Readonly<Record<string, typeof PropertyValue.Type>>) =>
+      Object.keys(properties).every(isPropertyKey),
     {
       expected: "snake_case keys naming no address, name, text, URL or secret",
     },

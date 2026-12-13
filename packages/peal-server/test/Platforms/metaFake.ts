@@ -1,4 +1,5 @@
 import { createHmac } from "node:crypto";
+import * as Schema from "effect/Schema";
 import type { MetaHosts } from "../../src/Platforms/Meta/Graph.ts";
 import type { Handler, Incoming, Reply } from "./fakeServers.ts";
 import { textOf } from "./fakeText.ts";
@@ -48,13 +49,30 @@ export const tokenOf = (request: Incoming) =>
   (request.headers["authorization"] ?? "").replace(/^(Bearer|OAuth) /u, "") ||
   (request.query.get("access_token") ?? "");
 
+/** Request parameters decoded from a JSON body, multipart form, URL-encoded form, or query string. */
+export interface MetaParams {
+  readonly creation_id?: string;
+  readonly campaign_id?: string;
+  readonly adset_id?: string;
+  readonly lifetime_budget?: string | number;
+  readonly daily_budget?: string | number;
+  readonly time_range?: string;
+  readonly poll_attachment?: string;
+  readonly children?: string | ReadonlyArray<string>;
+  readonly url?: string;
+  readonly file_url?: string;
+  readonly video_id?: string;
+  readonly photo_id?: string;
+  readonly [key: string]: Schema.Json | undefined;
+}
+
 /** The parameters of a request: its JSON body, else its form, else its query. */
-export const paramsOf = (request: Incoming): Record<string, unknown> => {
+export const paramsOf = (request: Incoming): MetaParams => {
   if (request.json !== undefined && request.json !== null && typeof request.json === "object")
-    return request.json as Record<string, unknown>;
+    return request.json as MetaParams;
   if ((request.headers["content-type"] ?? "").startsWith("multipart/form-data")) {
     // The SDK's POST bodies: one part a parameter, an object or a list JSON-encoded.
-    const fields: Record<string, unknown> = Object.fromEntries(request.query);
+    const fields: Record<string, Schema.Json | undefined> = Object.fromEntries(request.query);
     for (const [, name, value] of request.text.matchAll(
       /name="([^"]+)"\r\n\r\n([\s\S]*?)\r\n--/gu,
     )) {
@@ -71,7 +89,7 @@ export const paramsOf = (request: Incoming): Record<string, unknown> => {
         fields[name] = value;
       }
     }
-    return fields;
+    return fields as MetaParams;
   }
   if (request.text !== "") return Object.fromEntries(new URLSearchParams(request.text));
   return Object.fromEntries(request.query);

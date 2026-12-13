@@ -1,3 +1,4 @@
+import type * as Schema from "effect/Schema";
 import type { Incoming, Reply } from "./fakeServers.ts";
 
 // Stand-ins for the chats' APIs (Telegram's Bot API, Discord's webhooks,
@@ -290,7 +291,7 @@ export const channelId = "554433";
 export interface DiscordMessage {
   readonly id: string;
   readonly channelId: string;
-  readonly payload: Record<string, unknown>;
+  readonly payload: Schema.JsonObject;
   readonly files: Params["files"];
   content: string;
   deleted: boolean;
@@ -391,7 +392,7 @@ export const fakeDiscord = (prefix = "/api/v10") => {
         params.fields["payload_json"] === undefined
           ? request.json
           : JSON.parse(params.fields["payload_json"])
-      ) as Record<string, unknown>;
+      ) as Schema.JsonObject;
       if (request.query.get("wait") !== "true") return { status: 204 };
       next += 1;
       const thread =
@@ -463,7 +464,7 @@ export const fakeSlack = (uploads: string) => {
   let next = 1;
   let notReadyFor = 0;
   let revoked = false;
-  const ok = (body: Record<string, unknown>): Reply => ({
+  const ok = (body: Readonly<Record<string, Schema.Json | undefined>>): Reply => ({
     status: 200,
     body: { ok: true, ...body },
   });

@@ -186,7 +186,7 @@ const ConsentRow = Schema.Struct({
 const consentsOf = (userId: string) =>
   Effect.flatMap(authContext, (context) =>
     Effect.promise(() =>
-      context.adapter.findMany<Record<string, unknown>>({
+      context.adapter.findMany<unknown>({
         model: "oauthConsent",
         where: [{ field: "userId", value: userId }],
       }),

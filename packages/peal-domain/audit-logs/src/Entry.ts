@@ -82,7 +82,7 @@ const typeByField = new Map<string, string>([
  * holding other characters), is left out, as a field holds whatever its
  * sender wrote.
  */
-export const targetsOf = (input: Readonly<Record<string, unknown>>): Targets =>
+export const targetsOf = <T extends Readonly<Record<string, unknown>>>(input: T): Targets =>
   Object.entries(input).flatMap(([field, value]) => {
     const type = typeByField.get(field) ?? (field.endsWith("Id") ? field.slice(0, -2) : undefined);
     return type !== undefined &&

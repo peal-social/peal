@@ -10,7 +10,15 @@ import { instagramAdapter } from "../../src/Platforms/Instagram/InstagramAdapter
 import { usageOf } from "../../src/Platforms/Meta/Graph.ts";
 import type { Handler, Incoming, Reply } from "./fakeServers.ts";
 import { fakeHttp } from "./fakeServers.ts";
-import { fakeFacebook, graphError, hosts, metaAppSecret, paramsOf, proofOf } from "./metaFake.ts";
+import {
+  fakeFacebook,
+  graphError,
+  hosts,
+  type MetaParams,
+  metaAppSecret,
+  paramsOf,
+  proofOf,
+} from "./metaFake.ts";
 import { app, MetaFiles, quick } from "./metaSupport.ts";
 
 // What Meta's adapters keep of its limits and its rules, against the
@@ -27,7 +35,7 @@ const redirectUri = "https://app.peal.test/connect/instagram/callback";
 const wrapped = (graph: ReturnType<typeof fakeFacebook>) => {
   let usage: string | null = null;
   let messagesAge = Duration.zero;
-  const sent: Array<Record<string, unknown>> = [];
+  const sent: Array<MetaParams> = [];
   const handler: Handler = (request) => {
     let incoming: Incoming = request;
     if (

@@ -30,9 +30,7 @@ interface Mentioned {
   readonly "~alchemy/AI/Mention": {
     readonly name: string;
     readonly tools: Effect.Effect<ReadonlyArray<never>, never, any>;
-    readonly as:
-      | ((context: Context.Context<never>) => Effect.Effect<Readonly<Record<string, unknown>>>)
-      | undefined;
+    readonly as: Mention["~alchemy/AI/Mention"]["as"];
   };
 }
 

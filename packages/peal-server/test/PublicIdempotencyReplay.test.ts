@@ -7,6 +7,7 @@ import * as HttpApi from "effect/http-api/HttpApi";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 import { PublicApi } from "peal-contract/PublicApi";
 import { type Actor, member, staff } from "peal-domain-shared/Actor";
@@ -49,7 +50,7 @@ const textOf = (response: HttpServerResponse.HttpServerResponse): string =>
   response.body._tag === "Uint8Array" ? new TextDecoder().decode(response.body.body) : "";
 
 /** A handler that counts its runs, and answers `status` with its run number in the body. */
-const counting = (status = 201, extra: Record<string, unknown> = {}) => {
+const counting = (status = 201, extra: Readonly<Record<string, Schema.Json>> = {}) => {
   let runs = 0;
   return {
     runs: () => runs,

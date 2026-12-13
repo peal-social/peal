@@ -25,8 +25,17 @@ export interface Recorded {
   readonly removalPolicy: string | undefined;
 }
 
+type RecordedValue =
+  | string
+  | number
+  | boolean
+  | null
+  | undefined
+  | ReadonlyArray<RecordedValue>
+  | RecordedProps;
+
 interface RecordedProps {
-  readonly [key: string]: unknown;
+  readonly [key: string]: RecordedValue;
 }
 
 interface IdentifierRegistry {

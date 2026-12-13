@@ -286,6 +286,15 @@ export const served = (options: { readonly accessSeconds?: number } = {}) => {
   };
 };
 
+export interface RouteJson {
+  readonly _tag?: string;
+  readonly url?: string;
+  readonly reason?: string;
+  readonly selection?: string;
+  readonly socialAccountIds?: ReadonlyArray<SocialAccountId>;
+  readonly options?: ReadonlyArray<{ readonly platformAccountId: string }>;
+}
+
 export const post = <T>(path: string, headers: Record<string, string>, body: T) =>
   HttpClient.execute(
     HttpClientRequest.post(path).pipe(
@@ -296,7 +305,7 @@ export const post = <T>(path: string, headers: Record<string, string>, body: T) 
     Effect.flatMap((response) =>
       Effect.map(response.json, (json) => ({
         status: response.status,
-        json: json as Record<string, unknown>,
+        json: json as RouteJson,
       })),
     ),
     Effect.orDie,

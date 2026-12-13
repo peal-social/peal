@@ -1,4 +1,5 @@
 import { createHash, createPublicKey, verify } from "node:crypto";
+import * as Schema from "effect/Schema";
 import type { Handler, Incoming, Reply } from "./fakeServers.ts";
 
 // The AT Protocol's network for one account signed in with OAuth, behind
@@ -26,8 +27,8 @@ export const oauthWorld = {
 const decoder = new TextDecoder();
 
 interface Jwt {
-  readonly header: Record<string, unknown>;
-  readonly claims: Record<string, unknown>;
+  readonly header: Schema.JsonObject;
+  readonly claims: Schema.JsonObject;
   readonly valid: <T>(jwk: T) => boolean;
 }
 
@@ -35,14 +36,8 @@ const jwtOf = (token: string): Jwt | null => {
   const [head, body, signature] = token.split(".");
   if (head === undefined || body === undefined || signature === undefined) return null;
   try {
-    const header = JSON.parse(Buffer.from(head, "base64url").toString("utf8")) as Record<
-      string,
-      unknown
-    >;
-    const claims = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as Record<
-      string,
-      unknown
-    >;
+    const header = JSON.parse(Buffer.from(head, "base64url").toString("utf8")) as Schema.JsonObject;
+    const claims = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as Schema.JsonObject;
     return {
       header,
       claims,
@@ -65,7 +60,7 @@ const jwtOf = (token: string): Jwt | null => {
   }
 };
 
-const thumbprintOf = (jwk: Record<string, unknown>) =>
+const thumbprintOf = (jwk: Schema.JsonObject) =>
   createHash("sha256")
     .update(JSON.stringify({ crv: jwk["crv"], kty: jwk["kty"], x: jwk["x"], y: jwk["y"] }))
     .digest("base64url");
@@ -77,7 +72,7 @@ export interface StoredRecord {
   readonly collection: string;
   readonly rkey: string;
   readonly uri: string;
-  readonly value: Record<string, unknown>;
+  readonly value: Schema.JsonObject;
 }
 
 /**
@@ -86,9 +81,9 @@ export interface StoredRecord {
  */
 export const fakeOAuthWorld = (
   options: {
-    readonly clientKey?: Record<string, unknown>;
+    readonly clientKey?: Schema.JsonObject;
     /** More of the client's public keys, by `kid` (a rotation): a session is bound to the key that authenticated its sign-in. */
-    readonly clientKeys?: Readonly<Record<string, Record<string, unknown>>>;
+    readonly clientKeys?: Readonly<Record<string, Schema.JsonObject>>;
     readonly accessSeconds?: number;
   } = {},
 ) => {
@@ -140,7 +135,7 @@ export const fakeOAuthWorld = (
     const proof = jwtOf(request.headers["dpop"] ?? "");
     if (proof === null || proof.header["typ"] !== "dpop+jwt" || proof.header["alg"] !== "ES256")
       return { error: "invalid_dpop_proof" };
-    const jwk = proof.header["jwk"] as Record<string, unknown>;
+    const jwk = proof.header["jwk"] as Schema.JsonObject;
     if (!proof.valid(jwk)) return { error: "invalid_dpop_proof" };
     proofs.push({
       htm: proof.claims["htm"],
@@ -353,11 +348,11 @@ export const fakeOAuthWorld = (
         const body = request.json as {
           collection?: string;
           rkey?: string;
-          record?: Record<string, unknown>;
+          record?: Schema.JsonObject;
           writes?: ReadonlyArray<{
             collection: string;
             rkey: string;
-            value: Record<string, unknown>;
+            value: Schema.JsonObject;
           }>;
         };
         const writes = body.writes ?? [
@@ -407,7 +402,7 @@ export const fakeOAuthWorld = (
         const body = request.json as {
           collection: string;
           rkey: string;
-          record: Record<string, unknown>;
+          record: Schema.JsonObject;
           swapRecord?: string | null;
         };
         const index = records.findIndex(

@@ -17,6 +17,16 @@ import { servers } from "../src/Servers.ts";
 import { type ServerSettings, serverSettings } from "../src/Settings.ts";
 import { recordStack } from "./Recording.ts";
 
+interface RecordedHetznerServer {
+  readonly name?: string;
+  readonly serverType?: string;
+  readonly image?: string;
+  readonly location?: string;
+  readonly bootstrap?: boolean;
+  readonly deleteProtection?: boolean;
+  readonly userData?: string;
+}
+
 /** The first boot as the stack builds it, read synchronously for the tests. */
 const firstBoot = (keys: ReadonlyArray<string>, revision: FirstBootRevision = "next") =>
   filledFirstBoot(readFileSync(firstBootFile(revision), "utf8"), keys);
@@ -53,7 +63,7 @@ describe("the sandbox's Hetzner server", () => {
           "Peal.Host.Configuration/Host",
         ]);
         const server = recorded.find((resource) => resource.type === "Hetzner.Server")
-          ?.props as Record<string, unknown>;
+          ?.props as RecordedHetznerServer;
         assert.strictEqual(server["name"], "peal-sandbox");
         assert.strictEqual(server["serverType"], "cx23");
         assert.strictEqual(server["image"], "ubuntu-24.04");
@@ -136,7 +146,7 @@ describe("the sandbox's first boot, once the server runs", () => {
       Effect.gen(function* () {
         const { recorded } = yield* record(serverSettings.sandbox, "sandbox");
         const server = recorded.find((resource) => resource.type === "Hetzner.Server")
-          ?.props as Record<string, unknown>;
+          ?.props as RecordedHetznerServer;
         assert.strictEqual(server["userData"], firstBoot([syntheticKey], "2026-11-30"));
         assert.notStrictEqual(server["userData"], firstBoot([syntheticKey], "next"));
         // The sshd limits came after the build; they reached the server by hand.
@@ -149,7 +159,7 @@ describe("the sandbox's first boot, once the server runs", () => {
       const rebuild = { ...serverSettings.sandbox, firstBoot: "next" } as ServerSettings;
       const { recorded } = yield* record(rebuild, "sandbox");
       const server = recorded.find((resource) => resource.type === "Hetzner.Server")
-        ?.props as Record<string, unknown>;
+        ?.props as RecordedHetznerServer;
       assert.strictEqual(server["userData"], firstBoot([syntheticKey], "next"));
     }),
   );

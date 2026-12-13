@@ -60,7 +60,7 @@ const dediboxServer = (settings: DediboxSettings) =>
       address: server.ipv4,
       architecture: server.architecture,
       sshTarget,
-    } satisfies Record<keyof ServersOutputs, unknown>;
+    } satisfies { readonly [K in keyof ServersOutputs]: Output.Output<ServersOutputs[K]> };
   });
 
 /**

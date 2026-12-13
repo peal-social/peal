@@ -1,5 +1,5 @@
 import { textOf } from "./fakeText.ts";
-import { now } from "./metaFake.ts";
+import { type MetaParams, now } from "./metaFake.ts";
 
 // Meta's container publishing, as Instagram's and Threads' APIs document
 // it: a container per post (and per carousel item), `IN_PROGRESS` for
@@ -19,7 +19,7 @@ export interface FakeMedia {
 export interface FakeContainer {
   reads: number;
   status: string;
-  readonly params: Record<string, unknown>;
+  readonly params: MetaParams;
   mediaId: string | null;
 }
 
@@ -43,7 +43,7 @@ export const containerStore = (options: { readonly processingReads?: number }) =
     containers,
     media,
     comments,
-    make: (params: Record<string, unknown>) => {
+    make: (params: MetaParams) => {
       counter += 1;
       const id = `1788${String(counter).padStart(12, "0")}`;
       containers.set(id, { reads: 0, status: "IN_PROGRESS", params, mediaId: null });
@@ -57,7 +57,7 @@ export const containerStore = (options: { readonly processingReads?: number }) =
         found.status = "FINISHED";
       return found.status;
     },
-    publish: (id: string, caption: (params: Record<string, unknown>) => string) => {
+    publish: (id: string, caption: (params: MetaParams) => string) => {
       const found = containers.get(id);
       if (found === undefined || found.status !== "FINISHED") return undefined;
       found.status = "PUBLISHED";

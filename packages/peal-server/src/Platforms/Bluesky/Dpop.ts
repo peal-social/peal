@@ -96,8 +96,8 @@ const segment = <T>(value: T) => Buffer.from(JSON.stringify(value)).toString("ba
 /** A JWT signed with `key` (ES256, the signature as `r || s`). */
 export const signedJwt = (
   key: SigningKey,
-  header: Record<string, unknown>,
-  claims: Record<string, unknown>,
+  header: Readonly<Record<string, Schema.Json | undefined>>,
+  claims: Readonly<Record<string, Schema.Json | undefined>>,
 ): string => {
   const input = `${segment({ ...header, alg: "ES256" })}.${segment(claims)}`;
   const signature = sign("sha256", Buffer.from(input), {

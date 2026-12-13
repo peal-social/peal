@@ -51,26 +51,45 @@ export interface UploadedFile {
 // The most text a section block's text object takes.
 const maxSectionText = 3000;
 
+export type SlackBlock =
+  | {
+      readonly type: "section";
+      readonly text: {
+        readonly type: "mrkdwn";
+        readonly verbatim: true;
+        readonly text: string;
+      };
+    }
+  | {
+      readonly type: "image";
+      readonly alt_text: string;
+      readonly slack_file: { readonly id: string };
+    };
+
 /** A message's blocks: the escaped text as a verbatim section, then each image. */
 export const blocksOf = (
   escaped: string,
   files: ReadonlyArray<UploadedFile>,
-): Array<Record<string, unknown>> => {
+): Array<SlackBlock> => {
   const linked = linkedForSlack(escaped);
   return [
     ...(escaped.trim() === ""
       ? []
       : [
           {
-            type: "section",
+            type: "section" as const,
             text: {
-              type: "mrkdwn",
-              verbatim: true,
+              type: "mrkdwn" as const,
+              verbatim: true as const,
               text: linked.length <= maxSectionText ? linked : escaped,
             },
           },
         ]),
-    ...files.map(({ id, altText }) => ({ type: "image", alt_text: altText, slack_file: { id } })),
+    ...files.map(({ id, altText }): SlackBlock => ({
+      type: "image",
+      alt_text: altText,
+      slack_file: { id },
+    })),
   ];
 };
 

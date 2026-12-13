@@ -77,7 +77,14 @@ const choose = (headers: Record<string, string>, byDefault = true) =>
   );
 
 /** Changes an account's row as staff or Better Auth would (a ban, two-step turned on), straight in its store. */
-const updateUser = (userId: string, data: Record<string, unknown>) =>
+const updateUser = (
+  userId: string,
+  data: {
+    readonly role?: string;
+    readonly banned?: boolean;
+    readonly twoFactorEnabled?: boolean;
+  },
+) =>
   Effect.gen(function* () {
     const auth = yield* Auth;
     const instance = yield* auth.auth;

@@ -99,7 +99,11 @@ const world = (pending?: Month) => {
 };
 
 /** Runs a command's input through the middleware, and gives what its decision would read. */
-const decide = (input: Record<string, unknown>) =>
+const decide = (input: {
+  readonly postId: string;
+  readonly workspaceId?: WorkspaceId;
+  readonly when?: ReturnType<typeof instant>;
+}) =>
   Effect.gen(function* () {
     const middleware = yield* MonthlyAllowance;
     let read: ClaimAnswer | undefined;

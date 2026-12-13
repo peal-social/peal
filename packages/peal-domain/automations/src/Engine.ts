@@ -6,7 +6,13 @@ import { type ApprovalRow, ApprovalStore } from "./Approval/ApprovalStore.ts";
 import type { AutomationId } from "./Automation/Automation.id.ts";
 import { AutomationIndex, type AutomationRow } from "./Automation/AutomationIndex.ts";
 import { type ControlsState, initialControls } from "./Controls/Controls.aggregate.ts";
-import { evaluateConditions, renderTemplate, resolvePath } from "./Evaluator.ts";
+import {
+  evaluateConditions,
+  type FactRecord,
+  isFactRecord,
+  renderTemplate,
+  resolvePath,
+} from "./Evaluator.ts";
 import { InternalApi } from "./InternalApi.api.ts";
 import { Actions } from "./Ports/Actions.ts";
 import { AdsActions } from "./Ports/AdsActions.ts";
@@ -33,7 +39,7 @@ export interface IncomingAutomationEvent {
   readonly type: string;
   readonly occurredAt: DateTime.Utc;
   readonly resourceId: string;
-  readonly facts: Readonly<Record<string, unknown>>;
+  readonly facts: FactRecord;
   /** True when the originating action was emitted by an automation (loop guard). */
   readonly automated?: boolean;
 }
@@ -53,12 +59,12 @@ export interface RunExecutionResult {
 }
 
 /** Execute steps of an automation spec against facts, enforcing kill switches and loop bounds. */
-export const runAutomationSteps = (args: {
+export const runAutomationSteps = <F extends Readonly<Record<string, unknown>>>(args: {
   readonly workspaceId: WorkspaceId;
   readonly automationId: AutomationId;
   readonly runId: RunId;
   readonly spec: AutomationSpec;
-  readonly facts: Readonly<Record<string, unknown>>;
+  readonly facts: F;
   readonly subjectId: string | null;
   readonly controls: ControlsState;
   readonly steps?: ReadonlyArray<AutomationStep>;
@@ -131,7 +137,7 @@ export const runAutomationSteps = (args: {
               url: step.url,
               method: step.method ?? "POST",
               ...(step.headers === undefined ? {} : { headers: step.headers }),
-              ...(step.body === undefined ? {} : { body: step.body }),
+              ...(isFactRecord(step.body) ? { body: step.body } : {}),
             })
             .pipe(
               Effect.as<StepOutcome>({
@@ -168,10 +174,11 @@ export const runAutomationSteps = (args: {
             });
             break;
           }
+          const postFacts = args.facts["post"];
           const postId =
             args.subjectId ??
-            (typeof (args.facts["post"] as Record<string, unknown> | undefined)?.["id"] === "string"
-              ? ((args.facts["post"] as Record<string, unknown>)["id"] as string)
+            (isFactRecord(postFacts) && typeof postFacts["id"] === "string"
+              ? postFacts["id"]
               : null);
           if (postId === null) {
             firstError ??= "missing_post_id";
@@ -354,14 +361,14 @@ export const runAutomationSteps = (args: {
   });
 
 /** Execute a single candidate automation run with full safety guards (kill switches, dedupe, cooldown, daily cap, metering). */
-const executeCandidate = (args: {
+const executeCandidate = <F extends Readonly<Record<string, unknown>>>(args: {
   readonly row: AutomationRow;
   readonly spec: AutomationSpec;
   readonly runId: RunId;
   readonly triggerType: string;
   readonly eventId: string | null;
   readonly subjectId: string | null;
-  readonly facts: Readonly<Record<string, unknown>>;
+  readonly facts: F;
   readonly now: DateTime.Utc;
   readonly controls: ControlsState;
 }) =>

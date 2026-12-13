@@ -163,7 +163,7 @@ export interface HashedConversionEvent {
   readonly currency: string | null;
   readonly orderId: string | null;
   readonly userData: HashedConversionUserData;
-  readonly customData: Readonly<Record<string, unknown>> | null;
+  readonly customData: NonNullable<ConversionEventInput["customData"]> | null;
 }
 
 /** Normalizes and SHA-256 hashes all PII fields on a conversion event before forwarding. */

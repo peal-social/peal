@@ -36,11 +36,27 @@ import {
 } from "../src/Catalogue.ts";
 import { environmentSettings } from "../src/Settings.ts";
 
-type Props = Readonly<Record<string, unknown>>;
+type PropValue =
+  | string
+  | number
+  | boolean
+  | null
+  | undefined
+  | Redacted.Redacted<string>
+  | ReadonlyArray<PropValue>
+  | Props;
+
+interface Props {
+  readonly [key: string]: PropValue;
+}
+
+interface MutableProps {
+  [key: string]: PropValue;
+}
 
 /** What each recorded Stripe resource answers with besides its props: ids named after its logical id. */
 const attributesOf = (type: string, id: string, props: Props) => {
-  const attrs: Record<string, unknown> = {};
+  const attrs: MutableProps = {};
   Object.assign(attrs, props);
   attrs["id"] = `${id}-id`;
   if (type === "Stripe.WebhookEndpoint") {
@@ -212,7 +228,8 @@ describe("the payment provider's catalogue", () => {
       const sandbox = yield* record("sandbox");
       const production = yield* record("production");
       const webhook = find(production.recorded, "Webhook");
-      assert.match(String(webhook["url"]), /^https:\/\/[^/]+\/api\/stripe\/events$/u);
+      const webhookUrl = typeof webhook["url"] === "string" ? webhook["url"] : "";
+      assert.match(webhookUrl, /^https:\/\/[^/]+\/api\/stripe\/events$/u);
       assert.deepStrictEqual(webhook["enabledEvents"], [...webhookEvents]);
       const thin = find(production.recorded, "MeterErrors");
       assert.strictEqual(thin["eventPayload"], "thin");

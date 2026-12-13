@@ -38,9 +38,30 @@ export const syntheticAccountId = "account-synthetic";
 
 const synthetic = (id: string, value: string) => Redacted.make(`${id}-${value}-synthetic`);
 
+type RecordedValue =
+  | string
+  | number
+  | boolean
+  | null
+  | undefined
+  | Redacted.Redacted<string>
+  | ReadonlyArray<RecordedValue>
+  | RecordedProps;
+
 interface RecordedProps {
-  readonly [key: string]: unknown;
+  readonly [key: string]: RecordedValue;
 }
+
+const isRecordedProps = (value: RecordedValue): value is RecordedProps =>
+  typeof value === "object" &&
+  value !== null &&
+  !Array.isArray(value) &&
+  !Redacted.isRedacted(value);
+
+const labelOf = (value: RecordedValue): string =>
+  typeof value === "string" || typeof value === "number" || typeof value === "boolean"
+    ? String(value)
+    : "undefined";
 
 interface IdentifierRegistry {
   readonly [type: string]: (id: string, props: RecordedProps) => RecordedProps;
@@ -60,8 +81,7 @@ const identifiers: IdentifierRegistry = {
     const zone = props["zone"];
     return {
       routingId: `${id}-id`,
-      zoneId:
-        typeof zone === "object" && zone !== null && "zoneId" in zone ? zone.zoneId : undefined,
+      zoneId: isRecordedProps(zone) ? zone["zoneId"] : undefined,
     };
   },
   "Cloudflare.Access.Policy": (id) => ({ policyId: `${id}-id` }),
@@ -158,7 +178,7 @@ const recordingProvider = <R extends ResourceLike>(type: string): ProviderServic
     return Effect.succeed(
       attributesOf(
         type,
-        `lookup-${type.split(".").at(-1)}-${String(record["name"])}`,
+        `lookup-${type.split(".").at(-1)}-${labelOf(record["name"])}`,
         record,
       ) as any,
     );

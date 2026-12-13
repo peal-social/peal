@@ -12,6 +12,7 @@ import * as Logger from "effect/Logger";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as References from "effect/References";
+import type * as Schema from "effect/Schema";
 import * as Tracer from "effect/Tracer";
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
 import { Slug } from "peal-domain-access/Workspace/Slug.id";
@@ -63,12 +64,17 @@ const fakePostHog = (request: Received): Answer => {
   return { status: 404, body: { detail: "not found" } };
 };
 
+interface CapturedPostHogEvent {
+  readonly event: string;
+  readonly distinct_id: string;
+  readonly uuid?: string;
+  readonly properties: Schema.JsonObject;
+}
+
 const capturedEvents = (received: ReadonlyArray<Received>) =>
   received
     .filter((request) => request.path === "/i/v1/analytics/events")
-    .flatMap(
-      (request) => (request.body as { batch: ReadonlyArray<Record<string, unknown>> }).batch,
-    );
+    .flatMap((request) => (request.body as { batch: ReadonlyArray<CapturedPostHogEvent> }).batch);
 
 const collectingTracer = () => {
   const spans: Array<Tracer.Span> = [];
@@ -84,7 +90,7 @@ const collectingTracer = () => {
 
 interface RecordedLog {
   readonly message: string;
-  readonly annotations: Record<string, unknown>;
+  readonly annotations: Effect.Success<typeof References.CurrentLogAnnotations>;
 }
 
 const collectingLogger = () => {
@@ -406,31 +412,26 @@ describe("End-to-end correlated observability proof", () => {
         assert.strictEqual(subEvents[0]?.["uuid"], subEvents[1]?.["uuid"]);
 
         // C. Zero orphans: every workspace-scoped event carries workspace_id, billing_account_id, $groups, and trace_id.
-        const workspaceScoped = events.filter((e) => {
-          const props = e["properties"] as Record<string, unknown>;
-          return props["workspace_id"] === workspaceId;
-        });
+        const workspaceScoped = events.filter((e) => e.properties["workspace_id"] === workspaceId);
         assert.isAtLeast(workspaceScoped.length, 7);
         for (const event of workspaceScoped) {
-          const props = event["properties"] as Record<string, unknown>;
+          const props = event.properties;
           assert.strictEqual(props["billing_account_id"], workspaceId);
           assert.deepStrictEqual(props["$groups"], {
             workspace: workspaceId,
             billing_account: workspaceId,
           });
-          assert.isString(props["trace_id"], `${String(event["event"])} missing trace_id`);
+          assert.isString(props["trace_id"], `${event.event} missing trace_id`);
         }
 
         // D. Consented session bridges web command -> PostHog $session_id -> client_error_reported -> Axiom log.
-        const wsCreatedProps = byName("workspace_created")[0]?.["properties"] as Record<
-          string,
-          unknown
-        >;
+        const wsCreated = byName("workspace_created")[0];
+        assert.isDefined(wsCreated);
+        const wsCreatedProps = wsCreated.properties;
         assert.strictEqual(wsCreatedProps["$session_id"], consentedSessionId);
-        const clientErrProps = byName("client_error_reported")[0]?.["properties"] as Record<
-          string,
-          unknown
-        >;
+        const clientErr = byName("client_error_reported")[0];
+        assert.isDefined(clientErr);
+        const clientErrProps = clientErr.properties;
         assert.strictEqual(clientErrProps["$session_id"], consentedSessionId);
         assert.strictEqual(clientErrProps["trace_id"], syntheticTraceId);
 
@@ -454,9 +455,9 @@ describe("End-to-end correlated observability proof", () => {
         assert.strictEqual(stripeSpan.attributes.get("peal.billing_account_id"), workspaceId);
 
         // F. Strict 0% revenue drift reconciliation against deduplicated PostHog invoice events.
-        const uniquePaid = new Map<string, Record<string, unknown>>();
+        const uniquePaid = new Map<string, Schema.JsonObject>();
         for (const e of paidEvents) {
-          uniquePaid.set(String(e["uuid"]), e["properties"] as Record<string, unknown>);
+          uniquePaid.set(String(e.uuid), e.properties);
         }
         assert.strictEqual(uniquePaid.size, 1);
         const [dedupedPaid] = [...uniquePaid.values()];
@@ -559,7 +560,8 @@ describe("End-to-end correlated observability proof", () => {
 
       const events = capturedEvents(api.received);
       assert.strictEqual(events.length, 1);
-      const props = events[0]?.["properties"] as Record<string, unknown>;
+      assert.isDefined(events[0]);
+      const props = events[0].properties;
       assert.isUndefined(props["email"]);
       assert.isUndefined(props["$session_id"]);
     }),

@@ -319,7 +319,7 @@ export const telegramAdapter = (settings: TelegramSettings) =>
     const sendStreamed = (
       call: PublishCall,
       method: "sendVideo" | "sendAnimation" | "sendMediaGroup",
-      fields: Readonly<Record<string, unknown>>,
+      fields: Readonly<Record<string, Schema.Json | undefined>>,
       parts: ReadonlyArray<{ readonly name: string; readonly file: File }>,
     ) =>
       Effect.gen(function* () {

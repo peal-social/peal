@@ -89,7 +89,13 @@ const rejections = [
   EndpointNotFound,
   EndpointTaken,
 ] as const;
-const encodeRejection = Schema.encodeUnknownOption(Schema.Union(rejections));
+const RejectionUnion = Schema.Union(rejections);
+const encodeRejection = Schema.encodeUnknownOption(RejectionUnion);
+
+export interface WebhookRefusal {
+  readonly status: number;
+  readonly body: { readonly message: string } & (typeof RejectionUnion)["Encoded"];
+}
 
 /** What a schema declares of itself: its status and its description. */
 const Declared = Schema.Struct({ httpApiStatus: Schema.Int, description: Schema.String });
@@ -101,12 +107,7 @@ const declaredOf = (schema: Schema.Top) =>
  * tag, its own fields and its description as `message`. None for anything
  * else.
  */
-export const refusalOf = (
-  cause: unknown,
-): Option.Option<{
-  readonly status: number;
-  readonly body: { readonly _tag: string; readonly [field: string]: unknown };
-}> =>
+export const refusalOf = (cause: unknown): Option.Option<WebhookRefusal> =>
   Option.flatMap(encodeRejection(cause), (encoded) => {
     const schema = rejections.find((rejection) => rejection.tag === encoded._tag);
     return schema === undefined

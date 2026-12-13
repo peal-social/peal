@@ -328,10 +328,11 @@ export const MediaGroupLive = HttpApiBuilder.group(PublicApi, "media", (handlers
                 altText: file.altText ?? "",
               },
             );
-            const violations = rawViolations.map((violation) => {
-              const { socialAccountId: _ignored, ...rest } = violation as Record<string, unknown>;
-              return rest;
-            });
+            const violations = rawViolations.map((violation) =>
+              Object.fromEntries(
+                Object.entries(violation).filter(([key]) => key !== "socialAccountId"),
+              ),
+            );
             const reasons = [...new Set(rawViolations.map((violation) => violation._tag))];
             const transcodeRequired = rawViolations.some((violation) =>
               transcodeViolationTags.has(violation._tag),

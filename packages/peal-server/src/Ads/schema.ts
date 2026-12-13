@@ -10,6 +10,7 @@ import {
   text,
   timestamp,
 } from "drizzle-orm/pg-core";
+import type { StagedChange } from "peal-contract/AdsSchemasB2";
 
 // The ads model's stores, in a Postgres schema of their own: the indexes
 // its projections write and its lists read, what the sweep read from the
@@ -167,7 +168,7 @@ export const stagedChanges = adsSchema.table(
     kind: text("kind").notNull(),
     targetId: text("target_id"),
     summary: text("summary").notNull(),
-    payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
+    payload: jsonb("payload").$type<StagedChange["payload"]>().notNull(),
     estimatedSpend: integer("estimated_spend"),
     currency: text("currency"),
     status: text("status").notNull(),

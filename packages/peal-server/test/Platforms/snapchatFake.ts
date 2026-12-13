@@ -1,4 +1,5 @@
 import { createDecipheriv } from "node:crypto";
+import type * as Schema from "effect/Schema";
 import type { Handler, Incoming, Reply } from "./fakeServers.ts";
 
 // Snap's accounts host (OAuth) and Business API (the Public Profile API)
@@ -31,7 +32,7 @@ export interface SnapchatFakeOptions {
   readonly refreshWithoutToken?: boolean;
 }
 
-const success = (rest: Record<string, unknown>): Reply => ({
+const success = (rest: Readonly<Record<string, Schema.Json>>): Reply => ({
   status: 200,
   body: { request_status: "SUCCESS", request_id: "synthetic-request", ...rest },
 });
@@ -75,7 +76,7 @@ export const fakeSnapchat = (options: SnapchatFakeOptions = {}) => {
   let access = "";
   let refresh = "";
   const media: Array<SnapMedia> = [];
-  const spotlights: Array<Record<string, unknown>> = [];
+  const spotlights: Array<Schema.JsonObject> = [];
   interface SnapTokenBody {
     readonly access_token: string;
     readonly token_type: "Bearer";
@@ -169,7 +170,7 @@ export const fakeSnapchat = (options: SnapchatFakeOptions = {}) => {
       return error(400, "INVALID_ACTION");
     }
     if (request.path === `${base}/spotlights`) {
-      const body = request.json as Record<string, unknown>;
+      const body = request.json as Schema.JsonObject;
       const object = media.find((each) => each.mediaId === body["media_id"]);
       if (object === undefined || !object.finalized) return error(400, "MEDIA_NOT_READY");
       spotlights.push(body);

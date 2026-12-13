@@ -11,6 +11,8 @@ import * as HttpServerError from "effect/http/HttpServerError";
 import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Metric from "effect/Metric";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import { Deprecation, type DeprecationNotice } from "peal-contract/Deprecation";
 import { errorsByTag, generalErrorOf } from "peal-contract/ErrorCatalogue";
 import { errorCodeOf } from "peal-contract/ErrorCodes";
@@ -99,19 +101,14 @@ const deprecationHeaders = (notice: DeprecationNotice) => {
 
 const decoder = new TextDecoder();
 
+const decodeJsonObject = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.JsonObject));
+
 /** A JSON object body of an answer, when it has one. */
 const jsonBodyOf = (
   response: HttpServerResponse.HttpServerResponse,
-): Record<string, unknown> | undefined => {
+): Readonly<Record<string, Schema.Json>> | undefined => {
   if (response.body._tag !== "Uint8Array") return undefined;
-  try {
-    const parsed: unknown = JSON.parse(decoder.decode(response.body.body));
-    return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : undefined;
-  } catch {
-    return undefined;
-  }
+  return Option.getOrUndefined(decodeJsonObject(decoder.decode(response.body.body)));
 };
 
 /**

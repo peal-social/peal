@@ -153,10 +153,15 @@ export const localeOf = (user: User | LocalizedUser): Locale =>
 const pageLink = (publicUrl: string, locale: Locale, page: string, token: string) =>
   `${publicUrl}${locale === "en" ? "" : `/${locale}`}${page}?token=${encodeURIComponent(token)}`;
 
+interface WorkspaceSession {
+  readonly id: string;
+  readonly activeWorkspaceId?: unknown;
+}
+
 /** The workspace the person picked for an MCP client, in their session. */
-const pickedWorkspace = (session: Record<string, unknown>): string | undefined =>
-  typeof session["activeWorkspaceId"] === "string" && session["activeWorkspaceId"] !== ""
-    ? session["activeWorkspaceId"]
+const pickedWorkspace = (session: WorkspaceSession): string | undefined =>
+  typeof session.activeWorkspaceId === "string" && session.activeWorkspaceId !== ""
+    ? session.activeWorkspaceId
     : undefined;
 
 const decodeEmail = Schema.decodeUnknownOption(Schema.Struct({ email: Schema.String }));
@@ -196,13 +201,23 @@ const deleteGrantTokens = async (
   });
 };
 
+interface OAuthConsentRow {
+  readonly id?: string;
+}
+
+interface OAuthRefreshTokenRow {
+  readonly clientId?: unknown;
+  readonly userId?: unknown;
+  readonly referenceId?: unknown;
+}
+
 const consentExists = async (
   adapter: GenericEndpointContext["context"]["adapter"],
   userId: string,
   clientId: string,
   referenceId: string | null,
 ): Promise<boolean> => {
-  const consent = await adapter.findOne<Record<string, unknown>>({
+  const consent = await adapter.findOne<OAuthConsentRow>({
     model: "oauthConsent",
     where: grantWhereOf(userId, clientId, referenceId),
   });
@@ -224,14 +239,14 @@ const refuseRevokedRefreshToken = async (ctx: GenericEndpointContext): Promise<v
   if (ctx.path !== "/oauth2/token") return;
   const presented = decodeRefreshGrantToken(ctx.body);
   if (Option.isNone(presented)) return;
-  const row = await ctx.context.adapter.findOne<Record<string, unknown>>({
+  const row = await ctx.context.adapter.findOne<OAuthRefreshTokenRow>({
     model: "oauthRefreshToken",
     where: [{ field: "token", value: await hashOAuthToken(presented.value.refresh_token) }],
   });
   if (row === null) return;
-  const clientId = typeof row["clientId"] === "string" ? row["clientId"] : "";
-  const userId = typeof row["userId"] === "string" ? row["userId"] : "";
-  const referenceId = typeof row["referenceId"] === "string" ? row["referenceId"] : null;
+  const clientId = typeof row.clientId === "string" ? row.clientId : "";
+  const userId = typeof row.userId === "string" ? row.userId : "";
+  const referenceId = typeof row.referenceId === "string" ? row.referenceId : null;
   if (clientId === "" || userId === "" || clientId === cliClientId) return;
   if (await consentExists(ctx.context.adapter, userId, clientId, referenceId)) return;
   await deleteGrantTokens(ctx.context.adapter, userId, clientId, referenceId);
@@ -249,14 +264,14 @@ const enforceConsentAfterRefresh = async (ctx: GenericEndpointContext): Promise<
   const returned = "returned" in ctx.context ? ctx.context.returned : undefined;
   const minted = returned instanceof Error ? Option.none() : decodeReturnedRefreshToken(returned);
   if (Option.isNone(minted)) return;
-  const row = await ctx.context.adapter.findOne<Record<string, unknown>>({
+  const row = await ctx.context.adapter.findOne<OAuthRefreshTokenRow>({
     model: "oauthRefreshToken",
     where: [{ field: "token", value: await hashOAuthToken(minted.value.refresh_token) }],
   });
   if (row === null) throw grantRevokedError();
-  const clientId = typeof row["clientId"] === "string" ? row["clientId"] : "";
-  const userId = typeof row["userId"] === "string" ? row["userId"] : "";
-  const referenceId = typeof row["referenceId"] === "string" ? row["referenceId"] : null;
+  const clientId = typeof row.clientId === "string" ? row.clientId : "";
+  const userId = typeof row.userId === "string" ? row.userId : "";
+  const referenceId = typeof row.referenceId === "string" ? row.referenceId : null;
   if (clientId === "" || userId === "" || clientId === cliClientId) return;
   if (await consentExists(ctx.context.adapter, userId, clientId, referenceId)) return;
   await deleteGrantTokens(ctx.context.adapter, userId, clientId, referenceId);
@@ -285,6 +300,15 @@ const refuseUnadmittedSignUps = async (
   });
 };
 
+const IdTokenClaims = Schema.Struct({
+  sub: Schema.String,
+  email: Schema.optional(Schema.Unknown),
+  email_verified: Schema.optional(Schema.Unknown),
+  name: Schema.optional(Schema.Unknown),
+  hd: Schema.optional(Schema.Unknown),
+});
+const decodeIdTokenClaims = Schema.decodeUnknownOption(Schema.fromJsonString(IdTokenClaims));
+
 /**
  * The provider's profile is the verified ID token's claims and nothing else:
  * Better Auth calls this once it has checked the token against the
@@ -295,23 +319,17 @@ const profileFromIdToken: NonNullable<GenericOAuthConfig["getUserInfo"]> = async
   if (idToken === undefined) return null;
   const [, payload] = idToken.split(".");
   if (payload === undefined) return null;
-  try {
-    const claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as Record<
-      string,
-      unknown
-    >;
-    if (typeof claims["sub"] !== "string") return null;
-    return {
-      id: claims["sub"],
-      sub: claims["sub"],
-      email: typeof claims["email"] === "string" ? claims["email"].trim() : undefined,
-      emailVerified: claims["email_verified"] === true || claims["email_verified"] === "true",
-      name: typeof claims["name"] === "string" ? claims["name"].slice(0, 100) : undefined,
-      hd: typeof claims["hd"] === "string" ? claims["hd"] : undefined,
-    };
-  } catch {
-    return null;
-  }
+  const decoded = decodeIdTokenClaims(Buffer.from(payload, "base64url").toString("utf8"));
+  if (Option.isNone(decoded)) return null;
+  const claims = decoded.value;
+  return {
+    id: claims.sub,
+    sub: claims.sub,
+    email: typeof claims.email === "string" ? claims.email.trim() : undefined,
+    emailVerified: claims.email_verified === true || claims.email_verified === "true",
+    name: typeof claims.name === "string" ? claims.name.slice(0, 100) : undefined,
+    hd: typeof claims.hd === "string" ? claims.hd : undefined,
+  };
 };
 
 /**

@@ -1,3 +1,4 @@
+import type * as Schema from "effect/Schema";
 import type { Handler, Incoming, Reply } from "./fakeServers.ts";
 
 // Pinterest's API v5 for one account, as its API description gives it:
@@ -11,7 +12,7 @@ import type { Handler, Incoming, Reply } from "./fakeServers.ts";
 
 export interface FakePin {
   readonly id: string;
-  readonly body: Record<string, unknown>;
+  readonly body: Schema.JsonObject;
   readonly createdAt: string;
 }
 
@@ -125,7 +126,7 @@ export const fakePinterest = (app: { readonly id: string; readonly secret: strin
       return { status: 200, body: { media_id: status[1], media_type: "video", status: state } };
     }
     if (method === "POST" && path === "/v5/pins") {
-      const body = request.json as Record<string, unknown> & {
+      const body = request.json as Schema.JsonObject & {
         board_id: string;
         media_source: { source_type: string; media_id?: string };
       };

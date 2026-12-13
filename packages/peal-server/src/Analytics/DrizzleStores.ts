@@ -119,7 +119,7 @@ const sumGiven = (values: ReadonlyArray<number | null>): number | null =>
     : null;
 
 /** Totals summed in SQL, per social account: a sum Postgres gives as text, or null when no post gives it. */
-interface SummedRow {
+type SummedRow = {
   readonly socialAccountId: string;
   readonly posts: number;
   readonly likes: string | null;
@@ -131,7 +131,7 @@ interface SummedRow {
   readonly reach: string | null;
   readonly saves: string | null;
   readonly views: string | null;
-}
+};
 
 const numberOf = (value: string | null) => (value === null ? null : Number(value));
 
@@ -699,7 +699,7 @@ export const DrizzleSnapshots = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
                 )
                 .orderBy(asc(socialAccounts.socialAccountId)),
             );
-            const sums = yield* execute<SummedRow & Record<string, unknown>>(sql`
+            const sums = yield* execute<SummedRow>(sql`
               SELECT social_account_id AS "socialAccountId", count(*)::integer AS posts,
                 sum(likes)::text AS likes, sum(comments)::text AS comments, sum(shares)::text AS shares,
                 sum(quotes)::text AS quotes, sum(impressions)::text AS impressions, sum(clicks)::text AS clicks,

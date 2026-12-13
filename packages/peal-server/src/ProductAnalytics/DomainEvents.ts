@@ -160,18 +160,24 @@ export const eventsForAuditedCommand = (input: {
   return { events: [event], groups };
 };
 
-const stringField = (data: Readonly<Record<string, unknown>>, key: string): string | undefined => {
+const stringField = <T extends Readonly<Record<string, unknown>>>(
+  data: T,
+  key: string,
+): string | undefined => {
   const value = data[key];
   return typeof value === "string" && value !== "" ? value : undefined;
 };
 
-const numberField = (data: Readonly<Record<string, unknown>>, key: string): number | undefined => {
+const numberField = <T extends Readonly<Record<string, unknown>>>(
+  data: T,
+  key: string,
+): number | undefined => {
   const value = data[key];
   return typeof value === "number" && Number.isFinite(value) ? value : undefined;
 };
 
-const booleanField = (
-  data: Readonly<Record<string, unknown>>,
+const booleanField = <T extends Readonly<Record<string, unknown>>>(
+  data: T,
   key: string,
 ): boolean | undefined => {
   const value = data[key];
@@ -183,11 +189,11 @@ const booleanField = (
  * product analytics events using deterministic `eventId` deduplication.
  * Never reads free-text content, permalinks, handles, or URLs.
  */
-export const eventsForWebhookFact = (fact: {
+export const eventsForWebhookFact = <T extends Readonly<Record<string, unknown>>>(fact: {
   readonly eventId: string;
   readonly workspaceId: string;
   readonly type: string;
-  readonly data: Readonly<Record<string, unknown>>;
+  readonly data: T;
 }): ReadonlyArray<ProductEvent> => {
   const env = workspaceEnvelope({
     workspaceId: fact.workspaceId,

@@ -337,9 +337,9 @@ export const wordpressSite = (settings: WordPressSiteSettings) =>
 
     // Whether the site dropped the featured image sent (its library lost it, as when an administrator deleted it): it answers 0.
     const lostCover = (
-      fields: Record<string, unknown>,
+      fields: { readonly featured_media: number },
       post: { readonly featured_media?: number },
-    ) => fields["featured_media"] !== 0 && post.featured_media === 0;
+    ) => fields.featured_media !== 0 && post.featured_media === 0;
 
     /**
      * The cover the site lost goes once more, uploaded again, over the post

@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
+import type * as Schema from "effect/Schema";
 import { listing, providerHeader, serverVersion } from "peal-mcp/PealMcp";
 import { servePeal } from "../src/Http.ts";
 import { pealInMemory } from "../src/PealLive.ts";
@@ -20,9 +21,44 @@ const served = () => {
   );
 };
 
+interface JsonRpcRequest {
+  readonly jsonrpc: "2.0";
+  readonly id?: number;
+  readonly method: string;
+  readonly params?: Schema.JsonObject;
+}
+
+interface McpToolSummary {
+  readonly name: string;
+  readonly title?: string;
+}
+
+interface McpResult {
+  readonly serverInfo?: { readonly name?: string; readonly version?: string };
+  readonly protocolVersion?: string;
+  readonly tools?: ReadonlyArray<McpToolSummary>;
+  readonly isError?: boolean;
+  readonly content?: Schema.Json;
+  readonly structuredContent?: {
+    readonly workspaceId?: string;
+    readonly reply?: Schema.Json;
+    readonly value?: Schema.Json;
+    readonly entries?: ReadonlyArray<Schema.Json>;
+  };
+  readonly _meta?: {
+    readonly "website.effect/toolError"?: { readonly kind?: string };
+  };
+}
+
+interface McpMessage {
+  readonly _tag?: string;
+  readonly result?: McpResult;
+  readonly error?: Schema.Json;
+}
+
 /** One JSON-RPC message to `/mcp` (or `path`), its answer read whether it comes as JSON or as Server-Sent Events. */
 const rpc = (
-  body: Readonly<Record<string, unknown>>,
+  body: JsonRpcRequest,
   options: {
     readonly credential?: Record<string, string>;
     readonly headers?: Record<string, string>;
@@ -52,8 +88,7 @@ const rpc = (
           status: response.status,
           headers: response.headers,
           session: response.headers["mcp-session-id"],
-          message:
-            data === undefined || data === "" ? null : (JSON.parse(data) as Record<string, any>),
+          message: data === undefined || data === "" ? null : (JSON.parse(data) as McpMessage),
         };
       }),
     ),

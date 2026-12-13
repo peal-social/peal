@@ -57,6 +57,18 @@ const lookupPartnerLink = Effect.fn("Webhooks.lookupPartnerLink")(function* (
   return { partnerId, workspaceExternalId };
 });
 
+export type TellingValue =
+  | string
+  | number
+  | boolean
+  | null
+  | undefined
+  | DateTime.Utc
+  | ReadonlyArray<TellingValue>
+  | { readonly [key: string]: TellingValue };
+
+export type TellingData = Readonly<Record<string, TellingValue>>;
+
 /** What another model tells the workspace's endpoints: the catalogue's `type` and `data`, before they are checked. */
 export interface Telling {
   /** The told event's `<stream>:<seq>`, made by the model that announced it. */
@@ -66,7 +78,7 @@ export interface Telling {
   readonly resourceId: string;
   readonly socialAccountIds: ReadonlyArray<SocialAccountId> | null;
   readonly type: string;
-  readonly data: Record<string, unknown>;
+  readonly data: TellingData;
 }
 
 const decodeTold = Schema.decodeUnknownEffect(Told);

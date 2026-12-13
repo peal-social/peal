@@ -245,7 +245,7 @@ const operate =
   <A>(
     token: string,
     sent: Operation,
-    variables: Record<string, unknown>,
+    variables: Readonly<Record<string, Schema.Json | undefined>>,
     schema: Schema.Codec<A, unknown>,
   ): Effect.Effect<Answered<A>, NoAnswer> =>
     http
@@ -428,7 +428,7 @@ export const hashnodeSite = (settings: HashnodeSettings) =>
     const call = <A>(
       granted: Granted,
       sent: Operation,
-      variables: Record<string, unknown>,
+      variables: Readonly<Record<string, Schema.Json | undefined>>,
       schema: Schema.Codec<A, unknown>,
       upload = false,
     ) =>

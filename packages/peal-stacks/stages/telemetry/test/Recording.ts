@@ -31,7 +31,19 @@ export interface Recorded {
   readonly removalPolicy: string | undefined;
 }
 
-type Props = Readonly<Record<string, unknown>>;
+type PropValue =
+  | string
+  | number
+  | boolean
+  | null
+  | undefined
+  | Redacted.Redacted<string>
+  | ReadonlyArray<PropValue>
+  | Props;
+
+interface Props {
+  readonly [key: string]: PropValue;
+}
 
 /** The edge a recorded dataset answers it is on; a test may move it. */
 export interface RecordingOptions {
@@ -41,7 +53,11 @@ export interface RecordingOptions {
 /** What a recorded resource answers with: its props and the outputs the program reads. */
 const attributesOf = (options: RecordingOptions, type: string, id: string, props: Props) => {
   if (type === "Axiom.Dataset")
-    return { ...props, id: String(props["name"]), edgeDeploymentUrl: options.edgeUrl };
+    return {
+      ...props,
+      id: typeof props["name"] === "string" ? props["name"] : "",
+      edgeDeploymentUrl: options.edgeUrl,
+    };
   if (type === "Axiom.ApiToken")
     return { ...props, id: `${id}-id`, token: Redacted.make(`synthetic-${id}-token`) };
   if (type === "Axiom.Dashboard")

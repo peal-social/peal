@@ -432,8 +432,10 @@ const optionViolation = (on: On, problem: OptionProblem): Violation => {
 const withinVideo = (offset: number | undefined, file: KnownFile): boolean =>
   offset === undefined || file.durationMs === null || offset < file.durationMs;
 
-const setAmong = (options: TargetOptions, fields: ReadonlyArray<string>): ReadonlyArray<string> =>
-  fields.filter((field) => (options as Record<string, unknown>)[field] !== undefined);
+const setAmong = <T extends TargetOptions>(
+  options: T,
+  fields: ReadonlyArray<keyof T & string>,
+): ReadonlyArray<string> => fields.filter((field) => options[field] !== undefined);
 
 /**
  * What the platform refuses in the options given the first part's files,

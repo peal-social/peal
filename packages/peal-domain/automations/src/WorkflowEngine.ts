@@ -3,7 +3,13 @@ import * as Effect from "effect/Effect";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { AutomationId } from "./Automation/Automation.id.ts";
 import { initialControls } from "./Controls/Controls.aggregate.ts";
-import { evaluateCondition, renderTemplate, resolvePath } from "./Evaluator.ts";
+import {
+  evaluateCondition,
+  type FactRecord,
+  isFactRecord,
+  renderTemplate,
+  resolvePath,
+} from "./Evaluator.ts";
 import { InternalApi } from "./InternalApi.api.ts";
 import { Actions } from "./Ports/Actions.ts";
 import { Announcements } from "./Ports/Announcements.ts";
@@ -62,10 +68,10 @@ export interface WorkflowTriggerEvent {
   readonly platform?: string | null;
   readonly text?: string | null;
   readonly isFirstMessage?: boolean;
-  readonly comment?: Readonly<Record<string, unknown>>;
-  readonly postback?: Readonly<Record<string, unknown>>;
-  readonly referral?: Readonly<Record<string, unknown>>;
-  readonly variables?: Readonly<Record<string, unknown>>;
+  readonly comment?: FactRecord;
+  readonly postback?: FactRecord;
+  readonly referral?: FactRecord;
+  readonly variables?: FactRecord;
   readonly automated?: boolean;
 }
 
@@ -248,8 +254,10 @@ const runFromNode = (args: {
               resolved,
             );
           }
-          const contactBag = (vars["contact"] as Record<string, unknown> | undefined) ?? {};
-          const contactFields = (contactBag["fields"] as Record<string, unknown> | undefined) ?? {};
+          const contactBag: FactRecord = isFactRecord(vars["contact"]) ? vars["contact"] : {};
+          const contactFields: FactRecord = isFactRecord(contactBag["fields"])
+            ? contactBag["fields"]
+            : {};
           vars["contact"] = { ...contactBag, fields: { ...contactFields, [field]: resolved } };
           stepsExecuted += 1;
           yield* recordEvent({
@@ -265,9 +273,9 @@ const runFromNode = (args: {
           if (!args.execution.testMode && args.execution.contactId !== null && tag.length > 0) {
             yield* contacts.addTag(args.execution.workspaceId, args.execution.contactId, tag);
           }
-          const contactBag = (vars["contact"] as Record<string, unknown> | undefined) ?? {};
+          const contactBag: FactRecord = isFactRecord(vars["contact"]) ? vars["contact"] : {};
           const existingTags = Array.isArray(contactBag["tags"])
-            ? (contactBag["tags"] as Array<string>)
+            ? contactBag["tags"].filter((entry): entry is string => typeof entry === "string")
             : [];
           if (tag.length > 0 && !existingTags.includes(tag)) {
             vars["contact"] = { ...contactBag, tags: [...existingTags, tag] };
@@ -286,9 +294,9 @@ const runFromNode = (args: {
           if (!args.execution.testMode && args.execution.contactId !== null && tag.length > 0) {
             yield* contacts.removeTag(args.execution.workspaceId, args.execution.contactId, tag);
           }
-          const contactBag = (vars["contact"] as Record<string, unknown> | undefined) ?? {};
+          const contactBag: FactRecord = isFactRecord(vars["contact"]) ? vars["contact"] : {};
           const existingTags = Array.isArray(contactBag["tags"])
-            ? (contactBag["tags"] as Array<string>)
+            ? contactBag["tags"].filter((entry): entry is string => typeof entry === "string")
             : [];
           vars["contact"] = { ...contactBag, tags: existingTags.filter((t) => t !== tag) };
           stepsExecuted += 1;
@@ -642,9 +650,7 @@ const runFromNode = (args: {
                 runId: `${args.execution.executionId}:${node.id}`,
                 url,
                 method,
-                ...(cfg["body"] !== undefined
-                  ? { body: cfg["body"] as Record<string, unknown> }
-                  : {}),
+                ...(isFactRecord(cfg["body"]) ? { body: cfg["body"] } : {}),
               })
               .pipe(
                 Effect.map(() => ({ ok: true as const })),
@@ -781,13 +787,15 @@ const runFromNode = (args: {
   });
 
 /** Execute a specific workflow directly (manual test run `POST /executions` or API trigger `POST /trigger`). */
-export const executeWorkflowDirectly = (args: {
+export const executeWorkflowDirectly = <
+  V extends Readonly<Record<string, unknown>> = FactRecord,
+>(args: {
   readonly workflow: WorkflowRow;
   readonly executionId: ExecutionId;
   readonly contactId: string | null;
   readonly testMode: boolean;
   readonly now: DateTime.Utc;
-  readonly variables?: Readonly<Record<string, unknown>>;
+  readonly variables?: V;
 }) =>
   Effect.gen(function* () {
     const wfStore = yield* WorkflowStore;

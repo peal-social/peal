@@ -10,6 +10,7 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
@@ -34,7 +35,7 @@ import { ports } from "../support.ts";
 const appSecret = "synthetic-meta-app-secret";
 
 /** A signed request as Meta makes one: the payload's HMAC-SHA256, then the payload, both base64url. */
-const signedRequestOf = (payload: Readonly<Record<string, unknown>>, secret = appSecret) => {
+const signedRequestOf = (payload: Schema.JsonObject, secret = appSecret) => {
   const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
   return `${createHmac("sha256", secret).update(body).digest("base64url")}.${body}`;
 };

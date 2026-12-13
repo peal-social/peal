@@ -9,7 +9,15 @@ import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-acc
 import { MemoryFiles } from "../../src/Media/MemoryBucket.ts";
 import { syntheticImage } from "../Media/files.ts";
 import { botToken, webhookId, webhookToken } from "./chatFakes.ts";
-import { opened, post, publishTo, resultOf, served, waitFor } from "./flow-support.ts";
+import {
+  opened,
+  post,
+  publishTo,
+  resultOf,
+  type RouteJson,
+  served,
+  waitFor,
+} from "./flow-support.ts";
 import { wordpressPassword, wordpressUser } from "./siteFakes.ts";
 
 describe("Discord and LinkedIn through the routes", () => {
@@ -158,7 +166,7 @@ describe("a chat and a site through the routes", () => {
 
 describe("Pinterest, Facebook, Instagram, Business Profile and Slack through the routes", () => {
   /** The account a callback or a pick connected, once it is admitted. */
-  const admitted = (answer: { readonly status: number; readonly json: Record<string, unknown> }) =>
+  const admitted = (answer: { readonly status: number; readonly json: RouteJson }) =>
     Effect.gen(function* () {
       assert.strictEqual(answer.status, 200, JSON.stringify(answer.json));
       assert.strictEqual(answer.json["_tag"], "Connected", JSON.stringify(answer.json));

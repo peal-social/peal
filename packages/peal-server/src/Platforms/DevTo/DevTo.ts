@@ -402,7 +402,7 @@ export const devtoSite = (settings: DevToSettings) =>
 
     const find = (call: SiteCall) => Effect.map(lookUp(call, call.since), asFind);
 
-    const put = (call: SiteChange, fields: Record<string, unknown>) =>
+    const put = (call: SiteChange, fields: Readonly<Record<string, Schema.Json | undefined>>) =>
       paced(
         request(
           call,

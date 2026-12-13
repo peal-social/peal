@@ -141,7 +141,16 @@ describe("the Broadcasts API (/api/v1/broadcasts)", () => {
         //    - Bob: subscribed initially, will opt out BEFORE send, WA + FB, tag "vip"
         //    - Cara: already unsubscribed, WA, tag "vip"
         //    - Dan: subscribed, FB only (NO open FB 24h window), tag "fb-only"
-        const createContact = (body: Record<string, unknown>) =>
+        const createContact = (body: {
+          readonly displayName: string;
+          readonly tags: ReadonlyArray<string>;
+          readonly isSubscribed: boolean;
+          readonly channels: ReadonlyArray<{
+            readonly platform: Platform;
+            readonly platformUserId: string;
+            readonly socialAccountId: SocialAccountId;
+          }>;
+        }) =>
           call(
             HttpClientRequest.post("/api/v1/contacts").pipe(HttpClientRequest.bodyJsonUnsafe(body)),
             apiKey,

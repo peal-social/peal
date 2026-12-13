@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import type * as Schema from "effect/Schema";
 import { organisation } from "../src/Organisation.ts";
 import { type GitHubSettings, gitHubSettings } from "../src/Settings.ts";
 import { gitHubStage } from "../src/Stack.ts";
@@ -44,10 +45,14 @@ describe("the GitHub stack", () => {
       });
       // No pull request, status check or bypass list: a rule that asked for
       // one would refuse the workflow's push.
-      const props = rule?.props as Readonly<Record<string, unknown>>;
-      assert.isUndefined(props["pullRequest"]);
-      assert.isUndefined(props["requiredStatusChecks"]);
-      assert.isUndefined(props["update"]);
+      const props = rule?.props as {
+        readonly pullRequest?: Schema.Json;
+        readonly requiredStatusChecks?: Schema.Json;
+        readonly update?: Schema.Json;
+      };
+      assert.isUndefined(props.pullRequest);
+      assert.isUndefined(props.requiredStatusChecks);
+      assert.isUndefined(props.update);
     }),
   );
 

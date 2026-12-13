@@ -31,7 +31,19 @@ export interface Recorded {
   readonly removalPolicy: string | undefined;
 }
 
-type Props = Readonly<Record<string, unknown>>;
+type PropValue =
+  | string
+  | number
+  | boolean
+  | null
+  | undefined
+  | Redacted.Redacted<string>
+  | ReadonlyArray<PropValue>
+  | Props;
+
+interface Props {
+  readonly [key: string]: PropValue;
+}
 
 /** The server a lookup finds: synthetic, at a documentation address. */
 export const syntheticServer = (hostname: string): ServerAttributes => ({
@@ -59,7 +71,7 @@ const recordingProvider = <R extends ResourceLike>(type: string): ProviderServic
     const record = (props ?? {}) as Props;
     return Effect.succeed(
       (type === "Peal.Dedibox.Server"
-        ? syntheticServer(String(record["hostname"]))
+        ? syntheticServer(typeof record["hostname"] === "string" ? record["hostname"] : "")
         : undefined) as any,
     );
   },

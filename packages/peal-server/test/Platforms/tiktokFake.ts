@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import type * as Schema from "effect/Schema";
 import { type PlatformAnswer, PlatformHttp } from "../../src/Platforms/PlatformHttp.ts";
 import type { Handler, Incoming, Reply } from "./fakeServers.ts";
 
@@ -26,7 +27,7 @@ const answered = <T>(data: T): Reply => ({ status: 200, body: { data, error: ok 
 export interface TikTokPost {
   readonly publishId: string;
   readonly source: "FILE_UPLOAD" | "PULL_FROM_URL" | "PHOTO";
-  readonly body: Record<string, unknown>;
+  readonly body: Schema.JsonObject;
   readonly received: Array<{
     readonly first: number;
     readonly last: number;
@@ -137,7 +138,7 @@ export const fakeTikTok = (options: TikTokFakeOptions = {}) => {
       posts.push({
         publishId,
         source,
-        body: request.json as Record<string, unknown>,
+        body: request.json as Schema.JsonObject,
         received: [],
         done: source !== "FILE_UPLOAD",
         polls: 0,

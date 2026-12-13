@@ -537,11 +537,26 @@ export const toolMeta: ToolMetaCatalog = {
   webhooks_List_ask: extendedRead("List Webhook Deliveries", "webhooks"),
 };
 
+export type JsonSchemaValue =
+  | string
+  | number
+  | boolean
+  | null
+  | undefined
+  | ReadonlyArray<JsonSchemaValue>
+  | JsonSchemaObject;
+
 export interface JsonSchemaObject {
-  [key: string]: unknown;
+  [key: string]: JsonSchemaValue;
 }
 
 const isRecord = (value: unknown): value is JsonSchemaObject =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const isJsonSchemaObject = (value: JsonSchemaValue): value is JsonSchemaObject =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const isSchemaObject = <T>(value: T): value is T & JsonSchemaObject =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 const isSpecialNumberUnionMember = (
@@ -593,7 +608,7 @@ const sanitizeSchemaObject = (node: JsonSchemaObject, depth: number): JsonSchema
       .filter((member) => !isSpecialNumberUnionMember(member) && !isEmptySchema(member))
       .map((member) => sanitizeSchemaNode(member, depth + 1));
     const description = typeof node["description"] === "string" ? node["description"] : undefined;
-    if (filtered.length === 1 && isRecord(filtered[0])) {
+    if (filtered.length === 1 && isJsonSchemaObject(filtered[0])) {
       return description === undefined ? filtered[0] : { ...filtered[0], description };
     }
     if (filtered.length > 1) {
@@ -609,7 +624,7 @@ const sanitizeSchemaObject = (node: JsonSchemaObject, depth: number): JsonSchema
   const out: JsonSchemaObject = {};
   for (const [key, value] of Object.entries(node)) {
     if (key === "$defs" || key === "not") continue;
-    if (key === "properties" && isRecord(value)) {
+    if (key === "properties" && isJsonSchemaObject(value)) {
       const cleanedProps: JsonSchemaObject = {};
       for (const [propName, propSchema] of Object.entries(value)) {
         cleanedProps[propName] = isEmptySchema(propSchema)
@@ -637,14 +652,16 @@ const sanitizeSchemaObject = (node: JsonSchemaObject, depth: number): JsonSchema
  * MCP schema validators: `$ref`/`$defs`, `not`, empty `{}` schemas, and Effect's `Infinity`/`NaN`
  * number unions.
  */
-const isSchemaObject = <T>(value: T): value is T & JsonSchemaObject =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-const sanitizeSchemaNode = <T>(node: T, depth: number): unknown => {
+const sanitizeSchemaNode = <T>(node: T, depth: number): JsonSchemaValue => {
+  if (node === null) return null;
+  if (node === undefined) return undefined;
+  if (typeof node === "string" || typeof node === "number" || typeof node === "boolean") {
+    return node;
+  }
   if (Array.isArray(node)) {
     return node.map((item) => sanitizeSchemaNode(item, depth + 1));
   }
-  if (!isSchemaObject(node)) return node;
+  if (!isSchemaObject(node)) return undefined;
   return sanitizeSchemaObject(node, depth);
 };
 
@@ -661,12 +678,12 @@ export const sanitizeInputSchema = (
   meta: ToolMeta,
 ): JsonSchemaObject => {
   const sanitized = sanitizeSchemaNode(raw, 0);
-  if (!isRecord(sanitized)) {
+  if (!isJsonSchemaObject(sanitized)) {
     return { type: "object", properties: {}, additionalProperties: false };
   }
 
   const properties: JsonSchemaObject = {};
-  const rawProps = isRecord(sanitized["properties"]) ? sanitized["properties"] : {};
+  const rawProps = isJsonSchemaObject(sanitized["properties"]) ? sanitized["properties"] : {};
   for (const [name, propSchema] of Object.entries(rawProps)) {
     if (internalRpcFields.has(name)) continue;
     properties[name] = propSchema;
@@ -680,7 +697,7 @@ export const sanitizeInputSchema = (
 
   if (meta.workspaceBinding === "key") {
     required = required.filter((field) => field !== "key");
-    if (isRecord(properties["key"])) {
+    if (isJsonSchemaObject(properties["key"])) {
       properties["key"] = {
         ...properties["key"],
         description: "Workspace ID (optional; defaults to the signed-in workspace).",
@@ -688,10 +705,12 @@ export const sanitizeInputSchema = (
     }
   }
 
-  if (meta.workspaceBinding === "input.workspaceId" && isRecord(properties["input"])) {
+  if (meta.workspaceBinding === "input.workspaceId" && isJsonSchemaObject(properties["input"])) {
     const inputObj = { ...properties["input"] };
-    const inputProps = isRecord(inputObj["properties"]) ? { ...inputObj["properties"] } : {};
-    if (isRecord(inputProps["workspaceId"])) {
+    const inputProps = isJsonSchemaObject(inputObj["properties"])
+      ? { ...inputObj["properties"] }
+      : {};
+    if (isJsonSchemaObject(inputProps["workspaceId"])) {
       inputProps["workspaceId"] = {
         ...inputProps["workspaceId"],
         description: "Workspace ID (optional; defaults to the signed-in workspace).",
@@ -789,7 +808,7 @@ interface BaseToolOutcome {
   readonly isFailure: boolean;
   readonly failureOrigin?: "parameters" | "handler" | "result" | undefined;
   readonly result?: unknown;
-  readonly encodedResult: unknown;
+  readonly encodedResult: JsonSchemaValue;
 }
 
 const parameterErrorMessage = (outcome: BaseToolOutcome): string => {
@@ -860,11 +879,7 @@ export const curateApiToolkit = <A extends DomainAi.Toolable, R = never>(
         rawTool.name,
         (
           payload: Schema.Json | undefined,
-        ): Effect.Effect<
-          Record<string, unknown>,
-          McpSchema.InvalidParams | Record<string, unknown>,
-          R
-        > =>
+        ): Effect.Effect<JsonSchemaObject, McpSchema.InvalidParams | JsonSchemaObject, R> =>
           Effect.gen(function* () {
             let workspaceId: string | undefined;
             if (meta.workspaceBinding !== "none") {
@@ -897,12 +912,12 @@ export const curateApiToolkit = <A extends DomainAi.Toolable, R = never>(
               if (handled.failureOrigin === "result") {
                 return yield* Effect.die(handled.result ?? handled.encodedResult);
               }
-              const failure = isRecord(handled.encodedResult)
+              const failure = isJsonSchemaObject(handled.encodedResult)
                 ? handled.encodedResult
                 : { error: handled.encodedResult };
               return yield* Effect.fail(failure);
             }
-            return isRecord(handled.encodedResult)
+            return isJsonSchemaObject(handled.encodedResult)
               ? handled.encodedResult
               : { value: handled.encodedResult };
           }),

@@ -21,6 +21,15 @@ interface KeyRow {
   domain_id: string | undefined;
 }
 
+interface ResendRequestBody {
+  readonly name?: string;
+  readonly region?: string;
+  readonly open_tracking?: boolean;
+  readonly click_tracking?: boolean;
+  readonly permission?: string;
+  readonly domain_id?: string;
+}
+
 const notFound = (what: string): Answer => ({
   status: 404,
   body: { statusCode: 404, name: "not_found", message: `${what} not found` },
@@ -72,7 +81,7 @@ export const fakeResend = () => {
   const id = (prefix: string) => `${prefix}-${String(++next).padStart(4, "0")}`;
 
   const handle = ({ method, path, body }: Received): Answer => {
-    const input = (body ?? {}) as Record<string, unknown>;
+    const input = (body ?? {}) as ResendRequestBody;
     const route = path.split("?")[0]?.split("/").filter(Boolean) ?? [];
     const [collection, itemId, action] = route;
 

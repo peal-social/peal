@@ -1,8 +1,10 @@
+import * as Schema from "effect/Schema";
 import type { Handler, Incoming, Reply } from "./fakeServers.ts";
 import { textOf } from "./fakeText.ts";
 import {
   app,
   graphError,
+  type MetaParams,
   metaAppSecret,
   paramsOf,
   proofOf,
@@ -27,7 +29,7 @@ export interface FakeObject {
   readonly account: string;
   readonly name: string;
   status: string;
-  readonly params: Record<string, unknown>;
+  readonly params: MetaParams;
 }
 
 const kindOfEdge = { campaigns: "campaign", adsets: "adSet", ads: "ad" } as const;
@@ -54,7 +56,7 @@ export const fakeMarketing = (options: { readonly declined?: ReadonlyArray<strin
     "pages_read_engagement",
     "pages_manage_ads",
   ].filter((each) => !(options.declined ?? []).includes(each));
-  const insights: Array<Record<string, unknown>> = [];
+  const insights: Array<Schema.JsonObject> = [];
 
   const withUsage = (reply: Reply): Reply =>
     usagePercent === null

@@ -22,6 +22,18 @@ const served = () => {
   );
 };
 
+interface WebhookRouteBody {
+  readonly _tag?: string;
+  readonly code?: string;
+  readonly message?: string;
+  readonly requestId?: string | undefined;
+  readonly problem?: string;
+  readonly permission?: string;
+  readonly reason?: string;
+  readonly allowed?: number;
+  readonly issues?: ReadonlyArray<{ readonly path: ReadonlyArray<string | number> }>;
+}
+
 const call = <T>(
   method: "POST" | "PATCH",
   path: string,
@@ -36,7 +48,7 @@ const call = <T>(
       Effect.map(response.json, (json) => ({
         status: response.status,
         requestId: response.headers["x-request-id"],
-        body: json as Record<string, any>,
+        body: json as WebhookRouteBody,
       })),
     ),
   );
@@ -64,7 +76,7 @@ describe("the webhook endpoint routes", () => {
         code: "unauthenticated",
         requestId: anonymous.requestId,
       });
-      assert.isString(anonymous.body["message"]);
+      assert.isString(anonymous.body.message);
 
       // A body the route cannot read: what was wrong, and where.
       const unread = yield* call("POST", "/api/webhooks/endpoints", manager, {
@@ -76,8 +88,8 @@ describe("the webhook endpoint routes", () => {
         code: "invalid_request",
         requestId: unread.requestId,
       });
-      assert.isAbove(unread.body["issues"].length, 0);
-      assert.strictEqual(unread.body["issues"][0].path[0], "body");
+      assert.isAbove(unread.body.issues?.length ?? 0, 0);
+      assert.strictEqual(unread.body.issues?.[0]?.path[0], "body");
 
       // A rejection of the model, with the key's own workspace: no Peal-Workspace needed.
       const plain = yield* call(
@@ -93,7 +105,7 @@ describe("the webhook endpoint routes", () => {
         problem: "notHttps",
         requestId: plain.requestId,
       });
-      assert.include(plain.body["message"], "HTTPS");
+      assert.include(plain.body.message ?? "", "HTTPS");
 
       // A missing permission, as the API words it.
       const refused = yield* call(

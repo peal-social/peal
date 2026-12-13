@@ -99,7 +99,7 @@ const decodePayload = Schema.decodeUnknownOption(Payload);
 const decodeStaffReason = Schema.decodeUnknownOption(StaffReason);
 
 /** The target a staff command names its customer by: the paying workspace. */
-const staffTargetsOf = (input: Readonly<Record<string, unknown>>) =>
+const staffTargetsOf = <T extends Readonly<Record<string, unknown>>>(input: T) =>
   targetsOf(input).map((target) =>
     target.type === "customer" ? { type: "workspace", id: target.id } : target,
   );
@@ -212,21 +212,19 @@ export const AuditedLive = Layer.effect(
         );
         if (actor._tag === "Staff") {
           if (!staffActions.has(rpc)) return yield* exit;
-          const input: Readonly<Record<string, unknown>> = Option.match(call, {
-            onNone: () => ({}),
-            onSome: (p) => p.input ?? {},
-          });
+          const input = Option.getOrUndefined(call)?.input;
           yield* auditLogs
             .RecordStaffEntry(
               {
                 day: calendarDayOf(yield* DateTime.now),
                 staffId: actor.staffId,
                 action: staffActions.get(rpc) ?? actionOf("unknown", rpc._tag),
-                reason: Option.getOrNull(decodeStaffReason(input["reason"])),
+                reason:
+                  input === undefined ? null : Option.getOrNull(decodeStaffReason(input["reason"])),
                 result: Exit.isSuccess(exit) ? "success" : "failure",
                 refusal: reason,
                 surface,
-                targets: staffTargetsOf(input),
+                targets: input === undefined ? [] : staffTargetsOf(input),
                 requestId,
               },
               { commandId: `staff:${entryId}` },

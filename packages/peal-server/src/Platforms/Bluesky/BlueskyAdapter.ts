@@ -878,7 +878,7 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
     const profileCollection = "app.bsky.actor.profile";
     const threadgateCollection = "app.bsky.feed.threadgate";
 
-    const ProfileRecord = Schema.Record(Schema.String, Schema.Unknown);
+    const ProfileRecord = Schema.JsonObject;
 
     const setPinnedPost = (
       changeCall: { readonly grant: Grant; readonly platformPostId: string },
@@ -889,14 +889,14 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
           return yield* ContentRefused.make({ code: "invalidPlatformId" });
         const { did } = yield* accountOf(changeCall.grant.secret);
         const existing = yield* getRecord(changeCall.grant.secret, profileCollection, "self");
-        const baseRecord: Record<string, unknown> =
+        const baseRecord: Schema.JsonObject =
           existing._tag === "Found"
             ? Option.getOrElse(
                 Schema.decodeUnknownOption(ProfileRecord)(existing.stored.value),
                 () => ({}),
               )
             : {};
-        const nextRecord: Record<string, unknown> = {};
+        const nextRecord: Record<string, Schema.Json> = {};
         for (const [key, value] of Object.entries(baseRecord)) {
           if (key !== "pinnedPost") nextRecord[key] = value;
         }

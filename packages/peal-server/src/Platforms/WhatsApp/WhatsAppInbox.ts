@@ -37,17 +37,18 @@ import { defaultWhatsAppApiBaseUrl, whatsappSettings } from "./WhatsAppSettings.
 /** Normalizes a WhatsApp recipient identifier (digits only, stripping `+` and separators). */
 export const normalizeWhatsAppRecipient = (raw: string): string => raw.replace(/[^0-9]/gu, "");
 
+interface ErrorWithCode {
+  readonly code?: unknown;
+  readonly error?: { readonly code?: unknown } | null;
+}
+
 const whatsappErrorCodeOf = (cause: unknown): number | null => {
   if (typeof cause !== "object" || cause === null) return null;
-  const record = cause as Record<string, unknown>;
-  if (typeof record["code"] === "number") return record["code"];
-  const inner = record["error"];
-  if (
-    typeof inner === "object" &&
-    inner !== null &&
-    typeof (inner as Record<string, unknown>)["code"] === "number"
-  ) {
-    return (inner as Record<string, unknown>)["code"] as number;
+  const record = cause as ErrorWithCode;
+  if (typeof record.code === "number") return record.code;
+  const inner = record.error;
+  if (typeof inner === "object" && inner !== null && typeof inner.code === "number") {
+    return inner.code;
   }
   return null;
 };

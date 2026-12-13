@@ -150,9 +150,11 @@ describe("Slack", () => {
           .requests()
           .find((request) => request.method === "files.completeUploadExternal");
         assert.isUndefined(complete?.fields["channel_id"]);
-        const blocks = JSON.parse(slack.posted()[0]?.fields["blocks"] ?? "[]") as ReadonlyArray<
-          Record<string, unknown>
-        >;
+        const blocks = JSON.parse(slack.posted()[0]?.fields["blocks"] ?? "[]") as ReadonlyArray<{
+          readonly type: string;
+          readonly alt_text?: string;
+          readonly slack_file?: { readonly id: string | undefined };
+        }>;
         assert.deepStrictEqual(blocks[1], {
           type: "image",
           alt_text: "A synthetic pixel",

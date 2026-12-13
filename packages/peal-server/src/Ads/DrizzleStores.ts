@@ -649,16 +649,16 @@ export const DrizzleStagedChanges = <E, R>(url: Url<E, R>) =>
           ).pipe(Effect.map((rows) => rows.map(toRow))),
         update: (workspaceId, changeId, patch) =>
           Effect.gen(function* () {
-            const set: Record<string, unknown> = {};
-            if (patch.summary !== undefined) set["summary"] = patch.summary;
-            if (patch.payload !== undefined) set["payload"] = { ...patch.payload };
-            if (patch.estimatedSpend !== undefined) set["estimatedSpend"] = patch.estimatedSpend;
-            if (patch.status !== undefined) set["status"] = patch.status;
-            if (patch.resultObjectId !== undefined) set["resultObjectId"] = patch.resultObjectId;
-            if (patch.failureCode !== undefined) set["failureCode"] = patch.failureCode;
-            if (patch.updatedAt !== undefined) set["updatedAt"] = toDate(patch.updatedAt);
+            const set: Partial<typeof stagedChanges.$inferInsert> = {};
+            if (patch.summary !== undefined) set.summary = patch.summary;
+            if (patch.payload !== undefined) set.payload = { ...patch.payload };
+            if (patch.estimatedSpend !== undefined) set.estimatedSpend = patch.estimatedSpend;
+            if (patch.status !== undefined) set.status = patch.status;
+            if (patch.resultObjectId !== undefined) set.resultObjectId = patch.resultObjectId;
+            if (patch.failureCode !== undefined) set.failureCode = patch.failureCode;
+            if (patch.updatedAt !== undefined) set.updatedAt = toDate(patch.updatedAt);
             if (patch.confirmedAt !== undefined)
-              set["confirmedAt"] = patch.confirmedAt === null ? null : toDate(patch.confirmedAt);
+              set.confirmedAt = patch.confirmedAt === null ? null : toDate(patch.confirmedAt);
             const updated = yield* run(
               db
                 .update(stagedChanges)

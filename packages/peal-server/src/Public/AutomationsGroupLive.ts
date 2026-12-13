@@ -394,12 +394,11 @@ export const AutomationsGroupLive = HttpApiBuilder.group(PublicApi, "automations
           for (let index = 0; index < payload.targets.length; index += 1) {
             const target = payload.targets[index]!;
             const overrides = target.overrides ?? {};
-            const materialized = materializeTemplateSpec(found.spec, overrides) as Record<
-              string,
-              unknown
-            >;
-            const candidate: Record<string, unknown> = {};
-            Object.assign(candidate, materialized);
+            const materialized = materializeTemplateSpec(found.spec, overrides);
+            const candidate: Record<string, Schema.Json | undefined> = {};
+            if (typeof materialized === "object" && materialized !== null) {
+              Object.assign(candidate, materialized);
+            }
             if (target.name !== undefined) {
               candidate["name"] = target.name;
             }

@@ -3,6 +3,7 @@ import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
+import type * as Schema from "effect/Schema";
 import {
   pealDashboardSpecs,
   pealPostHogBlueprint,
@@ -114,7 +115,7 @@ const fakePostHogServer = () => {
 
   const handle = ({ method, path: rawPath, body }: Received): Answer => {
     const pathname = rawPath.split("?")[0] ?? rawPath;
-    const payload = (body ?? {}) as Record<string, unknown>;
+    const payload = (body ?? {}) as Readonly<Record<string, Schema.Json | undefined>>;
 
     // ProjectSettings
     if (pathname === `/api/organizations/${organizationId}/projects/${projectId}/`) {

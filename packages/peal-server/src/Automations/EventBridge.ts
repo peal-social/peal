@@ -3,6 +3,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type { IncomingAutomationEvent } from "peal-domain-automations/Engine";
+import type { FactRecord } from "peal-domain-automations/Evaluator";
 
 /** Bridge forwarding non-PII domain announcement events into the automations dispatcher. */
 export class AutomationsEventBridge extends Context.Service<
@@ -57,7 +58,7 @@ export const automationsEventSlot = () => {
 };
 
 /** Maps a webhook catalogue payload `{ type, data }` to dotted fact objects for condition evaluation. */
-export const factsFromAnnouncement = (type: string, data: Readonly<Record<string, unknown>>) => {
+export const factsFromAnnouncement = (type: string, data: FactRecord) => {
   if (type.startsWith("post.")) {
     return {
       post: {

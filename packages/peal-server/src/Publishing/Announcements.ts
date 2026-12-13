@@ -19,7 +19,7 @@ import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
 import { untrackRemoved } from "../Analytics/Reactions.ts";
 import { type Issuing, issueNotice } from "../Notifications/Issue.ts";
-import { publishEvent, type Publishing } from "../Webhooks/Publish.ts";
+import { publishEvent, type Publishing, type TellingData } from "../Webhooks/Publish.ts";
 
 /** The platform of a social account, as its model knows it now; none once it is forgotten. */
 const platformOf = (socialAccountId: SocialAccountId) =>
@@ -113,7 +113,7 @@ export const AnnouncementsLive = Layer.effect(
       type: string,
       resourceId: string,
       socialAccountIds: ReadonlyArray<SocialAccountId>,
-      data: Record<string, unknown>,
+      data: TellingData,
     ) =>
       publishEvent({
         eventId: fact.eventId,

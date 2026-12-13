@@ -98,6 +98,15 @@ const BanBody = Schema.Struct({
   expiresAt: Schema.NullOr(Schema.DateTimeUtcFromString),
 });
 
+interface StaffTargetUserRow {
+  readonly banExpires?: unknown;
+  readonly banned?: unknown;
+  readonly role?: unknown;
+  readonly emailVerified?: unknown;
+  readonly twoFactorEnabled?: unknown;
+  readonly email?: unknown;
+}
+
 /** The account an action names, as the rules read it; none for an unknown id. */
 const targetOf = (userId: string) =>
   Effect.gen(function* () {
@@ -105,24 +114,24 @@ const targetOf = (userId: string) =>
     const instance = yield* inAuth(auth.auth);
     const context = yield* Effect.promise(() => instance.$context);
     const row = yield* Effect.promise(() =>
-      context.adapter.findOne<Record<string, unknown>>({
+      context.adapter.findOne<StaffTargetUserRow>({
         model: "user",
         where: [{ field: "id", value: userId }],
       }),
     ).pipe(Effect.orElseSucceed(() => null));
     if (row === null) return Option.none();
-    const ends = row["banExpires"];
+    const ends = row.banExpires;
     const expiresAt =
       ends instanceof Date || typeof ends === "string"
         ? DateTime.make(ends)
         : Option.none<DateTime.Utc>();
     return Option.some({
       userId,
-      banned: banHolds(row["banned"] === true, expiresAt, yield* DateTime.now),
-      staff: holdsStaffRole(typeof row["role"] === "string" ? row["role"] : null),
-      confirmed: row["emailVerified"] === true,
-      twoStep: row["twoFactorEnabled"] === true,
-      email: typeof row["email"] === "string" ? row["email"] : null,
+      banned: banHolds(row.banned === true, expiresAt, yield* DateTime.now),
+      staff: holdsStaffRole(typeof row.role === "string" ? row.role : null),
+      confirmed: row.emailVerified === true,
+      twoStep: row.twoFactorEnabled === true,
+      email: typeof row.email === "string" ? row.email : null,
     });
   });
 

@@ -232,27 +232,32 @@ const readerOf = Effect.gen(function* () {
   if (session === null) return Option.none();
   const instance = yield* inAuth(auth.auth);
   const context = yield* Effect.promise(() => instance.$context);
+  interface UserActivityRow {
+    readonly banned?: unknown;
+    readonly banExpires?: unknown;
+    readonly role?: unknown;
+  }
   const now = DateTime.toDateUtc(yield* DateTime.now);
-  const active = (row: Record<string, unknown> | null) =>
+  const active = (row: UserActivityRow | null) =>
     row !== null &&
     !(
-      row["banned"] === true &&
-      (row["banExpires"] === null ||
-        row["banExpires"] === undefined ||
-        (row["banExpires"] instanceof Date && row["banExpires"] > now))
+      row.banned === true &&
+      (row.banExpires === null ||
+        row.banExpires === undefined ||
+        (row.banExpires instanceof Date && row.banExpires > now))
     );
   const userRow = yield* Effect.promise(() =>
     context.internalAdapter.findUserById(session.user.id),
   );
-  if (!active(userRow as Record<string, unknown> | null)) return Option.none();
+  if (!active(userRow as UserActivityRow | null)) return Option.none();
   const impersonatedBy = session.session.impersonatedBy;
   if (typeof impersonatedBy === "string" && impersonatedBy !== "") {
     const staffRow = (yield* Effect.promise(() =>
       context.internalAdapter.findUserById(impersonatedBy),
-    )) as Record<string, unknown> | null;
+    )) as UserActivityRow | null;
     if (
       !active(staffRow) ||
-      !holdsStaffRole(typeof staffRow?.["role"] === "string" ? staffRow["role"] : null)
+      !holdsStaffRole(typeof staffRow?.role === "string" ? staffRow.role : null)
     ) {
       return Option.none();
     }

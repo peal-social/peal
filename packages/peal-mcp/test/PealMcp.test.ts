@@ -73,7 +73,7 @@ describe("the MCP tools", () => {
         `${tool.name} must have description`,
       );
 
-      const input = tool.inputSchema as Record<string, unknown>;
+      const input = tool.inputSchema;
       assert.strictEqual(input["type"], "object", `${tool.name} inputSchema must be object`);
       assert.isObject(input["properties"], `${tool.name} inputSchema must include properties`);
       const inputJson = JSON.stringify(tool.inputSchema);

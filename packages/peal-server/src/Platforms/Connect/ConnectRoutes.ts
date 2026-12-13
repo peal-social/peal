@@ -535,7 +535,7 @@ function linkStep<A>(
     const nonce = request.cookies[linkCookie];
     if (token === undefined || nonce === undefined) return yield* refused({ _tag: "LinkNotFound" });
     const linkId = ConnectLinkId.make(yield* sha256(token));
-    const json = (yield* request.json) as Record<string, unknown>;
+    const json = yield* Schema.decodeUnknownEffect(Schema.JsonObject)(yield* request.json);
     const platform = yield* Schema.decodeUnknownEffect(SocialPlatform)(json["platform"]);
     const body = yield* Schema.decodeEffect(read)(json);
     const internal = yield* SocialAccountsInternalApi.Client;

@@ -7,6 +7,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import type * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import { ownerOf } from "peal-ai/Letter";
@@ -40,7 +41,10 @@ export type Owner =
   | { readonly _tag: "Member"; readonly actor: Actor };
 
 /** Why the assistant refused a round, in its own words: a rejection's tag and fields. */
-export type Refusal = { readonly _tag: string } & Readonly<Record<string, unknown>>;
+export type Refusal = {
+  readonly _tag: string;
+  readonly [key: string]: Schema.Json | DateTime.Utc | undefined;
+};
 
 /**
  * The owners of the sessions this server runs, and the last refusal each

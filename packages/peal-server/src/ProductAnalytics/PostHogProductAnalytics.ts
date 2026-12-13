@@ -170,8 +170,10 @@ export const PostHogProductAnalytics = (
 
       const now = DateTime.now.pipe(Effect.map(DateTime.formatIso));
 
-      const warn = (message: string, annotations: Record<string, unknown>) =>
-        Effect.logWarning(message).pipe(Effect.annotateLogs(annotations));
+      const warn = (
+        message: string,
+        annotations: Readonly<Record<string, string | number | boolean>>,
+      ) => Effect.logWarning(message).pipe(Effect.annotateLogs(annotations));
 
       const sendBatch = (batch: ReadonlyArray<CapturedEvent>) =>
         Effect.gen(function* () {

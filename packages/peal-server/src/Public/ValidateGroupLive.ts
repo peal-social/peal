@@ -384,10 +384,11 @@ export const ValidateGroupLive = HttpApiBuilder.group(PublicApi, "validate", (ha
               ...(payload.format === undefined ? {} : { format: payload.format }),
               altText,
             });
-            const cleaned = rawViolations.map((violation) => {
-              const { socialAccountId: _ignored, ...rest } = violation as Record<string, unknown>;
-              return rest;
-            });
+            const cleaned = rawViolations.map((violation) =>
+              Object.fromEntries(
+                Object.entries(violation).filter(([key]) => key !== "socialAccountId"),
+              ),
+            );
             return { platform, valid: cleaned.length === 0, violations: cleaned };
           });
 

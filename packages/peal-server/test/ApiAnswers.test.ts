@@ -19,7 +19,7 @@ const root = new URL("..", import.meta.url).pathname;
 
 interface Line {
   readonly message: unknown;
-  readonly annotations: Readonly<Record<string, unknown>>;
+  readonly annotations: Effect.Success<typeof References.CurrentLogAnnotations>;
 }
 
 const request = (url: string) => HttpServerRequest.fromWeb(new Request(url));

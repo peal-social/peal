@@ -749,17 +749,17 @@ export const metaMessages = (
       }),
     );
 
+  type MetaMessageBody =
+    | ReturnType<typeof buildMetaMessagePayload>
+    | ReturnType<typeof buildMetaMessageBody>;
+
   /**
    * `POST /me/messages` with `messaging_type: MESSAGE_TAG` and
    * `tag: HUMAN_AGENT`, over `PlatformHttp`: `meta-business` types the
    * Send API's `tag` as an object, where Meta takes the tag's name. The
    * token in the header, the main app's proof in the query where it has one.
    */
-  const taggedSend = (
-    secret: Secret,
-    recipientId: string,
-    messageBody: Record<string, unknown>,
-  ) => {
+  const taggedSend = (secret: Secret, recipientId: string, messageBody: MetaMessageBody) => {
     const reached = as(secret);
     const url = versioned(reached.origin, graphVersion, "/me/messages");
     const body = form({
@@ -791,7 +791,7 @@ export const metaMessages = (
   const send = (
     secret: Secret,
     recipient: { readonly id: string } | { readonly comment_id: string },
-    messageBody: Record<string, unknown>,
+    messageBody: MetaMessageBody,
     codes: typeof messageCodes,
     tagged = false,
   ) =>

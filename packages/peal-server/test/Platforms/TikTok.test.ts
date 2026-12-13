@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 import { Key } from "peal-domain-media/Asset/Key";
 import type { TikTokOptions } from "peal-domain-publishing/Rules/TargetOptions";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
@@ -295,7 +296,7 @@ describe("TikTok", () => {
           });
           const [post] = fake.posts();
           assert.strictEqual(post?.source, "FILE_UPLOAD");
-          const info = post?.body["post_info"] as Record<string, unknown>;
+          const info = post?.body["post_info"] as Schema.JsonObject;
           assert.strictEqual(info["privacy_level"], "PUBLIC_TO_EVERYONE");
           assert.strictEqual(info["disable_comment"], false);
           // The creator turned Duets off: off whatever the options say.
@@ -319,7 +320,7 @@ describe("TikTok", () => {
           yield* call("key-big", { media: [{ assetId: bigVideo, altText: "" }] }),
         );
         assert.strictEqual(outcome._tag, "Live");
-        const sourceInfo = fake.posts()[0]?.body["source_info"] as Record<string, unknown>;
+        const sourceInfo = fake.posts()[0]?.body["source_info"] as Schema.JsonObject;
         assert.deepStrictEqual(sourceInfo, {
           source: "FILE_UPLOAD",
           video_size: 25_000_001,
@@ -375,16 +376,27 @@ describe("TikTok", () => {
             outcome._tag === "Live" ? outcome.permalink : null,
             `https://www.tiktok.com/@synthetic.creator/photo/${bigPostId}`,
           );
-          const body = fake.posts()[0]?.body as Record<string, Record<string, unknown>>;
-          assert.strictEqual(body["media_type"] as unknown, "PHOTO");
+          const body = fake.posts()[0]?.body as {
+            readonly media_type?: string;
+            readonly post_info?: {
+              readonly description?: string;
+              readonly title?: string;
+              readonly auto_add_music?: boolean;
+            };
+            readonly source_info?: {
+              readonly photo_cover_index?: number;
+              readonly photo_images?: ReadonlyArray<string>;
+            };
+          };
+          assert.strictEqual(body.media_type, "PHOTO");
           assert.strictEqual(
-            body["post_info"]?.["description"],
+            body.post_info?.description,
             "Hello from a synthetic test #peal https://peal.example",
           );
-          assert.strictEqual(body["post_info"]?.["title"], "A synthetic title");
-          assert.strictEqual(body["post_info"]?.["auto_add_music"], true);
-          assert.strictEqual(body["source_info"]?.["photo_cover_index"], 1);
-          assert.lengthOf(body["source_info"]?.["photo_images"] as ReadonlyArray<string>, 2);
+          assert.strictEqual(body.post_info?.title, "A synthetic title");
+          assert.strictEqual(body.post_info?.auto_add_music, true);
+          assert.strictEqual(body.source_info?.photo_cover_index, 1);
+          assert.lengthOf(body.source_info?.photo_images ?? [], 2);
         }),
       ),
   );

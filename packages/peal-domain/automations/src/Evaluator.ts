@@ -1,24 +1,51 @@
+import type * as DateTime from "effect/DateTime";
 import type { AutomationSpec, Condition, EventTriggerName } from "./RuleSpec.ts";
 import { parseDurationMs } from "./RuleSpec.ts";
 
+/** Value stored in an automation fact or workflow variable bag. */
+export type FactValue =
+  | string
+  | number
+  | boolean
+  | null
+  | undefined
+  | DateTime.Utc
+  | ReadonlyArray<FactValue>
+  | FactRecord;
+
+/** Readonly dictionary of dotted automation facts or workflow variables. */
+export interface FactRecord {
+  readonly [key: string]: FactValue;
+}
+
+/** Whether `value` is a non-null, non-array plain fact record. */
+export const isFactRecord = (value: unknown): value is FactRecord =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const isIndexable = (value: unknown): value is FactRecord =>
+  typeof value === "object" && value !== null;
+
 /** Resolve a dotted path like `metrics.likes` or `post.platform` from a fact bag. */
-export const resolvePath = (facts: Readonly<Record<string, unknown>>, path: string): unknown => {
+export const resolvePath = <F extends Readonly<Record<string, unknown>>>(
+  facts: F,
+  path: string,
+): unknown => {
   if (path in facts) return facts[path];
   const segments = path.split(".");
   let current: unknown = facts;
   for (const segment of segments) {
-    if (current === null || current === undefined || typeof current !== "object") {
+    if (!isIndexable(current)) {
       return undefined;
     }
-    current = (current as Record<string, unknown>)[segment];
+    current = current[segment];
   }
   return current;
 };
 
 /** Evaluate a single condition against a fact bag. Pure and deterministic. */
-export const evaluateCondition = (
+export const evaluateCondition = <F extends Readonly<Record<string, unknown>>>(
   condition: Condition,
-  facts: Readonly<Record<string, unknown>>,
+  facts: F,
 ): boolean => {
   const actual = resolvePath(facts, condition.fact);
   const expected = condition.value;
@@ -110,9 +137,9 @@ export interface ConditionsEvaluation {
 }
 
 /** Evaluate all conditions (logical AND) with per-condition trace for previews and tests. */
-export const evaluateConditions = (
+export const evaluateConditions = <F extends Readonly<Record<string, unknown>>>(
   conditions: ReadonlyArray<Condition>,
-  facts: Readonly<Record<string, unknown>>,
+  facts: F,
 ): ConditionsEvaluation => {
   const results = conditions.map((condition) => ({
     fact: condition.fact,
@@ -127,9 +154,9 @@ export const evaluateConditions = (
 };
 
 /** Interpolate `{{path}}` placeholders in a template string against a fact bag. */
-export const renderTemplate = (
+export const renderTemplate = <F extends Readonly<Record<string, unknown>>>(
   template: string,
-  facts: Readonly<Record<string, unknown>>,
+  facts: F,
 ): string =>
   template.replaceAll(/\{\{\s*(?<path>[a-zA-Z0-9_.-]+)\s*\}\}/gu, (_, path: string) => {
     const value = resolvePath(facts, path);
@@ -262,9 +289,9 @@ export const sampleFactsForScheduledPost = () => ({
 });
 
 /** Simulate an automation against a fact bag without executing side effects. */
-export const simulateAutomation = (
+export const simulateAutomation = <F extends Readonly<Record<string, unknown>>>(
   spec: AutomationSpec,
-  facts: Readonly<Record<string, unknown>>,
+  facts: F,
 ) => {
   const triggerConditions = spec.trigger.filter ?? [];
   const ruleConditions = spec.conditions ?? [];

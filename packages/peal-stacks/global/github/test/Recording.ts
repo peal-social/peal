@@ -29,7 +29,16 @@ export interface Recorded {
   readonly removalPolicy: string | undefined;
 }
 
-type Props = Readonly<Record<string, unknown>>;
+type PropValue = string | number | boolean | null | undefined | ReadonlyArray<PropValue> | Props;
+
+interface Props {
+  readonly [key: string]: PropValue;
+}
+
+const textOf = (value: PropValue): string =>
+  typeof value === "string" || typeof value === "number" || typeof value === "boolean"
+    ? String(value)
+    : "undefined";
 
 /** What a recorded resource answers with: its props and the outputs read. */
 const attributesOf = (type: string, id: string, props: Props): Props =>
@@ -37,8 +46,8 @@ const attributesOf = (type: string, id: string, props: Props): Props =>
     ? {
         ...props,
         repoId: 1,
-        fullName: `${String(props["owner"])}/${String(props["name"])}`,
-        htmlUrl: `https://github.test/${String(props["owner"])}/${String(props["name"])}`,
+        fullName: `${textOf(props["owner"])}/${textOf(props["name"])}`,
+        htmlUrl: `https://github.test/${textOf(props["owner"])}/${textOf(props["name"])}`,
       }
     : { ...props, id: `${id}-id` };
 

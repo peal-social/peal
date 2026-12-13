@@ -208,10 +208,19 @@ const oauthErrorOf = (answer: PlatformAnswer) =>
 const optionsOf = (call: PublishCall): TikTokOptions | null =>
   call.options !== null && call.options.platform === "tiktok" ? call.options : null;
 
-type JsonBody = Record<string, unknown>;
+type JsonValue =
+  | null
+  | undefined
+  | boolean
+  | number
+  | string
+  | ReadonlyArray<JsonValue>
+  | { readonly [key: string]: JsonValue };
+
+type JsonBody = Readonly<Record<string, JsonValue>>;
 
 /** The post's text: a video's caption, or a photo post's description with its title. */
-const textFields = (call: PublishCall, kind: PostKind, chosen: TikTokOptions): JsonBody => {
+const textFields = (call: PublishCall, kind: PostKind, chosen: TikTokOptions) => {
   if (kind === "video") return call.text.trim() === "" ? {} : { title: call.text };
   const titled = chosen.photoTitle === undefined ? {} : { title: chosen.photoTitle };
   return call.text.trim() === "" ? titled : { description: call.text, ...titled };

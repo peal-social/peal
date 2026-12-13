@@ -197,12 +197,14 @@ describe("Telegram", () => {
           outcome._tag === "Live" ? outcome.platformPostId : null,
           `m:${ids.join(",")}`,
         );
-        const items = JSON.parse(albums[0]?.params.fields["media"] ?? "[]") as ReadonlyArray<
-          Record<string, unknown>
-        >;
-        assert.strictEqual(items[0]?.["media"], "attach://file0");
-        assert.include(String(items[0]?.["caption"]), "Hello from a synthetic test");
-        assert.strictEqual(items[1]?.["type"], "video");
+        const items = JSON.parse(albums[0]?.params.fields["media"] ?? "[]") as ReadonlyArray<{
+          readonly media?: string;
+          readonly caption?: string;
+          readonly type?: string;
+        }>;
+        assert.strictEqual(items[0]?.media, "attach://file0");
+        assert.include(items[0]?.caption ?? "", "Hello from a synthetic test");
+        assert.strictEqual(items[1]?.type, "video");
       }),
   );
 

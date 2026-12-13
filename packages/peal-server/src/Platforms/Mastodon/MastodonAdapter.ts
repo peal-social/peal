@@ -477,7 +477,11 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
     };
 
     /** Posts a status under the call's Idempotency-Key, which the instance keeps an hour. */
-    const postStatus = (secret: Secret, idempotencyKey: string, status: Record<string, unknown>) =>
+    const postStatus = (
+      secret: Secret,
+      idempotencyKey: string,
+      status: Readonly<Record<string, Schema.Json | undefined>>,
+    ) =>
       Effect.gen(function* () {
         const answer = yield* api(secret, {
           method: "POST",
@@ -858,7 +862,7 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
     const sendStatus = (
       secret: Secret,
       idempotencyKey: string,
-      status: Record<string, unknown>,
+      status: Readonly<Record<string, Schema.Json | undefined>>,
       mode: "send" | "resume",
       gone: FailureReason,
     ) =>

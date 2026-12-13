@@ -350,6 +350,15 @@ export const tailSamplingOf = (samplePercent: number) => ({
   ],
 });
 
+interface OtlpHttpExporter {
+  readonly endpoint?: string;
+  readonly traces_endpoint?: string;
+  readonly logs_endpoint?: string;
+  readonly metrics_endpoint?: string;
+  readonly headers: Readonly<Record<string, string>>;
+  readonly compression?: string;
+}
+
 export const collectorConfig = (options: CollectorOptions) => {
   if (!sendsAnywhere(options)) {
     throw new Error(
@@ -358,7 +367,7 @@ export const collectorConfig = (options: CollectorOptions) => {
   }
   const server = options.telemetry === "production";
   const samplePercent = options.traceSamplePercent ?? defaultTraceSamplePercent;
-  const exporters: Record<string, unknown> = {};
+  const exporters: Record<string, OtlpHttpExporter> = {};
   const first = [
     "memory_limiter",
     "attributes/client_address",

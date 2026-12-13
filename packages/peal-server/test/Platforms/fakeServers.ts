@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import {
   type NoAnswer,
@@ -166,7 +167,7 @@ export interface BlueskyRecord {
   readonly collection: string;
   readonly rkey: string;
   readonly uri: string;
-  readonly value: Record<string, unknown>;
+  readonly value: Schema.JsonObject;
 }
 
 /**
@@ -273,7 +274,7 @@ export const fakeBluesky = (
         const body = request.json as {
           collection: string;
           rkey: string;
-          record: Record<string, unknown>;
+          record: Schema.JsonObject;
         };
         if (
           records.some((each) => each.collection === body.collection && each.rkey === body.rkey)
@@ -420,8 +421,8 @@ export const fakeMastodon = (origin: string, options: { readonly processing?: bo
     readonly visibility?: string;
     spoiler?: string;
     sensitive?: boolean;
-    readonly poll?: unknown;
-    readonly sent?: Record<string, unknown>;
+    readonly poll?: Schema.Json;
+    readonly sent?: Schema.JsonObject;
   }
   const statuses: Array<FakeStatus> = [];
   const accts = new Map<string, string>([
@@ -580,8 +581,8 @@ export const fakeMastodon = (origin: string, options: { readonly processing?: bo
         visibility?: string;
         spoiler_text?: string;
         sensitive?: boolean;
-        poll?: unknown;
-      };
+        poll?: Schema.Json;
+      } & Schema.JsonObject;
       if (
         body.in_reply_to_id !== undefined &&
         !live().some((each) => each.id === body.in_reply_to_id)

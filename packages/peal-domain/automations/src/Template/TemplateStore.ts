@@ -212,9 +212,9 @@ export const builtInTemplates: ReadonlyArray<TemplateRow> = [
 ];
 
 /** Recursively replace `{{key}}` placeholders inside a template spec using per-target override values. */
-export const materializeTemplateSpec = <T>(
+export const materializeTemplateSpec = <T, O extends Readonly<Record<string, unknown>>>(
   value: T,
-  overrides: Readonly<Record<string, unknown>>,
+  overrides: O,
 ): unknown => {
   if (typeof value === "string") {
     // Exact full-string placeholder preserves non-string override types (e.g. numbers/arrays)
