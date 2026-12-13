@@ -75,7 +75,7 @@ const throughRpc = (actor: Record<string, string>, requestId: string, byDefault:
   }).pipe(Effect.scoped);
 
 /** One JSON-RPC message to `/mcp`, its answer read whether it comes as JSON or as Server-Sent Events. */
-const mcp = (body: object, headers: Record<string, string>) =>
+const mcp = (body: Readonly<Record<string, unknown>>, headers: Record<string, string>) =>
   HttpClientRequest.post("/mcp").pipe(
     HttpClientRequest.setHeaders({ accept: "application/json, text/event-stream", ...headers }),
     HttpClientRequest.bodyJsonUnsafe(body),

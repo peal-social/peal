@@ -30,10 +30,10 @@ export const renderEffectView = async (
 ): Promise<string> => {
   const Static = Html.component({
     message: Schema.Never,
-    model: Schema.Struct({}),
+    model: Schema.Null,
     name: "PealStaticView",
   }).make({
-    init: () => ({}),
+    init: () => null,
     update: {},
     view: (h) => render(h),
   });
@@ -42,7 +42,7 @@ export const renderEffectView = async (
   // produces an Effect requiring no context beyond the built-in noopHost.
   const rendered = await Effect.runPromise(
     HtmlServer.renderToHtml(Static, {}, { static: true }) as Effect.Effect<
-      HtmlServer.Rendered<Record<string, never>>
+      HtmlServer.Rendered<null>
     >,
   );
 

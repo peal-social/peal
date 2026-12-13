@@ -1,6 +1,6 @@
 import { credentials as credentialsOf } from "@distilled.cloud/posthog/Credentials";
 import * as Persons from "@distilled.cloud/posthog/persons";
-import * as Arr from "effect/Array";
+import * as Array from "effect/Array";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -251,7 +251,7 @@ export const PostHogProductAnalytics = (
           }
           const left = yield* Ref.make(pending.length);
           yield* Effect.forEach(
-            Arr.chunksOf(pending, maxBatch),
+            Array.chunksOf(pending, maxBatch),
             (batch) => post(batch).pipe(Effect.andThen(Ref.update(left, (n) => n - batch.length))),
             { concurrency: 1, discard: true },
           ).pipe(
@@ -469,7 +469,7 @@ export const PostHogProductAnalytics = (
           const { appHost, personalKey, projectId } = settings.erasure.value;
           // Deleting is idempotent at PostHog: a chunk deleted before is deleted again harmlessly.
           yield* Effect.forEach(
-            Arr.chunksOf(uniqueIds, maxErasureBatch),
+            Array.chunksOf(uniqueIds, maxErasureBatch),
             (chunk) =>
               Persons.personsBulkDeleteCreate({
                 project_id: projectId,

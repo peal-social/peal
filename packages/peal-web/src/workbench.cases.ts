@@ -3921,11 +3921,11 @@ type BottomBarState = typeof BottomBarStateSchema.Type;
  */
 export const BottomBarWorkbench = Html.component({
   message: RailWorkbenchMsg,
-  model: Schema.Struct({}),
+  model: Schema.Null,
   name: "BottomBarWorkbench",
   props: Schema.Struct({ state: Schema.optionalKey(BottomBarStateSchema) }),
 }).make({
-  init: () => ({}),
+  init: () => null,
   update: {
     ChangedRailTooltip: ($) => $.model,
     ChangedTheme: ($) => $.model,
@@ -4494,11 +4494,11 @@ type ListRowsState = typeof ListRowsStateSchema.Type;
  */
 export const ListRowsWorkbench = Html.component({
   message: ListRowsMsg,
-  model: Schema.Struct({}),
+  model: Schema.Null,
   name: "ListRowsWorkbench",
   props: Schema.Struct({ state: Schema.optionalKey(ListRowsStateSchema) }),
 }).make({
-  init: () => ({}),
+  init: () => null,
   update: {
     Created: ($) => $.model,
     Opened: ($) => $.model,

@@ -125,11 +125,11 @@ describe("peal-ui workspace kit (Case, HtmlPlay, flush fuzzing, pure replay, SSR
       const Host = Html.component({
         events: HostEvents,
         message: HostMsg,
-        model: Schema.Struct({}),
+        model: Schema.Null,
         name: "TestSidebarLinkHost",
         props: Schema.Struct({}),
       }).make({
-        init: () => ({}),
+        init: () => null,
         update: { Pressed: ($) => $.emit(HostEvents.Pressed()) },
         view: (h) =>
           uiSidebarItem(h, {

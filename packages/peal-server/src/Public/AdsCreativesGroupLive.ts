@@ -1157,8 +1157,8 @@ export const AdsCreativesGroupLive = HttpApiBuilder.group(PublicApi, "adsCreativ
               readonly specialAdCategory: SpecialAdCategory;
               readonly beneficiary: string | null;
               readonly payer: string | null;
-            }) => {
-              return Effect.flatMap(keys.idOf(`staged-${change.id}`), (id) => {
+            }) =>
+              Effect.flatMap(keys.idOf(`staged-${change.id}`), (id) => {
                 const commitmentId = BoostId.make(id);
                 return ads
                   .ReserveSpend(
@@ -1197,7 +1197,6 @@ export const AdsCreativesGroupLive = HttpApiBuilder.group(PublicApi, "adsCreativ
                     Effect.as(commitmentId),
                   );
               });
-            };
 
             const settleToConfirmed = (objectId: string, expected: string) => () =>
               settleActivationOutcome(adapter, reach, objectId).pipe(

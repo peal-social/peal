@@ -141,8 +141,10 @@ export const disabledPaths = [
 ];
 
 /** The language a user's emails are in: theirs, else English. */
-export const localeOf = (user: object): Locale =>
-  "locale" in user && user.locale === "fr" ? "fr" : "en";
+export const localeOf = (user: unknown): Locale =>
+  typeof user === "object" && user !== null && "locale" in user && user.locale === "fr"
+    ? "fr"
+    : "en";
 
 /** The web app's page a link in an email opens, with its token. */
 const pageLink = (publicUrl: string, locale: Locale, page: string, token: string) =>

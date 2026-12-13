@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import { firstLineOf } from "peal-domain-publishing/Post/FirstLine";
 import {
@@ -404,7 +405,7 @@ describe.skipIf(databaseUrl === "")(
           const defect = Cause.squash(cause);
           assert.instanceOf(defect, PostIndexWriteFailed);
           assert.deepStrictEqual(
-            defect instanceof PostIndexWriteFailed ? [defect.write, defect.code] : [],
+            Schema.is(PostIndexWriteFailed)(defect) ? [defect.write, defect.code] : [],
             ["insert", "22021"],
           );
           assert.notInclude(Cause.pretty(cause), "Synthetic secret");

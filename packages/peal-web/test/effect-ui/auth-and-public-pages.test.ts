@@ -403,10 +403,10 @@ describe("Auth & Public Effect UI pages (Signup, Password Reset, Invitation, Dev
 
         const ContractHost = Html.component({
           message: Schema.Never,
-          model: Schema.Struct({}),
+          model: Schema.Null,
           name: "ContractHost",
         }).make({
-          init: () => ({}),
+          init: () => null,
           update: {},
           view: (h) => renderContractPage(h, { kind: "request", locale: "en", token: null }),
         });
@@ -448,10 +448,10 @@ describe("Auth & Public Effect UI pages (Signup, Password Reset, Invitation, Dev
 
         const DeletionHost = Html.component({
           message: Schema.Never,
-          model: Schema.Struct({}),
+          model: Schema.Null,
           name: "DeletionHost",
         }).make({
-          init: () => ({}),
+          init: () => null,
           update: {},
           view: (h) =>
             renderDataDeletionPage(h, { code: "del_synthetic_confirm_01", locale: "en" }),

@@ -49,7 +49,7 @@ const summary = "Schedule the post on 2026-12-01 at 10:00 UTC: Our new opening h
 const until = DateTime.makeUnsafe("2026-12-01T09:00:00Z");
 
 const show = Story.call(Changes.show, { workspaceId: ws, userId: alice, change });
-const told = (message: object) =>
+const told = (message: Readonly<Record<string, unknown>>) =>
   [
     Story.call(Sessions.tell, {
       conversationId: c1,

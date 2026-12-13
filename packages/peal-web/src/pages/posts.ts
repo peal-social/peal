@@ -1,4 +1,4 @@
-import { Array as Arr, DateTime, Effect, Option, Order, Schema, Stream } from "effect";
+import { Array, DateTime, Effect, Option, Order, Schema, Stream } from "effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, Router, Subscription, UiSchema } from "effect/ui";
 import type { View } from "effect/ui";
@@ -280,7 +280,7 @@ const TagCardLoaderMsg = UiSchema.TaggedEnum({
 const TagCardLoader = Html.component({
   events: TagCardLoaderEvents,
   message: TagCardLoaderMsg,
-  model: Schema.Struct({}),
+  model: Schema.Null,
   name: "PostsTagCardLoader",
   props: Schema.Struct({
     tagId: Schema.String,
@@ -293,7 +293,7 @@ const TagCardLoader = Html.component({
   },
   restore: false,
 }).make({
-  init: () => ({}),
+  init: () => null,
   subscriptions: ({ props, queries }) => {
     const snapshot = AsyncResult.value(queries.card);
 
@@ -333,7 +333,7 @@ const QueueCardLoaderMsg = UiSchema.TaggedEnum({
 const QueueCardLoader = Html.component({
   events: QueueCardLoaderEvents,
   message: QueueCardLoaderMsg,
-  model: Schema.Struct({}),
+  model: Schema.Null,
   name: "PostsQueueCardLoader",
   props: Schema.Struct({
     queueId: Schema.String,
@@ -346,7 +346,7 @@ const QueueCardLoader = Html.component({
   },
   restore: false,
 }).make({
-  init: () => ({}),
+  init: () => null,
   subscriptions: ({ props, queries }) => {
     const snapshot = AsyncResult.value(queries.card);
 
@@ -376,7 +376,7 @@ const QueueCardLoader = Html.component({
 const TagFilterChip = Html.component({
   events: FilterItemEvents,
   message: FilterItemMsg,
-  model: Schema.Struct({}),
+  model: Schema.Null,
   name: "PostsTagFilterChip",
   props: Schema.Struct({
     locale: Schema.Literals(["en", "fr"]),
@@ -389,7 +389,7 @@ const TagFilterChip = Html.component({
     },
   },
 }).make({
-  init: () => ({}),
+  init: () => null,
   update: {
     Pressed: ($) => $.emit(FilterItemEvents.Pressed()),
   },
@@ -417,7 +417,7 @@ const TagFilterChip = Html.component({
 const QueueFilterChip = Html.component({
   events: FilterItemEvents,
   message: FilterItemMsg,
-  model: Schema.Struct({}),
+  model: Schema.Null,
   name: "PostsQueueFilterChip",
   props: Schema.Struct({
     locale: Schema.Literals(["en", "fr"]),
@@ -430,7 +430,7 @@ const QueueFilterChip = Html.component({
     },
   },
 }).make({
-  init: () => ({}),
+  init: () => null,
   update: {
     Pressed: ($) => $.emit(FilterItemEvents.Pressed()),
   },
@@ -870,7 +870,7 @@ const sortPostsForList = <
   );
   const filtered = byTime ? items.filter((post) => post.scheduledAt !== null) : items;
 
-  return Arr.sort(filtered, asc ? baseOrder : Order.flip(baseOrder));
+  return Array.sort(filtered, asc ? baseOrder : Order.flip(baseOrder));
 };
 
 const filterVisiblePosts = <

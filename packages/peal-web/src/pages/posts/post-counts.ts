@@ -67,7 +67,7 @@ const formatCount = (value: number | null, locale: "en" | "fr"): string =>
  */
 export const PostTargetCountsCard = Html.component({
   message: PostTargetCountsMsg,
-  model: Schema.Struct({}),
+  model: Schema.Null,
   name: "PostTargetCountsCard",
   props: Schema.Struct({
     locale: Schema.Literals(["en", "fr"]),
@@ -87,7 +87,7 @@ export const PostTargetCountsCard = Html.component({
     },
   },
 }).make({
-  init: () => ({}),
+  init: () => null,
   update: {},
   view: (h) => {
     const tr = createTranslator(h.props.locale);

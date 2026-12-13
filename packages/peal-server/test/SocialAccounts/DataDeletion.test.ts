@@ -34,7 +34,7 @@ import { ports } from "../support.ts";
 const appSecret = "synthetic-meta-app-secret";
 
 /** A signed request as Meta makes one: the payload's HMAC-SHA256, then the payload, both base64url. */
-const signedRequestOf = (payload: object, secret = appSecret) => {
+const signedRequestOf = (payload: Readonly<Record<string, unknown>>, secret = appSecret) => {
   const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
   return `${createHmac("sha256", secret).update(body).digest("base64url")}.${body}`;
 };

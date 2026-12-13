@@ -293,7 +293,7 @@ describe("peal-ui keyboard engine (Story, Story.explore, HtmlScene)", () => {
 
         const ModalReporter = Html.component({
           message: Schema.Never,
-          model: Schema.Struct({}),
+          model: Schema.Null,
           name: "ModalReporter",
           reads: {
             keymap: {
@@ -313,7 +313,7 @@ describe("peal-ui keyboard engine (Story, Story.explore, HtmlScene)", () => {
             },
           },
         }).make({
-          init: () => ({}),
+          init: () => null,
           update: {},
           view: (h) => h.div.attr("data-testid", "modal-reporter").children("Modal active"),
         });

@@ -1,5 +1,5 @@
-// Custom Oxlint JS plugin enforcing Peal's design-system and Effect UI
-// invariants across plain TypeScript Effect UI packages (`peal-ui`, `peal-web`).
+// Custom Oxlint JS plugin enforcing Peal's Effect idioms (`alchemyPackages`)
+// and Effect UI design-system invariants (`peal-ui`, `peal-web`).
 //
 // Registered in `oxlint.effect.config.ts` and executed inside `bun run check`
 // (`--deny-warnings`, zero inline lint suppressions).
@@ -23,28 +23,197 @@ const HEX_ALLOWLIST = new Set([
   "design-tokens.ts",
 ]);
 
+const EFFECT_GLOBAL_NAMES = new Set([
+  "Array",
+  "BigInt",
+  "Boolean",
+  "Function",
+  "Iterable",
+  "Number",
+  "Record",
+  "RegExp",
+  "Request",
+  "String",
+  "Symbol",
+]);
+
+const JS_RUNTIME_GLOBALS = new Set([
+  "Array",
+  "BigInt",
+  "Boolean",
+  "Function",
+  "Number",
+  "RegExp",
+  "Request",
+  "String",
+  "Symbol",
+]);
+
+const globalHintFor = (name: string): string =>
+  JS_RUNTIME_GLOBALS.has(name)
+    ? ` Use globalThis.${name} when the JS built-in is also needed.`
+    : "";
+
+const EFFECT_SUBMODULE_PATTERN = /^effect\/(?<module>[A-Z][A-Za-z0-9]+)$/u;
+
+interface TemplateElementValue {
+  readonly cooked?: string | null;
+  readonly raw?: string;
+}
+
+type AstNodeValue =
+  | AstNode
+  | TemplateElementValue
+  | string
+  | number
+  | boolean
+  | null
+  | undefined;
+
 interface AstNode {
-  readonly type?: string;
+  readonly arguments?: readonly AstNode[];
+  readonly callee?: AstNode;
+  readonly computed?: boolean;
+  readonly imported?: AstNode;
+  readonly key?: AstNode;
+  readonly local?: AstNode;
   readonly name?: string;
-  readonly value?: unknown;
   readonly object?: AstNode;
+  readonly properties?: readonly AstNode[];
   readonly property?: AstNode;
+  readonly source?: AstNode;
+  readonly specifiers?: readonly AstNode[];
+  readonly type?: string;
+  readonly value?: AstNodeValue;
 }
 
 interface TemplateElementNode extends AstNode {
-  readonly value?: {
-    readonly cooked?: string | null;
-    readonly raw?: string;
-  };
+  readonly value?: TemplateElementValue;
 }
 
 interface RuleContext {
   readonly filename?: string;
   readonly report: (descriptor: {
-    readonly node: AstNode;
     readonly message: string;
+    readonly node: AstNode;
   }) => void;
 }
+
+const isAstNode = (value: AstNodeValue): value is AstNode =>
+  value !== null && typeof value === "object" && "type" in value;
+
+const isEffectUiPackageFile = (filename: string): boolean => {
+  const norm = normalizePath(filename);
+
+  return (
+    norm.includes("/packages/peal-ui/") ||
+    norm.includes("/packages/peal-web/") ||
+    norm.startsWith("packages/peal-ui/") ||
+    norm.startsWith("packages/peal-web/")
+  );
+};
+
+const findNamedProperty = (
+  objectNode: AstNode,
+  name: string
+): AstNode | undefined =>
+  objectNode.properties?.find(
+    (prop) =>
+      prop.type === "Property" &&
+      prop.computed !== true &&
+      prop.key?.type === "Identifier" &&
+      prop.key.name === name
+  );
+
+const importedNameOf = (imported: AstNode | undefined): string | undefined => {
+  if (imported?.type === "Identifier") {
+    return imported.name;
+  }
+
+  if (imported?.type === "Literal" && isString(imported.value)) {
+    return imported.value;
+  }
+
+  return undefined;
+};
+
+const checkRootEffectImport = (context: RuleContext, node: AstNode): void => {
+  for (const specifier of node.specifiers ?? []) {
+    const importedName = importedNameOf(specifier.imported);
+
+    const localName =
+      specifier.local?.type === "Identifier" ? specifier.local.name : undefined;
+
+    if (
+      specifier.type === "ImportSpecifier" &&
+      importedName !== undefined &&
+      localName !== undefined &&
+      EFFECT_GLOBAL_NAMES.has(importedName) &&
+      localName !== importedName
+    ) {
+      context.report({
+        message: `Keep Effect's canonical import name "${importedName}" instead of aliasing it as "${localName}".${globalHintFor(importedName)}`,
+        node: specifier,
+      });
+    }
+  }
+};
+
+const checkSubmoduleEffectImport = (
+  context: RuleContext,
+  node: AstNode,
+  sourceName: string
+): void => {
+  const moduleName =
+    EFFECT_SUBMODULE_PATTERN.exec(sourceName)?.groups?.["module"];
+
+  if (moduleName === undefined || !EFFECT_GLOBAL_NAMES.has(moduleName)) {
+    return;
+  }
+
+  for (const specifier of node.specifiers ?? []) {
+    const localName =
+      specifier.local?.type === "Identifier" ? specifier.local.name : undefined;
+
+    if (
+      specifier.type === "ImportNamespaceSpecifier" &&
+      localName !== undefined &&
+      localName !== moduleName
+    ) {
+      context.report({
+        message: `Keep Effect's canonical namespace name "${moduleName}" for "${sourceName}" instead of aliasing it as "${localName}".${globalHintFor(moduleName)}`,
+        node: specifier,
+      });
+    }
+  }
+};
+
+const isEmptySchemaStruct = (value: AstNodeValue): boolean => {
+  if (!isAstNode(value) || value.type !== "CallExpression") {
+    return false;
+  }
+
+  const { arguments: args, callee } = value;
+
+  if (
+    callee?.type !== "MemberExpression" ||
+    callee.computed === true ||
+    callee.object?.type !== "Identifier" ||
+    callee.object.name !== "Schema" ||
+    callee.property?.type !== "Identifier" ||
+    callee.property.name !== "Struct"
+  ) {
+    return false;
+  }
+
+  const firstArg = args?.[0];
+
+  return (
+    args?.length === 1 &&
+    firstArg?.type === "ObjectExpression" &&
+    (firstArg.properties?.length ?? 0) === 0
+  );
+};
 
 const normalizePath = (filename: string): string =>
   filename.replaceAll("\\", "/");
@@ -132,6 +301,33 @@ const plugin = {
     name: "peal-design",
   },
   rules: {
+    "keep-effect-import-names": {
+      create(context: RuleContext) {
+        return {
+          ImportDeclaration(node: AstNode) {
+            const sourceName = isString(node.source?.value)
+              ? node.source.value
+              : "";
+
+            if (sourceName === "effect") {
+              checkRootEffectImport(context, node);
+
+              return;
+            }
+
+            checkSubmoduleEffectImport(context, node, sourceName);
+          },
+        };
+      },
+      meta: {
+        docs: {
+          description:
+            "Keep canonical Effect module names (Array, String, Number, Record, etc.) instead of aliasing them as Arr/Str/Num; use globalThis.* for JS built-ins.",
+        },
+        schema: [],
+        type: "suggestion",
+      },
+    },
     "no-async-result-match": {
       create(context: RuleContext) {
         const filename = normalizePath(context.filename ?? "");
@@ -234,6 +430,54 @@ const plugin = {
         },
         schema: [],
         type: "problem",
+      },
+    },
+    "use-null-for-empty-model": {
+      create(context: RuleContext) {
+        if (!isEffectUiPackageFile(context.filename ?? "")) {
+          return {};
+        }
+
+        return {
+          CallExpression(node: AstNode) {
+            if (
+              node.callee?.type !== "MemberExpression" ||
+              node.callee.computed === true ||
+              node.callee.property?.type !== "Identifier" ||
+              (node.callee.property.name !== "component" &&
+                node.callee.property.name !== "define")
+            ) {
+              return;
+            }
+
+            const config = node.arguments?.[0];
+
+            if (config?.type !== "ObjectExpression") {
+              return;
+            }
+
+            const modelProp = findNamedProperty(config, "model");
+
+            if (
+              modelProp !== undefined &&
+              isEmptySchemaStruct(modelProp.value)
+            ) {
+              context.report({
+                message:
+                  "Use Schema.Null instead of Schema.Struct({}) for stateless Effect UI components (with init: () => null).",
+                node: modelProp,
+              });
+            }
+          },
+        };
+      },
+      meta: {
+        docs: {
+          description:
+            "Require model: Schema.Null instead of model: Schema.Struct({}) for stateless Effect UI components.",
+        },
+        schema: [],
+        type: "suggestion",
       },
     },
   },

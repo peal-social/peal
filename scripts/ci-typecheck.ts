@@ -175,7 +175,13 @@ const main = async (): Promise<void> => {
   }
 
   if (partArg === "packages" && includeRoot) {
-    const rootExit = run(["./node_modules/.bin/tsc", "--noEmit", "-p", "."]);
+    const rootExit = run([
+      "./node_modules/.bin/tsrs",
+      "--noEmit",
+      "--fast",
+      "-p",
+      ".",
+    ]);
 
     if (rootExit !== 0) {
       process.exitCode = rootExit;

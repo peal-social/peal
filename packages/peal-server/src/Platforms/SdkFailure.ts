@@ -48,7 +48,10 @@ const Fields = Schema.Struct({
   body: Schema.optional(Schema.Unknown),
 });
 
-const retryAfterOf = (error: object): number | null =>
+const retryAfterOf = (error: {
+  readonly _tag: unknown;
+  readonly retryAfter?: unknown;
+}): number | null =>
   Predicate.hasProperty(error, "retryAfter") && Duration.isDuration(error.retryAfter)
     ? Duration.toMillis(error.retryAfter)
     : null;

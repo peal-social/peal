@@ -83,7 +83,7 @@ const retryStaffWebhooksCmd = Command.make(
 
 const StaffWorkspaceWebhooksPanel = Html.component({
   message: StaffWorkspaceWebhooksMsg,
-  model: Schema.Struct({}),
+  model: Schema.Null,
   name: "StaffWorkspaceWebhooksPanel",
   props: Schema.Struct({
     locale: LocaleSchema,
@@ -100,7 +100,7 @@ const StaffWorkspaceWebhooksPanel = Html.component({
     },
   },
 }).make({
-  init: () => ({}),
+  init: () => null,
   update: {
     ClickedLoadMore: ($) => $.loadMore("deliveries"),
     ClickedRetry: ($) =>
@@ -736,7 +736,7 @@ const retryStaffUserDetailCmd = Command.make(
 
 const StaffUserDetailPanel = Html.component({
   message: StaffUserDetailMsg,
-  model: Schema.Struct({}),
+  model: Schema.Null,
   name: "StaffUserDetailPanel",
   props: Schema.Struct({
     locale: LocaleSchema,
@@ -749,7 +749,7 @@ const StaffUserDetailPanel = Html.component({
     },
   },
 }).make({
-  init: () => ({}),
+  init: () => null,
   update: {
     ClickedRetry: ($) =>
       $.run(retryStaffUserDetailCmd.make({ userId: $.props.userId }).pipe(Command.asNoop)),

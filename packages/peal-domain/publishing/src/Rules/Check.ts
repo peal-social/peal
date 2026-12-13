@@ -433,7 +433,7 @@ const optionViolation = (on: On, problem: OptionProblem): Violation => {
 const withinVideo = (offset: number | undefined, file: KnownFile): boolean =>
   offset === undefined || file.durationMs === null || offset < file.durationMs;
 
-const setAmong = (options: object, fields: ReadonlyArray<string>): ReadonlyArray<string> =>
+const setAmong = (options: TargetOptions, fields: ReadonlyArray<string>): ReadonlyArray<string> =>
   fields.filter((field) => (options as Record<string, unknown>)[field] !== undefined);
 
 /**

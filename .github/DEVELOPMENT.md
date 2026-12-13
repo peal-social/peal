@@ -71,12 +71,13 @@ bun install --frozen-lockfile
 bun run references                  # optional: clone framework sources into .local/references
 ```
 
-`bun install` also patches the workspace's TypeScript with Effect's language
-service (`effect-tsgo patch`), which reports mistakes in Effect code, such as
-an Effect that is never run, as type errors. `@effect/tsgo` ships a build for
-each TypeScript version it supports: on a TypeScript it does not support,
-`bun install` warns and `bun run typecheck` fails until the two are moved to
-a supported pair.
+`bun install` also patches the workspace's TypeScript, `tsrs` and Oxlint
+with Effect's language service (`effect-tsgo patch --typescript --tsrs --oxlint`),
+which reports mistakes in Effect code, such as an Effect that is never run,
+as type errors. `@effect/tsgo` ships a build for each TypeScript / `tsrs`
+version it supports: on a version it does not support, `bun install` warns
+and `bun run typecheck` fails until the toolchain is moved to a supported
+tuple.
 
 To see those errors in your editor, use the workspace's TypeScript 7 instead
 of the editor's own. In VS Code or Cursor, install the TypeScript 7 extension
@@ -102,7 +103,10 @@ in memory unless `SMTP_URL` (the development stack's Mailpit is
 The web app forwards `/api/*` and the OAuth discovery documents to
 `PEAL_API_URL` (`http://localhost:8787` by default). `PUBLIC_URL` makes the
 server trust the web app's origin and put it in the emails' links. Open the
-web app on `localhost`.
+web app on `localhost`. In dev mode, `peal-web:dev` also starts the Effect
+UI DevTools MCP server at `http://127.0.0.1:4774/mcp` (wired in
+[`.mcp.json`](../.mcp.json)) so agents can inspect live component state and
+dispatch messages directly.
 
 Every app you can run from source:
 
@@ -255,19 +259,25 @@ command line read. In development, these are the ones you may want:
 ```sh
 bun run fix         # formats, and applies the lint fixes it can
 bun run check       # generated types, bun fmt, oxlint
-bun run typecheck
+bun run typecheck   # tsrs --noEmit --fast (TypeScript 7 in Rust, patched with @effect/tsgo)
 bun run test
+bun run test:tear   # concurrent Effect model tests (*.tear.ts) via @anomaly/tear
 bun run build
 ```
 
 To check one package while you work, run its own targets, such as
 `bun nx run-many -t typecheck,test -p peal-server`.
 
-Oxlint's type-aware rules run on tsrs, the Rust TypeScript that
-`@effect/tsgo` ships with Effect's rules built in. Every lint command runs it
-as `effect-tsgo --tsrs-lint oxlint`. The packages built on Effect follow
-`oxlint.effect.config.ts`: Effect's `strict` preset, plus the opt-in rules
-listed there. To lint one package with those rules, run
+Typechecks for Effect packages and `peal-n8n:e2e` (while TypeScript 6
+packages `peal-sdk` and `peal-n8n` stay on `tsc`, and zero-Effect packages
+use `bun check --no-script`) and Oxlint's type-aware rules both run on
+`tsrs`, the Rust TypeScript 7 compiler patched by `@effect/tsgo` with
+Effect's diagnostics built in. Every lint command runs it as
+`effect-tsgo --tsrs-lint oxlint`.
+The packages built on Effect follow `oxlint.effect.config.ts`: Effect's
+`strict` preset, the opt-in `effecttsgo/*` rules, starter `anti-slop/*`
+rules, and Peal's `peal-design/*` rules. To lint one package with those
+rules, run
 `bunx effect-tsgo --tsrs-lint oxlint -c oxlint.effect.config.ts packages/peal-server`.
 
 The server's store suites start a Postgres container for the run and remove

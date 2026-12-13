@@ -1,5 +1,5 @@
 import type { JSONContent } from "@tiptap/core";
-import { Array as Arr, DateTime, Exit, Match, Option, Order, Schema, Stream } from "effect";
+import { Array, DateTime, Exit, Match, Option, Order, Schema, Stream } from "effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, Router, Subscription, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -617,10 +617,10 @@ export const BlogChannelPage = Html.component({
           );
           const ordered =
             model.order === "oldest"
-              ? Arr.sort(matched, byTime)
+              ? Array.sort(matched, byTime)
               : model.order === "title"
-                ? Arr.sort(matched, byTitle)
-                : Arr.sort(matched, Order.flip(byTime));
+                ? Array.sort(matched, byTitle)
+                : Array.sort(matched, Order.flip(byTime));
 
           const renderArticleRow = (article: (typeof ordered)[number]) =>
             h.div

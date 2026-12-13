@@ -17,7 +17,10 @@ import { type WebhookEventNameSchema, webhookEventTypes } from "../src/WebhooksG
 
 const document = OpenApi.fromApi(PublicApi);
 const methods = ["get", "put", "post", "patch", "delete"] as const;
-type Operation = NonNullable<(typeof document.paths)[string]["get"]>;
+type Operation = NonNullable<(typeof document.paths)[string]["get"]> & {
+  readonly [replayExtension]?: string;
+  readonly [resendExtension]?: string;
+};
 const operations: ReadonlyArray<{
   readonly path: string;
   readonly method: string;
@@ -199,7 +202,7 @@ describe("the document's idempotent replays", () => {
         .filter(secretLike);
       if (held.length === 0) continue;
       expect(
-        Reflect.get(operation, replayExtension),
+        operation[replayExtension],
         `${method.toUpperCase()} ${path} answers ${held.join(", ")}`,
       ).toBeDefined();
     }
@@ -207,10 +210,10 @@ describe("the document's idempotent replays", () => {
 
   it("names each operation that gives no answer back, and says why in its description", () => {
     const marked = changing.flatMap(({ path, method, operation }) => {
-      const rule = Reflect.get(operation, replayExtension);
+      const rule = operation[replayExtension];
       if (rule === undefined) return [];
       expect(operation.description, `${method} ${path}`).toContain("Idempotency-Key");
-      return [`${method.toUpperCase()} ${path} ${String(rule)}`];
+      return [`${method.toUpperCase()} ${path} ${rule}`];
     });
     expect(marked.toSorted()).toStrictEqual(
       [
@@ -241,14 +244,14 @@ describe("the document's writes a client does not send again", () => {
   it("marks every write that may answer AdNetworkUnavailable", () => {
     for (const { path, method, operation } of writes) {
       if (!JSON.stringify(operation.responses).includes("/AdNetworkUnavailable")) continue;
-      expect(Reflect.get(operation, resendExtension), where(method, path)).toBe("never");
+      expect(operation[resendExtension], where(method, path)).toBe("never");
     }
   });
 
   it("marks every POST, PUT and PATCH of the ads groups", () => {
     for (const { path, method, operation } of writes) {
       if (!(operation.tags ?? []).some((tag) => adsGroups.has(tag))) continue;
-      expect(Reflect.get(operation, resendExtension), where(method, path)).toBe("never");
+      expect(operation[resendExtension], where(method, path)).toBe("never");
     }
   });
 
@@ -284,8 +287,7 @@ describe("the document's writes a client does not send again", () => {
       const responses = JSON.stringify(operation.responses);
       if (!platformFailures.some((failure) => responses.includes(failure))) continue;
       const marked =
-        Reflect.get(operation, resendExtension) === "never" ||
-        Reflect.get(operation, replayExtension) !== undefined;
+        operation[resendExtension] === "never" || operation[replayExtension] !== undefined;
       expect(marked !== where(method, path) in safeToSendAgain, where(method, path)).toBe(true);
       seen.add(where(method, path));
     }
@@ -296,7 +298,7 @@ describe("the document's writes a client does not send again", () => {
     // The ads groups are marked whole, so a write of theirs that answers no
     // AdNetworkUnavailable (a boost, a staged change) is marked too.
     const others = writes.flatMap(({ path, method, operation }) =>
-      Reflect.get(operation, resendExtension) === "never" &&
+      operation[resendExtension] === "never" &&
       !JSON.stringify(operation.responses).includes("/AdNetworkUnavailable") &&
       !(operation.tags ?? []).some((tag) => adsGroups.has(tag))
         ? [where(method, path)]
@@ -319,7 +321,7 @@ describe("the document's writes a client does not send again", () => {
 
   it("says in each marked description that the SDK does not send it again by itself", () => {
     for (const { path, method, operation } of operations) {
-      const mark = Reflect.get(operation, resendExtension);
+      const mark = operation[resendExtension];
       expect(mark === undefined || mark === "never", where(method, path)).toBe(true);
       if (mark === undefined) continue;
       expect(operation.description, where(method, path)).toContain(
@@ -327,7 +329,7 @@ describe("the document's writes a client does not send again", () => {
       );
       // One that runs again has given its own reason, such as a preview's,
       // which changes nothing: the group's would contradict it.
-      if (Reflect.get(operation, replayExtension) !== undefined) {
+      if (operation[replayExtension] !== undefined) {
         expect(operation.description, where(method, path)).not.toContain("act twice");
       }
     }
@@ -340,7 +342,7 @@ describe("the document's 409 for a key in use", () => {
 
   it("is declared on each write that holds the key, and on no read or write that keeps nothing for it", () => {
     for (const { path, method, operation } of operations) {
-      const holdsKey = method !== "get" && Reflect.get(operation, replayExtension) !== "unguarded";
+      const holdsKey = method !== "get" && operation[replayExtension] !== "unguarded";
       expect(inUse(operation), `${method.toUpperCase()} ${path}`).toBe(holdsKey);
     }
   });

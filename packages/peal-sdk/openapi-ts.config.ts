@@ -6,7 +6,7 @@ import { defineConfig } from "@hey-api/openapi-ts";
 // file, and the Fetch client is bundled into the output.
 export default defineConfig({
   input: "../peal-contract/out/openapi.json",
-  output: { path: "src/generated", importFileExtension: ".ts" },
+  output: { module: { extension: ".ts" }, path: "src/generated" },
   plugins: [
     "@hey-api/client-fetch",
     "@hey-api/typescript",

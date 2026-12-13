@@ -114,7 +114,11 @@ const wireNames: Readonly<Record<string, string>> = {
  * names it gave them (the SDK hands back those it describes renamed, some
  * redacted); the file goes after them.
  */
-const uploadFields = (parameters: object) =>
+type PinterestUploadParameters = NonNullable<
+  Effect.Success<ReturnType<typeof createMedia>>["upload_parameters"]
+>;
+
+const uploadFields = (parameters: PinterestUploadParameters) =>
   Object.entries(parameters).flatMap(([name, value]: [string, unknown]) => {
     const text = Redacted.isRedacted(value) ? Redacted.value(value) : value;
     return Predicate.isString(text) ? [{ name: wireNames[name] ?? name, value: text }] : [];

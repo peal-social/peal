@@ -23,7 +23,7 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "types": ["node"],
-    // Effect's language service: diagnostics in the editor and in tsc,
+    // Effect's language service: diagnostics in the editor, tsc and tsrs,
     // which `effect-tsgo patch` (the root package's prepare) makes Effect's.
     // Errors and warnings fail typecheck; suggestions show in the editor.
     "plugins": [

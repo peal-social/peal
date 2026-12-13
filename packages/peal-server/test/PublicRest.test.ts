@@ -349,7 +349,12 @@ describe("the rate limit", () => {
   );
 
   it("counts a key, and an application for each person it acts for; a browser's session counts nothing", () => {
-    const via = (credential: object) => ({
+    const via = (
+      credential:
+        | { readonly _tag: "ApiKey"; readonly keyId: string }
+        | { readonly _tag: "OAuth"; readonly clientId: string }
+        | { readonly _tag: "Session"; readonly secondFactor: boolean },
+    ) => ({
       _tag: "Member" as const,
       userId: "u-1",
       workspaceId: "ws-1",

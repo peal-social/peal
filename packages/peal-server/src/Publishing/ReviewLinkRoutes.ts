@@ -56,22 +56,24 @@ const refusalStatus: Readonly<Record<string, number>> = {
   LinkExists: 409,
 };
 
+interface ReviewLinkRefusal {
+  readonly _tag?: string;
+  readonly maximum?: unknown;
+  readonly permission?: unknown;
+  readonly status?: unknown;
+}
+
 // What a refusal says of itself that a client may show: its kind, and the
 // limit or status it names. Never the request's own values.
-const refusalBody = (failure: object) => {
-  const tag = "_tag" in failure ? String(failure._tag) : "Unavailable";
-  const named = failure as {
-    readonly maximum?: unknown;
-    readonly status?: unknown;
-    readonly permission?: unknown;
-  };
+const refusalBody = (failure: ReviewLinkRefusal) => {
+  const tag = failure._tag ?? "Unavailable";
   return {
     _tag: tag,
-    ...(typeof named.maximum === "number" ? { maximum: named.maximum } : {}),
-    ...(tag === "PostNotReviewable" && typeof named.status === "string"
-      ? { status: named.status }
+    ...(typeof failure.maximum === "number" ? { maximum: failure.maximum } : {}),
+    ...(tag === "PostNotReviewable" && typeof failure.status === "string"
+      ? { status: failure.status }
       : {}),
-    ...(typeof named.permission === "string" ? { permission: named.permission } : {}),
+    ...(typeof failure.permission === "string" ? { permission: failure.permission } : {}),
   };
 };
 

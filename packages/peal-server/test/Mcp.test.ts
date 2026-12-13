@@ -22,7 +22,7 @@ const served = () => {
 
 /** One JSON-RPC message to `/mcp` (or `path`), its answer read whether it comes as JSON or as Server-Sent Events. */
 const rpc = (
-  body: object,
+  body: Readonly<Record<string, unknown>>,
   options: {
     readonly credential?: Record<string, string>;
     readonly headers?: Record<string, string>;

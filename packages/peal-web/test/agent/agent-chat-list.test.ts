@@ -308,11 +308,11 @@ describe("AgentChatList in the contextual sidebar and the drawer", () => {
 
         const Host = Html.component({
           message: UiSchema.TaggedEnum({}),
-          model: Schema.Struct({}),
+          model: Schema.Null,
           name: "TestAgentChatListHost",
           props: Schema.Struct({ sidebarCollapsed: Schema.Boolean }),
         }).make({
-          init: () => ({}),
+          init: () => null,
           update: {},
           view: (h) =>
             AgentNewChat(h, {

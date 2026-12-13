@@ -62,7 +62,10 @@ const Fields = Schema.Struct({
 const nameInBody = (body: unknown): string | null =>
   Option.getOrNull(Option.map(Schema.decodeUnknownOption(XrpcBody)(body), ({ error }) => error));
 
-const retryAfterOf = (error: object): number | null =>
+const retryAfterOf = (error: {
+  readonly _tag: unknown;
+  readonly retryAfter?: unknown;
+}): number | null =>
   Predicate.hasProperty(error, "retryAfter") && Duration.isDuration(error.retryAfter)
     ? Duration.toMillis(error.retryAfter)
     : null;

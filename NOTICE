@@ -24,6 +24,8 @@ carries its own licence, which applies to it instead:
 - packages/peal-n8n: the MIT License, in its LICENSE.md.
 - .repos/vendor: the sources of other projects, kept to be read, each under
   its own licence.
+- .agents/skills/effect and .agents/skills/tear: third-party agent skills
+  vendored under the MIT License, in each folder's LICENSE.
 - patches: changes to other projects' packages, each under the licence of
   the package it changes.
 

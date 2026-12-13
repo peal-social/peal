@@ -1,5 +1,6 @@
 import { strict } from "@effect/tsgo/oxlint-presets";
 import { defineConfig } from "oxlint";
+import antiSlop from "ultracite/oxlint/anti-slop";
 
 // The lint of the packages built on Alchemy and Effect (`alchemyPackages` in
 // oxfmt.config.ts), run by `bun run check` (scripts/lint-effect.ts) as
@@ -156,7 +157,14 @@ const infrastructureFirst = alchemyProviders.map(([distilled, alchemy]) => ({
 // The stacks: Peal's infrastructure.
 const stacks = ["packages/peal-stacks/**"];
 
-const tests = ["**/test/**", "**/*.test.ts", "**/*.prove.test.ts"];
+const tests = [
+  "**/test/**",
+  "**/*.test.ts",
+  "**/*.prove.test.ts",
+  "**/*.tear.ts",
+  "**/*.tear.tsx",
+  "**/*.system.ts",
+];
 
 export default defineConfig({
   extends: [strict],
@@ -166,12 +174,22 @@ export default defineConfig({
     typeCheck: false,
   },
   plugins: ["import", "effecttsgo", "typescript", "node", "unicorn", "oxc"],
-  jsPlugins: ["./scripts/oxlint-peal-design.ts"],
+  jsPlugins: ["./scripts/oxlint-peal-design.ts", ...(antiSlop.jsPlugins ?? [])],
   ignorePatterns: ["**/node_modules/**", "**/dist/**", "**/drizzle/**"],
   rules: {
+    "peal-design/keep-effect-import-names": "error",
     "peal-design/no-design-drift": "error",
     "peal-design/no-location-assign": "error",
     "peal-design/no-async-result-match": "error",
+    "peal-design/use-null-for-empty-model": "error",
+    "oxc/no-accumulating-spread": "error",
+    "anti-slop/no-module-mocking": "error",
+    "anti-slop/no-object-parameters": "error",
+    "anti-slop/no-reduce-accumulator-copy": "error",
+    "anti-slop/no-reflect-apply": "error",
+    "anti-slop/no-reflect-get": "error",
+    "anti-slop/no-unknown-type-aliases": "error",
+    "anti-slop/no-widen-then-assert": "error",
     "no-irregular-whitespace": "off",
     "no-unused-vars": [
       "error",
@@ -189,32 +207,54 @@ export default defineConfig({
     ],
 
     // Effect's rules: the `strict` preset above turns every rule Effect
-    // enables by default into an error. These opt-in ones are errors too.
+    // enables by default into an error. These opt-in rules (defaultSeverity
+    // "off" in @effect/tsgo, so excluded from `strict`) are errors too.
+    "effecttsgo/any-unknown-in-error-context": "error",
     "effecttsgo/crypto-random-uuid": "error",
+    "effecttsgo/crypto-random-uuid-in-effect": "error",
+    "effecttsgo/effect-do-notation": "error",
     "effecttsgo/effect-try-without-catch": "error",
+    "effecttsgo/extends-native-error": "error",
     "effecttsgo/for-loop-push-to-for-each": "error",
     "effecttsgo/global-console": "error",
+    "effecttsgo/global-console-in-effect": "error",
     "effecttsgo/global-date": "error",
+    "effecttsgo/global-date-in-effect": "error",
     "effecttsgo/global-fetch": "error",
+    "effecttsgo/global-fetch-in-effect": "error",
     "effecttsgo/global-json-in-effect": "error",
     "effecttsgo/global-random": "error",
+    "effecttsgo/global-random-in-effect": "error",
     "effecttsgo/global-timers": "error",
+    "effecttsgo/global-timers-in-effect": "error",
+    "effecttsgo/instance-of-schema": "error",
     "effecttsgo/map-map-error-to-map-both": "error",
     "effecttsgo/missing-concurrency-option": "error",
+    "effecttsgo/missing-effect-service-dependency": "error",
+    "effecttsgo/nested-effect-gen-yield": "error",
     "effecttsgo/new-promise": "error",
     "effecttsgo/node-builtin-import": "error",
     "effecttsgo/prefer-schema-tagged-error": "error",
+    "effecttsgo/prefer-schema-type-property": "error",
     "effecttsgo/process-env": "error",
+    "effecttsgo/process-env-in-effect": "error",
     "effecttsgo/promise-all-in-effect": "error",
     "effecttsgo/promise-race-in-effect": "error",
     "effecttsgo/provide-merge-all-to-array": "error",
+    "effecttsgo/schema-sync": "error",
+    "effecttsgo/service-not-as-class": "error",
     "effecttsgo/sql-tagged-row-type-to-sql-schema": "error",
     "effecttsgo/type-union-to-schema-union": "error",
+    "effecttsgo/unnecessary-arrow-block": "error",
+    "effecttsgo/unsafe-effect-type-assertion": "error",
 
     // Effect's opt-in rules left off:
-    // - Native `Array`, `String` and `Object` members are not Effect's
-    //   (`prefer-effect-array`, `-string`, `-record`): the rules themselves
-    //   warn that Effect's counterparts differ (holes, copies, return types).
+    // - Native `Array`, `String`, `Number` and `Object` members are not Effect's
+    //   (`prefer-effect-array`, `-string`, `-number`, `-record`): the rules
+    //   themselves warn that Effect's counterparts differ (holes, copies, return
+    //   types) or are purely stylistic.
+    // - `no-static-layer-on-service`: Effect UI's `Command.define` convention
+    //   attaches `static readonly layer = this.toLayer(...)` to command classes.
     // - `api-stability-leak` and `missing-pipeable-signature` guard the
     //   public surface of a published Effect library; Peal's packages are an
     //   application and its internal libraries.

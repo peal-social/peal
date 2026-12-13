@@ -136,7 +136,7 @@ const buildSteps = (
 
   if (touchesScripts || full) {
     steps.push({
-      cmd: ["./node_modules/.bin/tsc", "--noEmit", "-p", "."],
+      cmd: ["./node_modules/.bin/tsrs", "--noEmit", "--fast", "-p", "."],
       label: "typecheck (root scripts)",
     });
   }
