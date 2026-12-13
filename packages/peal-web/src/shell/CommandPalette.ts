@@ -514,7 +514,7 @@ export const CommandPaletteIsland = Html.component({
   message: IslandMessage,
   reads: {
     shell: {
-      owner: ShellUiProvider,
+      provider: ShellUiProvider,
       onChange: (shell) =>
         IslandMessage.SyncedShellModal({
           open:
@@ -525,8 +525,8 @@ export const CommandPaletteIsland = Html.component({
         }),
     },
     theme: ThemeProvider,
-    auth: { owner: AuthProvider, optional: true },
-    compose: { owner: ComposeUiProvider, optional: true },
+    auth: { provider: AuthProvider, optional: true },
+    compose: { provider: ComposeUiProvider, optional: true },
   },
 }).make({
   init: () => ({ shellModalOpen: false, isDesktop: true }),

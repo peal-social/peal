@@ -9,7 +9,13 @@ import { t } from "#lib/i18n";
 import { icon } from "#lib/icons";
 import { Button } from "#ui/button";
 import { CheckboxRoot } from "#ui/checkbox";
-import { MenuItem, MenuPopup, MenuPositioner, MenuSeparator } from "#ui/menu";
+import {
+  ContextMenuItem,
+  ContextMenuPopup,
+  ContextMenuPositioner,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from "#ui/context-menu";
 
 /** First (or adjacent collapsed) group header slot: `36px` bar + `2px` bottom gap. */
 export const FIRST_GROUP_HEADER_HEIGHT = 38;
@@ -164,13 +170,15 @@ export const RowContextMenu = Html.component({
       },
       view: (menu) =>
         h.div.class("min-w-0 w-full").children(
-          menu.trigger(h.div.attr("tabindex", "-1").class("w-full")).children(h.slots.trigger),
+          ContextMenuTrigger(h, menu, { class: "w-full" })
+            .attr("tabindex", "-1")
+            .children(h.slots.trigger),
           menu.mounted
-            ? MenuPositioner(h, menu).children(
-                MenuPopup(h, menu).children(
+            ? ContextMenuPositioner(h, menu).children(
+                ContextMenuPopup(h, menu).children(
                   ...h.props.actions.flatMap((action) => [
-                    action.separatorBefore === true ? MenuSeparator(h, menu) : undefined,
-                    MenuItem(h, menu, {
+                    action.separatorBefore === true ? ContextMenuSeparator(h, menu) : undefined,
+                    ContextMenuItem(h, menu, {
                       value: action.value,
                       variant: action.destructive === true ? "destructive" : "default",
                     }).children(action.label),

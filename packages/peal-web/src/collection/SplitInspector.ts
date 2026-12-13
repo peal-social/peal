@@ -147,13 +147,15 @@ export const SplitInspector = Html.component({
         view: (collapsible) =>
           collapsible
             .panel(
-              h.div.class(
-                "flex min-h-0 min-w-0 max-w-[calc(100%-260px)] shrink-0 items-stretch overflow-hidden " +
-                  "w-[var(--collapsible-panel-width)] " +
-                  "transition-[width,opacity,translate] duration-200 ease-[var(--peal-ease-out)] " +
-                  "data-[starting-style]:w-0 data-[starting-style]:translate-x-2 data-[starting-style]:opacity-0 " +
-                  "data-[ending-style]:w-0 data-[ending-style]:translate-x-2 data-[ending-style]:opacity-0",
-              ),
+              h.div
+                .attr("data-resize-continuous", "")
+                .class(
+                  "flex min-h-0 min-w-0 max-w-[calc(100%-260px)] shrink-0 items-stretch overflow-hidden " +
+                    "w-[var(--collapsible-panel-width)] " +
+                    "transition-[width,opacity,translate] duration-[var(--peal-duration-layout)] ease-[var(--peal-ease-layout)] " +
+                    "data-[starting-style]:w-0 data-[starting-style]:translate-x-2 data-[starting-style]:opacity-0 " +
+                    "data-[ending-style]:w-0 data-[ending-style]:translate-x-2 data-[ending-style]:opacity-0",
+                ),
             )
             ?.children(
               ResizeHandle(h, {

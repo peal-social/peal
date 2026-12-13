@@ -110,14 +110,14 @@ export const ToggleSwitchRow = <Msg>(
         .attr("aria-hidden", "true")
         .class(
           cn(
-            "relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-[background-color,box-shadow] duration-120",
+            "relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-[background-color,box-shadow] duration-[var(--peal-duration-fast)]",
             options.checked ? "bg-brand" : "bg-canvas ring-1 ring-inset ring-ink-tertiary",
           ),
         )
         .children(
           h.span.class(
             cn(
-              "size-3 rounded-full transition-[translate,background-color] duration-120",
+              "size-3 rounded-full transition-[translate,background-color] duration-[var(--peal-duration-fast)] ease-[var(--peal-ease-out)]",
               options.checked
                 ? "translate-x-3.5 bg-white shadow-xs"
                 : "translate-x-0.5 bg-ink-tertiary",

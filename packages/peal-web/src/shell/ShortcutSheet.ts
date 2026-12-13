@@ -62,7 +62,7 @@ export const ShortcutSheet = Html.component({
   message: ShortcutSheetMsg,
   reads: {
     shell: {
-      owner: ShellUiProvider,
+      provider: ShellUiProvider,
       onChange: (shell) => ShortcutSheetMsg.SyncedOpen({ open: shell.shortcutsOpen }),
     },
   },

@@ -21,8 +21,8 @@
   },
   "dependencies": {
     "@alchemy.run/domain": "2.0.0-beta.88",
-    "@effect/platform-node": "4.2.0",
-    "effect": "4.2.0",
+    "@effect/platform-node": "4.2.1",
+    "effect": "4.2.1",
     "peal-domain-ads": "workspace:*",
     "peal-domain-analytics": "workspace:*",
     "peal-domain-assistant": "workspace:*",
@@ -39,7 +39,7 @@
     "peal-domain-webhooks": "workspace:*"
   },
   "devDependencies": {
-    "@effect/vitest": "4.2.0",
+    "@effect/vitest": "4.2.1",
     "@types/node": "26.6.6",
     "typescript": "7.0.2",
     "vitest": "5.1.1"

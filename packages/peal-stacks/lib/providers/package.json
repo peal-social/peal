@@ -20,10 +20,10 @@
     "@distilled.cloud/posthog": "1.0.0-rc.23",
     "@distilled.cloud/resend": "1.0.0-rc.23",
     "alchemy": "2.0.0-beta.88",
-    "effect": "4.2.0"
+    "effect": "4.2.1"
   },
   "devDependencies": {
-    "@effect/vitest": "4.2.0",
+    "@effect/vitest": "4.2.1",
     "@types/node": "26.6.6",
     "typescript": "7.0.2"
   },

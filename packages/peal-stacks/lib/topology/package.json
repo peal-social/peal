@@ -17,7 +17,7 @@
     "./*": "./src/*.ts"
   },
   "devDependencies": {
-    "@effect/vitest": "4.2.0",
+    "@effect/vitest": "4.2.1",
     "@types/node": "26.6.6",
     "typescript": "7.0.2"
   }

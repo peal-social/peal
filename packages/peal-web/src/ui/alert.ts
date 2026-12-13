@@ -1,0 +1,44 @@
+import type { Html } from "effect/ui/html";
+import { cn } from "#lib/cn";
+
+const alertVariants = {
+  neutral: "border-hairline bg-surface-subtle text-ink-primary",
+  info: "border-brand/25 bg-brand-soft text-brand-soft-foreground",
+  success: "border-success/25 bg-success-soft text-success-text",
+  warning: "border-warning/25 bg-warning-soft text-warning-text",
+  danger: "border-danger/25 bg-danger-soft text-danger-text",
+} as const;
+
+export type AlertVariant = keyof typeof alertVariants;
+
+export const Alert = <Msg>(
+  h: Html.H<Msg>,
+  options: {
+    readonly variant?: AlertVariant | undefined;
+    readonly role?: "alert" | "status" | undefined;
+    readonly class?: string | undefined;
+  } = {},
+) => {
+  const variant = options.variant ?? "neutral";
+  const role = options.role ?? (variant === "danger" || variant === "warning" ? "alert" : "status");
+  return h.div
+    .attr("role", role)
+    .class(
+      cn(
+        "relative flex items-start gap-2.5 rounded-row border-[0.5px] px-3 py-2.5 text-[13px] leading-snug " +
+          "[&_svg]:mt-0.5 [&_svg]:size-4 [&_svg]:shrink-0",
+        alertVariants[variant],
+        options.class,
+      ),
+    );
+};
+
+export const AlertTitle = <Msg>(
+  h: Html.H<Msg>,
+  options: { readonly class?: string | undefined } = {},
+) => h.div.class(cn("text-[13px] leading-snug font-medium", options.class));
+
+export const AlertDescription = <Msg>(
+  h: Html.H<Msg>,
+  options: { readonly class?: string | undefined } = {},
+) => h.div.class(cn("text-xs leading-relaxed opacity-90", options.class));
