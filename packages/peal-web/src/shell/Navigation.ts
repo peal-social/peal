@@ -120,25 +120,27 @@ const FocusExpandSidebarButtonCommand = Command.make(
       if (typeof globalThis.document === "undefined") {
         return;
       }
-      const focusIfDropped = () => {
-        const doc = globalThis.document;
-        const active = doc.activeElement;
-        const focusLost =
-          active === null ||
-          active === doc.body ||
-          (active instanceof globalThis.Element && active.closest("[inert]") !== null);
-        if (!focusLost) {
-          return;
-        }
+      const doc = globalThis.document;
+      const activeBefore = doc.activeElement;
+      // Only rescue focus onto the expand button when keyboard focus was inside
+      // the collapsing inline sidebar; never hijack focus or pop its tooltip
+      // when the user pressed `[` while browsing `<main>`.
+      const wasInCollapsingSidebar =
+        activeBefore instanceof globalThis.Element &&
+        activeBefore.closest("[data-collapsed]") !== null;
+      if (!wasInCollapsingSidebar) {
+        return;
+      }
+      const focusExpand = () => {
         const el = doc.getElementById(EXPAND_SIDEBAR_TRIGGER_ID);
         if (el instanceof globalThis.HTMLElement) {
           el.focus();
         }
       };
       if (globalThis.requestAnimationFrame !== undefined) {
-        globalThis.requestAnimationFrame(focusIfDropped);
+        globalThis.requestAnimationFrame(focusExpand);
       } else {
-        focusIfDropped();
+        focusExpand();
       }
     }),
 );

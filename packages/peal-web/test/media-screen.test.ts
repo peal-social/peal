@@ -233,8 +233,12 @@ describe("MediaScreen live workflows", () => {
 
           yield* play.expect(HtmlLocator.role("heading", { name: "Media" })).toHaveCount(1);
           yield* play.expect(Locator.text("12.0 MB used")).toHaveCount(1);
-          // No non-functional row checkboxes rendered
-          yield* play.expect(HtmlLocator.role("checkbox")).toHaveCount(0);
+          // Row selection checkboxes render for every visible asset and surface the contextual SelectionBar
+          yield* play.expect(HtmlLocator.role("checkbox")).toHaveCount(3);
+          yield* play.click(HtmlLocator.role("checkbox", { name: /ASSET-PE/u }));
+          yield* play.expect(Locator.text("1 selected")).toHaveCount(1);
+          yield* play.click(HtmlLocator.role("button", { name: "Clear selection" }));
+          yield* play.expect(Locator.text("1 selected")).toHaveCount(0);
 
           // Open pending video first -> Download must NOT be requested for non-ready asset
           yield* play.click(HtmlLocator.role("button", { name: /ASSET-PE/u }));

@@ -262,6 +262,8 @@ const en = {
   "collection.selection.clear": "Clear selection",
   "collection.selection.postsGroup": "{count} posts",
   "collection.selection.channelsGroup": "{count} channels",
+  "collection.selection.mediaGroup": "{count} files",
+  "collection.selection.inboxGroup": "{count} items",
   "collection.inspector.title": "Details",
   "collection.inspector.close": "Close details",
   "collection.inspector.empty": "Select an item to inspect details",

@@ -317,6 +317,7 @@ const SignedInNotificationsPopover = Html.component({
           key: "notifications-popover",
           props: {
             open: model.open,
+            modal: "trap-focus",
             side: "bottom",
             align: "end",
             sideOffset: 6,
