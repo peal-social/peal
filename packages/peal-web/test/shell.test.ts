@@ -1,19 +1,20 @@
-import { describe, expect, it } from "@effect/vitest";
+import { afterEach, beforeEach, describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import * as TestClock from "effect/testing/TestClock";
 import { Router, UiSchema } from "effect/ui";
-import { Html } from "effect/ui/html";
-import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
+import { Html, HtmlSubscription } from "effect/ui/html";
+import { HtmlLocator, HtmlPlay, TestMediaQueries } from "effect/ui/html/testing";
 import { Dialog } from "effect/ui/kit";
-import { TestHost } from "effect/ui/testing";
+import { Locator, TestHost } from "effect/ui/testing";
 import { App, defaultRoute } from "../src/App.ts";
 import { AuthProvider } from "../src/auth/AuthProvider.ts";
 import { OfflineAuthCommandsLayer, VerifySessionCommand } from "../src/auth/commands.ts";
 import { AppRoute } from "../src/routes.ts";
 import { AppShell } from "../src/shell/AppShell.ts";
-import { SidebarDrawerTrigger } from "../src/shell/Navigation.ts";
+import { DESKTOP_SIDEBAR_QUERY, SidebarDrawerTrigger } from "../src/shell/Navigation.ts";
 import { ShellUiProvider, ThemeProvider } from "../src/shell/providers.ts";
 import { OfflineConnectCommandsLayer } from "../src/sync/connect.ts";
 import { DefaultTestWorkspaceDomainsLayer } from "../src/sync/workspace-layers.ts";
@@ -41,6 +42,18 @@ const SignedInTestAuthLayer = Layer.merge(
 );
 
 describe("peal-web AppShell, routing, and Command Palette", () => {
+  beforeEach(() => {
+    if (typeof globalThis.localStorage !== "undefined") {
+      globalThis.localStorage.removeItem("peal.sidebarCollapsed");
+    }
+  });
+
+  afterEach(() => {
+    if (typeof globalThis.localStorage !== "undefined") {
+      globalThis.localStorage.removeItem("peal.sidebarCollapsed");
+    }
+  });
+
   it("redirects /, /:workspace/drafts, and /:workspace/calendar into WorkspacePosts and resolves unknown paths to NotFound", () => {
     const rootResolved = AppRoute.resolve("/");
     expect(Option.isSome(rootResolved)).toBe(true);
@@ -330,7 +343,7 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
           },
           view: (h, model) =>
             h.div.children(
-              SidebarDrawerTrigger(h, { key: "trigger" }),
+              SidebarDrawerTrigger(h, { key: "trigger", props: {} }),
               h.button
                 .attrs({ type: "button" })
                 .on("click", ModalCanvasMsg.SetModalOpen({ open: true }))
@@ -445,7 +458,7 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
           view: (h) => {
             mainCanvasRenders += 1;
             return h.div.children(
-              SidebarDrawerTrigger(h, { key: "trigger" }),
+              SidebarDrawerTrigger(h, { key: "trigger", props: {} }),
               h.h1.children("Spy Canvas"),
             );
           },
@@ -516,16 +529,292 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
           .expect(HtmlLocator.role("dialog", { name: "Keyboard shortcuts" }))
           .toHaveCount(0);
 
+        // Collapse desktop Home sidebar via `[`, hover-peek, cancel hide on re-enter, then un-hover & expand back
+        yield* play.press("[");
+        yield* play.expect(HtmlLocator.role("button", { name: "Show sidebar" })).toHaveCount(1);
+        yield* play
+          .expect(HtmlLocator.role("navigation", { name: "Workspace navigation" }))
+          .toHaveCount(0);
+
+        const hotzone = Locator.attr("data-sidebar-peek-hotzone", "true");
+        yield* play.fire(hotzone, "pointerenter");
+        yield* play
+          .expect(HtmlLocator.role("navigation", { name: "Workspace navigation" }))
+          .toHaveCount(1);
+        // Gliding off then back inside 180ms cancels hide timer cleanly
+        yield* play.fire(hotzone, "pointerleave");
+        yield* TestClock.adjust("100 millis");
+        yield* play.fire(Locator.attr("data-sidebar-peek", "open"), "pointerenter");
+        yield* TestClock.adjust("200 millis");
+        yield* play
+          .expect(HtmlLocator.role("navigation", { name: "Workspace navigation" }))
+          .toHaveCount(1);
+
+        // Leaving peek card for > 180ms tucks it away cleanly
+        yield* play.fire(Locator.attr("data-sidebar-peek", "open"), "pointerleave");
+        yield* TestClock.adjust("200 millis");
+        yield* play
+          .expect(HtmlLocator.role("navigation", { name: "Workspace navigation" }))
+          .toHaveCount(0);
+
+        // Clicking "Show sidebar" expands and pins back open
+        yield* play.click(HtmlLocator.role("button", { name: "Show sidebar" }));
+        yield* play
+          .expect(HtmlLocator.role("navigation", { name: "Workspace navigation" }))
+          .toHaveCount(1);
+        yield* play.expect(HtmlLocator.role("button", { name: "Show sidebar" })).toHaveCount(0);
+
+        // Toggling collapsible Workspace section & opening Sidebar options menu
+        yield* play.click(HtmlLocator.role("button", { name: "Workspace" }));
+        yield* play.click(HtmlLocator.role("button", { name: "Workspace" }));
+        yield* play.click(HtmlLocator.role("button", { name: "Sidebar options" }));
+        yield* play.expect(HtmlLocator.role("menuitem", { name: "Hide sidebar" })).toHaveCount(1);
+        yield* play
+          .expect(HtmlLocator.role("menuitem", { name: "Reset sidebar width" }))
+          .toHaveCount(1);
+        yield* play.click(HtmlLocator.role("menuitem", { name: "Hide sidebar" }));
+        yield* play.expect(HtmlLocator.role("button", { name: "Show sidebar" })).toHaveCount(1);
+        yield* play.press("[");
+        yield* play.expect(HtmlLocator.role("button", { name: "Show sidebar" })).toHaveCount(0);
+
         // Toggle tablet sidebar drawer
         yield* play.click(HtmlLocator.role("button", { name: "Open navigation menu" }));
 
-        // Main screen never re-rendered during AuthProvider verify, palette, shortcuts, or drawer
+        // Main screen never re-rendered during AuthProvider verify, palette, shortcuts, drawer, collapse, or peek
         expect(mainCanvasRenders).toBe(1);
       }).pipe(
         Effect.provide([
           TestHost.layer(),
           Router.memory({ routes: AppRoute, url: "/studio/posts" }),
           OfflineAuthCommandsLayer,
+        ]),
+      ),
+  );
+
+  it.effect(
+    "dismisses hover-peek on Escape without swallowing Escape when expanded, keeps peek open during Sidebar options menu, and omits desktop sidebar toggle on Inbox/Agent",
+    () =>
+      Effect.gen(function* () {
+        let mainEscapes = 0;
+
+        const EscapeCanvasMsg = UiSchema.TaggedEnum({ Escaped: {} });
+        const EscapeCanvas = Html.component({
+          name: "EscapeCanvas",
+          model: Schema.Null,
+          message: EscapeCanvasMsg,
+        }).make({
+          init: () => null,
+          update: {
+            Escaped: ($) => {
+              mainEscapes += 1;
+              return $.model;
+            },
+          },
+          subscriptions: () => [
+            HtmlSubscription.keySequences([{ key: "Escape", message: EscapeCanvasMsg.Escaped() }]),
+          ],
+          view: (h) =>
+            h.div.children(
+              SidebarDrawerTrigger(h, { key: "trigger", props: {} }),
+              h.h1.children("Escape Canvas"),
+            ),
+        });
+
+        const Harness = Html.component({
+          name: "PeekEscapeHarness",
+          model: Schema.Null,
+          message: Schema.Never,
+        }).make({
+          init: () => null,
+          update: ($) => $.model,
+          view: (h) =>
+            ThemeProvider(h, {
+              key: "theme",
+              view: () =>
+                AuthProvider(h, {
+                  key: "auth",
+                  view: () =>
+                    ShellUiProvider(h, {
+                      key: "shell-ui",
+                      view: () =>
+                        AppShell(h, {
+                          key: "shell",
+                          props: {
+                            workspace: "studio",
+                            activeSection: "posts",
+                            unreadInbox: false,
+                          },
+                          slots: { main: EscapeCanvas(h, { key: "esc-canvas" }) },
+                        }),
+                    }),
+                }),
+            }),
+        });
+
+        const play = yield* HtmlPlay.make(Harness, {});
+
+        // 1. When sidebar is expanded (not peeking), Escape reaches `<main>` cleanly
+        yield* play.press("Escape");
+        expect(mainEscapes).toBe(1);
+
+        // 2. Collapse via `[`, open hover-peek, then Escape dismisses peek without hitting `<main>`
+        yield* play.press("[");
+        yield* play.fire(Locator.attr("data-sidebar-peek-hotzone", "true"), "pointerenter");
+        yield* play
+          .expect(HtmlLocator.role("navigation", { name: "Workspace navigation" }))
+          .toHaveCount(1);
+        yield* play.press("Escape");
+        yield* play
+          .expect(HtmlLocator.role("navigation", { name: "Workspace navigation" }))
+          .toHaveCount(0);
+        expect(mainEscapes).toBe(1);
+
+        // 3. Open hover-peek -> open Sidebar options menu -> pointerleave does NOT hide while menu is open -> Pin sidebar locks open
+        yield* play.fire(Locator.attr("data-sidebar-peek-hotzone", "true"), "pointerenter");
+        yield* play.click(HtmlLocator.role("button", { name: "Sidebar options" }));
+        yield* play.fire(Locator.attr("data-sidebar-peek", "open"), "pointerleave");
+        yield* TestClock.adjust("300 millis");
+        yield* play.expect(HtmlLocator.role("menuitem", { name: "Pin sidebar" })).toHaveCount(1);
+        yield* play.click(HtmlLocator.role("menuitem", { name: "Pin sidebar" }));
+        yield* play.expect(HtmlLocator.role("button", { name: "Show sidebar" })).toHaveCount(0);
+        yield* play
+          .expect(HtmlLocator.role("navigation", { name: "Workspace navigation" }))
+          .toHaveCount(1);
+
+        // 4. Command Palette "Toggle sidebar" collapses cleanly
+        yield* play.press("k", { meta: true });
+        yield* play.type(
+          HtmlLocator.role("combobox", { name: "Command palette" }),
+          "Toggle sidebar",
+        );
+        yield* play.click(HtmlLocator.role("option", { name: /Toggle sidebar/u }));
+        yield* play.expect(HtmlLocator.role("button", { name: "Show sidebar" })).toHaveCount(1);
+      }).pipe(
+        Effect.provide([
+          TestHost.layer(),
+          Router.memory({ routes: AppRoute, url: "/studio/posts" }),
+          OfflineAuthCommandsLayer,
+        ]),
+      ),
+  );
+
+  it.effect(
+    "omits desktop Show sidebar trigger, peek hotzone, and Toggle sidebar command on Inbox/Agent, clears peek across route jumps, and gates [ and touch pointers cleanly",
+    () =>
+      Effect.gen(function* () {
+        yield* TestMediaQueries.set(DESKTOP_SIDEBAR_QUERY, true);
+        const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
+        yield* play.expect(HtmlLocator.role("heading", { name: "Posts" })).toHaveText("Posts");
+
+        // Collapse on Posts -> Show sidebar & hotzone appear
+        yield* play.press("[");
+        yield* play.expect(HtmlLocator.role("button", { name: "Show sidebar" })).toHaveCount(1);
+        yield* play.expect(Locator.attr("data-sidebar-peek-hotzone", "true")).toHaveCount(1);
+
+        // Touch pointerenter on hotzone must NOT open hover-peek
+        yield* play.fire(Locator.attr("data-sidebar-peek-hotzone", "true"), "pointerenter", {
+          pointerType: "touch",
+        });
+        yield* play.expectIgnored();
+        yield* play
+          .expect(HtmlLocator.role("navigation", { name: "Workspace navigation" }))
+          .toHaveCount(0);
+
+        // Mouse hover opens peek; jumping to Inbox via G I dismisses peek and omits Toggle sidebar in Command Palette
+        yield* play.fire(Locator.attr("data-sidebar-peek-hotzone", "true"), "pointerenter", {
+          pointerType: "mouse",
+        });
+        yield* play
+          .expect(HtmlLocator.role("navigation", { name: "Workspace navigation" }))
+          .toHaveCount(1);
+
+        yield* play.press("g");
+        yield* play.press("i");
+        yield* play.expect(HtmlLocator.role("heading", { name: "Inbox" })).toHaveText("Inbox");
+        yield* play.expect(HtmlLocator.role("button", { name: "Show sidebar" })).toHaveCount(0);
+        yield* play.expect(Locator.attr("data-sidebar-peek-hotzone", "true")).toHaveCount(0);
+
+        // Command Palette on Inbox omits "Toggle sidebar"
+        yield* play.press("k", { meta: true });
+        yield* play.type(
+          HtmlLocator.role("combobox", { name: "Command palette" }),
+          "Toggle sidebar",
+        );
+        yield* play.expect(HtmlLocator.role("option", { name: /Toggle sidebar/u })).toHaveCount(0);
+        yield* play.press("k", { meta: true, modal: true });
+
+        // Hover rail Home link on Inbox so its tooltip opens, jump to Posts (suppresses it), then back to Inbox -> no stale tooltip resurrection
+        const railHome = HtmlLocator.role("link", { name: "Home" });
+        yield* play.fire(railHome, "pointerenter", { pointerType: "mouse" });
+        yield* TestClock.adjust("400 millis");
+        yield* play.expect(Locator.attr("data-open", "")).toHaveCount(2);
+
+        // Jump to Posts -> peek sheet must NOT resurrect stuck open, and Escape still works after a fresh hover-peek
+        yield* play.press("g");
+        yield* play.press("p");
+        yield* play.expect(HtmlLocator.role("heading", { name: "Posts" })).toHaveText("Posts");
+        yield* play
+          .expect(HtmlLocator.role("navigation", { name: "Workspace navigation" }))
+          .toHaveCount(0);
+        yield* play.fire(Locator.attr("data-sidebar-peek-hotzone", "true"), "pointerenter", {
+          pointerType: "mouse",
+        });
+        yield* play
+          .expect(HtmlLocator.role("navigation", { name: "Workspace navigation" }))
+          .toHaveCount(1);
+        yield* play.press("Escape");
+        yield* play
+          .expect(HtmlLocator.role("navigation", { name: "Workspace navigation" }))
+          .toHaveCount(0);
+
+        // Jump back to Inbox -> Home tooltip does NOT spontaneously pop open
+        yield* play.press("g");
+        yield* play.press("i");
+        yield* play.expect(HtmlLocator.role("heading", { name: "Inbox" })).toHaveText("Inbox");
+        yield* play.expect(Locator.attr("data-open", "")).toHaveCount(0);
+
+        // Navigate to Agent -> neither Show sidebar, peek hotzone, nor Toggle sidebar palette action renders
+        yield* play.press("g");
+        yield* play.press("a");
+        yield* play.expect(HtmlLocator.role("heading", { name: "Agent" })).toHaveText("Agent");
+        yield* play.expect(HtmlLocator.role("button", { name: "Show sidebar" })).toHaveCount(0);
+        yield* play.expect(Locator.attr("data-sidebar-peek-hotzone", "true")).toHaveCount(0);
+        yield* play.press("k", { meta: true });
+        yield* play.type(
+          HtmlLocator.role("combobox", { name: "Command palette" }),
+          "Toggle sidebar",
+        );
+        yield* play.expect(HtmlLocator.role("option", { name: /Toggle sidebar/u })).toHaveCount(0);
+        yield* play.press("k", { meta: true, modal: true });
+
+        // Back to Posts on narrow viewport (<= 880px): `[` does NOT mutate collapsed state and shrinking dismisses active peek
+        yield* play.press("g");
+        yield* play.press("p");
+        yield* play.expect(HtmlLocator.role("heading", { name: "Posts" })).toHaveText("Posts");
+        yield* play.fire(Locator.attr("data-sidebar-peek-hotzone", "true"), "pointerenter", {
+          pointerType: "mouse",
+        });
+        yield* play
+          .expect(HtmlLocator.role("navigation", { name: "Workspace navigation" }))
+          .toHaveCount(1);
+        yield* TestMediaQueries.set(DESKTOP_SIDEBAR_QUERY, false);
+        yield* TestHost.settle;
+        yield* play
+          .expect(HtmlLocator.role("navigation", { name: "Workspace navigation" }))
+          .toHaveCount(0);
+        yield* play.press("[");
+        yield* play.expectIgnored();
+        yield* TestMediaQueries.set(DESKTOP_SIDEBAR_QUERY, true);
+        yield* TestHost.settle;
+        // Still collapsed — `[` while <= 880px did not flip desktopSidebarCollapsed
+        yield* play.expect(HtmlLocator.role("button", { name: "Show sidebar" })).toHaveCount(1);
+      }).pipe(
+        Effect.provide([
+          TestHost.layer(),
+          TestMediaQueries.layer,
+          Router.memory({ routes: AppRoute, url: "/studio/posts" }),
+          SignedInTestAuthLayer,
+          DefaultTestDomainsAndConnectLayer,
         ]),
       ),
   );

@@ -153,7 +153,7 @@
   transition: none !important;
 }
 
-/* Lock cursor and prevent accidental text selection during panel drag-resize */
+/* Lock cursor, disable layout transitions, and prevent accidental text selection during drag-resize */
 :root[data-resizing] {
   cursor: col-resize;
   user-select: none;
@@ -161,6 +161,29 @@
 
 :root[data-resizing] * {
   cursor: col-resize !important;
+  transition: none !important;
+}
+
+@keyframes peal-pop-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes peal-fade-slide-down {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 /* Frosted glass surface used by mobile bottom dock & compose FAB */

@@ -1,11 +1,12 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import * as TestClock from "effect/testing/TestClock";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
 import { Checkbox, Dialog, Drawer, Menu, Popover, Tooltip } from "effect/ui/kit";
-import { Story, TestHost } from "effect/ui/testing";
+import { Locator, Story, TestHost } from "effect/ui/testing";
 import { PersistTheme } from "../src/lib/theme.ts";
 import { ThemeMessage, ThemeProvider } from "../src/shell/providers.ts";
 import { Avatar, initialsOf } from "../src/ui/avatar.ts";
@@ -30,7 +31,13 @@ import {
 } from "../src/ui/popover.ts";
 import { Separator } from "../src/ui/separator.ts";
 import { Switch } from "../src/ui/switch.ts";
-import { TooltipPopup, TooltipPositioner } from "../src/ui/tooltip.ts";
+import {
+  PopoverTriggerTooltip,
+  resetSuppressedTooltipSub,
+  TooltipButton,
+  TooltipPopup,
+  TooltipPositioner,
+} from "../src/ui/tooltip.ts";
 
 const ControlsHarnessMessage = UiSchema.TaggedEnum({
   SelectedTab: { tab: Schema.Literals(["all", "scheduled"]) },
@@ -343,5 +350,116 @@ describe("peal-web UI primitives", () => {
         .resolve(PersistTheme, undefined);
       expect(story.model.theme).toBe(next);
     }),
+  );
+
+  it.effect(
+    "forwards disabled on TooltipButton and clears suppressed tooltip state without resurrecting on re-enable or Popover external close",
+    () =>
+      Effect.gen(function* () {
+        let presses = 0;
+
+        const TipMsg = UiSchema.TaggedEnum({
+          ToggleSuppressed: {},
+          SetPopoverOpen: { open: Schema.Boolean },
+          SetTipOpen: { open: Schema.Boolean },
+          PressedAction: {},
+        });
+
+        const TipHarness = Html.component({
+          name: "TooltipSuppressionHarness",
+          model: Schema.Struct({
+            suppressed: Schema.Boolean,
+            popoverOpen: Schema.Boolean,
+            tipOpen: Schema.Boolean,
+          }),
+          message: TipMsg,
+        }).make({
+          init: () => ({ suppressed: false, popoverOpen: false, tipOpen: false }),
+          update: {
+            ToggleSuppressed: ($) => $.evolve({ suppressed: (value) => !value }),
+            SetPopoverOpen: ($, { open }) => $.evolve({ popoverOpen: open }),
+            SetTipOpen: ($, { open }) =>
+              $.model.tipOpen === open ? $.model : $.evolve({ tipOpen: open }),
+            PressedAction: ($) => {
+              presses += 1;
+              return $.model;
+            },
+          },
+          subscriptions: ({ model }) =>
+            resetSuppressedTooltipSub(
+              model.tipOpen,
+              model.popoverOpen,
+              TipMsg.SetTipOpen({ open: false }),
+            ),
+          view: (h, model) =>
+            h.div.children(
+              TooltipButton(h, {
+                key: "disabled-btn",
+                props: { label: "Disabled action", disabled: true },
+                onEmit: { Pressed: () => TipMsg.PressedAction() },
+                slots: { icon: h.span.children("X") },
+              }),
+              TooltipButton(h, {
+                key: "suppressible-btn",
+                props: {
+                  label: "Suppressible action",
+                  tooltipDisabled: model.suppressed,
+                },
+                onEmit: { Pressed: () => TipMsg.PressedAction() },
+                slots: { icon: h.span.children("S") },
+              }),
+              PopoverTriggerTooltip(h, {
+                key: "pop-tip",
+                open: model.tipOpen,
+                popoverOpen: model.popoverOpen,
+                label: "Filter tooltip",
+                keys: ["F"],
+                onTipOpenChange: (open) => TipMsg.SetTipOpen({ open }),
+                renderTrigger: (tooltip) =>
+                  tooltip
+                    .trigger(h.button.attrs({ type: "button", "aria-label": "Filter trigger" }))
+                    .children("F"),
+              }),
+              h.button
+                .attrs({ type: "button" })
+                .on("click", TipMsg.ToggleSuppressed())
+                .children("Toggle suppress"),
+              h.button
+                .attrs({ type: "button" })
+                .on("click", TipMsg.SetPopoverOpen({ open: !model.popoverOpen }))
+                .children("Toggle external popover"),
+            ),
+        });
+
+        const play = yield* HtmlPlay.make(TipHarness, {});
+
+        // 1. disabled: true disables the actual button and blocks activation
+        const disabledBtn = HtmlLocator.role("button", { name: "Disabled action" });
+        yield* play.expect(disabledBtn).toHaveAttribute("disabled", "");
+        yield* play.expect(disabledBtn).toBeDisabled();
+        expect(presses).toBe(0);
+
+        // 2. Hover suppressible TooltipButton -> tooltip opens -> suppress -> unsuppress -> stays closed
+        const suppressibleBtn = HtmlLocator.role("button", { name: "Suppressible action" });
+        yield* play.fire(suppressibleBtn, "pointerenter", { pointerType: "mouse" });
+        yield* TestClock.adjust("400 millis");
+        yield* play.expect(Locator.attr("data-open", "")).toHaveCount(2);
+
+        yield* play.click(HtmlLocator.role("button", { name: "Toggle suppress" }));
+        yield* play.expect(Locator.attr("data-open", "")).toHaveCount(0);
+        yield* play.click(HtmlLocator.role("button", { name: "Toggle suppress" }));
+        yield* play.expect(Locator.attr("data-open", "")).toHaveCount(0);
+
+        // 3. Hover PopoverTriggerTooltip -> open popover externally -> close externally -> tooltip does NOT resurrect
+        const filterBtn = HtmlLocator.role("button", { name: "Filter trigger" });
+        yield* play.fire(filterBtn, "pointerenter", { pointerType: "mouse" });
+        yield* TestClock.adjust("400 millis");
+        yield* play.expect(Locator.attr("data-open", "")).toHaveCount(2);
+
+        yield* play.click(HtmlLocator.role("button", { name: "Toggle external popover" }));
+        yield* play.expect(Locator.attr("data-open", "")).toHaveCount(0);
+        yield* play.click(HtmlLocator.role("button", { name: "Toggle external popover" }));
+        yield* play.expect(Locator.attr("data-open", "")).toHaveCount(0);
+      }).pipe(Effect.provide(TestHost.layer())),
   );
 });

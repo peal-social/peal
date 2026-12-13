@@ -3016,6 +3016,7 @@ export const InboxScreen = Html.component({
       CollectionHeader(h, {
         title: t("inbox.title"),
         count: filteredItems.length,
+        desktopSidebarToggle: false,
         favorite: model.favorite,
         onToggleFavorite: InboxScreenMsg.ToggledFavorite(),
         tabs,

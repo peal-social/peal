@@ -24,6 +24,7 @@ interface ShortcutRow {
 
 const generalShortcuts: ReadonlyArray<ShortcutRow> = [
   { labelKey: "palette.label", keys: ["⌘", "K"] },
+  { labelKey: "nav.toggleSidebar", keys: ["["] },
   { labelKey: "shortcuts.open", keys: ["?", "⌘/"] },
   { labelKey: "common.filter", keys: ["F"] },
   { labelKey: "common.inspector", keys: ["⌘", "I"] },

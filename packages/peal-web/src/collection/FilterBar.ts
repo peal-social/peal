@@ -20,6 +20,7 @@ import { icon } from "#lib/icons";
 import { Button, buttonVariants } from "#ui/button";
 import { Kbd } from "#ui/kbd";
 import { PopoverPopup, PopoverPositioner } from "#ui/popover";
+import { PopoverTriggerTooltip, resetSuppressedTooltipSub } from "#ui/tooltip";
 
 export const FilterOptionViewSchema = Schema.Struct({
   value: Schema.String,
@@ -319,6 +320,7 @@ const FilterMenuProps = Schema.Struct({
 
 const FilterMenuMsg = UiSchema.TaggedEnum({
   SetOpen: { open: Schema.Boolean },
+  SetTipOpen: { open: Schema.Boolean },
   ToggledOption: { facet: Schema.String, value: Schema.String },
 });
 
@@ -335,18 +337,24 @@ const FilterMenuEvents = UiSchema.TaggedEnum({
  */
 export const FilterMenuPopover = Html.component({
   name: "FilterMenuPopover",
+  restore: false,
   props: FilterMenuProps,
-  model: Schema.Null,
+  model: Schema.Struct({ tipOpen: Schema.Boolean }),
   message: FilterMenuMsg,
   events: FilterMenuEvents,
 }).make({
-  init: () => null,
+  init: () => ({ tipOpen: false }),
   update: {
     SetOpen: ($, { open }) =>
-      open ? $.emit(FilterMenuEvents.RequestedOpen()) : $.emit(FilterMenuEvents.RequestedClose()),
+      open
+        ? $.evolve({ tipOpen: false }).emit(FilterMenuEvents.RequestedOpen())
+        : $.evolve({ tipOpen: false }).emit(FilterMenuEvents.RequestedClose()),
+    SetTipOpen: ($, { open }) => ($.model.tipOpen === open ? $.model : $.evolve({ tipOpen: open })),
     ToggledOption: ($, { facet, value }) => $.emit(FilterMenuEvents.ToggledValue({ facet, value })),
   },
-  view: (h) => {
+  subscriptions: ({ model, props }) =>
+    resetSuppressedTooltipSub(model.tipOpen, props.open, FilterMenuMsg.SetTipOpen({ open: false })),
+  view: (h, model) => {
     const activeRuleCount = h.props.rules.length;
 
     return Popover(h, {
@@ -371,31 +379,42 @@ export const FilterMenuPopover = Html.component({
       view: (popover) =>
         h.div.class("inline-flex").children(
           h.props.triggerMode === "header"
-            ? popover
-                .trigger({
-                  element: h.button
-                    .attrs({
-                      type: "button",
-                      "aria-label": t("common.filter"),
+            ? PopoverTriggerTooltip(h, {
+                key: "filter-header-tooltip",
+                open: model.tipOpen,
+                popoverOpen: h.props.open,
+                label: t("collection.addFilter"),
+                keys: ["F"],
+                onTipOpenChange: (open) => FilterMenuMsg.SetTipOpen({ open }),
+                renderTrigger: (tooltip) =>
+                  popover
+                    .trigger({
+                      element: tooltip
+                        .trigger(
+                          h.button.attrs({
+                            type: "button",
+                            "aria-label": t("common.filter"),
+                          }),
+                        )
+                        .class(
+                          cn(
+                            buttonVariants({
+                              variant: activeRuleCount > 0 ? "pill-active" : "pill",
+                              size: "icon-pill",
+                            }),
+                            "relative",
+                          ),
+                        ),
                     })
-                    .class(
-                      cn(
-                        buttonVariants({
-                          variant: activeRuleCount > 0 ? "pill-active" : "pill",
-                          size: "icon-pill",
-                        }),
-                        "relative",
-                      ),
+                    .children(
+                      icon(h, ListFilter),
+                      activeRuleCount > 0
+                        ? h.span
+                            .attr("aria-hidden", "true")
+                            .class("absolute top-1 right-1 size-1.5 rounded-full bg-brand")
+                        : undefined,
                     ),
-                })
-                .children(
-                  icon(h, ListFilter),
-                  activeRuleCount > 0
-                    ? h.span
-                        .attr("aria-hidden", "true")
-                        .class("absolute top-1 right-1 size-1.5 rounded-full bg-brand")
-                    : undefined,
-                )
+              })
             : popover
                 .trigger({
                   element: h.button
@@ -660,7 +679,8 @@ export const ActiveFilterCard = Html.component({
       .attrs({ role: "region", "aria-label": t("common.filter") })
       .class(
         "mx-2 mb-1.5 flex min-h-[45px] shrink-0 flex-wrap items-center gap-1.5 rounded-control " +
-          "border-[0.5px] border-hairline bg-surface-subtle p-2.5",
+          "border-[0.5px] border-hairline bg-surface-subtle p-2.5 " +
+          "animate-[peal-fade-slide-down_150ms_var(--peal-ease-out)]",
       )
       .children(
         ...h.props.rules.flatMap((rule) => {

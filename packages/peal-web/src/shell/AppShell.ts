@@ -12,7 +12,6 @@ import {
 } from "#shell/Navigation";
 import { WorkspaceSummarySchema } from "#shell/providers";
 import { ShortcutSheet } from "#shell/ShortcutSheet";
-import { ResizeHandle } from "#ui/resize-handle";
 
 const MainContentRef = Html.ref("MainContent", "main");
 
@@ -29,13 +28,14 @@ const AppShellMessage = UiSchema.TaggedEnum({
 
 /**
  * Calm high-density workspace shell wrapping all authenticated workspace routes:
- * - `> 880px`: `48px` primary icon rail + `244px` contextual sidebar + `12px` rounded inset `<main>` canvas
+ * - `> 880px`: `48px` primary icon rail + collapsible/hover-peek `244px` Home sidebar + `12px` rounded inset `<main>` canvas
  * - `641px–880px`: `48px` icon rail + edge-to-edge `<main>` + swipeable `330px` sidebar drawer
  * - `<= 640px`: full-width `<main>` + frosted-glass floating bottom dock (`56px`) + circular Compose FAB
  *
  * Notice `AppShell` does NOT read `ShellUiProvider` or `ThemeProvider`: opening
- * `⌘K`, typing in the Command Palette, toggling theme, or opening drawers never
- * re-renders `<main>` screen content passed via the `main` slot.
+ * `⌘K`, typing in the Command Palette, collapsing/peeking the sidebar, toggling
+ * theme, or opening drawers never re-renders `<main>` screen content passed via
+ * the `main` slot.
  */
 export const AppShell = Html.component({
   name: "AppShell",
@@ -72,18 +72,6 @@ export const AppShell = Html.component({
       DesktopRail(h, { key: "desktop-rail", props: navProps }),
       showDesktopSidebar
         ? DesktopSidebar(h, { key: "desktop-sidebar", props: navProps })
-        : undefined,
-      showDesktopSidebar
-        ? ResizeHandle(h, {
-            cssVar: "--peal-sidebar-width",
-            storageKey: "peal.sidebarWidth",
-            minWidth: 180,
-            maxWidth: 420,
-            defaultWidth: 244,
-            growDirection: "right",
-            label: t("nav.resizeSidebar"),
-            class: "hidden sidebar:flex -mx-[3px]",
-          })
         : undefined,
       TabletSidebarDrawer(h, { key: "tablet-drawer", props: navProps }),
       // Mount CommandPaletteIsland and ShortcutSheet before `<main>` so shell

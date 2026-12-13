@@ -471,9 +471,9 @@ export const AnalyticsScreen = Html.component({
             h.div
               .class("flex min-w-0 items-center gap-1.5")
               .children(
-                SidebarDrawerTrigger(h, { key: "analytics-sidebar-trigger" }),
+                SidebarDrawerTrigger(h, { key: "analytics-sidebar-trigger", props: {} }),
                 h.h1
-                  .class("m-0 truncate pl-1 text-[13px] font-medium text-ink-primary")
+                  .class("m-0 truncate pl-1.5 text-[13px] font-medium text-ink-primary")
                   .children(t("analytics.title")),
               ),
             h.div.class("flex items-center gap-1").children(
