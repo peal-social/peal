@@ -1,0 +1,2970 @@
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Schema from "effect/Schema";
+import { Command, Router, UiSchema } from "effect/ui";
+import { Html, HtmlSubscription } from "effect/ui/html";
+import {
+  AlertCircle,
+  Archive,
+  Check,
+  ExternalLink,
+  EyeOff,
+  MessageSquare,
+  RotateCcw,
+  Send,
+  Star,
+  Trash2,
+  X,
+} from "lucide";
+import { CommentId } from "peal-domain-inbox/Comment/Comment.id";
+import type { CommentRow } from "peal-domain-inbox/Comment/CommentStore";
+import { type ReplyStatus, webAddress } from "peal-domain-inbox/Comment/Reply";
+import { ConversationId } from "peal-domain-inbox/Conversation/Conversation.id";
+import {
+  ConversationRow as ConversationRowSchema,
+  type ConversationRow,
+  type ConversationStatus,
+  type Participant,
+} from "peal-domain-inbox/Conversation/ConversationStore";
+import {
+  moderationAllowed,
+  ModerationAction,
+  Platform as InboxPlatform,
+  windowOf,
+  windowOpen,
+} from "peal-domain-inbox/Platform";
+import { ReviewId } from "peal-domain-inbox/Review/Review.id";
+import {
+  ReviewRow as ReviewRowSchema,
+  type ReviewRow,
+} from "peal-domain-inbox/Review/Reviews.query";
+import { ThreadRow as ThreadRowSchema, type ThreadRow } from "peal-domain-inbox/Thread/ThreadIndex";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import type { Entry as RosterEntry } from "peal-domain-social-accounts/Account/Roster.view";
+import { AuthMessage, AuthProvider } from "#auth/AuthProvider";
+import { CollectionHeader } from "#collection/CollectionHeader";
+import {
+  CollectionList,
+  flattenGroupedRows,
+  stepActiveItemId,
+  type ContextAction,
+} from "#collection/CollectionList";
+import { DisplayPopover } from "#collection/DisplayPopover";
+import {
+  ActiveFilterCard,
+  buildFacetViews,
+  FilteredFooter,
+  FilterMenuPopover,
+} from "#collection/FilterBar";
+import type { CollectionIcon } from "#collection/icons";
+import {
+  applyFilters,
+  CollectionDisplaySchema,
+  FilterRuleSchema,
+  groupAndSortItems,
+  removeFilterFacet,
+  serializeFilters,
+  toggleArrayValue,
+  toggleFilterOperator,
+  toggleFilterValue,
+  type FacetSpec,
+  type FilterRule,
+  type GroupSpec,
+  type SortSpec,
+} from "#collection/model";
+import { SplitInspector } from "#collection/SplitInspector";
+import { cn } from "#lib/cn";
+import { t, type MessageKey } from "#lib/i18n";
+import { icon } from "#lib/icons";
+import { formatDateTime, formatShortDate } from "#lib/intl-cache";
+import { channelSummaryOf, formatHandle, platformMeta, shortEntityCode } from "#lib/platforms";
+import { AppRoute } from "#routes";
+import { ShellUiMessage, ShellUiProvider } from "#shell/providers";
+import { InboxUI, SocialAccountsUI } from "#sync/domain";
+import {
+  DenialTagSchema,
+  extractDenialTagFromFailure,
+  extractQueryDenialTag,
+  isRejectionQueryCause,
+} from "#sync/refusals";
+import { Badge, BadgeDot, type BadgeVariant } from "#ui/badge";
+import { Button } from "#ui/button";
+import { Empty } from "#ui/empty";
+import { EmptyInboxIllustration } from "#ui/empty-illustrations";
+import { Separator } from "#ui/separator";
+
+const InboxTabSchema = Schema.Literals(["comments", "messages", "reviews"]);
+type InboxTab = typeof InboxTabSchema.Type;
+
+const InboxActionKindSchema = Schema.Literals([
+  "replyComment",
+  "archiveComment",
+  "openComment",
+  "hideComment",
+  "deleteComment",
+  "sendMessage",
+  "markRead",
+  "archiveConversation",
+  "reopenConversation",
+  "acceptConversation",
+  "replyReview",
+  "archiveReview",
+  "openReview",
+  "withdrawReviewReply",
+]);
+
+const PendingInboxActionSchema = Schema.Struct({
+  targetId: Schema.String,
+  action: InboxActionKindSchema,
+  seq: Schema.Finite,
+});
+
+const ReplyClearSchema = Schema.Struct({
+  targetId: Schema.String,
+  seq: Schema.Finite,
+});
+
+type InboxItem =
+  | { readonly _tag: "Thread"; readonly id: string; readonly row: ThreadRow }
+  | { readonly _tag: "Conversation"; readonly id: string; readonly row: ConversationRow }
+  | { readonly _tag: "Review"; readonly id: string; readonly row: ReviewRow };
+
+const layoutOptions = [{ id: "list", label: t("posts.layout.list"), icon: "list" as const }];
+
+const propertyOptions = [
+  { id: "channel", label: t("inbox.prop.channel") },
+  { id: "status", label: t("inbox.prop.status") },
+  { id: "date", label: t("inbox.prop.date") },
+];
+
+const ALLOWED_INBOX_FACETS: ReadonlySet<string> = new Set(["status", "platform", "channel"]);
+
+const STATUS_VALUES_BY_TAB: Readonly<Record<InboxTab, ReadonlyArray<string>>> = {
+  comments: ["waiting", "open", "archived"],
+  messages: ["unread", "active", "request", "archived"],
+  reviews: ["waiting", "replied", "archived"],
+};
+
+const safeDecodeSegment = (raw: string): string => {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+};
+
+const normalizeInboxTab = (raw: string | null | undefined): InboxTab =>
+  raw === "messages" || raw === "reviews" ? raw : "comments";
+
+const parseInboxUrlFilters = (
+  tab: InboxTab,
+  raw: string | null | undefined,
+): ReadonlyArray<FilterRule> => {
+  if (raw === undefined || raw === null || raw.trim() === "") {
+    return [];
+  }
+  const seen = new Set<string>();
+  const allowedStatuses = new Set(STATUS_VALUES_BY_TAB[tab]);
+  const allowedPlatforms = new Set<string>(InboxPlatform.literals);
+  const rules: Array<FilterRule> = [];
+  for (const rawSegment of raw.split(";")) {
+    const segment = rawSegment.trim();
+    if (segment === "") {
+      continue;
+    }
+    const pieces = segment.split(":");
+    if (pieces.length !== 3) {
+      continue;
+    }
+    const [facet, op, rawValues] = pieces;
+    if (
+      facet === undefined ||
+      !ALLOWED_INBOX_FACETS.has(facet) ||
+      seen.has(facet) ||
+      (op !== "is" && op !== "is_not") ||
+      rawValues === undefined
+    ) {
+      continue;
+    }
+    const decoded = [
+      ...new Set(
+        rawValues
+          .split(",")
+          .map((value) => safeDecodeSegment(value.trim()))
+          .filter((value) => value !== ""),
+      ),
+    ];
+    const valid =
+      facet === "status"
+        ? decoded.filter((value) => allowedStatuses.has(value))
+        : facet === "platform"
+          ? decoded.filter((value) => allowedPlatforms.has(value))
+          : decoded;
+    if (valid.length > 0) {
+      seen.add(facet);
+      rules.push({ facet, operator: op, values: valid });
+    }
+  }
+  return rules;
+};
+
+const pruneRulesForTab = (
+  tab: InboxTab,
+  rules: ReadonlyArray<FilterRule>,
+): ReadonlyArray<FilterRule> => {
+  const allowedStatuses = new Set(STATUS_VALUES_BY_TAB[tab]);
+  const next: Array<FilterRule> = [];
+  for (const rule of rules) {
+    if (rule.facet !== "status") {
+      next.push(rule);
+      continue;
+    }
+    const valid = rule.values.filter((value) => allowedStatuses.has(value));
+    if (valid.length > 0) {
+      next.push({ ...rule, values: valid });
+    }
+  }
+  return next;
+};
+
+const formatInboxError = (failure: unknown): string => {
+  if (typeof failure !== "object" || failure === null || !("_tag" in failure)) {
+    return t("inbox.error.action");
+  }
+  const tagged = failure as {
+    readonly _tag: unknown;
+    readonly rejection?: { readonly _tag?: unknown } | undefined;
+  };
+  if (tagged._tag === "Denied") {
+    return t("inbox.error.permission");
+  }
+  if (tagged._tag === "Rejected") {
+    switch (tagged.rejection?._tag) {
+      case "MissingPermission":
+        return t("inbox.error.permission");
+      case "ConsentNeeded":
+        return t("inbox.error.consent");
+      case "ReplyEmpty":
+        return t("inbox.error.emptyReply");
+      case "ReplyTooLong":
+        return t("inbox.error.replyTooLong");
+      case "WindowClosed":
+        return t("inbox.error.windowClosed");
+      case "MessagesOff":
+        return t("inbox.error.messagesOff");
+      case "ReplyUnavailable":
+      case "ModerationUnavailable":
+      case "MessagesUnavailable":
+      case "ReviewReplyUnavailable":
+        return t("inbox.error.unavailable");
+      case "ReplyPending":
+      case "MessagePending":
+      case "ModerationPending":
+      case "ReviewReplyPending":
+      case "ReviewWithdrawalPending":
+        return t("inbox.error.pending");
+      case "CommentGone":
+      case "ReviewGone":
+      case "CommentNotFound":
+      case "ConversationNotFound":
+      case "ReviewNotFound":
+        return t("inbox.error.gone");
+      case "PersonRequired":
+        return t("inbox.error.personRequired");
+      default:
+        return t("inbox.error.action");
+    }
+  }
+  return t("inbox.error.action");
+};
+
+const formatParticipants = (participants: ReadonlyArray<Participant>): string => {
+  if (participants.length === 0) {
+    return t("inbox.messages.unknownParticipant");
+  }
+  return participants
+    .map((participant) => {
+      const display = (participant.displayName ?? "").trim();
+      if (display !== "") {
+        return display;
+      }
+      const handle = formatHandle(participant.handle);
+      return handle !== "" ? handle : participant.platformId;
+    })
+    .join(", ");
+};
+
+const formatAuthorName = (comment: CommentRow): string => {
+  if (comment.fromSocialAccount) {
+    return t("inbox.comments.ownBadge");
+  }
+  if (comment.author === null) {
+    return t("inbox.messages.unknownParticipant");
+  }
+  const display = (comment.author.displayName ?? "").trim();
+  if (display !== "") {
+    return display;
+  }
+  const handle = formatHandle(comment.author.handle);
+  return handle !== "" ? handle : comment.author.platformId;
+};
+
+const threadStatusOf = (row: ThreadRow): "waiting" | "open" | "archived" => {
+  if (row.unanswered > 0) {
+    return "waiting";
+  }
+  if (row.openComments > 0 || (row.comments === 0 && row.status === "reading")) {
+    return "open";
+  }
+  return "archived";
+};
+
+const conversationStatusValuesOf = (row: ConversationRow): ReadonlyArray<string> => {
+  if ((row.status ?? "active") === "archived") {
+    return ["archived"];
+  }
+  const values: Array<string> = ["active"];
+  if (row.unread) {
+    values.push("unread");
+  }
+  if (row.request) {
+    values.push("request");
+  }
+  return values;
+};
+
+const conversationPrimaryStatusOf = (
+  row: ConversationRow,
+): "unread" | "request" | "active" | "archived" => {
+  if ((row.status ?? "active") === "archived") {
+    return "archived";
+  }
+  if (row.unread) {
+    return "unread";
+  }
+  if (row.request) {
+    return "request";
+  }
+  return "active";
+};
+
+const reviewStatusOf = (row: ReviewRow): "waiting" | "replied" | "archived" => {
+  if (row.archived) {
+    return "archived";
+  }
+  return row.waiting ? "waiting" : "replied";
+};
+
+const statusBadgeMeta: Readonly<
+  Record<string, { readonly label: string; readonly color: string; readonly variant: BadgeVariant }>
+> = {
+  waiting: { label: t("inbox.status.waiting"), color: "#e5a93c", variant: "warning" },
+  open: { label: t("inbox.status.open"), color: "#5874ff", variant: "neutral" },
+  archived: { label: t("inbox.status.archived"), color: "#9699a3", variant: "subtle" },
+  unread: { label: t("inbox.status.unread"), color: "#5874ff", variant: "brand" },
+  active: { label: t("inbox.status.active"), color: "#36b37e", variant: "neutral" },
+  request: { label: t("inbox.status.request"), color: "#e5a93c", variant: "warning" },
+  replied: { label: t("inbox.status.replied"), color: "#36b37e", variant: "success" },
+};
+
+const replyStatusKey: Readonly<Record<ReplyStatus["_tag"], MessageKey>> = {
+  Pending: "inbox.reviews.replyStatus.Pending",
+  Sent: "inbox.reviews.replyStatus.Sent",
+  Failed: "inbox.reviews.replyStatus.Failed",
+  Unconfirmed: "inbox.reviews.replyStatus.Unconfirmed",
+};
+
+const itemActivityMs = (item: InboxItem): number => {
+  switch (item._tag) {
+    case "Thread":
+      return DateTime.toEpochMillis(item.row.lastCommentAt ?? item.row.publishedAt);
+    case "Conversation":
+      return DateTime.toEpochMillis(item.row.lastMessageAt);
+    case "Review":
+      return DateTime.toEpochMillis(item.row.updatedAt);
+  }
+};
+
+const itemPlatformOf = (item: InboxItem): InboxPlatform => {
+  switch (item._tag) {
+    case "Thread":
+      return item.row.platform;
+    case "Conversation":
+      return item.row.platform;
+    case "Review":
+      return item.row.platform ?? "googleBusiness";
+  }
+};
+
+const itemChannelIdOf = (item: InboxItem): string => item.row.socialAccountId;
+
+const itemPrimaryStatusOf = (item: InboxItem): string => {
+  switch (item._tag) {
+    case "Thread":
+      return threadStatusOf(item.row);
+    case "Conversation":
+      return conversationPrimaryStatusOf(item.row);
+    case "Review":
+      return reviewStatusOf(item.row);
+  }
+};
+
+const itemTitleOf = (item: InboxItem, roster: Readonly<Record<string, RosterEntry>>): string => {
+  switch (item._tag) {
+    case "Thread": {
+      const channel = channelSummaryOf(item.row.socialAccountId, roster).label;
+      const code = shortEntityCode(item.row.postId ?? item.row.platformPostId);
+      return `${channel} · ${t("inbox.comments.postLabel", { code })}`;
+    }
+    case "Conversation":
+      return formatParticipants(item.row.participants);
+    case "Review": {
+      const reviewer = (item.row.reviewer ?? "").trim() || t("inbox.reviews.anonymous");
+      const snippet = item.row.text.trim();
+      return snippet === "" ? reviewer : `${reviewer} — ${snippet}`;
+    }
+  }
+};
+
+const ClockNowCommand = Command.make("peal/inbox/ClockNow", {}, () =>
+  Effect.map(DateTime.now, (now) => DateTime.toEpochMillis(now)),
+);
+
+const ReplyClearObserverProps = Schema.Struct({
+  targetId: Schema.String,
+  seq: Schema.Finite,
+});
+
+const ReplyClearObserverEvents = UiSchema.TaggedEnum({
+  Cleared: { targetId: Schema.String },
+});
+
+/**
+ * Keyed observer mounted when the parent records a newly succeeded reply so
+ * inspector draft text resets ONLY after server confirmation (never on failure).
+ */
+const ReplyClearObserver = Html.component({
+  name: "InboxReplyClearObserver",
+  restore: false,
+  props: ReplyClearObserverProps,
+  model: Schema.Null,
+  message: Schema.Never,
+  events: ReplyClearObserverEvents,
+}).make({
+  init: ($) => $.set(null).emit(ReplyClearObserverEvents.Cleared({ targetId: $.props.targetId })),
+  update: ($) => $.model,
+  view: (h) => h.span.attr("aria-hidden", "true").class("hidden"),
+});
+
+// ---------------------------------------------------------------------------
+// 1. Thread (Comments) Inspector Panel — strictly `restore: false`
+// ---------------------------------------------------------------------------
+
+const ThreadInspectorProps = Schema.Struct({
+  thread: ThreadRowSchema,
+  channelLabel: Schema.String,
+  channelColor: Schema.String,
+  pendingActions: Schema.Array(PendingInboxActionSchema),
+  lastReplyClear: Schema.NullOr(ReplyClearSchema),
+});
+
+const ThreadInspectorModel = Schema.Struct({
+  replyingCommentId: Schema.NullOr(CommentId),
+  replyDraft: Schema.String,
+  confirmDeleteCommentId: Schema.NullOr(CommentId),
+});
+
+const ThreadInspectorMsg = UiSchema.TaggedEnum({
+  StartedReply: { commentId: CommentId },
+  CancelledReply: {},
+  DraftChanged: { value: Schema.String },
+  SubmittedReply: { commentId: CommentId },
+  ReplyCleared: { targetId: Schema.String },
+  ClickedArchive: { commentId: CommentId },
+  ClickedOpen: { commentId: CommentId },
+  ClickedHide: { commentId: CommentId },
+  RequestedDeleteConfirm: { commentId: CommentId },
+  CancelledDeleteConfirm: {},
+  ConfirmedDelete: { commentId: CommentId },
+  LoadedMore: {},
+  CommentsDenied: { tag: DenialTagSchema },
+});
+
+const ThreadInspectorEvents = UiSchema.TaggedEnum({
+  RequestedReplyComment: { commentId: CommentId, text: Schema.String },
+  RequestedArchiveComment: { commentId: CommentId },
+  RequestedOpenComment: { commentId: CommentId },
+  RequestedModerateComment: { commentId: CommentId, action: ModerationAction },
+  DomainDenied: { tag: DenialTagSchema },
+});
+
+const ThreadInspectorPanel = Html.component({
+  name: "ThreadInspectorPanel",
+  restore: false,
+  props: ThreadInspectorProps,
+  model: ThreadInspectorModel,
+  message: ThreadInspectorMsg,
+  events: ThreadInspectorEvents,
+  queries: {
+    comments: {
+      query: InboxUI.Comments,
+      args: ({ props }) => ({
+        input: { threadId: props.thread.threadId, includeOwn: true },
+      }),
+      restore: false,
+      onChange: (result) => {
+        if (!AsyncResult.isFailure(result)) {
+          return undefined;
+        }
+        const denial = extractQueryDenialTag(result.cause);
+        return denial === null ? undefined : ThreadInspectorMsg.CommentsDenied({ tag: denial });
+      },
+    },
+  },
+}).make({
+  init: () => ({
+    replyingCommentId: null,
+    replyDraft: "",
+    confirmDeleteCommentId: null,
+  }),
+  update: {
+    StartedReply: ($, { commentId }) =>
+      $.evolve({
+        replyingCommentId: commentId,
+        replyDraft: $.model.replyingCommentId === commentId ? $.model.replyDraft : "",
+        confirmDeleteCommentId: null,
+      }),
+    CancelledReply: ($) => $.evolve({ replyingCommentId: null, replyDraft: "" }),
+    DraftChanged: ($, { value }) => $.evolve({ replyDraft: value }),
+    SubmittedReply: ($, { commentId }) => {
+      const trimmed = $.model.replyDraft.trim();
+      if (trimmed === "" || $.props.pendingActions.some((entry) => entry.targetId === commentId)) {
+        return $.model;
+      }
+      return $.emit(ThreadInspectorEvents.RequestedReplyComment({ commentId, text: trimmed }));
+    },
+    ReplyCleared: ($, { targetId }) =>
+      $.model.replyingCommentId === targetId
+        ? $.evolve({ replyingCommentId: null, replyDraft: "" })
+        : $.model,
+    ClickedArchive: ($, { commentId }) =>
+      $.props.pendingActions.some((entry) => entry.targetId === commentId)
+        ? $.model
+        : $.emit(ThreadInspectorEvents.RequestedArchiveComment({ commentId })),
+    ClickedOpen: ($, { commentId }) =>
+      $.props.pendingActions.some((entry) => entry.targetId === commentId)
+        ? $.model
+        : $.emit(ThreadInspectorEvents.RequestedOpenComment({ commentId })),
+    ClickedHide: ($, { commentId }) =>
+      $.props.pendingActions.some((entry) => entry.targetId === commentId)
+        ? $.model
+        : $.emit(ThreadInspectorEvents.RequestedModerateComment({ commentId, action: "hide" })),
+    RequestedDeleteConfirm: ($, { commentId }) => $.evolve({ confirmDeleteCommentId: commentId }),
+    CancelledDeleteConfirm: ($) => $.evolve({ confirmDeleteCommentId: null }),
+    ConfirmedDelete: ($, { commentId }) =>
+      $.props.pendingActions.some((entry) => entry.targetId === commentId)
+        ? $.model
+        : $.evolve({ confirmDeleteCommentId: null }).emit(
+            ThreadInspectorEvents.RequestedModerateComment({ commentId, action: "delete" }),
+          ),
+    LoadedMore: ($) => $.loadMore("comments"),
+    CommentsDenied: ($, { tag }) => $.emit(ThreadInspectorEvents.DomainDenied({ tag })),
+  },
+  view: (h, model) => {
+    const thread = h.props.thread;
+    const commentsRes = h.queries.comments;
+    const data = Option.getOrUndefined(AsyncResult.value(commentsRes));
+    const comments = data?.items ?? [];
+
+    const notFound =
+      AsyncResult.isFailure(commentsRes) &&
+      isRejectionQueryCause(commentsRes.cause, "ThreadNotFound");
+    const permissionDenied =
+      AsyncResult.isFailure(commentsRes) &&
+      isRejectionQueryCause(commentsRes.cause, "MissingPermission");
+    const failedWithoutData = AsyncResult.isFailure(commentsRes) && data === undefined;
+
+    const canHide = moderationAllowed(thread.platform, "hide");
+    const canDeleteAny = moderationAllowed(thread.platform, "delete");
+    const canDeleteOwn = moderationAllowed(thread.platform, "delete", true);
+    const pendingByTarget = new Map(
+      h.props.pendingActions.map((entry) => [entry.targetId, entry.action]),
+    );
+
+    const status = threadStatusOf(thread);
+    const statusInfo = statusBadgeMeta[status]!;
+    const clear = h.props.lastReplyClear;
+
+    return h.div.class("flex flex-col gap-3.5 text-[13px]").children(
+      clear === null
+        ? undefined
+        : ReplyClearObserver(h, {
+            key: `comment-reply-clear-${clear.seq}`,
+            props: clear,
+            onEmit: {
+              Cleared: ({ targetId }) => ThreadInspectorMsg.ReplyCleared({ targetId }),
+            },
+          }),
+      h.div
+        .class("flex flex-wrap items-center gap-1.5")
+        .children(
+          Badge(h, { variant: statusInfo.variant }).children(
+            BadgeDot(h, statusInfo.color),
+            statusInfo.label,
+          ),
+          Badge(h).children(BadgeDot(h, h.props.channelColor), h.props.channelLabel),
+          Badge(h).children(platformMeta[thread.platform].label),
+          thread.isAd
+            ? Badge(h, { variant: "warning" }).children(t("inbox.comments.adBadge"))
+            : undefined,
+        ),
+      Separator(h),
+      notFound
+        ? h.p
+            .class("m-0 py-6 text-center text-xs text-ink-tertiary")
+            .children(t("inbox.comments.notFound"))
+        : permissionDenied
+          ? h.p
+              .attrs({ role: "alert" })
+              .class("m-0 rounded-control bg-danger-soft px-3 py-2 text-xs text-danger-text")
+              .children(t("inbox.error.permission"))
+          : failedWithoutData
+            ? h.p
+                .attrs({ role: "alert" })
+                .class("m-0 text-xs text-danger-text")
+                .children(t("inbox.error.load"))
+            : commentsRes._tag === "Initial" && commentsRes.waiting
+              ? h.p
+                  .attrs({ role: "status", "aria-live": "polite" })
+                  .class("m-0 py-6 text-center text-xs text-ink-tertiary")
+                  .children(t("inbox.comments.loadingItems"))
+              : comments.length === 0
+                ? h.p
+                    .class("m-0 py-6 text-center text-xs text-ink-tertiary")
+                    .children(t("inbox.comments.emptyThread"))
+                : h.div.class("flex flex-col gap-2.5").children(
+                    ...comments.map((comment) => {
+                      const pending = pendingByTarget.get(comment.commentId);
+                      const isReplying = model.replyingCommentId === comment.commentId;
+                      const isConfirmingDelete = model.confirmDeleteCommentId === comment.commentId;
+                      const safeLink = webAddress(comment.permalink);
+                      const canDeleteThis = comment.fromSocialAccount ? canDeleteOwn : canDeleteAny;
+                      const actionable =
+                        comment.shown && !comment.expired && !comment.fromSocialAccount;
+
+                      return h.article
+                        .key(`comment-${comment.commentId}`)
+                        .class(
+                          cn(
+                            "flex flex-col gap-2 rounded-control border-[0.5px] border-hairline p-2.5",
+                            comment.fromSocialAccount ? "bg-brand-soft/40" : "bg-canvas",
+                          ),
+                        )
+                        .children(
+                          h.div
+                            .class("flex items-center justify-between gap-2")
+                            .children(
+                              h.div
+                                .class("flex min-w-0 items-center gap-1.5")
+                                .children(
+                                  h.span
+                                    .class("truncate text-xs font-medium text-ink-primary")
+                                    .children(formatAuthorName(comment)),
+                                  comment.fromSocialAccount
+                                    ? Badge(h, { variant: "brand" }).children(
+                                        t("inbox.comments.ownBadge"),
+                                      )
+                                    : comment.archived
+                                      ? Badge(h).children(t("inbox.status.archived"))
+                                      : comment.answered
+                                        ? Badge(h, { variant: "success" }).children(
+                                            t("inbox.status.answered"),
+                                          )
+                                        : Badge(h, { variant: "warning" }).children(
+                                            t("inbox.status.waiting"),
+                                          ),
+                                ),
+                              h.span
+                                .class("shrink-0 text-[11px] text-ink-tertiary tabular-nums")
+                                .children(
+                                  formatShortDate(DateTime.toEpochMillis(comment.writtenAt)),
+                                ),
+                            ),
+                          comment.expired
+                            ? h.p
+                                .class("m-0 text-xs italic text-ink-tertiary")
+                                .children(t("inbox.comments.expired"))
+                            : !comment.shown
+                              ? h.p
+                                  .class("m-0 text-xs italic text-ink-tertiary")
+                                  .children(t("inbox.comments.removed"))
+                              : h.p
+                                  .class(
+                                    "m-0 whitespace-pre-wrap break-words text-[13px] leading-relaxed text-ink-secondary",
+                                  )
+                                  .children(comment.text),
+                          h.div.class("flex flex-wrap items-center gap-1.5").children(
+                            actionable
+                              ? Button(h, {
+                                  variant: isReplying ? "pill-active" : "secondary",
+                                  size: "pill-compact",
+                                  props: { disabled: pending !== undefined },
+                                  onPress: isReplying
+                                    ? ThreadInspectorMsg.CancelledReply()
+                                    : ThreadInspectorMsg.StartedReply({
+                                        commentId: comment.commentId,
+                                      }),
+                                }).children(
+                                  icon(h, MessageSquare, { class: "size-3" }),
+                                  t("inbox.comments.replyButton"),
+                                )
+                              : undefined,
+                            !comment.fromSocialAccount
+                              ? Button(h, {
+                                  variant: "outline",
+                                  size: "pill-compact",
+                                  loading:
+                                    pending === "archiveComment" || pending === "openComment",
+                                  props: { disabled: pending !== undefined },
+                                  onPress: comment.archived
+                                    ? ThreadInspectorMsg.ClickedOpen({
+                                        commentId: comment.commentId,
+                                      })
+                                    : ThreadInspectorMsg.ClickedArchive({
+                                        commentId: comment.commentId,
+                                      }),
+                                }).children(
+                                  icon(h, comment.archived ? RotateCcw : Archive, {
+                                    class: "size-3",
+                                  }),
+                                  comment.archived
+                                    ? t("inbox.comments.reopen")
+                                    : t("inbox.comments.archive"),
+                                )
+                              : undefined,
+                            actionable && canHide
+                              ? Button(h, {
+                                  variant: "ghost",
+                                  size: "pill-compact",
+                                  loading: pending === "hideComment",
+                                  props: { disabled: pending !== undefined },
+                                  onPress: ThreadInspectorMsg.ClickedHide({
+                                    commentId: comment.commentId,
+                                  }),
+                                }).children(
+                                  icon(h, EyeOff, { class: "size-3" }),
+                                  t("inbox.comments.hide"),
+                                )
+                              : undefined,
+                            comment.shown && !comment.expired && canDeleteThis
+                              ? isConfirmingDelete
+                                ? h.div.class("flex items-center gap-1").children(
+                                    Button(h, {
+                                      variant: "destructive",
+                                      size: "pill-compact",
+                                      loading: pending === "deleteComment",
+                                      props: { disabled: pending !== undefined },
+                                      onPress: ThreadInspectorMsg.ConfirmedDelete({
+                                        commentId: comment.commentId,
+                                      }),
+                                    }).children(t("inbox.comments.confirmDelete")),
+                                    Button(h, {
+                                      variant: "ghost",
+                                      size: "pill-compact",
+                                      onPress: ThreadInspectorMsg.CancelledDeleteConfirm(),
+                                    }).children(t("common.cancel")),
+                                  )
+                                : Button(h, {
+                                    variant: "ghost",
+                                    size: "pill-compact",
+                                    props: { disabled: pending !== undefined },
+                                    onPress: ThreadInspectorMsg.RequestedDeleteConfirm({
+                                      commentId: comment.commentId,
+                                    }),
+                                  }).children(
+                                    icon(h, Trash2, { class: "size-3" }),
+                                    t("inbox.comments.delete"),
+                                  )
+                              : undefined,
+                            safeLink === null
+                              ? undefined
+                              : h.a
+                                  .attrs({
+                                    href: safeLink,
+                                    target: "_blank",
+                                    rel: "noopener noreferrer",
+                                  })
+                                  .class(
+                                    "ml-auto inline-flex items-center gap-1 text-[11px] text-ink-tertiary no-underline hover:text-ink-primary",
+                                  )
+                                  .children(
+                                    t("inbox.comments.viewOnPlatform"),
+                                    icon(h, ExternalLink, { class: "size-3" }),
+                                  ),
+                          ),
+                          isReplying
+                            ? h.form
+                                .class(
+                                  "mt-1 flex flex-col gap-1.5 border-t-[0.5px] border-hairline pt-2",
+                                )
+                                .on(
+                                  "submit",
+                                  ThreadInspectorMsg.SubmittedReply({
+                                    commentId: comment.commentId,
+                                  }),
+                                  { preventDefault: true },
+                                )
+                                .children(
+                                  h.textarea
+                                    .attrs({
+                                      rows: "2",
+                                      "aria-label": t("inbox.comments.replyPlaceholder"),
+                                      placeholder: t("inbox.comments.replyPlaceholder"),
+                                      disabled: pending === "replyComment" ? "" : undefined,
+                                    })
+                                    .props({ value: model.replyDraft })
+                                    .class(
+                                      "w-full resize-y rounded-control border border-control bg-canvas px-2 py-1.5 " +
+                                        "text-xs leading-relaxed text-ink-primary placeholder:text-ink-tertiary " +
+                                        "focus-visible:border-brand focus-visible:outline-[1.5px] " +
+                                        "focus-visible:outline-offset-0 focus-visible:outline-[var(--peal-focus-ring)]",
+                                    )
+                                    .on("input", (event) =>
+                                      ThreadInspectorMsg.DraftChanged({ value: event.value }),
+                                    ),
+                                  h.div.class("flex items-center justify-end gap-1.5").children(
+                                    Button(h, {
+                                      variant: "ghost",
+                                      size: "pill-compact",
+                                      props: { disabled: pending === "replyComment" },
+                                      onPress: ThreadInspectorMsg.CancelledReply(),
+                                    }).children(t("common.cancel")),
+                                    Button(h, {
+                                      variant: "default",
+                                      size: "pill-compact",
+                                      loading: pending === "replyComment",
+                                      props: {
+                                        type: "submit",
+                                        disabled:
+                                          pending !== undefined || model.replyDraft.trim() === "",
+                                      },
+                                    }).children(
+                                      icon(h, Send, { class: "size-3" }),
+                                      t("inbox.comments.sendReply"),
+                                    ),
+                                  ),
+                                )
+                            : undefined,
+                        );
+                    }),
+                    data !== undefined && data.more._tag !== "End"
+                      ? Button(h, {
+                          variant: "secondary",
+                          size: "pill-compact",
+                          class: "self-center",
+                          loading: data.more._tag === "Loading",
+                          onPress: ThreadInspectorMsg.LoadedMore(),
+                        }).children(t("inbox.comments.loadMoreComments"))
+                      : undefined,
+                  ),
+    );
+  },
+});
+
+// ---------------------------------------------------------------------------
+// 2. Conversation (Direct Messages) Inspector Panel — strictly `restore: false`
+// ---------------------------------------------------------------------------
+
+const ConversationInspectorProps = Schema.Struct({
+  conversation: ConversationRowSchema,
+  channelLabel: Schema.String,
+  channelColor: Schema.String,
+  nowMs: Schema.NullOr(Schema.Finite),
+  pendingAction: Schema.NullOr(InboxActionKindSchema),
+  lastReplyClear: Schema.NullOr(ReplyClearSchema),
+});
+
+const ConversationInspectorModel = Schema.Struct({
+  draft: Schema.String,
+});
+
+const ConversationInspectorMsg = UiSchema.TaggedEnum({
+  DraftChanged: { value: Schema.String },
+  Submitted: {},
+  ReplyCleared: { targetId: Schema.String },
+  ClickedMarkRead: {},
+  ClickedAccept: {},
+  ClickedToggleStatus: {},
+  LoadedMore: {},
+  MessagesDenied: { tag: DenialTagSchema },
+});
+
+const ConversationInspectorEvents = UiSchema.TaggedEnum({
+  RequestedSendMessage: { conversationId: ConversationId, text: Schema.String },
+  RequestedMarkRead: { conversationId: ConversationId },
+  RequestedAcceptConversation: { conversationId: ConversationId },
+  RequestedSetConversationStatus: {
+    conversationId: ConversationId,
+    status: Schema.Literals(["active", "archived"]),
+  },
+  DomainDenied: { tag: DenialTagSchema },
+});
+
+const ConversationInspectorPanel = Html.component({
+  name: "ConversationInspectorPanel",
+  restore: false,
+  props: ConversationInspectorProps,
+  model: ConversationInspectorModel,
+  message: ConversationInspectorMsg,
+  events: ConversationInspectorEvents,
+  queries: {
+    messages: {
+      query: InboxUI.Messages,
+      args: ({ props }) => ({
+        input: { conversationId: props.conversation.conversationId },
+      }),
+      restore: false,
+      onChange: (result) => {
+        if (!AsyncResult.isFailure(result)) {
+          return undefined;
+        }
+        const denial = extractQueryDenialTag(result.cause);
+        return denial === null
+          ? undefined
+          : ConversationInspectorMsg.MessagesDenied({ tag: denial });
+      },
+    },
+  },
+}).make({
+  init: () => ({ draft: "" }),
+  update: {
+    DraftChanged: ($, { value }) => $.evolve({ draft: value }),
+    Submitted: ($) => {
+      const trimmed = $.model.draft.trim();
+      if (trimmed === "" || $.props.pendingAction !== null) {
+        return $.model;
+      }
+      return $.emit(
+        ConversationInspectorEvents.RequestedSendMessage({
+          conversationId: $.props.conversation.conversationId,
+          text: trimmed,
+        }),
+      );
+    },
+    ReplyCleared: ($, { targetId }) =>
+      targetId === $.props.conversation.conversationId ? $.evolve({ draft: "" }) : $.model,
+    ClickedMarkRead: ($) =>
+      $.props.pendingAction !== null
+        ? $.model
+        : $.emit(
+            ConversationInspectorEvents.RequestedMarkRead({
+              conversationId: $.props.conversation.conversationId,
+            }),
+          ),
+    ClickedAccept: ($) =>
+      $.props.pendingAction !== null
+        ? $.model
+        : $.emit(
+            ConversationInspectorEvents.RequestedAcceptConversation({
+              conversationId: $.props.conversation.conversationId,
+            }),
+          ),
+    ClickedToggleStatus: ($) => {
+      if ($.props.pendingAction !== null) {
+        return $.model;
+      }
+      const nextStatus: ConversationStatus =
+        ($.props.conversation.status ?? "active") === "archived" ? "active" : "archived";
+      return $.emit(
+        ConversationInspectorEvents.RequestedSetConversationStatus({
+          conversationId: $.props.conversation.conversationId,
+          status: nextStatus,
+        }),
+      );
+    },
+    LoadedMore: ($) => $.loadMore("messages"),
+    MessagesDenied: ($, { tag }) => $.emit(ConversationInspectorEvents.DomainDenied({ tag })),
+  },
+  view: (h, model) => {
+    const conv = h.props.conversation;
+    const messagesRes = h.queries.messages;
+    const data = Option.getOrUndefined(AsyncResult.value(messagesRes));
+    // `Messages` returns newest-first; reverse for natural chat reading order.
+    const messages = (data?.items ?? []).toReversed();
+
+    const notFound =
+      AsyncResult.isFailure(messagesRes) &&
+      isRejectionQueryCause(messagesRes.cause, "ConversationNotFound");
+    const consentNeeded =
+      AsyncResult.isFailure(messagesRes) &&
+      isRejectionQueryCause(messagesRes.cause, "ConsentNeeded");
+    const permissionDenied =
+      AsyncResult.isFailure(messagesRes) &&
+      isRejectionQueryCause(messagesRes.cause, "MissingPermission");
+    const failedWithoutData = AsyncResult.isFailure(messagesRes) && data === undefined;
+
+    const isArchived = (conv.status ?? "active") === "archived";
+    const anyPending = h.props.pendingAction !== null;
+    const replyWindow = windowOf(conv.platform, conv.lastFromOthersAt);
+    const windowClosed =
+      replyWindow._tag === "Shut" ||
+      (replyWindow._tag === "Until" &&
+        h.props.nowMs !== null &&
+        !windowOpen(replyWindow, DateTime.makeUnsafe(h.props.nowMs)));
+
+    const participantById = new Map(
+      conv.participants.map((p) => [
+        p.platformId,
+        (p.displayName ?? "").trim() || formatHandle(p.handle) || p.platformId,
+      ]),
+    );
+    const clear = h.props.lastReplyClear;
+
+    return h.div.class("flex flex-col gap-3.5 text-[13px]").children(
+      clear === null
+        ? undefined
+        : ReplyClearObserver(h, {
+            key: `dm-reply-clear-${clear.seq}`,
+            props: clear,
+            onEmit: {
+              Cleared: ({ targetId }) => ConversationInspectorMsg.ReplyCleared({ targetId }),
+            },
+          }),
+      h.div
+        .class("flex flex-wrap items-center gap-1.5")
+        .children(
+          conv.unread
+            ? Badge(h, { variant: "brand" }).children(
+                BadgeDot(h, "#5874ff"),
+                t("inbox.status.unread"),
+              )
+            : undefined,
+          conv.request
+            ? Badge(h, { variant: "warning" }).children(
+                BadgeDot(h, "#e5a93c"),
+                t("inbox.status.request"),
+              )
+            : undefined,
+          isArchived ? Badge(h).children(t("inbox.status.archived")) : undefined,
+          Badge(h).children(BadgeDot(h, h.props.channelColor), h.props.channelLabel),
+          Badge(h).children(platformMeta[conv.platform].label),
+        ),
+      h.div.class("flex flex-wrap items-center gap-1.5").children(
+        conv.unread
+          ? Button(h, {
+              variant: "secondary",
+              size: "pill-compact",
+              loading: h.props.pendingAction === "markRead",
+              props: { disabled: anyPending },
+              onPress: ConversationInspectorMsg.ClickedMarkRead(),
+            }).children(icon(h, Check, { class: "size-3" }), t("inbox.messages.markRead"))
+          : undefined,
+        conv.request
+          ? Button(h, {
+              variant: "default",
+              size: "pill-compact",
+              loading: h.props.pendingAction === "acceptConversation",
+              props: { disabled: anyPending },
+              onPress: ConversationInspectorMsg.ClickedAccept(),
+            }).children(t("inbox.messages.acceptRequest"))
+          : undefined,
+        Button(h, {
+          variant: "outline",
+          size: "pill-compact",
+          loading:
+            h.props.pendingAction === "archiveConversation" ||
+            h.props.pendingAction === "reopenConversation",
+          props: { disabled: anyPending },
+          onPress: ConversationInspectorMsg.ClickedToggleStatus(),
+        }).children(
+          icon(h, isArchived ? RotateCcw : Archive, { class: "size-3" }),
+          isArchived ? t("inbox.messages.reopen") : t("inbox.messages.archive"),
+        ),
+      ),
+      Separator(h),
+      notFound
+        ? h.p
+            .class("m-0 py-6 text-center text-xs text-ink-tertiary")
+            .children(t("inbox.messages.notFound"))
+        : consentNeeded
+          ? h.p
+              .attrs({ role: "alert" })
+              .class("m-0 rounded-control bg-warning/15 px-3 py-2 text-xs text-ink-primary")
+              .children(t("inbox.error.consent"))
+          : permissionDenied
+            ? h.p
+                .attrs({ role: "alert" })
+                .class("m-0 rounded-control bg-danger-soft px-3 py-2 text-xs text-danger-text")
+                .children(t("inbox.error.permission"))
+            : failedWithoutData
+              ? h.p
+                  .attrs({ role: "alert" })
+                  .class("m-0 text-xs text-danger-text")
+                  .children(t("inbox.error.load"))
+              : messagesRes._tag === "Initial" && messagesRes.waiting
+                ? h.p
+                    .attrs({ role: "status", "aria-live": "polite" })
+                    .class("m-0 py-6 text-center text-xs text-ink-tertiary")
+                    .children(t("inbox.messages.loadingItems"))
+                : messages.length === 0
+                  ? h.p
+                      .class("m-0 py-6 text-center text-xs text-ink-tertiary")
+                      .children(t("inbox.messages.emptyConversation"))
+                  : h.div.class("flex flex-col gap-2").children(
+                      data !== undefined && data.more._tag !== "End"
+                        ? Button(h, {
+                            variant: "secondary",
+                            size: "pill-compact",
+                            class: "self-center",
+                            loading: data.more._tag === "Loading",
+                            onPress: ConversationInspectorMsg.LoadedMore(),
+                          }).children(t("inbox.messages.loadMoreMessages"))
+                        : undefined,
+                      ...messages.map((msg) => {
+                        const sender = msg.fromSocialAccount
+                          ? t("inbox.messages.you")
+                          : ((msg.senderId !== null
+                              ? participantById.get(msg.senderId)
+                              : undefined) ?? formatParticipants(conv.participants));
+                        return h.div
+                          .key(`msg-${msg.platformMessageId}`)
+                          .class(
+                            cn(
+                              "flex flex-col gap-1 rounded-control border-[0.5px] border-hairline px-2.5 py-2",
+                              msg.fromSocialAccount ? "ml-6 bg-brand-soft/60" : "mr-6 bg-canvas",
+                            ),
+                          )
+                          .children(
+                            h.div
+                              .class("flex items-center justify-between gap-2")
+                              .children(
+                                h.span
+                                  .class("truncate text-[11px] font-medium text-ink-secondary")
+                                  .children(sender),
+                                h.span
+                                  .class("shrink-0 text-[10px] text-ink-tertiary tabular-nums")
+                                  .children(formatDateTime(DateTime.toEpochMillis(msg.sentAt))),
+                              ),
+                            msg.text.trim() !== ""
+                              ? h.p
+                                  .class(
+                                    "m-0 whitespace-pre-wrap break-words text-[13px] leading-relaxed text-ink-primary",
+                                  )
+                                  .children(msg.text)
+                              : undefined,
+                            msg.files > 0
+                              ? h.span
+                                  .class("text-[11px] text-ink-tertiary")
+                                  .children(
+                                    msg.files === 1
+                                      ? t("inbox.messages.filesSingular")
+                                      : t("inbox.messages.filesPlural", { count: msg.files }),
+                                  )
+                              : undefined,
+                          );
+                      }),
+                    ),
+      Separator(h),
+      isArchived
+        ? h.p.class("m-0 text-xs text-ink-tertiary").children(t("inbox.messages.archivedNotice"))
+        : h.form
+            .class("flex flex-col gap-2")
+            .on("submit", ConversationInspectorMsg.Submitted(), { preventDefault: true })
+            .children(
+              windowClosed
+                ? h.p
+                    .class(
+                      "m-0 rounded-control bg-surface-control px-2.5 py-1.5 text-[11px] text-ink-secondary",
+                    )
+                    .children(t("inbox.messages.windowClosedNotice"))
+                : undefined,
+              h.textarea
+                .attrs({
+                  rows: "3",
+                  "aria-label": t("inbox.messages.replyPlaceholder"),
+                  placeholder: t("inbox.messages.replyPlaceholder"),
+                  disabled: anyPending ? "" : undefined,
+                })
+                .props({ value: model.draft })
+                .class(
+                  "w-full resize-y rounded-control border border-control bg-canvas px-2.5 py-2 " +
+                    "text-xs leading-relaxed text-ink-primary placeholder:text-ink-tertiary " +
+                    "focus-visible:border-brand focus-visible:outline-[1.5px] " +
+                    "focus-visible:outline-offset-0 focus-visible:outline-[var(--peal-focus-ring)]",
+                )
+                .on("input", (event) =>
+                  ConversationInspectorMsg.DraftChanged({ value: event.value }),
+                ),
+              h.div.class("flex justify-end").children(
+                Button(h, {
+                  variant: "default",
+                  size: "sm",
+                  loading: h.props.pendingAction === "sendMessage",
+                  props: {
+                    type: "submit",
+                    disabled: anyPending || model.draft.trim() === "",
+                  },
+                }).children(icon(h, Send, { class: "size-3" }), t("inbox.messages.send")),
+              ),
+            ),
+    );
+  },
+});
+
+// ---------------------------------------------------------------------------
+// 3. Review Inspector Panel — strictly `restore: false`
+// ---------------------------------------------------------------------------
+
+const ReviewInspectorProps = Schema.Struct({
+  review: ReviewRowSchema,
+  channelLabel: Schema.String,
+  channelColor: Schema.String,
+  pendingAction: Schema.NullOr(InboxActionKindSchema),
+  lastReplyClear: Schema.NullOr(ReplyClearSchema),
+});
+
+const ReviewInspectorModel = Schema.Struct({
+  draft: Schema.String,
+  confirmWithdraw: Schema.Boolean,
+});
+
+const ReviewInspectorMsg = UiSchema.TaggedEnum({
+  DraftChanged: { value: Schema.String },
+  SubmittedReply: {},
+  ReplyCleared: { targetId: Schema.String },
+  ClickedToggleArchive: {},
+  RequestedWithdrawConfirm: {},
+  CancelledWithdrawConfirm: {},
+  ConfirmedWithdraw: {},
+});
+
+const ReviewInspectorEvents = UiSchema.TaggedEnum({
+  RequestedReplyReview: { reviewId: ReviewId, text: Schema.String },
+  RequestedArchiveReview: { reviewId: ReviewId },
+  RequestedOpenReview: { reviewId: ReviewId },
+  RequestedWithdrawReviewReply: { reviewId: ReviewId },
+});
+
+const ReviewInspectorPanel = Html.component({
+  name: "ReviewInspectorPanel",
+  restore: false,
+  props: ReviewInspectorProps,
+  model: ReviewInspectorModel,
+  message: ReviewInspectorMsg,
+  events: ReviewInspectorEvents,
+}).make({
+  init: () => ({ draft: "", confirmWithdraw: false }),
+  update: {
+    DraftChanged: ($, { value }) => $.evolve({ draft: value }),
+    SubmittedReply: ($) => {
+      const trimmed = $.model.draft.trim();
+      if (trimmed === "" || $.props.pendingAction !== null) {
+        return $.model;
+      }
+      return $.emit(
+        ReviewInspectorEvents.RequestedReplyReview({
+          reviewId: $.props.review.reviewId,
+          text: trimmed,
+        }),
+      );
+    },
+    ReplyCleared: ($, { targetId }) =>
+      targetId === $.props.review.reviewId ? $.evolve({ draft: "" }) : $.model,
+    ClickedToggleArchive: ($) => {
+      if ($.props.pendingAction !== null) {
+        return $.model;
+      }
+      return $.props.review.archived
+        ? $.emit(ReviewInspectorEvents.RequestedOpenReview({ reviewId: $.props.review.reviewId }))
+        : $.emit(
+            ReviewInspectorEvents.RequestedArchiveReview({ reviewId: $.props.review.reviewId }),
+          );
+    },
+    RequestedWithdrawConfirm: ($) => $.evolve({ confirmWithdraw: true }),
+    CancelledWithdrawConfirm: ($) => $.evolve({ confirmWithdraw: false }),
+    ConfirmedWithdraw: ($) =>
+      $.props.pendingAction !== null
+        ? $.model
+        : $.evolve({ confirmWithdraw: false }).emit(
+            ReviewInspectorEvents.RequestedWithdrawReviewReply({
+              reviewId: $.props.review.reviewId,
+            }),
+          ),
+  },
+  view: (h, model) => {
+    const review = h.props.review;
+    const status = reviewStatusOf(review);
+    const statusInfo = statusBadgeMeta[status]!;
+    const platform = review.platform ?? "googleBusiness";
+    const anyPending = h.props.pendingAction !== null;
+    const canWithdraw = review.locationReply !== null && review.withdrawal?._tag !== "Pending";
+    const clear = h.props.lastReplyClear;
+
+    return h.div.class("flex flex-col gap-3.5 text-[13px]").children(
+      clear === null
+        ? undefined
+        : ReplyClearObserver(h, {
+            key: `review-reply-clear-${clear.seq}`,
+            props: clear,
+            onEmit: {
+              Cleared: ({ targetId }) => ReviewInspectorMsg.ReplyCleared({ targetId }),
+            },
+          }),
+      h.div.class("flex flex-wrap items-center gap-1.5").children(
+        review.stars !== null
+          ? Badge(h, {
+              variant: review.stars >= 4 ? "success" : review.stars <= 2 ? "danger" : "warning",
+            }).children(
+              icon(h, Star, { class: "size-3 fill-current" }),
+              t("inbox.reviews.stars", { stars: review.stars }),
+            )
+          : review.recommendationType === "positive"
+            ? Badge(h, { variant: "success" }).children(t("inbox.reviews.recommends"))
+            : review.recommendationType === "negative"
+              ? Badge(h, { variant: "danger" }).children(t("inbox.reviews.notRecommends"))
+              : undefined,
+        Badge(h, { variant: statusInfo.variant }).children(
+          BadgeDot(h, statusInfo.color),
+          statusInfo.label,
+        ),
+        Badge(h).children(BadgeDot(h, h.props.channelColor), h.props.channelLabel),
+        Badge(h).children(platformMeta[platform].label),
+      ),
+      h.div
+        .class("flex flex-col gap-1.5")
+        .children(
+          h.div
+            .class("flex items-center justify-between gap-2")
+            .children(
+              h.span
+                .class("text-xs font-medium text-ink-primary")
+                .children((review.reviewer ?? "").trim() || t("inbox.reviews.anonymous")),
+              h.span
+                .class("text-[11px] text-ink-tertiary tabular-nums")
+                .children(formatDateTime(DateTime.toEpochMillis(review.updatedAt))),
+            ),
+          h.p
+            .class(
+              cn(
+                "m-0 whitespace-pre-wrap break-words text-[13px] leading-relaxed",
+                review.text.trim() === "" ? "italic text-ink-tertiary" : "text-ink-secondary",
+              ),
+            )
+            .children(review.text.trim() === "" ? t("inbox.reviews.noText") : review.text),
+          review.photos > 0
+            ? h.span
+                .class("text-[11px] text-ink-tertiary")
+                .children(
+                  review.photos === 1
+                    ? t("inbox.reviews.photosSingular")
+                    : t("inbox.reviews.photosPlural", { count: review.photos }),
+                )
+            : undefined,
+        ),
+      h.div.class("flex flex-wrap items-center gap-1.5").children(
+        Button(h, {
+          variant: "outline",
+          size: "pill-compact",
+          loading:
+            h.props.pendingAction === "archiveReview" || h.props.pendingAction === "openReview",
+          props: { disabled: anyPending },
+          onPress: ReviewInspectorMsg.ClickedToggleArchive(),
+        }).children(
+          icon(h, review.archived ? RotateCcw : Archive, { class: "size-3" }),
+          review.archived ? t("inbox.reviews.reopen") : t("inbox.reviews.archive"),
+        ),
+        canWithdraw
+          ? model.confirmWithdraw
+            ? h.div.class("flex items-center gap-1").children(
+                Button(h, {
+                  variant: "destructive",
+                  size: "pill-compact",
+                  loading: h.props.pendingAction === "withdrawReviewReply",
+                  props: { disabled: anyPending },
+                  onPress: ReviewInspectorMsg.ConfirmedWithdraw(),
+                }).children(t("inbox.reviews.confirmWithdraw")),
+                Button(h, {
+                  variant: "ghost",
+                  size: "pill-compact",
+                  onPress: ReviewInspectorMsg.CancelledWithdrawConfirm(),
+                }).children(t("common.cancel")),
+              )
+            : Button(h, {
+                variant: "ghost",
+                size: "pill-compact",
+                props: { disabled: anyPending },
+                onPress: ReviewInspectorMsg.RequestedWithdrawConfirm(),
+              }).children(icon(h, Trash2, { class: "size-3" }), t("inbox.reviews.withdrawReply"))
+          : undefined,
+      ),
+      review.locationReply !== null
+        ? h.div
+            .class(
+              "flex flex-col gap-1 rounded-control border-[0.5px] border-hairline bg-brand-soft/40 p-2.5",
+            )
+            .children(
+              h.span
+                .class("text-[11px] font-medium text-ink-tertiary")
+                .children(t("inbox.reviews.locationReplyHeading")),
+              h.p
+                .class(
+                  "m-0 whitespace-pre-wrap break-words text-xs leading-relaxed text-ink-primary",
+                )
+                .children(review.locationReply),
+            )
+        : undefined,
+      review.replies.length > 0
+        ? h.div.class("flex flex-col gap-1.5").children(
+            h.span
+              .class("text-[11px] font-medium text-ink-tertiary")
+              .children(t("inbox.reviews.repliesHeading")),
+            ...review.replies.map((reply) =>
+              h.div
+                .key(`rev-reply-${reply.replyId}`)
+                .class(
+                  "flex flex-col gap-1 rounded-control border-[0.5px] border-hairline bg-canvas p-2",
+                )
+                .children(
+                  h.div.class("flex items-center justify-between gap-2").children(
+                    Badge(h, {
+                      variant:
+                        reply.status._tag === "Sent"
+                          ? "success"
+                          : reply.status._tag === "Failed"
+                            ? "danger"
+                            : "warning",
+                    }).children(t(replyStatusKey[reply.status._tag])),
+                    h.span
+                      .class("text-[10px] text-ink-tertiary tabular-nums")
+                      .children(formatShortDate(DateTime.toEpochMillis(reply.writtenAt))),
+                  ),
+                  h.p
+                    .class("m-0 whitespace-pre-wrap break-words text-xs text-ink-secondary")
+                    .children(reply.text),
+                ),
+            ),
+          )
+        : undefined,
+      Separator(h),
+      h.form
+        .class("flex flex-col gap-2")
+        .on("submit", ReviewInspectorMsg.SubmittedReply(), { preventDefault: true })
+        .children(
+          h.textarea
+            .attrs({
+              rows: "3",
+              "aria-label": t("inbox.reviews.replyPlaceholder"),
+              placeholder: t("inbox.reviews.replyPlaceholder"),
+              disabled: anyPending ? "" : undefined,
+            })
+            .props({ value: model.draft })
+            .class(
+              "w-full resize-y rounded-control border border-control bg-canvas px-2.5 py-2 " +
+                "text-xs leading-relaxed text-ink-primary placeholder:text-ink-tertiary " +
+                "focus-visible:border-brand focus-visible:outline-[1.5px] " +
+                "focus-visible:outline-offset-0 focus-visible:outline-[var(--peal-focus-ring)]",
+            )
+            .on("input", (event) => ReviewInspectorMsg.DraftChanged({ value: event.value })),
+          h.div.class("flex justify-end").children(
+            Button(h, {
+              variant: "default",
+              size: "sm",
+              loading: h.props.pendingAction === "replyReview",
+              props: {
+                type: "submit",
+                disabled: anyPending || model.draft.trim() === "",
+              },
+            }).children(icon(h, Send, { class: "size-3" }), t("inbox.reviews.sendReply")),
+          ),
+        ),
+    );
+  },
+});
+
+// ---------------------------------------------------------------------------
+// 4. Unified Inbox Screen — strictly non-persisted, `restore: false`
+// ---------------------------------------------------------------------------
+
+const InboxUrlSyncProps = Schema.Struct({
+  view: Schema.NullOr(Schema.String),
+  filter: Schema.NullOr(Schema.String),
+});
+
+const InboxUrlSyncEvents = UiSchema.TaggedEnum({
+  Changed: {
+    view: Schema.NullOr(Schema.String),
+    filter: Schema.NullOr(Schema.String),
+  },
+});
+
+const InboxUrlSync = Html.component({
+  name: "InboxUrlSync",
+  restore: false,
+  props: InboxUrlSyncProps,
+  model: Schema.Null,
+  message: Schema.Never,
+  events: InboxUrlSyncEvents,
+}).make({
+  init: ($) =>
+    $.set(null).emit(InboxUrlSyncEvents.Changed({ view: $.props.view, filter: $.props.filter })),
+  update: ($) => $.model,
+  view: (h) => h.span.attr("aria-hidden", "true").class("hidden"),
+});
+
+const InboxScreenProps = Schema.Struct({
+  workspace: Schema.String,
+  workspaceId: WorkspaceId,
+  initialView: Schema.optionalKey(Schema.String),
+  initialFilter: Schema.optionalKey(Schema.String),
+});
+
+const InboxScreenModel = Schema.Struct({
+  favorite: Schema.Boolean,
+  activeTab: InboxTabSchema,
+  filterOpen: Schema.Boolean,
+  displayOpen: Schema.Boolean,
+  inspectorOpen: Schema.Boolean,
+  rules: Schema.Array(FilterRuleSchema),
+  display: CollectionDisplaySchema,
+  collapsedGroups: Schema.Array(Schema.String),
+  activeId: Schema.NullOr(Schema.String),
+  scrollSeq: Schema.Finite,
+  nowMs: Schema.NullOr(Schema.Finite),
+  pendingActions: Schema.Array(PendingInboxActionSchema),
+  pendingActionSeq: Schema.Finite,
+  replyClearSeq: Schema.Finite,
+  lastReplyClear: Schema.NullOr(ReplyClearSchema),
+  errorBanner: Schema.NullOr(Schema.String),
+  handledDenial: Schema.NullOr(DenialTagSchema),
+});
+
+type InboxScreenState = typeof InboxScreenModel.Type;
+
+const InboxScreenMsg = UiSchema.TaggedEnum({
+  ClockLoaded: { nowMs: Schema.Finite },
+  ToggledFavorite: {},
+  SelectedTab: { id: Schema.String },
+  SyncedExternalSearch: {
+    view: Schema.NullOr(Schema.String),
+    filter: Schema.NullOr(Schema.String),
+  },
+  SetFilterOpen: { open: Schema.Boolean },
+  SetDisplayOpen: { open: Schema.Boolean },
+  ToggledInspector: {},
+  ClosedInspector: {},
+  ToggledFilterValue: { facet: Schema.String, value: Schema.String },
+  ToggledFilterOperator: { facet: Schema.String },
+  RemovedFilterFacet: { facet: Schema.String },
+  ClearedFilters: {},
+  ChangedLayout: { layout: Schema.String },
+  ChangedGroupBy: { groupBy: Schema.String },
+  ChangedOrderBy: { orderBy: Schema.String },
+  ToggledOrderDirection: {},
+  SetShowEmptyGroups: { show: Schema.Boolean },
+  ToggledProperty: { property: Schema.String },
+  ToggledGroup: { groupId: Schema.String },
+  ActivatedRow: { id: Schema.String },
+  SteppedRow: { delta: Schema.Literals([1, -1]) },
+  OpenedActiveRowInspector: {},
+  PickedContextAction: { id: Schema.String, action: Schema.String },
+  LoadedMore: {},
+  RequestedReplyComment: { commentId: CommentId, text: Schema.String },
+  RequestedArchiveComment: { commentId: CommentId },
+  RequestedOpenComment: { commentId: CommentId },
+  RequestedModerateComment: { commentId: CommentId, action: ModerationAction },
+  RequestedSendMessage: { conversationId: ConversationId, text: Schema.String },
+  RequestedMarkRead: { conversationId: ConversationId },
+  RequestedAcceptConversation: { conversationId: ConversationId },
+  RequestedSetConversationStatus: {
+    conversationId: ConversationId,
+    status: Schema.Literals(["active", "archived"]),
+  },
+  RequestedReplyReview: { reviewId: ReviewId, text: Schema.String },
+  RequestedArchiveReview: { reviewId: ReviewId },
+  RequestedOpenReview: { reviewId: ReviewId },
+  RequestedWithdrawReviewReply: { reviewId: ReviewId },
+  MutationSettled: {
+    ok: Schema.Boolean,
+    error: Schema.NullOr(Schema.String),
+    denial: Schema.NullOr(DenialTagSchema),
+    pending: PendingInboxActionSchema,
+    clearsReply: Schema.Boolean,
+  },
+  DismissedError: {},
+  OpenedPalette: {},
+  PressedEscape: {},
+  DetectedDenial: { tag: DenialTagSchema },
+});
+
+const InboxScreenEvents = UiSchema.TaggedEnum({
+  WorkspaceRevoked: { workspaceId: WorkspaceId },
+});
+
+const buildInboxFacets = (
+  tab: InboxTab,
+  items: ReadonlyArray<InboxItem>,
+  roster: Readonly<Record<string, RosterEntry>>,
+): ReadonlyArray<FacetSpec<InboxItem> & { readonly icon: CollectionIcon }> => {
+  const statusOptions = STATUS_VALUES_BY_TAB[tab].map((value) => ({
+    value,
+    label: statusBadgeMeta[value]!.label,
+    color: statusBadgeMeta[value]!.color,
+  }));
+
+  const presentPlatforms = new Set<InboxPlatform>();
+  for (const item of items) {
+    presentPlatforms.add(itemPlatformOf(item));
+  }
+  const platformOptions = InboxPlatform.literals
+    .filter((p) => presentPlatforms.size === 0 || presentPlatforms.has(p))
+    .map((p) => ({
+      value: p,
+      label: platformMeta[p].label,
+      color: platformMeta[p].color,
+    }));
+
+  const channelIds = new Set<string>(Object.keys(roster));
+  for (const item of items) {
+    channelIds.add(itemChannelIdOf(item));
+  }
+  const channelOptions = [...channelIds]
+    .map((id) => {
+      const summary = channelSummaryOf(id, roster);
+      return { value: id, label: summary.label, color: summary.color };
+    })
+    .toSorted((a, b) => a.label.localeCompare(b.label));
+
+  return [
+    {
+      id: "status",
+      label: t("inbox.facet.status"),
+      icon: "status",
+      options: statusOptions,
+      extract: (item) => {
+        switch (item._tag) {
+          case "Thread":
+            return [threadStatusOf(item.row)];
+          case "Conversation":
+            return conversationStatusValuesOf(item.row);
+          case "Review":
+            return [reviewStatusOf(item.row)];
+        }
+      },
+    },
+    {
+      id: "platform",
+      label: t("inbox.facet.platform"),
+      icon: "channel",
+      options: platformOptions,
+      extract: (item) => [itemPlatformOf(item)],
+    },
+    {
+      id: "channel",
+      label: t("inbox.facet.channel"),
+      icon: "channel",
+      options: channelOptions,
+      extract: (item) => [itemChannelIdOf(item)],
+    },
+  ];
+};
+
+const buildInboxGroups = (
+  tab: InboxTab,
+  items: ReadonlyArray<InboxItem>,
+  roster: Readonly<Record<string, RosterEntry>>,
+): ReadonlyArray<GroupSpec<InboxItem>> => {
+  const channelIds = new Set<string>();
+  for (const item of items) {
+    channelIds.add(itemChannelIdOf(item));
+  }
+  const channelBuckets = [...channelIds]
+    .map((id) => {
+      const summary = channelSummaryOf(id, roster);
+      return { id, label: summary.label, color: summary.color };
+    })
+    .toSorted((a, b) => a.label.localeCompare(b.label));
+
+  return [
+    { id: "none", label: t("collection.group.none"), buckets: [], bucketOf: () => "__all__" },
+    {
+      id: "status",
+      label: t("inbox.facet.status"),
+      buckets: STATUS_VALUES_BY_TAB[tab].map((value) => ({
+        id: value,
+        label: statusBadgeMeta[value]!.label,
+        color: statusBadgeMeta[value]!.color,
+      })),
+      bucketOf: itemPrimaryStatusOf,
+    },
+    {
+      id: "platform",
+      label: t("inbox.facet.platform"),
+      buckets: InboxPlatform.literals.map((p) => ({
+        id: p,
+        label: platformMeta[p].label,
+        color: platformMeta[p].color,
+      })),
+      bucketOf: itemPlatformOf,
+    },
+    {
+      id: "channel",
+      label: t("inbox.facet.channel"),
+      buckets: channelBuckets,
+      bucketOf: itemChannelIdOf,
+    },
+  ];
+};
+
+const buildInboxSorts = (
+  roster: Readonly<Record<string, RosterEntry>>,
+): ReadonlyArray<SortSpec<InboxItem>> => [
+  {
+    id: "recent",
+    label: t("inbox.sort.recent"),
+    compare: (a, b) => itemActivityMs(a) - itemActivityMs(b),
+  },
+  {
+    id: "channel",
+    label: t("inbox.sort.channel"),
+    compare: (a, b) =>
+      channelSummaryOf(itemChannelIdOf(a), roster).label.localeCompare(
+        channelSummaryOf(itemChannelIdOf(b), roster).label,
+      ),
+  },
+  {
+    id: "platform",
+    label: t("inbox.sort.platform"),
+    compare: (a, b) =>
+      platformMeta[itemPlatformOf(a)].label.localeCompare(platformMeta[itemPlatformOf(b)].label),
+  },
+];
+
+const syncInboxUrl = (workspace: string, tab: InboxTab, rules: ReadonlyArray<FilterRule>) => {
+  const filter = serializeFilters(rules);
+  const search: { view?: string; filter?: string } = {};
+  if (tab !== "comments") {
+    search.view = tab;
+  }
+  if (filter !== undefined) {
+    search.filter = filter;
+  }
+  return Router.replace(AppRoute, AppRoute.WorkspaceInbox({ params: { workspace }, search })).pipe(
+    Command.asNoop,
+  );
+};
+
+const matchInboxMutation = <R, A, E>(
+  cmd: Command.Unmatched<A, E, R, "Effect">,
+  pending: typeof PendingInboxActionSchema.Type,
+  clearsReply = false,
+) =>
+  Command.match(cmd, {
+    onSuccess: () =>
+      InboxScreenMsg.MutationSettled({
+        ok: true,
+        error: null,
+        denial: null,
+        pending,
+        clearsReply,
+      }),
+    onFailure: (failure) =>
+      InboxScreenMsg.MutationSettled({
+        ok: false,
+        error: formatInboxError(failure),
+        denial: extractDenialTagFromFailure(failure),
+        pending,
+        clearsReply: false,
+      }),
+  });
+
+const extractInboxItemsAndRoster = (
+  activeTab: InboxTab,
+  queries: {
+    readonly threads: AsyncResult.AsyncResult<
+      { readonly items: ReadonlyArray<ThreadRow> },
+      unknown
+    >;
+    readonly conversations: AsyncResult.AsyncResult<
+      { readonly items: ReadonlyArray<ConversationRow> },
+      unknown
+    >;
+    readonly reviews: AsyncResult.AsyncResult<
+      { readonly items: ReadonlyArray<ReviewRow> },
+      unknown
+    >;
+    readonly roster: AsyncResult.AsyncResult<
+      {
+        readonly state: Option.Option<{ readonly accounts: Readonly<Record<string, RosterEntry>> }>;
+      },
+      unknown
+    >;
+  },
+): {
+  readonly items: ReadonlyArray<InboxItem>;
+  readonly roster: Readonly<Record<string, RosterEntry>>;
+} => {
+  const rosterSnap = Option.getOrUndefined(AsyncResult.value(queries.roster));
+  const roster =
+    rosterSnap === undefined ? {} : (Option.getOrUndefined(rosterSnap.state)?.accounts ?? {});
+
+  switch (activeTab) {
+    case "comments": {
+      const data = Option.getOrUndefined(AsyncResult.value(queries.threads));
+      return {
+        items: (data?.items ?? []).map((row) => ({
+          _tag: "Thread" as const,
+          id: row.threadId,
+          row,
+        })),
+        roster,
+      };
+    }
+    case "messages": {
+      const data = Option.getOrUndefined(AsyncResult.value(queries.conversations));
+      return {
+        items: (data?.items ?? []).map((row) => ({
+          _tag: "Conversation" as const,
+          id: row.conversationId,
+          row,
+        })),
+        roster,
+      };
+    }
+    case "reviews": {
+      const data = Option.getOrUndefined(AsyncResult.value(queries.reviews));
+      return {
+        items: (data?.items ?? []).map((row) => ({
+          _tag: "Review" as const,
+          id: row.reviewId,
+          row,
+        })),
+        roster,
+      };
+    }
+  }
+};
+
+const computeInboxView = (
+  model: InboxScreenState,
+  items: ReadonlyArray<InboxItem>,
+  roster: Readonly<Record<string, RosterEntry>>,
+) => {
+  const facets = buildInboxFacets(model.activeTab, items, roster);
+  const groupsSpec = buildInboxGroups(model.activeTab, items, roster);
+  const sortsSpec = buildInboxSorts(roster);
+  const filteredItems = applyFilters(items, model.rules, facets);
+  const groups = groupAndSortItems(filteredItems, {
+    display: model.display,
+    groups: groupsSpec,
+    sorts: sortsSpec,
+  });
+  const flattened = flattenGroupedRows(groups, model.collapsedGroups, (item) => item.id);
+  return { facets, groupsSpec, sortsSpec, filteredItems, groups, flattened };
+};
+
+const summarizeInfiniteQuery = <A extends { readonly more: { readonly _tag: string } }, E>(
+  res: AsyncResult.AsyncResult<A, E>,
+) => {
+  const data = Option.getOrUndefined(AsyncResult.value(res));
+  const isFailure = AsyncResult.isFailure(res);
+  return {
+    moreTag: data?.more._tag,
+    isConsentRejected: isFailure && isRejectionQueryCause(res.cause, "ConsentNeeded"),
+    isPermissionRejected: isFailure && isRejectionQueryCause(res.cause, "MissingPermission"),
+    failedWithoutData: isFailure && data === undefined,
+    loadingInitial: res._tag === "Initial" && res.waiting,
+  };
+};
+
+/**
+ * Strictly non-persisted unified Inbox workspace (`Comments`, `Messages`,
+ * `Reviews`) backed by `InboxUI` + `SocialAccountsUI.Roster`. All mutations
+ * execute on the parent screen with per-item duplicate guards so optimistic
+ * list changes never interrupt in-flight RPCs.
+ */
+export const InboxScreen = Html.component({
+  name: "InboxScreen",
+  restore: false,
+  props: InboxScreenProps,
+  model: InboxScreenModel,
+  message: InboxScreenMsg,
+  events: InboxScreenEvents,
+  queries: {
+    threads: {
+      query: InboxUI.Threads,
+      args: ({ model }) => (model.activeTab === "comments" ? { input: {} } : undefined),
+      restore: false,
+      onChange: (result) => {
+        if (!AsyncResult.isFailure(result)) {
+          return undefined;
+        }
+        const denial = extractQueryDenialTag(result.cause);
+        return denial === null ? undefined : InboxScreenMsg.DetectedDenial({ tag: denial });
+      },
+    },
+    conversations: {
+      query: InboxUI.Conversations,
+      args: ({ model }) => (model.activeTab === "messages" ? { input: {} } : undefined),
+      restore: false,
+      onChange: (result) => {
+        if (!AsyncResult.isFailure(result)) {
+          return undefined;
+        }
+        const denial = extractQueryDenialTag(result.cause);
+        return denial === null ? undefined : InboxScreenMsg.DetectedDenial({ tag: denial });
+      },
+    },
+    reviews: {
+      query: InboxUI.Reviews,
+      args: ({ model }) => (model.activeTab === "reviews" ? { input: {} } : undefined),
+      restore: false,
+      onChange: (result) => {
+        if (!AsyncResult.isFailure(result)) {
+          return undefined;
+        }
+        const denial = extractQueryDenialTag(result.cause);
+        return denial === null ? undefined : InboxScreenMsg.DetectedDenial({ tag: denial });
+      },
+    },
+    unreadCount: {
+      query: InboxUI.UnreadCount,
+      args: () => ({ input: {} }),
+      restore: false,
+    },
+    roster: {
+      query: SocialAccountsUI.Roster,
+      args: ({ props }) => ({ key: props.workspaceId }),
+      restore: false,
+      onChange: (result) => {
+        if (!AsyncResult.isFailure(result)) {
+          return undefined;
+        }
+        const denial = extractQueryDenialTag(result.cause);
+        return denial === null ? undefined : InboxScreenMsg.DetectedDenial({ tag: denial });
+      },
+    },
+  },
+}).make({
+  init: ($) => {
+    const initialTab = normalizeInboxTab($.props.initialView);
+    const initialModel: InboxScreenState = {
+      favorite: false,
+      activeTab: initialTab,
+      filterOpen: false,
+      displayOpen: false,
+      inspectorOpen: false,
+      rules: [...parseInboxUrlFilters(initialTab, $.props.initialFilter)],
+      display: {
+        layout: "list",
+        groupBy: "status",
+        orderBy: "recent",
+        orderDirection: "desc",
+        showEmptyGroups: false,
+        properties: ["channel", "status", "date"],
+      },
+      collapsedGroups: [],
+      activeId: null,
+      scrollSeq: 0,
+      nowMs: null,
+      pendingActions: [],
+      pendingActionSeq: 0,
+      replyClearSeq: 0,
+      lastReplyClear: null,
+      errorBanner: null,
+      handledDenial: null,
+    };
+    return $.set(initialModel).run(
+      ClockNowCommand.make({}).pipe(Command.map((nowMs) => InboxScreenMsg.ClockLoaded({ nowMs }))),
+    );
+  },
+  update: {
+    ClockLoaded: ($, { nowMs }) => $.evolve({ nowMs }),
+    ToggledFavorite: ($) => $.evolve({ favorite: (value) => !value }),
+    SelectedTab: ($, { id }) => {
+      const nextTab = normalizeInboxTab(id);
+      if (nextTab === $.model.activeTab) {
+        return $.model;
+      }
+      const nextRules = pruneRulesForTab(nextTab, $.model.rules);
+      return $.evolve({
+        activeTab: nextTab,
+        rules: [...nextRules],
+        activeId: null,
+        inspectorOpen: false,
+        collapsedGroups: [],
+        errorBanner: null,
+      }).run(syncInboxUrl($.props.workspace, nextTab, nextRules));
+    },
+    SyncedExternalSearch: ($, { view, filter }) => {
+      const nextTab = normalizeInboxTab(view);
+      const nextRules = parseInboxUrlFilters(nextTab, filter);
+      const sameTab = nextTab === $.model.activeTab;
+      const sameFilters =
+        (serializeFilters(nextRules) ?? null) === (serializeFilters($.model.rules) ?? null);
+      if (sameTab && sameFilters) {
+        return $.model;
+      }
+      return $.evolve({
+        activeTab: nextTab,
+        rules: [...nextRules],
+        ...(sameTab ? {} : { activeId: null, inspectorOpen: false, collapsedGroups: [] }),
+      });
+    },
+    SetFilterOpen: ($, { open }) =>
+      $.evolve({ filterOpen: open, displayOpen: open ? false : $.model.displayOpen }),
+    SetDisplayOpen: ($, { open }) =>
+      $.evolve({ displayOpen: open, filterOpen: open ? false : $.model.filterOpen }),
+    ToggledInspector: ($) => {
+      const nextOpen = !$.model.inspectorOpen;
+      if (!nextOpen) {
+        return $.evolve({ inspectorOpen: false });
+      }
+      const { items, roster } = extractInboxItemsAndRoster($.model.activeTab, $.queries);
+      const { flattened } = computeInboxView($.model, items, roster);
+      const activeId =
+        $.model.activeId !== null && flattened.visibleItemIds.includes($.model.activeId)
+          ? $.model.activeId
+          : (flattened.visibleItemIds[0] ?? null);
+      return $.evolve({ inspectorOpen: true, activeId });
+    },
+    ClosedInspector: ($) => $.evolve({ inspectorOpen: false }),
+    ToggledFilterValue: ($, { facet, value }) => {
+      const rules = toggleFilterValue($.model.rules, facet, value);
+      return $.evolve({ rules: [...rules] }).run(
+        syncInboxUrl($.props.workspace, $.model.activeTab, rules),
+      );
+    },
+    ToggledFilterOperator: ($, { facet }) => {
+      const rules = toggleFilterOperator($.model.rules, facet);
+      return $.evolve({ rules: [...rules] }).run(
+        syncInboxUrl($.props.workspace, $.model.activeTab, rules),
+      );
+    },
+    RemovedFilterFacet: ($, { facet }) => {
+      const rules = removeFilterFacet($.model.rules, facet);
+      return $.evolve({ rules: [...rules] }).run(
+        syncInboxUrl($.props.workspace, $.model.activeTab, rules),
+      );
+    },
+    ClearedFilters: ($) =>
+      $.evolve({ rules: [] }).run(syncInboxUrl($.props.workspace, $.model.activeTab, [])),
+    ChangedLayout: ($, { layout }) =>
+      $.evolve({
+        display: (d) => ({ ...d, layout: layout === "board" ? "board" : "list" }),
+      }),
+    ChangedGroupBy: ($, { groupBy }) =>
+      $.evolve({
+        display: (d) => ({ ...d, groupBy }),
+        collapsedGroups: [],
+      }),
+    ChangedOrderBy: ($, { orderBy }) =>
+      $.evolve({
+        display: (d) => ({ ...d, orderBy }),
+      }),
+    ToggledOrderDirection: ($) =>
+      $.evolve({
+        display: (d) => ({
+          ...d,
+          orderDirection: d.orderDirection === "asc" ? "desc" : "asc",
+        }),
+      }),
+    SetShowEmptyGroups: ($, { show }) =>
+      $.evolve({ display: (d) => ({ ...d, showEmptyGroups: show }) }),
+    ToggledProperty: ($, { property }) =>
+      $.evolve({
+        display: (d) => ({ ...d, properties: [...toggleArrayValue(d.properties, property)] }),
+      }),
+    ToggledGroup: ($, { groupId }) =>
+      $.evolve({
+        collapsedGroups: (groups) => [...toggleArrayValue(groups, groupId)],
+      }),
+    ActivatedRow: ($, { id }) =>
+      $.evolve({ activeId: id, inspectorOpen: true, filterOpen: false, displayOpen: false }),
+    SteppedRow: ($, { delta }) => {
+      const { items, roster } = extractInboxItemsAndRoster($.model.activeTab, $.queries);
+      const { flattened } = computeInboxView($.model, items, roster);
+      const nextId = stepActiveItemId(flattened.visibleItemIds, $.model.activeId, delta);
+      if (nextId === null || nextId === $.model.activeId) {
+        return $.model;
+      }
+      return $.evolve({ activeId: nextId, scrollSeq: (seq) => seq + 1 });
+    },
+    OpenedActiveRowInspector: ($) => {
+      const { items, roster } = extractInboxItemsAndRoster($.model.activeTab, $.queries);
+      const { flattened } = computeInboxView($.model, items, roster);
+      const targetId =
+        $.model.activeId !== null && flattened.visibleItemIds.includes($.model.activeId)
+          ? $.model.activeId
+          : (flattened.visibleItemIds[0] ?? null);
+      if (targetId === null) {
+        return $.model;
+      }
+      return $.evolve({ activeId: targetId, inspectorOpen: true });
+    },
+    PickedContextAction: ($, { id, action }) => {
+      if (action === "inspect") {
+        return $.evolve({ activeId: id, inspectorOpen: true });
+      }
+      if ($.model.pendingActions.some((entry) => entry.targetId === id)) {
+        return $.model;
+      }
+      if ($.model.activeTab === "messages") {
+        const conversationId = ConversationId.make(id);
+        if (action === "markRead") {
+          const seq = $.model.pendingActionSeq + 1;
+          const pending = { targetId: id, action: "markRead" as const, seq };
+          return $.evolve({
+            pendingActionSeq: seq,
+            pendingActions: (entries) => [...entries, pending],
+            errorBanner: null,
+          }).run(
+            matchInboxMutation(
+              InboxUI.MarkConversationRead.make({ input: { conversationId } }),
+              pending,
+            ),
+          );
+        }
+        if (action === "accept") {
+          const seq = $.model.pendingActionSeq + 1;
+          const pending = { targetId: id, action: "acceptConversation" as const, seq };
+          return $.evolve({
+            pendingActionSeq: seq,
+            pendingActions: (entries) => [...entries, pending],
+            errorBanner: null,
+          }).run(
+            matchInboxMutation(
+              InboxUI.AcceptConversation.make({ input: { conversationId } }),
+              pending,
+            ),
+          );
+        }
+        if (action === "archive" || action === "reopen") {
+          const nextStatus: ConversationStatus = action === "archive" ? "archived" : "active";
+          const seq = $.model.pendingActionSeq + 1;
+          const pending = {
+            targetId: id,
+            action:
+              action === "archive"
+                ? ("archiveConversation" as const)
+                : ("reopenConversation" as const),
+            seq,
+          };
+          return $.evolve({
+            pendingActionSeq: seq,
+            pendingActions: (entries) => [...entries, pending],
+            errorBanner: null,
+          }).run(
+            matchInboxMutation(
+              InboxUI.SetConversationStatus.make({ input: { conversationId, status: nextStatus } }),
+              pending,
+            ),
+          );
+        }
+      }
+      if ($.model.activeTab === "reviews") {
+        const reviewId = ReviewId.make(id);
+        if (action === "archive") {
+          const seq = $.model.pendingActionSeq + 1;
+          const pending = { targetId: id, action: "archiveReview" as const, seq };
+          return $.evolve({
+            pendingActionSeq: seq,
+            pendingActions: (entries) => [...entries, pending],
+            errorBanner: null,
+          }).run(matchInboxMutation(InboxUI.ArchiveReview.make({ input: { reviewId } }), pending));
+        }
+        if (action === "reopen") {
+          const seq = $.model.pendingActionSeq + 1;
+          const pending = { targetId: id, action: "openReview" as const, seq };
+          return $.evolve({
+            pendingActionSeq: seq,
+            pendingActions: (entries) => [...entries, pending],
+            errorBanner: null,
+          }).run(matchInboxMutation(InboxUI.OpenReview.make({ input: { reviewId } }), pending));
+        }
+      }
+      return $.model;
+    },
+    LoadedMore: ($) => {
+      switch ($.model.activeTab) {
+        case "comments":
+          return $.loadMore("threads");
+        case "messages":
+          return $.loadMore("conversations");
+        case "reviews":
+          return $.loadMore("reviews");
+      }
+    },
+    RequestedReplyComment: ($, { commentId, text }) => {
+      if ($.model.pendingActions.some((entry) => entry.targetId === commentId)) {
+        return $.model;
+      }
+      const seq = $.model.pendingActionSeq + 1;
+      const pending = { targetId: commentId, action: "replyComment" as const, seq };
+      return $.evolve({
+        pendingActionSeq: seq,
+        pendingActions: (entries) => [...entries, pending],
+        errorBanner: null,
+      }).run(
+        matchInboxMutation(
+          InboxUI.ReplyToComment.make({ input: { commentId, text } }),
+          pending,
+          true,
+        ),
+      );
+    },
+    RequestedArchiveComment: ($, { commentId }) => {
+      if ($.model.pendingActions.some((entry) => entry.targetId === commentId)) {
+        return $.model;
+      }
+      const seq = $.model.pendingActionSeq + 1;
+      const pending = { targetId: commentId, action: "archiveComment" as const, seq };
+      return $.evolve({
+        pendingActionSeq: seq,
+        pendingActions: (entries) => [...entries, pending],
+        errorBanner: null,
+      }).run(matchInboxMutation(InboxUI.ArchiveComment.make({ input: { commentId } }), pending));
+    },
+    RequestedOpenComment: ($, { commentId }) => {
+      if ($.model.pendingActions.some((entry) => entry.targetId === commentId)) {
+        return $.model;
+      }
+      const seq = $.model.pendingActionSeq + 1;
+      const pending = { targetId: commentId, action: "openComment" as const, seq };
+      return $.evolve({
+        pendingActionSeq: seq,
+        pendingActions: (entries) => [...entries, pending],
+        errorBanner: null,
+      }).run(matchInboxMutation(InboxUI.OpenComment.make({ input: { commentId } }), pending));
+    },
+    RequestedModerateComment: ($, { commentId, action }) => {
+      if ($.model.pendingActions.some((entry) => entry.targetId === commentId)) {
+        return $.model;
+      }
+      const seq = $.model.pendingActionSeq + 1;
+      const pending = {
+        targetId: commentId,
+        action: action === "delete" ? ("deleteComment" as const) : ("hideComment" as const),
+        seq,
+      };
+      return $.evolve({
+        pendingActionSeq: seq,
+        pendingActions: (entries) => [...entries, pending],
+        errorBanner: null,
+      }).run(
+        matchInboxMutation(InboxUI.ModerateComment.make({ input: { commentId, action } }), pending),
+      );
+    },
+    RequestedSendMessage: ($, { conversationId, text }) => {
+      if ($.model.pendingActions.some((entry) => entry.targetId === conversationId)) {
+        return $.model;
+      }
+      const seq = $.model.pendingActionSeq + 1;
+      const pending = { targetId: conversationId, action: "sendMessage" as const, seq };
+      return $.evolve({
+        pendingActionSeq: seq,
+        pendingActions: (entries) => [...entries, pending],
+        errorBanner: null,
+      }).run(
+        matchInboxMutation(
+          InboxUI.SendMessage.make({ input: { conversationId, text } }),
+          pending,
+          true,
+        ),
+      );
+    },
+    RequestedMarkRead: ($, { conversationId }) => {
+      if ($.model.pendingActions.some((entry) => entry.targetId === conversationId)) {
+        return $.model;
+      }
+      const seq = $.model.pendingActionSeq + 1;
+      const pending = { targetId: conversationId, action: "markRead" as const, seq };
+      return $.evolve({
+        pendingActionSeq: seq,
+        pendingActions: (entries) => [...entries, pending],
+        errorBanner: null,
+      }).run(
+        matchInboxMutation(
+          InboxUI.MarkConversationRead.make({ input: { conversationId } }),
+          pending,
+        ),
+      );
+    },
+    RequestedAcceptConversation: ($, { conversationId }) => {
+      if ($.model.pendingActions.some((entry) => entry.targetId === conversationId)) {
+        return $.model;
+      }
+      const seq = $.model.pendingActionSeq + 1;
+      const pending = { targetId: conversationId, action: "acceptConversation" as const, seq };
+      return $.evolve({
+        pendingActionSeq: seq,
+        pendingActions: (entries) => [...entries, pending],
+        errorBanner: null,
+      }).run(
+        matchInboxMutation(InboxUI.AcceptConversation.make({ input: { conversationId } }), pending),
+      );
+    },
+    RequestedSetConversationStatus: ($, { conversationId, status }) => {
+      if ($.model.pendingActions.some((entry) => entry.targetId === conversationId)) {
+        return $.model;
+      }
+      const seq = $.model.pendingActionSeq + 1;
+      const pending = {
+        targetId: conversationId,
+        action:
+          status === "archived"
+            ? ("archiveConversation" as const)
+            : ("reopenConversation" as const),
+        seq,
+      };
+      return $.evolve({
+        pendingActionSeq: seq,
+        pendingActions: (entries) => [...entries, pending],
+        errorBanner: null,
+      }).run(
+        matchInboxMutation(
+          InboxUI.SetConversationStatus.make({ input: { conversationId, status } }),
+          pending,
+        ),
+      );
+    },
+    RequestedReplyReview: ($, { reviewId, text }) => {
+      if ($.model.pendingActions.some((entry) => entry.targetId === reviewId)) {
+        return $.model;
+      }
+      const seq = $.model.pendingActionSeq + 1;
+      const pending = { targetId: reviewId, action: "replyReview" as const, seq };
+      return $.evolve({
+        pendingActionSeq: seq,
+        pendingActions: (entries) => [...entries, pending],
+        errorBanner: null,
+      }).run(
+        matchInboxMutation(
+          InboxUI.ReplyToReview.make({ input: { reviewId, text } }),
+          pending,
+          true,
+        ),
+      );
+    },
+    RequestedArchiveReview: ($, { reviewId }) => {
+      if ($.model.pendingActions.some((entry) => entry.targetId === reviewId)) {
+        return $.model;
+      }
+      const seq = $.model.pendingActionSeq + 1;
+      const pending = { targetId: reviewId, action: "archiveReview" as const, seq };
+      return $.evolve({
+        pendingActionSeq: seq,
+        pendingActions: (entries) => [...entries, pending],
+        errorBanner: null,
+      }).run(matchInboxMutation(InboxUI.ArchiveReview.make({ input: { reviewId } }), pending));
+    },
+    RequestedOpenReview: ($, { reviewId }) => {
+      if ($.model.pendingActions.some((entry) => entry.targetId === reviewId)) {
+        return $.model;
+      }
+      const seq = $.model.pendingActionSeq + 1;
+      const pending = { targetId: reviewId, action: "openReview" as const, seq };
+      return $.evolve({
+        pendingActionSeq: seq,
+        pendingActions: (entries) => [...entries, pending],
+        errorBanner: null,
+      }).run(matchInboxMutation(InboxUI.OpenReview.make({ input: { reviewId } }), pending));
+    },
+    RequestedWithdrawReviewReply: ($, { reviewId }) => {
+      if ($.model.pendingActions.some((entry) => entry.targetId === reviewId)) {
+        return $.model;
+      }
+      const seq = $.model.pendingActionSeq + 1;
+      const pending = { targetId: reviewId, action: "withdrawReviewReply" as const, seq };
+      return $.evolve({
+        pendingActionSeq: seq,
+        pendingActions: (entries) => [...entries, pending],
+        errorBanner: null,
+      }).run(
+        matchInboxMutation(InboxUI.WithdrawReviewReply.make({ input: { reviewId } }), pending),
+      );
+    },
+    MutationSettled: ($, { ok, error, denial, pending, clearsReply }) => {
+      const nextClearSeq = ok && clearsReply ? $.model.replyClearSeq + 1 : $.model.replyClearSeq;
+      const cleared: InboxScreenState = {
+        ...$.model,
+        pendingActions: $.model.pendingActions.filter((entry) => entry.seq !== pending.seq),
+        replyClearSeq: nextClearSeq,
+        lastReplyClear:
+          ok && clearsReply
+            ? { targetId: pending.targetId, seq: nextClearSeq }
+            : $.model.lastReplyClear,
+      };
+      if (denial !== null) {
+        if (cleared.handledDenial === denial) {
+          return $.set(cleared);
+        }
+        const next = $.set({ ...cleared, handledDenial: denial });
+        if (denial === "Unauthorized") {
+          return next.send(AuthProvider, AuthMessage.SignOutRequested());
+        }
+        if (denial === "WorkspaceNotFound") {
+          return next.emit(
+            InboxScreenEvents.WorkspaceRevoked({ workspaceId: $.props.workspaceId }),
+          );
+        }
+        return next.evolve({ errorBanner: t("auth.verificationRequired") });
+      }
+      return $.set({ ...cleared, errorBanner: ok ? null : error });
+    },
+    DismissedError: ($) => $.evolve({ errorBanner: null }),
+    OpenedPalette: ($) => $.send(ShellUiProvider, ShellUiMessage.OpenPalette()),
+    PressedEscape: ($) => {
+      if ($.model.filterOpen || $.model.displayOpen) {
+        return $.evolve({ filterOpen: false, displayOpen: false });
+      }
+      if ($.model.inspectorOpen) {
+        return $.evolve({ inspectorOpen: false });
+      }
+      return $.model;
+    },
+    DetectedDenial: ($, { tag }) => {
+      if ($.model.handledDenial === tag) {
+        return $.model;
+      }
+      const next = $.evolve({ handledDenial: tag });
+      if (tag === "Unauthorized") {
+        return next.send(AuthProvider, AuthMessage.SignOutRequested());
+      }
+      if (tag === "WorkspaceNotFound") {
+        return next.emit(InboxScreenEvents.WorkspaceRevoked({ workspaceId: $.props.workspaceId }));
+      }
+      return next.evolve({ errorBanner: t("auth.verificationRequired") });
+    },
+  },
+  subscriptions: ({ model }) => [
+    HtmlSubscription.keySequences(
+      [
+        { key: "j", message: InboxScreenMsg.SteppedRow({ delta: 1 }) },
+        { key: "k", message: InboxScreenMsg.SteppedRow({ delta: -1 }) },
+        { key: "o", message: InboxScreenMsg.OpenedActiveRowInspector() },
+        {
+          key: "i",
+          mod: true,
+          whileModal: model.inspectorOpen,
+          whileTyping: true,
+          message: InboxScreenMsg.ToggledInspector(),
+        },
+        ...(model.inspectorOpen && !model.filterOpen && !model.displayOpen
+          ? [{ key: "Escape", message: InboxScreenMsg.PressedEscape() }]
+          : []),
+      ],
+      { preventDefault: true },
+    ),
+  ],
+  view: (h, model) => {
+    const activeSummary =
+      model.activeTab === "comments"
+        ? summarizeInfiniteQuery(h.queries.threads)
+        : model.activeTab === "messages"
+          ? summarizeInfiniteQuery(h.queries.conversations)
+          : summarizeInfiniteQuery(h.queries.reviews);
+    const unreadData = Option.getOrUndefined(AsyncResult.value(h.queries.unreadCount));
+    const unreadTotal = unreadData?.total ?? 0;
+
+    const { items, roster } = extractInboxItemsAndRoster(model.activeTab, h.queries);
+    const { facets, groupsSpec, sortsSpec, filteredItems, flattened } = computeInboxView(
+      model,
+      items,
+      roster,
+    );
+    const hiddenByFilters = items.length - filteredItems.length;
+    const facetViews = buildFacetViews(items, model.rules, facets);
+    const visibleProps = new Set(model.display.properties);
+    const visibleIdSet = new Set(flattened.visibleItemIds);
+    const activeItemId =
+      model.activeId !== null && visibleIdSet.has(model.activeId)
+        ? model.activeId
+        : (flattened.visibleItemIds[0] ?? null);
+    const inspectedItem =
+      activeItemId !== null ? filteredItems.find((item) => item.id === activeItemId) : undefined;
+
+    const { moreTag, isConsentRejected, isPermissionRejected, failedWithoutData, loadingInitial } =
+      activeSummary;
+
+    const tabs = [
+      { id: "comments", label: t("inbox.tab.comments") },
+      {
+        id: "messages",
+        label:
+          unreadTotal > 0 ? `${t("inbox.tab.messages")} (${unreadTotal})` : t("inbox.tab.messages"),
+      },
+      { id: "reviews", label: t("inbox.tab.reviews") },
+    ];
+
+    const contextActionsForTab: ReadonlyArray<ContextAction> =
+      model.activeTab === "comments"
+        ? [{ value: "inspect", label: t("inbox.action.inspect") }]
+        : model.activeTab === "messages"
+          ? [
+              { value: "inspect", label: t("inbox.action.inspect") },
+              { value: "markRead", label: t("inbox.messages.markRead") },
+              { value: "accept", label: t("inbox.messages.acceptRequest") },
+              { value: "archive", label: t("inbox.messages.archive"), separatorBefore: true },
+              { value: "reopen", label: t("inbox.messages.reopen") },
+            ]
+          : [
+              { value: "inspect", label: t("inbox.action.inspect") },
+              { value: "archive", label: t("inbox.reviews.archive"), separatorBefore: true },
+              { value: "reopen", label: t("inbox.reviews.reopen") },
+            ];
+
+    const renderRow = (item: InboxItem) => {
+      const statusKey = itemPrimaryStatusOf(item);
+      const statusInfo = statusBadgeMeta[statusKey]!;
+      const channel = channelSummaryOf(itemChannelIdOf(item), roster);
+      const dateStr = formatShortDate(itemActivityMs(item));
+
+      switch (item._tag) {
+        case "Thread": {
+          const row = item.row;
+          const code = shortEntityCode(row.postId ?? row.platformPostId);
+          const countLabel =
+            row.comments === 1
+              ? t("inbox.comments.countSingular")
+              : t("inbox.comments.countPlural", { count: row.comments });
+          return h.div
+            .class("flex min-w-0 flex-1 items-center justify-between gap-3")
+            .children(
+              h.div
+                .class("flex min-w-0 flex-1 items-center gap-2")
+                .children(
+                  BadgeDot(h, statusInfo.color),
+                  h.span
+                    .class("min-w-0 truncate font-medium text-ink-primary")
+                    .children(t("inbox.comments.postLabel", { code })),
+                  row.isAd
+                    ? Badge(h, { variant: "warning" }).children(t("inbox.comments.adBadge"))
+                    : undefined,
+                  h.span
+                    .class("hidden shrink-0 text-xs text-ink-tertiary tabular-nums tablet:inline")
+                    .children(countLabel),
+                ),
+              h.div
+                .class("flex shrink-0 items-center gap-2")
+                .children(
+                  visibleProps.has("status")
+                    ? Badge(h, { variant: statusInfo.variant }).children(
+                        row.unanswered > 0
+                          ? t("inbox.comments.waitingCount", { count: row.unanswered })
+                          : statusInfo.label,
+                      )
+                    : undefined,
+                  visibleProps.has("channel")
+                    ? Badge(h, { class: "hidden max-w-[140px] tablet:inline-flex" }).children(
+                        BadgeDot(h, channel.color),
+                        h.span.class("truncate").children(channel.label),
+                      )
+                    : undefined,
+                  visibleProps.has("date")
+                    ? h.span
+                        .class("w-12 shrink-0 text-right text-xs text-ink-tertiary tabular-nums")
+                        .children(dateStr)
+                    : undefined,
+                ),
+            );
+        }
+        case "Conversation": {
+          const row = item.row;
+          const name = formatParticipants(row.participants);
+          return h.div
+            .class("flex min-w-0 flex-1 items-center justify-between gap-3")
+            .children(
+              h.div
+                .class("flex min-w-0 flex-1 items-center gap-2")
+                .children(
+                  BadgeDot(h, statusInfo.color),
+                  h.span
+                    .class(
+                      cn(
+                        "min-w-0 truncate",
+                        row.unread
+                          ? "font-semibold text-ink-primary"
+                          : "font-medium text-ink-primary",
+                      ),
+                    )
+                    .children(name),
+                  row.request
+                    ? Badge(h, { variant: "warning" }).children(t("inbox.status.request"))
+                    : undefined,
+                ),
+              h.div
+                .class("flex shrink-0 items-center gap-2")
+                .children(
+                  visibleProps.has("status")
+                    ? Badge(h, { variant: statusInfo.variant }).children(statusInfo.label)
+                    : undefined,
+                  visibleProps.has("channel")
+                    ? Badge(h, { class: "hidden max-w-[140px] tablet:inline-flex" }).children(
+                        BadgeDot(h, channel.color),
+                        h.span.class("truncate").children(channel.label),
+                      )
+                    : undefined,
+                  visibleProps.has("date")
+                    ? h.span
+                        .class("w-12 shrink-0 text-right text-xs text-ink-tertiary tabular-nums")
+                        .children(dateStr)
+                    : undefined,
+                ),
+            );
+        }
+        case "Review": {
+          const row = item.row;
+          const reviewer = (row.reviewer ?? "").trim() || t("inbox.reviews.anonymous");
+          const snippet = row.text.trim();
+          return h.div.class("flex min-w-0 flex-1 items-center justify-between gap-3").children(
+            h.div.class("flex min-w-0 flex-1 items-center gap-2").children(
+              row.stars !== null
+                ? Badge(h, {
+                    variant: row.stars >= 4 ? "success" : row.stars <= 2 ? "danger" : "warning",
+                  }).children(t("inbox.reviews.stars", { stars: row.stars }))
+                : row.recommendationType === "positive"
+                  ? Badge(h, { variant: "success" }).children(t("inbox.reviews.recommends"))
+                  : row.recommendationType === "negative"
+                    ? Badge(h, { variant: "danger" }).children(t("inbox.reviews.notRecommends"))
+                    : BadgeDot(h, statusInfo.color),
+              h.span.class("shrink-0 font-medium text-ink-primary").children(reviewer),
+              snippet !== ""
+                ? h.span.class("min-w-0 truncate text-xs text-ink-tertiary").children(snippet)
+                : undefined,
+            ),
+            h.div
+              .class("flex shrink-0 items-center gap-2")
+              .children(
+                visibleProps.has("status")
+                  ? Badge(h, { variant: statusInfo.variant }).children(statusInfo.label)
+                  : undefined,
+                visibleProps.has("channel")
+                  ? Badge(h, { class: "hidden max-w-[140px] tablet:inline-flex" }).children(
+                      BadgeDot(h, channel.color),
+                      h.span.class("truncate").children(channel.label),
+                    )
+                  : undefined,
+                visibleProps.has("date")
+                  ? h.span
+                      .class("w-12 shrink-0 text-right text-xs text-ink-tertiary tabular-nums")
+                      .children(dateStr)
+                  : undefined,
+              ),
+          );
+        }
+      }
+    };
+
+    const emptyCopy =
+      model.activeTab === "comments"
+        ? {
+            loading: t("inbox.comments.loading"),
+            emptyTitle: t("inbox.comments.emptyTitle"),
+            emptyDescription: t("inbox.comments.emptyDescription"),
+            filteredTitle: t("inbox.comments.filteredEmptyTitle"),
+            filteredDescription: t("inbox.comments.filteredEmptyDescription"),
+            loadMore: t("inbox.comments.loadMore"),
+          }
+        : model.activeTab === "messages"
+          ? {
+              loading: t("inbox.messages.loading"),
+              emptyTitle: t("inbox.messages.emptyTitle"),
+              emptyDescription: t("inbox.messages.emptyDescription"),
+              filteredTitle: t("inbox.messages.filteredEmptyTitle"),
+              filteredDescription: t("inbox.messages.filteredEmptyDescription"),
+              loadMore: t("inbox.messages.loadMore"),
+            }
+          : {
+              loading: t("inbox.reviews.loading"),
+              emptyTitle: t("inbox.reviews.emptyTitle"),
+              emptyDescription: t("inbox.reviews.emptyDescription"),
+              filteredTitle: t("inbox.reviews.filteredEmptyTitle"),
+              filteredDescription: t("inbox.reviews.filteredEmptyDescription"),
+              loadMore: t("inbox.reviews.loadMore"),
+            };
+
+    const externalSyncKey = `${h.props.initialView ?? ""}|${h.props.initialFilter ?? ""}`;
+
+    const renderInspectorBody = () => {
+      if (!model.inspectorOpen || inspectedItem === undefined) {
+        return h.p
+          .class("m-0 py-8 text-center text-xs text-ink-tertiary")
+          .children(t("collection.inspector.empty"));
+      }
+      const channel = channelSummaryOf(itemChannelIdOf(inspectedItem), roster);
+      switch (inspectedItem._tag) {
+        case "Thread":
+          return ThreadInspectorPanel(h, {
+            key: `inbox-thread-inspector-${inspectedItem.row.threadId}`,
+            props: {
+              thread: inspectedItem.row,
+              channelLabel: channel.label,
+              channelColor: channel.color,
+              pendingActions: model.pendingActions,
+              lastReplyClear: model.lastReplyClear,
+            },
+            onEmit: {
+              RequestedReplyComment: ({ commentId, text }) =>
+                InboxScreenMsg.RequestedReplyComment({ commentId, text }),
+              RequestedArchiveComment: ({ commentId }) =>
+                InboxScreenMsg.RequestedArchiveComment({ commentId }),
+              RequestedOpenComment: ({ commentId }) =>
+                InboxScreenMsg.RequestedOpenComment({ commentId }),
+              RequestedModerateComment: ({ commentId, action }) =>
+                InboxScreenMsg.RequestedModerateComment({ commentId, action }),
+              DomainDenied: ({ tag }) => InboxScreenMsg.DetectedDenial({ tag }),
+            },
+          });
+        case "Conversation":
+          return ConversationInspectorPanel(h, {
+            key: `inbox-conv-inspector-${inspectedItem.row.conversationId}`,
+            props: {
+              conversation: inspectedItem.row,
+              channelLabel: channel.label,
+              channelColor: channel.color,
+              nowMs: model.nowMs,
+              pendingAction:
+                model.pendingActions.find(
+                  (entry) => entry.targetId === inspectedItem.row.conversationId,
+                )?.action ?? null,
+              lastReplyClear: model.lastReplyClear,
+            },
+            onEmit: {
+              RequestedSendMessage: ({ conversationId, text }) =>
+                InboxScreenMsg.RequestedSendMessage({ conversationId, text }),
+              RequestedMarkRead: ({ conversationId }) =>
+                InboxScreenMsg.RequestedMarkRead({ conversationId }),
+              RequestedAcceptConversation: ({ conversationId }) =>
+                InboxScreenMsg.RequestedAcceptConversation({ conversationId }),
+              RequestedSetConversationStatus: ({ conversationId, status }) =>
+                InboxScreenMsg.RequestedSetConversationStatus({ conversationId, status }),
+              DomainDenied: ({ tag }) => InboxScreenMsg.DetectedDenial({ tag }),
+            },
+          });
+        case "Review":
+          return ReviewInspectorPanel(h, {
+            key: `inbox-review-inspector-${inspectedItem.row.reviewId}`,
+            props: {
+              review: inspectedItem.row,
+              channelLabel: channel.label,
+              channelColor: channel.color,
+              pendingAction:
+                model.pendingActions.find((entry) => entry.targetId === inspectedItem.row.reviewId)
+                  ?.action ?? null,
+              lastReplyClear: model.lastReplyClear,
+            },
+            onEmit: {
+              RequestedReplyReview: ({ reviewId, text }) =>
+                InboxScreenMsg.RequestedReplyReview({ reviewId, text }),
+              RequestedArchiveReview: ({ reviewId }) =>
+                InboxScreenMsg.RequestedArchiveReview({ reviewId }),
+              RequestedOpenReview: ({ reviewId }) =>
+                InboxScreenMsg.RequestedOpenReview({ reviewId }),
+              RequestedWithdrawReviewReply: ({ reviewId }) =>
+                InboxScreenMsg.RequestedWithdrawReviewReply({ reviewId }),
+            },
+          });
+      }
+    };
+
+    const loadMoreFooter =
+      moreTag !== undefined && moreTag !== "End"
+        ? h.div.class("flex justify-center py-3").children(
+            Button(h, {
+              variant: "secondary",
+              size: "sm",
+              loading: moreTag === "Loading",
+              onPress: InboxScreenMsg.LoadedMore(),
+            }).children(emptyCopy.loadMore),
+          )
+        : undefined;
+
+    const listFooter =
+      hiddenByFilters > 0 || loadMoreFooter !== undefined
+        ? h.div.class("flex flex-col").children(
+            hiddenByFilters > 0
+              ? FilteredFooter(h, {
+                  hiddenCount: hiddenByFilters,
+                  onClear: InboxScreenMsg.ClearedFilters(),
+                })
+              : undefined,
+            loadMoreFooter,
+          )
+        : undefined;
+
+    return h.div.class("flex min-h-0 flex-1 flex-col overflow-hidden").children(
+      InboxUrlSync(h, {
+        key: `inbox-url-sync-${externalSyncKey}`,
+        props: {
+          view: h.props.initialView ?? null,
+          filter: h.props.initialFilter ?? null,
+        },
+        onEmit: {
+          Changed: ({ view, filter }) => InboxScreenMsg.SyncedExternalSearch({ view, filter }),
+        },
+      }),
+      CollectionHeader(h, {
+        title: t("inbox.title"),
+        count: filteredItems.length,
+        favorite: model.favorite,
+        onToggleFavorite: InboxScreenMsg.ToggledFavorite(),
+        tabs,
+        activeTab: model.activeTab,
+        onSelectTab: (id) => InboxScreenMsg.SelectedTab({ id }),
+        filterControl: FilterMenuPopover(h, {
+          key: `inbox-filter-popover-${model.activeTab}`,
+          props: {
+            open: model.filterOpen,
+            facets: [...facetViews],
+            rules: [...model.rules],
+            triggerMode: "header",
+          },
+          onEmit: {
+            RequestedOpen: () => InboxScreenMsg.SetFilterOpen({ open: true }),
+            RequestedClose: () => InboxScreenMsg.SetFilterOpen({ open: false }),
+            ToggledValue: ({ facet, value }) => InboxScreenMsg.ToggledFilterValue({ facet, value }),
+          },
+        }),
+        displayControl: DisplayPopover(h, {
+          key: "inbox-display-popover",
+          props: {
+            open: model.displayOpen,
+            display: model.display,
+            layouts: layoutOptions,
+            groupOptions: groupsSpec.map((g) => ({ id: g.id, label: g.label })),
+            sortOptions: sortsSpec.map((s) => ({ id: s.id, label: s.label })),
+            propertyOptions,
+          },
+          onEmit: {
+            RequestedOpen: () => InboxScreenMsg.SetDisplayOpen({ open: true }),
+            RequestedClose: () => InboxScreenMsg.SetDisplayOpen({ open: false }),
+            ChangedLayout: ({ layout }) => InboxScreenMsg.ChangedLayout({ layout }),
+            ChangedGroupBy: ({ groupBy }) => InboxScreenMsg.ChangedGroupBy({ groupBy }),
+            ChangedOrderBy: ({ orderBy }) => InboxScreenMsg.ChangedOrderBy({ orderBy }),
+            ToggledOrderDirection: () => InboxScreenMsg.ToggledOrderDirection(),
+            SetShowEmptyGroups: ({ show }) => InboxScreenMsg.SetShowEmptyGroups({ show }),
+            ToggledProperty: ({ property }) => InboxScreenMsg.ToggledProperty({ property }),
+          },
+        }),
+        inspectorOpen: model.inspectorOpen,
+        onToggleInspector: InboxScreenMsg.ToggledInspector(),
+        onOpenAgent: InboxScreenMsg.OpenedPalette(),
+      }),
+      model.errorBanner === null
+        ? undefined
+        : h.div
+            .attrs({ role: "alert" })
+            .class(
+              "mx-2 mb-1.5 flex items-center justify-between gap-2 rounded-control " +
+                "bg-danger-soft px-3 py-2 text-xs text-danger-text",
+            )
+            .children(
+              h.span
+                .class("flex min-w-0 items-center gap-1.5 break-words")
+                .children(icon(h, AlertCircle, { class: "size-3.5 shrink-0" }), model.errorBanner),
+              Button(h, {
+                variant: "pill-ghost",
+                size: "icon-xs",
+                onPress: InboxScreenMsg.DismissedError(),
+              })
+                .attr("aria-label", t("posts.error.dismiss"))
+                .children(icon(h, X, { class: "size-3" })),
+            ),
+      ActiveFilterCard(h, {
+        key: `inbox-active-filters-${model.activeTab}`,
+        props: { facets: [...facetViews], rules: [...model.rules] },
+        onEmit: {
+          ToggledOperator: ({ facet }) => InboxScreenMsg.ToggledFilterOperator({ facet }),
+          ToggledValue: ({ facet, value }) => InboxScreenMsg.ToggledFilterValue({ facet, value }),
+          RemovedFacet: ({ facet }) => InboxScreenMsg.RemovedFilterFacet({ facet }),
+          ClearedAll: () => InboxScreenMsg.ClearedFilters(),
+        },
+      }),
+      h.div.class("relative flex min-h-0 flex-1 overflow-hidden").children(
+        h.div.class("flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden").children(
+          isConsentRejected
+            ? Empty(h, {
+                illustration: EmptyInboxIllustration(h),
+                title: t("inbox.error.consent"),
+                description: emptyCopy.emptyDescription,
+              })
+            : isPermissionRejected
+              ? Empty(h, {
+                  illustration: EmptyInboxIllustration(h),
+                  title: t("inbox.error.permission"),
+                  description: emptyCopy.emptyDescription,
+                })
+              : failedWithoutData
+                ? Empty(h, {
+                    illustration: EmptyInboxIllustration(h),
+                    title: t("inbox.error.load"),
+                    description: t("workspace.offlineDescription"),
+                  })
+                : loadingInitial
+                  ? h.div
+                      .attrs({ role: "status", "aria-live": "polite" })
+                      .class(
+                        "flex flex-1 items-center justify-center p-8 text-xs text-ink-tertiary",
+                      )
+                      .children(emptyCopy.loading)
+                  : filteredItems.length === 0
+                    ? Empty(h, {
+                        illustration: EmptyInboxIllustration(h),
+                        title:
+                          model.rules.length > 0 ? emptyCopy.filteredTitle : emptyCopy.emptyTitle,
+                        description:
+                          model.rules.length > 0
+                            ? emptyCopy.filteredDescription
+                            : emptyCopy.emptyDescription,
+                        action:
+                          model.rules.length > 0
+                            ? Button(h, {
+                                variant: "secondary",
+                                size: "sm",
+                                onPress: InboxScreenMsg.ClearedFilters(),
+                              }).children(t("collection.filterClearFilters"))
+                            : undefined,
+                      })
+                    : CollectionList(h, {
+                        key: `inbox-list-${model.activeTab}`,
+                        flattened,
+                        activeId: activeItemId,
+                        selectedIds: [],
+                        scrollSeq: model.scrollSeq,
+                        listLabel: t("inbox.title"),
+                        getRowLabel: (item) => itemTitleOf(item, roster),
+                        renderRow: (_h, item) => renderRow(item),
+                        onToggleGroup: (groupId) => InboxScreenMsg.ToggledGroup({ groupId }),
+                        onActivateRow: (id) => InboxScreenMsg.ActivatedRow({ id }),
+                        contextActions: contextActionsForTab,
+                        onContextAction: (id, action) =>
+                          InboxScreenMsg.PickedContextAction({ id, action }),
+                        footer: listFooter,
+                      }),
+        ),
+        SplitInspector(h, {
+          key: "inbox-inspector",
+          props: {
+            open: model.inspectorOpen,
+            title:
+              inspectedItem !== undefined
+                ? itemTitleOf(inspectedItem, roster)
+                : t("collection.inspector.title"),
+            ...(inspectedItem !== undefined
+              ? { subtitle: platformMeta[itemPlatformOf(inspectedItem)].label }
+              : {}),
+          },
+          onEmit: {
+            RequestedClose: () => InboxScreenMsg.ClosedInspector(),
+            SelectedTab: () => undefined,
+          },
+          slots: {
+            body: renderInspectorBody(),
+          },
+        }),
+      ),
+    );
+  },
+});

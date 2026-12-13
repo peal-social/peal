@@ -15,7 +15,9 @@ import { PurgeWorkspaceCacheCommand } from "#auth/commands";
 import { t } from "#lib/i18n";
 import { icon, PealMark } from "#lib/icons";
 import { AppRoute, sectionRoute, WorkspaceSectionSchema } from "#routes";
+import { CalendarScreen } from "#screens/CalendarScreen";
 import { ChannelsScreen } from "#screens/ChannelsScreen";
+import { InboxScreen } from "#screens/InboxScreen";
 import { PostsScreen } from "#screens/PostsScreen";
 import { AppShell } from "#shell/AppShell";
 import { SidebarDrawerTrigger } from "#shell/Navigation";
@@ -27,7 +29,12 @@ import {
   WorkspaceSummarySchema,
 } from "#shell/providers";
 import { sectionSpecById } from "#shell/sections";
-import { AccessUI, ChannelPreviewProvider, PostPreviewProvider } from "#sync/domain";
+import {
+  AccessUI,
+  ChannelPreviewProvider,
+  InboxUnreadProvider,
+  PostPreviewProvider,
+} from "#sync/domain";
 import { extractQueryDenialTag, isRejectionQueryCause } from "#sync/refusals";
 import { WorkspaceDomains } from "#sync/workspace-layers";
 import { Button } from "#ui/button";
@@ -474,6 +481,7 @@ const WorkspaceShellViewProps = Schema.Struct({
   workspaces: Schema.Array(WorkspaceSummarySchema),
   activeSection: WorkspaceSectionSchema,
   sectionView: Schema.optionalKey(Schema.String),
+  sectionDate: Schema.optionalKey(Schema.String),
   sectionFilter: Schema.optionalKey(Schema.String),
 });
 
@@ -511,60 +519,111 @@ const WorkspaceShellViewInner = Html.component({
                 ChannelPreviewProvider(h, {
                   key: `channel-preview-provider-${h.props.workspaceId}`,
                   view: () =>
-                    AppShell(h, {
-                      key: "app-shell",
-                      props: {
-                        workspace: h.props.workspaceSlug,
-                        activeSection: h.props.activeSection,
-                        unreadInbox: false,
-                        workspaces: h.props.workspaces,
-                      },
-                      slots: {
-                        main:
-                          h.props.activeSection === "posts"
-                            ? PostsScreen(h, {
-                                key: `screen-${h.props.workspaceId}-posts`,
-                                props: {
-                                  workspace: h.props.workspaceSlug,
-                                  workspaceId: h.props.workspaceId,
-                                  ...(h.props.sectionView === undefined
-                                    ? {}
-                                    : { initialView: h.props.sectionView }),
-                                  ...(h.props.sectionFilter === undefined
-                                    ? {}
-                                    : { initialFilter: h.props.sectionFilter }),
-                                },
-                                onEmit: {
-                                  WorkspaceRevoked: ({ workspaceId }) =>
-                                    WorkspaceShellViewMsg.ScreenWorkspaceRevoked({ workspaceId }),
-                                },
-                              })
-                            : h.props.activeSection === "channels"
-                              ? ChannelsScreen(h, {
-                                  key: `screen-${h.props.workspaceId}-channels`,
-                                  props: {
-                                    workspace: h.props.workspaceSlug,
-                                    workspaceId: h.props.workspaceId,
-                                    ...(h.props.sectionView === undefined
-                                      ? {}
-                                      : { initialView: h.props.sectionView }),
-                                    ...(h.props.sectionFilter === undefined
-                                      ? {}
-                                      : { initialFilter: h.props.sectionFilter }),
-                                  },
-                                  onEmit: {
-                                    WorkspaceRevoked: ({ workspaceId }) =>
-                                      WorkspaceShellViewMsg.ScreenWorkspaceRevoked({ workspaceId }),
-                                  },
-                                })
-                              : WorkspacePlaceholderScreen(h, {
-                                  key: `screen-${h.props.workspaceId}-${h.props.activeSection}`,
-                                  props: {
-                                    workspace: h.props.workspaceSlug,
-                                    section: h.props.activeSection,
-                                  },
-                                }),
-                      },
+                    InboxUnreadProvider(h, {
+                      key: `inbox-unread-provider-${h.props.workspaceId}`,
+                      view: () =>
+                        AppShell(h, {
+                          key: "app-shell",
+                          props: {
+                            workspace: h.props.workspaceSlug,
+                            activeSection: h.props.activeSection,
+                            unreadInbox: false,
+                            workspaces: h.props.workspaces,
+                          },
+                          slots: {
+                            main:
+                              h.props.activeSection === "posts"
+                                ? PostsScreen(h, {
+                                    key: `screen-${h.props.workspaceId}-posts`,
+                                    props: {
+                                      workspace: h.props.workspaceSlug,
+                                      workspaceId: h.props.workspaceId,
+                                      ...(h.props.sectionView === undefined
+                                        ? {}
+                                        : { initialView: h.props.sectionView }),
+                                      ...(h.props.sectionFilter === undefined
+                                        ? {}
+                                        : { initialFilter: h.props.sectionFilter }),
+                                    },
+                                    onEmit: {
+                                      WorkspaceRevoked: ({ workspaceId }) =>
+                                        WorkspaceShellViewMsg.ScreenWorkspaceRevoked({
+                                          workspaceId,
+                                        }),
+                                    },
+                                  })
+                                : h.props.activeSection === "channels"
+                                  ? ChannelsScreen(h, {
+                                      key: `screen-${h.props.workspaceId}-channels`,
+                                      props: {
+                                        workspace: h.props.workspaceSlug,
+                                        workspaceId: h.props.workspaceId,
+                                        ...(h.props.sectionView === undefined
+                                          ? {}
+                                          : { initialView: h.props.sectionView }),
+                                        ...(h.props.sectionFilter === undefined
+                                          ? {}
+                                          : { initialFilter: h.props.sectionFilter }),
+                                      },
+                                      onEmit: {
+                                        WorkspaceRevoked: ({ workspaceId }) =>
+                                          WorkspaceShellViewMsg.ScreenWorkspaceRevoked({
+                                            workspaceId,
+                                          }),
+                                      },
+                                    })
+                                  : h.props.activeSection === "inbox"
+                                    ? InboxScreen(h, {
+                                        key: `screen-${h.props.workspaceId}-inbox`,
+                                        props: {
+                                          workspace: h.props.workspaceSlug,
+                                          workspaceId: h.props.workspaceId,
+                                          ...(h.props.sectionView === undefined
+                                            ? {}
+                                            : { initialView: h.props.sectionView }),
+                                          ...(h.props.sectionFilter === undefined
+                                            ? {}
+                                            : { initialFilter: h.props.sectionFilter }),
+                                        },
+                                        onEmit: {
+                                          WorkspaceRevoked: ({ workspaceId }) =>
+                                            WorkspaceShellViewMsg.ScreenWorkspaceRevoked({
+                                              workspaceId,
+                                            }),
+                                        },
+                                      })
+                                    : h.props.activeSection === "calendar"
+                                      ? CalendarScreen(h, {
+                                          key: `screen-${h.props.workspaceId}-calendar`,
+                                          props: {
+                                            workspace: h.props.workspaceSlug,
+                                            workspaceId: h.props.workspaceId,
+                                            ...(h.props.sectionView === undefined
+                                              ? {}
+                                              : { initialView: h.props.sectionView }),
+                                            ...(h.props.sectionDate === undefined
+                                              ? {}
+                                              : { initialDate: h.props.sectionDate }),
+                                            ...(h.props.sectionFilter === undefined
+                                              ? {}
+                                              : { initialFilter: h.props.sectionFilter }),
+                                          },
+                                          onEmit: {
+                                            WorkspaceRevoked: ({ workspaceId }) =>
+                                              WorkspaceShellViewMsg.ScreenWorkspaceRevoked({
+                                                workspaceId,
+                                              }),
+                                          },
+                                        })
+                                      : WorkspacePlaceholderScreen(h, {
+                                          key: `screen-${h.props.workspaceId}-${h.props.activeSection}`,
+                                          props: {
+                                            workspace: h.props.workspaceSlug,
+                                            section: h.props.activeSection,
+                                          },
+                                        }),
+                          },
+                        }),
                     }),
                 }),
             }),
@@ -636,6 +695,7 @@ const WorkspaceResolverProps = Schema.Struct({
   routeSlug: Schema.String,
   activeSection: WorkspaceSectionSchema,
   sectionView: Schema.optionalKey(Schema.String),
+  sectionDate: Schema.optionalKey(Schema.String),
   sectionFilter: Schema.optionalKey(Schema.String),
 });
 
@@ -755,6 +815,7 @@ const WorkspaceResolverInner = Html.component({
           workspaces: summaries,
           activeSection: h.props.activeSection,
           ...(h.props.sectionView === undefined ? {} : { sectionView: h.props.sectionView }),
+          ...(h.props.sectionDate === undefined ? {} : { sectionDate: h.props.sectionDate }),
           ...(h.props.sectionFilter === undefined ? {} : { sectionFilter: h.props.sectionFilter }),
         },
         onEmit: {
@@ -795,6 +856,7 @@ const WorkspaceGateProps = Schema.Struct({
   routeSlug: Schema.String,
   activeSection: WorkspaceSectionSchema,
   sectionView: Schema.optionalKey(Schema.String),
+  sectionDate: Schema.optionalKey(Schema.String),
   sectionFilter: Schema.optionalKey(Schema.String),
 });
 
@@ -855,6 +917,7 @@ export const WorkspaceGate = Html.component({
         routeSlug: h.props.routeSlug,
         activeSection: h.props.activeSection,
         ...(h.props.sectionView === undefined ? {} : { sectionView: h.props.sectionView }),
+        ...(h.props.sectionDate === undefined ? {} : { sectionDate: h.props.sectionDate }),
         ...(h.props.sectionFilter === undefined ? {} : { sectionFilter: h.props.sectionFilter }),
       },
     });

@@ -809,6 +809,7 @@
         "fuzzysort": "4.0.2",
         "lucide": "1.87.0",
         "peal-domain-access": "workspace:*",
+        "peal-domain-inbox": "workspace:*",
         "peal-domain-publishing": "workspace:*",
         "peal-domain-shared": "workspace:*",
         "peal-domain-social-accounts": "workspace:*",

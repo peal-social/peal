@@ -195,7 +195,7 @@ export interface CollectionListOptions<T, Msg> {
   readonly onToggleGroup: (groupId: string) => Msg;
   readonly onQuickAddInGroup?: ((groupId: string) => Msg) | undefined;
   readonly onActivateRow: (id: string) => Msg;
-  readonly onToggleSelectRow: (id: string) => Msg;
+  readonly onToggleSelectRow?: ((id: string) => Msg) | undefined;
   readonly contextActions?: ReadonlyArray<ContextAction> | undefined;
   readonly onContextAction?: ((id: string, action: string) => Msg) | undefined;
   readonly footer?: View.Content<Msg> | undefined;
@@ -330,28 +330,30 @@ export const CollectionList = <T, Msg>(h: Html.H<Msg>, options: CollectionListOp
                   ),
                 )
                 .children(
-                  h.div
-                    .class(
-                      cn(
-                        "flex shrink-0 items-center transition-opacity duration-120",
-                        selected || anySelected
-                          ? "opacity-100"
-                          : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 mobile:opacity-100 [@media(hover:none)]:opacity-100",
-                      ),
-                    )
-                    .children(
-                      Checkbox(h, {
-                        key: `select-${id}`,
-                        props: { checked: selected },
-                        onEmit: {
-                          Toggled: () => options.onToggleSelectRow(id),
-                        },
-                        view: (cb) =>
-                          CheckboxRoot(h, cb, {
-                            label: t("collection.list.selectRow", { label: rowLabel }),
+                  options.onToggleSelectRow === undefined
+                    ? undefined
+                    : h.div
+                        .class(
+                          cn(
+                            "flex shrink-0 items-center transition-opacity duration-120",
+                            selected || anySelected
+                              ? "opacity-100"
+                              : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 mobile:opacity-100 [@media(hover:none)]:opacity-100",
+                          ),
+                        )
+                        .children(
+                          Checkbox(h, {
+                            key: `select-${id}`,
+                            props: { checked: selected },
+                            onEmit: {
+                              Toggled: () => options.onToggleSelectRow!(id),
+                            },
+                            view: (cb) =>
+                              CheckboxRoot(h, cb, {
+                                label: t("collection.list.selectRow", { label: rowLabel }),
+                              }),
                           }),
-                      }),
-                    ),
+                        ),
                   h.button
                     .attrs({
                       type: "button",
