@@ -76,7 +76,7 @@ export const PealToastViewport = <Msg>(h: Html.H<Msg>, toastProvider: ToastProvi
         .class(
           "pointer-events-none fixed inset-auto right-4 bottom-4 m-0 w-[min(320px,calc(100vw-2rem))] " +
             "overflow-visible border-0 bg-transparent p-0 text-ink-primary outline-none " +
-            "mobile:right-3 mobile:bottom-[80px] mobile:left-3 mobile:w-auto",
+            "mobile:right-3 mobile:bottom-[calc(5rem+env(safe-area-inset-bottom))] mobile:left-3 mobile:w-auto",
         ),
     )
     .children(
@@ -87,8 +87,7 @@ export const PealToastViewport = <Msg>(h: Html.H<Msg>, toastProvider: ToastProvi
             element: h.div.class(
               cn(
                 "peal-toast pointer-events-auto absolute right-0 bottom-0 left-0 rounded-canvas " +
-                  "border-[0.5px] border-overlay bg-surface-overlay shadow-popover outline-none select-none " +
-                  "focus-visible:outline-[1.5px] focus-visible:outline-offset-0 focus-visible:outline-[var(--peal-focus-ring)]",
+                  "border-[0.5px] border-overlay bg-surface-overlay shadow-popover select-none",
                 toast.type === "error" && "border-danger-text/30",
               ),
             ),

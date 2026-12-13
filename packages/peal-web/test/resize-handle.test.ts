@@ -332,11 +332,23 @@ describe("peal-web <peal-resize-handle> behavioral contract", () => {
     railHandle.dispatchEvent(new win.KeyboardEvent("keydown", { key: "ArrowLeft", metaKey: true }));
     expect(doc.documentElement.style.getPropertyValue("--peal-rail-width")).toBe("88px");
 
-    // External defaultWidth update syncs snap state cleanly without emitting
+    // External defaultWidth update syncs snap state cleanly without emitting, even if storageKey holds stale data
+    win.localStorage.setItem("peal.staleRailWidth", "88");
+    railHandle.storageKey = "peal.staleRailWidth";
     railHandle.defaultWidth = 48;
     expect(doc.documentElement.style.getPropertyValue("--peal-rail-width")).toBe("48px");
     expect(railHandle.getAttribute("aria-valuenow")).toBe("48");
     expect(snaps).toHaveLength(11);
+
+    // Keyboard snap mid-drag cleanly terminates the active drag and clears data-resizing
+    railHandle.dispatchEvent(
+      new win.PointerEvent("pointerdown", { button: 0, clientX: 48, pointerId: 23 }),
+    );
+    expect(doc.documentElement.getAttribute("data-resizing")).toBe("true");
+    railHandle.dispatchEvent(new win.KeyboardEvent("keydown", { key: "ArrowRight" }));
+    expect(doc.documentElement.getAttribute("data-resizing")).toBeNull();
+    expect(doc.documentElement.style.getPropertyValue("--peal-rail-width")).toBe("88px");
+    expect(snaps).toHaveLength(12);
   });
 
   it("restores pre-drag width and localStorage, ends drag, and dispatches peal-collapse past collapseThreshold for both grow directions", () => {

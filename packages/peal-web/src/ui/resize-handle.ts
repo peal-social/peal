@@ -62,6 +62,7 @@ export const ensureResizeHandleRegistered = (): boolean => {
     #currentWidth = 244;
     #snapExpanded = false;
     #dragStartExpanded = false;
+    #pendingDefaultSync = false;
     #userAdjusted = false;
     #syncedKey: string | null = null;
     #dragging = false;
@@ -137,8 +138,10 @@ export const ensureResizeHandleRegistered = (): boolean => {
       if (this.#snapThreshold > 0) {
         const clamped = clamp(next, this.#minWidth, this.#maxWidth);
         this.#defaultWidth = next;
-        if (!this.#dragging && this.#currentWidth !== clamped) {
-          this.#syncFromStorage(true);
+        if (this.#dragging) {
+          this.#pendingDefaultSync = true;
+        } else if (this.#currentWidth !== clamped) {
+          this.#applyWidth(clamped, false);
         }
         return;
       }
@@ -231,6 +234,10 @@ export const ensureResizeHandleRegistered = (): boolean => {
       if (!this.isConnected || this.#cssVar === "" || this.#dragging) {
         return;
       }
+      if (this.#snapThreshold > 0) {
+        this.#applyWidth(this.#defaultWidth, false);
+        return;
+      }
       const syncId = `${this.#cssVar}|${this.#storageKey}`;
       if (!force && this.#userAdjusted && this.#syncedKey === syncId) {
         this.#applyWidth(this.#currentWidth, false);
@@ -276,6 +283,7 @@ export const ensureResizeHandleRegistered = (): boolean => {
     #applySnap(expanded: boolean, emit: boolean): void {
       const target = expanded ? this.#maxWidth : this.#minWidth;
       const changed = this.#snapExpanded !== expanded;
+      this.#pendingDefaultSync = false;
       this.#applyWidth(target, false);
       this.#snapExpanded = expanded;
       if (emit && changed) {
@@ -319,6 +327,7 @@ export const ensureResizeHandleRegistered = (): boolean => {
       this.#dragStartExpanded =
         this.#snapThreshold > 0 ? this.#currentWidth >= this.#snapThreshold : false;
       this.#snapExpanded = this.#dragStartExpanded;
+      this.#pendingDefaultSync = false;
       this.setAttribute("data-dragging", "true");
       this.#rootElement()?.setAttribute("data-resizing", "true");
       let captured = false;
@@ -434,14 +443,18 @@ export const ensureResizeHandleRegistered = (): boolean => {
       if (persist) {
         writeStoredWidth(this.#storageKey, this.#currentWidth);
       }
+      if (this.#snapThreshold > 0 && this.#pendingDefaultSync) {
+        this.#pendingDefaultSync = false;
+        this.#applyWidth(this.#defaultWidth, false);
+      }
     }
 
     #onDoubleClick = (): void => {
+      this.#finishDrag(false);
       if (this.#snapThreshold > 0) {
         this.#applySnap(!this.#snapExpanded, true);
         return;
       }
-      this.#finishDrag(false);
       this.#userAdjusted = true;
       this.#applyWidth(this.#defaultWidth, true);
     };
@@ -455,12 +468,15 @@ export const ensureResizeHandleRegistered = (): boolean => {
         const collapseKey = this.#growDirection === "right" ? "ArrowLeft" : "ArrowRight";
         if (event.key === expandKey || event.key === "End") {
           event.preventDefault();
+          this.#finishDrag(false);
           this.#applySnap(true, true);
         } else if (event.key === collapseKey || event.key === "Home") {
           event.preventDefault();
+          this.#finishDrag(false);
           this.#applySnap(false, true);
         } else if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
+          this.#finishDrag(false);
           this.#applySnap(!this.#snapExpanded, true);
         }
         return;
@@ -469,22 +485,27 @@ export const ensureResizeHandleRegistered = (): boolean => {
       const sign = this.#growDirection === "right" ? 1 : -1;
       if (event.key === "ArrowRight") {
         event.preventDefault();
+        this.#finishDrag(false);
         this.#userAdjusted = true;
         this.#applyWidth(this.#currentWidth + step * sign, true);
       } else if (event.key === "ArrowLeft") {
         event.preventDefault();
+        this.#finishDrag(false);
         this.#userAdjusted = true;
         this.#applyWidth(this.#currentWidth - step * sign, true);
       } else if (event.key === "Home") {
         event.preventDefault();
+        this.#finishDrag(false);
         this.#userAdjusted = true;
         this.#applyWidth(this.#minWidth, true);
       } else if (event.key === "End") {
         event.preventDefault();
+        this.#finishDrag(false);
         this.#userAdjusted = true;
         this.#applyWidth(this.#maxWidth, true);
       } else if (event.key === "Enter") {
         event.preventDefault();
+        this.#finishDrag(false);
         this.#userAdjusted = true;
         this.#applyWidth(this.#defaultWidth, true);
       }

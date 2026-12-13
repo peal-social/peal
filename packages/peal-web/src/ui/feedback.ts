@@ -110,7 +110,7 @@ export const ToggleSwitchRow = <Msg>(
         .attr("aria-hidden", "true")
         .class(
           cn(
-            "relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors duration-120",
+            "relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-[background-color,box-shadow] duration-120",
             options.checked ? "bg-brand" : "bg-canvas ring-1 ring-inset ring-ink-tertiary",
           ),
         )

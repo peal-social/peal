@@ -31,6 +31,7 @@ import { AuthMessage, AuthProvider } from "#auth/AuthProvider";
 import { cn } from "#lib/cn";
 import { t } from "#lib/i18n";
 import { icon, PealMark } from "#lib/icons";
+import { webAddress } from "#lib/platforms";
 import { HELP_LINKS, openSupportChat } from "#lib/support";
 import {
   AppRoute,
@@ -155,7 +156,10 @@ const safeAvatarSrc = (raw: string | null | undefined): string | undefined => {
     return undefined;
   }
   const trimmed = raw.trim();
-  return /^(https?:|\/)/i.test(trimmed) ? trimmed : undefined;
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) {
+    return trimmed;
+  }
+  return /^https?:\/\//i.test(trimmed) ? (webAddress(trimmed) ?? undefined) : undefined;
 };
 
 const isResizingDocument = (): boolean =>
@@ -539,7 +543,7 @@ export const DesktopRail = Html.component({
                   size: "icon",
                   tooltipDisabled: railExpanded,
                   class: cn(
-                    "text-ink-tertiary hover:bg-surface-active/60 hover:text-ink-secondary",
+                    "border-0 text-ink-tertiary hover:bg-surface-active/60 hover:text-ink-secondary active:scale-[0.96]",
                     railExpanded
                       ? "h-auto w-[72px] rounded-[12px] px-1 py-2 [&_svg]:size-[18px]"
                       : "size-8 rounded-control [&_svg]:size-4",

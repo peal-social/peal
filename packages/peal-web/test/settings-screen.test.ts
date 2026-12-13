@@ -5,8 +5,10 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { Router } from "effect/ui";
+import { Router, UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 import { HtmlLocator, HtmlPlay, TestMediaQueries } from "effect/ui/html/testing";
+import { ToastProvider } from "effect/ui/kit";
 import { Locator, TestHost } from "effect/ui/testing";
 import type { Belonging } from "peal-domain-access/Workspace/Belonging";
 import { Slug } from "peal-domain-access/Workspace/Slug.id";
@@ -22,6 +24,7 @@ import { DESKTOP_SIDEBAR_QUERY } from "../src/shell/Navigation.ts";
 import { OfflineConnectCommandsLayer } from "../src/sync/connect.ts";
 import { makeWorkspaceRestCommandsLayer } from "../src/sync/rest.ts";
 import { makeTestWorkspaceDomainsLayer } from "../src/sync/workspace-layers.ts";
+import { PealToastViewport, toastSuccess } from "../src/ui/toast.ts";
 
 const wsId = Schema.decodeSync(WorkspaceId)("ws-settings");
 const userId = Schema.decodeSync(UserId)("user-owner");
@@ -846,7 +849,7 @@ describe("SettingsScreen live tabs (General, Members, API keys, Webhooks, Notifi
   );
 
   it.effect(
-    "flips notification switches optimistically from state:null and delivers feedback via floating Toast outside <main>",
+    "flips notification switches optimistically from state:null, rolls back rejected updates while preserving sibling flags, and isolates Toast renders from screen content",
     () =>
       Effect.gen(function* () {
         const studio: Belonging = {
@@ -856,7 +859,13 @@ describe("SettingsScreen live tabs (General, Members, API keys, Webhooks, Notifi
           role: "owner",
           twoStepRequired: false,
         };
-        const gate = yield* Deferred.make<void>();
+        const gate1 = yield* Deferred.make<void>();
+        const gate2 = yield* Deferred.make<void>();
+        let savedState: {
+          readonly email: typeof defaultEmail;
+          readonly everyPost: boolean;
+        } | null = null;
+        let callCount = 0;
 
         const domains = makeTestWorkspaceDomainsLayer({
           accessClient: {
@@ -866,18 +875,30 @@ describe("SettingsScreen live tabs (General, Members, API keys, Webhooks, Notifi
           notificationsClient: {
             Choices: {
               // Fresh accounts return `state: null` (`Option.none()`).
-              snapshot: () => Effect.succeed({ state: null, cursor: 0 }),
+              snapshot: () => Effect.succeed({ state: savedState, cursor: callCount }),
               watch: () => Stream.never,
             },
-            ChoosePreferences: (input: { readonly everyPost?: boolean | undefined }) =>
-              Deferred.await(gate).pipe(
-                Effect.as({
-                  commandId: "cmd-fresh-prefs",
-                  reply: { email: defaultEmail, everyPost: input.everyPost ?? false },
-                  receipt: { stream: `Preferences/${userId}`, version: 1 },
-                  commits: [{ stream: `Preferences/${userId}`, version: 1 }],
-                }),
-              ),
+            ChoosePreferences: (input: { readonly everyPost?: boolean | undefined }) => {
+              callCount += 1;
+              if (callCount === 1) {
+                return Deferred.await(gate1).pipe(
+                  Effect.map(() => {
+                    savedState = { email: defaultEmail, everyPost: input.everyPost ?? false };
+                    return {
+                      commandId: "cmd-fresh-prefs",
+                      reply: savedState,
+                      receipt: { stream: `Preferences/${userId}`, version: 1 },
+                      commits: [{ stream: `Preferences/${userId}`, version: 1 }],
+                    };
+                  }),
+                );
+              }
+              return Deferred.await(gate2).pipe(
+                Effect.andThen(
+                  Effect.fail(MissingPermission.make({ permission: "workspace:read" })),
+                ),
+              );
+            },
           },
         });
 
@@ -886,20 +907,43 @@ describe("SettingsScreen live tabs (General, Members, API keys, Webhooks, Notifi
           const everyPostSwitch = HtmlLocator.role("switch", {
             name: "Receive notices for every workspace post (not only your own)",
           });
+          const publishedSwitch = HtmlLocator.role("switch", {
+            name: "Post published successfully",
+          });
 
           yield* play.expect(everyPostSwitch).toHaveAttribute("aria-checked", "false");
+          yield* play.expect(publishedSwitch).toHaveAttribute("aria-checked", "false");
 
-          // Clicking flips optimistically immediately while mutation is still in flight
+          // 1. Clicking flips optimistically immediately from `state: null` while mutation is in flight
           yield* play.click(everyPostSwitch);
           yield* play.expect(everyPostSwitch).toHaveAttribute("aria-checked", "true");
 
-          // Settling the mutation surfaces a floating toast outside <main> (no inline banner jump)
-          yield* Deferred.succeed(gate, undefined);
+          // Settling surfaces floating success toast outside <main>
+          yield* Deferred.succeed(gate1, undefined);
           yield* TestHost.settle;
           yield* play.expect(Locator.text("Changes saved.")).toHaveCount(1);
           yield* play
             .expect(Locator.inside(HtmlLocator.role("main"), Locator.text("Changes saved.")))
             .toHaveCount(0);
+
+          // 2. Subsequent toggle flips optimistically while preserving sibling `everyPost: true`,
+          // then rolls back cleanly on server rejection and surfaces an assertive error toast
+          yield* play.click(publishedSwitch);
+          yield* play.expect(publishedSwitch).toHaveAttribute("aria-checked", "true");
+          yield* play.expect(everyPostSwitch).toHaveAttribute("aria-checked", "true");
+
+          yield* Deferred.succeed(gate2, undefined);
+          yield* TestHost.settle;
+          yield* play.expect(publishedSwitch).toHaveAttribute("aria-checked", "false");
+          yield* play.expect(everyPostSwitch).toHaveAttribute("aria-checked", "true");
+          yield* play
+            .expect(
+              Locator.inside(
+                HtmlLocator.role("alertdialog"),
+                Locator.text("Settings change could not be saved. Please try again."),
+              ),
+            )
+            .toHaveCount(1);
         }).pipe(
           Effect.provide([
             TestHost.layer(),
@@ -908,6 +952,53 @@ describe("SettingsScreen live tabs (General, Members, API keys, Webhooks, Notifi
             domains,
           ]),
         );
+
+        // 3. ToastProvider render-isolation spy: posting & closing toasts causes zero screen re-renders
+        let screenRenders = 0;
+        const TriggerMsg = UiSchema.TaggedEnum({ Fire: {} });
+        const SpyTrigger = Html.component({
+          name: "SpyToastTrigger",
+          model: Schema.Null,
+          message: TriggerMsg,
+        }).make({
+          init: () => null,
+          update: {
+            Fire: ($) => $.send(ToastProvider, toastSuccess("iso-test", "Isolated toast")),
+          },
+          view: (h) => {
+            screenRenders += 1;
+            return h.button
+              .attrs({ type: "button" })
+              .on("click", TriggerMsg.Fire())
+              .children("Trigger toast");
+          },
+        });
+        const ToastIsolationRoot = Html.component({
+          name: "ToastIsolationRoot",
+          model: Schema.Null,
+          message: Schema.Never,
+        }).make({
+          init: () => null,
+          update: ($) => $.model,
+          view: (h) =>
+            ToastProvider(h, {
+              key: "toast-iso",
+              props: { timeout: 4000, limit: 3 },
+              view: (tp) =>
+                h.div.children(SpyTrigger(h, { key: "spy-screen" }), PealToastViewport(h, tp)),
+            }),
+        });
+
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(ToastIsolationRoot, {});
+          expect(screenRenders).toBe(1);
+          yield* play.click(HtmlLocator.role("button", { name: "Trigger toast" }));
+          yield* play.expect(Locator.text("Isolated toast")).toHaveCount(1);
+          expect(screenRenders).toBe(1);
+          yield* play.click(HtmlLocator.role("button", { name: "Close" }));
+          yield* play.expect(HtmlLocator.role("dialog")).toHaveAttribute("data-ending-style", "");
+          expect(screenRenders).toBe(1);
+        }).pipe(Effect.provide(TestHost.layer()));
       }),
   );
 });
