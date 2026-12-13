@@ -108,7 +108,7 @@ export const AppRoute = Route.union(
     };
   }),
   Route.redirect("/:workspace/calendar", (params, search) => {
-    const view = firstSearchParam(search, "view");
+    const calView = firstSearchParam(search, "calView") ?? firstSearchParam(search, "view");
     const date = firstSearchParam(search, "date");
     const filter = firstSearchParam(search, "filter");
     return {
@@ -116,7 +116,7 @@ export const AppRoute = Route.union(
       params: { workspace: params["workspace"] ?? DEFAULT_WORKSPACE },
       search: {
         layout: "calendar",
-        ...(view === "week" || view === "month" ? { calView: view } : {}),
+        ...(calView === "week" || calView === "month" ? { calView } : {}),
         ...(date === undefined ? {} : { date }),
         ...(filter === undefined ? {} : { filter }),
       },

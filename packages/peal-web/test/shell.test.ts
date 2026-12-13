@@ -71,6 +71,15 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
       }
     }
 
+    const calendarNewParam = AppRoute.resolve("/studio/calendar?calView=week&date=2026-06-15");
+    expect(Option.isSome(calendarNewParam)).toBe(true);
+    if (Option.isSome(calendarNewParam)) {
+      expect(calendarNewParam.value.redirected).toBe(true);
+      if (calendarNewParam.value.route._tag === "WorkspacePosts") {
+        expect(calendarNewParam.value.route.search.calView).toBe("week");
+      }
+    }
+
     const unknownResolved = AppRoute.resolve("/studio/unknown/extra");
     expect(Option.isSome(unknownResolved)).toBe(true);
     if (Option.isSome(unknownResolved)) {
@@ -231,13 +240,24 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
         yield* play.click(HtmlLocator.role("button", { name: "Account menu" }));
         yield* play.expect(HtmlLocator.role("menuitem", { name: "Sign out" })).toHaveCount(1);
         yield* play.click(HtmlLocator.role("button", { name: "Help and resources" }));
-        yield* play.expect(HtmlLocator.role("menuitem", { name: "Docs" })).toHaveCount(1);
+        const docsItem = HtmlLocator.role("menuitem", { name: "Docs" });
+        yield* play.expect(docsItem).toHaveAttributes({
+          href: "https://docs.peal.social",
+          target: "_blank",
+          rel: "noopener noreferrer",
+        });
         yield* play.expect(HtmlLocator.role("menuitem", { name: "Support" })).toHaveCount(1);
-        yield* play.expect(HtmlLocator.role("menuitem", { name: "Status" })).toHaveCount(1);
+        yield* play.expect(HtmlLocator.role("menuitem", { name: "Status" })).toHaveAttributes({
+          href: "https://status.peal.social",
+          target: "_blank",
+        });
         yield* play
           .expect(HtmlLocator.role("menuitem", { name: "Discord community" }))
-          .toHaveCount(1);
-        yield* play.expect(HtmlLocator.role("menuitem", { name: "Changelog" })).toHaveCount(1);
+          .toHaveAttributes({ href: "https://discord.gg/VBZ5pPT9ss", target: "_blank" });
+        yield* play.expect(HtmlLocator.role("menuitem", { name: "Changelog" })).toHaveAttributes({
+          href: "https://peal.social/changelog",
+          target: "_blank",
+        });
         yield* play.click(HtmlLocator.role("menuitem", { name: "Keyboard shortcuts" }));
         yield* play
           .expect(HtmlLocator.role("dialog", { name: "Keyboard shortcuts" }))
@@ -388,13 +408,18 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
           .expect(HtmlLocator.role("combobox", { name: "Command palette" }))
           .toHaveCount(0);
 
-        // 2. Open unrelated modal dialog inside <main> -> Cmd+K must NOT stack palette over it
+        // 2. Open unrelated modal dialog inside <main> -> Cmd+K and Cmd+/ must NOT stack over it
         yield* play.click(HtmlLocator.role("button", { name: "Open unrelated modal" }));
         yield* play.expect(HtmlLocator.role("dialog", { name: "Confirm delete" })).toHaveCount(1);
         yield* play.press("k", { meta: true, modal: true });
         yield* play.expectIgnored();
         yield* play
           .expect(HtmlLocator.role("combobox", { name: "Command palette" }))
+          .toHaveCount(0);
+        yield* play.press("/", { meta: true, modal: true });
+        yield* play.expectIgnored();
+        yield* play
+          .expect(HtmlLocator.role("dialog", { name: "Keyboard shortcuts" }))
           .toHaveCount(0);
       }).pipe(
         Effect.provide([
@@ -468,12 +493,25 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
         yield* play.type(input, "inbox");
         yield* play.press("k", { meta: true });
 
-        // Open and close Keyboard Shortcuts dialog via `?` and Help menu
+        // `?` while typing is ignored; `?` and `Cmd+/` open/close Keyboard Shortcuts cleanly
+        yield* play.press("?", { editable: true });
+        yield* play.expectIgnored();
+        yield* play
+          .expect(HtmlLocator.role("dialog", { name: "Keyboard shortcuts" }))
+          .toHaveCount(0);
         yield* play.press("?");
         yield* play
           .expect(HtmlLocator.role("dialog", { name: "Keyboard shortcuts" }))
           .toHaveCount(1);
         yield* play.press("?", { modal: true });
+        yield* play
+          .expect(HtmlLocator.role("dialog", { name: "Keyboard shortcuts" }))
+          .toHaveCount(0);
+        yield* play.press("/", { meta: true });
+        yield* play
+          .expect(HtmlLocator.role("dialog", { name: "Keyboard shortcuts" }))
+          .toHaveCount(1);
+        yield* play.press("/", { meta: true, modal: true });
         yield* play
           .expect(HtmlLocator.role("dialog", { name: "Keyboard shortcuts" }))
           .toHaveCount(0);

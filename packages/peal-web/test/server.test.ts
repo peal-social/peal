@@ -234,5 +234,18 @@ describe("peal-web production server", () => {
     } finally {
       await dispose();
     }
+
+    // Malformed / XSS website IDs are rejected even when passed directly to makeWebRoutes
+    const xssHandler = makeHandler(() => new Response("unused"), {
+      crispWebsiteId: '"><script>alert(1)</script>',
+    });
+    try {
+      const spa = await xssHandler.handler(new Request("http://localhost/acme/posts"));
+      const body = await spa.text();
+      expect(body).not.toContain("peal-crisp-website-id");
+      expect(body).not.toContain("<script>");
+    } finally {
+      await xssHandler.dispose();
+    }
   });
 });

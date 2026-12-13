@@ -30,7 +30,7 @@ import { AuthMessage, AuthProvider } from "#auth/AuthProvider";
 import { cn } from "#lib/cn";
 import { t } from "#lib/i18n";
 import { icon, PealMark } from "#lib/icons";
-import { HELP_LINKS, openExternalHelpUrl, openSupportChat } from "#lib/support";
+import { HELP_LINKS, openSupportChat } from "#lib/support";
 import {
   AppRoute,
   sectionHref,
@@ -54,7 +54,15 @@ import { InboxUnreadProvider } from "#sync/domain";
 import { Avatar } from "#ui/avatar";
 import { Button } from "#ui/button";
 import { DrawerBackdrop, DrawerPopup, DrawerTitle, DrawerViewport } from "#ui/drawer";
-import { MenuItem, MenuPopup, MenuPositioner, MenuSeparator } from "#ui/menu";
+import {
+  MenuGroup,
+  MenuGroupLabel,
+  MenuItem,
+  MenuLinkItem,
+  MenuPopup,
+  MenuPositioner,
+  MenuSeparator,
+} from "#ui/menu";
 
 const SupportIdentitySchema = Schema.Struct({
   userId: Schema.String,
@@ -63,12 +71,6 @@ const SupportIdentitySchema = Schema.Struct({
   name: Schema.String,
   impersonatedBy: Schema.NullOr(Schema.String),
 });
-
-const OpenExternalHelpCommand = Command.make(
-  "peal/shell/OpenExternalHelp",
-  { args: { url: Schema.String } },
-  ({ url }) => Effect.sync(() => openExternalHelpUrl(url)),
-);
 
 const OpenSupportChatCommand = Command.make(
   "peal/shell/OpenSupportChat",
@@ -151,12 +153,8 @@ export const DesktopRail = Html.component({
     PickedHelpMenu: ($, { value }) => {
       const closed = $.evolve({ openMenu: "none" });
       switch (value) {
-        case "docs":
-          return closed.run(
-            OpenExternalHelpCommand.make({ url: HELP_LINKS.docs }).pipe(Command.asNoop),
-          );
         case "support": {
-          const user = $.reads.auth?.user ?? null;
+          const user = $.reads.auth?.status === "signed-in" ? $.reads.auth.user : null;
           const person =
             user === null
               ? null
@@ -171,18 +169,6 @@ export const DesktopRail = Html.component({
         }
         case "shortcuts":
           return closed.send(ShellUiProvider, ShellUiMessage.OpenShortcuts());
-        case "status":
-          return closed.run(
-            OpenExternalHelpCommand.make({ url: HELP_LINKS.status }).pipe(Command.asNoop),
-          );
-        case "discord":
-          return closed.run(
-            OpenExternalHelpCommand.make({ url: HELP_LINKS.discord }).pipe(Command.asNoop),
-          );
-        case "changelog":
-          return closed.run(
-            OpenExternalHelpCommand.make({ url: HELP_LINKS.changelog }).pipe(Command.asNoop),
-          );
         default:
           return closed;
       }
@@ -225,6 +211,7 @@ export const DesktopRail = Html.component({
               ...switchableWorkspaces.map((ws) => ({
                 value: `ws:${ws.slug}`,
                 label: ws.name,
+                group: "switch-workspace",
               })),
               ...(isSignedIn ? [{ value: "sign-out", label: t("auth.signOut") }] : []),
             ],
@@ -262,26 +249,27 @@ export const DesktopRail = Html.component({
                       ),
                       switchableWorkspaces.length > 0 ? MenuSeparator(h, menu) : undefined,
                       switchableWorkspaces.length > 0
-                        ? h.div
-                            .class(
-                              "px-2.5 pt-1 pb-1 text-[11px] font-medium text-ink-tertiary select-none",
-                            )
-                            .children(t("workspace.switchHeading"))
+                        ? MenuGroup(h, menu, { group: "switch-workspace" }).children(
+                            MenuGroupLabel(h, menu, {
+                              group: "switch-workspace",
+                              class: "pt-1",
+                            }).children(t("workspace.switchHeading")),
+                            ...switchableWorkspaces.map((ws) =>
+                              MenuItem(h, menu, { value: `ws:${ws.slug}` })
+                                .attr("aria-current", ws.slug === workspace ? "true" : undefined)
+                                .children(
+                                  h.span
+                                    .class("flex size-3.5 items-center justify-center")
+                                    .children(
+                                      ws.slug === workspace
+                                        ? icon(h, Check, { class: "size-3 text-brand" })
+                                        : undefined,
+                                    ),
+                                  h.span.class("min-w-0 flex-1 truncate").children(ws.name),
+                                ),
+                            ),
+                          )
                         : undefined,
-                      ...switchableWorkspaces.map((ws) =>
-                        MenuItem(h, menu, { value: `ws:${ws.slug}` })
-                          .attr("aria-current", ws.slug === workspace ? "true" : undefined)
-                          .children(
-                            h.span
-                              .class("flex size-3.5 items-center justify-center")
-                              .children(
-                                ws.slug === workspace
-                                  ? icon(h, Check, { class: "size-3 text-brand" })
-                                  : undefined,
-                              ),
-                            h.span.class("min-w-0 flex-1 truncate").children(ws.name),
-                          ),
-                      ),
                       isSignedIn ? MenuSeparator(h, menu) : undefined,
                       isSignedIn
                         ? MenuItem(h, menu, { value: "sign-out", variant: "destructive" }).children(
@@ -392,11 +380,20 @@ export const DesktopRail = Html.component({
                             h.div
                               .class("px-2.5 py-1.5")
                               .children(
+                                authUser.name.trim() !== ""
+                                  ? h.p
+                                      .class("m-0 truncate text-xs font-medium text-ink-primary")
+                                      .children(authUser.name.trim())
+                                  : undefined,
                                 h.p
-                                  .class("m-0 truncate text-xs font-medium text-ink-primary")
-                                  .children(authUser.name || authUser.email),
-                                h.p
-                                  .class("m-0 truncate text-[11px] text-ink-tertiary")
+                                  .class(
+                                    cn(
+                                      "m-0 truncate",
+                                      authUser.name.trim() !== ""
+                                        ? "text-[11px] text-ink-tertiary"
+                                        : "text-xs font-medium text-ink-primary",
+                                    ),
+                                  )
                                   .children(authUser.email),
                               ),
                             MenuSeparator(h, menu),
@@ -455,10 +452,9 @@ export const DesktopRail = Html.component({
                 menu.mounted
                   ? MenuPositioner(h, menu).children(
                       MenuPopup(h, menu).children(
-                        MenuItem(h, menu, { value: "docs" }).children(
-                          icon(h, BookOpen),
-                          t("help.docs"),
-                        ),
+                        MenuLinkItem(h, menu, { value: "docs", href: HELP_LINKS.docs })
+                          .attrs({ target: "_blank", rel: "noopener noreferrer" })
+                          .children(icon(h, BookOpen), t("help.docs")),
                         MenuItem(h, menu, { value: "support" }).children(
                           icon(h, LifeBuoy),
                           t("help.support"),
@@ -468,18 +464,15 @@ export const DesktopRail = Html.component({
                           t("help.shortcuts"),
                         ),
                         MenuSeparator(h, menu),
-                        MenuItem(h, menu, { value: "status" }).children(
-                          icon(h, Activity),
-                          t("help.status"),
-                        ),
-                        MenuItem(h, menu, { value: "discord" }).children(
-                          icon(h, MessageSquare),
-                          t("help.discord"),
-                        ),
-                        MenuItem(h, menu, { value: "changelog" }).children(
-                          icon(h, ScrollText),
-                          t("help.changelog"),
-                        ),
+                        MenuLinkItem(h, menu, { value: "status", href: HELP_LINKS.status })
+                          .attrs({ target: "_blank", rel: "noopener noreferrer" })
+                          .children(icon(h, Activity), t("help.status")),
+                        MenuLinkItem(h, menu, { value: "discord", href: HELP_LINKS.discord })
+                          .attrs({ target: "_blank", rel: "noopener noreferrer" })
+                          .children(icon(h, MessageSquare), t("help.discord")),
+                        MenuLinkItem(h, menu, { value: "changelog", href: HELP_LINKS.changelog })
+                          .attrs({ target: "_blank", rel: "noopener noreferrer" })
+                          .children(icon(h, ScrollText), t("help.changelog")),
                       ),
                     )
                   : undefined,
@@ -625,7 +618,7 @@ export const DesktopSidebar = Html.component({
     return h.nav
       .attr("aria-label", t("nav.sidebar"))
       .class(
-        "hidden w-[var(--peal-sidebar-width,244px)] shrink-0 flex-col bg-chrome select-none sidebar:flex",
+        "hidden w-[var(--peal-sidebar-width,244px)] max-w-[40vw] shrink-0 flex-col bg-chrome select-none sidebar:flex",
       )
       .children(
         renderSidebarList(h, {

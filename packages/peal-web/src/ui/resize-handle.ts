@@ -34,8 +34,6 @@ const writeStoredWidth = (key: string, width: number): void => {
   }
 };
 
-let registered = false;
-
 /**
  * Registers `<peal-resize-handle>` once in browser DOM hosts.
  * Updates a root CSS variable directly during pointer drag for 60fps resizing
@@ -48,31 +46,39 @@ export const ensureResizeHandleRegistered = (): boolean => {
   ) {
     return false;
   }
-  if (registered || globalThis.customElements.get(RESIZE_HANDLE_TAG) !== undefined) {
-    registered = true;
+  if (globalThis.customElements.get(RESIZE_HANDLE_TAG) !== undefined) {
     return true;
   }
 
   class PealResizeHandleElement extends globalThis.HTMLElement {
-    #cssVar = "--peal-sidebar-width";
+    #cssVar = "";
     #storageKey = "";
     #minWidth = 180;
     #maxWidth = 420;
     #defaultWidth = 244;
     #growDirection: "right" | "left" = "right";
     #currentWidth = 244;
+    #userAdjusted = false;
+    #syncedKey: string | null = null;
     #dragging = false;
     #activePointerId: number | null = null;
     #dragStartX = 0;
     #dragStartWidth = 244;
+    #windowListenersBound = false;
 
     get cssVar(): string {
       return this.#cssVar;
     }
 
     set cssVar(next: string) {
-      this.#cssVar = next || "--peal-sidebar-width";
-      this.#syncFromStorage();
+      const normalized = next ?? "";
+      if (normalized === this.#cssVar) {
+        return;
+      }
+      this.#cssVar = normalized;
+      this.#userAdjusted = false;
+      this.#syncedKey = null;
+      this.#syncFromStorage(true);
     }
 
     get storageKey(): string {
@@ -80,8 +86,14 @@ export const ensureResizeHandleRegistered = (): boolean => {
     }
 
     set storageKey(next: string) {
-      this.#storageKey = next ?? "";
-      this.#syncFromStorage();
+      const normalized = next ?? "";
+      if (normalized === this.#storageKey) {
+        return;
+      }
+      this.#storageKey = normalized;
+      this.#userAdjusted = false;
+      this.#syncedKey = null;
+      this.#syncFromStorage(true);
     }
 
     get minWidth(): number {
@@ -89,10 +101,12 @@ export const ensureResizeHandleRegistered = (): boolean => {
     }
 
     set minWidth(next: number) {
-      if (Number.isFinite(next)) {
-        this.#minWidth = next;
-        this.setAttribute("aria-valuemin", String(next));
+      if (!Number.isFinite(next) || next === this.#minWidth) {
+        return;
       }
+      this.#minWidth = next;
+      this.setAttribute("aria-valuemin", String(next));
+      this.#reconcileBounds();
     }
 
     get maxWidth(): number {
@@ -100,10 +114,12 @@ export const ensureResizeHandleRegistered = (): boolean => {
     }
 
     set maxWidth(next: number) {
-      if (Number.isFinite(next)) {
-        this.#maxWidth = next;
-        this.setAttribute("aria-valuemax", String(next));
+      if (!Number.isFinite(next) || next === this.#maxWidth) {
+        return;
       }
+      this.#maxWidth = next;
+      this.setAttribute("aria-valuemax", String(next));
+      this.#reconcileBounds();
     }
 
     get defaultWidth(): number {
@@ -111,9 +127,12 @@ export const ensureResizeHandleRegistered = (): boolean => {
     }
 
     set defaultWidth(next: number) {
-      if (Number.isFinite(next)) {
-        this.#defaultWidth = next;
-        this.#syncFromStorage();
+      if (!Number.isFinite(next) || next === this.#defaultWidth) {
+        return;
+      }
+      this.#defaultWidth = next;
+      if (!this.#userAdjusted) {
+        this.#syncFromStorage(true);
       }
     }
 
@@ -133,13 +152,13 @@ export const ensureResizeHandleRegistered = (): boolean => {
       }
       this.setAttribute("aria-valuemin", String(this.#minWidth));
       this.setAttribute("aria-valuemax", String(this.#maxWidth));
-      this.#syncFromStorage();
+      this.#syncFromStorage(false);
 
       this.addEventListener("pointerdown", this.#onPointerDown);
       this.addEventListener("pointermove", this.#onPointerMove);
       this.addEventListener("pointerup", this.#onPointerUp);
-      this.addEventListener("pointercancel", this.#onPointerUp);
-      this.addEventListener("lostpointercapture", this.#onPointerUp);
+      this.addEventListener("pointercancel", this.#onPointerCancel);
+      this.addEventListener("lostpointercapture", this.#onLostPointerCapture);
       this.addEventListener("dblclick", this.#onDoubleClick);
       this.addEventListener("keydown", this.#onKeyDown);
     }
@@ -149,13 +168,37 @@ export const ensureResizeHandleRegistered = (): boolean => {
       this.removeEventListener("pointerdown", this.#onPointerDown);
       this.removeEventListener("pointermove", this.#onPointerMove);
       this.removeEventListener("pointerup", this.#onPointerUp);
-      this.removeEventListener("pointercancel", this.#onPointerUp);
-      this.removeEventListener("lostpointercapture", this.#onPointerUp);
+      this.removeEventListener("pointercancel", this.#onPointerCancel);
+      this.removeEventListener("lostpointercapture", this.#onLostPointerCapture);
       this.removeEventListener("dblclick", this.#onDoubleClick);
       this.removeEventListener("keydown", this.#onKeyDown);
     }
 
-    #syncFromStorage(): void {
+    #rootElement(): HTMLElement | null {
+      return this.ownerDocument?.documentElement ?? null;
+    }
+
+    #reconcileBounds(): void {
+      if (!this.isConnected || this.#cssVar === "" || this.#dragging) {
+        return;
+      }
+      if (!this.#userAdjusted) {
+        this.#syncFromStorage(true);
+        return;
+      }
+      this.#applyWidth(this.#currentWidth, false);
+    }
+
+    #syncFromStorage(force: boolean): void {
+      if (!this.isConnected || this.#cssVar === "" || this.#dragging) {
+        return;
+      }
+      const syncId = `${this.#cssVar}|${this.#storageKey}`;
+      if (!force && this.#userAdjusted && this.#syncedKey === syncId) {
+        this.#applyWidth(this.#currentWidth, false);
+        return;
+      }
+      this.#syncedKey = syncId;
       const resolved = readStoredWidth(
         this.#storageKey,
         this.#minWidth,
@@ -166,19 +209,47 @@ export const ensureResizeHandleRegistered = (): boolean => {
     }
 
     #applyWidth(width: number, persist: boolean): void {
+      if (!this.isConnected || this.#cssVar === "") {
+        return;
+      }
       const clamped = clamp(width, this.#minWidth, this.#maxWidth);
       this.#currentWidth = clamped;
       this.setAttribute("aria-valuenow", String(clamped));
-      if (typeof globalThis.document !== "undefined") {
-        globalThis.document.documentElement.style.setProperty(this.#cssVar, `${clamped}px`);
+      const root = this.#rootElement();
+      if (root !== null) {
+        root.style.setProperty(this.#cssVar, `${clamped}px`);
       }
       if (persist) {
         writeStoredWidth(this.#storageKey, clamped);
       }
     }
 
+    #bindWindowDragListeners(): void {
+      const win = this.ownerDocument?.defaultView;
+      if (win === null || win === undefined || this.#windowListenersBound) {
+        return;
+      }
+      this.#windowListenersBound = true;
+      win.addEventListener("pointermove", this.#onWindowPointerMove);
+      win.addEventListener("pointerup", this.#onWindowPointerUp);
+      win.addEventListener("pointercancel", this.#onWindowPointerCancel);
+    }
+
+    #unbindWindowDragListeners(): void {
+      const win = this.ownerDocument?.defaultView;
+      if (!this.#windowListenersBound) {
+        return;
+      }
+      this.#windowListenersBound = false;
+      if (win !== null && win !== undefined) {
+        win.removeEventListener("pointermove", this.#onWindowPointerMove);
+        win.removeEventListener("pointerup", this.#onWindowPointerUp);
+        win.removeEventListener("pointercancel", this.#onWindowPointerCancel);
+      }
+    }
+
     #onPointerDown = (event: PointerEvent): void => {
-      if (event.button !== 0) {
+      if (this.#dragging || event.button !== 0 || this.#cssVar === "") {
         return;
       }
       event.preventDefault();
@@ -187,16 +258,21 @@ export const ensureResizeHandleRegistered = (): boolean => {
       this.#dragStartX = event.clientX;
       this.#dragStartWidth = this.#currentWidth;
       this.setAttribute("data-dragging", "true");
-      globalThis.document.documentElement.setAttribute("data-resizing", "true");
+      this.#rootElement()?.setAttribute("data-resizing", "true");
+      let captured = false;
       try {
         this.setPointerCapture(event.pointerId);
+        captured = true;
       } catch {
-        // Synthetic pointer events in tests may not support pointer capture.
+        // Synthetic or restricted pointer environments may reject pointer capture.
+      }
+      if (!captured) {
+        this.#bindWindowDragListeners();
       }
     };
 
-    #onPointerMove = (event: PointerEvent): void => {
-      if (!this.#dragging) {
+    #handleDragMove(event: PointerEvent): void {
+      if (!this.#dragging || event.pointerId !== this.#activePointerId) {
         return;
       }
       const delta = event.clientX - this.#dragStartX;
@@ -204,10 +280,52 @@ export const ensureResizeHandleRegistered = (): boolean => {
         this.#growDirection === "right"
           ? this.#dragStartWidth + delta
           : this.#dragStartWidth - delta;
+      this.#userAdjusted = true;
       this.#applyWidth(nextWidth, false);
+    }
+
+    #onPointerMove = (event: PointerEvent): void => {
+      this.#handleDragMove(event);
     };
 
-    #onPointerUp = (): void => {
+    #onWindowPointerMove = (event: PointerEvent): void => {
+      this.#handleDragMove(event);
+    };
+
+    #onPointerUp = (event: PointerEvent): void => {
+      if (!this.#dragging || event.pointerId !== this.#activePointerId) {
+        return;
+      }
+      this.#finishDrag(true);
+    };
+
+    #onWindowPointerUp = (event: PointerEvent): void => {
+      if (!this.#dragging || event.pointerId !== this.#activePointerId) {
+        return;
+      }
+      this.#finishDrag(true);
+    };
+
+    #onPointerCancel = (event: PointerEvent): void => {
+      if (!this.#dragging || event.pointerId !== this.#activePointerId) {
+        return;
+      }
+      this.#applyWidth(this.#dragStartWidth, false);
+      this.#finishDrag(false);
+    };
+
+    #onWindowPointerCancel = (event: PointerEvent): void => {
+      if (!this.#dragging || event.pointerId !== this.#activePointerId) {
+        return;
+      }
+      this.#applyWidth(this.#dragStartWidth, false);
+      this.#finishDrag(false);
+    };
+
+    #onLostPointerCapture = (event: PointerEvent): void => {
+      if (!this.#dragging || event.pointerId !== this.#activePointerId) {
+        return;
+      }
       this.#finishDrag(true);
     };
 
@@ -218,10 +336,9 @@ export const ensureResizeHandleRegistered = (): boolean => {
       this.#dragging = false;
       const pointerId = this.#activePointerId;
       this.#activePointerId = null;
+      this.#unbindWindowDragListeners();
       this.removeAttribute("data-dragging");
-      if (typeof globalThis.document !== "undefined") {
-        globalThis.document.documentElement.removeAttribute("data-resizing");
-      }
+      this.#rootElement()?.removeAttribute("data-resizing");
       if (pointerId !== null) {
         try {
           if (this.hasPointerCapture(pointerId)) {
@@ -237,6 +354,7 @@ export const ensureResizeHandleRegistered = (): boolean => {
     }
 
     #onDoubleClick = (): void => {
+      this.#userAdjusted = true;
       this.#applyWidth(this.#defaultWidth, true);
     };
 
@@ -245,25 +363,29 @@ export const ensureResizeHandleRegistered = (): boolean => {
       const sign = this.#growDirection === "right" ? 1 : -1;
       if (event.key === "ArrowRight") {
         event.preventDefault();
+        this.#userAdjusted = true;
         this.#applyWidth(this.#currentWidth + step * sign, true);
       } else if (event.key === "ArrowLeft") {
         event.preventDefault();
+        this.#userAdjusted = true;
         this.#applyWidth(this.#currentWidth - step * sign, true);
       } else if (event.key === "Home") {
         event.preventDefault();
+        this.#userAdjusted = true;
         this.#applyWidth(this.#minWidth, true);
       } else if (event.key === "End") {
         event.preventDefault();
+        this.#userAdjusted = true;
         this.#applyWidth(this.#maxWidth, true);
       } else if (event.key === "Enter") {
         event.preventDefault();
+        this.#userAdjusted = true;
         this.#applyWidth(this.#defaultWidth, true);
       }
     };
   }
 
   globalThis.customElements.define(RESIZE_HANDLE_TAG, PealResizeHandleElement);
-  registered = true;
   return true;
 };
 
@@ -308,12 +430,12 @@ export const ResizeHandle = <Msg>(
       "aria-valuenow": String(options.defaultWidth),
       tabindex: "0",
     })
-    .cssVar(options.cssVar)
-    .storageKey(options.storageKey)
     .minWidth(options.minWidth)
     .maxWidth(options.maxWidth)
     .defaultWidth(options.defaultWidth)
+    .storageKey(options.storageKey)
     .growDirection(options.growDirection ?? "right")
+    .cssVar(options.cssVar)
     .class(
       cn(
         "group/resize relative z-20 flex w-[7px] shrink-0 cursor-col-resize touch-none " +

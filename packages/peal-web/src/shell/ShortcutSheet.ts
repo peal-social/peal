@@ -24,17 +24,23 @@ interface ShortcutRow {
 
 const generalShortcuts: ReadonlyArray<ShortcutRow> = [
   { labelKey: "palette.label", keys: ["⌘", "K"] },
-  { labelKey: "posts.new", keys: ["C"] },
-  { labelKey: "shortcuts.open", keys: ["?"] },
+  { labelKey: "shortcuts.open", keys: ["?", "⌘/"] },
   { labelKey: "common.filter", keys: ["F"] },
   { labelKey: "common.inspector", keys: ["⌘", "I"] },
 ];
 
 const listShortcuts: ReadonlyArray<ShortcutRow> = [
+  { labelKey: "shortcuts.createItem", keys: ["C"] },
   { labelKey: "shortcuts.nextRow", keys: ["J"] },
   { labelKey: "shortcuts.prevRow", keys: ["K"] },
   { labelKey: "shortcuts.toggleSelect", keys: ["X"] },
   { labelKey: "shortcuts.openDetails", keys: ["O"] },
+];
+
+const calendarShortcuts: ReadonlyArray<ShortcutRow> = [
+  { labelKey: "shortcuts.calendarToday", keys: ["T"] },
+  { labelKey: "shortcuts.calendarMonth", keys: ["M"] },
+  { labelKey: "shortcuts.calendarWeek", keys: ["W"] },
 ];
 
 const ShortcutSheetMsg = UiSchema.TaggedEnum({
@@ -145,8 +151,10 @@ export const ShortcutSheet = Html.component({
                     .children(icon(h, X, { class: "size-3.5" })),
                 ),
               h.div
+                .attrs({ tabindex: "0" })
                 .class(
-                  "grid max-h-[70dvh] grid-cols-1 gap-5 overflow-y-auto p-4 tablet:grid-cols-2",
+                  "grid max-h-[70dvh] grid-cols-1 gap-5 overflow-y-auto p-4 outline-none " +
+                    "focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand tablet:grid-cols-2",
                 )
                 .children(
                   h.div
@@ -154,6 +162,7 @@ export const ShortcutSheet = Html.component({
                     .children(
                       renderGroup(t("shortcuts.group.general"), generalShortcuts),
                       renderGroup(t("shortcuts.group.list"), listShortcuts),
+                      renderGroup(t("shortcuts.group.calendar"), calendarShortcuts),
                     ),
                   h.section.class("flex flex-col gap-1.5").children(
                     h.h3

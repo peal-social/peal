@@ -474,14 +474,20 @@ const SettingsGeneralTab = Html.component({
               .class("flex flex-col gap-0.5")
               .children(
                 h.span
+                  .id("settings-theme-label")
                   .class("text-[13px] font-medium text-ink-primary")
                   .children(t("settings.general.themeLabel")),
                 h.span
+                  .id("settings-theme-hint")
                   .class("text-xs text-ink-tertiary")
                   .children(t("settings.general.appearanceHint")),
               ),
             h.div
-              .attrs({ role: "group", "aria-label": t("settings.general.appearanceHeading") })
+              .attrs({
+                role: "group",
+                "aria-labelledby": "settings-theme-label",
+                "aria-describedby": "settings-theme-hint",
+              })
               .class("inline-flex items-center gap-1 rounded-full bg-surface-subtle p-0.5")
               .children(
                 Button(h, {

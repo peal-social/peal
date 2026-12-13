@@ -61,7 +61,18 @@ export const readCrispWebsiteId = (): string | null => {
 
 let crispState: "idle" | "loading" | "ready" | "failed" = "idle";
 let openWhenReady = false;
+let resetPending = false;
+let listenersRegistered = false;
 let lastUserId: string | null = null;
+
+/** Resets module-level Crisp state between isolated DOM unit tests. */
+export const resetSupportStateForTests = (): void => {
+  crispState = "idle";
+  openWhenReady = false;
+  resetPending = false;
+  listenersRegistered = false;
+  lastUserId = null;
+};
 
 const crispQueue = (): CrispQueue => {
   if (globalThis.window.$crisp !== undefined) {
@@ -81,8 +92,15 @@ const showCrisp = (): void => {
   pushCrisp("do", "chat:open");
 };
 
+const closeAndResetCrisp = (): void => {
+  pushCrisp("do", "chat:close");
+  pushCrisp("do", "chat:hide");
+  pushCrisp("do", "session:reset");
+};
+
 const identifyCrisp = (person: SupportIdentity): void => {
-  if (lastUserId !== null && lastUserId !== person.userId) {
+  if (resetPending || (lastUserId !== null && lastUserId !== person.userId)) {
+    resetPending = false;
     pushCrisp("do", "session:reset");
   }
   lastUserId = person.userId;
@@ -96,18 +114,21 @@ const identifyCrisp = (person: SupportIdentity): void => {
   ]);
 };
 
-/** Opens an external help URL safely in a new tab with `noopener,noreferrer`. */
-export const openExternalHelpUrl = (url: string): void => {
-  if (typeof globalThis.window === "undefined") {
+/**
+ * Triggers the `mailto:` support fallback via top-level navigation rather than
+ * `window.open(..., "_blank")`, avoiding orphaned `about:blank` tabs in Chrome/Safari.
+ */
+const openSupportFallback = (): void => {
+  if (typeof globalThis.location === "undefined") {
     return;
   }
-  globalThis.window.open(url, "_blank", "noopener,noreferrer");
+  globalThis.location.href = HELP_LINKS.supportFallback;
 };
 
 /**
  * Opens Crisp support chat on demand when `PEAL_CRISP_WEBSITE_ID` is configured
  * and the person is not being impersonated. Falls back to `mailto:hello@peal.social`
- * on self-hosted / local instances without Crisp configured.
+ * on self-hosted / local instances without Crisp configured or when blocked.
  */
 export const openSupportChat = (person: SupportIdentity | null): void => {
   if (typeof globalThis.window === "undefined" || typeof globalThis.document === "undefined") {
@@ -115,12 +136,15 @@ export const openSupportChat = (person: SupportIdentity | null): void => {
   }
   const websiteId = readCrispWebsiteId();
   if (websiteId === null || person?.impersonatedBy != null) {
-    openExternalHelpUrl(HELP_LINKS.supportFallback);
+    openSupportFallback();
     return;
   }
 
   if (person !== null) {
     identifyCrisp(person);
+  } else if (resetPending) {
+    resetPending = false;
+    pushCrisp("do", "session:reset");
   }
 
   if (crispState === "ready") {
@@ -146,16 +170,25 @@ export const openSupportChat = (person: SupportIdentity | null): void => {
   globalThis.window.CRISP_RUNTIME_CONFIG = { locale: "en" };
   pushCrisp("safe", true);
   pushCrisp("do", "chat:hide");
-  pushCrisp("on", "session:loaded", () => {
-    crispState = "ready";
-    if (openWhenReady) {
-      openWhenReady = false;
-      showCrisp();
-    }
-  });
-  pushCrisp("on", "chat:closed", () => {
-    pushCrisp("do", "chat:hide");
-  });
+  if (!listenersRegistered) {
+    listenersRegistered = true;
+    pushCrisp("on", "session:loaded", () => {
+      crispState = "ready";
+      if (resetPending) {
+        resetPending = false;
+        openWhenReady = false;
+        closeAndResetCrisp();
+        return;
+      }
+      if (openWhenReady) {
+        openWhenReady = false;
+        showCrisp();
+      }
+    });
+    pushCrisp("on", "chat:closed", () => {
+      pushCrisp("do", "chat:hide");
+    });
+  }
 
   const script = globalThis.document.createElement("script");
   script.src = CRISP_SCRIPT_URL;
@@ -163,18 +196,47 @@ export const openSupportChat = (person: SupportIdentity | null): void => {
   script.addEventListener("error", () => {
     crispState = "failed";
     openWhenReady = false;
+    openSupportFallback();
   });
   globalThis.document.head.append(script);
 };
 
-/** Resets any active Crisp session and expires its session cookies on sign-out. */
+/**
+ * Closes, hides, and resets any active or loading Crisp session and expires
+ * Crisp session cookies on SPA sign-out or cross-user switch.
+ */
 export const forgetCrispConversation = (): void => {
+  openWhenReady = false;
   lastUserId = null;
   if (typeof globalThis.window === "undefined" || typeof globalThis.document === "undefined") {
     return;
   }
   if (crispState === "ready") {
-    pushCrisp("do", "session:reset");
+    resetPending = false;
+    closeAndResetCrisp();
+  } else {
+    if (crispState === "loading") {
+      resetPending = true;
+    }
+    // Strip any unconsumed identity/show commands queued before `l.js` runs
+    // (including after a failed load), preserving lifecycle hooks (`on`) and `safe` mode.
+    const queue = globalThis.window.$crisp;
+    if (Array.isArray(queue)) {
+      const retained = queue.filter((entry) => {
+        if (!Array.isArray(entry)) {
+          return false;
+        }
+        const op = entry[0];
+        return op === "safe" || op === "on";
+      });
+      queue.length = 0;
+      for (const entry of retained) {
+        queue.push(entry);
+      }
+      if (crispState === "loading") {
+        queue.push(["do", "chat:hide"]);
+      }
+    }
   }
   const hostLabels = globalThis.location.hostname.split(".");
   for (const pair of globalThis.document.cookie.split(";")) {
@@ -192,10 +254,10 @@ export const forgetCrispConversation = (): void => {
     if (!decodedName.startsWith(CRISP_COOKIE_PREFIX)) {
       continue;
     }
-    globalThis.document.cookie = `${rawName}=; path=/; max-age=0`;
+    globalThis.document.cookie = `${rawName}=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; max-age=-1`;
     for (let i = 0; i < hostLabels.length - 1; i += 1) {
       const domain = hostLabels.slice(i).join(".");
-      globalThis.document.cookie = `${rawName}=; path=/; domain=${domain}; max-age=0`;
+      globalThis.document.cookie = `${rawName}=; path=/; domain=${domain}; expires=Thu, 01 Jan 1970 00:00:00 GMT; max-age=-1`;
     }
   }
 };

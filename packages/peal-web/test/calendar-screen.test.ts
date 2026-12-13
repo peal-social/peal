@@ -307,11 +307,15 @@ describe("peal-web Posts Calendar view (inside Display popover & /calendar redir
           yield* play.expect(Locator.text("Morning product launch")).toHaveCount(1);
           yield* play.expect(Locator.text("Noon thread recap")).toHaveCount(1);
           yield* play.expect(Locator.text("Afternoon demo reel")).toHaveCount(1);
-          yield* play.expect(HtmlLocator.role("button", { name: "+1 more" })).toHaveCount(1);
+          yield* play
+            .expect(HtmlLocator.role("button", { name: "Show 1 more on Monday, June 15, 2026" }))
+            .toHaveCount(1);
           expect(listQueries.some((q) => q.sort === "scheduledAsc")).toBe(true);
 
           // Clicking "+1 more" switches cleanly to Week view showing all 4 posts on June 15
-          yield* play.click(HtmlLocator.role("button", { name: "+1 more" }));
+          yield* play.click(
+            HtmlLocator.role("button", { name: "Show 1 more on Monday, June 15, 2026" }),
+          );
           yield* play.expect(Locator.text("Evening Q&A reminder")).toHaveCount(1);
 
           // Click a post card -> SplitInspector opens and runs parent-owned UnschedulePost

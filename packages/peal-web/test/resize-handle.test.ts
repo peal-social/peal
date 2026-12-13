@@ -1,0 +1,239 @@
+import { afterEach, beforeEach, describe, expect, it } from "@effect/vitest";
+import { Window } from "happy-dom";
+import { ensureResizeHandleRegistered, RESIZE_HANDLE_TAG } from "../src/ui/resize-handle.ts";
+
+type ResizeHandleEl = InstanceType<Window["HTMLElement"]> & {
+  cssVar: string;
+  storageKey: string;
+  minWidth: number;
+  maxWidth: number;
+  defaultWidth: number;
+  growDirection: "right" | "left";
+};
+
+interface SavedDomGlobals {
+  readonly window: unknown;
+  readonly document: unknown;
+  readonly customElements: unknown;
+  readonly HTMLElement: unknown;
+  readonly localStorage: unknown;
+}
+
+describe("peal-web <peal-resize-handle> behavioral contract", () => {
+  let domWindow: Window | null = null;
+  let saved: SavedDomGlobals | null = null;
+
+  const installDom = () => {
+    const win = new Window({ url: "https://app.peal.social/studio/posts" });
+    domWindow = win;
+    saved = {
+      window: globalThis.window,
+      document: globalThis.document,
+      customElements: globalThis.customElements,
+      HTMLElement: globalThis.HTMLElement,
+      localStorage: globalThis.localStorage,
+    };
+    Object.defineProperty(globalThis, "window", { value: win, configurable: true, writable: true });
+    Object.defineProperty(globalThis, "document", {
+      value: win.document,
+      configurable: true,
+      writable: true,
+    });
+    Object.defineProperty(globalThis, "customElements", {
+      value: win.customElements,
+      configurable: true,
+      writable: true,
+    });
+    Object.defineProperty(globalThis, "HTMLElement", {
+      value: win.HTMLElement,
+      configurable: true,
+      writable: true,
+    });
+    Object.defineProperty(globalThis, "localStorage", {
+      value: win.localStorage,
+      configurable: true,
+      writable: true,
+    });
+    expect(ensureResizeHandleRegistered()).toBe(true);
+  };
+
+  beforeEach(() => {
+    installDom();
+  });
+
+  afterEach(async () => {
+    if (saved !== null) {
+      Object.defineProperty(globalThis, "window", {
+        value: saved.window,
+        configurable: true,
+        writable: true,
+      });
+      Object.defineProperty(globalThis, "document", {
+        value: saved.document,
+        configurable: true,
+        writable: true,
+      });
+      Object.defineProperty(globalThis, "customElements", {
+        value: saved.customElements,
+        configurable: true,
+        writable: true,
+      });
+      Object.defineProperty(globalThis, "HTMLElement", {
+        value: saved.HTMLElement,
+        configurable: true,
+        writable: true,
+      });
+      Object.defineProperty(globalThis, "localStorage", {
+        value: saved.localStorage,
+        configurable: true,
+        writable: true,
+      });
+      saved = null;
+    }
+    if (domWindow !== null) {
+      await domWindow.happyDOM.abort();
+      domWindow = null;
+    }
+  });
+
+  it("handles out-of-order property setters without clobbering --peal-sidebar-width or mis-clamping stored widths", () => {
+    const doc = domWindow!.document;
+    doc.documentElement.style.setProperty("--peal-sidebar-width", "310px");
+    domWindow!.localStorage.setItem("peal.inspectorWidth", "540");
+
+    // Set cssVar & storageKey BEFORE minWidth/maxWidth/defaultWidth while disconnected
+    const handle = doc.createElement(RESIZE_HANDLE_TAG) as unknown as ResizeHandleEl;
+    handle.cssVar = "--peal-inspector-width";
+    handle.storageKey = "peal.inspectorWidth";
+    // Disconnected element must not mutate :root yet
+    expect(doc.documentElement.style.getPropertyValue("--peal-inspector-width")).toBe("");
+    expect(doc.documentElement.style.getPropertyValue("--peal-sidebar-width")).toBe("310px");
+
+    doc.body.append(handle);
+    // Bounds arrive AFTER connect & AFTER storageKey -> re-reads stored 540px cleanly!
+    handle.minWidth = 300;
+    handle.maxWidth = 600;
+    handle.defaultWidth = 420;
+
+    expect(doc.documentElement.style.getPropertyValue("--peal-inspector-width")).toBe("540px");
+    expect(handle.getAttribute("aria-valuenow")).toBe("540");
+    expect(doc.documentElement.style.getPropertyValue("--peal-sidebar-width")).toBe("310px");
+  });
+
+  it("supports pointer drag (right & left), pointerId filtering, window fallback when capture throws, pointercancel revert, and disconnect cleanup", () => {
+    const win = domWindow!;
+    const doc = win.document;
+
+    const handle = doc.createElement(RESIZE_HANDLE_TAG) as unknown as ResizeHandleEl;
+    handle.minWidth = 300;
+    handle.maxWidth = 600;
+    handle.defaultWidth = 420;
+    handle.storageKey = "peal.inspectorWidth";
+    handle.growDirection = "left";
+    handle.cssVar = "--peal-inspector-width";
+    doc.body.append(handle);
+
+    // Simulate setPointerCapture throwing so window fallback listeners activate
+    handle.setPointerCapture = () => {
+      throw new Error("no capture");
+    };
+
+    // Drag left by 80px with growDirection="left" -> grows from 420 to 500
+    handle.dispatchEvent(
+      new win.PointerEvent("pointerdown", { button: 0, clientX: 500, pointerId: 1 }),
+    );
+    expect(doc.documentElement.getAttribute("data-resizing")).toBe("true");
+
+    // Second pointerdown & foreign pointermove are ignored
+    handle.dispatchEvent(
+      new win.PointerEvent("pointerdown", { button: 0, clientX: 100, pointerId: 2 }),
+    );
+    win.dispatchEvent(new win.PointerEvent("pointermove", { clientX: 900, pointerId: 2 }));
+    expect(doc.documentElement.style.getPropertyValue("--peal-inspector-width")).toBe("420px");
+
+    // Active pointer moves via window fallback outside the 7px strip
+    win.dispatchEvent(new win.PointerEvent("pointermove", { clientX: 420, pointerId: 1 }));
+    expect(doc.documentElement.style.getPropertyValue("--peal-inspector-width")).toBe("500px");
+    expect(handle.getAttribute("aria-valuenow")).toBe("500");
+
+    // Releasing on window finishes drag and persists
+    win.dispatchEvent(new win.PointerEvent("pointerup", { clientX: 420, pointerId: 1 }));
+    expect(doc.documentElement.getAttribute("data-resizing")).toBeNull();
+    expect(win.localStorage.getItem("peal.inspectorWidth")).toBe("500");
+
+    // pointercancel reverts width without persisting
+    handle.dispatchEvent(
+      new win.PointerEvent("pointerdown", { button: 0, clientX: 420, pointerId: 3 }),
+    );
+    win.dispatchEvent(new win.PointerEvent("pointermove", { clientX: 350, pointerId: 3 }));
+    expect(doc.documentElement.style.getPropertyValue("--peal-inspector-width")).toBe("570px");
+    win.dispatchEvent(new win.PointerEvent("pointercancel", { pointerId: 3 }));
+    expect(doc.documentElement.style.getPropertyValue("--peal-inspector-width")).toBe("500px");
+    expect(win.localStorage.getItem("peal.inspectorWidth")).toBe("500");
+    expect(doc.documentElement.getAttribute("data-resizing")).toBeNull();
+
+    // Disconnecting mid-drag clears data-resizing cleanly
+    handle.dispatchEvent(
+      new win.PointerEvent("pointerdown", { button: 0, clientX: 420, pointerId: 4 }),
+    );
+    expect(doc.documentElement.getAttribute("data-resizing")).toBe("true");
+    handle.remove();
+    expect(doc.documentElement.getAttribute("data-resizing")).toBeNull();
+  });
+
+  it("supports keyboard resizing, double-click reset, and preserves user-adjusted width when localStorage throws", () => {
+    const win = domWindow!;
+    const doc = win.document;
+
+    // Make localStorage throw on get/set (private browsing / quota exceeded)
+    Object.defineProperty(globalThis, "localStorage", {
+      value: {
+        getItem: () => {
+          throw new Error("denied");
+        },
+        setItem: () => {
+          throw new Error("denied");
+        },
+      },
+      configurable: true,
+      writable: true,
+    });
+
+    const handle = doc.createElement(RESIZE_HANDLE_TAG) as unknown as ResizeHandleEl;
+    handle.minWidth = 180;
+    handle.maxWidth = 420;
+    handle.defaultWidth = 244;
+    handle.storageKey = "peal.sidebarWidth";
+    handle.growDirection = "right";
+    handle.cssVar = "--peal-sidebar-width";
+    doc.body.append(handle);
+
+    expect(doc.documentElement.style.getPropertyValue("--peal-sidebar-width")).toBe("244px");
+
+    // ArrowRight (+16), Shift+ArrowRight (+48), Home (min), End (max), Enter (default)
+    handle.dispatchEvent(new win.KeyboardEvent("keydown", { key: "ArrowRight" }));
+    expect(doc.documentElement.style.getPropertyValue("--peal-sidebar-width")).toBe("260px");
+
+    // Re-updating defaultWidth after user adjustment must NOT clobber live width even when storage threw
+    handle.defaultWidth = 248;
+    expect(doc.documentElement.style.getPropertyValue("--peal-sidebar-width")).toBe("260px");
+
+    handle.dispatchEvent(new win.KeyboardEvent("keydown", { key: "ArrowRight", shiftKey: true }));
+    expect(doc.documentElement.style.getPropertyValue("--peal-sidebar-width")).toBe("308px");
+
+    handle.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Home" }));
+    expect(doc.documentElement.style.getPropertyValue("--peal-sidebar-width")).toBe("180px");
+
+    handle.dispatchEvent(new win.KeyboardEvent("keydown", { key: "End" }));
+    expect(doc.documentElement.style.getPropertyValue("--peal-sidebar-width")).toBe("420px");
+
+    handle.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Enter" }));
+    expect(doc.documentElement.style.getPropertyValue("--peal-sidebar-width")).toBe("248px");
+
+    handle.dispatchEvent(new win.KeyboardEvent("keydown", { key: "ArrowLeft" }));
+    expect(doc.documentElement.style.getPropertyValue("--peal-sidebar-width")).toBe("232px");
+
+    handle.dispatchEvent(new win.MouseEvent("dblclick"));
+    expect(doc.documentElement.style.getPropertyValue("--peal-sidebar-width")).toBe("248px");
+  });
+});

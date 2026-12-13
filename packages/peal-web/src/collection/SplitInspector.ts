@@ -60,10 +60,26 @@ export const SplitInspector = Html.component({
     Closed: ($) => $.emit(SplitInspectorEvents.RequestedClose()),
     SelectedTab: ($, { id }) => $.emit(SplitInspectorEvents.SelectedTab({ id })),
   },
-  subscriptions: () => [
+  subscriptions: ({ model, props }) => [
     HtmlSubscription.onMediaQuery(DESKTOP_SPLIT_QUERY, (isDesktop) =>
       SplitInspectorMsg.MediaChanged({ isDesktop }),
     ),
+    ...(!model.isDesktop && props.open
+      ? [
+          HtmlSubscription.keySequences(
+            [
+              {
+                key: "i",
+                mod: true,
+                whileModal: true,
+                whileTyping: true,
+                message: SplitInspectorMsg.Closed(),
+              },
+            ],
+            { preventDefault: true },
+          ),
+        ]
+      : []),
   ],
   view: (h, model) => {
     const tabs = h.props.tabs ?? [];
@@ -124,7 +140,7 @@ export const SplitInspector = Html.component({
       if (!h.props.open) {
         return h.span.attr("aria-hidden", "true").class("hidden");
       }
-      return h.div.class("flex min-h-0 shrink-0 items-stretch").children(
+      return h.div.class("flex min-h-0 max-w-[calc(100%-260px)] shrink-0 items-stretch").children(
         ResizeHandle(h, {
           cssVar: "--peal-inspector-width",
           storageKey: "peal.inspectorWidth",
@@ -138,7 +154,7 @@ export const SplitInspector = Html.component({
         h.aside
           .attr("aria-label", h.props.title)
           .class(
-            "mr-2 mb-2 flex w-[var(--peal-inspector-width,420px)] shrink-0 flex-col overflow-hidden " +
+            "mr-2 mb-2 flex w-[var(--peal-inspector-width,420px)] max-w-full shrink-0 flex-col overflow-hidden " +
               "rounded-control border-[0.5px] border-hairline bg-surface-subtle",
           )
           .children(

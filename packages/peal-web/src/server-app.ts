@@ -9,6 +9,7 @@ import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
+import { normalizeCrispWebsiteId } from "#lib/support";
 
 const contentTypes: Readonly<Record<string, string>> = {
   ".css": "text/css; charset=utf-8",
@@ -200,13 +201,14 @@ const proxyApi = (apiBase: string) =>
     ),
   );
 
-const injectCrispMeta = (html: string, crispWebsiteId: string | null): string => {
-  if (crispWebsiteId === null) {
+const injectCrispMeta = (html: string, rawWebsiteId: string | null): string => {
+  const safeId = normalizeCrispWebsiteId(rawWebsiteId);
+  if (safeId === null) {
     return html;
   }
-  const tag = `<meta name="peal-crisp-website-id" content="${crispWebsiteId}" />`;
+  const tag = `<meta name="peal-crisp-website-id" content="${safeId}" />`;
   return html.includes("</head>")
-    ? html.replace("</head>", `  ${tag}\n  </head>`)
+    ? html.replace("</head>", () => `  ${tag}\n  </head>`)
     : `${tag}\n${html}`;
 };
 
@@ -288,15 +290,13 @@ export const makeWebRoutes = (options: {
   readonly apiBase: string;
   readonly clientDir: string;
   readonly crispWebsiteId?: string | null | undefined;
-}) =>
-  Layer.mergeAll(
+}) => {
+  const safeCrispId = normalizeCrispWebsiteId(options.crispWebsiteId);
+  return Layer.mergeAll(
     SecurityHeadersMiddleware,
     HttpRouter.add("GET", "/healthz", HttpServerResponse.jsonUnsafe({ ok: true }, { status: 200 })),
     HttpRouter.add("*", "/api/*", proxyApi(options.apiBase)),
     HttpRouter.add("*", "/api", proxyApi(options.apiBase)),
-    HttpRouter.add(
-      "GET",
-      "/*",
-      serveStaticOrSpa(options.clientDir, options.crispWebsiteId ?? null),
-    ),
+    HttpRouter.add("GET", "/*", serveStaticOrSpa(options.clientDir, safeCrispId)),
   );
+};

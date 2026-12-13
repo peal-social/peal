@@ -4,7 +4,7 @@ import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { Command, UiSchema } from "effect/ui";
-import { Html, HtmlSubscription } from "effect/ui/html";
+import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html";
 import { AlertCircle, ChevronLeft, ChevronRight, Plus } from "lucide";
 import type { PostRow } from "peal-domain-publishing/Post/PostIndex";
 import { PostId } from "peal-domain-shared/Post.id";
@@ -67,6 +67,7 @@ export const normalizeCalendarView = (raw: string | null | undefined): CalendarV
 const MAX_MONTH_PILLS_PER_DAY = 3;
 const FALLBACK_ANCHOR_ISO = "2026-01-01";
 const CALENDAR_WIDE_QUERY = "(width > 640px)";
+const CalendarRegionRef = Html.ref("PostsCalendarRegion", "div");
 
 const TodayDateCommand = Command.make("peal/posts-calendar/TodayDate", {}, () =>
   Effect.map(DateTime.now, (now) => {
@@ -314,9 +315,9 @@ export const PostsCalendarPane = Html.component({
         return $.model;
       }
       const nextIso = formatIsoDate(parsed);
-      return $.evolve({ anchorIso: nextIso, anchorReady: true }).emit(
-        PostsCalendarPaneEvents.ChangedPeriod({ calView: "week", date: nextIso }),
-      );
+      return $.evolve({ anchorIso: nextIso, anchorReady: true })
+        .emit(PostsCalendarPaneEvents.ChangedPeriod({ calView: "week", date: nextIso }))
+        .run(HtmlCommand.Focus.make({ ref: CalendarRegionRef }).pipe(Command.asNoop));
     },
     SelectedPost: ($, { postId }) => {
       const { rows } = extractRowsAndRoster($.queries);
@@ -429,7 +430,12 @@ export const PostsCalendarPane = Html.component({
             timeLabel === ""
               ? undefined
               : h.span
-                  .class("shrink-0 text-[10px] font-medium text-ink-tertiary tabular-nums")
+                  .class(
+                    cn(
+                      "shrink-0 text-[10px] font-medium tabular-nums",
+                      isSelected ? "text-ink-secondary" : "text-ink-tertiary",
+                    ),
+                  )
                   .children(timeLabel),
             h.span.class("min-w-0 flex-1 truncate font-medium").children(title),
           );
@@ -467,7 +473,12 @@ export const PostsCalendarPane = Html.component({
               timeLabel === ""
                 ? undefined
                 : h.span
-                    .class("shrink-0 text-[11px] text-ink-tertiary tabular-nums")
+                    .class(
+                      cn(
+                        "shrink-0 text-[11px] tabular-nums",
+                        isSelected ? "text-ink-secondary" : "text-ink-tertiary",
+                      ),
+                    )
                     .children(timeLabel),
             ),
           h.p
@@ -476,7 +487,12 @@ export const PostsCalendarPane = Html.component({
           channel === null
             ? undefined
             : h.div
-                .class("flex min-w-0 items-center gap-1 text-[11px] text-ink-tertiary")
+                .class(
+                  cn(
+                    "flex min-w-0 items-center gap-1 text-[11px]",
+                    isSelected ? "text-ink-secondary" : "text-ink-tertiary",
+                  ),
+                )
                 .children(
                   BadgeDot(h, channel.color),
                   h.span.class("min-w-0 truncate").children(channel.label),
@@ -514,8 +530,9 @@ export const PostsCalendarPane = Html.component({
 
     const renderMonthGrid = () =>
       h.div
-        .attrs({ role: "region", "aria-label": periodHeading })
-        .class("flex min-h-0 flex-1 flex-col overflow-x-auto")
+        .ref(CalendarRegionRef)
+        .attrs({ role: "region", "aria-label": periodHeading, tabindex: "-1" })
+        .class("flex min-h-0 flex-1 flex-col overflow-x-auto outline-none")
         .children(
           h.div.class("flex min-h-0 min-w-[700px] flex-1 flex-col overflow-hidden").children(
             h.div
@@ -572,7 +589,13 @@ export const PostsCalendarPane = Html.component({
                       ...visiblePills.map((post) => renderPostPill(post, true)),
                       overflowCount > 0
                         ? h.button
-                            .attrs({ type: "button" })
+                            .attrs({
+                              type: "button",
+                              "aria-label": t("calendar.morePostsOn", {
+                                count: overflowCount,
+                                date: formatFullDate(day.utcMidnightMs),
+                              }),
+                            })
                             .class(
                               "w-fit cursor-pointer rounded px-1.5 py-0.5 text-[11px] font-medium " +
                                 "text-ink-tertiary hover:bg-surface-active hover:text-ink-primary",
@@ -589,8 +612,9 @@ export const PostsCalendarPane = Html.component({
 
     const renderWeekGrid = () =>
       h.div
-        .attrs({ role: "region", "aria-label": periodHeading })
-        .class("flex min-h-0 flex-1 flex-col overflow-x-auto")
+        .ref(CalendarRegionRef)
+        .attrs({ role: "region", "aria-label": periodHeading, tabindex: "-1" })
+        .class("flex min-h-0 flex-1 flex-col overflow-x-auto outline-none")
         .children(
           h.div.class("grid min-h-0 min-w-[840px] flex-1 grid-cols-7 overflow-y-auto").children(
             ...days.map((day, index) => {
@@ -647,6 +671,18 @@ export const PostsCalendarPane = Html.component({
           ),
         );
 
+    const renderLoadMoreButton = () =>
+      loadMoreState !== undefined && loadMoreState._tag !== "End"
+        ? h.div.class("flex shrink-0 items-center justify-center px-3 py-2").children(
+            Button(h, {
+              variant: "pill",
+              size: "pill",
+              loading: loadMoreState._tag === "Loading",
+              onPress: PostsCalendarPaneMsg.LoadedMore(),
+            }).children(t("calendar.loadMore")),
+          )
+        : undefined;
+
     const renderMobileAgenda = () => {
       const agendaDays = days.filter((day) => {
         const count = (postsByDay.get(day.iso) ?? []).length;
@@ -684,13 +720,15 @@ export const PostsCalendarPane = Html.component({
                       }),
                     }).children(t("posts.new")),
             }),
+            renderLoadMoreButton(),
           );
       }
 
       return h.div
-        .attrs({ role: "region", "aria-label": periodHeading })
+        .ref(CalendarRegionRef)
+        .attrs({ role: "region", "aria-label": periodHeading, tabindex: "-1" })
         .class(
-          "flex flex-1 flex-col gap-2 overflow-y-auto px-2 py-2 pb-[calc(5.5rem+env(safe-area-inset-bottom))]",
+          "flex flex-1 flex-col gap-2 overflow-y-auto px-2 py-2 pb-[calc(5.5rem+env(safe-area-inset-bottom))] outline-none",
         )
         .children(
           ...agendaDays.map((day) => {
@@ -708,10 +746,10 @@ export const PostsCalendarPane = Html.component({
                     h.div
                       .class("flex items-center gap-2")
                       .children(
-                        h.span
+                        h.h3
                           .class(
                             cn(
-                              "text-xs font-medium",
+                              "m-0 text-xs font-medium",
                               isToday ? "text-brand-soft-foreground" : "text-ink-primary",
                             ),
                           )
@@ -731,6 +769,7 @@ export const PostsCalendarPane = Html.component({
                       .children(...dayPosts.map((post) => renderPostPill(post, false))),
               );
           }),
+          renderLoadMoreButton(),
         );
     };
 
@@ -747,8 +786,8 @@ export const PostsCalendarPane = Html.component({
       // Calendar period toolbar: heading + count (left), Month/Week + < Today > (right)
       h.div
         .class(
-          "flex h-10 shrink-0 items-center justify-between gap-2 border-t-[0.5px] border-b-[0.5px] " +
-            "border-hairline bg-canvas px-3 select-none",
+          "flex min-h-10 shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1.5 " +
+            "border-t-[0.5px] border-b-[0.5px] border-hairline bg-canvas px-3 py-1.5 select-none",
         )
         .children(
           h.div
@@ -769,6 +808,7 @@ export const PostsCalendarPane = Html.component({
                 Button(h, {
                   variant: h.props.calView === "month" ? "pill-active" : "pill-ghost",
                   size: "pill-compact",
+                  class: "mobile:h-8 [@media(pointer:coarse)]:h-8",
                   onPress: PostsCalendarPaneMsg.SelectedView({ view: "month" }),
                 })
                   .attr("aria-pressed", h.props.calView === "month" ? "true" : "false")
@@ -776,6 +816,7 @@ export const PostsCalendarPane = Html.component({
                 Button(h, {
                   variant: h.props.calView === "week" ? "pill-active" : "pill-ghost",
                   size: "pill-compact",
+                  class: "mobile:h-8 [@media(pointer:coarse)]:h-8",
                   onPress: PostsCalendarPaneMsg.SelectedView({ view: "week" }),
                 })
                   .attr("aria-pressed", h.props.calView === "week" ? "true" : "false")
@@ -785,6 +826,7 @@ export const PostsCalendarPane = Html.component({
               Button(h, {
                 variant: "pill-ghost",
                 size: "icon-xs",
+                class: "mobile:size-8 [@media(pointer:coarse)]:size-8",
                 onPress: PostsCalendarPaneMsg.SteppedPeriod({ delta: -1 }),
               })
                 .attr("aria-label", t("calendar.previous"))
@@ -797,6 +839,7 @@ export const PostsCalendarPane = Html.component({
               Button(h, {
                 variant: "pill-ghost",
                 size: "icon-xs",
+                class: "mobile:size-8 [@media(pointer:coarse)]:size-8",
                 onPress: PostsCalendarPaneMsg.SteppedPeriod({ delta: 1 }),
               })
                 .attr("aria-label", t("calendar.next"))
@@ -822,27 +865,20 @@ export const PostsCalendarPane = Html.component({
               .attrs({ role: "alert" })
               .class("flex flex-1 items-center justify-center p-8 text-xs text-danger-text")
               .children(t("calendar.error.load"))
-          : h.div.class("flex min-h-0 flex-1 flex-col overflow-hidden").children(
-              model.isWide
-                ? h.props.calView === "week"
-                  ? renderWeekGrid()
-                  : renderMonthGrid()
-                : renderMobileAgenda(),
-              loadMoreState !== undefined && loadMoreState._tag !== "End"
-                ? h.div
-                    .class(
-                      "flex shrink-0 items-center justify-center border-t-[0.5px] border-hairline bg-canvas px-3 py-2",
-                    )
-                    .children(
-                      Button(h, {
-                        variant: "pill",
-                        size: "pill",
-                        loading: loadMoreState._tag === "Loading",
-                        onPress: PostsCalendarPaneMsg.LoadedMore(),
-                      }).children(t("calendar.loadMore")),
-                    )
-                : undefined,
-            ),
+          : h.div
+              .class("flex min-h-0 flex-1 flex-col overflow-hidden")
+              .children(
+                model.isWide
+                  ? h.props.calView === "week"
+                    ? renderWeekGrid()
+                    : renderMonthGrid()
+                  : renderMobileAgenda(),
+                model.isWide && loadMoreState !== undefined && loadMoreState._tag !== "End"
+                  ? h.div
+                      .class("shrink-0 border-t-[0.5px] border-hairline bg-canvas")
+                      .children(renderLoadMoreButton())
+                  : undefined,
+              ),
     );
   },
 });

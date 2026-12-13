@@ -486,6 +486,7 @@ export const PostsScreen = Html.component({
     displayOpen: false,
     composerOpen: false,
     composerDefaultScheduleAt: null,
+    activeCalendarTitle: null,
     pendingInspectorActions: [],
     errorBanner: null,
     handledDenial: null,
@@ -643,7 +644,10 @@ export const PostsScreen = Html.component({
         : base;
     },
     ClosedInspector: ($) =>
-      $.evolve({ inspectorOpen: false }).send(PostPreviewProvider, PostPreviewMessage.Cleared()),
+      $.evolve({ inspectorOpen: false, activeCalendarTitle: null }).send(
+        PostPreviewProvider,
+        PostPreviewMessage.Cleared(),
+      ),
     OpenedComposer: ($, { defaultScheduleAt }) => {
       const step = $.evolve({
         composerOpen: true,
@@ -754,7 +758,11 @@ export const PostsScreen = Html.component({
       const { rows, roster } = extractRowsAndRoster($.queries);
       const { state, previewAction } = reconcileVisibility(
         $.model.activeId,
-        { ...$.model, display: { ...$.model.display, layout: nextLayout } },
+        {
+          ...$.model,
+          activeCalendarTitle: nextLayout === "calendar" ? $.model.activeCalendarTitle : null,
+          display: { ...$.model.display, layout: nextLayout },
+        },
         rows,
         roster,
       );
@@ -833,7 +841,7 @@ export const PostsScreen = Html.component({
     ActivatedRow: ($, { id }) => {
       const { rows } = extractRowsAndRoster($.queries);
       const row = rows.find((item) => item.postId === id) ?? null;
-      const base = $.evolve({ activeId: id, inspectorOpen: true });
+      const base = $.evolve({ activeId: id, activeCalendarTitle: null, inspectorOpen: true });
       return row === null
         ? base
         : base.send(PostPreviewProvider, PostPreviewMessage.SetPreview({ post: row }));
@@ -1098,7 +1106,6 @@ export const PostsScreen = Html.component({
           {
             key: "i",
             mod: true,
-            whileModal: model.inspectorOpen && !model.filterOpen && !model.displayOpen,
             whileTyping: true,
             message: PostsScreenMsg.ToggledInspector(),
           },
@@ -1146,15 +1153,16 @@ export const PostsScreen = Html.component({
     const listLoadingInitial = listRes._tag === "Initial" && listRes.waiting;
     const loadMoreState = listData?.more;
     const loadMoreFailed = loadMoreState !== undefined && loadMoreState._tag === "Failed";
+    const showAlertInInspector = model.inspectorOpen && resolvedInspectedPostId !== undefined;
     const listAlert =
       !isCalendarLayout && listFailedWithoutCache
         ? t("posts.error.load")
         : !isCalendarLayout && loadMoreFailed
           ? t("posts.error.loadMore")
           : null;
-    const alertText = model.inspectorOpen ? listAlert : (model.errorBanner ?? listAlert);
-    const alertDismissible = !model.inspectorOpen && model.errorBanner !== null;
-    const inspectorAlert = model.inspectorOpen ? model.errorBanner : null;
+    const alertText = showAlertInInspector ? listAlert : (model.errorBanner ?? listAlert);
+    const alertDismissible = !showAlertInInspector && model.errorBanner !== null;
+    const inspectorAlert = showAlertInInspector ? model.errorBanner : null;
 
     const renderAlertBanner = (message: string, dismissible: boolean, marginClass: string) =>
       h.div
@@ -1236,7 +1244,7 @@ export const PostsScreen = Html.component({
       }),
       CollectionHeader(h, {
         title: t("posts.title"),
-        count: filteredPosts.length,
+        ...(isCalendarLayout ? {} : { count: filteredPosts.length }),
         favorite: model.favorite,
         onToggleFavorite: PostsScreenMsg.ToggledFavorite(),
         onNotifications: PostsScreenMsg.OpenedPalette(),
@@ -1618,9 +1626,14 @@ export const PostsScreen = Html.component({
                     .class("m-0 py-8 text-center text-xs text-ink-tertiary")
                     .children(t("collection.inspector.empty"))
                 : h.div.class("flex flex-col gap-3").children(
-                    inspectorAlert === null
-                      ? undefined
-                      : renderAlertBanner(inspectorAlert, true, ""),
+                    h.div
+                      .attrs({ "aria-live": "assertive", "aria-atomic": "true" })
+                      .class(inspectorAlert === null ? "sr-only" : undefined)
+                      .children(
+                        inspectorAlert === null
+                          ? undefined
+                          : renderAlertBanner(inspectorAlert, true, ""),
+                      ),
                     PostInspectorPanel(h, {
                       key: `post-inspector-${resolvedInspectedPostId}`,
                       props: {
