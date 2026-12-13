@@ -424,15 +424,27 @@ describe("peal-web WorkspaceGate and live PostsScreen", () => {
             .expect(HtmlLocator.role("button", { name: /Page two architecture deep dive/u }))
             .toHaveCount(1);
 
-          // 2b. Unified Collection keyboard shortcuts: Cmd+A selects all visible rows, Esc clears, Shift+ArrowDown extends range
+          // 2b. Unified Collection keyboard shortcuts: Cmd+A selects all visible rows, surfaces `⌘ Actions` pill (no direct red Delete button), and opens contextual bulk actions in Command Palette
           yield* play.press("a", { meta: true });
-          yield* play.expect(HtmlLocator.role("region", { name: "2 selected" })).toHaveCount(1);
-          yield* play.press("Escape");
-          yield* play.expect(HtmlLocator.role("region", { name: "2 selected" })).toHaveCount(0);
+          const selRegion = HtmlLocator.role("region", { name: "2 selected" });
+          yield* play.expect(selRegion).toHaveCount(1);
+          yield* play
+            .expect(Locator.inside(selRegion, HtmlLocator.role("button", { name: "Actions" })))
+            .toHaveCount(1);
+          yield* play
+            .expect(Locator.inside(selRegion, HtmlLocator.role("button", { name: "Delete" })))
+            .toHaveCount(0);
+          yield* play.click(
+            Locator.inside(selRegion, HtmlLocator.role("button", { name: "Actions" })),
+          );
+          yield* play.expect(HtmlLocator.role("group", { name: "2 posts" })).toHaveCount(1);
+          yield* play.expect(HtmlLocator.role("option", { name: /Delete post/u })).toHaveCount(1);
+          yield* play.click(HtmlLocator.role("option", { name: /Clear selection/u }));
+          yield* play.expect(selRegion).toHaveCount(0);
           yield* play.press("ArrowDown", { shift: true });
-          yield* play.expect(HtmlLocator.role("region", { name: "2 selected" })).toHaveCount(1);
+          yield* play.expect(selRegion).toHaveCount(1);
           yield* play.press("Escape");
-          yield* play.expect(HtmlLocator.role("region", { name: "2 selected" })).toHaveCount(0);
+          yield* play.expect(selRegion).toHaveCount(0);
 
           // 3. Clicking a row opens SplitInspector showing full PublishingUI.Details body + Approve action
           yield* play.click(

@@ -25,7 +25,12 @@ import { PostsScreen } from "#screens/PostsScreen";
 import { SettingsScreen } from "#screens/SettingsScreen";
 import { UpcomingSectionScreen } from "#screens/UpcomingSectionScreen";
 import { AppShell } from "#shell/AppShell";
-import { ComposeUiProvider, ShellUiProvider, WorkspaceSummarySchema } from "#shell/providers";
+import {
+  ComposeUiProvider,
+  SelectionActionsProvider,
+  ShellUiProvider,
+  WorkspaceSummarySchema,
+} from "#shell/providers";
 import {
   AccessUI,
   ChannelPreviewProvider,
@@ -523,26 +528,30 @@ const WorkspaceShellViewInner = Html.component({
         ComposeUiProvider(h, {
           key: "compose-ui-provider",
           view: () =>
-            PostPreviewProvider(h, {
-              key: `post-preview-provider-${h.props.workspaceId}`,
+            SelectionActionsProvider(h, {
+              key: `selection-actions-provider-${h.props.workspaceId}`,
               view: () =>
-                ChannelPreviewProvider(h, {
-                  key: `channel-preview-provider-${h.props.workspaceId}`,
+                PostPreviewProvider(h, {
+                  key: `post-preview-provider-${h.props.workspaceId}`,
                   view: () =>
-                    InboxUnreadProvider(h, {
-                      key: `inbox-unread-provider-${h.props.workspaceId}`,
+                    ChannelPreviewProvider(h, {
+                      key: `channel-preview-provider-${h.props.workspaceId}`,
                       view: () =>
-                        AppShell(h, {
-                          key: "app-shell",
-                          props: {
-                            workspace: h.props.workspaceSlug,
-                            activeSection: h.props.activeSection,
-                            unreadInbox: false,
-                            workspaces: h.props.workspaces,
-                          },
-                          slots: {
-                            main: renderActiveScreen(),
-                          },
+                        InboxUnreadProvider(h, {
+                          key: `inbox-unread-provider-${h.props.workspaceId}`,
+                          view: () =>
+                            AppShell(h, {
+                              key: "app-shell",
+                              props: {
+                                workspace: h.props.workspaceSlug,
+                                activeSection: h.props.activeSection,
+                                unreadInbox: false,
+                                workspaces: h.props.workspaces,
+                              },
+                              slots: {
+                                main: renderActiveScreen(),
+                              },
+                            }),
                         }),
                     }),
                 }),

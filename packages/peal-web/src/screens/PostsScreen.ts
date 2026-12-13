@@ -45,6 +45,7 @@ import {
   collectionShortcuts,
   extendSelectionStep,
   selectAllVisibleIds,
+  SelectionActionsBridge,
   selectRangeIds,
   toggleSelectedId,
 } from "#collection/selection";
@@ -1633,17 +1634,49 @@ export const PostsScreen = Html.component({
           }),
           renderPostsBody(),
           !isCalendarLayout &&
+            SelectionActionsBridge(h, {
+              key: "posts-selection-actions-bridge",
+              props: {
+                context:
+                  visibleSelected.length === 0
+                    ? null
+                    : {
+                        section: "posts",
+                        count: visibleSelected.length,
+                        groupLabel: t("collection.selection.postsGroup", {
+                          count: visibleSelected.length,
+                        }),
+                        actions: [
+                          {
+                            id: "delete",
+                            label: t("posts.action.delete"),
+                            destructive: true,
+                          },
+                          {
+                            id: "clear",
+                            label: t("collection.selection.clear"),
+                            shortcut: ["Esc"],
+                          },
+                        ],
+                      },
+              },
+              onEmit: {
+                Triggered: ({ actionId }) => {
+                  if (actionId === "delete") {
+                    return PostsScreenMsg.DeletedSelected();
+                  }
+                  if (actionId === "clear") {
+                    return PostsScreenMsg.ClearedSelection();
+                  }
+                  return undefined;
+                },
+              },
+            }),
+          !isCalendarLayout &&
             SelectionBar(h, {
               count: visibleSelected.length,
+              onOpenActions: PostsScreenMsg.OpenedPalette(),
               onClear: PostsScreenMsg.ClearedSelection(),
-              actions: [
-                {
-                  id: "delete",
-                  label: t("common.delete"),
-                  destructive: true,
-                  onPress: PostsScreenMsg.DeletedSelected(),
-                },
-              ],
             }),
         ),
         SplitInspector(h, {

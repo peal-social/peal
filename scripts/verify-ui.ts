@@ -433,6 +433,214 @@ const main = async () => {
       }
     });
 
+    const assertContract = (label: string, ok: boolean, detail: string) => {
+      if (ok) {
+        console.log(`  PASS contract [${label}]`);
+      } else {
+        failures += 1;
+        console.error(`  FAIL contract [${label}]: ${detail}`);
+      }
+    };
+
+    // Navigate back to desktop Dark Posts to run automated interaction & layout parity contracts
+    runCdt(["resize_page", String(pageId), "1440", "900"]);
+    evalPage(
+      pageId,
+      `() => {
+        localStorage.setItem('peal.theme', 'dark');
+        document.documentElement.classList.add('dark');
+        document.documentElement.dataset.theme = 'dark';
+        window.history.pushState({}, '', '/north-studio/posts');
+        window.dispatchEvent(new PopStateEvent('popstate'));
+        return true;
+      }`
+    );
+    await Bun.sleep(600);
+
+    // Contract 1: Cmd+A -> `⌘ Actions` selection bar (no red Delete button on bar) + connected selected row radii + contextual Command Palette bulk actions
+    runCdt(["press_key", String(pageId), "Meta+a"]);
+    await Bun.sleep(300);
+
+    const selAudit = evalPage(
+      pageId,
+      `() => {
+        const region = document.querySelector('[role="region"][aria-label*="selected"]');
+        const buttons = region ? [...region.querySelectorAll('button')].map((b) => b.textContent?.trim() || b.getAttribute('aria-label')) : [];
+        const selectedRows = [...document.querySelectorAll('[data-selected="true"]')];
+        const firstRadius = selectedRows[0] ? getComputedStyle(selectedRows[0]).borderRadius : '';
+        const secondRadius = selectedRows[1] ? getComputedStyle(selectedRows[1]).borderRadius : '';
+        return {
+          hasRegion: region !== null,
+          hasActionsPill: buttons.some((t) => t === 'Actions'),
+          hasRawDeleteOnBar: buttons.some((t) => t === 'Delete'),
+          connectedRadii: selectedRows.length < 2 || (firstRadius.endsWith('0px 0px') && (secondRadius === '0px' || secondRadius.startsWith('0px 0px'))),
+          firstRadius,
+          secondRadius,
+        };
+      }`
+    );
+
+    assertContract(
+      "cmd-a-selection-bar",
+      selAudit.includes('"hasRegion":true') &&
+        selAudit.includes('"hasActionsPill":true') &&
+        selAudit.includes('"hasRawDeleteOnBar":false'),
+      selAudit
+    );
+    assertContract(
+      "connected-selected-row-radii",
+      selAudit.includes('"connectedRadii":true'),
+      selAudit
+    );
+
+    runCdt([
+      "take_screenshot",
+      String(pageId),
+      `--filePath=${path.resolve(outDir, "parity-cmd-a-bar.png")}`,
+    ]);
+
+    evalPage(
+      pageId,
+      `() => {
+        const region = document.querySelector('[role="region"][aria-label*="selected"]');
+        const actionsBtn = region && [...region.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Actions');
+        actionsBtn?.click();
+        return actionsBtn !== null;
+      }`
+    );
+    await Bun.sleep(300);
+
+    const paletteAudit = evalPage(
+      pageId,
+      `() => {
+        const dialog = document.querySelector('[role="dialog"]');
+        const text = dialog?.textContent ?? '';
+        const hasPostsGroup = /\\d+ posts/.test(text);
+        const hasDeleteOption = text.includes('Delete post');
+        const hasNoisyEscBadge = dialog?.querySelector('input')?.parentElement?.querySelector('kbd') !== null;
+        return { hasDialog: dialog !== null, hasPostsGroup, hasDeleteOption, hasNoisyEscBadge };
+      }`
+    );
+
+    assertContract(
+      "cmd-actions-contextual-palette",
+      paletteAudit.includes('"hasDialog":true') &&
+        paletteAudit.includes('"hasPostsGroup":true') &&
+        paletteAudit.includes('"hasDeleteOption":true') &&
+        paletteAudit.includes('"hasNoisyEscBadge":false'),
+      paletteAudit
+    );
+
+    runCdt([
+      "take_screenshot",
+      String(pageId),
+      `--filePath=${path.resolve(outDir, "parity-cmd-actions-palette.png")}`,
+    ]);
+    runCdt(["press_key", String(pageId), "Escape"]);
+    await Bun.sleep(200);
+    runCdt(["press_key", String(pageId), "Escape"]);
+    await Bun.sleep(200);
+
+    // Contract 2: Header CTA shows `+ New post` label on desktop, sidebar omits bottom Settings link, workspace chevron hidden at rest
+    const chromeAudit = evalPage(
+      pageId,
+      `() => {
+        const newBtn = [...document.querySelectorAll('main header button')].find((b) => b.getAttribute('aria-label') === 'New post');
+        const sidebarNav = document.querySelector('nav[aria-label="Workspace navigation"]');
+        const hasBottomSettingsLink = sidebarNav ? [...sidebarNav.querySelectorAll('a')].some((a) => a.textContent?.trim() === 'Settings') : false;
+        const wsBtn = document.querySelector('button[aria-label="Workspace menu"]');
+        const wsChevron = wsBtn?.querySelector('svg');
+        const chevronHidden = wsChevron ? Number(getComputedStyle(wsChevron).opacity) === 0 : true;
+        return {
+          newPostHasLabel: newBtn ? newBtn.textContent?.includes('New post') === true : false,
+          hasBottomSettingsLink,
+          chevronHidden,
+        };
+      }`
+    );
+
+    assertContract(
+      "chrome-header-cta-and-sidebar",
+      chromeAudit.includes('"newPostHasLabel":true') &&
+        chromeAudit.includes('"hasBottomSettingsLink":false') &&
+        chromeAudit.includes('"chevronHidden":true'),
+      chromeAudit
+    );
+
+    // Contract 3: Cmd+/ opens right-anchored searchable Shortcuts sheet
+    runCdt(["press_key", String(pageId), "Meta+/"]);
+    await Bun.sleep(300);
+
+    const shortcutsAudit = evalPage(
+      pageId,
+      `() => {
+        const dialog = document.querySelector('[role="dialog"]');
+        const rect = dialog?.getBoundingClientRect();
+        const search = dialog?.querySelector('input[type="search"]');
+        return {
+          rightAnchored: rect !== undefined && rect.right >= window.innerWidth - 16 && rect.width <= 380,
+          hasSearch: search !== null,
+        };
+      }`
+    );
+
+    assertContract(
+      "floating-right-shortcuts-sheet",
+      shortcutsAudit.includes('"rightAnchored":true') &&
+        shortcutsAudit.includes('"hasSearch":true'),
+      shortcutsAudit
+    );
+    runCdt(["press_key", String(pageId), "Escape"]);
+    await Bun.sleep(200);
+
+    // Contract 4: `?` opens Help & resources dialog (not Shortcuts directly)
+    runCdt(["press_key", String(pageId), "?"]);
+    await Bun.sleep(300);
+
+    const helpAudit = evalPage(
+      pageId,
+      `() => {
+        const dialog = document.querySelector('[role="dialog"]');
+        const text = dialog?.textContent ?? '';
+        return { isHelpMenu: text.includes('Help & resources') && text.includes('Docs') && text.includes('Keyboard shortcuts') };
+      }`
+    );
+
+    assertContract(
+      "question-mark-help-menu",
+      helpAudit.includes('"isHelpMenu":true'),
+      helpAudit
+    );
+    runCdt(["press_key", String(pageId), "Escape"]);
+    await Bun.sleep(200);
+
+    // Contract 5: Two-pane Preferences modal + zero permanent inline forms on Settings Publishing
+    evalPage(
+      pageId,
+      `() => {
+        window.history.pushState({}, '', '/north-studio/settings?view=publishing');
+        window.dispatchEvent(new PopStateEvent('popstate'));
+        return true;
+      }`
+    );
+    await Bun.sleep(500);
+
+    const settingsAudit = evalPage(
+      pageId,
+      `() => {
+        const mainForms = document.querySelectorAll('main form').length;
+        const hasAccountTab = [...document.querySelectorAll('nav[aria-label="Settings"] button')].some((b) => b.textContent?.trim() === 'Notifications');
+        return { mainForms, hasAccountTab };
+      }`
+    );
+
+    assertContract(
+      "calm-settings-no-inline-forms",
+      settingsAudit.includes('"mainForms":0') &&
+        settingsAudit.includes('"hasAccountTab":false'),
+      settingsAudit
+    );
+
     const consoleOut = runCdt([
       "list_console_messages",
       String(pageId),

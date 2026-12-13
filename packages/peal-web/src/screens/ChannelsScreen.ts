@@ -62,6 +62,7 @@ import {
   collectionShortcuts,
   extendSelectionStep,
   selectAllVisibleIds,
+  SelectionActionsBridge,
   selectRangeIds,
   toggleSelectedId,
 } from "#collection/selection";
@@ -2729,27 +2730,62 @@ export const ChannelsScreen = Html.component({
             },
           }),
           renderCollectionBody(),
+          SelectionActionsBridge(h, {
+            key: "channels-selection-actions-bridge",
+            props: {
+              context:
+                visibleSelected.length === 0
+                  ? null
+                  : {
+                      section: "channels",
+                      count: visibleSelected.length,
+                      groupLabel: t("collection.selection.channelsGroup", {
+                        count: visibleSelected.length,
+                      }),
+                      actions: [
+                        {
+                          id: "disable",
+                          label: t("channels.action.disable"),
+                        },
+                        {
+                          id: "enable",
+                          label: t("channels.action.enable"),
+                        },
+                        {
+                          id: "disconnect",
+                          label: t("channels.action.disconnect"),
+                          destructive: true,
+                        },
+                        {
+                          id: "clear",
+                          label: t("collection.selection.clear"),
+                          shortcut: ["Esc"],
+                        },
+                      ],
+                    },
+            },
+            onEmit: {
+              Triggered: ({ actionId }) => {
+                if (actionId === "disable") {
+                  return ChannelsScreenMsg.DisabledSelected();
+                }
+                if (actionId === "enable") {
+                  return ChannelsScreenMsg.EnabledSelected();
+                }
+                if (actionId === "disconnect") {
+                  return ChannelsScreenMsg.DisconnectedSelected();
+                }
+                if (actionId === "clear") {
+                  return ChannelsScreenMsg.ClearedSelection();
+                }
+                return undefined;
+              },
+            },
+          }),
           SelectionBar(h, {
             count: visibleSelected.length,
+            onOpenActions: ChannelsScreenMsg.OpenedPalette(),
             onClear: ChannelsScreenMsg.ClearedSelection(),
-            actions: [
-              {
-                id: "disable",
-                label: t("channels.action.disable"),
-                onPress: ChannelsScreenMsg.DisabledSelected(),
-              },
-              {
-                id: "enable",
-                label: t("channels.action.enable"),
-                onPress: ChannelsScreenMsg.EnabledSelected(),
-              },
-              {
-                id: "disconnect",
-                label: t("channels.action.disconnect"),
-                destructive: true,
-                onPress: ChannelsScreenMsg.DisconnectedSelected(),
-              },
-            ],
           }),
         ),
         SplitInspector(h, {

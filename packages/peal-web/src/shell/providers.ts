@@ -3,6 +3,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { Command, Component, UiSchema } from "effect/ui";
 import { PersistTheme, readDocumentTheme, ThemeModeSchema } from "#lib/theme";
+import { WorkspaceSectionSchema } from "#routes";
 import {
   DEFAULT_SIDEBAR_CONFIG,
   normalizeSidebarConfig,
@@ -583,5 +584,73 @@ export const ComposeUiProvider = Component.define({
     RequestCompose: ($) => $.evolve({ pendingOpen: true }),
 
     Consumed: ($) => $.evolve({ pendingOpen: false }),
+  },
+});
+
+export const SelectionActionSpecSchema = Schema.Struct({
+  id: Schema.String,
+  label: Schema.String,
+  destructive: Schema.optionalKey(Schema.Boolean),
+  shortcut: Schema.optionalKey(Schema.Array(Schema.String)),
+});
+
+export type SelectionActionSpec = typeof SelectionActionSpecSchema.Type;
+
+export const SelectionContextSchema = Schema.Struct({
+  section: WorkspaceSectionSchema,
+  groupLabel: Schema.String,
+  count: Schema.Finite,
+  actions: Schema.Array(SelectionActionSpecSchema),
+});
+
+export type SelectionContext = typeof SelectionContextSchema.Type;
+
+export const SelectionActionsMessage = UiSchema.TaggedEnum({
+  SetContext: { context: Schema.NullOr(SelectionContextSchema) },
+  TriggerAction: { actionId: Schema.String },
+  ConsumeAction: {},
+});
+
+/**
+ * Dedicated zero-blast-radius provider linking active collection selections
+ * (`SelectionBar` `⌘ Actions` & `⌘K` Command Palette) to the active screen's
+ * bulk mutations without ever re-rendering unrelated shell chrome or screens.
+ */
+export const SelectionActionsProvider = Component.define({
+  name: "SelectionActionsProvider",
+  restore: false,
+  model: Schema.Struct({
+    context: Schema.NullOr(SelectionContextSchema),
+    pendingAction: Schema.NullOr(
+      Schema.Struct({
+        seq: Schema.Finite,
+        actionId: Schema.String,
+      }),
+    ),
+    seq: Schema.Finite,
+  }),
+  message: SelectionActionsMessage,
+  shares: {
+    value: ({ model }) => ({
+      context: model.context,
+      pendingAction: model.pendingAction,
+    }),
+    receives: ["SetContext", "TriggerAction", "ConsumeAction"],
+  },
+}).make({
+  init: () => ({ context: null, pendingAction: null, seq: 0 }),
+  update: {
+    SetContext: ($, { context }) => $.evolve({ context }),
+
+    TriggerAction: ($, { actionId }) => {
+      const nextSeq = $.model.seq + 1;
+      return $.evolve({
+        seq: nextSeq,
+        pendingAction: { seq: nextSeq, actionId },
+      });
+    },
+
+    ConsumeAction: ($) =>
+      $.model.pendingAction === null ? $.model : $.evolve({ pendingAction: null }),
   },
 });

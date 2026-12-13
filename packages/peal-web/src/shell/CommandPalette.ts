@@ -6,6 +6,7 @@ import fuzzysort from "fuzzysort";
 import {
   ArrowRightLeft,
   Calendar,
+  Command as CommandIcon,
   FileEdit,
   Keyboard,
   LogOut,
@@ -15,6 +16,7 @@ import {
   SlidersHorizontal,
   SquarePen,
   Sun,
+  Trash2,
 } from "lucide";
 import { AuthMessage, AuthProvider } from "#auth/AuthProvider";
 import { cn } from "#lib/cn";
@@ -25,11 +27,15 @@ import { DESKTOP_SIDEBAR_QUERY } from "#shell/Navigation";
 import {
   ComposeUiMessage,
   ComposeUiProvider,
+  SelectionActionsMessage,
+  SelectionActionsProvider,
+  SelectionContextSchema,
   ShellUiMessage,
   ShellUiProvider,
   ThemeMessage,
   ThemeProvider,
   WorkspaceSummarySchema,
+  type SelectionContext,
 } from "#shell/providers";
 import { isHomeWorkspaceSection, workspaceSections } from "#shell/sections";
 import { Combobox, ComboboxGroup, ComboboxGroupLabel, ComboboxList } from "#ui/combobox";
@@ -50,7 +56,9 @@ interface PaletteAction {
   readonly group: string;
   readonly shortcut?: readonly string[] | undefined;
   readonly iconNode: typeof Search;
+  readonly destructive?: boolean | undefined;
   readonly kind:
+    | { readonly _tag: "SelectionAction"; readonly actionId: string }
     | { readonly _tag: "Navigate"; readonly section: WorkspaceSection }
     | {
         readonly _tag: "OpenPostsView";
@@ -219,13 +227,28 @@ const catalogFor = (
   canToggleSidebar: boolean,
   currentWorkspace: string,
   workspaces: ReadonlyArray<{ readonly slug: string; readonly name: string }>,
+  selectionContext: SelectionContext | null,
 ): ReadonlyArray<PaletteAction> => {
   const base = baseCatalogFor(isDark, isSignedIn, canToggleSidebar);
   const others = workspaces.filter((ws) => ws.slug !== currentWorkspace);
-  if (others.length === 0) {
+  const selectionActions: ReadonlyArray<PaletteAction> =
+    selectionContext === null || selectionContext.count <= 0
+      ? []
+      : selectionContext.actions.map((item): PaletteAction => ({
+          id: `sel:${item.id}`,
+          label: item.label,
+          keywords: `${selectionContext.groupLabel} ${item.label} bulk selection actions`,
+          group: selectionContext.groupLabel,
+          ...(item.shortcut === undefined ? {} : { shortcut: item.shortcut }),
+          iconNode: item.destructive === true ? Trash2 : CommandIcon,
+          destructive: item.destructive,
+          kind: { _tag: "SelectionAction", actionId: item.id },
+        }));
+  if (others.length === 0 && selectionActions.length === 0) {
     return base;
   }
   return [
+    ...selectionActions,
     ...base,
     ...others.map((ws): PaletteAction => ({
       id: `ws:${ws.slug}`,
@@ -257,6 +280,7 @@ const rankActions = (
 const PaletteBodyProps = Schema.Struct({
   workspace: Schema.String,
   workspaces: Schema.optionalKey(Schema.Array(WorkspaceSummarySchema)),
+  selectionContext: Schema.NullOr(SelectionContextSchema),
   isDark: Schema.Boolean,
   isSignedIn: Schema.Boolean,
   canToggleSidebar: Schema.Boolean,
@@ -264,6 +288,7 @@ const PaletteBodyProps = Schema.Struct({
 
 const PaletteBodyEvents = UiSchema.TaggedEnum({
   Closed: {},
+  RequestedSelectionAction: { actionId: Schema.String },
   RequestedNavigate: { section: WorkspaceSectionSchema },
   RequestedPostsView: {
     view: Schema.NullOr(Schema.String),
@@ -305,6 +330,7 @@ const PaletteBody = Html.component({
         $.props.canToggleSidebar,
         $.props.workspace,
         $.props.workspaces ?? [],
+        $.props.selectionContext,
       );
       const found = actions.find((item) => item.id === id);
       if (found === undefined) {
@@ -312,6 +338,8 @@ const PaletteBody = Html.component({
       }
       return Match.value(found.kind).pipe(
         Match.tagsExhaustive({
+          SelectionAction: (kind) =>
+            $.emit(PaletteBodyEvents.RequestedSelectionAction({ actionId: kind.actionId })),
           Compose: () => $.emit(PaletteBodyEvents.RequestedCompose()),
           ToggleSidebar: () => $.emit(PaletteBodyEvents.RequestedToggleSidebar()),
           SwitchWorkspace: (kind) =>
@@ -340,6 +368,7 @@ const PaletteBody = Html.component({
       h.props.canToggleSidebar,
       h.props.workspace,
       h.props.workspaces ?? [],
+      h.props.selectionContext,
     );
     const isSearching = model.query.trim() !== "";
     const ranked = rankActions(actions, model.query);
@@ -389,14 +418,21 @@ const PaletteBody = Html.component({
             .item({
               value,
               element: h.div.class(
-                "mx-1.5 flex h-10 shrink-0 cursor-default items-center gap-2.5 rounded-control px-2.5 " +
-                  "text-[13px] text-ink-secondary outline-none select-none " +
-                  "data-[highlighted]:bg-surface-overlay-control data-[highlighted]:text-ink-primary",
+                cn(
+                  "rounded-control mx-1.5 flex h-10 shrink-0 cursor-default items-center gap-2.5 px-2.5 " +
+                    "data-[highlighted]:bg-surface-overlay-control text-[13px] outline-none select-none",
+                  action.destructive === true
+                    ? "text-danger-text data-[highlighted]:text-danger-text"
+                    : "text-ink-secondary data-[highlighted]:text-ink-primary",
+                ),
               ),
             })
             .children(
               icon(h, action.iconNode, {
-                class: "size-3.5 text-ink-tertiary",
+                class: cn(
+                  "size-3.5",
+                  action.destructive === true ? "text-danger-text" : "text-ink-tertiary",
+                ),
               }),
               h.span.class("min-w-0 flex-1 truncate").children(action.label),
               action.shortcut !== undefined &&
@@ -416,7 +452,7 @@ const PaletteBody = Html.component({
         };
 
         return h.div.class("flex min-h-0 flex-1 flex-col").children(
-          h.div.class("flex items-center border-b-[0.5px] border-hairline px-3").children(
+          h.div.class("flex items-center border-b-[0.5px] border-hairline px-3.5").children(
             icon(h, Search, { class: "mr-2 size-3.5 text-ink-tertiary" }),
             cb.input(
               h.input
@@ -426,11 +462,10 @@ const PaletteBody = Html.component({
                   autofocus: "",
                 })
                 .class(
-                  "h-10 w-full min-w-0 border-0 bg-transparent text-[13px] text-ink-primary " +
+                  "h-11 w-full min-w-0 border-0 bg-transparent text-[13px] text-ink-primary " +
                     "placeholder:text-ink-tertiary focus:outline-none",
                 ),
             ),
-            Kbd(h, { class: "ml-2 shrink-0" }).children("Esc"),
           ),
           ComboboxList(h, cb, { class: "flex-1 gap-0 overflow-y-auto py-1.5" })
             .attr("aria-label", t("palette.label"))
@@ -480,6 +515,7 @@ const IslandMessage = UiSchema.TaggedEnum({
   OpenedPalette: {},
   ToggledPalette: {},
   ClosedPalette: {},
+  TriggeredSelectionAction: { actionId: Schema.String },
   ComposedFromPalette: {},
   ToggledSidebarFromPalette: {},
   SwitchedWorkspaceFromPalette: { slug: Schema.String },
@@ -537,6 +573,7 @@ export const CommandPaletteIsland = Html.component({
     theme: ThemeProvider,
     auth: { provider: AuthProvider, optional: true },
     compose: { provider: ComposeUiProvider, optional: true },
+    selection: { provider: SelectionActionsProvider, optional: true },
   },
 }).make({
   init: () => ({ shellModalOpen: false, isDesktop: true }),
@@ -552,6 +589,12 @@ export const CommandPaletteIsland = Html.component({
     ToggledPalette: ($) => $.send(ShellUiProvider, ShellUiMessage.TogglePalette()),
 
     ClosedPalette: ($) => $.send(ShellUiProvider, ShellUiMessage.ClosePalette()),
+
+    TriggeredSelectionAction: ($, { actionId }) =>
+      $.send(ShellUiProvider, ShellUiMessage.ClosePalette()).send(
+        SelectionActionsProvider,
+        SelectionActionsMessage.TriggerAction({ actionId }),
+      ),
 
     ComposedFromPalette: ($) => {
       const step = $.send(ShellUiProvider, ShellUiMessage.ClosePalette())
@@ -640,6 +683,13 @@ export const CommandPaletteIsland = Html.component({
     const isDark = h.reads.theme === "dark";
     const isSignedIn = h.reads.auth?.status === "signed-in";
     const canToggleSidebar = model.isDesktop && isHomeWorkspaceSection(h.props.activeSection);
+    const rawSelection = h.reads.selection?.context ?? null;
+    const activeSelectionContext =
+      rawSelection !== null &&
+      rawSelection.count > 0 &&
+      rawSelection.section === h.props.activeSection
+        ? rawSelection
+        : null;
 
     return Dialog(h, {
       key: "command-palette-dialog",
@@ -660,12 +710,15 @@ export const CommandPaletteIsland = Html.component({
                 props: {
                   workspace: h.props.workspace,
                   ...(h.props.workspaces === undefined ? {} : { workspaces: h.props.workspaces }),
+                  selectionContext: activeSelectionContext,
                   isDark,
                   isSignedIn,
                   canToggleSidebar,
                 },
                 onEmit: {
                   Closed: () => IslandMessage.ClosedPalette(),
+                  RequestedSelectionAction: ({ actionId }) =>
+                    IslandMessage.TriggeredSelectionAction({ actionId }),
                   RequestedNavigate: ({ section }) => IslandMessage.JumpedSection({ section }),
                   RequestedPostsView: ({ view, layout }) =>
                     IslandMessage.JumpedPostsView({ view, layout }),

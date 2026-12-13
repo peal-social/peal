@@ -860,7 +860,8 @@ describe("peal-web live ChannelsScreen and ConnectCallbackScreen", () => {
         yield* Effect.gen(function* () {
           const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
           yield* play.click(HtmlLocator.role("checkbox", { name: "Select Studio Primary" }));
-          yield* play.click(HtmlLocator.role("button", { name: "Disable" }));
+          yield* play.click(HtmlLocator.role("button", { name: "Actions" }));
+          yield* play.click(HtmlLocator.role("option", { name: "Disable" }));
           yield* Effect.yieldNow;
           expect(backend.entries.has(ws1Key)).toBe(false);
           expect(backend.entries.has(ws2Key)).toBe(true);

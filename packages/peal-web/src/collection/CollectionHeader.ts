@@ -189,17 +189,18 @@ export const CollectionHeader = <Msg, R = never>(
                       slots: { icon: icon(h, Bell) },
                     }),
               primaryAction !== undefined &&
-                TooltipButton(h, {
-                  key: "header-primary-action-btn",
-                  props: {
-                    label: primaryAction.label,
-                    side: "bottom",
-                    variant: "pill",
-                    size: "icon-pill",
-                  },
-                  onEmit: { Pressed: () => primaryAction.onPress },
-                  slots: { icon: icon(h, Plus) },
-                }),
+                Button(h, {
+                  variant: "pill-ghost",
+                  size: "pill",
+                  class:
+                    "gap-1.5 px-2 text-ink-secondary hover:bg-surface-active hover:text-ink-primary tablet:pr-2.5 tablet:pl-2",
+                  onPress: primaryAction.onPress,
+                })
+                  .attr("aria-label", primaryAction.label)
+                  .children(
+                    icon(h, Plus, { class: "size-3.5 shrink-0" }),
+                    h.span.class("hidden tablet:inline").children(primaryAction.label),
+                  ),
             ),
           ),
         // Row 2: 43.5px view tabs (left) + circular Filter / Display / Inspector pills (right)

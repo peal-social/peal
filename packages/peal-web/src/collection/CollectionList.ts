@@ -1,7 +1,7 @@
 import * as Schema from "effect/Schema";
 import { UiSchema, type View } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { ChevronDown, Plus, X } from "lucide";
+import { ChevronDown, Command as CommandIcon, Plus, X } from "lucide";
 import type { ItemGroup } from "#collection/model";
 import { cn } from "#lib/cn";
 import { t } from "#lib/i18n";
@@ -197,6 +197,26 @@ const rowBgClass = (selected: boolean, active: boolean): string => {
   return "hover:bg-surface-active/55";
 };
 
+const rowRadiusClass = (
+  selected: boolean,
+  prevSelected: boolean,
+  nextSelected: boolean,
+): string => {
+  if (!selected) {
+    return "rounded-control";
+  }
+  if (prevSelected && nextSelected) {
+    return "rounded-none";
+  }
+  if (prevSelected) {
+    return "rounded-t-none rounded-b-control";
+  }
+  if (nextSelected) {
+    return "rounded-t-control rounded-b-none";
+  }
+  return "rounded-control";
+};
+
 export interface RenderRowState {
   readonly id: string;
   readonly active: boolean;
@@ -347,6 +367,17 @@ export const CollectionList = <T, Msg>(h: Html.H<Msg>, options: CollectionListOp
               const { id, item } = entry;
               const active = activeId === id;
               const selected = selectedSet.has(id);
+              const prevEntry = index > 0 ? flattened.rows[index - 1] : undefined;
+              const nextEntry =
+                index + 1 < flattened.rows.length ? flattened.rows[index + 1] : undefined;
+              const prevSelected =
+                prevEntry !== undefined &&
+                prevEntry._tag === "Item" &&
+                selectedSet.has(prevEntry.id);
+              const nextSelected =
+                nextEntry !== undefined &&
+                nextEntry._tag === "Item" &&
+                selectedSet.has(nextEntry.id);
               const rowLabel = options.getRowLabel(item);
 
               const rowInner = h.div
@@ -356,8 +387,9 @@ export const CollectionList = <T, Msg>(h: Html.H<Msg>, options: CollectionListOp
                 })
                 .class(
                   cn(
-                    "group rounded-control flex h-11 w-full items-center gap-2 px-2 " +
+                    "group flex h-11 w-full items-center gap-2 px-2 " +
                       "transition-[background-color] duration-120",
+                    rowRadiusClass(selected, prevSelected, nextSelected),
                     rowBgClass(selected, active),
                   ),
                 )
@@ -437,13 +469,15 @@ export interface SelectionBarAction<Msg> {
 
 /**
  * Floating bulk-selection pill bar scoped to the bottom of the list pane
- * (never overlapping SplitInspector or MobileBottomDock).
+ * (`[ N selected   [⌘ Actions]   × ]`). Clicking `⌘ Actions` (or pressing `⌘K`)
+ * opens the contextual Command Palette with bulk actions for the selected items.
  */
 export const SelectionBar = <Msg>(
   h: Html.H<Msg>,
   options: {
     readonly count: number;
-    readonly actions: ReadonlyArray<SelectionBarAction<Msg>>;
+    readonly onOpenActions?: Msg | undefined;
+    readonly actions?: ReadonlyArray<SelectionBarAction<Msg>> | undefined;
     readonly onClear: Msg;
   },
 ): View.Content<Msg> | undefined => {
@@ -463,21 +497,31 @@ export const SelectionBar = <Msg>(
     .children(
       h.div
         .class(
-          "pointer-events-auto flex h-10 items-center gap-1.5 rounded-full border-[0.5px] " +
-            "border-overlay bg-surface-overlay px-2.5 shadow-popover select-none " +
+          "pointer-events-auto flex h-10 items-center gap-2 rounded-full border-[0.5px] " +
+            "border-overlay bg-surface-overlay pr-1.5 pl-3.5 shadow-popover select-none " +
             "animate-[peal-pop-up_160ms_var(--peal-ease-out)]",
         )
         .children(
           h.span
-            .class("px-1.5 text-xs font-medium text-ink-primary tabular-nums")
+            .class("text-xs font-medium text-ink-primary tabular-nums")
             .children(t("collection.selection.count", { count: options.count })),
-          ...options.actions.map((action) =>
-            Button(h, {
-              variant: action.destructive === true ? "destructive" : "pill",
-              size: "pill-compact",
-              onPress: action.onPress,
-            }).children(action.label),
-          ),
+          options.onOpenActions !== undefined
+            ? Button(h, {
+                variant: "pill-active",
+                size: "pill",
+                class: "gap-1.5 bg-surface-overlay-control text-ink-primary shadow-none",
+                onPress: options.onOpenActions,
+              }).children(
+                icon(h, CommandIcon, { class: "size-3 text-ink-secondary" }),
+                t("collection.selection.actions"),
+              )
+            : (options.actions ?? []).map((action) =>
+                Button(h, {
+                  variant: action.destructive === true ? "destructive" : "pill",
+                  size: "pill-compact",
+                  onPress: action.onPress,
+                }).children(action.label),
+              ),
           Button(h, {
             variant: "pill-ghost",
             size: "icon-xs",

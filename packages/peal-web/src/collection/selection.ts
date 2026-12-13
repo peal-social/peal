@@ -1,6 +1,14 @@
-import type { HtmlKeyboard } from "effect/ui/html";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
+import { Subscription, UiSchema } from "effect/ui";
+import { Html, type HtmlKeyboard } from "effect/ui/html";
 import { stepActiveItemId } from "#collection/CollectionList";
 import { toggleArrayValue } from "#collection/model";
+import {
+  SelectionActionsMessage,
+  SelectionActionsProvider,
+  SelectionContextSchema,
+} from "#shell/providers";
 
 /**
  * Selects every currently visible item ID in display order (`⌘A` / `Ctrl+A`).
@@ -156,3 +164,75 @@ export const collectionShortcuts = <Msg>(
 
   return rows;
 };
+
+const BridgeProps = Schema.Struct({
+  context: Schema.NullOr(SelectionContextSchema),
+});
+
+const BridgeMsg = UiSchema.TaggedEnum({
+  SyncedContext: {},
+  ReceivedAction: { seq: Schema.Finite, actionId: Schema.String },
+});
+
+const BridgeEvents = UiSchema.TaggedEnum({
+  Triggered: { actionId: Schema.String },
+});
+
+/**
+ * Tiny zero-DOM bridge component connecting any collection screen's active
+ * selection to `SelectionActionsProvider` so `SelectionBar`'s `⌘ Actions` pill
+ * and `⌘K` Command Palette surface contextual bulk actions automatically.
+ */
+export const SelectionActionsBridge = Html.component({
+  name: "SelectionActionsBridge",
+  restore: false,
+  props: BridgeProps,
+  model: Schema.Struct({ lastConsumedSeq: Schema.Finite }),
+  message: BridgeMsg,
+  events: BridgeEvents,
+  reads: {
+    selection: {
+      provider: SelectionActionsProvider,
+      optional: true,
+      onChange: (value) =>
+        value?.pendingAction !== null && value?.pendingAction !== undefined
+          ? BridgeMsg.ReceivedAction({
+              seq: value.pendingAction.seq,
+              actionId: value.pendingAction.actionId,
+            })
+          : undefined,
+    },
+  },
+}).make({
+  init: () => ({ lastConsumedSeq: 0 }),
+  update: {
+    SyncedContext: ($) =>
+      $.reads.selection === undefined
+        ? $.model
+        : $.send(
+            SelectionActionsProvider,
+            SelectionActionsMessage.SetContext({ context: $.props.context }),
+          ),
+
+    ReceivedAction: ($, { seq, actionId }) => {
+      if (seq <= $.model.lastConsumedSeq) {
+        return $.model;
+      }
+      return $.evolve({ lastConsumedSeq: seq })
+        .send(SelectionActionsProvider, SelectionActionsMessage.ConsumeAction())
+        .emit(BridgeEvents.Triggered({ actionId }));
+    },
+  },
+  subscriptions: ({ props }) => {
+    const sig =
+      props.context === null
+        ? "none"
+        : `${props.context.section}:${props.context.count}:${props.context.actions.map((a) => `${a.id}=${a.label}`).join(",")}`;
+    return [
+      Subscription.make("sync-selection-context", sig, () =>
+        Stream.make(BridgeMsg.SyncedContext()),
+      ),
+    ];
+  },
+  view: (h) => h.span.attr("aria-hidden", "true").class("hidden"),
+});
