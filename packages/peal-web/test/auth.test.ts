@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Predicate from "effect/Predicate";
+import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { Router } from "effect/ui";
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
@@ -21,7 +22,9 @@ import {
   fetchCurrentSessionEffect,
   handleDomainRefusalEffect,
   readSessionHint,
+  signInEmailEffect,
   signOutEffect,
+  signUpEmailEffect,
   writeSessionHint,
   type SessionUser,
 } from "../src/auth/session.ts";
@@ -183,6 +186,51 @@ describe("peal-web render-first auth, session hints, refusal cleanup, and LoginS
     broadcastAuthEvent({ _tag: "SignedOut", userId: "user-alice" });
     expect(window.localStorage.getItem("peal:auth:event")).toBeNull();
   });
+
+  it.effect("preserves name, email, and password fields in sign-up and sign-in JSON payloads", () =>
+    Effect.gen(function* () {
+      const sentBodies: Array<{ readonly url: string; readonly body: unknown }> = [];
+      const authFetch: typeof fetch = async (input, init) => {
+        const body: unknown = Schema.is(Schema.String)(init?.body) ? JSON.parse(init.body) : null;
+        sentBodies.push({ url: requestUrlOf(input), body });
+        return new Response(JSON.stringify({ user: sampleUser }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      };
+
+      const signInResult = yield* signInEmailEffect(
+        { email: "alice@example.com", password: Redacted.make("synthetic-pass-1") },
+        { fetchImpl: authFetch },
+      );
+      expect(signInResult._tag).toBe("Ok");
+
+      const signUpResult = yield* signUpEmailEffect(
+        {
+          name: "Alice Martin",
+          email: "alice@example.com",
+          password: Redacted.make("synthetic-pass-2"),
+        },
+        { fetchImpl: authFetch },
+      );
+      expect(signUpResult._tag).toBe("Ok");
+
+      expect(sentBodies).toEqual([
+        {
+          url: "/api/auth/sign-in/email",
+          body: { email: "alice@example.com", password: "synthetic-pass-1" },
+        },
+        {
+          url: "/api/auth/sign-up/email",
+          body: {
+            name: "Alice Martin",
+            email: "alice@example.com",
+            password: "synthetic-pass-2",
+          },
+        },
+      ]);
+    }),
+  );
 
   it.effect(
     "distinguishes Authenticated, Unauthenticated, and Offline (including malformed JSON and empty impersonatedBy)",

@@ -52,18 +52,16 @@ const AuthBroadcastEnvelopeSchema = Schema.Struct({
 
 type AuthBroadcastEnvelope = typeof AuthBroadcastEnvelopeSchema.Type;
 
-const AuthJsonBodySchema = Schema.Union([
-  Schema.Struct({
-    email: Schema.String,
-    password: Schema.String,
-  }),
-  Schema.Struct({
-    name: Schema.String,
-    email: Schema.String,
-    password: Schema.String,
-  }),
-]);
-type AuthJsonBody = typeof AuthJsonBodySchema.Type;
+const SignInBodySchema = Schema.Struct({
+  email: Schema.String,
+  password: Schema.String,
+});
+
+const SignUpBodySchema = Schema.Struct({
+  name: Schema.String,
+  email: Schema.String,
+  password: Schema.String,
+});
 
 const decodeHint = Schema.decodeUnknownOption(Schema.fromJsonString(SessionHintSchema));
 const encodeHint = Schema.encodeOption(Schema.fromJsonString(SessionHintSchema));
@@ -73,7 +71,8 @@ const decodeBroadcastEnvelope = Schema.decodeUnknownOption(
 const encodeBroadcastEnvelope = Schema.encodeOption(
   Schema.fromJsonString(AuthBroadcastEnvelopeSchema),
 );
-const encodeAuthJsonBody = Schema.encodeEffect(Schema.fromJsonString(AuthJsonBodySchema));
+const encodeSignInBody = Schema.encodeEffect(Schema.fromJsonString(SignInBodySchema));
+const encodeSignUpBody = Schema.encodeEffect(Schema.fromJsonString(SignUpBodySchema));
 
 const makeTabId = (): string => {
   const origin = typeof performance !== "undefined" ? String(performance.timeOrigin) : "server";
@@ -332,7 +331,7 @@ export type AuthMutationResult =
 
 const postAuthJson = (
   path: string,
-  body: AuthJsonBody,
+  encodedBody: Effect.Effect<string, Schema.SchemaError>,
   options: {
     readonly baseUrl?: string | undefined;
     readonly fetchImpl?: typeof globalThis.fetch | undefined;
@@ -343,7 +342,7 @@ const postAuthJson = (
   const doFetch = options.fetchImpl ?? globalThis.fetch;
 
   return Effect.gen(function* () {
-    const serializedBody = yield* encodeAuthJsonBody(body);
+    const serializedBody = yield* encodedBody;
 
     return yield* Effect.tryPromise({
       try: async (signal): Promise<AuthMutationResult> => {
@@ -399,7 +398,7 @@ export const signInEmailEffect = (
 ): Effect.Effect<AuthMutationResult> =>
   postAuthJson(
     "/api/auth/sign-in/email",
-    { email: input.email, password: Redacted.value(input.password) },
+    encodeSignInBody({ email: input.email, password: Redacted.value(input.password) }),
     {
       ...options,
       fallbackError: t("auth.invalidCredentials"),
@@ -419,7 +418,11 @@ export const signUpEmailEffect = (
 ): Effect.Effect<AuthMutationResult> =>
   postAuthJson(
     "/api/auth/sign-up/email",
-    { name: input.name, email: input.email, password: Redacted.value(input.password) },
+    encodeSignUpBody({
+      name: input.name,
+      email: input.email,
+      password: Redacted.value(input.password),
+    }),
     {
       ...options,
       fallbackError: t("auth.signUpFailed"),

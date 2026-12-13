@@ -228,15 +228,16 @@ const ChooseAccountsPayloadSchema = Schema.Struct({
   picked: Schema.Array(Schema.String),
 });
 
-const ConnectPostPayloadSchema = Schema.Union([
-  StartOAuthPayloadSchema,
-  ConnectSecretPayloadSchema,
-  CompleteCallbackPayloadSchema,
-  ChooseAccountsPayloadSchema,
-]);
-type ConnectPostPayload = typeof ConnectPostPayloadSchema.Type;
-
-const encodeJsonBody = Schema.encodeEffect(Schema.fromJsonString(ConnectPostPayloadSchema));
+const encodeStartOAuthPayload = Schema.encodeEffect(Schema.fromJsonString(StartOAuthPayloadSchema));
+const encodeConnectSecretPayload = Schema.encodeEffect(
+  Schema.fromJsonString(ConnectSecretPayloadSchema),
+);
+const encodeCompleteCallbackPayload = Schema.encodeEffect(
+  Schema.fromJsonString(CompleteCallbackPayloadSchema),
+);
+const encodeChooseAccountsPayload = Schema.encodeEffect(
+  Schema.fromJsonString(ChooseAccountsPayloadSchema),
+);
 
 interface ConnectRefusal {
   readonly message: string;
@@ -261,11 +262,11 @@ const readJsonSafe = (response: Response): Effect.Effect<unknown> =>
 const postJson = (
   fetchFn: typeof fetch,
   url: string,
-  payload: ConnectPostPayload,
+  encodedBody: Effect.Effect<string, Schema.SchemaError>,
   extraHeaders?: Readonly<Record<string, string>>,
 ): Effect.Effect<Response | null> =>
   Effect.gen(function* () {
-    const body = yield* encodeJsonBody(payload);
+    const body = yield* encodedBody;
     return yield* Effect.tryPromise({
       try: () =>
         fetchFn(url, {
@@ -484,12 +485,12 @@ export const makeConnectCommandsLayer = (options?: ConnectCommandsOptions) => {
           const response = yield* postJson(
             fetchFn,
             `/api/v1/social-accounts/connect/${encodeURIComponent(platform)}`,
-            {
+            encodeStartOAuthPayload({
               workspaceId,
               ...(server !== null && server.trim() !== "" ? { server: server.trim() } : {}),
               ...(socialAccountId !== null ? { socialAccountId } : {}),
               ...(login !== null ? { login } : {}),
-            },
+            }),
             { [workspaceHeader]: workspaceId },
           );
           if (response === null) {
@@ -522,7 +523,7 @@ export const makeConnectCommandsLayer = (options?: ConnectCommandsOptions) => {
           const response = yield* postJson(
             fetchFn,
             `/api/v1/social-accounts/connect/${encodeURIComponent(platform)}/secret`,
-            {
+            encodeConnectSecretPayload({
               workspaceId,
               secret: Redacted.value(secret),
               ...(identifier !== null && identifier.trim() !== ""
@@ -531,7 +532,7 @@ export const makeConnectCommandsLayer = (options?: ConnectCommandsOptions) => {
               ...(server !== null && server.trim() !== "" ? { server: server.trim() } : {}),
               ...(socialAccountId !== null ? { socialAccountId } : {}),
               ...(login !== null ? { login } : {}),
-            },
+            }),
             { [workspaceHeader]: workspaceId },
           );
           if (response === null) {
@@ -563,12 +564,12 @@ export const makeConnectCommandsLayer = (options?: ConnectCommandsOptions) => {
         const response = yield* postJson(
           fetchFn,
           `/api/v1/social-accounts/connect/${encodeURIComponent(platform)}/callback`,
-          {
+          encodeCompleteCallbackPayload({
             state: Redacted.value(state),
             ...(rawCode !== null && rawCode !== "" ? { code: rawCode } : {}),
             ...(error !== null && error !== "" ? { error } : {}),
             ...(iss !== null && iss !== "" ? { iss } : {}),
-          },
+          }),
           { [workspaceHeader]: pending.workspaceId },
         );
         if (response === null) {
@@ -612,7 +613,7 @@ export const makeConnectCommandsLayer = (options?: ConnectCommandsOptions) => {
         const response = yield* postJson(
           fetchFn,
           `/api/v1/social-accounts/connect/${encodeURIComponent(platform)}/accounts`,
-          { selection: Redacted.value(selection), picked },
+          encodeChooseAccountsPayload({ selection: Redacted.value(selection), picked }),
           { [workspaceHeader]: workspaceId },
         );
         if (response === null) {

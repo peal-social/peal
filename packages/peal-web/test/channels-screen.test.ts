@@ -125,7 +125,20 @@ const requestUrlOf = (input: Parameters<typeof fetch>[0]): string => {
   return input.url;
 };
 
-const isSecretReconnectBody = Schema.is(Schema.Struct({ socialAccountId: Schema.String }));
+const isSecretConnectBody = Schema.is(
+  Schema.Struct({
+    workspaceId: Schema.String,
+    identifier: Schema.String,
+    secret: Schema.String,
+  }),
+);
+const isSecretReconnectBody = Schema.is(
+  Schema.Struct({
+    workspaceId: Schema.String,
+    socialAccountId: Schema.String,
+    secret: Schema.String,
+  }),
+);
 const isCallbackErrorBody = Schema.is(Schema.Struct({ error: Schema.String }));
 
 describe("peal-web live ChannelsScreen and ConnectCallbackScreen", () => {
@@ -762,8 +775,18 @@ describe("peal-web live ChannelsScreen and ConnectCallbackScreen", () => {
             sentRequests.some(
               (req) =>
                 req.url.endsWith("/api/v1/social-accounts/connect/bluesky/secret") &&
+                isSecretConnectBody(req.body) &&
+                req.body.identifier === "studio.bsky.social" &&
+                req.body.secret === "synthetic-app-secret",
+            ),
+          ).toBe(true);
+          expect(
+            sentRequests.some(
+              (req) =>
+                req.url.endsWith("/api/v1/social-accounts/connect/bluesky/secret") &&
                 isSecretReconnectBody(req.body) &&
-                req.body.socialAccountId === accBsky,
+                req.body.socialAccountId === accBsky &&
+                req.body.secret === "synthetic-reconnect-secret",
             ),
           ).toBe(true);
 
