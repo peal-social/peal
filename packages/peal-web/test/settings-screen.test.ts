@@ -430,8 +430,16 @@ describe("SettingsScreen live tabs (General, Members, API keys, Webhooks, Notifi
         yield* Effect.gen(function* () {
           const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
 
-          // 1. General tab: mounts ONLY General streams (zero eager reads for inactive tabs)
-          yield* play.expect(HtmlLocator.role("heading", { name: "Settings" })).toHaveCount(1);
+          // 1. General tab: dedicated Settings shell hides workspace rail/sidebar and mounts ONLY General streams
+          yield* play.expect(HtmlLocator.role("navigation", { name: "Settings" })).toHaveCount(1);
+          yield* play.expect(HtmlLocator.role("link", { name: "Back to app" })).toHaveCount(1);
+          yield* play
+            .expect(HtmlLocator.role("navigation", { name: "Main navigation" }))
+            .toHaveCount(0);
+          yield* play
+            .expect(HtmlLocator.role("navigation", { name: "Workspace navigation" }))
+            .toHaveCount(0);
+          yield* play.expect(HtmlLocator.role("heading", { name: "General" })).toHaveCount(1);
           expect(directoryRequests).toBe(0);
           expect(keysReads).toBe(0);
           expect(webhooksReads).toBe(0);
@@ -446,7 +454,12 @@ describe("SettingsScreen live tabs (General, Members, API keys, Webhooks, Notifi
           // WorkspaceUpdated invalidated AccessUI.Workspaces so switcher refreshes
           expect(workspacesCalls).toBeGreaterThan(beforeWsCalls);
 
-          // Appearance switcher in General tab toggles Light and Dark themes cleanly
+          // 1b. Settings search finds Preferences via "appea" -> Light/Dark theme picker + Customize sidebar dialog
+          const searchInput = HtmlLocator.role("searchbox", { name: "Search settings…" });
+          yield* play.type(searchInput, "appea");
+          yield* play.click(HtmlLocator.role("button", { name: /Preferences/u }));
+          yield* play.expect(HtmlLocator.role("heading", { name: "Preferences" })).toHaveCount(1);
+          yield* play.expect(searchInput).toHaveValue("");
           const lightBtn = HtmlLocator.role("button", { name: "Light" });
           const darkBtn = HtmlLocator.role("button", { name: "Dark" });
           yield* play.click(lightBtn);
@@ -455,6 +468,15 @@ describe("SettingsScreen live tabs (General, Members, API keys, Webhooks, Notifi
           yield* play.click(darkBtn);
           yield* play.expect(darkBtn).toHaveAttribute("aria-pressed", "true");
           yield* play.expect(lightBtn).toHaveAttribute("aria-pressed", "false");
+          yield* play.click(HtmlLocator.role("button", { name: "Customize…" }));
+          yield* play
+            .expect(HtmlLocator.role("dialog", { name: "Customize sidebar" }))
+            .toHaveCount(1);
+          yield* play.click(HtmlLocator.role("button", { name: "Done" }));
+          yield* play
+            .expect(HtmlLocator.role("dialog", { name: "Customize sidebar" }))
+            .toHaveCount(0);
+          expect(directoryRequests).toBe(0);
 
           // 2. Members tab: directory loads lazily, Invite sends inv_-prefixed id, 2-step member removal works
           yield* play.click(HtmlLocator.role("tab", { name: "Members" }));
@@ -574,7 +596,7 @@ describe("SettingsScreen live tabs (General, Members, API keys, Webhooks, Notifi
 
         yield* Effect.gen(function* () {
           const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
-          yield* play.expect(HtmlLocator.role("heading", { name: "Settings" })).toHaveCount(1);
+          yield* play.expect(HtmlLocator.role("heading", { name: "General" })).toHaveCount(1);
 
           // Keys tab renders clear permission notice and hides creation form
           yield* play.click(HtmlLocator.role("tab", { name: "API keys" }));

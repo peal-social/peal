@@ -5,10 +5,29 @@ import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
-import { Command, Router, UiSchema } from "effect/ui";
-import { Html } from "effect/ui/html";
+import * as Stream from "effect/Stream";
+import { Command, Router, Subscription, UiSchema, type View } from "effect/ui";
+import { Html, HtmlSubscription } from "effect/ui/html";
 import { makeTabs } from "effect/ui/kit";
-import { Check, KeyRound, Moon, Plus, Send, ShieldCheck, Sun, Trash2, Webhook, X } from "lucide";
+import {
+  Bell,
+  Check,
+  ChevronLeft,
+  CreditCard,
+  KeyRound,
+  Moon,
+  Plus,
+  Search,
+  Send,
+  Settings,
+  ShieldCheck,
+  SlidersHorizontal,
+  Sun,
+  Trash2,
+  Users,
+  Webhook,
+  X,
+} from "lucide";
 import {
   Email as InviteEmailSchema,
   InvitationId,
@@ -45,9 +64,9 @@ import { icon } from "#lib/icons";
 import { formatShortDate } from "#lib/intl-cache";
 import { ThemeModeSchema } from "#lib/theme";
 import { UrlSearchSync } from "#lib/url-search-sync";
-import { AppRoute } from "#routes";
-import { SidebarDrawerTrigger } from "#shell/Navigation";
-import { ThemeMessage, ThemeProvider } from "#shell/providers";
+import { AppRoute, sectionHref, sectionRoute } from "#routes";
+import { DESKTOP_SIDEBAR_QUERY } from "#shell/Navigation";
+import { ShellUiMessage, ShellUiProvider, ThemeMessage, ThemeProvider } from "#shell/providers";
 import { AccessUI, BillingUI, NotificationsUI, WebhooksUI } from "#sync/domain";
 import {
   DenialTagSchema,
@@ -62,36 +81,121 @@ import {
   DirectoryMemberSchema,
   FetchMemberDirectoryCommand,
 } from "#sync/rest";
+import { Avatar } from "#ui/avatar";
 import { Badge } from "#ui/badge";
 import { Button } from "#ui/button";
 import { AlertBanner, ToggleSwitchRow } from "#ui/feedback";
 import { Input } from "#ui/input";
-import { Separator } from "#ui/separator";
+import { Kbd } from "#ui/kbd";
 
 const SettingsTabSchema = Schema.Literals([
+  "preferences",
+  "notifications",
   "general",
   "members",
   "keys",
   "webhooks",
-  "notifications",
   "billing",
 ]);
 type SettingsTab = typeof SettingsTabSchema.Type;
+type SettingsGroupId = "account" | "workspace";
+
+interface SettingsTabSpec {
+  readonly id: SettingsTab;
+  readonly group: SettingsGroupId;
+  readonly labelKey: MessageKey;
+  readonly descriptionKey: MessageKey;
+  readonly iconNode: typeof Settings;
+  readonly keywords: string;
+}
 
 const SettingsTabs = makeTabs({ value: SettingsTabSchema });
 
-const settingsTabs: ReadonlyArray<{ readonly id: SettingsTab; readonly label: string }> = [
-  { id: "general", label: t("settings.tab.general") },
-  { id: "members", label: t("settings.tab.members") },
-  { id: "keys", label: t("settings.tab.keys") },
-  { id: "webhooks", label: t("settings.tab.webhooks") },
-  { id: "notifications", label: t("settings.tab.notifications") },
-  { id: "billing", label: t("settings.tab.billing") },
+const settingsTabs: ReadonlyArray<SettingsTabSpec> = [
+  {
+    id: "preferences",
+    group: "account",
+    labelKey: "settings.tab.preferences",
+    descriptionKey: "settings.preferences.description",
+    iconNode: SlidersHorizontal,
+    keywords:
+      "preferences appearance theme light dark interface navigation sidebar customize shortcuts",
+  },
+  {
+    id: "notifications",
+    group: "account",
+    labelKey: "settings.tab.notifications",
+    descriptionKey: "settings.notifications.description",
+    iconNode: Bell,
+    keywords: "notifications email alerts digest comments posts webhooks automations",
+  },
+  {
+    id: "general",
+    group: "workspace",
+    labelKey: "settings.tab.general",
+    descriptionKey: "settings.general.description",
+    iconNode: Settings,
+    keywords: "general workspace profile name slug url security two-step 2fa verification",
+  },
+  {
+    id: "members",
+    group: "workspace",
+    labelKey: "settings.tab.members",
+    descriptionKey: "settings.members.description",
+    iconNode: Users,
+    keywords: "members team invite role owner admin editor contributor viewer 2fa",
+  },
+  {
+    id: "keys",
+    group: "workspace",
+    labelKey: "settings.tab.keys",
+    descriptionKey: "settings.keys.description",
+    iconNode: KeyRound,
+    keywords: "api keys tokens credentials secrets programmatic permissions revoke",
+  },
+  {
+    id: "webhooks",
+    group: "workspace",
+    labelKey: "settings.tab.webhooks",
+    descriptionKey: "settings.webhooks.description",
+    iconNode: Webhook,
+    keywords: "webhooks endpoints events signing secret test delivery",
+  },
+  {
+    id: "billing",
+    group: "workspace",
+    labelKey: "settings.tab.billing",
+    descriptionKey: "settings.billing.description",
+    iconNode: CreditCard,
+    keywords: "billing plan subscription usage meters pricing free tier pro",
+  },
 ];
+
+const settingsTabById: Readonly<Record<SettingsTab, SettingsTabSpec>> = Object.fromEntries(
+  settingsTabs.map((spec) => [spec.id, spec]),
+) as Readonly<Record<SettingsTab, SettingsTabSpec>>;
 
 const settingsTabItems = settingsTabs.map((tab) => ({ value: tab.id }));
 
+const settingsGroups: ReadonlyArray<{
+  readonly id: SettingsGroupId;
+  readonly labelKey: MessageKey;
+  readonly items: ReadonlyArray<SettingsTabSpec>;
+}> = [
+  {
+    id: "account",
+    labelKey: "settings.group.account",
+    items: settingsTabs.filter((tab) => tab.group === "account"),
+  },
+  {
+    id: "workspace",
+    labelKey: "settings.group.workspace",
+    items: settingsTabs.filter((tab) => tab.group === "workspace"),
+  },
+];
+
 const normalizeSettingsTab = (raw: string | null | undefined): SettingsTab =>
+  raw === "preferences" ||
   raw === "general" ||
   raw === "members" ||
   raw === "keys" ||
@@ -100,6 +204,52 @@ const normalizeSettingsTab = (raw: string | null | undefined): SettingsTab =>
   raw === "billing"
     ? raw
     : "general";
+
+const filterSettingsTabs = (query: string): ReadonlyArray<SettingsTabSpec> => {
+  const needle = query.trim().toLowerCase();
+  if (needle === "") {
+    return settingsTabs;
+  }
+  return settingsTabs.filter(
+    (tab) =>
+      t(tab.labelKey).toLowerCase().includes(needle) ||
+      t(tab.descriptionKey).toLowerCase().includes(needle) ||
+      tab.keywords.includes(needle),
+  );
+};
+
+/** Shared elevated Settings card surface (`bg-surface-subtle` with 0.5px hairlines). */
+const settingsCard = <Msg>(h: Html.H<Msg>, ...children: ReadonlyArray<View.Content<Msg>>) =>
+  h.div
+    .class(
+      "overflow-hidden rounded-canvas border-[0.5px] border-hairline bg-surface-subtle divide-y-[0.5px] divide-hairline",
+    )
+    .children(...children);
+
+const settingsSection = <Msg>(
+  h: Html.H<Msg>,
+  heading: string,
+  description: string | undefined,
+  ...children: ReadonlyArray<View.Content<Msg>>
+) =>
+  h.section
+    .class("flex flex-col gap-2.5")
+    .children(
+      h.div
+        .class("flex flex-col gap-0.5")
+        .children(
+          h.h2
+            .class("m-0 text-[15px] font-medium tracking-[-0.01em] text-ink-primary")
+            .children(heading),
+          description === undefined
+            ? undefined
+            : h.p.class("m-0 text-xs text-ink-tertiary").children(description),
+        ),
+      ...children,
+    );
+
+const cardSwitchClass =
+  "rounded-none border-0 bg-transparent px-4 py-3.5 text-[13px] hover:bg-surface-active/45";
 
 const roleLabelKey: Readonly<Record<Role, MessageKey>> = {
   owner: "settings.role.owner",
@@ -298,13 +448,224 @@ const SettledFields = {
 };
 
 // ---------------------------------------------------------------------------
+// Preferences tab (zero domain streams — Appearance & interface controls)
+// ---------------------------------------------------------------------------
+
+const PreferencesTabMsg = UiSchema.TaggedEnum({
+  SelectedTheme: { theme: ThemeModeSchema },
+  OpenedCustomizeSidebar: {},
+  OpenedShortcuts: {},
+});
+
+const SettingsPreferencesTab = Html.component({
+  name: "SettingsPreferencesTab",
+  restore: false,
+  model: Schema.Struct({}),
+  message: PreferencesTabMsg,
+  reads: {
+    theme: ThemeProvider,
+  },
+}).make({
+  init: () => ({}),
+  update: {
+    SelectedTheme: ($, { theme }) => $.send(ThemeProvider, ThemeMessage.Set({ theme })),
+    OpenedCustomizeSidebar: ($) => $.send(ShellUiProvider, ShellUiMessage.OpenCustomizeSidebar()),
+    OpenedShortcuts: ($) => $.send(ShellUiProvider, ShellUiMessage.OpenShortcuts()),
+  },
+  view: (h) => {
+    const isLight = h.reads.theme === "light";
+    const isDark = h.reads.theme === "dark";
+
+    const themeCard = (options: {
+      readonly mode: "light" | "dark";
+      readonly active: boolean;
+      readonly label: string;
+      readonly iconNode: typeof Sun;
+      readonly chromeBg: string;
+      readonly canvasBg: string;
+      readonly barBg: string;
+      readonly lineBg: string;
+    }) =>
+      h.button
+        .key(`theme-card-${options.mode}`)
+        .attrs({
+          type: "button",
+          "aria-pressed": options.active ? "true" : "false",
+        })
+        .class(
+          cn(
+            "group flex flex-1 cursor-pointer flex-col gap-2.5 rounded-control border p-3 text-left " +
+              "transition-[background-color,border-color,box-shadow] duration-150 ease-[var(--peal-ease-out)]",
+            options.active
+              ? "border-brand bg-canvas shadow-xs"
+              : "border-hairline bg-canvas/60 hover:border-subtle hover:bg-canvas",
+          ),
+        )
+        .on("click", PreferencesTabMsg.SelectedTheme({ theme: options.mode }))
+        .children(
+          // Iconic mini-workspace preview
+          h.div
+            .attr("aria-hidden", "true")
+            .class(
+              cn(
+                "flex h-16 w-full overflow-hidden rounded-[6px] border-[0.5px] border-hairline p-1.5",
+                options.chromeBg,
+              ),
+            )
+            .children(
+              h.div
+                .class("flex w-6 shrink-0 flex-col gap-1 pr-1.5 pt-0.5")
+                .children(
+                  h.span.class(cn("h-1.5 w-3 rounded-full", options.barBg)),
+                  h.span.class(cn("h-1 w-4 rounded-full", options.lineBg)),
+                  h.span.class(cn("h-1 w-3.5 rounded-full", options.lineBg)),
+                ),
+              h.div
+                .class(
+                  cn(
+                    "flex flex-1 flex-col gap-1.5 rounded-[4px] border-[0.5px] border-hairline p-1.5",
+                    options.canvasBg,
+                  ),
+                )
+                .children(
+                  h.span.class(cn("h-2 w-full rounded-[2px]", options.barBg)),
+                  h.span.class(cn("h-1.5 w-3/4 rounded-full", options.lineBg)),
+                  h.span.class(cn("h-1.5 w-1/2 rounded-full", options.lineBg)),
+                ),
+            ),
+          h.div.class("flex items-center justify-between gap-2").children(
+            h.span
+              .class("inline-flex items-center gap-1.5 text-[13px] font-medium text-ink-primary")
+              .children(
+                icon(h, options.iconNode, { class: "size-3.5 text-ink-tertiary" }),
+                options.label,
+              ),
+            options.active
+              ? h.span
+                  .attr("aria-hidden", "true")
+                  .class(
+                    "inline-flex size-4 items-center justify-center rounded-full bg-brand-soft text-brand-soft-foreground",
+                  )
+                  .children(icon(h, Check, { class: "size-2.5", strokeWidth: 2.5 }))
+              : undefined,
+          ),
+        );
+
+    return h.div.class("flex flex-col gap-6").children(
+      settingsSection(
+        h,
+        t("settings.general.appearanceHeading"),
+        t("settings.general.appearanceHint"),
+        settingsCard(
+          h,
+          h.div.class("flex flex-col gap-3 p-4").children(
+            h.span
+              .id("settings-theme-label")
+              .class("text-[13px] font-medium text-ink-primary")
+              .children(t("settings.general.themeLabel")),
+            h.div
+              .attrs({
+                role: "group",
+                "aria-labelledby": "settings-theme-label",
+              })
+              .class("grid grid-cols-2 gap-3")
+              .children(
+                themeCard({
+                  mode: "light",
+                  active: isLight,
+                  label: t("theme.light"),
+                  iconNode: Sun,
+                  chromeBg: "bg-[#f6f7f9]",
+                  canvasBg: "bg-[#ffffff]",
+                  barBg: "bg-[#eceef2]",
+                  lineBg: "bg-[#d5d8e0]",
+                }),
+                themeCard({
+                  mode: "dark",
+                  active: isDark,
+                  label: t("theme.dark"),
+                  iconNode: Moon,
+                  chromeBg: "bg-[#0d0e14]",
+                  canvasBg: "bg-[#151722]",
+                  barBg: "bg-[#222536]",
+                  lineBg: "bg-[#31364c]",
+                }),
+              ),
+          ),
+        ),
+      ),
+      settingsSection(
+        h,
+        t("settings.preferences.interfaceHeading"),
+        undefined,
+        settingsCard(
+          h,
+          h.div
+            .class(
+              "flex flex-col gap-2.5 px-4 py-3.5 tablet:flex-row tablet:items-center tablet:justify-between tablet:gap-4",
+            )
+            .children(
+              h.div
+                .class("flex min-w-0 flex-col gap-0.5")
+                .children(
+                  h.span
+                    .class("text-[13px] font-medium text-ink-primary")
+                    .children(t("settings.preferences.sidebarLabel")),
+                  h.span
+                    .class("text-xs text-ink-tertiary")
+                    .children(t("settings.preferences.sidebarHint")),
+                ),
+              Button(h, {
+                variant: "pill",
+                size: "pill",
+                class: "self-start text-ink-primary tablet:self-auto",
+                onPress: PreferencesTabMsg.OpenedCustomizeSidebar(),
+              }).children(t("settings.preferences.customizeSidebarButton")),
+            ),
+          h.div
+            .class(
+              "flex flex-col gap-2.5 px-4 py-3.5 tablet:flex-row tablet:items-center tablet:justify-between tablet:gap-4",
+            )
+            .children(
+              h.div
+                .class("flex min-w-0 flex-col gap-0.5")
+                .children(
+                  h.span
+                    .class("text-[13px] font-medium text-ink-primary")
+                    .children(t("settings.preferences.shortcutsLabel")),
+                  h.span
+                    .class("text-xs text-ink-tertiary")
+                    .children(t("settings.preferences.shortcutsHint")),
+                ),
+              Button(h, {
+                variant: "pill",
+                size: "pill",
+                class: "self-start text-ink-primary tablet:self-auto",
+                onPress: PreferencesTabMsg.OpenedShortcuts(),
+              }).children(
+                t("settings.preferences.viewShortcutsButton"),
+                h.span
+                  .attr("aria-hidden", "true")
+                  .class("ml-1 inline-flex items-center gap-0.5")
+                  .children(
+                    Kbd(h, { class: "h-[18px] min-w-[18px] text-[10px]" }).children("⌘"),
+                    Kbd(h, { class: "h-[18px] min-w-[18px] text-[10px]" }).children("/"),
+                  ),
+              ),
+            ),
+        ),
+      ),
+    );
+  },
+});
+
+// ---------------------------------------------------------------------------
 // General tab (`AccessUI.Members` only)
 // ---------------------------------------------------------------------------
 
 const GeneralTabMsg = UiSchema.TaggedEnum({
   NameChanged: { value: Schema.String },
   SavedName: {},
-  SelectedTheme: { theme: ThemeModeSchema },
   ToggledTwoStep: { nextRequired: Schema.Boolean },
   MutationSettled: {
     ...SettledFields,
@@ -329,9 +690,6 @@ const SettingsGeneralTab = Html.component({
   }),
   message: GeneralTabMsg,
   events: SettingsTabEvents,
-  reads: {
-    theme: ThemeProvider,
-  },
   queries: {
     members: {
       query: AccessUI.Members,
@@ -376,7 +734,6 @@ const SettingsGeneralTab = Html.component({
           ),
         );
     },
-    SelectedTheme: ($, { theme }) => $.send(ThemeProvider, ThemeMessage.Set({ theme })),
     ToggledTwoStep: ($, { nextRequired }) => {
       if ($.model.savingTwoStep) {
         return $.model;
@@ -420,104 +777,77 @@ const SettingsGeneralTab = Html.component({
         : h.props.workspaceName;
     const twoStepRequired = roster?.twoStepRequired ?? false;
 
-    return h.div.class("flex max-w-xl flex-col gap-5").children(
-      h.section.class("flex flex-col gap-3").children(
-        h.h2
-          .class("m-0 text-[13px] font-medium text-ink-primary")
-          .children(t("settings.general.heading")),
-        h.form
-          .attrs({ novalidate: "" })
-          .class("flex flex-col gap-3 rounded-control border-[0.5px] border-hairline bg-canvas p-4")
-          .on("submit", GeneralTabMsg.SavedName(), { preventDefault: true })
-          .children(
-            h.div.class("flex flex-col gap-1").children(
+    return h.div.class("flex flex-col gap-6").children(
+      settingsSection(
+        h,
+        t("settings.general.heading"),
+        undefined,
+        settingsCard(
+          h,
+          h.form
+            .attrs({ novalidate: "" })
+            .class(
+              "flex flex-col gap-2.5 px-4 py-3.5 tablet:flex-row tablet:items-center tablet:justify-between tablet:gap-4",
+            )
+            .on("submit", GeneralTabMsg.SavedName(), { preventDefault: true })
+            .children(
               h.label
                 .attrs({ for: "settings-workspace-name" })
-                .class("text-xs font-medium text-ink-secondary")
+                .class("text-[13px] font-medium text-ink-primary")
                 .children(t("settings.general.nameLabel")),
-              Input(h, {
-                element: h.input.attrs({ id: "settings-workspace-name", type: "text" }),
-                props: { value: workspaceNameValue, disabled: model.savingName },
-                onUpdate: ({ value }) => GeneralTabMsg.NameChanged({ value }),
-              }),
+              h.div.class("flex min-w-0 items-center gap-2 tablet:w-[300px]").children(
+                Input(h, {
+                  element: h.input.attrs({ id: "settings-workspace-name", type: "text" }),
+                  props: { value: workspaceNameValue, disabled: model.savingName },
+                  onUpdate: ({ value }) => GeneralTabMsg.NameChanged({ value }),
+                }),
+                Button(h, {
+                  variant: "default",
+                  size: "default",
+                  loading: model.savingName,
+                  props: { type: "submit" },
+                }).children(t("settings.general.saveName")),
+              ),
             ),
-            h.div
-              .class("flex flex-col gap-1")
-              .children(
-                h.span
-                  .class("text-xs font-medium text-ink-secondary")
-                  .children(t("settings.general.slugLabel")),
-                h.span
-                  .class("text-xs text-ink-tertiary")
-                  .children(t("settings.general.slugHint", { slug: h.props.workspace })),
-              ),
-            Button(h, {
-              variant: "default",
-              size: "sm",
-              class: "self-start",
-              loading: model.savingName,
-              props: { type: "submit" },
-            }).children(t("settings.general.saveName")),
-          ),
+          h.div
+            .class(
+              "flex flex-col gap-1.5 px-4 py-3.5 tablet:flex-row tablet:items-center tablet:justify-between tablet:gap-4",
+            )
+            .children(
+              h.div
+                .class("flex flex-col gap-0.5")
+                .children(
+                  h.span
+                    .class("text-[13px] font-medium text-ink-primary")
+                    .children(t("settings.general.slugLabel")),
+                  h.span
+                    .class("text-xs text-ink-tertiary")
+                    .children(t("settings.general.slugHint", { slug: h.props.workspace })),
+                ),
+              h.code
+                .class(
+                  "self-start rounded-control border-[0.5px] border-hairline bg-canvas px-2.5 py-1 " +
+                    "font-mono text-xs text-ink-secondary tablet:self-auto",
+                )
+                .children(`/${h.props.workspace}`),
+            ),
+        ),
       ),
-      h.section.class("flex flex-col gap-3").children(
-        h.h2
-          .class("m-0 text-[13px] font-medium text-ink-primary")
-          .children(t("settings.general.appearanceHeading")),
-        h.div
-          .class(
-            "flex flex-wrap items-center justify-between gap-3 rounded-control " +
-              "border-[0.5px] border-hairline bg-canvas p-4",
-          )
-          .children(
-            h.div
-              .class("flex flex-col gap-0.5")
-              .children(
-                h.span
-                  .id("settings-theme-label")
-                  .class("text-[13px] font-medium text-ink-primary")
-                  .children(t("settings.general.themeLabel")),
-                h.span
-                  .id("settings-theme-hint")
-                  .class("text-xs text-ink-tertiary")
-                  .children(t("settings.general.appearanceHint")),
-              ),
-            h.div
-              .attrs({
-                role: "group",
-                "aria-labelledby": "settings-theme-label",
-                "aria-describedby": "settings-theme-hint",
-              })
-              .class("inline-flex items-center gap-1 rounded-full bg-surface-subtle p-0.5")
-              .children(
-                Button(h, {
-                  variant: h.reads.theme === "light" ? "pill-active" : "pill-ghost",
-                  size: "pill",
-                  onPress: GeneralTabMsg.SelectedTheme({ theme: "light" }),
-                })
-                  .attr("aria-pressed", h.reads.theme === "light" ? "true" : "false")
-                  .children(icon(h, Sun, { class: "size-3.5" }), t("theme.light")),
-                Button(h, {
-                  variant: h.reads.theme === "dark" ? "pill-active" : "pill-ghost",
-                  size: "pill",
-                  onPress: GeneralTabMsg.SelectedTheme({ theme: "dark" }),
-                })
-                  .attr("aria-pressed", h.reads.theme === "dark" ? "true" : "false")
-                  .children(icon(h, Moon, { class: "size-3.5" }), t("theme.dark")),
-              ),
-          ),
-      ),
-      h.section.class("flex flex-col gap-3").children(
-        h.h2
-          .class("m-0 text-[13px] font-medium text-ink-primary")
-          .children(t("settings.general.securityHeading")),
-        ToggleSwitchRow(h, {
-          label: t("settings.general.twoStepLabel"),
-          hint: t("settings.general.twoStepHint"),
-          checked: twoStepRequired,
-          disabled: model.savingTwoStep,
-          onToggle: GeneralTabMsg.ToggledTwoStep({ nextRequired: !twoStepRequired }),
-        }),
+      settingsSection(
+        h,
+        t("settings.general.securityHeading"),
+        undefined,
+        settingsCard(
+          h,
+          ToggleSwitchRow(h, {
+            label: t("settings.general.twoStepLabel"),
+            hint: t("settings.general.twoStepHint"),
+            checked: twoStepRequired,
+            disabled: model.savingTwoStep,
+            class: cardSwitchClass,
+            onToggle: GeneralTabMsg.ToggledTwoStep({ nextRequired: !twoStepRequired }),
+          }),
+        ),
       ),
     );
   },
@@ -747,81 +1077,89 @@ const SettingsMembersTab = Html.component({
     );
     const pendingList = pendingVal?.invitations ?? [];
 
-    return h.div.class("flex max-w-2xl flex-col gap-5").children(
-      h.section.class("flex flex-col gap-3").children(
-        h.h2
-          .class("m-0 text-[13px] font-medium text-ink-primary")
-          .children(t("settings.members.inviteHeading")),
-        h.form
-          .attrs({ novalidate: "" })
-          .class(
-            "flex flex-col gap-2.5 rounded-control border-[0.5px] border-hairline bg-canvas p-4 tablet:flex-row tablet:items-end",
-          )
-          .on("submit", MembersTabMsg.SubmittedInvite(), { preventDefault: true })
-          .children(
-            h.div.class("flex min-w-0 flex-1 flex-col gap-1").children(
-              h.label
-                .attrs({ for: "settings-invite-email" })
-                .class("text-xs font-medium text-ink-secondary")
-                .children(t("settings.members.emailLabel")),
-              Input(h, {
-                element: h.input.attrs({
-                  id: "settings-invite-email",
-                  type: "email",
-                  placeholder: t("settings.members.emailPlaceholder"),
+    return h.div.class("flex flex-col gap-6").children(
+      settingsSection(
+        h,
+        t("settings.members.inviteHeading"),
+        undefined,
+        settingsCard(
+          h,
+          h.form
+            .attrs({ novalidate: "" })
+            .class("flex flex-col gap-2.5 p-4 tablet:flex-row tablet:items-end")
+            .on("submit", MembersTabMsg.SubmittedInvite(), { preventDefault: true })
+            .children(
+              h.div.class("flex min-w-0 flex-1 flex-col gap-1").children(
+                h.label
+                  .attrs({ for: "settings-invite-email" })
+                  .class("text-xs font-medium text-ink-secondary")
+                  .children(t("settings.members.emailLabel")),
+                Input(h, {
+                  element: h.input.attrs({
+                    id: "settings-invite-email",
+                    type: "email",
+                    placeholder: t("settings.members.emailPlaceholder"),
+                  }),
+                  props: { value: model.inviteEmail, disabled: model.inviting },
+                  onUpdate: ({ value }) => MembersTabMsg.InviteEmailChanged({ value }),
                 }),
-                props: { value: model.inviteEmail, disabled: model.inviting },
-                onUpdate: ({ value }) => MembersTabMsg.InviteEmailChanged({ value }),
-              }),
-            ),
-            h.div.class("flex flex-col gap-1").children(
-              h.label
-                .attrs({ for: "settings-invite-role" })
-                .class("text-xs font-medium text-ink-secondary")
-                .children(t("settings.members.roleLabel")),
-              h.select
-                .attrs({ id: "settings-invite-role", disabled: model.inviting ? "" : undefined })
-                .value(model.inviteRole)
-                .class(
-                  "h-8 rounded-control border border-control bg-canvas px-2 text-xs text-ink-primary",
-                )
-                .on("change", ({ value }) => {
-                  const decoded = Schema.decodeUnknownOption(Role)(value);
-                  return Option.isSome(decoded)
-                    ? MembersTabMsg.InviteRoleChanged({ role: decoded.value })
-                    : undefined;
-                })
-                .children(
-                  ...roles.map((r) =>
-                    h.option.key(`inv-role-${r}`).attrs({ value: r }).children(t(roleLabelKey[r])),
+              ),
+              h.div.class("flex flex-col gap-1").children(
+                h.label
+                  .attrs({ for: "settings-invite-role" })
+                  .class("text-xs font-medium text-ink-secondary")
+                  .children(t("settings.members.roleLabel")),
+                h.select
+                  .attrs({ id: "settings-invite-role", disabled: model.inviting ? "" : undefined })
+                  .value(model.inviteRole)
+                  .class(
+                    "h-8 rounded-control border border-control bg-canvas px-2 text-xs text-ink-primary",
+                  )
+                  .on("change", ({ value }) => {
+                    const decoded = Schema.decodeUnknownOption(Role)(value);
+                    return Option.isSome(decoded)
+                      ? MembersTabMsg.InviteRoleChanged({ role: decoded.value })
+                      : undefined;
+                  })
+                  .children(
+                    ...roles.map((r) =>
+                      h.option
+                        .key(`inv-role-${r}`)
+                        .attrs({ value: r })
+                        .children(t(roleLabelKey[r])),
+                    ),
                   ),
-                ),
+              ),
+              Button(h, {
+                variant: "default",
+                size: "default",
+                loading: model.inviting,
+                props: { type: "submit" },
+              }).children(icon(h, Plus, { class: "size-3.5" }), t("settings.members.inviteButton")),
             ),
-            Button(h, {
-              variant: "default",
-              size: "sm",
-              loading: model.inviting,
-              props: { type: "submit" },
-            }).children(icon(h, Plus, { class: "size-3.5" }), t("settings.members.inviteButton")),
-          ),
+        ),
       ),
-      h.section.class("flex flex-col gap-2").children(
-        h.h2
-          .class("m-0 text-[13px] font-medium text-ink-primary")
-          .children(t("settings.members.heading")),
-        h.div
-          .class(
-            "flex flex-col divide-y divide-hairline rounded-control border-[0.5px] border-hairline bg-canvas",
-          )
-          .children(
-            ...memberEntries.map(([rawUserId, memberRole]) => {
-              const dir = directoryById.get(rawUserId);
-              const typedUserId = UserId.make(rawUserId);
-              const confirming = model.confirmRemoveUserId === rawUserId;
-              return h.div
-                .key(`member-${rawUserId}`)
-                .class("flex flex-wrap items-center justify-between gap-2 px-3 py-2.5")
-                .children(
+      settingsSection(
+        h,
+        t("settings.members.heading"),
+        undefined,
+        settingsCard(
+          h,
+          ...memberEntries.map(([rawUserId, memberRole]) => {
+            const dir = directoryById.get(rawUserId);
+            const displayName = dir?.name ?? dir?.email ?? rawUserId;
+            const typedUserId = UserId.make(rawUserId);
+            const confirming = model.confirmRemoveUserId === rawUserId;
+            return h.div
+              .key(`member-${rawUserId}`)
+              .class("flex flex-wrap items-center justify-between gap-3 px-4 py-3")
+              .children(
+                h.div.class("flex min-w-0 flex-1 items-center gap-2.5").children(
+                  Avatar(h, {
+                    key: `member-avatar-${rawUserId}`,
+                    name: displayName,
+                    size: "sm",
+                  }),
                   h.div
                     .class("flex min-w-0 flex-1 flex-col gap-0.5")
                     .children(
@@ -830,7 +1168,7 @@ const SettingsMembersTab = Html.component({
                         .children(
                           h.span
                             .class("min-w-0 truncate text-[13px] font-medium text-ink-primary")
-                            .children(dir?.name ?? dir?.email ?? rawUserId),
+                            .children(displayName),
                           dir?.twoFactor
                             ? Badge(h).children(
                                 icon(h, ShieldCheck, { class: "size-3 text-success-text" }),
@@ -842,93 +1180,99 @@ const SettingsMembersTab = Html.component({
                         ? h.span.class("truncate text-xs text-ink-tertiary").children(dir.email)
                         : undefined,
                     ),
-                  h.div.class("flex shrink-0 items-center gap-2").children(
-                    h.select
-                      .attrs({
-                        "aria-label": `${t("settings.members.roleLabel")} ${dir?.name ?? rawUserId}`,
-                      })
-                      .value(memberRole)
-                      .class(
-                        "h-7 rounded-control border border-control bg-surface-subtle px-2 text-xs text-ink-primary",
-                      )
-                      .on("change", ({ value }) => {
-                        const decoded = Schema.decodeUnknownOption(Role)(value);
-                        return Option.isSome(decoded)
-                          ? MembersTabMsg.ChangedMemberRole({
-                              userId: typedUserId,
-                              role: decoded.value,
-                            })
-                          : undefined;
-                      })
-                      .children(
-                        ...roles.map((r) =>
-                          h.option
-                            .key(`role-${rawUserId}-${r}`)
-                            .attrs({ value: r })
-                            .children(t(roleLabelKey[r])),
-                        ),
+                ),
+                h.div.class("flex shrink-0 items-center gap-2").children(
+                  h.select
+                    .attrs({
+                      "aria-label": `${t("settings.members.roleLabel")} ${dir?.name ?? rawUserId}`,
+                    })
+                    .value(memberRole)
+                    .class(
+                      "h-7 rounded-control border border-control bg-canvas px-2 text-xs text-ink-primary",
+                    )
+                    .on("change", ({ value }) => {
+                      const decoded = Schema.decodeUnknownOption(Role)(value);
+                      return Option.isSome(decoded)
+                        ? MembersTabMsg.ChangedMemberRole({
+                            userId: typedUserId,
+                            role: decoded.value,
+                          })
+                        : undefined;
+                    })
+                    .children(
+                      ...roles.map((r) =>
+                        h.option
+                          .key(`role-${rawUserId}-${r}`)
+                          .attrs({ value: r })
+                          .children(t(roleLabelKey[r])),
                       ),
-                    confirming
-                      ? h.div.class("flex items-center gap-1").children(
-                          Button(h, {
-                            variant: "destructive",
-                            size: "pill-compact",
-                            onPress: MembersTabMsg.ConfirmedRemoveMember({ userId: typedUserId }),
-                          }).children(t("settings.members.confirmRemove")),
-                          Button(h, {
-                            variant: "ghost",
-                            size: "pill-compact",
-                            onPress: MembersTabMsg.CancelledRemoveMember(),
-                          }).children(t("common.cancel")),
-                        )
-                      : Button(h, {
-                          variant: "ghost",
+                    ),
+                  confirming
+                    ? h.div.class("flex items-center gap-1").children(
+                        Button(h, {
+                          variant: "destructive",
                           size: "pill-compact",
-                          onPress: MembersTabMsg.RequestedRemoveMember({ userId: rawUserId }),
-                        }).children(t("settings.members.remove")),
-                  ),
-                );
-            }),
-          ),
-      ),
-      h.section.class("flex flex-col gap-2").children(
-        h.h2
-          .class("m-0 text-[13px] font-medium text-ink-primary")
-          .children(t("settings.members.pendingHeading")),
-        isMissingPermissionResult(h.queries.invitations)
-          ? h.p.class("m-0 text-xs text-ink-tertiary").children(t("settings.error.permission"))
-          : pendingList.length === 0
-            ? h.p
-                .class("m-0 text-xs text-ink-tertiary")
-                .children(t("settings.members.pendingEmpty"))
-            : h.div
-                .class(
-                  "flex flex-col divide-y divide-hairline rounded-control border-[0.5px] border-hairline bg-canvas",
-                )
-                .children(
-                  ...pendingList.map((inv) =>
-                    h.div
-                      .key(`inv-${inv.invitationId}`)
-                      .class("flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs")
-                      .children(
-                        h.div
-                          .class("flex min-w-0 flex-1 items-center gap-2")
-                          .children(
-                            h.span
-                              .class("min-w-0 truncate font-medium text-ink-primary")
-                              .children(inv.email ?? inv.invitationId),
-                            Badge(h).children(t(roleLabelKey[inv.role])),
-                          ),
+                          onPress: MembersTabMsg.ConfirmedRemoveMember({ userId: typedUserId }),
+                        }).children(t("settings.members.confirmRemove")),
                         Button(h, {
                           variant: "ghost",
                           size: "pill-compact",
-                          onPress: MembersTabMsg.CancelledInvitation({
-                            invitationId: inv.invitationId,
-                          }),
-                        }).children(t("settings.members.cancelInvite")),
-                      ),
-                  ),
+                          onPress: MembersTabMsg.CancelledRemoveMember(),
+                        }).children(t("common.cancel")),
+                      )
+                    : Button(h, {
+                        variant: "ghost",
+                        size: "pill-compact",
+                        onPress: MembersTabMsg.RequestedRemoveMember({ userId: rawUserId }),
+                      }).children(t("settings.members.remove")),
                 ),
+              );
+          }),
+        ),
+      ),
+      settingsSection(
+        h,
+        t("settings.members.pendingHeading"),
+        undefined,
+        isMissingPermissionResult(h.queries.invitations)
+          ? settingsCard(
+              h,
+              h.p
+                .class("m-0 px-4 py-3.5 text-xs text-ink-secondary")
+                .children(t("settings.error.permission")),
+            )
+          : pendingList.length === 0
+            ? settingsCard(
+                h,
+                h.p
+                  .class("m-0 px-4 py-3.5 text-xs text-ink-tertiary")
+                  .children(t("settings.members.pendingEmpty")),
+              )
+            : settingsCard(
+                h,
+                ...pendingList.map((inv) =>
+                  h.div
+                    .key(`inv-${inv.invitationId}`)
+                    .class("flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs")
+                    .children(
+                      h.div
+                        .class("flex min-w-0 flex-1 items-center gap-2")
+                        .children(
+                          h.span
+                            .class("min-w-0 truncate text-[13px] font-medium text-ink-primary")
+                            .children(inv.email ?? inv.invitationId),
+                          Badge(h).children(t(roleLabelKey[inv.role])),
+                        ),
+                      Button(h, {
+                        variant: "ghost",
+                        size: "pill-compact",
+                        onPress: MembersTabMsg.CancelledInvitation({
+                          invitationId: inv.invitationId,
+                        }),
+                      }).children(t("settings.members.cancelInvite")),
+                    ),
+                ),
+              ),
       ),
     );
   },
@@ -1063,27 +1407,20 @@ const SettingsKeysTab = Html.component({
       ([, a], [, b]) => DateTime.toEpochMillis(b.createdAt) - DateTime.toEpochMillis(a.createdAt),
     );
 
-    return h.div.class("flex max-w-2xl flex-col gap-4").children(
-      h.div
-        .class("flex flex-col gap-0.5")
-        .children(
-          h.h2
-            .class("m-0 text-[13px] font-medium text-ink-primary")
-            .children(t("settings.keys.heading")),
-          h.p.class("m-0 text-xs text-ink-tertiary").children(t("settings.keys.description")),
-        ),
+    return h.div.class("flex flex-col gap-6").children(
       forbidden
-        ? h.p
-            .class(
-              "m-0 rounded-control border-[0.5px] border-hairline bg-surface-subtle p-3 text-xs text-ink-secondary",
-            )
-            .children(t("settings.error.permission"))
+        ? settingsCard(
+            h,
+            h.p
+              .class("m-0 px-4 py-3.5 text-xs text-ink-secondary")
+              .children(t("settings.error.permission")),
+          )
         : undefined,
       model.revealedKeySecret === null
         ? undefined
         : h.div
             .class(
-              "flex flex-col gap-2 rounded-control border border-brand bg-brand-soft p-3 text-xs",
+              "flex flex-col gap-2 rounded-canvas border border-brand bg-brand-soft p-4 text-xs",
             )
             .children(
               h.span
@@ -1092,110 +1429,113 @@ const SettingsKeysTab = Html.component({
                 .children(t("settings.keys.secretBanner")),
               h.code
                 .class(
-                  "break-all rounded-kbd bg-canvas px-2 py-1.5 font-mono text-xs text-ink-primary",
+                  "break-all rounded-control bg-canvas px-2.5 py-1.5 font-mono text-xs text-ink-primary",
                 )
                 .children(Redacted.value(model.revealedKeySecret)),
               Button(h, {
                 variant: "pill",
                 size: "pill",
-                class: "self-start",
+                class: "self-start text-ink-primary",
                 onPress: KeysTabMsg.DismissedKeySecret(),
               }).children(t("settings.keys.dismissSecret")),
             ),
       forbidden
         ? undefined
-        : h.form
-            .attrs({ novalidate: "" })
-            .class(
-              "flex flex-col gap-2 rounded-control border-[0.5px] border-hairline bg-canvas p-4 tablet:flex-row tablet:items-end",
-            )
-            .on("submit", KeysTabMsg.SubmittedCreateKey(), { preventDefault: true })
-            .children(
-              h.div.class("flex min-w-0 flex-1 flex-col gap-1").children(
-                h.label
-                  .attrs({ for: "settings-key-name" })
-                  .class("text-xs font-medium text-ink-secondary")
-                  .children(t("settings.keys.nameLabel")),
-                Input(h, {
-                  element: h.input.attrs({
-                    id: "settings-key-name",
-                    type: "text",
-                    placeholder: t("settings.keys.namePlaceholder"),
+        : settingsCard(
+            h,
+            h.form
+              .attrs({ novalidate: "" })
+              .class("flex flex-col gap-2.5 p-4 tablet:flex-row tablet:items-end")
+              .on("submit", KeysTabMsg.SubmittedCreateKey(), { preventDefault: true })
+              .children(
+                h.div.class("flex min-w-0 flex-1 flex-col gap-1").children(
+                  h.label
+                    .attrs({ for: "settings-key-name" })
+                    .class("text-xs font-medium text-ink-secondary")
+                    .children(t("settings.keys.nameLabel")),
+                  Input(h, {
+                    element: h.input.attrs({
+                      id: "settings-key-name",
+                      type: "text",
+                      placeholder: t("settings.keys.namePlaceholder"),
+                    }),
+                    props: { value: model.keyNameDraft, disabled: model.creatingKey },
+                    onUpdate: ({ value }) => KeysTabMsg.KeyNameChanged({ value }),
                   }),
-                  props: { value: model.keyNameDraft, disabled: model.creatingKey },
-                  onUpdate: ({ value }) => KeysTabMsg.KeyNameChanged({ value }),
-                }),
+                ),
+                Button(h, {
+                  variant: "default",
+                  size: "default",
+                  loading: model.creatingKey,
+                  props: { type: "submit" },
+                }).children(
+                  icon(h, KeyRound, { class: "size-3.5" }),
+                  t("settings.keys.createButton"),
+                ),
               ),
-              Button(h, {
-                variant: "default",
-                size: "sm",
-                loading: model.creatingKey,
-                props: { type: "submit" },
-              }).children(
-                icon(h, KeyRound, { class: "size-3.5" }),
-                t("settings.keys.createButton"),
-              ),
-            ),
+          ),
       forbidden
         ? undefined
         : entries.length === 0
-          ? h.p.class("m-0 text-xs text-ink-tertiary").children(t("settings.keys.empty"))
-          : h.div
-              .class(
-                "flex flex-col divide-y divide-hairline rounded-control border-[0.5px] border-hairline bg-canvas",
-              )
-              .children(
-                ...entries.map(([rawKeyId, item]) => {
-                  const revoked = item.revokedAt !== null;
-                  const confirming = model.confirmRevokeKeyId === rawKeyId;
-                  return h.div
-                    .key(`key-${rawKeyId}`)
-                    .class("flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-xs")
-                    .children(
-                      h.div
-                        .class("flex min-w-0 flex-1 flex-col gap-0.5")
-                        .children(
-                          h.div
-                            .class("flex min-w-0 items-center gap-2")
-                            .children(
-                              h.span
-                                .class("min-w-0 truncate text-[13px] font-medium text-ink-primary")
-                                .children(item.name),
-                              Badge(h).children(
-                                revoked ? t("settings.keys.revoked") : t("settings.keys.active"),
-                              ),
+          ? settingsCard(
+              h,
+              h.p
+                .class("m-0 px-4 py-3.5 text-xs text-ink-tertiary")
+                .children(t("settings.keys.empty")),
+            )
+          : settingsCard(
+              h,
+              ...entries.map(([rawKeyId, item]) => {
+                const revoked = item.revokedAt !== null;
+                const confirming = model.confirmRevokeKeyId === rawKeyId;
+                return h.div
+                  .key(`key-${rawKeyId}`)
+                  .class("flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs")
+                  .children(
+                    h.div
+                      .class("flex min-w-0 flex-1 flex-col gap-0.5")
+                      .children(
+                        h.div
+                          .class("flex min-w-0 items-center gap-2")
+                          .children(
+                            h.span
+                              .class("min-w-0 truncate text-[13px] font-medium text-ink-primary")
+                              .children(item.name),
+                            Badge(h).children(
+                              revoked ? t("settings.keys.revoked") : t("settings.keys.active"),
                             ),
-                          h.span
-                            .class("font-mono text-[11px] text-ink-tertiary")
-                            .children(
-                              `${item.start}… · ${formatShortDate(DateTime.toEpochMillis(item.createdAt))}`,
-                            ),
-                        ),
-                      revoked
-                        ? undefined
-                        : confirming
-                          ? h.div.class("flex shrink-0 items-center gap-1").children(
-                              Button(h, {
-                                variant: "destructive",
-                                size: "pill-compact",
-                                onPress: KeysTabMsg.ConfirmedRevokeKey({
-                                  keyId: KeyId.make(rawKeyId),
-                                }),
-                              }).children(t("settings.keys.confirmRevoke")),
-                              Button(h, {
-                                variant: "ghost",
-                                size: "pill-compact",
-                                onPress: KeysTabMsg.CancelledRevokeKey(),
-                              }).children(t("common.cancel")),
-                            )
-                          : Button(h, {
+                          ),
+                        h.span
+                          .class("font-mono text-[11px] text-ink-tertiary")
+                          .children(
+                            `${item.start}… · ${formatShortDate(DateTime.toEpochMillis(item.createdAt))}`,
+                          ),
+                      ),
+                    revoked
+                      ? undefined
+                      : confirming
+                        ? h.div.class("flex shrink-0 items-center gap-1").children(
+                            Button(h, {
+                              variant: "destructive",
+                              size: "pill-compact",
+                              onPress: KeysTabMsg.ConfirmedRevokeKey({
+                                keyId: KeyId.make(rawKeyId),
+                              }),
+                            }).children(t("settings.keys.confirmRevoke")),
+                            Button(h, {
                               variant: "ghost",
                               size: "pill-compact",
-                              onPress: KeysTabMsg.RequestedRevokeKey({ keyId: rawKeyId }),
-                            }).children(t("settings.keys.revoke")),
-                    );
-                }),
-              ),
+                              onPress: KeysTabMsg.CancelledRevokeKey(),
+                            }).children(t("common.cancel")),
+                          )
+                        : Button(h, {
+                            variant: "ghost",
+                            size: "pill-compact",
+                            onPress: KeysTabMsg.RequestedRevokeKey({ keyId: rawKeyId }),
+                          }).children(t("settings.keys.revoke")),
+                  );
+              }),
+            ),
     );
   },
 });
@@ -1377,27 +1717,20 @@ const SettingsWebhooksTab = Html.component({
       (a, b) => DateTime.toEpochMillis(b.createdAt) - DateTime.toEpochMillis(a.createdAt),
     );
 
-    return h.div.class("flex max-w-2xl flex-col gap-4").children(
-      h.div
-        .class("flex flex-col gap-0.5")
-        .children(
-          h.h2
-            .class("m-0 text-[13px] font-medium text-ink-primary")
-            .children(t("settings.webhooks.heading")),
-          h.p.class("m-0 text-xs text-ink-tertiary").children(t("settings.webhooks.description")),
-        ),
+    return h.div.class("flex flex-col gap-6").children(
       forbidden
-        ? h.p
-            .class(
-              "m-0 rounded-control border-[0.5px] border-hairline bg-surface-subtle p-3 text-xs text-ink-secondary",
-            )
-            .children(t("settings.error.permission"))
+        ? settingsCard(
+            h,
+            h.p
+              .class("m-0 px-4 py-3.5 text-xs text-ink-secondary")
+              .children(t("settings.error.permission")),
+          )
         : undefined,
       model.revealedWebhookSecret === null
         ? undefined
         : h.div
             .class(
-              "flex flex-col gap-2 rounded-control border border-brand bg-brand-soft p-3 text-xs",
+              "flex flex-col gap-2 rounded-canvas border border-brand bg-brand-soft p-4 text-xs",
             )
             .children(
               h.span
@@ -1406,190 +1739,195 @@ const SettingsWebhooksTab = Html.component({
                 .children(t("settings.webhooks.secretBanner")),
               h.code
                 .class(
-                  "break-all rounded-kbd bg-canvas px-2 py-1.5 font-mono text-xs text-ink-primary",
+                  "break-all rounded-control bg-canvas px-2.5 py-1.5 font-mono text-xs text-ink-primary",
                 )
                 .children(Redacted.value(model.revealedWebhookSecret)),
               Button(h, {
                 variant: "pill",
                 size: "pill",
-                class: "self-start",
+                class: "self-start text-ink-primary",
                 onPress: WebhooksTabMsg.DismissedWebhookSecret(),
               }).children(t("settings.keys.dismissSecret")),
             ),
       forbidden
         ? undefined
-        : h.form
-            .attrs({ novalidate: "" })
-            .class(
-              "flex flex-col gap-3 rounded-control border-[0.5px] border-hairline bg-canvas p-4",
-            )
-            .on("submit", WebhooksTabMsg.SubmittedCreateWebhook(), { preventDefault: true })
-            .children(
-              h.div.class("flex flex-col gap-1").children(
-                h.label
-                  .attrs({ for: "settings-webhook-url" })
-                  .class("text-xs font-medium text-ink-secondary")
-                  .children(t("settings.webhooks.urlLabel")),
-                Input(h, {
-                  element: h.input.attrs({
-                    id: "settings-webhook-url",
-                    type: "url",
-                    placeholder: t("settings.webhooks.urlPlaceholder"),
-                  }),
-                  props: { value: model.webhookUrlDraft, disabled: model.creatingWebhook },
-                  onUpdate: ({ value }) => WebhooksTabMsg.WebhookUrlChanged({ value }),
-                }),
-              ),
-              h.div.class("flex flex-col gap-1").children(
-                h.label
-                  .attrs({ for: "settings-webhook-desc" })
-                  .class("text-xs font-medium text-ink-secondary")
-                  .children(t("settings.webhooks.descriptionLabel")),
-                Input(h, {
-                  element: h.input.attrs({
-                    id: "settings-webhook-desc",
-                    type: "text",
-                    placeholder: t("settings.webhooks.descriptionPlaceholder"),
-                  }),
-                  props: { value: model.webhookDescDraft, disabled: model.creatingWebhook },
-                  onUpdate: ({ value }) => WebhooksTabMsg.WebhookDescChanged({ value }),
-                }),
-              ),
-              h.div.class("flex flex-col gap-1.5").children(
-                h.span
-                  .id("settings-webhook-events-label")
-                  .class("text-xs font-medium text-ink-secondary")
-                  .children(t("settings.webhooks.eventsLabel")),
-                h.div
-                  .attrs({
-                    role: "group",
-                    "aria-labelledby": "settings-webhook-events-label",
-                  })
-                  .class("flex flex-wrap gap-1.5")
-                  .children(
-                    ...commonWebhookEvents.map((ev) => {
-                      const active = model.webhookEventsDraft.includes(ev);
-                      return h.button
-                        .key(`wh-ev-${ev}`)
-                        .attrs({
-                          type: "button",
-                          "aria-pressed": active ? "true" : "false",
-                          disabled: model.creatingWebhook ? "" : undefined,
-                        })
-                        .class(
-                          cn(
-                            "inline-flex h-6 cursor-pointer items-center gap-1 rounded-full px-2 text-[11px] font-medium transition-colors",
-                            active
-                              ? "bg-surface-tab-active text-ink-primary shadow-pill-ring-active"
-                              : "bg-surface-control text-ink-secondary shadow-pill-ring hover:text-ink-primary",
-                          ),
-                        )
-                        .on("click", WebhooksTabMsg.ToggledWebhookEvent({ eventType: ev }))
-                        .children(
-                          active ? icon(h, Check, { class: "size-3 text-brand" }) : undefined,
-                          ev,
-                        );
+        : settingsCard(
+            h,
+            h.form
+              .attrs({ novalidate: "" })
+              .class("flex flex-col gap-3.5 p-4")
+              .on("submit", WebhooksTabMsg.SubmittedCreateWebhook(), { preventDefault: true })
+              .children(
+                h.div.class("flex flex-col gap-1").children(
+                  h.label
+                    .attrs({ for: "settings-webhook-url" })
+                    .class("text-xs font-medium text-ink-secondary")
+                    .children(t("settings.webhooks.urlLabel")),
+                  Input(h, {
+                    element: h.input.attrs({
+                      id: "settings-webhook-url",
+                      type: "url",
+                      placeholder: t("settings.webhooks.urlPlaceholder"),
                     }),
-                  ),
+                    props: { value: model.webhookUrlDraft, disabled: model.creatingWebhook },
+                    onUpdate: ({ value }) => WebhooksTabMsg.WebhookUrlChanged({ value }),
+                  }),
+                ),
+                h.div.class("flex flex-col gap-1").children(
+                  h.label
+                    .attrs({ for: "settings-webhook-desc" })
+                    .class("text-xs font-medium text-ink-secondary")
+                    .children(t("settings.webhooks.descriptionLabel")),
+                  Input(h, {
+                    element: h.input.attrs({
+                      id: "settings-webhook-desc",
+                      type: "text",
+                      placeholder: t("settings.webhooks.descriptionPlaceholder"),
+                    }),
+                    props: { value: model.webhookDescDraft, disabled: model.creatingWebhook },
+                    onUpdate: ({ value }) => WebhooksTabMsg.WebhookDescChanged({ value }),
+                  }),
+                ),
+                h.div.class("flex flex-col gap-1.5").children(
+                  h.span
+                    .id("settings-webhook-events-label")
+                    .class("text-xs font-medium text-ink-secondary")
+                    .children(t("settings.webhooks.eventsLabel")),
+                  h.div
+                    .attrs({
+                      role: "group",
+                      "aria-labelledby": "settings-webhook-events-label",
+                    })
+                    .class("flex flex-wrap gap-1.5")
+                    .children(
+                      ...commonWebhookEvents.map((ev) => {
+                        const active = model.webhookEventsDraft.includes(ev);
+                        return h.button
+                          .key(`wh-ev-${ev}`)
+                          .attrs({
+                            type: "button",
+                            "aria-pressed": active ? "true" : "false",
+                            disabled: model.creatingWebhook ? "" : undefined,
+                          })
+                          .class(
+                            cn(
+                              "inline-flex h-6 cursor-pointer items-center gap-1 rounded-full px-2 text-[11px] font-medium transition-colors",
+                              active
+                                ? "bg-surface-tab-active text-ink-primary shadow-pill-ring-active"
+                                : "bg-surface-control text-ink-secondary shadow-pill-ring hover:text-ink-primary",
+                            ),
+                          )
+                          .on("click", WebhooksTabMsg.ToggledWebhookEvent({ eventType: ev }))
+                          .children(
+                            active
+                              ? icon(h, Check, { class: "size-3 text-brand-soft-foreground" })
+                              : undefined,
+                            ev,
+                          );
+                      }),
+                    ),
+                ),
+                Button(h, {
+                  variant: "default",
+                  size: "sm",
+                  class: "self-start",
+                  loading: model.creatingWebhook,
+                  props: { type: "submit" },
+                }).children(
+                  icon(h, Webhook, { class: "size-3.5" }),
+                  t("settings.webhooks.createButton"),
+                ),
               ),
-              Button(h, {
-                variant: "default",
-                size: "sm",
-                class: "self-start",
-                loading: model.creatingWebhook,
-                props: { type: "submit" },
-              }).children(
-                icon(h, Webhook, { class: "size-3.5" }),
-                t("settings.webhooks.createButton"),
-              ),
-            ),
+          ),
       forbidden
         ? undefined
         : entries.length === 0
-          ? h.p.class("m-0 text-xs text-ink-tertiary").children(t("settings.webhooks.empty"))
-          : h.div
-              .class(
-                "flex flex-col divide-y divide-hairline rounded-control border-[0.5px] border-hairline bg-canvas",
-              )
-              .children(
-                ...entries.map((ep) => {
-                  const confirming = model.confirmDeleteWebhookId === ep.endpointId;
-                  return h.div
-                    .key(`ep-${ep.endpointId}`)
-                    .class("flex flex-col gap-2 px-3 py-3 text-xs")
-                    .children(
-                      h.div.class("flex flex-wrap items-center justify-between gap-2").children(
-                        h.div
-                          .class("flex min-w-0 flex-1 flex-col gap-0.5")
-                          .children(
-                            h.div
-                              .class("flex min-w-0 items-center gap-2")
-                              .children(
-                                h.span
-                                  .class(
-                                    "min-w-0 truncate font-mono text-xs font-medium text-ink-primary",
-                                  )
-                                  .children(ep.url),
-                                Badge(h).children(
-                                  ep.status._tag === "Enabled"
-                                    ? t("settings.webhooks.enabled")
-                                    : t("settings.webhooks.disabled", { reason: ep.status.reason }),
-                                ),
+          ? settingsCard(
+              h,
+              h.p
+                .class("m-0 px-4 py-3.5 text-xs text-ink-tertiary")
+                .children(t("settings.webhooks.empty")),
+            )
+          : settingsCard(
+              h,
+              ...entries.map((ep) => {
+                const confirming = model.confirmDeleteWebhookId === ep.endpointId;
+                return h.div
+                  .key(`ep-${ep.endpointId}`)
+                  .class("flex flex-col gap-2 px-4 py-3.5 text-xs")
+                  .children(
+                    h.div.class("flex flex-wrap items-center justify-between gap-2").children(
+                      h.div
+                        .class("flex min-w-0 flex-1 flex-col gap-0.5")
+                        .children(
+                          h.div
+                            .class("flex min-w-0 items-center gap-2")
+                            .children(
+                              h.span
+                                .class(
+                                  "min-w-0 truncate font-mono text-xs font-medium text-ink-primary",
+                                )
+                                .children(ep.url),
+                              Badge(h).children(
+                                ep.status._tag === "Enabled"
+                                  ? t("settings.webhooks.enabled")
+                                  : t("settings.webhooks.disabled", { reason: ep.status.reason }),
                               ),
-                            ep.description === ""
-                              ? undefined
-                              : h.span
-                                  .class("break-words text-ink-tertiary")
-                                  .children(ep.description),
-                          ),
-                        h.div.class("flex shrink-0 items-center gap-1.5").children(
-                          Button(h, {
-                            variant: "pill",
-                            size: "pill",
-                            props: { disabled: ep.status._tag !== "Enabled" },
-                            onPress: WebhooksTabMsg.RequestedSendTestWebhook({
-                              endpointId: ep.endpointId,
-                            }),
-                          }).children(
-                            icon(h, Send, { class: "size-3" }),
-                            t("settings.webhooks.sendTest"),
-                          ),
-                          confirming
-                            ? h.div.class("flex items-center gap-1").children(
-                                Button(h, {
-                                  variant: "destructive",
-                                  size: "pill-compact",
-                                  onPress: WebhooksTabMsg.ConfirmedDeleteWebhook({
-                                    endpointId: ep.endpointId,
-                                  }),
-                                }).children(t("settings.webhooks.confirmDelete")),
-                                Button(h, {
-                                  variant: "ghost",
-                                  size: "pill-compact",
-                                  onPress: WebhooksTabMsg.CancelledDeleteWebhook(),
-                                }).children(t("common.cancel")),
-                              )
-                            : Button(h, {
-                                variant: "ghost",
-                                size: "icon-xs",
-                                onPress: WebhooksTabMsg.RequestedDeleteWebhook({
+                            ),
+                          ep.description === ""
+                            ? undefined
+                            : h.span
+                                .class("break-words text-ink-tertiary")
+                                .children(ep.description),
+                        ),
+                      h.div.class("flex shrink-0 items-center gap-1.5").children(
+                        Button(h, {
+                          variant: "pill",
+                          size: "pill",
+                          props: { disabled: ep.status._tag !== "Enabled" },
+                          onPress: WebhooksTabMsg.RequestedSendTestWebhook({
+                            endpointId: ep.endpointId,
+                          }),
+                        }).children(
+                          icon(h, Send, { class: "size-3" }),
+                          t("settings.webhooks.sendTest"),
+                        ),
+                        confirming
+                          ? h.div.class("flex items-center gap-1").children(
+                              Button(h, {
+                                variant: "destructive",
+                                size: "pill-compact",
+                                onPress: WebhooksTabMsg.ConfirmedDeleteWebhook({
                                   endpointId: ep.endpointId,
                                 }),
-                              })
-                                .attr("aria-label", t("settings.webhooks.delete"))
-                                .children(icon(h, Trash2, { class: "size-3.5" })),
+                              }).children(t("settings.webhooks.confirmDelete")),
+                              Button(h, {
+                                variant: "ghost",
+                                size: "pill-compact",
+                                onPress: WebhooksTabMsg.CancelledDeleteWebhook(),
+                              }).children(t("common.cancel")),
+                            )
+                          : Button(h, {
+                              variant: "ghost",
+                              size: "icon-xs",
+                              onPress: WebhooksTabMsg.RequestedDeleteWebhook({
+                                endpointId: ep.endpointId,
+                              }),
+                            })
+                              .attr("aria-label", t("settings.webhooks.delete"))
+                              .children(icon(h, Trash2, { class: "size-3.5" })),
+                      ),
+                    ),
+                    h.div
+                      .class("flex flex-wrap gap-1")
+                      .children(
+                        ...ep.eventTypes.map((ev) =>
+                          Badge(h).key(`${ep.endpointId}-${ev}`).children(ev),
                         ),
                       ),
-                      h.div
-                        .class("flex flex-wrap gap-1")
-                        .children(
-                          ...ep.eventTypes.map((ev) =>
-                            Badge(h).key(`${ep.endpointId}-${ev}`).children(ev),
-                          ),
-                        ),
-                    );
-                }),
-              ),
+                  );
+              }),
+            ),
     );
   },
 });
@@ -1660,33 +1998,33 @@ const SettingsNotificationsTab = Html.component({
         ? { email: defaultEmail, everyPost: false }
         : Option.getOrElse(choicesSnap.state, () => ({ email: defaultEmail, everyPost: false }));
 
-    return h.div.class("flex max-w-xl flex-col gap-3").children(
-      h.div
-        .class("flex flex-col gap-0.5")
-        .children(
-          h.h2
-            .class("m-0 text-[13px] font-medium text-ink-primary")
-            .children(t("settings.notifications.heading")),
-          h.p
-            .class("m-0 text-xs text-ink-tertiary")
-            .children(t("settings.notifications.description")),
-        ),
-      ToggleSwitchRow(h, {
-        label: t("settings.notifications.everyPost"),
-        checked: choices.everyPost,
-        onToggle: NotificationsTabMsg.ToggledEveryPost({ nextValue: !choices.everyPost }),
-      }),
-      Separator(h),
-      h.div.class("flex flex-col gap-2").children(
-        ...notificationItems.map((item) =>
-          ToggleSwitchRow(h, {
-            label: t(item.labelKey),
-            checked: choices.email[item.key],
-            onToggle: NotificationsTabMsg.ToggledEmail({
-              category: item.key,
-              nextValue: !choices.email[item.key],
+    return h.div.class("flex flex-col gap-6").children(
+      settingsCard(
+        h,
+        ToggleSwitchRow(h, {
+          label: t("settings.notifications.everyPost"),
+          checked: choices.everyPost,
+          class: cardSwitchClass,
+          onToggle: NotificationsTabMsg.ToggledEveryPost({ nextValue: !choices.everyPost }),
+        }),
+      ),
+      settingsSection(
+        h,
+        t("settings.notifications.heading"),
+        undefined,
+        settingsCard(
+          h,
+          ...notificationItems.map((item) =>
+            ToggleSwitchRow(h, {
+              label: t(item.labelKey),
+              checked: choices.email[item.key],
+              class: cardSwitchClass,
+              onToggle: NotificationsTabMsg.ToggledEmail({
+                category: item.key,
+                nextValue: !choices.email[item.key],
+              }),
             }),
-          }),
+          ),
         ),
       ),
     );
@@ -1747,28 +2085,25 @@ const SettingsBillingStanding = Html.component({
       workspaces: 1,
     }));
 
-    const metricCard = (label: string, value: string) =>
+    const metricRow = (label: string, value: string) =>
       h.div
-        .class(
-          "flex flex-col gap-1 rounded-control border-[0.5px] border-hairline bg-surface-subtle p-3",
-        )
+        .class("flex items-center justify-between gap-4 px-4 py-3.5")
         .children(
-          h.span.class("text-[11px] text-ink-tertiary").children(label),
-          h.span.class("text-sm font-medium text-ink-primary tabular-nums").children(value),
+          h.span.class("text-[13px] font-medium text-ink-primary").children(label),
+          h.span.class("text-[13px] text-ink-secondary tabular-nums").children(value),
         );
 
-    return h.div
-      .class("grid grid-cols-2 gap-2.5 tablet:grid-cols-3")
-      .children(
-        metricCard(t("settings.billing.plan"), t(billingPlanLabelKey[standing.plan])),
-        metricCard(t("settings.billing.standing"), t(billingStandingLabelKey[standing.standing])),
-        metricCard(
-          t("settings.billing.freeTier"),
-          standing.freeTier ? t("settings.billing.freeTierYes") : t("settings.billing.freeTierNo"),
-        ),
-        metricCard(t("settings.billing.connected"), String(standing.connected)),
-        metricCard(t("settings.billing.workspaces"), String(standing.workspaces)),
-      );
+    return settingsCard(
+      h,
+      metricRow(t("settings.billing.plan"), t(billingPlanLabelKey[standing.plan])),
+      metricRow(t("settings.billing.standing"), t(billingStandingLabelKey[standing.standing])),
+      metricRow(
+        t("settings.billing.freeTier"),
+        standing.freeTier ? t("settings.billing.freeTierYes") : t("settings.billing.freeTierNo"),
+      ),
+      metricRow(t("settings.billing.connected"), String(standing.connected)),
+      metricRow(t("settings.billing.workspaces"), String(standing.workspaces)),
+    );
   },
 });
 
@@ -1812,35 +2147,40 @@ const SettingsBillingTab = Html.component({
       billed.customerId !== null &&
       billed.customerId !== h.props.workspaceId;
 
-    return h.div.class("flex max-w-xl flex-col gap-4").children(
-      h.h2
-        .class("m-0 text-[13px] font-medium text-ink-primary")
-        .children(t("settings.billing.heading")),
+    return h.div.class("flex flex-col gap-6").children(
       prices?._tag === "Unmetered"
-        ? h.p
-            .class(
-              "m-0 rounded-control border-[0.5px] border-hairline bg-surface-subtle p-3 text-xs text-ink-secondary",
-            )
-            .children(t("settings.billing.unmetered"))
+        ? settingsCard(
+            h,
+            h.p
+              .class("m-0 px-4 py-3.5 text-xs text-ink-secondary")
+              .children(t("settings.billing.unmetered")),
+          )
         : forbidden
-          ? h.p
-              .class(
-                "m-0 rounded-control border-[0.5px] border-hairline bg-surface-subtle p-3 text-xs text-ink-secondary",
-              )
-              .children(t("settings.error.permission"))
+          ? settingsCard(
+              h,
+              h.p
+                .class("m-0 px-4 py-3.5 text-xs text-ink-secondary")
+                .children(t("settings.error.permission")),
+            )
           : loadFailed
             ? h.p
                 .attrs({ role: "alert" })
-                .class("m-0 rounded-control bg-danger-soft p-3 text-xs text-danger-text")
+                .class("m-0 rounded-canvas bg-danger-soft px-4 py-3.5 text-xs text-danger-text")
                 .children(t("settings.billing.loadError"))
             : billedElsewhere
-              ? h.p
-                  .class(
-                    "m-0 rounded-control border-[0.5px] border-hairline bg-surface-subtle p-3 text-xs text-ink-secondary",
-                  )
-                  .children(t("settings.billing.billedToOther"))
+              ? settingsCard(
+                  h,
+                  h.p
+                    .class("m-0 px-4 py-3.5 text-xs text-ink-secondary")
+                    .children(t("settings.billing.billedToOther")),
+                )
               : prices === undefined || billedSnap === undefined
-                ? h.p.class("m-0 text-xs text-ink-tertiary").children(t("settings.billing.loading"))
+                ? settingsCard(
+                    h,
+                    h.p
+                      .class("m-0 px-4 py-3.5 text-xs text-ink-tertiary")
+                      .children(t("settings.billing.loading")),
+                  )
                 : SettingsBillingStanding(h, {
                     key: `billing-standing-${h.props.workspaceId}`,
                     props: { workspaceId: h.props.workspaceId },
@@ -1868,6 +2208,8 @@ const SettingsScreenProps = Schema.Struct({
 
 const SettingsScreenModel = Schema.Struct({
   activeTab: SettingsTabSchema,
+  searchQuery: Schema.String,
+  isDesktop: Schema.Boolean,
   statusBanner: Schema.NullOr(Schema.String),
   errorBanner: Schema.NullOr(Schema.String),
   handledDenial: Schema.NullOr(DenialTagSchema),
@@ -1875,7 +2217,13 @@ const SettingsScreenModel = Schema.Struct({
 
 const SettingsScreenMsg = UiSchema.TaggedEnum({
   SyncedExternalSearch: { view: Schema.NullOr(Schema.String) },
-  SelectedTab: { tab: SettingsTabSchema },
+  MediaChanged: { isDesktop: Schema.Boolean },
+  DismissedShellPeek: {},
+  BackToApp: {},
+  SelectedTab: { tab: SettingsTabSchema, clearSearch: Schema.Boolean },
+  SearchChanged: { value: Schema.String },
+  SearchSubmitted: {},
+  SearchCleared: {},
   BannerChanged: {
     status: Schema.NullOr(Schema.String),
     error: Schema.NullOr(Schema.String),
@@ -1891,10 +2239,10 @@ const SettingsScreenEvents = UiSchema.TaggedEnum({
 });
 
 /**
- * Live tabbed workspace Settings screen covering General, Members, API keys,
- * Webhooks, Notifications, and Billing. Uses `effect/ui/kit` `makeTabs` for
- * full WAI-ARIA APG semantics + arrow-key navigation while mounting only the
- * active tab's isolated `restore: false` component and Domain stream(s).
+ * Dedicated full-focus Settings shell (`200px` chrome sidebar with `< Back to app`,
+ * live `"Search settings…"` filter, and grouped Account / Workspace navigation
+ * beside a centered `640px` inset rounded settings canvas). Mounts only the
+ * active page's isolated `restore: false` component and Domain stream(s).
  */
 export const SettingsScreen = Html.component({
   name: "SettingsScreen",
@@ -1906,6 +2254,8 @@ export const SettingsScreen = Html.component({
 }).make({
   init: ({ props }) => ({
     activeTab: normalizeSettingsTab(props.initialView),
+    searchQuery: "",
+    isDesktop: true,
     statusBanner: null,
     errorBanner: null,
     handledDenial: null,
@@ -1921,9 +2271,15 @@ export const SettingsScreen = Html.component({
             statusBanner: null,
           });
     },
-    SelectedTab: ($, { tab }) =>
+    MediaChanged: ($, { isDesktop }) =>
+      $.model.isDesktop === isDesktop ? $.model : $.evolve({ isDesktop }),
+    DismissedShellPeek: ($) => $.send(ShellUiProvider, ShellUiMessage.PeekSidebarDismissed()),
+    BackToApp: ($) =>
+      $.run(Router.push(AppRoute, sectionRoute($.props.workspace, "posts")).pipe(Command.asNoop)),
+    SelectedTab: ($, { tab, clearSearch }) =>
       $.evolve({
         activeTab: tab,
+        searchQuery: clearSearch ? "" : $.model.searchQuery,
         errorBanner: null,
         statusBanner: null,
       }).run(
@@ -1935,6 +2291,28 @@ export const SettingsScreen = Html.component({
           }),
         ).pipe(Command.asNoop),
       ),
+    SearchChanged: ($, { value }) => $.evolve({ searchQuery: value }),
+    SearchSubmitted: ($) => {
+      const first = filterSettingsTabs($.model.searchQuery)[0];
+      if (first === undefined) {
+        return $.model;
+      }
+      return $.evolve({
+        activeTab: first.id,
+        searchQuery: "",
+        errorBanner: null,
+        statusBanner: null,
+      }).run(
+        Router.replace(
+          AppRoute,
+          AppRoute.WorkspaceSettings({
+            params: { workspace: $.props.workspace },
+            search: first.id === "general" ? {} : { view: first.id },
+          }),
+        ).pipe(Command.asNoop),
+      );
+    },
+    SearchCleared: ($) => ($.model.searchQuery === "" ? $.model : $.evolve({ searchQuery: "" })),
     BannerChanged: ($, { status, error }) => $.evolve({ statusBanner: status, errorBanner: error }),
     WorkspaceUpdated: ($) => $.emit(SettingsScreenEvents.WorkspaceUpdated()),
     DetectedDenial: ($, { tag }) => {
@@ -1951,6 +2329,15 @@ export const SettingsScreen = Html.component({
     },
     DismissedBanners: ($) => $.evolve({ errorBanner: null, statusBanner: null }),
   },
+  subscriptions: () => [
+    Subscription.make(
+      "dismiss-shell-peek-on-settings",
+      Stream.make(SettingsScreenMsg.DismissedShellPeek()),
+    ),
+    HtmlSubscription.onMediaQuery(DESKTOP_SIDEBAR_QUERY, (isDesktop) =>
+      SettingsScreenMsg.MediaChanged({ isDesktop }),
+    ),
+  ],
   view: (h, model) => {
     const tabEvents = {
       BannerChanged: ({
@@ -1967,6 +2354,10 @@ export const SettingsScreen = Html.component({
 
     const renderTabBody = (tabId: SettingsTab) => {
       switch (tabId) {
+        case "preferences":
+          return SettingsPreferencesTab(h, {
+            key: `settings-preferences-${h.props.workspaceId}`,
+          });
         case "general":
           return SettingsGeneralTab(h, {
             key: `settings-general-${h.props.workspaceId}`,
@@ -2010,6 +2401,12 @@ export const SettingsScreen = Html.component({
       }
     };
 
+    const activeSpec = settingsTabById[model.activeTab];
+    const trimmedSearch = model.searchQuery.trim();
+    const isSearching = trimmedSearch !== "";
+    const matchedTabs = isSearching ? filterSettingsTabs(trimmedSearch) : settingsTabs;
+    const backHref = sectionHref(h.props.workspace, "posts");
+
     return h.div.class("flex min-h-0 flex-1 flex-col").children(
       UrlSearchSync(h, {
         key: `settings-url-sync-${h.props.initialView ?? ""}`,
@@ -2022,92 +2419,275 @@ export const SettingsScreen = Html.component({
         key: `settings-tabs-${h.props.workspaceId}`,
         props: {
           value: model.activeTab,
+          orientation: model.isDesktop ? "vertical" : "horizontal",
           tabs: settingsTabItems,
         },
         onEmit: {
-          Selected: ({ value }) => SettingsScreenMsg.SelectedTab({ tab: value }),
+          Selected: ({ value }) =>
+            SettingsScreenMsg.SelectedTab({ tab: value, clearSearch: false }),
         },
         view: (tabParts) =>
-          tabParts.root(h.div.class("flex min-h-0 flex-1 flex-col")).children(
-            h.header.class("flex shrink-0 flex-col bg-canvas").children(
-              h.div
-                .class(
-                  "flex h-[44px] items-center justify-between gap-2 border-b-[0.5px] border-hairline px-2",
-                )
-                .children(
-                  h.div
-                    .class("flex min-w-0 items-center gap-1.5")
-                    .children(
-                      SidebarDrawerTrigger(h, { key: "settings-sidebar-trigger", props: {} }),
-                      h.h1
-                        .class("m-0 truncate pl-1.5 text-[13px] font-medium text-ink-primary")
-                        .children(t("settings.title")),
-                    ),
-                ),
-              tabParts
-                .list(
-                  h.div
-                    .attr("aria-label", t("settings.title"))
-                    .class(
-                      "flex items-center gap-1 overflow-x-auto border-b-[0.5px] border-hairline px-2 py-2",
-                    ),
-                )
-                .children(
-                  ...settingsTabs.map((tab) =>
-                    tabParts
-                      .tab({
-                        value: tab.id,
-                        element: h.button
-                          .key(`settings-tab-${tab.id}`)
-                          .attrs({ type: "button" })
-                          .class(
-                            "inline-flex h-7 shrink-0 cursor-pointer items-center justify-center rounded-full px-2.5 " +
-                              "text-xs font-medium whitespace-nowrap text-ink-tertiary select-none " +
-                              "transition-[background-color,color,box-shadow] duration-120 " +
-                              "hover:bg-surface-active hover:text-ink-primary " +
-                              "data-[active]:bg-surface-tab-active data-[active]:text-ink-primary " +
-                              "data-[active]:shadow-pill-ring-active",
-                          ),
-                      })
-                      .children(tab.label),
-                  ),
-                ),
-            ),
-            AlertBanner(h, {
-              message: model.errorBanner,
-              onDismiss: SettingsScreenMsg.DismissedBanners(),
-            }),
-            h.div.attrs({ "aria-live": "polite", "aria-atomic": "true" }).children(
-              model.statusBanner === null
-                ? undefined
-                : h.div
-                    .attrs({ role: "status" })
-                    .class(
-                      "mx-3 mt-2 flex items-center justify-between gap-2 rounded-control " +
-                        "bg-success-soft px-3 py-1.5 text-xs text-success-text",
-                    )
-                    .children(
-                      h.span.children(model.statusBanner),
-                      Button(h, {
-                        variant: "ghost",
-                        size: "icon-xs",
-                        onPress: SettingsScreenMsg.DismissedBanners(),
-                      })
-                        .attr("aria-label", t("common.close"))
-                        .children(icon(h, X, { class: "size-3" })),
-                    ),
-            ),
-            tabParts
-              .panel({
-                value: model.activeTab,
-                element: h.div
-                  .key(`settings-panel-${model.activeTab}`)
+          tabParts.root(h.div.class("flex min-h-0 flex-1 flex-col sidebar:flex-row")).children(
+            // Dedicated Settings navigation (`200px` sidebar on desktop, compact top header on narrow viewports)
+            h.nav
+              .attr("aria-label", t("settings.title"))
+              .class(
+                "flex shrink-0 flex-col bg-chrome select-none " +
+                  "border-b-[0.5px] border-hairline sidebar:w-[200px] sidebar:border-b-0",
+              )
+              .children(
+                // Back to app link + search input
+                h.div
                   .class(
-                    "flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-4 " +
-                      "pb-[calc(5.5rem+env(safe-area-inset-bottom))] tablet:pb-6",
+                    "flex items-center justify-between gap-2 px-3 pt-3 pb-2 sidebar:flex-col sidebar:items-stretch sidebar:gap-2.5 sidebar:pt-4",
+                  )
+                  .children(
+                    h.a
+                      .attrs({ href: backHref })
+                      .class(
+                        "inline-flex h-7 items-center gap-1.5 self-start rounded-control px-1.5 " +
+                          "text-[13px] font-medium text-ink-secondary no-underline " +
+                          "transition-[background-color,color] duration-150 ease-[var(--peal-ease-out)] " +
+                          "hover:bg-surface-active/60 hover:text-ink-primary",
+                      )
+                      .on(
+                        "click",
+                        (event) =>
+                          event.button === 0 &&
+                          !event.meta &&
+                          !event.ctrl &&
+                          !event.shift &&
+                          !event.alt
+                            ? SettingsScreenMsg.BackToApp()
+                            : undefined,
+                        { preventDefault: true },
+                      )
+                      .children(
+                        icon(h, ChevronLeft, { class: "size-3.5 text-ink-tertiary" }),
+                        t("settings.backToApp"),
+                      ),
+                    h.form
+                      .class("relative flex flex-1 items-center sidebar:flex-none")
+                      .on("submit", SettingsScreenMsg.SearchSubmitted(), { preventDefault: true })
+                      .children(
+                        icon(h, Search, {
+                          class: "pointer-events-none absolute left-2.5 size-3.5 text-ink-tertiary",
+                        }),
+                        h.input
+                          .attrs({
+                            type: "search",
+                            placeholder: t("settings.searchPlaceholder"),
+                            "aria-label": t("settings.searchPlaceholder"),
+                          })
+                          .value(model.searchQuery)
+                          .class(
+                            "h-7 w-full rounded-full border-[0.5px] border-subtle bg-surface-control " +
+                              "pr-7 pl-7 text-xs text-ink-primary placeholder:text-ink-tertiary " +
+                              "outline-none transition-[border-color,box-shadow] duration-120 " +
+                              "focus:border-brand focus:ring-2 focus:ring-focus-ring [&::-webkit-search-cancel-button]:hidden",
+                          )
+                          .on("input", ({ value }) => SettingsScreenMsg.SearchChanged({ value }))
+                          .on("keydown", (event) =>
+                            event.key === "Escape" && isSearching
+                              ? SettingsScreenMsg.SearchCleared()
+                              : undefined,
+                          ),
+                        isSearching
+                          ? h.button
+                              .attrs({
+                                type: "button",
+                                "aria-label": t("settings.searchClear"),
+                              })
+                              .class(
+                                "absolute right-1.5 inline-flex size-4 cursor-pointer items-center justify-center " +
+                                  "rounded-full text-ink-tertiary hover:bg-surface-active hover:text-ink-primary",
+                              )
+                              .on("click", SettingsScreenMsg.SearchCleared())
+                              .children(icon(h, X, { class: "size-2.5" }))
+                          : undefined,
+                      ),
                   ),
-              })
-              ?.children(renderTabBody(model.activeTab)),
+                // Search results view (when filtering)
+                isSearching
+                  ? h.div
+                      .attrs({
+                        role: "region",
+                        "aria-label": t("settings.searchPlaceholder"),
+                      })
+                      .class(
+                        "flex flex-row gap-1 overflow-x-auto px-3 pb-2.5 sidebar:flex-1 sidebar:flex-col sidebar:overflow-y-auto sidebar:px-2 sidebar:py-1",
+                      )
+                      .children(
+                        ...(matchedTabs.length === 0
+                          ? [
+                              h.p
+                                .class("m-0 px-2 py-2 text-xs text-ink-tertiary")
+                                .children(t("settings.searchEmpty")),
+                            ]
+                          : matchedTabs.map((spec) =>
+                              h.button
+                                .key(`settings-search-${spec.id}`)
+                                .attrs({ type: "button" })
+                                .class(
+                                  cn(
+                                    "flex shrink-0 cursor-pointer items-center gap-2 rounded-control px-2 py-1.5 text-left " +
+                                      "transition-[background-color,color] duration-120 sidebar:w-full",
+                                    model.activeTab === spec.id
+                                      ? "bg-surface-active font-medium text-ink-primary"
+                                      : "text-ink-secondary hover:bg-surface-active/60 hover:text-ink-primary",
+                                  ),
+                                )
+                                .on(
+                                  "click",
+                                  SettingsScreenMsg.SelectedTab({
+                                    tab: spec.id,
+                                    clearSearch: true,
+                                  }),
+                                )
+                                .children(
+                                  icon(h, spec.iconNode, {
+                                    class: "size-3.5 shrink-0 text-ink-tertiary",
+                                  }),
+                                  h.div
+                                    .class("flex min-w-0 flex-col")
+                                    .children(
+                                      h.span
+                                        .class("truncate text-[13px] leading-tight")
+                                        .children(t(spec.labelKey)),
+                                      h.span
+                                        .class(
+                                          "hidden truncate text-[11px] leading-tight text-ink-tertiary sidebar:block",
+                                        )
+                                        .children(t(spec.descriptionKey)),
+                                    ),
+                                ),
+                            )),
+                      )
+                  : undefined,
+                // Full grouped Settings tablist (kept in DOM while searching so panel aria-labelledby stays valid)
+                tabParts
+                  .list(
+                    h.div
+                      .attr("aria-label", t("settings.title"))
+                      .class(
+                        cn(
+                          "flex items-center gap-1 overflow-x-auto px-3 pb-2.5 " +
+                            "sidebar:flex-1 sidebar:flex-col sidebar:items-stretch sidebar:gap-4 sidebar:overflow-y-auto sidebar:px-2 sidebar:py-2",
+                          isSearching && "hidden",
+                        ),
+                      ),
+                  )
+                  .children(
+                    ...settingsGroups.map((group) =>
+                      h.div
+                        .key(`settings-group-${group.id}`)
+                        .class(
+                          "flex items-center gap-1 sidebar:flex-col sidebar:items-stretch sidebar:gap-0.5",
+                        )
+                        .children(
+                          h.span
+                            .attr("aria-hidden", "true")
+                            .class(
+                              "hidden px-2 pb-1 text-[11px] font-medium text-ink-tertiary sidebar:block",
+                            )
+                            .children(t(group.labelKey)),
+                          ...group.items.map((tab) =>
+                            tabParts
+                              .tab({
+                                value: tab.id,
+                                element: h.button
+                                  .key(`settings-tab-${tab.id}`)
+                                  .attrs({ type: "button" })
+                                  .class(
+                                    "inline-flex h-7 shrink-0 cursor-pointer items-center gap-2 rounded-full px-2.5 " +
+                                      "text-xs font-medium whitespace-nowrap text-ink-secondary select-none " +
+                                      "transition-[background-color,color,box-shadow] duration-120 " +
+                                      "hover:bg-surface-active/60 hover:text-ink-primary " +
+                                      "data-[active]:bg-surface-tab-active data-[active]:text-ink-primary " +
+                                      "data-[active]:shadow-pill-ring-active " +
+                                      "sidebar:w-full sidebar:rounded-control sidebar:px-2 sidebar:text-[13px] " +
+                                      "sidebar:font-normal sidebar:data-[active]:bg-surface-active " +
+                                      "sidebar:data-[active]:font-medium sidebar:data-[active]:shadow-none",
+                                  ),
+                              })
+                              .children(
+                                icon(h, tab.iconNode, {
+                                  class: cn(
+                                    "hidden size-3.5 shrink-0 sidebar:inline-block",
+                                    model.activeTab === tab.id
+                                      ? "text-ink-primary"
+                                      : "text-ink-tertiary",
+                                  ),
+                                }),
+                                h.span.class("truncate").children(t(tab.labelKey)),
+                              ),
+                          ),
+                        ),
+                    ),
+                  ),
+              ),
+            // Right inset rounded Settings canvas with centered 640px column
+            h.div
+              .class(
+                "flex min-h-0 flex-1 flex-col overflow-hidden bg-canvas " +
+                  "sidebar:my-2 sidebar:mr-2 sidebar:rounded-canvas sidebar:border-[0.5px] " +
+                  "sidebar:border-hairline sidebar:shadow-canvas",
+              )
+              .children(
+                tabParts
+                  .panel({
+                    value: model.activeTab,
+                    element: h.div
+                      .key(`settings-panel-${model.activeTab}`)
+                      .class("flex min-h-0 flex-1 flex-col overflow-y-auto"),
+                  })
+                  ?.children(
+                    h.div
+                      .class(
+                        "mx-auto flex w-full max-w-[640px] flex-col gap-6 px-5 py-6 sidebar:px-6 sidebar:py-10",
+                      )
+                      .children(
+                        h.header
+                          .class("flex flex-col gap-1 border-b-[0.5px] border-hairline pb-4")
+                          .children(
+                            h.h1
+                              .class(
+                                "m-0 text-[22px] font-medium tracking-[-0.02em] text-ink-primary",
+                              )
+                              .children(t(activeSpec.labelKey)),
+                            h.p
+                              .class("m-0 text-[13px] text-ink-tertiary")
+                              .children(t(activeSpec.descriptionKey)),
+                          ),
+                        AlertBanner(h, {
+                          message: model.errorBanner,
+                          class: "mx-0 mt-0",
+                          onDismiss: SettingsScreenMsg.DismissedBanners(),
+                        }),
+                        h.div.attrs({ "aria-live": "polite", "aria-atomic": "true" }).children(
+                          model.statusBanner === null
+                            ? undefined
+                            : h.div
+                                .attrs({ role: "status" })
+                                .class(
+                                  "flex items-center justify-between gap-2 rounded-control " +
+                                    "bg-success-soft px-3 py-2 text-xs text-success-text",
+                                )
+                                .children(
+                                  h.span.children(model.statusBanner),
+                                  Button(h, {
+                                    variant: "ghost",
+                                    size: "icon-xs",
+                                    onPress: SettingsScreenMsg.DismissedBanners(),
+                                  })
+                                    .attr("aria-label", t("common.close"))
+                                    .children(icon(h, X, { class: "size-3" })),
+                                ),
+                        ),
+                        renderTabBody(model.activeTab),
+                      ),
+                  ),
+              ),
           ),
       }),
     );

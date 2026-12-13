@@ -309,10 +309,20 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
           .expect(HtmlLocator.role("menuitem", { name: /Switch to (Light|Dark) theme/u }))
           .toHaveCount(0);
         yield* play.click(HtmlLocator.role("menuitem", { name: "Workspace settings" }));
+        yield* play.expect(HtmlLocator.role("heading", { name: "General" })).toHaveText("General");
+        // Settings opens its dedicated full-focus shell (hiding main rail & Home sidebar) with Back to app
+        yield* play.expect(HtmlLocator.role("navigation", { name: "Settings" })).toHaveCount(1);
         yield* play
-          .expect(HtmlLocator.role("heading", { name: "Settings" }))
-          .toHaveText("Settings");
-        // Secondary sidebar returns on Settings
+          .expect(HtmlLocator.role("navigation", { name: "Main navigation" }))
+          .toHaveCount(0);
+        yield* play
+          .expect(HtmlLocator.role("navigation", { name: "Workspace navigation" }))
+          .toHaveCount(0);
+        yield* play.click(HtmlLocator.role("link", { name: "Back to app" }));
+        yield* play.expect(HtmlLocator.role("heading", { name: "Posts" })).toHaveText("Posts");
+        yield* play
+          .expect(HtmlLocator.role("navigation", { name: "Main navigation" }))
+          .toHaveCount(1);
         yield* play
           .expect(HtmlLocator.role("navigation", { name: "Workspace navigation" }))
           .toHaveCount(1);

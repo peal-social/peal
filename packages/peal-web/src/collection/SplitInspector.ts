@@ -162,8 +162,10 @@ export const SplitInspector = Html.component({
                 minWidth: 300,
                 maxWidth: 600,
                 defaultWidth: 420,
+                collapseThreshold: 140,
                 growDirection: "left",
                 label: t("nav.resizeInspector"),
+                onCollapse: SplitInspectorMsg.Closed(),
                 class: "-mr-[3px]",
               }),
               h.aside

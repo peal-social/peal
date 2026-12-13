@@ -12,6 +12,7 @@ import {
   TabletSidebarDrawer,
 } from "#shell/Navigation";
 import { WorkspaceSummarySchema } from "#shell/providers";
+import { isHomeWorkspaceSection } from "#shell/sections";
 import { ShortcutSheet } from "#shell/ShortcutSheet";
 
 const MainContentRef = Html.ref("MainContent", "main");
@@ -58,8 +59,8 @@ export const AppShell = Html.component({
       ...(h.props.workspaces === undefined ? {} : { workspaces: h.props.workspaces }),
     };
 
-    const showDesktopSidebar =
-      h.props.activeSection !== "inbox" && h.props.activeSection !== "agent";
+    const isSettingsMode = h.props.activeSection === "settings";
+    const showDesktopSidebar = isHomeWorkspaceSection(h.props.activeSection);
 
     return h.div.class("flex h-dvh w-full overflow-hidden bg-chrome text-ink-primary").children(
       h.a
@@ -70,11 +71,13 @@ export const AppShell = Html.component({
         )
         .on("click", AppShellMessage.SkippedToMain(), { preventDefault: true })
         .children(t("app.skipToContent")),
-      DesktopRail(h, { key: "desktop-rail", props: navProps }),
+      isSettingsMode ? undefined : DesktopRail(h, { key: "desktop-rail", props: navProps }),
       showDesktopSidebar
         ? DesktopSidebar(h, { key: "desktop-sidebar", props: navProps })
         : undefined,
-      TabletSidebarDrawer(h, { key: "tablet-drawer", props: navProps }),
+      isSettingsMode
+        ? undefined
+        : TabletSidebarDrawer(h, { key: "tablet-drawer", props: navProps }),
       // Mount CommandPaletteIsland and ShortcutSheet before `<main>` so shell
       // sequences always take precedence over single-key screen shortcuts.
       CommandPaletteIsland(h, {
@@ -92,12 +95,14 @@ export const AppShell = Html.component({
         .id("main-content")
         .attrs({ tabindex: "-1" })
         .class(
-          "relative flex min-w-0 flex-1 flex-col overflow-hidden bg-canvas outline-none " +
-            "sidebar:my-2 sidebar:mr-2 sidebar:rounded-canvas sidebar:border-[0.5px] " +
-            "sidebar:border-hairline sidebar:shadow-canvas",
+          isSettingsMode
+            ? "relative flex min-w-0 flex-1 flex-col overflow-hidden bg-chrome outline-none"
+            : "relative flex min-w-0 flex-1 flex-col overflow-hidden bg-canvas outline-none " +
+                "sidebar:my-2 sidebar:mr-2 sidebar:rounded-canvas sidebar:border-[0.5px] " +
+                "sidebar:border-hairline sidebar:shadow-canvas",
         )
         .children(h.slots.main),
-      MobileBottomDock(h, { key: "mobile-dock", props: navProps }),
+      isSettingsMode ? undefined : MobileBottomDock(h, { key: "mobile-dock", props: navProps }),
     );
   },
 });
