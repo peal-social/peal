@@ -42,6 +42,9 @@ export const ShellUiMessage = UiSchema.TaggedEnum({
   OpenPalette: {},
   ClosePalette: {},
   TogglePalette: {},
+  OpenShortcuts: {},
+  CloseShortcuts: {},
+  ToggleShortcuts: {},
   ToggleSection: { section: Schema.String },
 });
 
@@ -49,14 +52,15 @@ const ShellUiModel = Schema.Struct({
   mobileDrawerOpen: Schema.Boolean,
   paletteOpen: Schema.Boolean,
   paletteOpenSeq: Schema.Finite,
+  shortcutsOpen: Schema.Boolean,
   collapsedSections: Schema.Array(Schema.String),
 });
 
 /**
  * Hosted root provider owning ephemeral shell chrome (Command Palette open state
- * & sequence counter, mobile/tablet sidebar drawer, and collapsible sidebar groups).
- * Kept strictly separate from `<main>` route content so opening `⌘K` or toggling
- * navigation drawers causes zero re-renders of active screens.
+ * & sequence counter, keyboard shortcuts modal, mobile/tablet sidebar drawer, and
+ * collapsible sidebar groups). Kept strictly separate from `<main>` route content
+ * so opening `⌘K` or toggling navigation drawers causes zero re-renders of active screens.
  */
 export const ShellUiProvider = Component.define({
   name: "ShellUiProvider",
@@ -70,6 +74,9 @@ export const ShellUiProvider = Component.define({
       "OpenPalette",
       "ClosePalette",
       "TogglePalette",
+      "OpenShortcuts",
+      "CloseShortcuts",
+      "ToggleShortcuts",
       "ToggleSection",
     ],
   },
@@ -78,16 +85,27 @@ export const ShellUiProvider = Component.define({
     mobileDrawerOpen: false,
     paletteOpen: false,
     paletteOpenSeq: 0,
+    shortcutsOpen: false,
     collapsedSections: [],
   }),
   update: {
-    SetMobileDrawerOpen: ($, { open }) => $.evolve({ mobileDrawerOpen: open }),
-    ToggleMobileDrawer: ($) => $.evolve({ mobileDrawerOpen: (open) => !open }),
+    SetMobileDrawerOpen: ($, { open }) =>
+      $.evolve({
+        mobileDrawerOpen: open,
+        ...(open ? { paletteOpen: false, shortcutsOpen: false } : {}),
+      }),
+    ToggleMobileDrawer: ($) =>
+      $.evolve({
+        mobileDrawerOpen: (open) => !open,
+        paletteOpen: false,
+        shortcutsOpen: false,
+      }),
     OpenPalette: ($) =>
       $.evolve({
         paletteOpen: true,
         paletteOpenSeq: (seq) => seq + 1,
         mobileDrawerOpen: false,
+        shortcutsOpen: false,
       }),
     ClosePalette: ($) => $.evolve({ paletteOpen: false }),
     TogglePalette: ($) =>
@@ -96,6 +114,22 @@ export const ShellUiProvider = Component.define({
         : $.evolve({
             paletteOpen: true,
             paletteOpenSeq: (seq) => seq + 1,
+            mobileDrawerOpen: false,
+            shortcutsOpen: false,
+          }),
+    OpenShortcuts: ($) =>
+      $.evolve({
+        shortcutsOpen: true,
+        paletteOpen: false,
+        mobileDrawerOpen: false,
+      }),
+    CloseShortcuts: ($) => $.evolve({ shortcutsOpen: false }),
+    ToggleShortcuts: ($) =>
+      $.model.shortcutsOpen
+        ? $.evolve({ shortcutsOpen: false })
+        : $.evolve({
+            shortcutsOpen: true,
+            paletteOpen: false,
             mobileDrawerOpen: false,
           }),
     ToggleSection: ($, { section }) =>

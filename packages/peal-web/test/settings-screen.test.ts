@@ -446,6 +446,16 @@ describe("SettingsScreen live tabs (General, Members, API keys, Webhooks, Notifi
           // WorkspaceUpdated invalidated AccessUI.Workspaces so switcher refreshes
           expect(workspacesCalls).toBeGreaterThan(beforeWsCalls);
 
+          // Appearance switcher in General tab toggles Light and Dark themes cleanly
+          const lightBtn = HtmlLocator.role("button", { name: "Light" });
+          const darkBtn = HtmlLocator.role("button", { name: "Dark" });
+          yield* play.click(lightBtn);
+          yield* play.expect(lightBtn).toHaveAttribute("aria-pressed", "true");
+          yield* play.expect(darkBtn).toHaveAttribute("aria-pressed", "false");
+          yield* play.click(darkBtn);
+          yield* play.expect(darkBtn).toHaveAttribute("aria-pressed", "true");
+          yield* play.expect(lightBtn).toHaveAttribute("aria-pressed", "false");
+
           // 2. Members tab: directory loads lazily, Invite sends inv_-prefixed id, 2-step member removal works
           yield* play.click(HtmlLocator.role("tab", { name: "Members" }));
           expect(directoryRequests).toBe(1);

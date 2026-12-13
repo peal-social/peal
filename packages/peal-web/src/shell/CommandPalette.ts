@@ -3,7 +3,17 @@ import { Command, Router, UiSchema } from "effect/ui";
 import { Html, HtmlSubscription } from "effect/ui/html";
 import { Combobox, Dialog } from "effect/ui/kit";
 import fuzzysort from "fuzzysort";
-import { ArrowRightLeft, LogOut, Moon, Search, SquarePen, Sun } from "lucide";
+import {
+  ArrowRightLeft,
+  Calendar,
+  FileEdit,
+  Keyboard,
+  LogOut,
+  Moon,
+  Search,
+  SquarePen,
+  Sun,
+} from "lucide";
 import { AuthMessage, AuthProvider } from "#auth/AuthProvider";
 import { cn } from "#lib/cn";
 import { t } from "#lib/i18n";
@@ -31,9 +41,15 @@ interface PaletteAction {
   readonly iconNode: typeof Search;
   readonly kind:
     | { readonly _tag: "Navigate"; readonly section: WorkspaceSection }
+    | {
+        readonly _tag: "OpenPostsView";
+        readonly view?: string | undefined;
+        readonly layout?: string | undefined;
+      }
     | { readonly _tag: "SwitchWorkspace"; readonly slug: string }
     | { readonly _tag: "Compose" }
     | { readonly _tag: "ToggleTheme" }
+    | { readonly _tag: "OpenShortcuts" }
     | { readonly _tag: "SignOut" };
 }
 
@@ -79,6 +95,33 @@ const buildActions = (isDark: boolean, isSignedIn: boolean): ReadonlyArray<Palet
     iconNode: spec.iconNode,
     kind: { _tag: "Navigate", section: spec.section },
   })),
+  {
+    id: "nav:posts-calendar",
+    label: t("palette.goTo", { section: t("posts.layout.calendar") }),
+    keywords: "calendar schedule timeline week month posts",
+    group: t("palette.group.navigation"),
+    shortcut: ["G", "L"],
+    iconNode: Calendar,
+    kind: { _tag: "OpenPostsView", layout: "calendar" },
+  },
+  {
+    id: "nav:posts-drafts",
+    label: t("palette.goTo", { section: t("posts.tab.drafts") }),
+    keywords: "drafts composing writing posts",
+    group: t("palette.group.navigation"),
+    shortcut: ["G", "D"],
+    iconNode: FileEdit,
+    kind: { _tag: "OpenPostsView", view: "drafts" },
+  },
+  {
+    id: "action:shortcuts",
+    label: t("help.shortcuts"),
+    keywords: "keyboard shortcuts hotkeys keybindings help",
+    group: t("palette.group.actions"),
+    shortcut: ["?"],
+    iconNode: Keyboard,
+    kind: { _tag: "OpenShortcuts" },
+  },
   {
     id: "action:theme",
     label: isDark ? t("theme.switchToLight") : t("theme.switchToDark"),
@@ -165,9 +208,14 @@ const PaletteBodyProps = Schema.Struct({
 const PaletteBodyEvents = UiSchema.TaggedEnum({
   Closed: {},
   RequestedNavigate: { section: WorkspaceSectionSchema },
+  RequestedPostsView: {
+    view: Schema.NullOr(Schema.String),
+    layout: Schema.NullOr(Schema.String),
+  },
   RequestedSwitchWorkspace: { slug: Schema.String },
   RequestedCompose: {},
   RequestedToggleTheme: {},
+  RequestedShortcuts: {},
   RequestedSignOut: {},
 });
 
@@ -206,8 +254,17 @@ const PaletteBody = Html.component({
           return $.emit(PaletteBodyEvents.RequestedSwitchWorkspace({ slug: found.kind.slug }));
         case "ToggleTheme":
           return $.emit(PaletteBodyEvents.RequestedToggleTheme());
+        case "OpenShortcuts":
+          return $.emit(PaletteBodyEvents.RequestedShortcuts());
         case "SignOut":
           return $.emit(PaletteBodyEvents.RequestedSignOut());
+        case "OpenPostsView":
+          return $.emit(
+            PaletteBodyEvents.RequestedPostsView({
+              view: found.kind.view ?? null,
+              layout: found.kind.layout ?? null,
+            }),
+          );
         case "Navigate":
           return $.emit(PaletteBodyEvents.RequestedNavigate({ section: found.kind.section }));
       }
@@ -378,14 +435,29 @@ const IslandMessage = UiSchema.TaggedEnum({
   ComposedFromPalette: {},
   SwitchedWorkspaceFromPalette: { slug: Schema.String },
   ToggledThemeFromPalette: {},
+  OpenedShortcutsFromPalette: {},
   SignedOutFromPalette: {},
   JumpedSection: { section: WorkspaceSectionSchema },
+  JumpedPostsView: {
+    view: Schema.NullOr(Schema.String),
+    layout: Schema.NullOr(Schema.String),
+  },
 });
 
-const sectionKeyBindings = workspaceSections.map((spec) => ({
-  keys: ["g", spec.shortcutKey] as const,
-  message: IslandMessage.JumpedSection({ section: spec.section }),
-}));
+const sectionKeyBindings = [
+  ...workspaceSections.map((spec) => ({
+    keys: ["g", spec.shortcutKey] as const,
+    message: IslandMessage.JumpedSection({ section: spec.section }),
+  })),
+  {
+    keys: ["g", "l"] as const,
+    message: IslandMessage.JumpedPostsView({ view: null, layout: "calendar" }),
+  },
+  {
+    keys: ["g", "d"] as const,
+    message: IslandMessage.JumpedPostsView({ view: "drafts", layout: null }),
+  },
+];
 
 /**
  * Isolated sibling island owning global keyboard shortcuts (`⌘K`, `G then *`)
@@ -402,7 +474,7 @@ export const CommandPaletteIsland = Html.component({
       owner: ShellUiProvider,
       onChange: (shell) =>
         IslandMessage.SyncedShellModal({
-          open: shell.paletteOpen || shell.mobileDrawerOpen,
+          open: shell.paletteOpen || shell.mobileDrawerOpen || shell.shortcutsOpen,
         }),
     },
     theme: ThemeProvider,
@@ -422,9 +494,7 @@ export const CommandPaletteIsland = Html.component({
         ComposeUiProvider,
         ComposeUiMessage.RequestCompose(),
       );
-      return $.props.activeSection === "posts" ||
-        $.props.activeSection === "drafts" ||
-        $.props.activeSection === "calendar"
+      return $.props.activeSection === "posts"
         ? step
         : step.run(
             Router.push(AppRoute, sectionRoute($.props.workspace, "posts")).pipe(Command.asNoop),
@@ -439,6 +509,7 @@ export const CommandPaletteIsland = Html.component({
         ShellUiProvider,
         ShellUiMessage.ClosePalette(),
       ),
+    OpenedShortcutsFromPalette: ($) => $.send(ShellUiProvider, ShellUiMessage.OpenShortcuts()),
     SignedOutFromPalette: ($) =>
       $.send(ShellUiProvider, ShellUiMessage.ClosePalette()).send(
         AuthProvider,
@@ -447,6 +518,19 @@ export const CommandPaletteIsland = Html.component({
     JumpedSection: ($, { section }) =>
       $.send(ShellUiProvider, ShellUiMessage.ClosePalette()).run(
         Router.push(AppRoute, sectionRoute($.props.workspace, section)).pipe(Command.asNoop),
+      ),
+    JumpedPostsView: ($, { view, layout }) =>
+      $.send(ShellUiProvider, ShellUiMessage.ClosePalette()).run(
+        Router.push(
+          AppRoute,
+          AppRoute.WorkspacePosts({
+            params: { workspace: $.props.workspace },
+            search: {
+              ...(view === null ? {} : { view }),
+              ...(layout === null ? {} : { layout }),
+            },
+          }),
+        ).pipe(Command.asNoop),
       ),
   },
   subscriptions: ({ model }) => [
@@ -496,10 +580,13 @@ export const CommandPaletteIsland = Html.component({
                 onEmit: {
                   Closed: () => IslandMessage.ClosedPalette(),
                   RequestedNavigate: ({ section }) => IslandMessage.JumpedSection({ section }),
+                  RequestedPostsView: ({ view, layout }) =>
+                    IslandMessage.JumpedPostsView({ view, layout }),
                   RequestedSwitchWorkspace: ({ slug }) =>
                     IslandMessage.SwitchedWorkspaceFromPalette({ slug }),
                   RequestedCompose: () => IslandMessage.ComposedFromPalette(),
                   RequestedToggleTheme: () => IslandMessage.ToggledThemeFromPalette(),
+                  RequestedShortcuts: () => IslandMessage.OpenedShortcutsFromPalette(),
                   RequestedSignOut: () => IslandMessage.SignedOutFromPalette(),
                 },
               }),

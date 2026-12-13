@@ -455,7 +455,7 @@ const LazyRichComposerEditor = Component.lazy("RichComposerEditor", () =>
 );
 
 /**
- * Shared quick-composer dialog used by `PostsScreen`, `Drafts`, and `CalendarScreen`
+ * Shared quick-composer dialog used by `PostsScreen` (List, Board, and Calendar views)
  * (optionally pre-filled with a civil date+time slot when opened from a day cell).
  * Loads TipTap lazily via `Component.lazy` only when the dialog opens.
  */
@@ -1032,7 +1032,7 @@ const InspectorPanelEvents = UiSchema.TaggedEnum({
  * `PostPreviewProvider` with live streaming `PublishingUI.Details` content,
  * per-target delivery statuses, and domain-valid mutation controls.
  *
- * Mutations are emitted to the parent screen (`PostsScreen` / `CalendarScreen`)
+ * Mutations are emitted to the parent screen (`PostsScreen`)
  * so optimistic list/period removals never unmount the panel mid-flight.
  */
 export const PostInspectorPanel = Html.component({

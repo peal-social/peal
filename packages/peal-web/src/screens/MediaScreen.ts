@@ -1535,7 +1535,6 @@ export const MediaScreen = Html.component({
         }),
         inspectorOpen: model.inspectorOpen,
         onToggleInspector: MediaScreenMsg.ToggledInspector(),
-        onOpenAgent: MediaScreenMsg.OpenedPalette(),
       }),
       usedBytes === null
         ? undefined

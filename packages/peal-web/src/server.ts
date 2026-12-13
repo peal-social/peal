@@ -8,6 +8,7 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
+import { normalizeCrispWebsiteId } from "./lib/support.ts";
 import { makeWebRoutes } from "./server-app.ts";
 
 const ServerLive = Layer.unwrap(
@@ -17,10 +18,12 @@ const ServerLive = Layer.unwrap(
     const apiBase = yield* Config.String("PEAL_API_URL").pipe(
       Config.withDefault("http://127.0.0.1:8787"),
     );
+    const rawCrisp = yield* Config.String("PEAL_CRISP_WEBSITE_ID").pipe(Config.withDefault(""));
+    const crispWebsiteId = normalizeCrispWebsiteId(rawCrisp);
     const p = yield* Path.Path;
     const clientDir = p.resolve(import.meta.dirname, "../dist/client");
 
-    return HttpRouter.serve(makeWebRoutes({ apiBase, clientDir }), {
+    return HttpRouter.serve(makeWebRoutes({ apiBase, clientDir, crispWebsiteId }), {
       disableListenLog: false,
     }).pipe(Layer.provide(NodeHttpServer.layer(createServer, { port, host })));
   }),

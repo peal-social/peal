@@ -254,7 +254,7 @@ const viewTabs = [
   { id: "all", label: t("posts.tab.all") },
   { id: "approval", label: t("posts.status.approval") },
   { id: "scheduled", label: t("posts.status.scheduled") },
-  { id: "drafts", label: t("nav.drafts") },
+  { id: "drafts", label: t("posts.tab.drafts") },
 ] as const;
 
 const layoutOptions = [
@@ -672,7 +672,6 @@ export const PostsPreviewScreen = Html.component({
         }),
         inspectorOpen: model.inspectorOpen,
         onToggleInspector: PostsPreviewMsg.ToggledInspector(),
-        onOpenAgent: PostsPreviewMsg.OpenedPalette(),
       }),
       // Body below header: List / Board pane + collapsible Desktop Inset SplitInspector
       h.div.class("flex min-h-0 flex-1 overflow-hidden").children(
