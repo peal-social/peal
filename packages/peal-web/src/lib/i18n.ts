@@ -401,6 +401,7 @@ const en = {
   "inbox.reviews.anonymous": "Anonymous reviewer",
   "inbox.reviews.noText": "No written comment provided.",
   "inbox.reviews.stars": "{stars} ★",
+  "inbox.reviews.starsAccessibleSingular": "1 star",
   "inbox.reviews.starsAccessible": "{stars} stars",
   "inbox.reviews.recommends": "Recommends",
   "inbox.reviews.notRecommends": "Doesn't recommend",

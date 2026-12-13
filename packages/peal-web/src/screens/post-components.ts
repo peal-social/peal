@@ -208,7 +208,7 @@ export const channelOptionsOfPosts = (
     .toSorted((a, b) => a.label.localeCompare(b.label));
 };
 
-export const statusUrlFacet: FacetSpec<PostRow> & { readonly icon: CollectionIcon } = {
+const statusUrlFacet: FacetSpec<PostRow> & { readonly icon: CollectionIcon } = {
   id: "status",
   label: t("posts.facet.status"),
   icon: "status",
@@ -1182,11 +1182,19 @@ export const PostInspectorPanel = Html.component({
         h.h3
           .class("m-0 text-xs font-medium text-ink-tertiary")
           .children(t("posts.inspector.preview")),
+        h.div
+          .attrs({ "aria-live": "assertive", "aria-atomic": "true" })
+          .class(detailsFailedWithoutState ? undefined : "sr-only")
+          .children(
+            detailsFailedWithoutState
+              ? h.p
+                  .attrs({ role: "alert" })
+                  .class("m-0 text-xs text-danger-text")
+                  .children(t("posts.error.load"))
+              : undefined,
+          ),
         detailsFailedWithoutState
-          ? h.p
-              .attrs({ role: "alert" })
-              .class("m-0 text-xs text-danger-text")
-              .children(t("posts.error.load"))
+          ? undefined
           : partTexts.length > 0
             ? h.div
                 .class("flex flex-col gap-2")

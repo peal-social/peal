@@ -12,6 +12,7 @@ import { Locator, TestHost } from "effect/ui/testing";
 import type { Belonging } from "peal-domain-access/Workspace/Belonging";
 import { Slug } from "peal-domain-access/Workspace/Slug.id";
 import { CommentId } from "peal-domain-inbox/Comment/Comment.id";
+import { ThreadNotFound } from "peal-domain-inbox/Comment/Comments.query";
 import type { CommentRow } from "peal-domain-inbox/Comment/CommentStore";
 import { ReplyId } from "peal-domain-inbox/Comment/Reply.id";
 import { ReplyTooLong } from "peal-domain-inbox/Comment/ReplyTooLong.rejection";
@@ -26,6 +27,7 @@ import { ThreadId } from "peal-domain-inbox/Thread/Thread.id";
 import type { ThreadRow } from "peal-domain-inbox/Thread/ThreadIndex";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { PostId } from "peal-domain-shared/Post.id";
+import { SecondStepRequired } from "peal-domain-shared/SecondStepRequired.rejection";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { WorkspaceNotFound } from "peal-domain-shared/WorkspaceNotFound.rejection";
@@ -1123,6 +1125,125 @@ describe("peal-web InboxScreen (Comments, Messages, Reviews, & Zero-IDB Privacy)
             .expect(Locator.text("Workspace consent is required before accessing direct messages."))
             .toHaveCount(1);
           yield* play.expect(Locator.text("Maya Sensitive")).toHaveCount(0);
+        }).pipe(Effect.provide(layer));
+      }),
+  );
+
+  it.effect(
+    "renders ThreadNotFound without spurious load alert, wipes page-1 PII on loadMore ConsentNeeded, and keeps SecondStepRequired alerts visible on retry",
+    () =>
+      Effect.gen(function* () {
+        const when = DateTime.makeUnsafe("2026-06-15T10:00:00Z");
+        const threadRow: ThreadRow = {
+          threadId: threadIg,
+          socialAccountId: accIg,
+          platform: "instagram",
+          postId: postId1,
+          platformPostId: "ig-gone-1",
+          isAd: false,
+          adId: null,
+          publishedAt: when,
+          status: "reading",
+          comments: 1,
+          openComments: 1,
+          unanswered: 1,
+          lastCommentAt: when,
+        };
+        const convRow: ConversationRow = {
+          conversationId: convIg,
+          socialAccountId: accIg,
+          platform: "instagram",
+          participants: [{ platformId: "u-lm", handle: "lm", displayName: "Maya LoadMore PII" }],
+          status: "active",
+          request: false,
+          lastMessageAt: when,
+          lastFromOthersAt: when,
+          readAt: null,
+          unread: true,
+        };
+
+        const mockInboxClient = {
+          Threads: () => Effect.succeed({ entries: [threadRow], cursor: null }),
+          Comments: () => Effect.fail(ThreadNotFound.make({ threadId: threadIg })),
+          Conversations: (_input: unknown, options?: { readonly after?: string | undefined }) =>
+            options?.after === undefined
+              ? Effect.succeed({ entries: [convRow], cursor: "p2-consent" })
+              : Effect.fail(ConsentNeeded.make({ clientId: "client-lm" })),
+          Messages: () => Effect.succeed({ entries: [], cursor: null }),
+          UnreadCount: () => Effect.succeed({ total: 0, bySocialAccount: [] }),
+          Reviews: () => Effect.fail(SecondStepRequired.make({})),
+          MarkConversationRead: () => Effect.fail(SecondStepRequired.make({})),
+        };
+
+        const mockSocialClient = {
+          Roster: {
+            snapshot: () => Effect.succeed({ state: { accounts: sampleRoster }, cursor: 1 }),
+            watch: () => Stream.never,
+          },
+          Details: {
+            snapshot: () => Effect.succeed({ state: { _tag: "Unknown" }, cursor: 0 }),
+            watch: () => Stream.never,
+          },
+        };
+
+        const mockAccessClient = {
+          Workspaces: () => Effect.succeed({ workspaces: [northWorkspace] }),
+          BySlug: () => Effect.succeed(northWorkspace),
+        };
+
+        const layer = Layer.mergeAll(
+          TestHost.layer(),
+          Router.memory({ routes: AppRoute, url: "/north-studio/inbox" }),
+          makeSignedInAuth(),
+          OfflineConnectCommandsLayer,
+          makeTestWorkspaceDomainsLayer({
+            accessClient: mockAccessClient,
+            socialAccountsClient: mockSocialClient,
+            inboxClient: mockInboxClient,
+          }),
+        );
+
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
+
+          // 1. ThreadNotFound shows "no longer available" with ZERO spurious role="alert"
+          yield* play.click(HtmlLocator.role("button", { name: /Post POST-ALP/u }));
+          yield* play
+            .expect(Locator.text("This comment thread is no longer available."))
+            .toHaveCount(1);
+          yield* play.expect(HtmlLocator.role("alert")).toHaveCount(0);
+
+          // 2. Messages page 1 loads, user opens inspector, retries a SecondStepRequired mutation (banner stays visible),
+          //    then page-2 loadMore fails with ConsentNeeded -> PII wiped!
+          yield* play.click(HtmlLocator.role("button", { name: "Messages" }));
+          yield* play.click(HtmlLocator.role("button", { name: /Maya LoadMore PII/u }));
+          yield* play.expect(HtmlLocator.role("complementary")).toHaveCount(1);
+          yield* play.click(HtmlLocator.role("button", { name: "Mark read" }));
+          yield* play
+            .expect(HtmlLocator.role("alert"))
+            .toHaveText("Additional verification is required before signing in.");
+          // Retrying clears errorBanner on start, then SecondStepRequired must re-appear (never swallowed!)
+          yield* play.click(HtmlLocator.role("button", { name: "Mark read" }));
+          yield* play
+            .expect(HtmlLocator.role("alert"))
+            .toHaveText("Additional verification is required before signing in.");
+          yield* play.click(HtmlLocator.role("button", { name: "Load more conversations" }));
+          yield* play
+            .expect(Locator.text("Workspace consent is required before accessing direct messages."))
+            .toHaveCount(1);
+          yield* play.expect(Locator.text("Maya LoadMore PII")).toHaveCount(0);
+
+          // 3. Reviews fails with SecondStepRequired -> switching tabs clears banner and returning still renders denied state
+          yield* play.click(HtmlLocator.role("button", { name: "Reviews" }));
+          yield* play
+            .expect(HtmlLocator.role("alert"))
+            .toHaveText("Additional verification is required before signing in.");
+          yield* play.click(HtmlLocator.role("button", { name: "Comments" }));
+          yield* play.expect(HtmlLocator.role("alert")).toHaveCount(0);
+          yield* play.click(HtmlLocator.role("button", { name: "Reviews" }));
+          yield* play
+            .expect(Locator.text("Additional verification is required before signing in."))
+            .toHaveCount(1);
         }).pipe(Effect.provide(layer));
       }),
   );

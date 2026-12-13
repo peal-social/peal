@@ -63,13 +63,7 @@ export const extractInfiniteQueryDenialTag = <
   return null;
 };
 
-/** Checks whether an EffectUI query failure `Cause` is a domain `Rejected` with the given `_tag`. */
-export const isRejectionQueryCause = <E>(cause: Cause.Cause<E>, rejectionTag: string): boolean => {
-  const err = Cause.findErrorOption(cause);
-  if (Option.isNone(err)) {
-    return false;
-  }
-  const value: unknown = err.value;
+const isRejectionFailure = (value: unknown, rejectionTag: string): boolean => {
   if (typeof value !== "object" || value === null || !("_tag" in value)) {
     return false;
   }
@@ -81,4 +75,32 @@ export const isRejectionQueryCause = <E>(cause: Cause.Cause<E>, rejectionTag: st
     "_tag" in tagged.rejection &&
     (tagged.rejection as { readonly _tag: unknown })._tag === rejectionTag
   );
+};
+
+/** Checks whether an EffectUI query failure `Cause` is a domain `Rejected` with the given `_tag`. */
+export const isRejectionQueryCause = <E>(cause: Cause.Cause<E>, rejectionTag: string): boolean => {
+  const err = Cause.findErrorOption(cause);
+  return Option.isSome(err) && isRejectionFailure(err.value, rejectionTag);
+};
+
+/**
+ * Checks whether an EffectUI infinite query result failed with a domain
+ * `Rejected` matching `rejectionTag` on either the initial/refetch request
+ * (`Failure`) or a page 2+ pagination request (`Success` with `more._tag === "Failed"`).
+ */
+export const isInfiniteQueryRejection = <A extends { readonly more: { readonly _tag: string } }, E>(
+  result: AsyncResult.AsyncResult<A, E>,
+  rejectionTag: string,
+): boolean => {
+  if (AsyncResult.isFailure(result)) {
+    return isRejectionQueryCause(result.cause, rejectionTag);
+  }
+  if (
+    result._tag === "Success" &&
+    result.value.more._tag === "Failed" &&
+    "error" in result.value.more
+  ) {
+    return isRejectionFailure(result.value.more.error, rejectionTag);
+  }
+  return false;
 };

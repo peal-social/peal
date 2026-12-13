@@ -696,6 +696,9 @@ export const CalendarScreen = Html.component({
               ),
             };
       if (denial !== null) {
+        if (denial === "SecondStepRequired") {
+          return $.set({ ...cleared, errorBanner: t("auth.verificationRequired") });
+        }
         if (cleared.handledDenial === denial) {
           return $.set(cleared);
         }
@@ -703,12 +706,9 @@ export const CalendarScreen = Html.component({
         if (denial === "Unauthorized") {
           return next.send(AuthProvider, AuthMessage.SignOutRequested());
         }
-        if (denial === "WorkspaceNotFound") {
-          return next.emit(
-            CalendarScreenEvents.WorkspaceRevoked({ workspaceId: $.props.workspaceId }),
-          );
-        }
-        return next.evolve({ errorBanner: t("auth.verificationRequired") });
+        return next.emit(
+          CalendarScreenEvents.WorkspaceRevoked({ workspaceId: $.props.workspaceId }),
+        );
       }
       return ok
         ? $.set({ ...cleared, errorBanner: null, handledDenial: null })
@@ -731,6 +731,9 @@ export const CalendarScreen = Html.component({
       return $.model;
     },
     DetectedDenial: ($, { tag }) => {
+      if (tag === "SecondStepRequired") {
+        return $.evolve({ errorBanner: t("auth.verificationRequired") });
+      }
       if ($.model.handledDenial === tag) {
         return $.model;
       }
@@ -738,12 +741,7 @@ export const CalendarScreen = Html.component({
       if (tag === "Unauthorized") {
         return next.send(AuthProvider, AuthMessage.SignOutRequested());
       }
-      if (tag === "WorkspaceNotFound") {
-        return next.emit(
-          CalendarScreenEvents.WorkspaceRevoked({ workspaceId: $.props.workspaceId }),
-        );
-      }
-      return next.evolve({ errorBanner: t("auth.verificationRequired") });
+      return next.emit(CalendarScreenEvents.WorkspaceRevoked({ workspaceId: $.props.workspaceId }));
     },
   },
   subscriptions: ({ model }) => [
@@ -892,7 +890,10 @@ export const CalendarScreen = Html.component({
           h.div
             .class("flex flex-wrap items-center justify-between gap-1.5")
             .children(
-              Badge(h).children(BadgeDot(h, status.color), status.label),
+              Badge(h, { class: "max-w-full" }).children(
+                BadgeDot(h, status.color),
+                h.span.class("min-w-0 truncate").children(status.label),
+              ),
               timeLabel === ""
                 ? undefined
                 : h.span

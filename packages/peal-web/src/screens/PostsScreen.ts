@@ -79,6 +79,7 @@ import {
 import {
   DenialTagSchema,
   extractDenialTagFromFailure,
+  extractInfiniteQueryDenialTag,
   extractQueryDenialTag,
 } from "#sync/refusals";
 import { Badge, BadgeDot } from "#ui/badge";
@@ -443,15 +444,11 @@ export const PostsScreen = Html.component({
       args: () => ({ input: {} }),
       restore: false,
       onChange: (result) => {
-        if (AsyncResult.isFailure(result)) {
-          const denial = extractQueryDenialTag(result.cause);
-          return denial === null ? undefined : PostsScreenMsg.DetectedDenial({ tag: denial });
+        const denial = extractInfiniteQueryDenialTag(result);
+        if (denial !== null) {
+          return PostsScreenMsg.DetectedDenial({ tag: denial });
         }
-        if (result._tag === "Success") {
-          if (result.value.more._tag === "Failed") {
-            const denial = extractDenialTagFromFailure(result.value.more.error);
-            return denial === null ? undefined : PostsScreenMsg.DetectedDenial({ tag: denial });
-          }
+        if (result._tag === "Success" && result.value.more._tag !== "Failed") {
           return PostsScreenMsg.ListRecovered();
         }
         return undefined;

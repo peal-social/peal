@@ -88,6 +88,7 @@ import {
   extractDenialTagFromFailure,
   extractInfiniteQueryDenialTag,
   extractQueryDenialTag,
+  isInfiniteQueryRejection,
   isRejectionQueryCause,
 } from "#sync/refusals";
 import { Badge, BadgeDot, type BadgeVariant } from "#ui/badge";
@@ -578,12 +579,9 @@ const ThreadInspectorPanel = Html.component({
     const data = Option.getOrUndefined(AsyncResult.value(commentsRes));
     const comments = data?.items ?? [];
 
-    const notFound =
-      AsyncResult.isFailure(commentsRes) &&
-      isRejectionQueryCause(commentsRes.cause, "ThreadNotFound");
-    const permissionDenied =
-      AsyncResult.isFailure(commentsRes) &&
-      isRejectionQueryCause(commentsRes.cause, "MissingPermission");
+    const notFound = isInfiniteQueryRejection(commentsRes, "ThreadNotFound");
+    const permissionDenied = isInfiniteQueryRejection(commentsRes, "MissingPermission");
+    const denied = extractInfiniteQueryDenialTag(commentsRes) !== null;
     const failedWithoutData = AsyncResult.isFailure(commentsRes) && data === undefined;
 
     const canHide = moderationAllowed(thread.platform, "hide");
@@ -601,14 +599,19 @@ const ThreadInspectorPanel = Html.component({
         : (h.props.replyClearSeqByTarget[model.replyingCommentId] ?? 0);
     const shouldClearReply =
       model.replyingCommentId !== null && activeReplyClearSeq > model.replyStartClearSeq;
-    const commentsLoadMoreFailed = !notFound && !permissionDenied && data?.more._tag === "Failed";
-    const queryAlert = permissionDenied
-      ? { text: t("inbox.error.permission"), box: true }
-      : failedWithoutData
-        ? { text: t("inbox.error.load"), box: false }
-        : commentsLoadMoreFailed
-          ? { text: t("inbox.error.loadMore"), box: true }
-          : null;
+    const commentsLoadMoreFailed =
+      !notFound && !permissionDenied && !denied && data?.more._tag === "Failed";
+    const queryAlert = notFound
+      ? null
+      : permissionDenied
+        ? { text: t("inbox.error.permission"), box: true }
+        : denied
+          ? { text: t("auth.verificationRequired"), box: true }
+          : failedWithoutData
+            ? { text: t("inbox.error.load"), box: false }
+            : commentsLoadMoreFailed
+              ? { text: t("inbox.error.loadMore"), box: true }
+              : null;
 
     return h.div.class("flex flex-col gap-3.5 text-[13px]").children(
       shouldClearReply && model.replyingCommentId !== null
@@ -656,7 +659,7 @@ const ThreadInspectorPanel = Html.component({
         ? h.p
             .class("m-0 py-6 text-center text-xs text-ink-tertiary")
             .children(t("inbox.comments.notFound"))
-        : permissionDenied || failedWithoutData
+        : permissionDenied || denied || failedWithoutData
           ? undefined
           : commentsRes._tag === "Initial" && commentsRes.waiting
             ? h.p
@@ -1016,15 +1019,10 @@ const ConversationInspectorPanel = Html.component({
     // `Messages` returns newest-first; reverse for natural chat reading order.
     const messages = (data?.items ?? []).toReversed();
 
-    const notFound =
-      AsyncResult.isFailure(messagesRes) &&
-      isRejectionQueryCause(messagesRes.cause, "ConversationNotFound");
-    const consentNeeded =
-      AsyncResult.isFailure(messagesRes) &&
-      isRejectionQueryCause(messagesRes.cause, "ConsentNeeded");
-    const permissionDenied =
-      AsyncResult.isFailure(messagesRes) &&
-      isRejectionQueryCause(messagesRes.cause, "MissingPermission");
+    const notFound = isInfiniteQueryRejection(messagesRes, "ConversationNotFound");
+    const consentNeeded = isInfiniteQueryRejection(messagesRes, "ConsentNeeded");
+    const permissionDenied = isInfiniteQueryRejection(messagesRes, "MissingPermission");
+    const denied = extractInfiniteQueryDenialTag(messagesRes) !== null;
     const failedWithoutData = AsyncResult.isFailure(messagesRes) && data === undefined;
 
     const isArchived = (conv.status ?? "active") === "archived";
@@ -1044,26 +1042,33 @@ const ConversationInspectorPanel = Html.component({
     );
     const shouldClearReply = h.props.replyClearSeq > model.handledClearSeq;
     const messagesLoadMoreFailed =
-      !notFound && !consentNeeded && !permissionDenied && data?.more._tag === "Failed";
-    const queryAlert = consentNeeded
-      ? {
-          text: t("inbox.error.consent"),
-          cls: "m-0 rounded-control bg-warning-soft px-3 py-2 text-xs text-warning-text",
-        }
-      : permissionDenied
+      !notFound && !consentNeeded && !permissionDenied && !denied && data?.more._tag === "Failed";
+    const queryAlert = notFound
+      ? null
+      : consentNeeded
         ? {
-            text: t("inbox.error.permission"),
-            cls: "m-0 rounded-control bg-danger-soft px-3 py-2 text-xs text-danger-text",
+            text: t("inbox.error.consent"),
+            cls: "m-0 rounded-control bg-warning-soft px-3 py-2 text-xs text-warning-text",
           }
-        : failedWithoutData
-          ? { text: t("inbox.error.load"), cls: "m-0 text-xs text-danger-text" }
-          : messagesLoadMoreFailed
+        : permissionDenied
+          ? {
+              text: t("inbox.error.permission"),
+              cls: "m-0 rounded-control bg-danger-soft px-3 py-2 text-xs text-danger-text",
+            }
+          : denied
             ? {
-                text: t("inbox.error.loadMore"),
+                text: t("auth.verificationRequired"),
                 cls: "m-0 rounded-control bg-danger-soft px-3 py-2 text-xs text-danger-text",
               }
-            : null;
-    const hideComposer = notFound || consentNeeded || permissionDenied;
+            : failedWithoutData
+              ? { text: t("inbox.error.load"), cls: "m-0 text-xs text-danger-text" }
+              : messagesLoadMoreFailed
+                ? {
+                    text: t("inbox.error.loadMore"),
+                    cls: "m-0 rounded-control bg-danger-soft px-3 py-2 text-xs text-danger-text",
+                  }
+                : null;
+    const hideComposer = notFound || consentNeeded || permissionDenied || denied;
 
     return h.div.class("flex flex-col gap-3.5 text-[13px]").children(
       shouldClearReply
@@ -1143,7 +1148,7 @@ const ConversationInspectorPanel = Html.component({
         ? h.p
             .class("m-0 py-6 text-center text-xs text-ink-tertiary")
             .children(t("inbox.messages.notFound"))
-        : consentNeeded || permissionDenied || failedWithoutData
+        : consentNeeded || permissionDenied || denied || failedWithoutData
           ? undefined
           : messagesRes._tag === "Initial" && messagesRes.waiting
             ? h.p
@@ -1371,7 +1376,11 @@ const ReviewInspectorPanel = Html.component({
               h.span.attr("aria-hidden", "true").children(String(review.stars)),
               h.span
                 .class("sr-only")
-                .children(t("inbox.reviews.starsAccessible", { stars: review.stars })),
+                .children(
+                  review.stars === 1
+                    ? t("inbox.reviews.starsAccessibleSingular")
+                    : t("inbox.reviews.starsAccessible", { stars: review.stars }),
+                ),
             )
           : review.recommendationType === "positive"
             ? Badge(h, { variant: "success" }).children(t("inbox.reviews.recommends"))
@@ -1870,19 +1879,26 @@ const matchInboxMutation = <R, A, E>(
       }),
   });
 
+const isAccessRevoked = <A extends { readonly more: { readonly _tag: string } }, E>(
+  res: AsyncResult.AsyncResult<A, E>,
+): boolean =>
+  isInfiniteQueryRejection(res, "ConsentNeeded") ||
+  isInfiniteQueryRejection(res, "MissingPermission") ||
+  extractInfiniteQueryDenialTag(res) !== null;
+
 const extractInboxItemsAndRoster = (
   activeTab: InboxTab,
   queries: {
     readonly threads: AsyncResult.AsyncResult<
-      { readonly items: ReadonlyArray<ThreadRow> },
+      { readonly items: ReadonlyArray<ThreadRow>; readonly more: { readonly _tag: string } },
       unknown
     >;
     readonly conversations: AsyncResult.AsyncResult<
-      { readonly items: ReadonlyArray<ConversationRow> },
+      { readonly items: ReadonlyArray<ConversationRow>; readonly more: { readonly _tag: string } },
       unknown
     >;
     readonly reviews: AsyncResult.AsyncResult<
-      { readonly items: ReadonlyArray<ReviewRow> },
+      { readonly items: ReadonlyArray<ReviewRow>; readonly more: { readonly _tag: string } },
       unknown
     >;
     readonly roster: AsyncResult.AsyncResult<
@@ -1902,6 +1918,9 @@ const extractInboxItemsAndRoster = (
 
   switch (activeTab) {
     case "comments": {
+      if (isAccessRevoked(queries.threads)) {
+        return { items: [], roster };
+      }
       const data = Option.getOrUndefined(AsyncResult.value(queries.threads));
       return {
         items: (data?.items ?? []).map((row) => ({
@@ -1913,6 +1932,9 @@ const extractInboxItemsAndRoster = (
       };
     }
     case "messages": {
+      if (isAccessRevoked(queries.conversations)) {
+        return { items: [], roster };
+      }
       const data = Option.getOrUndefined(AsyncResult.value(queries.conversations));
       return {
         items: (data?.items ?? []).map((row) => ({
@@ -1924,6 +1946,9 @@ const extractInboxItemsAndRoster = (
       };
     }
     case "reviews": {
+      if (isAccessRevoked(queries.reviews)) {
+        return { items: [], roster };
+      }
       const data = Option.getOrUndefined(AsyncResult.value(queries.reviews));
       return {
         items: (data?.items ?? []).map((row) => ({
@@ -1962,8 +1987,9 @@ const summarizeInfiniteQuery = <A extends { readonly more: { readonly _tag: stri
   const isFailure = AsyncResult.isFailure(res);
   return {
     moreTag: data?.more._tag,
-    isConsentRejected: isFailure && isRejectionQueryCause(res.cause, "ConsentNeeded"),
-    isPermissionRejected: isFailure && isRejectionQueryCause(res.cause, "MissingPermission"),
+    isConsentRejected: isInfiniteQueryRejection(res, "ConsentNeeded"),
+    isPermissionRejected: isInfiniteQueryRejection(res, "MissingPermission"),
+    isDenied: extractInfiniteQueryDenialTag(res) !== null,
     failedWithoutData: isFailure && data === undefined,
     loadingInitial: res._tag === "Initial" && res.waiting,
   };
@@ -2508,6 +2534,9 @@ export const InboxScreen = Html.component({
             : $.model.replyClearSeqByTarget,
       };
       if (denial !== null) {
+        if (denial === "SecondStepRequired") {
+          return $.set({ ...cleared, errorBanner: t("auth.verificationRequired") });
+        }
         if (cleared.handledDenial === denial) {
           return $.set(cleared);
         }
@@ -2515,12 +2544,7 @@ export const InboxScreen = Html.component({
         if (denial === "Unauthorized") {
           return next.send(AuthProvider, AuthMessage.SignOutRequested());
         }
-        if (denial === "WorkspaceNotFound") {
-          return next.emit(
-            InboxScreenEvents.WorkspaceRevoked({ workspaceId: $.props.workspaceId }),
-          );
-        }
-        return next.evolve({ errorBanner: t("auth.verificationRequired") });
+        return next.emit(InboxScreenEvents.WorkspaceRevoked({ workspaceId: $.props.workspaceId }));
       }
       return ok
         ? $.set({ ...cleared, errorBanner: null, handledDenial: null })
@@ -2540,6 +2564,9 @@ export const InboxScreen = Html.component({
       return $.model;
     },
     DetectedDenial: ($, { tag }) => {
+      if (tag === "SecondStepRequired") {
+        return $.evolve({ errorBanner: t("auth.verificationRequired") });
+      }
       if ($.model.handledDenial === tag) {
         return $.model;
       }
@@ -2547,10 +2574,7 @@ export const InboxScreen = Html.component({
       if (tag === "Unauthorized") {
         return next.send(AuthProvider, AuthMessage.SignOutRequested());
       }
-      if (tag === "WorkspaceNotFound") {
-        return next.emit(InboxScreenEvents.WorkspaceRevoked({ workspaceId: $.props.workspaceId }));
-      }
-      return next.evolve({ errorBanner: t("auth.verificationRequired") });
+      return next.emit(InboxScreenEvents.WorkspaceRevoked({ workspaceId: $.props.workspaceId }));
     },
   },
   subscriptions: ({ model }) => [
@@ -2581,21 +2605,27 @@ export const InboxScreen = Html.component({
         : model.activeTab === "messages"
           ? summarizeInfiniteQuery(h.queries.conversations)
           : summarizeInfiniteQuery(h.queries.reviews);
-    const { moreTag, isConsentRejected, isPermissionRejected, failedWithoutData, loadingInitial } =
-      activeSummary;
+    const {
+      moreTag,
+      isConsentRejected,
+      isPermissionRejected,
+      isDenied,
+      failedWithoutData,
+      loadingInitial,
+    } = activeSummary;
 
     const unreadRejected =
       AsyncResult.isFailure(h.queries.unreadCount) &&
       (isRejectionQueryCause(h.queries.unreadCount.cause, "MissingPermission") ||
-        isRejectionQueryCause(h.queries.unreadCount.cause, "ConsentNeeded"));
+        isRejectionQueryCause(h.queries.unreadCount.cause, "ConsentNeeded") ||
+        extractQueryDenialTag(h.queries.unreadCount.cause) !== null);
     const unreadData = unreadRejected
       ? undefined
       : Option.getOrUndefined(AsyncResult.value(h.queries.unreadCount));
     const unreadTotal = unreadData?.total ?? 0;
 
-    const { items: rawItems, roster } = extractInboxItemsAndRoster(model.activeTab, h.queries);
-    // Wipe cached in-memory third-party rows immediately if consent or permission is revoked
-    const items = isConsentRejected || isPermissionRejected ? [] : rawItems;
+    // `extractInboxItemsAndRoster` returns `[]` whenever consent, permission, or session/2FA is revoked.
+    const { items, roster } = extractInboxItemsAndRoster(model.activeTab, h.queries);
     const { facets, groupsSpec, sortsSpec, filteredItems, flattened } = computeInboxView(
       model,
       items,
@@ -2933,7 +2963,10 @@ export const InboxScreen = Html.component({
           )
         : undefined;
 
-    const loadMoreAlert = moreTag === "Failed" ? t("inbox.error.loadMore") : null;
+    const loadMoreAlert =
+      !isConsentRejected && !isPermissionRejected && !isDenied && moreTag === "Failed"
+        ? t("inbox.error.loadMore")
+        : null;
     const mainAlert = model.inspectorOpen ? loadMoreAlert : (model.errorBanner ?? loadMoreAlert);
     const mainAlertDismissible = !model.inspectorOpen && model.errorBanner !== null;
     const inspectorAlert = model.inspectorOpen ? model.errorBanner : null;
@@ -3066,58 +3099,68 @@ export const InboxScreen = Html.component({
                     description: emptyCopy.emptyDescription,
                   }),
                 )
-              : failedWithoutData
+              : isDenied
                 ? wrapEmptyState(
                     Empty(h, {
                       illustration: EmptyInboxIllustration(h),
-                      title: t("inbox.error.load"),
-                      description: t("workspace.offlineDescription"),
+                      title: t("auth.verificationRequired"),
+                      description: emptyCopy.emptyDescription,
                     }),
                   )
-                : loadingInitial
-                  ? h.div
-                      .attrs({ role: "status", "aria-live": "polite" })
-                      .class(
-                        "flex flex-1 items-center justify-center p-8 text-xs text-ink-tertiary",
-                      )
-                      .children(emptyCopy.loading)
-                  : filteredItems.length === 0
-                    ? wrapEmptyState(
-                        Empty(h, {
-                          illustration: EmptyInboxIllustration(h),
-                          title:
-                            model.rules.length > 0 ? emptyCopy.filteredTitle : emptyCopy.emptyTitle,
-                          description:
-                            model.rules.length > 0
-                              ? emptyCopy.filteredDescription
-                              : emptyCopy.emptyDescription,
-                          action:
-                            model.rules.length > 0
-                              ? Button(h, {
-                                  variant: "secondary",
-                                  size: "sm",
-                                  onPress: InboxScreenMsg.ClearedFilters(),
-                                }).children(t("collection.filterClearFilters"))
-                              : undefined,
-                        }),
-                        listFooter,
-                      )
-                    : CollectionList(h, {
-                        key: `inbox-list-${model.activeTab}`,
-                        flattened,
-                        activeId: activeItemId,
-                        selectedIds: [],
-                        scrollSeq: model.scrollSeq,
-                        listLabel: t("inbox.title"),
-                        getRowLabel: (item) => itemTitleOf(item, roster),
-                        renderRow: (_h, item) => renderRow(item),
-                        onToggleGroup: (groupId) => InboxScreenMsg.ToggledGroup({ groupId }),
-                        onActivateRow: (id) => InboxScreenMsg.ActivatedRow({ id }),
-                        contextActions: contextActionsForTab,
-                        onContextAction: (id, action) =>
-                          InboxScreenMsg.PickedContextAction({ id, action }),
-                        footer: listFooter,
+                : failedWithoutData
+                  ? wrapEmptyState(
+                      Empty(h, {
+                        illustration: EmptyInboxIllustration(h),
+                        title: t("inbox.error.load"),
+                        description: t("workspace.offlineDescription"),
                       }),
+                    )
+                  : loadingInitial
+                    ? h.div
+                        .attrs({ role: "status", "aria-live": "polite" })
+                        .class(
+                          "flex flex-1 items-center justify-center p-8 text-xs text-ink-tertiary",
+                        )
+                        .children(emptyCopy.loading)
+                    : filteredItems.length === 0
+                      ? wrapEmptyState(
+                          Empty(h, {
+                            illustration: EmptyInboxIllustration(h),
+                            title:
+                              model.rules.length > 0
+                                ? emptyCopy.filteredTitle
+                                : emptyCopy.emptyTitle,
+                            description:
+                              model.rules.length > 0
+                                ? emptyCopy.filteredDescription
+                                : emptyCopy.emptyDescription,
+                            action:
+                              model.rules.length > 0
+                                ? Button(h, {
+                                    variant: "secondary",
+                                    size: "sm",
+                                    onPress: InboxScreenMsg.ClearedFilters(),
+                                  }).children(t("collection.filterClearFilters"))
+                                : undefined,
+                          }),
+                          listFooter,
+                        )
+                      : CollectionList(h, {
+                          key: `inbox-list-${model.activeTab}`,
+                          flattened,
+                          activeId: activeItemId,
+                          selectedIds: [],
+                          scrollSeq: model.scrollSeq,
+                          listLabel: t("inbox.title"),
+                          getRowLabel: (item) => itemTitleOf(item, roster),
+                          renderRow: (_h, item) => renderRow(item),
+                          onToggleGroup: (groupId) => InboxScreenMsg.ToggledGroup({ groupId }),
+                          onActivateRow: (id) => InboxScreenMsg.ActivatedRow({ id }),
+                          contextActions: contextActionsForTab,
+                          onContextAction: (id, action) =>
+                            InboxScreenMsg.PickedContextAction({ id, action }),
+                          footer: listFooter,
+                        }),
         ),
         SplitInspector(h, {
           key: "inbox-inspector",
