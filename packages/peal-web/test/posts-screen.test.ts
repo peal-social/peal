@@ -700,8 +700,8 @@ describe("peal-web WorkspaceGate and live PostsScreen", () => {
           yield* play.press("g");
           yield* play.press("c");
           yield* play
-            .expect(HtmlLocator.role("heading", { name: "Channels" }))
-            .toHaveText("Channels");
+            .expect(HtmlLocator.role("heading", { name: "Connections" }))
+            .toHaveText("Connections");
           yield* play.expect(HtmlLocator.role("heading", { name: "New post" })).toHaveCount(0);
 
           // 2. Clicking DesktopSidebar "New post" from Channels navigates to Posts and opens QuickPostDialog

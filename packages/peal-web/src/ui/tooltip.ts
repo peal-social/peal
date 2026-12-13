@@ -106,7 +106,7 @@ export const resetSuppressedTooltipSub = <Msg>(
  * trigger-counter closure (which would drift the trigger's auto-generated ID
  * and detach anchor positioning on first click).
  */
-export const PopoverTriggerTooltip = <Msg>(
+export const PopoverTriggerTooltip = <Msg, R = never>(
   h: Html.H<Msg>,
   options: {
     readonly key: string;
@@ -117,7 +117,7 @@ export const PopoverTriggerTooltip = <Msg>(
     readonly side?: TooltipSide | undefined;
     readonly sideOffset?: number | undefined;
     readonly onTipOpenChange: (open: boolean) => Msg;
-    readonly renderPopover: (tooltip: TooltipParts) => View.Content<Msg>;
+    readonly renderPopover: (tooltip: TooltipParts) => View.Content<Msg, R>;
   },
 ) =>
   Tooltip(h, {

@@ -94,12 +94,13 @@ const MobileViewSelect = Html.component({
   },
 });
 
-export interface CollectionHeaderOptions<Msg> {
+export interface CollectionHeaderOptions<Msg, R = never> {
   readonly title: string;
   readonly count?: number | undefined;
   readonly desktopSidebarToggle?: boolean | undefined;
   readonly favorite?: boolean | undefined;
   readonly onToggleFavorite?: Msg | undefined;
+  readonly notificationsControl?: View.Content<Msg, R> | undefined;
   readonly onNotifications?: Msg | undefined;
   readonly primaryAction?: { readonly label: string; readonly onPress: Msg } | undefined;
   readonly tabs?: ReadonlyArray<{ readonly id: string; readonly label: string }> | undefined;
@@ -115,7 +116,10 @@ export interface CollectionHeaderOptions<Msg> {
  * Standardized two-tier `87.5px` (`44px` Row 1 + `43.5px` Row 2) collection
  * header shared across Posts, Inbox, Channels, and Media screens.
  */
-export const CollectionHeader = <Msg>(h: Html.H<Msg>, options: CollectionHeaderOptions<Msg>) => {
+export const CollectionHeader = <Msg, R = never>(
+  h: Html.H<Msg>,
+  options: CollectionHeaderOptions<Msg, R>,
+) => {
   const { primaryAction } = options;
   const tabs = options.tabs ?? [];
   const collapseTabsOnMobile = tabs.length > 2 && options.onSelectTab !== undefined;
@@ -170,18 +174,20 @@ export const CollectionHeader = <Msg>(h: Html.H<Msg>, options: CollectionHeaderO
                 }),
             ),
             h.div.class("flex shrink-0 items-center gap-1").children(
-              options.onNotifications !== undefined &&
-                TooltipButton(h, {
-                  key: "header-notifications-btn",
-                  props: {
-                    label: t("nav.notifications"),
-                    side: "bottom",
-                    variant: "pill-ghost",
-                    size: "icon-pill",
-                  },
-                  onEmit: { Pressed: () => options.onNotifications },
-                  slots: { icon: icon(h, Bell) },
-                }),
+              options.notificationsControl !== undefined
+                ? options.notificationsControl
+                : options.onNotifications !== undefined &&
+                    TooltipButton(h, {
+                      key: "header-notifications-btn",
+                      props: {
+                        label: t("nav.notifications"),
+                        side: "bottom",
+                        variant: "pill-ghost",
+                        size: "icon-pill",
+                      },
+                      onEmit: { Pressed: () => options.onNotifications },
+                      slots: { icon: icon(h, Bell) },
+                    }),
               primaryAction !== undefined &&
                 TooltipButton(h, {
                   key: "header-primary-action-btn",

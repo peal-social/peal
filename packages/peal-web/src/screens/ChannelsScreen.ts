@@ -72,6 +72,7 @@ import {
 } from "#lib/platforms";
 import { AppRoute } from "#routes";
 import { renderChooseAccountsList } from "#screens/connect-choose";
+import { NotificationsPopover } from "#shell/NotificationsPopover";
 import { ShellUiMessage, ShellUiProvider } from "#shell/providers";
 import {
   ChooseConnectAccountsCommand,
@@ -2607,7 +2608,10 @@ export const ChannelsScreen = Html.component({
         count: filteredRows.length,
         favorite: model.favorite,
         onToggleFavorite: ChannelsScreenMsg.ToggledFavorite(),
-        onNotifications: ChannelsScreenMsg.OpenedPalette(),
+        notificationsControl: NotificationsPopover(h, {
+          key: "channels-notifications",
+          props: { workspace: h.props.workspace },
+        }),
         primaryAction: {
           label: t("channels.connect"),
           onPress: ChannelsScreenMsg.OpenedConnect({ reconnectTarget: null }),

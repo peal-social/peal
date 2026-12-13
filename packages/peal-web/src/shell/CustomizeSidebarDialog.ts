@@ -9,13 +9,15 @@ import { icon } from "#lib/icons";
 import { ShellUiMessage, ShellUiProvider } from "#shell/providers";
 import {
   isDefaultSidebarConfig,
+  moveSidebarGroupTo,
   moveSidebarItemTo,
   sectionSpecById,
   setSidebarItemVisible,
   SidebarGroupIdSchema,
+  sidebarGroupLabelKey,
   SidebarSectionIdSchema,
+  stepSidebarGroup,
   stepSidebarItem,
-  swapSidebarGroups,
   type SidebarGroupId,
   type SidebarSectionId,
 } from "#shell/sections";
@@ -44,7 +46,11 @@ const decodeGroupId = (raw: string | undefined): SidebarGroupId | null =>
 const CustomizeMsg = UiSchema.TaggedEnum({
   Closed: {},
   SyncedDialogOpen: { open: Schema.Boolean },
-  SwappedGroups: {},
+  SteppedGroup: { group: SidebarGroupIdSchema, delta: Schema.Literals([-1, 1]) },
+  DroppedGroupOnGroup: {
+    draggedGroup: SidebarGroupIdSchema,
+    targetGroup: SidebarGroupIdSchema,
+  },
   SteppedItem: { item: SidebarSectionIdSchema, delta: Schema.Literals([-1, 1]) },
   DroppedItemOnItem: {
     item: SidebarSectionIdSchema,
@@ -90,8 +96,7 @@ const EMPTY_EPHEMERAL = {
   dragOverGroup: null,
 } as const;
 
-const groupLabel = (group: SidebarGroupId): string =>
-  group === "personal" ? t("nav.personal") : t("nav.workspace");
+const groupLabel = (group: SidebarGroupId): string => t(sidebarGroupLabelKey(group));
 
 /**
  * Isolated sibling dialog allowing users to reorder their Personal and Workspace
@@ -129,11 +134,19 @@ export const CustomizeSidebarDialog = Html.component({
       return $.evolve(EMPTY_EPHEMERAL);
     },
 
-    SwappedGroups: ($) =>
+    SteppedGroup: ($, { group, delta }) =>
       $.evolve(EMPTY_EPHEMERAL).send(
         ShellUiProvider,
         ShellUiMessage.UpdateSidebarConfig({
-          config: swapSidebarGroups($.reads.shell.sidebarConfig),
+          config: stepSidebarGroup($.reads.shell.sidebarConfig, group, delta),
+        }),
+      ),
+
+    DroppedGroupOnGroup: ($, { draggedGroup, targetGroup }) =>
+      $.evolve(EMPTY_EPHEMERAL).send(
+        ShellUiProvider,
+        ShellUiMessage.UpdateSidebarConfig({
+          config: moveSidebarGroupTo($.reads.shell.sidebarConfig, draggedGroup, targetGroup),
         }),
       ),
 
@@ -242,7 +255,10 @@ export const CustomizeSidebarDialog = Html.component({
     const { customizeSidebarOpen, sidebarConfig } = h.reads.shell;
     const hiddenSet = new Set<SidebarSectionId>(sidebarConfig.hidden);
     const totalVisible =
-      sidebarConfig.personal.length + sidebarConfig.workspace.length - hiddenSet.size;
+      sidebarConfig.overview.length +
+      sidebarConfig.content.length +
+      sidebarConfig.growth.length -
+      hiddenSet.size;
     const lastGroupIdx = sidebarConfig.groupOrder.length - 1;
     const isDefault = isDefaultSidebarConfig(sidebarConfig);
 
@@ -301,7 +317,10 @@ export const CustomizeSidebarDialog = Html.component({
                     .on("drop", ({ data }) => {
                       const draggedGroup = decodeGroupId(data[GROUP_DRAG_MIME]);
                       return draggedGroup !== null && draggedGroup !== groupId
-                        ? CustomizeMsg.SwappedGroups()
+                        ? CustomizeMsg.DroppedGroupOnGroup({
+                            draggedGroup,
+                            targetGroup: groupId,
+                          })
                         : CustomizeMsg.EndedDrag();
                     })
                     .children(
@@ -338,20 +357,24 @@ export const CustomizeSidebarDialog = Html.component({
                               .class("m-0 text-xs font-medium text-ink-secondary")
                               .children(heading),
                           ),
-                          Button(h, {
-                            variant: "pill-ghost",
-                            size: "icon-xs",
-                            onPress: CustomizeMsg.SwappedGroups(),
-                          })
-                            .attr(
-                              "aria-label",
-                              groupIdx === 0
-                                ? t("nav.moveSectionDown", { section: heading })
-                                : t("nav.moveSectionUp", { section: heading }),
-                            )
-                            .children(
-                              icon(h, groupIdx === 0 ? ArrowDown : ArrowUp, { class: "size-3" }),
-                            ),
+                          h.div.class("flex items-center gap-0.5").children(
+                            Button(h, {
+                              variant: "pill-ghost",
+                              size: "icon-xs",
+                              props: { disabled: groupIdx === 0 },
+                              onPress: CustomizeMsg.SteppedGroup({ group: groupId, delta: -1 }),
+                            })
+                              .attr("aria-label", t("nav.moveSectionUp", { section: heading }))
+                              .children(icon(h, ArrowUp, { class: "size-3" })),
+                            Button(h, {
+                              variant: "pill-ghost",
+                              size: "icon-xs",
+                              props: { disabled: groupIdx === lastGroupIdx },
+                              onPress: CustomizeMsg.SteppedGroup({ group: groupId, delta: 1 }),
+                            })
+                              .attr("aria-label", t("nav.moveSectionDown", { section: heading }))
+                              .children(icon(h, ArrowDown, { class: "size-3" })),
+                          ),
                         ),
                       // Section items card
                       h.div

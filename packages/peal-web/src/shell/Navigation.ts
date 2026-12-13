@@ -49,6 +49,7 @@ import {
 import {
   isHomeWorkspaceSection,
   sectionSpecById,
+  sidebarGroupLabelKey,
   type SidebarConfig,
   type SidebarGroupId,
   type WorkspaceSectionSpec,
@@ -234,13 +235,16 @@ export const DesktopRail = Html.component({
 
     PickedAccountMenu: ($, { value }) => {
       const closed = $.evolve({ openMenu: "none" });
-      if (value === "preferences" || value === "notifications") {
+      if (value === "preferences") {
+        return closed.send(ShellUiProvider, ShellUiMessage.OpenPreferences());
+      }
+      if (value === "notifications") {
         return closed.run(
           Router.push(
             AppRoute,
             AppRoute.WorkspaceSettings({
               params: { workspace: $.props.workspace },
-              search: { view: value },
+              search: { view: "notifications" },
             }),
           ).pipe(Command.asNoop),
         );
@@ -807,17 +811,17 @@ const renderSidebarList = <Msg>(
   const renderGroup = (entry: (typeof visibleGroups)[number], visibleIdx: number) => {
     const { groupId, groupIdx, visibleSpecs } = entry;
 
-    // Top Personal section sits directly under "Home" without an extra heading;
-    // Workspace (or Personal when moved below Workspace) renders as a collapsible group.
-    if (groupId === "personal" && groupIdx === 0) {
+    // Top Overview section sits directly under "Home" without an extra heading;
+    // Content, Growth & Ops (or Overview when moved down) render as collapsible groups.
+    if (groupId === "overview" && groupIdx === 0) {
       return h.div
-        .key(`${options.keyPrefix}-group-personal`)
+        .key(`${options.keyPrefix}-group-overview`)
         .class("flex flex-col gap-0.5")
         .children(...visibleSpecs.map(navRow));
     }
 
     const collapsed = options.collapsedSections.includes(groupId);
-    const label = groupId === "personal" ? t("nav.personal") : t("nav.workspace");
+    const label = t(sidebarGroupLabelKey(groupId));
 
     return Collapsible(h, {
       key: `${options.keyPrefix}-${groupId}-group`,
@@ -848,7 +852,7 @@ const renderSidebarList = <Msg>(
     });
   };
 
-  return h.div.class("flex flex-1 flex-col overflow-y-auto px-3 pb-3").children(
+  return h.div.class("flex min-h-0 flex-1 flex-col px-3 pb-3").children(
     // Header row aligned on the exact y=20.5px baseline of `<main>` Header Row 1
     h.div
       .class(
@@ -881,7 +885,12 @@ const renderSidebarList = <Msg>(
             ),
         }),
       ),
-    ...visibleGroups.map(renderGroup),
+    h.div
+      .class("flex min-h-0 flex-1 flex-col overflow-y-auto")
+      .children(...visibleGroups.map(renderGroup)),
+    h.div
+      .class("mt-2 shrink-0 border-t-[0.5px] border-hairline pt-2")
+      .children(navRow(sectionSpecById.settings)),
   );
 };
 

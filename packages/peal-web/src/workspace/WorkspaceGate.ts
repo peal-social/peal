@@ -23,6 +23,7 @@ import { InboxScreen } from "#screens/InboxScreen";
 import { MediaScreen } from "#screens/MediaScreen";
 import { PostsScreen } from "#screens/PostsScreen";
 import { SettingsScreen } from "#screens/SettingsScreen";
+import { UpcomingSectionScreen } from "#screens/UpcomingSectionScreen";
 import { AppShell } from "#shell/AppShell";
 import { ComposeUiProvider, ShellUiProvider, WorkspaceSummarySchema } from "#shell/providers";
 import {
@@ -399,6 +400,11 @@ const WorkspaceShellViewInner = Html.component({
     const renderActiveScreen = () =>
       Match.value(h.props.activeSection).pipe(
         Match.literalsExhaustive({
+          home: () =>
+            UpcomingSectionScreen(h, {
+              key: `screen-${h.props.workspaceId}-home`,
+              props: { workspace: h.props.workspaceSlug, kind: "home" },
+            }),
           posts: () =>
             PostsScreen(h, {
               key: `screen-${h.props.workspaceId}-posts`,
@@ -418,6 +424,11 @@ const WorkspaceShellViewInner = Html.component({
                   : { initialFilter: h.props.sectionFilter }),
               },
               onEmit: onWorkspaceRevoked,
+            }),
+          blogs: () =>
+            UpcomingSectionScreen(h, {
+              key: `screen-${h.props.workspaceId}-blogs`,
+              props: { workspace: h.props.workspaceSlug, kind: "blogs" },
             }),
           channels: () =>
             ChannelsScreen(h, {
@@ -467,6 +478,16 @@ const WorkspaceShellViewInner = Html.component({
                 ...(h.props.sectionView === undefined ? {} : { initialView: h.props.sectionView }),
               },
               onEmit: onWorkspaceRevoked,
+            }),
+          ads: () =>
+            UpcomingSectionScreen(h, {
+              key: `screen-${h.props.workspaceId}-ads`,
+              props: { workspace: h.props.workspaceSlug, kind: "ads" },
+            }),
+          automations: () =>
+            UpcomingSectionScreen(h, {
+              key: `screen-${h.props.workspaceId}-automations`,
+              props: { workspace: h.props.workspaceSlug, kind: "automations" },
             }),
           agent: () =>
             AgentScreen(h, {

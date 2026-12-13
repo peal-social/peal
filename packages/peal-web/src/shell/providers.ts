@@ -157,6 +157,8 @@ export const ShellUiMessage = UiSchema.TaggedEnum({
   ToggleShortcuts: {},
   OpenCustomizeSidebar: {},
   CloseCustomizeSidebar: {},
+  OpenPreferences: {},
+  ClosePreferences: {},
   UpdateSidebarConfig: { config: SidebarConfigSchema },
   ResetSidebarConfig: {},
   ToggleSection: { section: Schema.String },
@@ -172,6 +174,7 @@ const ShellUiModel = Schema.Struct({
   paletteOpenSeq: Schema.Finite,
   shortcutsOpen: Schema.Boolean,
   customizeSidebarOpen: Schema.Boolean,
+  preferencesOpen: Schema.Boolean,
   sidebarConfig: SidebarConfigSchema,
   collapsedSections: Schema.Array(Schema.String),
 });
@@ -209,6 +212,8 @@ export const ShellUiProvider = Component.define({
       "ToggleShortcuts",
       "OpenCustomizeSidebar",
       "CloseCustomizeSidebar",
+      "OpenPreferences",
+      "ClosePreferences",
       "UpdateSidebarConfig",
       "ResetSidebarConfig",
       "ToggleSection",
@@ -225,6 +230,7 @@ export const ShellUiProvider = Component.define({
     paletteOpenSeq: 0,
     shortcutsOpen: false,
     customizeSidebarOpen: false,
+    preferencesOpen: false,
     sidebarConfig: readSidebarConfig(),
     collapsedSections: [],
   }),
@@ -240,6 +246,7 @@ export const ShellUiProvider = Component.define({
               paletteOpen: false,
               shortcutsOpen: false,
               customizeSidebarOpen: false,
+              preferencesOpen: false,
               desktopSidebarPeeking: false,
               peekSuppressed: false,
             }
@@ -259,6 +266,7 @@ export const ShellUiProvider = Component.define({
         paletteOpen: false,
         shortcutsOpen: false,
         customizeSidebarOpen: false,
+        preferencesOpen: false,
         desktopSidebarPeeking: false,
         peekSuppressed: false,
       }).run(
@@ -375,6 +383,7 @@ export const ShellUiProvider = Component.define({
         mobileDrawerOpen: false,
         shortcutsOpen: false,
         customizeSidebarOpen: false,
+        preferencesOpen: false,
         desktopSidebarPeeking: false,
         peekSuppressed: false,
       }).run(
@@ -393,6 +402,7 @@ export const ShellUiProvider = Component.define({
             mobileDrawerOpen: false,
             shortcutsOpen: false,
             customizeSidebarOpen: false,
+            preferencesOpen: false,
             desktopSidebarPeeking: false,
             peekSuppressed: false,
           }).run(
@@ -406,6 +416,7 @@ export const ShellUiProvider = Component.define({
         paletteOpen: false,
         mobileDrawerOpen: false,
         customizeSidebarOpen: false,
+        preferencesOpen: false,
         desktopSidebarPeeking: false,
         peekSuppressed: false,
       }).run(
@@ -423,6 +434,7 @@ export const ShellUiProvider = Component.define({
             paletteOpen: false,
             mobileDrawerOpen: false,
             customizeSidebarOpen: false,
+            preferencesOpen: false,
             desktopSidebarPeeking: false,
             peekSuppressed: false,
           }).run(
@@ -435,6 +447,7 @@ export const ShellUiProvider = Component.define({
         customizeSidebarOpen: true,
         paletteOpen: false,
         shortcutsOpen: false,
+        preferencesOpen: false,
         mobileDrawerOpen: false,
         desktopSidebarPeeking: false,
         peekSuppressed: false,
@@ -444,6 +457,22 @@ export const ShellUiProvider = Component.define({
       ),
 
     CloseCustomizeSidebar: ($) => $.evolve({ customizeSidebarOpen: false }),
+
+    OpenPreferences: ($) =>
+      $.evolve({
+        preferencesOpen: true,
+        paletteOpen: false,
+        shortcutsOpen: false,
+        customizeSidebarOpen: false,
+        mobileDrawerOpen: false,
+        desktopSidebarPeeking: false,
+        peekSuppressed: false,
+      }).run(
+        Command.interrupt(DelayPeekHideCommand),
+        Command.interrupt(DelayPeekSuppressionReleaseCommand),
+      ),
+
+    ClosePreferences: ($) => $.evolve({ preferencesOpen: false }),
 
     UpdateSidebarConfig: ($, { config }) => {
       const normalized = normalizeSidebarConfig(config);

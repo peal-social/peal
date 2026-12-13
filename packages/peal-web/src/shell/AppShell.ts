@@ -11,6 +11,7 @@ import {
   MobileBottomDock,
   TabletSidebarDrawer,
 } from "#shell/Navigation";
+import { PreferencesDialog } from "#shell/PreferencesDialog";
 import { WorkspaceSummarySchema } from "#shell/providers";
 import { isHomeWorkspaceSection } from "#shell/sections";
 import { ShortcutSheet } from "#shell/ShortcutSheet";
@@ -94,6 +95,7 @@ export const AppShell = Html.component({
       }),
       ShortcutSheet(h, { key: "shortcut-sheet" }),
       CustomizeSidebarDialog(h, { key: "customize-sidebar-dialog" }),
+      PreferencesDialog(h, { key: "preferences-dialog" }),
       isSettingsMode
         ? h.div
             .class("relative flex min-w-0 flex-1 flex-col overflow-hidden bg-chrome")

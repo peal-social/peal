@@ -8,6 +8,7 @@ import type { Belonging } from "peal-domain-access/Workspace/Belonging";
 import { Slug } from "peal-domain-access/Workspace/Slug.id";
 import { MemberApi as AgentApi } from "peal-domain-agent/MemberApi.api";
 import { MemberApi as AnalyticsApi } from "peal-domain-analytics/MemberApi.api";
+import { MemberApi as AuditLogsApi } from "peal-domain-audit-logs/MemberApi.api";
 import { MemberApi as BillingApi } from "peal-domain-billing/MemberApi.api";
 import { MemberApi as InboxApi } from "peal-domain-inbox/MemberApi.api";
 import { MemberApi as MediaApi } from "peal-domain-media/MemberApi.api";
@@ -16,12 +17,14 @@ import { defaultEmail } from "peal-domain-notifications/Preferences/Email";
 import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
 import { CalendarDay } from "peal-domain-shared/CalendarDay";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { MemberApi as ShortLinksApi } from "peal-domain-short-links/MemberApi.api";
 import { MemberApi as SocialAccountsApi } from "peal-domain-social-accounts/MemberApi.api";
 import { MemberApi as WebhooksApi } from "peal-domain-webhooks/MemberApi.api";
 import {
   AccessUI,
   AgentUI,
   AnalyticsUI,
+  AuditLogsUI,
   BillingUI,
   InboxUI,
   makeBrowserAccessLayer,
@@ -29,6 +32,7 @@ import {
   MediaUI,
   NotificationsUI,
   PublishingUI,
+  ShortLinksUI,
   SocialAccountsUI,
   WebhooksUI,
 } from "#sync/domain";
@@ -67,6 +71,8 @@ export type WorkspaceLayerServices =
   | Layer.Success<typeof WebhooksUI.layer>
   | Layer.Success<typeof NotificationsUI.layer>
   | Layer.Success<typeof BillingUI.layer>
+  | Layer.Success<typeof ShortLinksUI.layer>
+  | Layer.Success<typeof AuditLogsUI.layer>
   | Layer.Success<typeof OfflineWorkspaceRestCommandsLayer>
   | Layer.Success<ReturnType<typeof Query.layer>>;
 
@@ -169,6 +175,8 @@ export const makeTestWorkspaceDomainsLayer = (options?: {
   readonly webhooksClient?: unknown;
   readonly notificationsClient?: unknown;
   readonly billingClient?: unknown;
+  readonly shortLinksClient?: unknown;
+  readonly auditLogsClient?: unknown;
   readonly restCommandsLayer?: Layer.Layer<Layer.Success<typeof OfflineWorkspaceRestCommandsLayer>>;
   readonly backend?: IdbBackend | undefined;
 }): Layer.Layer<WorkspaceDomains> => {
@@ -207,6 +215,46 @@ export const makeTestWorkspaceDomainsLayer = (options?: {
     List: () => Effect.succeed({ entries: [], cursor: null }),
     Abilities: () => Effect.succeed({ accounts: [] }),
     Details: {
+      snapshot: () => Effect.succeed({ state: { _tag: "Absent" }, cursor: 0 }),
+      watch: () => Stream.never,
+    },
+    Approvals: {
+      snapshot: () => Effect.succeed({ state: { approvals: "never" }, cursor: 0 }),
+      watch: () => Stream.never,
+    },
+    Shelf: {
+      snapshot: () =>
+        Effect.succeed({
+          state: {
+            queue: [],
+            tag: [],
+            signature: [],
+            set: [],
+            defaultQueue: null,
+            defaultSignatures: [],
+            feed: [],
+            recyclingRule: [],
+            followUpRule: [],
+            endedRecyclingRule: [],
+            endedFollowUpRule: [],
+          },
+          cursor: 0,
+        }),
+      watch: () => Stream.never,
+    },
+    TagCard: {
+      snapshot: () => Effect.succeed({ state: { _tag: "Absent" }, cursor: 0 }),
+      watch: () => Stream.never,
+    },
+    Timetable: {
+      snapshot: () => Effect.succeed({ state: { _tag: "Absent" }, cursor: 0 }),
+      watch: () => Stream.never,
+    },
+    SignatureCard: {
+      snapshot: () => Effect.succeed({ state: { _tag: "Absent" }, cursor: 0 }),
+      watch: () => Stream.never,
+    },
+    SetCard: {
       snapshot: () => Effect.succeed({ state: { _tag: "Absent" }, cursor: 0 }),
       watch: () => Stream.never,
     },
@@ -310,6 +358,8 @@ export const makeTestWorkspaceDomainsLayer = (options?: {
   };
 
   const defaultNotificationsClient = {
+    List: () => Effect.succeed({ entries: [], cursor: null }),
+    Unread: () => Effect.succeed({ count: 0 }),
     Choices: {
       snapshot: () =>
         Effect.succeed({
@@ -318,6 +368,18 @@ export const makeTestWorkspaceDomainsLayer = (options?: {
         }),
       watch: () => Stream.never,
     },
+  };
+
+  const defaultShortLinksClient = {
+    List: () => Effect.succeed({ entries: [], cursor: null }),
+    Default: {
+      snapshot: () => Effect.succeed({ state: { byDefault: false }, cursor: 0 }),
+      watch: () => Stream.never,
+    },
+  };
+
+  const defaultAuditLogsClient = {
+    List: () => Effect.succeed({ entries: [], cursor: null }),
   };
 
   const defaultBillingClient = {
@@ -355,6 +417,8 @@ export const makeTestWorkspaceDomainsLayer = (options?: {
   const webhooks = options?.webhooksClient ?? defaultWebhooksClient;
   const notifications = options?.notificationsClient ?? defaultNotificationsClient;
   const billing = options?.billingClient ?? defaultBillingClient;
+  const shortLinks = options?.shortLinksClient ?? defaultShortLinksClient;
+  const auditLogs = options?.auditLogsClient ?? defaultAuditLogsClient;
 
   return Layer.succeed(WorkspaceDomains, {
     makeAccessLayer: ({ userId, impersonated }) =>
@@ -397,6 +461,12 @@ export const makeTestWorkspaceDomainsLayer = (options?: {
             Layer.provide(Layer.succeed(NotificationsApi.Client, notifications as never)),
           ),
           BillingUI.layer.pipe(Layer.provide(Layer.succeed(BillingApi.Client, billing as never))),
+          ShortLinksUI.layer.pipe(
+            Layer.provide(Layer.succeed(ShortLinksApi.Client, shortLinks as never)),
+          ),
+          AuditLogsUI.layer.pipe(
+            Layer.provide(Layer.succeed(AuditLogsApi.Client, auditLogs as never)),
+          ),
           options?.restCommandsLayer ?? OfflineWorkspaceRestCommandsLayer,
           Query.layer(),
         ).pipe(

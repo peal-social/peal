@@ -5,11 +5,15 @@ import { Route } from "effect/ui";
 export const DEFAULT_WORKSPACE = "studio";
 
 export const WorkspaceSectionSchema = Schema.Literals([
+  "home",
   "posts",
-  "inbox",
-  "channels",
+  "blogs",
   "media",
+  "channels",
   "analytics",
+  "ads",
+  "automations",
+  "inbox",
   "agent",
   "settings",
 ]);
@@ -58,6 +62,13 @@ export const AppRoute = Route.union(
         filter: Schema.optionalKey(Schema.String),
       },
     }),
+    WorkspaceBlogs: Route.make("/:workspace/blogs", {
+      params: workspaceParam,
+      search: {
+        view: Schema.optionalKey(Schema.String),
+        filter: Schema.optionalKey(Schema.String),
+      },
+    }),
     WorkspaceInbox: Route.make("/:workspace/inbox", {
       params: workspaceParam,
       search: {
@@ -80,6 +91,18 @@ export const AppRoute = Route.union(
       },
     }),
     WorkspaceAnalytics: Route.make("/:workspace/analytics", {
+      params: workspaceParam,
+      search: {
+        view: Schema.optionalKey(Schema.String),
+      },
+    }),
+    WorkspaceAds: Route.make("/:workspace/ads", {
+      params: workspaceParam,
+      search: {
+        view: Schema.optionalKey(Schema.String),
+      },
+    }),
+    WorkspaceAutomations: Route.make("/:workspace/automations", {
       params: workspaceParam,
       search: {
         view: Schema.optionalKey(Schema.String),
@@ -139,10 +162,13 @@ export const workspaceSlugOf = (route: AppRouteValue): string =>
       NotFound: () => DEFAULT_WORKSPACE,
       WorkspaceHome: (r) => r.params.workspace,
       WorkspacePosts: (r) => r.params.workspace,
+      WorkspaceBlogs: (r) => r.params.workspace,
       WorkspaceInbox: (r) => r.params.workspace,
       WorkspaceChannels: (r) => r.params.workspace,
       WorkspaceMedia: (r) => r.params.workspace,
       WorkspaceAnalytics: (r) => r.params.workspace,
+      WorkspaceAds: (r) => r.params.workspace,
+      WorkspaceAutomations: (r) => r.params.workspace,
       WorkspaceAgent: (r) => r.params.workspace,
       WorkspaceSettings: (r) => r.params.workspace,
     }),
@@ -154,12 +180,15 @@ const activeSectionByRoute: Readonly<Record<AppRouteValue["_tag"], WorkspaceSect
   Review: null,
   DataDeletion: null,
   NotFound: null,
-  WorkspaceHome: "posts",
+  WorkspaceHome: "home",
   WorkspacePosts: "posts",
+  WorkspaceBlogs: "blogs",
   WorkspaceInbox: "inbox",
   WorkspaceChannels: "channels",
   WorkspaceMedia: "media",
   WorkspaceAnalytics: "analytics",
+  WorkspaceAds: "ads",
+  WorkspaceAutomations: "automations",
   WorkspaceAgent: "agent",
   WorkspaceSettings: "settings",
 };
@@ -170,11 +199,15 @@ export const activeSectionOf = (route: AppRouteValue): WorkspaceSection | null =
 const sectionRouteBuilders: Readonly<
   Record<WorkspaceSection, (params: { readonly workspace: string }) => AppRouteValue>
 > = {
+  home: (params) => AppRoute.WorkspaceHome({ params }),
   posts: (params) => AppRoute.WorkspacePosts({ params, search: {} }),
+  blogs: (params) => AppRoute.WorkspaceBlogs({ params, search: {} }),
   inbox: (params) => AppRoute.WorkspaceInbox({ params, search: {} }),
   channels: (params) => AppRoute.WorkspaceChannels({ params, search: {} }),
   media: (params) => AppRoute.WorkspaceMedia({ params, search: {} }),
   analytics: (params) => AppRoute.WorkspaceAnalytics({ params, search: {} }),
+  ads: (params) => AppRoute.WorkspaceAds({ params, search: {} }),
+  automations: (params) => AppRoute.WorkspaceAutomations({ params, search: {} }),
   agent: (params) => AppRoute.WorkspaceAgent({ params }),
   settings: (params) => AppRoute.WorkspaceSettings({ params, search: {} }),
 };

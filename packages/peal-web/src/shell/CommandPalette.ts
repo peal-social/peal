@@ -12,6 +12,7 @@ import {
   Moon,
   PanelLeft,
   Search,
+  SlidersHorizontal,
   SquarePen,
   Sun,
 } from "lucide";
@@ -60,6 +61,7 @@ interface PaletteAction {
     | { readonly _tag: "Compose" }
     | { readonly _tag: "ToggleSidebar" }
     | { readonly _tag: "ToggleTheme" }
+    | { readonly _tag: "OpenPreferences" }
     | { readonly _tag: "OpenShortcuts" }
     | { readonly _tag: "SignOut" };
 }
@@ -141,6 +143,14 @@ const buildActions = (
         },
       ]
     : []),
+  {
+    id: "action:preferences",
+    label: t("nav.preferences"),
+    keywords: "preferences theme appearance sidebar customize shortcuts",
+    group: t("palette.group.actions"),
+    iconNode: SlidersHorizontal,
+    kind: { _tag: "OpenPreferences" },
+  },
   {
     id: "action:shortcuts",
     label: t("help.shortcuts"),
@@ -263,6 +273,7 @@ const PaletteBodyEvents = UiSchema.TaggedEnum({
   RequestedCompose: {},
   RequestedToggleSidebar: {},
   RequestedToggleTheme: {},
+  RequestedPreferences: {},
   RequestedShortcuts: {},
   RequestedSignOut: {},
 });
@@ -306,6 +317,7 @@ const PaletteBody = Html.component({
           SwitchWorkspace: (kind) =>
             $.emit(PaletteBodyEvents.RequestedSwitchWorkspace({ slug: kind.slug })),
           ToggleTheme: () => $.emit(PaletteBodyEvents.RequestedToggleTheme()),
+          OpenPreferences: () => $.emit(PaletteBodyEvents.RequestedPreferences()),
           OpenShortcuts: () => $.emit(PaletteBodyEvents.RequestedShortcuts()),
           SignOut: () => $.emit(PaletteBodyEvents.RequestedSignOut()),
           OpenPostsView: (kind) =>
@@ -472,6 +484,7 @@ const IslandMessage = UiSchema.TaggedEnum({
   ToggledSidebarFromPalette: {},
   SwitchedWorkspaceFromPalette: { slug: Schema.String },
   ToggledThemeFromPalette: {},
+  OpenedPreferencesFromPalette: {},
   OpenedShortcutsFromPalette: {},
   SignedOutFromPalette: {},
   JumpedSection: { section: WorkspaceSectionSchema },
@@ -516,7 +529,8 @@ export const CommandPaletteIsland = Html.component({
             shell.paletteOpen ||
             shell.mobileDrawerOpen ||
             shell.shortcutsOpen ||
-            shell.customizeSidebarOpen,
+            shell.customizeSidebarOpen ||
+            shell.preferencesOpen,
         }),
     },
     theme: ThemeProvider,
@@ -567,6 +581,8 @@ export const CommandPaletteIsland = Html.component({
         ShellUiProvider,
         ShellUiMessage.ClosePalette(),
       ),
+
+    OpenedPreferencesFromPalette: ($) => $.send(ShellUiProvider, ShellUiMessage.OpenPreferences()),
 
     OpenedShortcutsFromPalette: ($) => $.send(ShellUiProvider, ShellUiMessage.OpenShortcuts()),
 
@@ -656,6 +672,7 @@ export const CommandPaletteIsland = Html.component({
                   RequestedCompose: () => IslandMessage.ComposedFromPalette(),
                   RequestedToggleSidebar: () => IslandMessage.ToggledSidebarFromPalette(),
                   RequestedToggleTheme: () => IslandMessage.ToggledThemeFromPalette(),
+                  RequestedPreferences: () => IslandMessage.OpenedPreferencesFromPalette(),
                   RequestedShortcuts: () => IslandMessage.OpenedShortcutsFromPalette(),
                   RequestedSignOut: () => IslandMessage.SignedOutFromPalette(),
                 },

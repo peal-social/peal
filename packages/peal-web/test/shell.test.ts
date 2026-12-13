@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "@effect/vitest";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -14,6 +15,9 @@ import {
   TestMediaQueries,
 } from "effect/ui/html/testing";
 import { Locator, TestHost } from "effect/ui/testing";
+import { NoticeId } from "peal-domain-notifications/Notice/Notice.id";
+import { PostId } from "peal-domain-shared/Post.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { App, defaultRoute } from "../src/App.ts";
 import { AuthProvider } from "../src/auth/AuthProvider.ts";
 import { OfflineAuthCommandsLayer, VerifySessionCommand } from "../src/auth/commands.ts";
@@ -23,14 +27,18 @@ import { DESKTOP_SIDEBAR_QUERY, SidebarDrawerTrigger } from "../src/shell/Naviga
 import { ShellUiProvider, ThemeProvider } from "../src/shell/providers.ts";
 import {
   DEFAULT_SIDEBAR_CONFIG,
+  moveSidebarGroupTo,
   moveSidebarItemTo,
   normalizeSidebarConfig,
   setSidebarItemVisible,
+  stepSidebarGroup,
   stepSidebarItem,
-  swapSidebarGroups,
 } from "../src/shell/sections.ts";
 import { OfflineConnectCommandsLayer } from "../src/sync/connect.ts";
-import { DefaultTestWorkspaceDomainsLayer } from "../src/sync/workspace-layers.ts";
+import {
+  DefaultTestWorkspaceDomainsLayer,
+  makeTestWorkspaceDomainsLayer,
+} from "../src/sync/workspace-layers.ts";
 import {
   Dialog,
   DialogBackdrop,
@@ -197,14 +205,14 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
         }
 
         const goChannels = HtmlLocator.role("option", {
-          name: /Go to Channels/u,
+          name: /Go to Connections/u,
         });
         yield* play.click(goChannels);
 
-        // Route updates cleanly to Channels
+        // Route updates cleanly to Connections
         yield* play
-          .expect(HtmlLocator.role("heading", { name: "Channels" }))
-          .toHaveText("Channels");
+          .expect(HtmlLocator.role("heading", { name: "Connections" }))
+          .toHaveText("Connections");
 
         // Rapid reopen resets query cleanly via paletteOpenSeq, and Escape closes it
         yield* play.press("k", { meta: true });
@@ -302,6 +310,18 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
         yield* play.expect(HtmlLocator.role("menuitem", { name: "Preferences" })).toHaveCount(1);
         yield* play.expect(HtmlLocator.role("menuitem", { name: "Notifications" })).toHaveCount(1);
         yield* play.expect(HtmlLocator.role("menuitem", { name: "Sign out" })).toHaveCount(1);
+
+        // Clicking Preferences opens the compact Preferences dialog (Appearance + Sidebar + Shortcuts)
+        yield* play.click(HtmlLocator.role("menuitem", { name: "Preferences" }));
+        yield* play.expect(HtmlLocator.role("dialog", { name: "Preferences" })).toHaveCount(1);
+        const lightPrefBtn = HtmlLocator.role("button", { name: "Light" });
+        const darkPrefBtn = HtmlLocator.role("button", { name: "Dark" });
+        yield* play.click(lightPrefBtn);
+        yield* play.expect(lightPrefBtn).toHaveAttribute("aria-pressed", "true");
+        yield* play.click(darkPrefBtn);
+        yield* play.expect(darkPrefBtn).toHaveAttribute("aria-pressed", "true");
+        yield* play.click(HtmlLocator.role("button", { name: "Done" }));
+        yield* play.expect(HtmlLocator.role("dialog", { name: "Preferences" })).toHaveCount(0);
 
         // Bottom Peal logo opens Help & resources (Docs, Support, Keyboard shortcuts, Status, Discord, Changelog) with no Sign out
         yield* play.click(HtmlLocator.role("button", { name: "Help and resources" }));
@@ -640,8 +660,10 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
         // Sidebar header has no Hide/Pin sidebar button; offline/signed-out rail omits Account menu; Sidebar options opens Customize sidebar only (no Reset sidebar width)
         yield* play.expect(HtmlLocator.role("button", { name: "Hide sidebar" })).toHaveCount(0);
         yield* play.expect(HtmlLocator.role("button", { name: "Account menu" })).toHaveCount(0);
-        yield* play.click(HtmlLocator.role("button", { name: "Workspace" }));
-        yield* play.click(HtmlLocator.role("button", { name: "Workspace" }));
+        yield* play.click(HtmlLocator.role("button", { name: "Content" }));
+        yield* play.click(HtmlLocator.role("button", { name: "Content" }));
+        yield* play.click(HtmlLocator.role("button", { name: "Growth & Ops" }));
+        yield* play.click(HtmlLocator.role("button", { name: "Growth & Ops" }));
         yield* play.click(HtmlLocator.role("button", { name: "Sidebar options" }));
         yield* play
           .expect(HtmlLocator.role("menuitem", { name: "Customize sidebar…" }))
@@ -654,24 +676,24 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
           .expect(HtmlLocator.role("dialog", { name: "Customize sidebar" }))
           .toHaveCount(1);
 
-        // Step Posts down into Workspace (emptying Personal), then step it right back up into empty Personal
-        yield* play.click(HtmlLocator.role("button", { name: "Move Posts down" }));
+        // Step Home down into Content (emptying Overview), then step it right back up into empty Overview
+        yield* play.click(HtmlLocator.role("button", { name: "Move Home down" }));
         yield* play.expect(Locator.text("Drag an item here")).toHaveCount(1);
-        yield* play.click(HtmlLocator.role("button", { name: "Move Posts up" }));
+        yield* play.click(HtmlLocator.role("button", { name: "Move Home up" }));
         yield* play.expect(Locator.text("Drag an item here")).toHaveCount(0);
 
-        // Swap Personal <-> Workspace sections -> Personal collapsible section header renders in sidebar
-        yield* play.click(HtmlLocator.role("button", { name: "Move Personal section down" }));
+        // Move Overview section down -> Overview collapsible section header renders in sidebar
+        yield* play.click(HtmlLocator.role("button", { name: "Move Overview section down" }));
         yield* play
           .expect(
             Locator.inside(
               HtmlLocator.role("navigation", { name: "Workspace navigation" }),
-              HtmlLocator.role("button", { name: "Personal" }),
+              HtmlLocator.role("button", { name: "Overview" }),
             ),
           )
           .toHaveCount(1);
 
-        // Toggle visibility via Select -> hides Analytics from sidebar; hiding 4 items guards last visible item
+        // Toggle visibility via Select -> hides Analytics from sidebar; hiding 7 items guards last visible item
         yield* play.click(HtmlLocator.role("combobox", { name: "Visibility for Analytics" }));
         yield* play.click(HtmlLocator.role("option", { name: "Hide" }));
         yield* play
@@ -682,7 +704,7 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
             ),
           )
           .toHaveCount(0);
-        for (const name of ["Channels", "Media", "Settings"]) {
+        for (const name of ["Home", "Blogs", "Media", "Connections", "Ads", "Automations"]) {
           yield* play.click(HtmlLocator.role("combobox", { name: `Visibility for ${name}` }));
           yield* play.click(HtmlLocator.role("option", { name: "Hide" }));
         }
@@ -1106,53 +1128,161 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
       ),
   );
 
-  it("normalizes, reorders across Personal and Workspace, and guards minimum visibility for sidebarConfig", () => {
+  it("normalizes, migrates legacy personal/workspace layouts, reorders across 3 groups, and guards minimum visibility for sidebarConfig", () => {
     // Corrupted / partial configs self-heal cleanly
     expect(normalizeSidebarConfig(null)).toEqual(DEFAULT_SIDEBAR_CONFIG);
+    // Legacy 2-group localStorage payloads adopt the 3-group default order while preserving hidden guards
     expect(
       normalizeSidebarConfig({
-        groupOrder: ["workspace", "bogus", "workspace"],
+        groupOrder: ["workspace", "bogus", "personal"],
         personal: ["media", "media", "unknown"],
         workspace: ["posts"],
-        hidden: ["posts", "channels", "media", "analytics", "settings"],
+        hidden: ["home", "posts", "blogs", "media", "channels", "analytics", "ads", "automations"],
       }),
     ).toEqual({
-      groupOrder: ["workspace", "personal"],
-      personal: ["media"],
-      workspace: ["posts", "channels", "analytics", "settings"],
-      hidden: ["posts", "channels", "media", "analytics"],
+      ...DEFAULT_SIDEBAR_CONFIG,
+      hidden: ["home", "posts", "blogs", "media", "channels", "analytics", "ads"],
+    });
+    // Current 3-group partial/corrupted payloads self-heal while preserving group order
+    expect(
+      normalizeSidebarConfig({
+        groupOrder: ["growth", "bogus", "content"],
+        overview: [],
+        content: ["media", "media", "unknown"],
+        growth: ["posts"],
+        hidden: ["ads"],
+      }),
+    ).toEqual({
+      groupOrder: ["growth", "content", "overview"],
+      overview: ["home"],
+      content: ["media", "blogs"],
+      growth: ["posts", "channels", "analytics", "ads", "automations"],
+      hidden: ["ads"],
     });
 
-    // Swapping groups flips Personal <-> Workspace
-    const swapped = swapSidebarGroups(DEFAULT_SIDEBAR_CONFIG);
-    expect(swapped.groupOrder).toEqual(["workspace", "personal"]);
+    // Stepping & moving groups reorders across Overview / Content / Growth & Ops
+    const steppedGroup = stepSidebarGroup(DEFAULT_SIDEBAR_CONFIG, "overview", 1);
+    expect(steppedGroup.groupOrder).toEqual(["content", "overview", "growth"]);
+    const movedGroup = moveSidebarGroupTo(DEFAULT_SIDEBAR_CONFIG, "growth", "overview");
+    expect(movedGroup.groupOrder).toEqual(["growth", "overview", "content"]);
 
     // Stepping crosses group boundary seamlessly
-    const crossed = stepSidebarItem(DEFAULT_SIDEBAR_CONFIG, "posts", 1);
-    expect(crossed.personal).toEqual([]);
-    expect(crossed.workspace).toEqual(["posts", "channels", "media", "analytics", "settings"]);
+    const crossed = stepSidebarItem(DEFAULT_SIDEBAR_CONFIG, "home", 1);
+    expect(crossed.overview).toEqual([]);
+    expect(crossed.content).toEqual(["home", "posts", "blogs", "media"]);
 
     // Direct drag-drop moves an item across groups at exact index
-    const moved = moveSidebarItemTo(DEFAULT_SIDEBAR_CONFIG, "analytics", "personal", 0);
-    expect(moved.personal).toEqual(["analytics", "posts"]);
-    expect(moved.workspace).toEqual(["channels", "media", "settings"]);
+    const moved = moveSidebarItemTo(DEFAULT_SIDEBAR_CONFIG, "analytics", "overview", 0);
+    expect(moved.overview).toEqual(["analytics", "home"]);
+    expect(moved.growth).toEqual(["channels", "ads", "automations"]);
 
     // Guard prevents hiding the last visible destination
     let cfg = DEFAULT_SIDEBAR_CONFIG;
-    for (const id of ["channels", "media", "analytics", "settings"] as const) {
+    for (const id of [
+      "home",
+      "blogs",
+      "media",
+      "channels",
+      "analytics",
+      "ads",
+      "automations",
+    ] as const) {
       cfg = setSidebarItemVisible(cfg, id, false);
     }
-    expect(cfg.hidden).toEqual(["channels", "media", "analytics", "settings"]);
-    expect(setSidebarItemVisible(cfg, "posts", false).hidden).toEqual([
-      "channels",
-      "media",
-      "analytics",
-      "settings",
-    ]);
-    expect(setSidebarItemVisible(cfg, "media", true).hidden).toEqual([
-      "channels",
-      "analytics",
-      "settings",
-    ]);
+    expect(cfg.hidden).toHaveLength(7);
+    expect(setSidebarItemVisible(cfg, "posts", false).hidden).toHaveLength(7);
+    expect(setSidebarItemVisible(cfg, "media", true).hidden).toHaveLength(6);
   });
+
+  it.effect(
+    "renders the live Bell Notifications popover with unread badge, lists notices, and executes MarkRead / MarkAllRead",
+    () =>
+      Effect.gen(function* () {
+        const wsId = Schema.decodeSync(WorkspaceId)("ws-studio");
+        const notice1 = NoticeId.make("notice-1");
+        const notice2 = NoticeId.make("notice-2");
+        const post1 = PostId.make("post-1");
+        const post2 = PostId.make("post-2");
+        let readIds = new Set<string>();
+        let markAllCalls = 0;
+
+        const domains = Layer.merge(
+          makeTestWorkspaceDomainsLayer({
+            notificationsClient: {
+              Unread: () => Effect.succeed({ count: 2 - readIds.size }),
+              List: () =>
+                Effect.succeed({
+                  entries: [
+                    {
+                      noticeId: notice1,
+                      workspaceId: wsId,
+                      kind: {
+                        _tag: "PostPublished" as const,
+                        postId: post1,
+                        socialAccountId: null,
+                      },
+                      issuedAt: DateTime.makeUnsafe("2026-12-13T10:00:00Z"),
+                      read: readIds.has(notice1),
+                    },
+                    {
+                      noticeId: notice2,
+                      workspaceId: wsId,
+                      kind: {
+                        _tag: "PostFailed" as const,
+                        postId: post2,
+                        socialAccountId: null,
+                        reason: "rateLimited" as const,
+                      },
+                      issuedAt: DateTime.makeUnsafe("2026-12-13T09:00:00Z"),
+                      read: readIds.has(notice2),
+                    },
+                  ],
+                  more: false,
+                  cursor: null,
+                }),
+              MarkRead: (input: { readonly noticeId: string }) => {
+                readIds.add(input.noticeId);
+                return Effect.succeed({ allBefore: null, notices: [...readIds] });
+              },
+              MarkAllRead: () => {
+                markAllCalls += 1;
+                readIds = new Set([notice1, notice2]);
+                return Effect.succeed({
+                  allBefore: DateTime.makeUnsafe("2026-12-13T12:00:00Z"),
+                  notices: [...readIds],
+                });
+              },
+            },
+          }),
+          OfflineConnectCommandsLayer,
+        );
+
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
+
+          const bellBtn = HtmlLocator.role("button", { name: "2 unread notifications" });
+          yield* play.expect(bellBtn).toHaveCount(1);
+          yield* play.click(bellBtn);
+          yield* play.expect(Locator.text("Post published")).toHaveCount(1);
+          yield* play.expect(Locator.text("Post failed to publish")).toHaveCount(1);
+
+          // Clicking an unread notice fires MarkRead
+          yield* play.click(HtmlLocator.role("button", { name: /Post published — Mark as read/u }));
+          expect(readIds.has(notice1)).toBe(true);
+
+          // Clicking "Mark all read" marks remaining notices read
+          yield* play.click(HtmlLocator.role("button", { name: "Mark all read" }));
+          expect(markAllCalls).toBe(1);
+          yield* play.expect(HtmlLocator.role("button", { name: "Notifications" })).toHaveCount(1);
+        }).pipe(
+          Effect.provide([
+            TestHost.layer(),
+            TestMediaQueries.layer,
+            Router.memory({ routes: AppRoute, url: "/studio/posts" }),
+            SignedInTestAuthLayer,
+            domains,
+          ]),
+        );
+      }),
+  );
 });

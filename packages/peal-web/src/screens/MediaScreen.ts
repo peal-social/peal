@@ -48,6 +48,7 @@ import { formatDateTime, formatShortDate } from "#lib/intl-cache";
 import { shortEntityCode, webAddress } from "#lib/platforms";
 import { UrlSearchSync } from "#lib/url-search-sync";
 import { AppRoute } from "#routes";
+import { NotificationsPopover } from "#shell/NotificationsPopover";
 import { ShellUiMessage, ShellUiProvider } from "#shell/providers";
 import { MediaUI } from "#sync/domain";
 import {
@@ -1600,7 +1601,10 @@ export const MediaScreen = Html.component({
         count: filteredRows.length,
         favorite: model.favorite,
         onToggleFavorite: MediaScreenMsg.ToggledFavorite(),
-        onNotifications: MediaScreenMsg.OpenedPalette(),
+        notificationsControl: NotificationsPopover(h, {
+          key: "media-notifications",
+          props: { workspace: h.props.workspace },
+        }),
         primaryAction: {
           label: t("media.upload"),
           onPress: MediaScreenMsg.OpenedUpload(),

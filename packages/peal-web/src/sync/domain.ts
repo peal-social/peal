@@ -11,6 +11,7 @@ import { Component, UiSchema } from "effect/ui";
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
 import { MemberApi as AgentApi } from "peal-domain-agent/MemberApi.api";
 import { MemberApi as AnalyticsApi } from "peal-domain-analytics/MemberApi.api";
+import { MemberApi as AuditLogsApi } from "peal-domain-audit-logs/MemberApi.api";
 import { MemberApi as BillingApi } from "peal-domain-billing/MemberApi.api";
 import type { CommentRow } from "peal-domain-inbox/Comment/CommentStore";
 import type { ConversationRow } from "peal-domain-inbox/Conversation/ConversationStore";
@@ -37,6 +38,7 @@ import {
 import { grace, isPast } from "peal-domain-publishing/Schedule/Schedule";
 import { workspaceHeader } from "peal-domain-shared/Session.middleware";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import { MemberApi as ShortLinksApi } from "peal-domain-short-links/MemberApi.api";
 import { Entry as RosterEntrySchema } from "peal-domain-social-accounts/Account/Roster.view";
 import type { Entry as RosterEntry } from "peal-domain-social-accounts/Account/Roster.view";
 import { MemberApi as SocialAccountsApi } from "peal-domain-social-accounts/MemberApi.api";
@@ -292,6 +294,10 @@ export const PublishingUI = EffectUI.make(PublishingApi, {
     Details: { persist: true, idleTimeToLive: VIEW_IDLE_TTL },
     TagCard: { persist: true, idleTimeToLive: VIEW_IDLE_TTL },
     Approvals: { persist: true, idleTimeToLive: VIEW_IDLE_TTL },
+    Shelf: { idleTimeToLive: VIEW_IDLE_TTL },
+    Timetable: { idleTimeToLive: VIEW_IDLE_TTL },
+    SignatureCard: { idleTimeToLive: VIEW_IDLE_TTL },
+    SetCard: { idleTimeToLive: VIEW_IDLE_TTL },
   },
   commands: {
     DeletePost: {
@@ -495,6 +501,51 @@ export const PublishingUI = EffectUI.make(PublishingApi, {
           ),
         })),
       ],
+    },
+    ChooseApprovals: {
+      optimistic: ({ input }, queries) => [
+        queries.Approvals.patch({ key: input.workspaceId }, (snap) => ({
+          ...snap,
+          state: Option.some({ approvals: input.approvals }),
+        })),
+      ],
+      invalidates: (_args, queries) => [queries.Approvals],
+    },
+    CreateTag: {
+      invalidates: (_args, queries) => [queries.Shelf, queries.TagCard],
+    },
+    ChangeTag: {
+      invalidates: (_args, queries) => [queries.Shelf, queries.TagCard],
+    },
+    RemoveTag: {
+      invalidates: (_args, queries) => [queries.Shelf, queries.TagCard],
+    },
+    CreateQueue: {
+      invalidates: (_args, queries) => [queries.Shelf, queries.Timetable],
+    },
+    ChangeQueue: {
+      invalidates: (_args, queries) => [queries.Shelf, queries.Timetable],
+    },
+    RemoveQueue: {
+      invalidates: (_args, queries) => [queries.Shelf, queries.Timetable],
+    },
+    CreateSignature: {
+      invalidates: (_args, queries) => [queries.Shelf, queries.SignatureCard],
+    },
+    ChangeSignature: {
+      invalidates: (_args, queries) => [queries.Shelf, queries.SignatureCard],
+    },
+    RemoveSignature: {
+      invalidates: (_args, queries) => [queries.Shelf, queries.SignatureCard],
+    },
+    CreateSocialAccountSet: {
+      invalidates: (_args, queries) => [queries.Shelf, queries.SetCard],
+    },
+    ChangeSocialAccountSet: {
+      invalidates: (_args, queries) => [queries.Shelf, queries.SetCard],
+    },
+    RemoveSocialAccountSet: {
+      invalidates: (_args, queries) => [queries.Shelf, queries.SetCard],
     },
   },
 });
@@ -1086,10 +1137,37 @@ export const WebhooksUI = EffectUI.make(WebhooksApi, {
 /** Strictly in-memory Notifications domain client. */
 export const NotificationsUI = EffectUI.make(NotificationsApi, {
   staleTime: "30 seconds",
+  queries: {
+    List: { key: (row) => row.noticeId, take: 30 },
+  },
   views: {
     Choices: { idleTimeToLive: VIEW_IDLE_TTL },
   },
   commands: {
+    MarkRead: {
+      optimistic: ({ input }, queries) => [
+        queries.List.patchAll((page, args) => ({
+          ...page,
+          entries:
+            args.input.unread === true
+              ? page.entries.filter((row) => row.noticeId !== input.noticeId)
+              : page.entries.map((row) =>
+                  row.noticeId === input.noticeId ? { ...row, read: true } : row,
+                ),
+        })),
+      ],
+      invalidates: (_args, queries) => [queries.List, queries.Unread],
+    },
+    MarkAllRead: {
+      optimistic: (_args, queries) => [
+        queries.List.patchAll((page, args) => ({
+          ...page,
+          entries:
+            args.input.unread === true ? [] : page.entries.map((row) => ({ ...row, read: true })),
+        })),
+      ],
+      invalidates: (_args, queries) => [queries.List, queries.Unread],
+    },
     ChoosePreferences: {
       optimistic: ({ input }, queries) => [
         queries.Choices.patch({ key: input.userId }, (snap) => {
@@ -1111,6 +1189,37 @@ export const NotificationsUI = EffectUI.make(NotificationsApi, {
       ],
       invalidates: (_args, queries) => [queries.Choices],
     },
+  },
+});
+
+/** Strictly in-memory Short Links domain client. */
+export const ShortLinksUI = EffectUI.make(ShortLinksApi, {
+  staleTime: "30 seconds",
+  queries: {
+    List: { key: (row) => row.code, take: 50 },
+  },
+  views: {
+    Default: { idleTimeToLive: VIEW_IDLE_TTL },
+    Clicks: { idleTimeToLive: VIEW_IDLE_TTL },
+  },
+  commands: {
+    ChooseDefault: {
+      optimistic: ({ input }, queries) => [
+        queries.Default.patch({ key: input.workspaceId }, (snap) => ({
+          ...snap,
+          state: Option.some({ byDefault: input.byDefault }),
+        })),
+      ],
+      invalidates: (_args, queries) => [queries.Default],
+    },
+  },
+});
+
+/** Strictly in-memory Audit Logs domain client: audit trails never persist to IndexedDB. */
+export const AuditLogsUI = EffectUI.make(AuditLogsApi, {
+  staleTime: "30 seconds",
+  queries: {
+    List: { key: (row) => row.id, take: 30 },
   },
 });
 
@@ -1322,6 +1431,18 @@ export const makeBrowserWorkspaceDomainLayers = (options?: {
     Layer.provide(browserHttpLayer),
   );
 
+  const shortLinksLayer = ShortLinksUI.layer.pipe(
+    Layer.provide(wsHeaders),
+    Layer.provide(ShortLinksApi.layerClientHttp(`${baseUrl}/api/rpc/short-links`)),
+    Layer.provide(browserHttpLayer),
+  );
+
+  const auditLogsLayer = AuditLogsUI.layer.pipe(
+    Layer.provide(wsHeaders),
+    Layer.provide(AuditLogsApi.layerClientHttp(`${baseUrl}/api/rpc/audit-logs`)),
+    Layer.provide(browserHttpLayer),
+  );
+
   // Also mount workspace-scoped AccessUI inside WorkspaceBoundary so Settings
   // reads/commands (`Members`, `Keys`, `PendingInvitations`, `RenameWorkspace`,
   // `RequireTwoStep`, etc.) send `peal-workspace` while person-scoped ops still omit it.
@@ -1338,6 +1459,8 @@ export const makeBrowserWorkspaceDomainLayers = (options?: {
     webhooksLayer,
     notificationsLayer,
     billingLayer,
+    shortLinksLayer,
+    auditLogsLayer,
   );
 };
 

@@ -354,8 +354,8 @@ describe("peal-web live ChannelsScreen and ConnectCallbackScreen", () => {
 
           // 1. Renders all 3 channels with WCAG 1.4.1 non-color badges on reconnectNeeded & disabled rows
           yield* play
-            .expect(HtmlLocator.role("heading", { name: "Channels" }))
-            .toHaveText("Channels");
+            .expect(HtmlLocator.role("heading", { name: "Connections" }))
+            .toHaveText("Connections");
           yield* play
             .expect(
               Locator.inside(

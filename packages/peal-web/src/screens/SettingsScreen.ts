@@ -7,7 +7,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { Command, Router, Subscription, UiSchema, type View } from "effect/ui";
+import { Command, Router, Subscription, UiSchema } from "effect/ui";
 import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html";
 import {
   Bell,
@@ -15,14 +15,12 @@ import {
   ChevronLeft,
   CreditCard,
   KeyRound,
-  Moon,
   Plus,
+  ScrollText,
   Search,
   Send,
   Settings,
   ShieldCheck,
-  SlidersHorizontal,
-  Sun,
   Trash2,
   Users,
   Webhook,
@@ -62,20 +60,25 @@ import { cn } from "#lib/cn";
 import { t, type MessageKey } from "#lib/i18n";
 import { icon } from "#lib/icons";
 import { formatShortDate } from "#lib/intl-cache";
-import { ThemeModeSchema } from "#lib/theme";
 import { UrlSearchSync } from "#lib/url-search-sync";
 import { AppRoute, sectionHref, sectionRoute } from "#routes";
+import { AuditLogSettingsTab } from "#screens/settings/AuditLogSettingsTab";
+import { PublishingSettingsTab } from "#screens/settings/PublishingSettingsTab";
+import {
+  isMissingPermissionResult,
+  matchSettingsCommand,
+  outcomeToastMessage,
+  queryDenialMsg,
+  SettledFields,
+  settingsCard,
+  settingsSection,
+  SettingsTabEvents,
+} from "#screens/settings/shared";
 import { skipToContentLink } from "#shell/AppShell";
 import { DESKTOP_SIDEBAR_QUERY } from "#shell/Navigation";
-import { ShellUiMessage, ShellUiProvider, ThemeMessage, ThemeProvider } from "#shell/providers";
-import { AccessUI, BillingUI, NotificationsUI, WebhooksUI } from "#sync/domain";
-import {
-  DenialTagSchema,
-  extractDenialTagFromFailure,
-  extractQueryDenialTag,
-  isRejectionQueryCause,
-  type DenialTag,
-} from "#sync/refusals";
+import { ShellUiMessage, ShellUiProvider } from "#shell/providers";
+import { AccessUI, BillingUI, NotificationsUI, ShortLinksUI, WebhooksUI } from "#sync/domain";
+import { DenialTagSchema, type DenialTag } from "#sync/refusals";
 import {
   CreateApiKeyCommand,
   CreateWebhookEndpointCommand,
@@ -86,10 +89,8 @@ import { Alert } from "#ui/alert";
 import { Avatar } from "#ui/avatar";
 import { Badge } from "#ui/badge";
 import { Button } from "#ui/button";
-import { Card } from "#ui/card";
 import { ToggleSwitchRow } from "#ui/feedback";
 import { Input } from "#ui/input";
-import { Kbd } from "#ui/kbd";
 import { withPealPositioning } from "#ui/positioning";
 import {
   Select,
@@ -100,17 +101,18 @@ import {
   SelectTrigger,
 } from "#ui/select";
 import { makeTabs, TabsRoot } from "#ui/tabs";
-import { ToastProvider, toastError, toastSuccess } from "#ui/toast";
+import { ToastProvider, toastError } from "#ui/toast";
 import { Toggle } from "#ui/toggle";
 
 const SettingsTabSchema = Schema.Literals([
-  "preferences",
   "notifications",
   "general",
+  "publishing",
   "members",
   "keys",
   "webhooks",
   "billing",
+  "auditLog",
 ]);
 type SettingsTab = typeof SettingsTabSchema.Type;
 type SettingsGroupId = "account" | "workspace";
@@ -128,15 +130,6 @@ const SettingsTabs = makeTabs({ value: SettingsTabSchema });
 
 const settingsTabs: ReadonlyArray<SettingsTabSpec> = [
   {
-    id: "preferences",
-    group: "account",
-    labelKey: "settings.tab.preferences",
-    descriptionKey: "settings.preferences.description",
-    iconNode: SlidersHorizontal,
-    keywords:
-      "preferences appearance theme light dark interface navigation sidebar customize shortcuts",
-  },
-  {
     id: "notifications",
     group: "account",
     labelKey: "settings.tab.notifications",
@@ -150,7 +143,17 @@ const settingsTabs: ReadonlyArray<SettingsTabSpec> = [
     labelKey: "settings.tab.general",
     descriptionKey: "settings.general.description",
     iconNode: Settings,
-    keywords: "general workspace profile name slug url security two-step 2fa verification",
+    keywords:
+      "general workspace profile name slug url security two-step 2fa verification short links default",
+  },
+  {
+    id: "publishing",
+    group: "workspace",
+    labelKey: "settings.tab.publishing",
+    descriptionKey: "settings.publishing.description",
+    iconNode: Send,
+    keywords:
+      "publishing approvals labels tags queues schedule timetable signatures connection sets",
   },
   {
     id: "members",
@@ -184,6 +187,14 @@ const settingsTabs: ReadonlyArray<SettingsTabSpec> = [
     iconNode: CreditCard,
     keywords: "billing plan subscription usage meters pricing free tier pro",
   },
+  {
+    id: "auditLog",
+    group: "workspace",
+    labelKey: "settings.tab.auditLog",
+    descriptionKey: "settings.auditLog.description",
+    iconNode: ScrollText,
+    keywords: "audit log activity history commands actor compliance security events",
+  },
 ];
 
 const settingsTabById: Readonly<Record<SettingsTab, SettingsTabSpec>> = Object.fromEntries(
@@ -210,13 +221,14 @@ const settingsGroups: ReadonlyArray<{
 ];
 
 const normalizeSettingsTab = (raw: string | null | undefined): SettingsTab =>
-  raw === "preferences" ||
   raw === "general" ||
+  raw === "publishing" ||
   raw === "members" ||
   raw === "keys" ||
   raw === "webhooks" ||
   raw === "notifications" ||
-  raw === "billing"
+  raw === "billing" ||
+  raw === "auditLog"
     ? raw
     : "general";
 
@@ -234,33 +246,6 @@ const filterSettingsTabs = (query: string): ReadonlyArray<SettingsTabSpec> => {
     return tokens.every((token) => haystack.includes(token));
   });
 };
-
-/** Shared elevated Settings card surface (`bg-surface-subtle` with 0.5px hairlines). */
-const settingsCard = <Msg>(h: Html.H<Msg>, ...children: ReadonlyArray<View.Content<Msg>>) =>
-  Card(h, {
-    class: "overflow-hidden bg-surface-subtle shadow-none divide-y-[0.5px] divide-hairline",
-  }).children(...children);
-
-const settingsSection = <Msg>(
-  h: Html.H<Msg>,
-  heading: string,
-  description: string | undefined,
-  ...children: ReadonlyArray<View.Content<Msg>>
-) =>
-  h.section
-    .class("flex flex-col gap-2.5")
-    .children(
-      h.div
-        .class("flex flex-col gap-0.5")
-        .children(
-          h.h2
-            .class("m-0 text-[15px] font-medium tracking-[-0.01em] text-ink-primary")
-            .children(heading),
-          description !== undefined &&
-            h.p.class("m-0 text-xs text-ink-tertiary").children(description),
-        ),
-      ...children,
-    );
 
 const roleLabelKey: Readonly<Record<Role, MessageKey>> = {
   owner: "settings.role.owner",
@@ -349,91 +334,6 @@ const isValidHttpsWebhookUrl = (raw: string): boolean => {
   }
 };
 
-const SettingsRejectionTagSchema = Schema.Literals([
-  "MissingPermission",
-  "PersonRequired",
-  "SecondFactorRequired",
-  "LastOwner",
-  "NoRoom",
-]);
-type SettingsRejectionTag = typeof SettingsRejectionTagSchema.Type;
-
-const SettingsFailureSchema = Schema.Union([
-  Schema.TaggedStruct("Denied", {}),
-  Schema.TaggedStruct("Rejected", {
-    rejection: Schema.Struct({ _tag: SettingsRejectionTagSchema }),
-  }),
-]);
-
-const decodeSettingsFailure = Schema.decodeUnknownOption(SettingsFailureSchema);
-
-const settingsRejectionMessages = {
-  MissingPermission: t("settings.error.permission"),
-  PersonRequired: t("settings.error.permission"),
-  SecondFactorRequired: t("settings.general.twoStepOwnerNeeded"),
-  LastOwner: t("settings.members.lastOwner"),
-  NoRoom: t("settings.members.noRoom"),
-} satisfies Record<SettingsRejectionTag, string>;
-
-const formatSettingsError = <E>(failure: E): string => {
-  if (extractDenialTagFromFailure(failure) === "SecondStepRequired") {
-    return t("common.secondStepRequired");
-  }
-  const decoded = decodeSettingsFailure(failure);
-  if (Option.isNone(decoded)) {
-    return t("settings.error.action");
-  }
-  return Match.valueTags(decoded.value, {
-    Denied: () => t("settings.error.permission"),
-    Rejected: ({ rejection }) => settingsRejectionMessages[rejection._tag],
-  });
-};
-
-const isMissingPermissionResult = (result: AsyncResult.AsyncResult<unknown, unknown>): boolean =>
-  AsyncResult.isFailure(result) && isRejectionQueryCause(result.cause, "MissingPermission");
-
-const queryDenialMsg = <M>(
-  result: AsyncResult.AsyncResult<unknown, unknown>,
-  make: (tag: DenialTag) => M,
-): M | undefined => {
-  if (!AsyncResult.isFailure(result)) {
-    return undefined;
-  }
-  const denial = extractQueryDenialTag(result.cause);
-  return denial === null ? undefined : make(denial);
-};
-
-interface SettledOutcome {
-  readonly ok: boolean;
-  readonly status: string | null;
-  readonly error: string | null;
-  readonly denial: DenialTag | null;
-}
-
-const matchSettingsCommand = <A, E, R, K extends Command.Kind, M>(
-  cmd: Command.Unmatched<A, E, R, K>,
-  toMsg: (outcome: SettledOutcome) => M,
-  successStatus: string = t("settings.saved"),
-) =>
-  cmd.pipe(
-    Command.match({
-      onSuccess: () =>
-        toMsg({
-          ok: true,
-          status: successStatus,
-          error: null,
-          denial: null,
-        }),
-      onFailure: (failure) =>
-        toMsg({
-          ok: false,
-          status: null,
-          error: formatSettingsError(failure),
-          denial: extractDenialTagFromFailure(failure),
-        }),
-    }),
-  );
-
 const NewInvitationIdCommand = Command.make("peal/settings/NewInvitationId", {}, () =>
   Effect.sync(() => InvitationId.make(`inv_${SecureRandom.uuidV4Unsafe().replaceAll("-", "")}`)),
 );
@@ -450,255 +350,18 @@ const InvalidateWebhooksCommand = Command.make("peal/settings/InvalidateWebhooks
   WebhooksUI.Endpoints.invalidate(),
 );
 
-const SettingsTabEvents = UiSchema.TaggedEnum({
-  WorkspaceUpdated: {},
-  DenialDetected: { tag: DenialTagSchema },
-});
-
-const SettledFields = {
-  ok: Schema.Boolean,
-  status: Schema.NullOr(Schema.String),
-  error: Schema.NullOr(Schema.String),
-  denial: Schema.NullOr(DenialTagSchema),
-};
-
-const outcomeToastMessage = (outcome: SettledOutcome) => {
-  if (outcome.denial !== null) {
-    return null;
-  }
-  if (outcome.ok && outcome.status !== null) {
-    return toastSuccess("settings-saved", outcome.status);
-  }
-  if (!outcome.ok && outcome.error !== null) {
-    return toastError("settings-error", outcome.error);
-  }
-  return null;
-};
-
 // ---------------------------------------------------------------------------
-// Preferences tab (zero domain streams — Appearance & interface controls)
-// ---------------------------------------------------------------------------
-
-const PreferencesTabMsg = UiSchema.TaggedEnum({
-  SelectedTheme: { theme: ThemeModeSchema },
-  OpenedCustomizeSidebar: {},
-  OpenedShortcuts: {},
-});
-
-const SettingsPreferencesTab = Html.component({
-  name: "SettingsPreferencesTab",
-  restore: false,
-  model: Schema.Null,
-  message: PreferencesTabMsg,
-  reads: {
-    theme: ThemeProvider,
-  },
-}).make({
-  init: () => null,
-  update: {
-    SelectedTheme: ($, { theme }) => $.send(ThemeProvider, ThemeMessage.Set({ theme })),
-
-    OpenedCustomizeSidebar: ($) => $.send(ShellUiProvider, ShellUiMessage.OpenCustomizeSidebar()),
-
-    OpenedShortcuts: ($) => $.send(ShellUiProvider, ShellUiMessage.OpenShortcuts()),
-  },
-  view: (h) => {
-    const isLight = h.reads.theme === "light";
-    const isDark = h.reads.theme === "dark";
-
-    const themeCard = (options: {
-      readonly mode: "light" | "dark";
-      readonly active: boolean;
-      readonly label: string;
-      readonly iconNode: typeof Sun;
-      readonly chromeBg: string;
-      readonly canvasBg: string;
-      readonly barBg: string;
-      readonly lineBg: string;
-    }) =>
-      h.button
-        .key(`theme-card-${options.mode}`)
-        .attrs({
-          type: "button",
-          "aria-pressed": options.active ? "true" : "false",
-        })
-        .class(
-          cn(
-            "group rounded-control flex flex-1 cursor-pointer flex-col gap-2.5 border p-3 text-left " +
-              "transition-[background-color,border-color,box-shadow] duration-150 ease-[var(--peal-ease-out)]",
-            options.active
-              ? "border-brand bg-canvas shadow-xs"
-              : "border-subtle bg-canvas hover:border-control",
-          ),
-        )
-        .on("click", PreferencesTabMsg.SelectedTheme({ theme: options.mode }))
-        .children(
-          // Iconic mini-workspace preview
-          h.div
-            .attr("aria-hidden", "true")
-            .class(
-              cn(
-                "border-subtle flex h-16 w-full overflow-hidden rounded-[6px] border-[0.5px] p-1.5",
-                options.chromeBg,
-              ),
-            )
-            .children(
-              h.div
-                .class("flex w-6 shrink-0 flex-col gap-1 pr-1.5 pt-0.5")
-                .children(
-                  h.span.class(cn("h-1.5 w-3 rounded-full", options.barBg)),
-                  h.span.class(cn("h-1 w-4 rounded-full", options.lineBg)),
-                  h.span.class(cn("h-1 w-3.5 rounded-full", options.lineBg)),
-                ),
-              h.div
-                .class(
-                  cn(
-                    "border-subtle flex flex-1 flex-col gap-1.5 rounded-[4px] border-[0.5px] p-1.5",
-                    options.canvasBg,
-                  ),
-                )
-                .children(
-                  h.span.class(cn("h-2 w-full rounded-[2px]", options.barBg)),
-                  h.span.class(cn("h-1.5 w-3/4 rounded-full", options.lineBg)),
-                  h.span.class(cn("h-1.5 w-1/2 rounded-full", options.lineBg)),
-                ),
-            ),
-          h.div.class("flex items-center justify-between gap-2").children(
-            h.span
-              .class("inline-flex items-center gap-1.5 text-[13px] font-medium text-ink-primary")
-              .children(
-                icon(h, options.iconNode, { class: "size-3.5 text-ink-tertiary" }),
-                options.label,
-              ),
-            options.active &&
-              h.span
-                .attr("aria-hidden", "true")
-                .class(
-                  "inline-flex size-4 items-center justify-center rounded-full bg-brand-soft text-brand-soft-foreground",
-                )
-                .children(icon(h, Check, { class: "size-2.5", strokeWidth: 2.5 })),
-          ),
-        );
-
-    return h.div.class("flex flex-col gap-6").children(
-      settingsSection(
-        h,
-        t("settings.general.appearanceHeading"),
-        t("settings.general.appearanceHint"),
-        settingsCard(
-          h,
-          h.div.class("flex flex-col gap-3 p-4").children(
-            h.span
-              .id("settings-theme-label")
-              .class("text-[13px] font-medium text-ink-primary")
-              .children(t("settings.general.themeLabel")),
-            h.div
-              .attrs({
-                role: "group",
-                "aria-labelledby": "settings-theme-label",
-              })
-              .class("grid grid-cols-2 gap-3")
-              .children(
-                themeCard({
-                  mode: "light",
-                  active: isLight,
-                  label: t("theme.light"),
-                  iconNode: Sun,
-                  chromeBg: "bg-[#f6f7f9]",
-                  canvasBg: "bg-[#ffffff]",
-                  barBg: "bg-[#eceef2]",
-                  lineBg: "bg-[#d5d8e0]",
-                }),
-                themeCard({
-                  mode: "dark",
-                  active: isDark,
-                  label: t("theme.dark"),
-                  iconNode: Moon,
-                  chromeBg: "bg-[#0d0e14]",
-                  canvasBg: "bg-[#151722]",
-                  barBg: "bg-[#222536]",
-                  lineBg: "bg-[#31364c]",
-                }),
-              ),
-          ),
-        ),
-      ),
-      settingsSection(
-        h,
-        t("settings.preferences.interfaceHeading"),
-        undefined,
-        settingsCard(
-          h,
-          h.div
-            .class(
-              "flex flex-col gap-2.5 px-4 py-3.5 tablet:flex-row tablet:items-center tablet:justify-between tablet:gap-4",
-            )
-            .children(
-              h.div
-                .class("flex min-w-0 flex-col gap-0.5")
-                .children(
-                  h.span
-                    .class("text-[13px] font-medium text-ink-primary")
-                    .children(t("settings.preferences.sidebarLabel")),
-                  h.span
-                    .class("text-xs text-ink-tertiary")
-                    .children(t("settings.preferences.sidebarHint")),
-                ),
-              Button(h, {
-                variant: "pill",
-                size: "pill",
-                class: "self-start text-ink-primary tablet:self-auto",
-                onPress: PreferencesTabMsg.OpenedCustomizeSidebar(),
-              }).children(t("settings.preferences.customizeSidebarButton")),
-            ),
-          h.div
-            .class(
-              "flex flex-col gap-2.5 px-4 py-3.5 tablet:flex-row tablet:items-center tablet:justify-between tablet:gap-4",
-            )
-            .children(
-              h.div
-                .class("flex min-w-0 flex-col gap-0.5")
-                .children(
-                  h.span
-                    .class("text-[13px] font-medium text-ink-primary")
-                    .children(t("shortcuts.title")),
-                  h.span
-                    .class("text-xs text-ink-tertiary")
-                    .children(t("settings.preferences.shortcutsHint")),
-                ),
-              Button(h, {
-                variant: "pill",
-                size: "pill",
-                class: "self-start text-ink-primary tablet:self-auto",
-                onPress: PreferencesTabMsg.OpenedShortcuts(),
-              }).children(
-                t("settings.preferences.viewShortcutsButton"),
-                h.span
-                  .attr("aria-hidden", "true")
-                  .class("ml-1 inline-flex items-center gap-0.5")
-                  .children(
-                    Kbd(h, { class: "h-[18px] min-w-[18px] text-[10px]" }).children("⌘"),
-                    Kbd(h, { class: "h-[18px] min-w-[18px] text-[10px]" }).children("/"),
-                  ),
-              ),
-            ),
-        ),
-      ),
-    );
-  },
-});
-
-// ---------------------------------------------------------------------------
-// General tab (`AccessUI.Members` only)
+// General tab (`AccessUI.Members` + `ShortLinksUI.Default`)
 // ---------------------------------------------------------------------------
 
 const GeneralTabMsg = UiSchema.TaggedEnum({
   NameChanged: { value: Schema.String },
   SavedName: {},
   ToggledTwoStep: { nextRequired: Schema.Boolean },
+  ToggledShortLinks: { nextByDefault: Schema.Boolean },
   MutationSettled: {
     ...SettledFields,
-    action: Schema.Literals(["name", "twoStep"]),
+    action: Schema.Literals(["name", "twoStep", "shortLinks"]),
   },
   DetectedDenial: { tag: DenialTagSchema },
 });
@@ -716,12 +379,19 @@ const SettingsGeneralTab = Html.component({
     nameDirty: Schema.Boolean,
     savingName: Schema.Boolean,
     savingTwoStep: Schema.Boolean,
+    savingShortLinks: Schema.Boolean,
   }),
   message: GeneralTabMsg,
   events: SettingsTabEvents,
   queries: {
     members: {
       query: AccessUI.Members,
+      args: ({ props }) => ({ key: props.workspaceId }),
+      restore: false,
+      onChange: (result) => queryDenialMsg(result, (tag) => GeneralTabMsg.DetectedDenial({ tag })),
+    },
+    shortLinksDefault: {
+      query: ShortLinksUI.Default,
       args: ({ props }) => ({ key: props.workspaceId }),
       restore: false,
       onChange: (result) => queryDenialMsg(result, (tag) => GeneralTabMsg.DetectedDenial({ tag })),
@@ -733,6 +403,7 @@ const SettingsGeneralTab = Html.component({
     nameDirty: false,
     savingName: false,
     savingTwoStep: false,
+    savingShortLinks: false,
   }),
   update: {
     NameChanged: ($, { value }) => $.evolve({ nameDraft: value, nameDirty: true }),
@@ -772,10 +443,25 @@ const SettingsGeneralTab = Html.component({
       );
     },
 
+    ToggledShortLinks: ($, { nextByDefault }) => {
+      if ($.model.savingShortLinks) {
+        return $.model;
+      }
+      return $.evolve({ savingShortLinks: true }).run(
+        matchSettingsCommand(
+          ShortLinksUI.ChooseDefault.make({
+            input: { workspaceId: $.props.workspaceId, byDefault: nextByDefault },
+          }),
+          (outcome) => GeneralTabMsg.MutationSettled({ ...outcome, action: "shortLinks" }),
+        ),
+      );
+    },
+
     MutationSettled: ($, { action, ok, status, error, denial }) => {
       const base = $.evolve({
         savingName: action === "name" ? false : $.model.savingName,
         savingTwoStep: action === "twoStep" ? false : $.model.savingTwoStep,
+        savingShortLinks: action === "shortLinks" ? false : $.model.savingShortLinks,
         nameDirty: action === "name" && ok ? false : $.model.nameDirty,
       });
       const toastMsg = outcomeToastMessage({ ok, status, error, denial });
@@ -783,7 +469,9 @@ const SettingsGeneralTab = Html.component({
       if (denial !== null) {
         return withToast.emit(SettingsTabEvents.DenialDetected({ tag: denial }));
       }
-      return ok ? withToast.emit(SettingsTabEvents.WorkspaceUpdated()) : withToast;
+      return ok && action !== "shortLinks"
+        ? withToast.emit(SettingsTabEvents.WorkspaceUpdated())
+        : withToast;
     },
 
     DetectedDenial: ($, { tag }) => $.emit(SettingsTabEvents.DenialDetected({ tag })),
@@ -798,6 +486,11 @@ const SettingsGeneralTab = Html.component({
       workspaceNameValue = roster.name;
     }
     const twoStepRequired = roster?.twoStepRequired ?? false;
+
+    const shortLinksSnap = Option.getOrUndefined(AsyncResult.value(h.queries.shortLinksDefault));
+    const shortLinksState =
+      shortLinksSnap === undefined ? undefined : Option.getOrUndefined(shortLinksSnap.state);
+    const shortLinksByDefault = shortLinksState?.byDefault ?? false;
 
     return h.div.class("flex flex-col gap-6").children(
       settingsSection(
@@ -853,6 +546,23 @@ const SettingsGeneralTab = Html.component({
                 )
                 .children(`/${h.props.workspace}`),
             ),
+        ),
+      ),
+      settingsSection(
+        h,
+        t("settings.general.shortLinksHeading"),
+        undefined,
+        settingsCard(
+          h,
+          ToggleSwitchRow(h, {
+            id: "settings-short-links-default",
+            label: t("settings.general.shortLinksLabel"),
+            hint: t("settings.general.shortLinksHint"),
+            checked: shortLinksByDefault,
+            disabled: model.savingShortLinks,
+            variant: "row",
+            onToggle: GeneralTabMsg.ToggledShortLinks({ nextByDefault: !shortLinksByDefault }),
+          }),
         ),
       ),
       settingsSection(
@@ -2430,11 +2140,6 @@ export const SettingsScreen = Html.component({
 
     const renderTabBody = (tabId: SettingsTab) =>
       Match.value(tabId).pipe(
-        Match.when("preferences", () =>
-          SettingsPreferencesTab(h, {
-            key: `settings-preferences-${h.props.workspaceId}`,
-          }),
-        ),
         Match.when("general", () =>
           SettingsGeneralTab(h, {
             key: `settings-general-${h.props.workspaceId}`,
@@ -2443,6 +2148,13 @@ export const SettingsScreen = Html.component({
               workspaceId: h.props.workspaceId,
               workspaceName: h.props.workspaceName,
             },
+            onEmit: tabEvents,
+          }),
+        ),
+        Match.when("publishing", () =>
+          PublishingSettingsTab(h, {
+            key: `settings-publishing-${h.props.workspaceId}`,
+            props: { workspaceId: h.props.workspaceId },
             onEmit: tabEvents,
           }),
         ),
@@ -2478,6 +2190,12 @@ export const SettingsScreen = Html.component({
           SettingsBillingTab(h, {
             key: `settings-billing-${h.props.workspaceId}`,
             props: { workspaceId: h.props.workspaceId },
+            onEmit: tabEvents,
+          }),
+        ),
+        Match.when("auditLog", () =>
+          AuditLogSettingsTab(h, {
+            key: `settings-audit-log-${h.props.workspaceId}`,
             onEmit: tabEvents,
           }),
         ),

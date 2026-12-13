@@ -80,6 +80,7 @@ import { icon } from "#lib/icons";
 import { formatDateTime, formatShortDate } from "#lib/intl-cache";
 import { channelSummaryOf, formatHandle, platformMeta, shortEntityCode } from "#lib/platforms";
 import { AppRoute } from "#routes";
+import { NotificationsPopover } from "#shell/NotificationsPopover";
 import { InboxUI, SocialAccountsUI } from "#sync/domain";
 import {
   DenialTagSchema,
@@ -3149,6 +3150,10 @@ export const InboxScreen = Html.component({
         desktopSidebarToggle: false,
         favorite: model.favorite,
         onToggleFavorite: InboxScreenMsg.ToggledFavorite(),
+        notificationsControl: NotificationsPopover(h, {
+          key: "inbox-notifications",
+          props: { workspace: h.props.workspace },
+        }),
         tabs,
         activeTab: model.activeTab,
         onSelectTab: (id) => InboxScreenMsg.SelectedTab({ id }),
