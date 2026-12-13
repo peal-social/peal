@@ -180,6 +180,7 @@ export const memoryCommentStore = (
       Effect.sync(() => {
         const thread = [...rows.values()].filter((fact) => fact.threadId === threadId);
         const all = thread
+          .values()
           .filter((fact) => page.includeOwn === true || !fact.fromSocialAccount)
           .map((fact) => {
             const mark = marks.get(fact.commentId);
@@ -205,6 +206,7 @@ export const memoryCommentStore = (
             };
             return { at: fact.writtenAt, id: fact.commentId as string, row };
           })
+          .toArray()
           .sort(newestFirst)
           .filter((entry) =>
             Option.match(page.after, { onNone: () => true, onSome: (end) => afterEnd(end)(entry) }),

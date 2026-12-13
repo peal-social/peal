@@ -219,9 +219,11 @@ export const memoryNoticeIndex = () => {
     unread: (userId) => Effect.sync(() => rowsOf(userId).filter((row) => !row.read).length),
     ofWorkspace: (workspaceId) =>
       Effect.sync(() =>
-        [...notices.values()]
+        notices
+          .values()
           .filter((notice) => notice.workspaceId === workspaceId)
-          .map((notice) => notice.noticeId),
+          .map((notice) => notice.noticeId)
+          .toArray(),
       ),
   });
 };

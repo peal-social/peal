@@ -200,8 +200,10 @@ export const fakeMarketing = (options: { readonly declined?: ReadonlyArray<strin
         paged(
           request,
           objects
+            .values()
             .filter((each) => each.kind === kind)
-            .map((each) => ({ id: each.id, name: each.name })),
+            .map((each) => ({ id: each.id, name: each.name }))
+            .toArray(),
         ),
       );
     }

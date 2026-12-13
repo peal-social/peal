@@ -41,11 +41,13 @@ export const sectionOf = (subject: DataSubject, read: ReadonlyArray<WorkspaceUsa
   const sole = new Set<string>(soleWorkspaces(subject));
   return {
     workspaces: read
+      .values()
       .filter(({ workspaceId }) => sole.has(workspaceId))
       .map(({ workspaceId, days }) => ({
         workspaceId,
         days: days.filter(({ daily, metered, own }) => daily + metered + own > 0),
-      })),
+      }))
+      .toArray(),
   };
 };
 

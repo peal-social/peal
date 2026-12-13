@@ -90,6 +90,7 @@ describe("who Access lets in", () => {
   const applications = (recorded: ReadonlyArray<Recorded>) =>
     Object.fromEntries(
       recorded
+        .values()
         .filter((resource) => resource.id.startsWith("Access"))
         .map((resource) => {
           const { destinations, policies } = resource.props as Application;

@@ -373,6 +373,7 @@ export const listing = (provider?: McpProvider) =>
     curateApiToolkit(BlogsApi, { expose: blogsTools }, headers).toolkit,
     curateApiToolkit(WebhooksApi, { expose: webhooksTools }, headers).toolkit,
   ]
+    .values()
     .flatMap((toolkit) => Object.values(toolkit.tools))
     .filter((tool) => provider === undefined || isToolAllowedForProvider(provider, tool.name))
     .map((tool) => {
@@ -394,7 +395,8 @@ export const listing = (provider?: McpProvider) =>
         inputSchema,
         outputSchema: Tool.getJsonSchemaFromSchema(tool.successSchema),
       };
-    });
+    })
+    .toArray();
 
 export interface TransportOptions {
   /** Browser origins explicitly permitted to call the Streamable HTTP endpoint (from `MCP_ALLOWED_ORIGINS`). */

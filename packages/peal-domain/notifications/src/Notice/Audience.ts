@@ -172,5 +172,9 @@ export const recipientsOf = (
     if (author === null && audience.followers.length === 0) return c.mayAct;
     return follows(c) || (c.mayAct && c.followsEveryPost);
   };
-  return candidates.filter(hears).map((c) => c.userId);
+  return candidates
+    .values()
+    .filter(hears)
+    .map((c) => c.userId)
+    .toArray();
 };

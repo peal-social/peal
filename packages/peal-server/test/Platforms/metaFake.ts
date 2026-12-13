@@ -302,6 +302,7 @@ export const fakeFacebook = (
         status: 200,
         body: {
           data: conversations
+            .values()
             .filter((each) => userId === null || each.withId === userId)
             .map((each) => ({
               id: each.id,
@@ -312,7 +313,8 @@ export const fakeFacebook = (
                   { id: each.withId, name: "Synthetic Reader" },
                 ],
               },
-            })),
+            }))
+            .toArray(),
         },
       };
     }
@@ -627,6 +629,7 @@ export const fakeFacebook = (
           status: 200,
           body: {
             data: comments
+              .values()
               .filter((each) => each.on === post.id)
               .map((each) => ({
                 id: each.id,
@@ -634,7 +637,8 @@ export const fakeFacebook = (
                 message: each.message,
                 created_time: each.createdTime,
                 ...(each.parent === null ? {} : { parent: { id: each.parent } }),
-              })),
+              }))
+              .toArray(),
           },
         };
       }
@@ -669,13 +673,15 @@ export const fakeFacebook = (
           status: 200,
           body: {
             data: comments
+              .values()
               .filter((each) => each.parent === comment.id)
               .map((each) => ({
                 id: each.id,
                 from: each.from,
                 message: each.message,
                 created_time: each.createdTime,
-              })),
+              }))
+              .toArray(),
           },
         };
       }

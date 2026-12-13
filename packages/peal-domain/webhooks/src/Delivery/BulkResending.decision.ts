@@ -28,6 +28,7 @@ export class BulkResending extends Domain.Decision(ResendDeliveries, {
     const all: ReadonlyArray<Domain.Decision.Read<typeof Delivery>> =
       "state" in deliveries ? [deliveries] : deliveries;
     return all
+      .values()
       .filter(
         (delivery) =>
           delivery.state._tag === "Open" &&
@@ -43,7 +44,8 @@ export class BulkResending extends Domain.Decision(ResendDeliveries, {
             delayMillis: position * spacing,
           }),
         ),
-      );
+      )
+      .toArray();
   }),
   reply: (_, events) => ({ resent: events.map((event) => event.deliveryId) }),
 }) {}

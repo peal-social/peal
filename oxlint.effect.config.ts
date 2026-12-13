@@ -183,6 +183,7 @@ export default defineConfig({
     "peal-design/no-async-result-match": "error",
     "peal-design/use-null-for-empty-model": "error",
     "oxc/no-accumulating-spread": "error",
+    "anti-slop/no-array-filter-map": "error",
     "anti-slop/no-module-mocking": "error",
     "anti-slop/no-object-parameters": "error",
     "anti-slop/no-reduce-accumulator-copy": "error",
@@ -688,6 +689,17 @@ export default defineConfig({
             ],
           },
         ],
+      },
+    },
+    {
+      // Temporary during `feat/web-rewrite`: `packages/peal-ui` and
+      // `packages/peal-web` are being rewritten on `feat/web-rewrite`, so defer
+      // newly rolled-out anti-slop rules here to avoid churn and rebase
+      // conflicts on deleted legacy files. Remove this override when rebasing
+      // `feat/web-rewrite` so the rewritten packages enforce every rule too.
+      files: ["packages/peal-ui/**", "packages/peal-web/**"],
+      rules: {
+        "anti-slop/no-array-filter-map": "off",
       },
     },
   ],

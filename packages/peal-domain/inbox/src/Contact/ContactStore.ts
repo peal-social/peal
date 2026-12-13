@@ -300,7 +300,8 @@ export const memoryContactStore = (
           ...(filter.tag === undefined ? [] : [filter.tag]),
           ...(filter.tags ?? []),
         ]);
-        const all = [...state.contacts.values()]
+        const all = state.contacts
+          .values()
           .filter((row) => {
             if (row.workspaceId !== workspaceId) return false;
             if (filter.isSubscribed !== undefined && row.isSubscribed !== filter.isSubscribed)
@@ -316,6 +317,7 @@ export const memoryContactStore = (
             return true;
           })
           .map((row) => ({ at: sortAtOf(row), id: row.contactId, row }))
+          .toArray()
           .sort(newestFirst)
           .filter((entry) =>
             Option.match(page.after, {
@@ -332,9 +334,11 @@ export const memoryContactStore = (
       }),
     autocomplete: (workspaceId, query, limit) =>
       Effect.sync(() =>
-        [...state.contacts.values()]
+        state.contacts
+          .values()
           .filter((row) => row.workspaceId === workspaceId && matchesSearch(row, query))
           .map((row) => ({ at: sortAtOf(row), id: row.contactId, row }))
+          .toArray()
           .sort(newestFirst)
           .slice(0, limit)
           .map((e) => e.row),

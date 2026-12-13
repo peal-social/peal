@@ -184,7 +184,10 @@ const buildCommentItem = (
 
 const nestComments = (built: ReadonlyArray<PublicReply>): ReadonlyArray<PublicComment> => {
   const topIds = new Set(
-    built.filter((item) => item.parentId === null).map((item) => item.platformCommentId),
+    built
+      .values()
+      .filter((item) => item.parentId === null)
+      .map((item) => item.platformCommentId),
   );
   const childrenByParent = new Map<string, Array<PublicReply>>();
   const roots: Array<PublicReply> = [];

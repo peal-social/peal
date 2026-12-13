@@ -221,9 +221,7 @@ export const makeSnapchatAdsAdapter = (
     { readonly receivedCount: number; readonly sessionId: string | null },
     ManagementWrites
   > => {
-    const emailRows = users
-      .map((u) => (u.emailHash ? [u.emailHash] : null))
-      .filter((r): r is Array<string> => r !== null);
+    const emailRows = users.flatMap((u) => (u.emailHash ? [[u.emailHash]] : []));
     if (emailRows.length === 0) return Effect.succeed({ receivedCount: 0, sessionId: null });
     const encoded = json({
       users: [{ schema: ["EMAIL_SHA256"], data: emailRows }],

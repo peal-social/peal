@@ -339,6 +339,7 @@ export const fakeBluesky = (
             { $type: "app.bsky.feed.post", text: "", createdAt: new Date().toISOString() },
           ),
           replies: replies
+            .values()
             .filter((each) => each.parent === at)
             .map((each) => ({
               $type: "app.bsky.feed.defs#threadViewPost",
@@ -352,7 +353,8 @@ export const fakeBluesky = (
                 },
               ),
               replies: [],
-            })),
+            }))
+            .toArray(),
         });
         return records.some((each) => each.uri === uri)
           ? { status: 200, body: { thread: node(uri) } }
@@ -626,7 +628,12 @@ export const fakeMastodon = (origin: string, options: { readonly processing?: bo
     origin,
     handler,
     apps: () => [...apps],
-    statuses: () => statuses.filter((each) => !each.deleted).map((each) => ({ ...each })),
+    statuses: () =>
+      statuses
+        .values()
+        .filter((each) => !each.deleted)
+        .map((each) => ({ ...each }))
+        .toArray(),
     media: () => [...media.entries()],
     /** The member approved Peal on the instance's page: the code the browser comes back with. */
     approve: (authorizeUrl: string) => {

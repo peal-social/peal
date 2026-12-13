@@ -336,7 +336,11 @@ const instagramFeedFields = [
 
 const instagram = (options: InstagramOptions): ReadonlyArray<OptionProblem> => {
   if (options.format === "story") {
-    return instagramFeedFields.filter((field) => options[field] !== undefined).map(invalid);
+    return instagramFeedFields
+      .values()
+      .filter((field) => options[field] !== undefined)
+      .map(invalid)
+      .toArray();
   }
   const collaborators = options.collaborators ?? [];
   return [

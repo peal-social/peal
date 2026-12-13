@@ -245,8 +245,10 @@ describe("queue slot & preview arithmetic", () => {
       });
       // Every moved target must be unique and strictly after `now`.
       const targetMillis = afterHeld
+        .values()
         .filter((entry) => DateTime.isGreaterThan(entry.at, now))
-        .map((entry) => DateTime.toEpochMillis(entry.at));
+        .map((entry) => DateTime.toEpochMillis(entry.at))
+        .toArray();
       if (new Set(targetMillis).size !== targetMillis.length) return false;
 
       // Running reshufflePlan a second time produces zero moves.

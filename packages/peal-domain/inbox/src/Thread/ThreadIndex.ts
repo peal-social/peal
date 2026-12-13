@@ -135,7 +135,8 @@ export const memoryThreadIndexOf = (rows: Map<string, DueRow>, comments: Comment
     get: (threadId) => Effect.sync(() => Option.fromUndefinedOr(rows.get(threadId))),
     page: (workspaceId, filter, page) =>
       Effect.sync(() => {
-        const all = [...rows.values()]
+        const all = rows
+          .values()
           .filter((row) => row.workspaceId === workspaceId)
           .map((row): ThreadRow => {
             const own = [...comments.facts.values()].filter(
@@ -192,6 +193,7 @@ export const memoryThreadIndexOf = (rows: Map<string, DueRow>, comments: Comment
             );
           })
           .map((row) => ({ at: row.publishedAt, id: row.threadId, row }))
+          .toArray()
           .sort(newestFirst)
           .filter((entry) =>
             Option.match(page.after, { onNone: () => true, onSome: (end) => afterEnd(end)(entry) }),

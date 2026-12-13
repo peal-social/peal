@@ -63,12 +63,14 @@ export const MemoryRateWindows = Layer.sync(RateWindows, () => {
       }),
     busiest: (since, take) =>
       Effect.sync(() =>
-        [...counts]
+        counts
+          .entries()
           .map(([key, count]) => {
             const [at = "", subject = ""] = key.split("\u0000");
             return { subject, window: DateTime.toDateUtc(DateTime.makeUnsafe(at)), count };
           })
           .filter(({ window }) => window.getTime() >= since.getTime())
+          .toArray()
           .toSorted((a, b) => b.count - a.count || a.subject.localeCompare(b.subject))
           .slice(0, take),
       ),

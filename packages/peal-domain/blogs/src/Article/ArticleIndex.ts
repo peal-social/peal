@@ -188,19 +188,23 @@ export const memoryArticleIndex = () => {
     hide: (articleId, assetId) => Effect.sync(() => void shown.get(articleId)?.delete(assetId)),
     showing: (workspaceId, assetId) =>
       Effect.sync(() =>
-        [...shown.entries()]
+        shown
+          .entries()
           .filter(
             ([articleId, set]) =>
               set.has(assetId) && rows.get(articleId)?.workspaceId === workspaceId,
           )
           .map(([articleId]) => ArticleId.make(articleId))
+          .toArray()
           .sort(),
       ),
     ofWorkspace: (workspaceId) =>
       Effect.sync(() =>
-        [...rows.values()]
+        rows
+          .values()
           .filter((row) => row.workspaceId === workspaceId)
           .map((row) => row.articleId)
+          .toArray()
           .sort(),
       ),
   });

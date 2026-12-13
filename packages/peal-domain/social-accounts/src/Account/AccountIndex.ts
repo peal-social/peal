@@ -79,14 +79,16 @@ export const memoryAccountIndex = () => {
       ),
     holding: (platform, platformAccountId) =>
       Effect.sync(() =>
-        [...rows.values()]
+        rows
+          .values()
           .filter(
             (row) =>
               row.held === "connected" &&
               row.platform === platform &&
               row.platformAccountId === platformAccountId,
           )
-          .map((row) => row.accountId),
+          .map((row) => row.accountId)
+          .toArray(),
       ),
   });
 };

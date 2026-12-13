@@ -90,13 +90,17 @@ const run = (server: Server = empty) => {
 
 const removed = (calls: ReadonlyArray<string>) =>
   calls
+    .values()
     .filter((call) => call.includes(" image rm "))
-    .map((call) => call.replace("--context peal-sandbox image rm ", ""));
+    .map((call) => call.replace("--context peal-sandbox image rm ", ""))
+    .toArray();
 
 const removedContainers = (calls: ReadonlyArray<string>) =>
   calls
+    .values()
     .filter((call) => call.startsWith("--context peal-sandbox rm "))
-    .map((call) => call.replace("--context peal-sandbox rm ", ""));
+    .map((call) => call.replace("--context peal-sandbox rm ", ""))
+    .toArray();
 
 describe("a server's prune after a deploy", () => {
   it("caps swarm task history, removes the old tags first, then keeps the newest build cache up to its bound and drops the images nothing names", () => {

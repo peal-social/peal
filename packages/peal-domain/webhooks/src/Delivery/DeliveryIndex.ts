@@ -160,7 +160,8 @@ export const memoryDeliveryIndex = () => {
       }),
     page: (workspaceId, filter, page) =>
       Effect.sync(() => {
-        const found = [...rows.values()]
+        const found = rows
+          .values()
           .map(({ row }) => row)
           .filter(
             (row) =>
@@ -170,6 +171,7 @@ export const memoryDeliveryIndex = () => {
               matches(filter.status, row.status) &&
               matches(filter.resourceId, row.resourceId),
           )
+          .toArray()
           .sort(newestFirst)
           .filter(Option.match(page.after, { onNone: () => () => true, onSome: after }));
         const entries = found.slice(0, page.take);
@@ -181,9 +183,11 @@ export const memoryDeliveryIndex = () => {
       }),
     ofWorkspace: (workspaceId) =>
       Effect.sync(() =>
-        [...rows.values()]
+        rows
+          .values()
           .filter(({ row }) => row.workspaceId === workspaceId)
-          .map(({ row }) => ({ deliveryId: row.deliveryId, eventId: row.eventId })),
+          .map(({ row }) => ({ deliveryId: row.deliveryId, eventId: row.eventId }))
+          .toArray(),
       ),
   });
 };

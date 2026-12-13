@@ -479,8 +479,10 @@ export const fakeHashnode = (cdn: string) => {
       case "PealDrafts": {
         const draft = name === "PealDrafts";
         const edges = posts
+          .values()
           .filter((post) => post.draft === draft && !post.removed)
-          .map((post) => ({ node: node(post) }));
+          .map((post) => ({ node: node(post) }))
+          .toArray();
         return data({ publication: draft ? { drafts: { edges } } : { posts: { edges } } });
       }
       case "PealUpdatePost":

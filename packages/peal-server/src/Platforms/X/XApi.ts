@@ -150,9 +150,11 @@ export const xRetryAfter = (
       : Math.max(0, Number(value) * 1000 - now);
   };
   const spent = windows
+    .values()
     .filter((window) => headers[`${window}-remaining`]?.trim() === "0")
     .map(resetOf)
-    .filter((wait): wait is number => wait !== null);
+    .filter((wait): wait is number => wait !== null)
+    .toArray();
   if (spent.length > 0) return Math.max(...spent);
   const endpoint = resetOf("x-rate-limit");
   if (endpoint !== null) return endpoint;

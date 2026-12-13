@@ -57,9 +57,11 @@ describe("Facebook Messenger Page custom labels adapter", () => {
             if (req.method === "GET" && req.path.endsWith(`/${psid64}/custom_labels`)) {
               const ids = userLabels.get(psid64) ?? new Set();
               return json({
-                data: [...ids]
+                data: ids
+                  .values()
                   .filter((id) => labels.has(id))
-                  .map((id) => ({ id, page_label_name: labels.get(id)! })),
+                  .map((id) => ({ id, page_label_name: labels.get(id)! }))
+                  .toArray(),
                 paging: {},
               });
             }

@@ -29,11 +29,13 @@ export const subjectOf = (content: Content, targets: ReadonlyArray<Destination>)
       ...(targets.some((target) => target.options !== undefined)
         ? {
             options: targets
+              .values()
               .filter((target) => target.options !== undefined)
               .map((target) => ({
                 socialAccountId: target.socialAccountId,
                 options: target.options,
               }))
+              .toArray()
               .toSorted((a, b) =>
                 a.socialAccountId < b.socialAccountId
                   ? -1

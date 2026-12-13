@@ -111,7 +111,8 @@ export const memoryMentionStore = (rows: Map<string, MentionFact> = new Map()) =
       }),
     page: (workspaceId, filter, page) =>
       Effect.sync(() => {
-        const all = [...rows.values()]
+        const all = rows
+          .values()
           .filter((row) => {
             if (row.workspaceId !== workspaceId) return false;
             if (
@@ -127,6 +128,7 @@ export const memoryMentionStore = (rows: Map<string, MentionFact> = new Map()) =
             return true;
           })
           .map((row) => ({ at: row.mentionedAt, id: row.mentionId, row }))
+          .toArray()
           .sort(newestFirst)
           .filter((entry) =>
             Option.match(page.after, { onNone: () => true, onSome: (end) => afterEnd(end)(entry) }),

@@ -585,25 +585,32 @@ export const memorySnapshots = () => {
       }),
     postsOf: (socialAccountId) =>
       Effect.sync(() =>
-        [...posts.values()]
+        posts
+          .values()
           .filter((row) => row.socialAccountId === socialAccountId && held.has(row.targetId))
-          .map((row) => row.targetId),
+          .map((row) => row.targetId)
+          .toArray(),
       ),
     postsIn: (workspaceId) =>
       Effect.sync(() =>
-        [...posts.values()]
+        posts
+          .values()
           .filter((row) => row.workspaceId === workspaceId && held.has(row.targetId))
-          .map((row) => row.targetId),
+          .map((row) => row.targetId)
+          .toArray(),
       ),
     socialAccountsIn: (workspaceId) =>
       Effect.sync(() =>
-        [...socialAccounts.values()]
+        socialAccounts
+          .values()
           .filter((entry) => entry.workspaceId === workspaceId)
-          .map((entry) => entry.socialAccountId),
+          .map((entry) => entry.socialAccountId)
+          .toArray(),
       ),
     activeSocialAccounts: (workspaceId) =>
       Effect.sync(() =>
-        [...socialAccounts.values()]
+        socialAccounts
+          .values()
           .filter(
             (entry) =>
               !entry.left && (workspaceId === undefined || entry.workspaceId === workspaceId),
@@ -612,7 +619,8 @@ export const memorySnapshots = () => {
             socialAccountId,
             workspaceId: wsId,
             platform,
-          })),
+          }))
+          .toArray(),
       ),
     post: (workspaceId, targetId) =>
       Effect.sync(() => {

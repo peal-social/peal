@@ -499,6 +499,7 @@ export const fakeOAuthWorld = (
           post: postView(at, author, record, cid),
           replies: [
             ...records
+              .values()
               .filter(
                 (each) =>
                   each.collection === "app.bsky.feed.post" &&
@@ -514,6 +515,7 @@ export const fakeOAuthWorld = (
                 ),
               ),
             ...replies
+              .values()
               .filter((each) => each.parent === at)
               .map((each) =>
                 node(

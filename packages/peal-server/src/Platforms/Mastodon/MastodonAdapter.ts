@@ -1052,7 +1052,8 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
               request: false,
               revision: last.id,
               complete: whole.complete,
-              messages: [...statuses.values()]
+              messages: statuses
+                .values()
                 .filter(
                   (status) =>
                     status.visibility === "direct" &&
@@ -1069,7 +1070,8 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
                   text: textOf(status.content ?? ""),
                   sentAt: createdAtOf(status),
                   files: status.media_attachments?.length ?? 0,
-                })),
+                }))
+                .toArray(),
               deleted: [],
             });
           }
