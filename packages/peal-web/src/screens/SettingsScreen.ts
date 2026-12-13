@@ -8,7 +8,7 @@ import * as Schema from "effect/Schema";
 import { Command, Router, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { makeTabs } from "effect/ui/kit";
-import { Check, KeyRound, Plus, Send, ShieldCheck, Trash2, Webhook, X } from "lucide";
+import { Check, KeyRound, Moon, Plus, Send, ShieldCheck, Sun, Trash2, Webhook, X } from "lucide";
 import {
   Email as InviteEmailSchema,
   InvitationId,
@@ -43,9 +43,11 @@ import { cn } from "#lib/cn";
 import { t, type MessageKey } from "#lib/i18n";
 import { icon } from "#lib/icons";
 import { formatShortDate } from "#lib/intl-cache";
+import { ThemeModeSchema } from "#lib/theme";
 import { UrlSearchSync } from "#lib/url-search-sync";
 import { AppRoute } from "#routes";
 import { SidebarDrawerTrigger } from "#shell/Navigation";
+import { ThemeMessage, ThemeProvider } from "#shell/providers";
 import { AccessUI, BillingUI, NotificationsUI, WebhooksUI } from "#sync/domain";
 import {
   DenialTagSchema,
@@ -302,6 +304,7 @@ const SettledFields = {
 const GeneralTabMsg = UiSchema.TaggedEnum({
   NameChanged: { value: Schema.String },
   SavedName: {},
+  SelectedTheme: { theme: ThemeModeSchema },
   ToggledTwoStep: { nextRequired: Schema.Boolean },
   MutationSettled: {
     ...SettledFields,
@@ -326,6 +329,9 @@ const SettingsGeneralTab = Html.component({
   }),
   message: GeneralTabMsg,
   events: SettingsTabEvents,
+  reads: {
+    theme: ThemeProvider,
+  },
   queries: {
     members: {
       query: AccessUI.Members,
@@ -370,6 +376,7 @@ const SettingsGeneralTab = Html.component({
           ),
         );
     },
+    SelectedTheme: ($, { theme }) => $.send(ThemeProvider, ThemeMessage.Set({ theme })),
     ToggledTwoStep: ($, { nextRequired }) => {
       if ($.model.savingTwoStep) {
         return $.model;
@@ -451,6 +458,47 @@ const SettingsGeneralTab = Html.component({
               loading: model.savingName,
               props: { type: "submit" },
             }).children(t("settings.general.saveName")),
+          ),
+      ),
+      h.section.class("flex flex-col gap-3").children(
+        h.h2
+          .class("m-0 text-[13px] font-medium text-ink-primary")
+          .children(t("settings.general.appearanceHeading")),
+        h.div
+          .class(
+            "flex flex-wrap items-center justify-between gap-3 rounded-control " +
+              "border-[0.5px] border-hairline bg-canvas p-4",
+          )
+          .children(
+            h.div
+              .class("flex flex-col gap-0.5")
+              .children(
+                h.span
+                  .class("text-[13px] font-medium text-ink-primary")
+                  .children(t("settings.general.themeLabel")),
+                h.span
+                  .class("text-xs text-ink-tertiary")
+                  .children(t("settings.general.appearanceHint")),
+              ),
+            h.div
+              .attrs({ role: "group", "aria-label": t("settings.general.appearanceHeading") })
+              .class("inline-flex items-center gap-1 rounded-full bg-surface-subtle p-0.5")
+              .children(
+                Button(h, {
+                  variant: h.reads.theme === "light" ? "pill-active" : "pill-ghost",
+                  size: "pill",
+                  onPress: GeneralTabMsg.SelectedTheme({ theme: "light" }),
+                })
+                  .attr("aria-pressed", h.reads.theme === "light" ? "true" : "false")
+                  .children(icon(h, Sun, { class: "size-3.5" }), t("theme.light")),
+                Button(h, {
+                  variant: h.reads.theme === "dark" ? "pill-active" : "pill-ghost",
+                  size: "pill",
+                  onPress: GeneralTabMsg.SelectedTheme({ theme: "dark" }),
+                })
+                  .attr("aria-pressed", h.reads.theme === "dark" ? "true" : "false")
+                  .children(icon(h, Moon, { class: "size-3.5" }), t("theme.dark")),
+              ),
           ),
       ),
       h.section.class("flex flex-col gap-3").children(

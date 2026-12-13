@@ -144,7 +144,7 @@ describe("peal-web calendar civil date helpers", () => {
   });
 });
 
-describe("peal-web CalendarScreen live schedule, day quick-add, & inspector", () => {
+describe("peal-web Posts Calendar view (inside Display popover & /calendar redirect)", () => {
   it.effect(
     "renders scheduled posts on Month & Week grids, navigates periods, handles overflow, and runs parent-owned Unschedule",
     () =>
@@ -499,8 +499,8 @@ describe("peal-web CalendarScreen live schedule, day quick-add, & inspector", ()
         yield* Effect.gen(function* () {
           const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
           // After WorkspaceNotFound on north-studio, AccessUI.Workspaces refetches and navigates to south-brand
-          yield* play.expect(Locator.attr("href", "/south-brand/calendar")).toHaveCount(1);
-          yield* play.expect(HtmlLocator.role("heading", { name: "Calendar" })).toHaveCount(1);
+          yield* play.expect(Locator.attr("href", "/south-brand/posts")).toHaveCount(3);
+          yield* play.expect(HtmlLocator.role("heading", { name: "Posts" })).toHaveCount(1);
         }).pipe(Effect.provide(layer));
       }),
   );
@@ -818,7 +818,65 @@ describe("peal-web CalendarScreen live schedule, day quick-add, & inspector", ()
 
           // 3rd Load more fails with WorkspaceNotFound -> switches to remaining workspace!
           yield* play.click(loadMoreBtn);
-          yield* play.expect(Locator.attr("href", "/south-brand/calendar")).toHaveCount(1);
+          yield* play.expect(Locator.attr("href", "/south-brand/posts")).toHaveCount(3);
+        }).pipe(Effect.provide(layer));
+      }),
+  );
+
+  it.effect(
+    "switches PostsScreen between List and Calendar layouts directly from the Display popover",
+    () =>
+      Effect.gen(function* () {
+        const scheduledPost: PostRow = {
+          postId: Schema.decodeSync(PostId)("post-switch-1"),
+          workspaceId: wsId,
+          status: "scheduled",
+          result: null,
+          scheduledAt: DateTime.makeUnsafe("2026-06-15T09:00:00Z"),
+          createdAt: DateTime.makeUnsafe("2026-06-01T08:00:00Z"),
+          socialAccountIds: [accBsky],
+          tagIds: [],
+          queueId: null,
+          firstLine: "Display popover calendar switch",
+        };
+
+        const mockPublishingClient = {
+          List: () => Effect.succeed({ entries: [scheduledPost], cursor: null }),
+          Details: {
+            snapshot: () => Effect.succeed({ state: { _tag: "Absent" }, cursor: 0 }),
+            watch: () => Stream.never,
+          },
+        };
+
+        const mockAccessClient = {
+          Workspaces: () => Effect.succeed({ workspaces: [northWorkspace] }),
+          BySlug: () => Effect.succeed(northWorkspace),
+        };
+
+        const layer = Layer.mergeAll(
+          TestHost.layer(),
+          Router.memory({ routes: AppRoute, url: "/north-studio/posts?date=2026-06-15" }),
+          makeSignedInAuth(),
+          OfflineConnectCommandsLayer,
+          makeTestWorkspaceDomainsLayer({
+            accessClient: mockAccessClient,
+            publishingClient: mockPublishingClient,
+          }),
+        );
+
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
+
+          yield* play.expect(HtmlLocator.role("heading", { name: "Posts" })).toHaveCount(1);
+          yield* play.click(HtmlLocator.role("button", { name: "Display" }));
+          yield* play.expect(HtmlLocator.role("tab", { name: "List" })).toHaveCount(1);
+          yield* play.expect(HtmlLocator.role("tab", { name: "Board" })).toHaveCount(1);
+          yield* play.click(HtmlLocator.role("tab", { name: "Calendar" }));
+
+          // Calendar view renders inline inside PostsScreen with Month/Week controls
+          yield* play.expect(HtmlLocator.role("button", { name: "Month" })).toHaveCount(1);
+          yield* play.expect(HtmlLocator.role("button", { name: "Week" })).toHaveCount(1);
+          yield* play.expect(HtmlLocator.role("button", { name: "Today" })).toHaveCount(1);
         }).pipe(Effect.provide(layer));
       }),
   );

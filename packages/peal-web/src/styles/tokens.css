@@ -10,6 +10,11 @@
   --peal-font-mono:
     ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
 
+  /* Resizable pane widths */
+  --peal-sidebar-width: 244px;
+  --peal-inspector-width: 420px;
+  --peal-agent-sidebar-width: 244px;
+
   /* Neutral surface ladder (Light) */
   --peal-chrome: lch(99.2% 0 282.863);
   --peal-canvas: lch(100% 0 282.863);

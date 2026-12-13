@@ -200,7 +200,7 @@ describe("RichComposerEditor (lazy TipTap) & live Drafts route", () => {
   );
 
   it.effect(
-    "renders live Drafts screen scoped to status=draft, opens lazy QuickPostDialog in-place with validation, and creates a draft",
+    "redirects /studio/drafts into Posts Drafts tab, opens lazy QuickPostDialog in-place with validation, and creates a draft",
     () =>
       Effect.gen(function* () {
         const wsId = Schema.decodeSync(WorkspaceId)("ws-drafts");
@@ -238,7 +238,6 @@ describe("RichComposerEditor (lazy TipTap) & live Drafts route", () => {
             firstLine: "Scheduled announcement",
           },
         ];
-        const listInputs: Array<{ readonly status?: string | undefined }> = [];
         let createdBody: string | null = null;
 
         const domains = makeTestWorkspaceDomainsLayer({
@@ -247,14 +246,7 @@ describe("RichComposerEditor (lazy TipTap) & live Drafts route", () => {
             BySlug: () => Effect.succeed(studio),
           },
           publishingClient: {
-            List: (input: { readonly status?: PostRow["status"] | undefined }) => {
-              listInputs.push(input);
-              const entries =
-                input.status === undefined
-                  ? allPosts
-                  : allPosts.filter((row) => row.status === input.status);
-              return Effect.succeed({ entries, cursor: null });
-            },
+            List: () => Effect.succeed({ entries: allPosts, cursor: null }),
             CreatePost: (input: {
               readonly postId: PostId;
               readonly content: { readonly parts: ReadonlyArray<{ readonly text: string }> };
@@ -287,16 +279,18 @@ describe("RichComposerEditor (lazy TipTap) & live Drafts route", () => {
 
         yield* Effect.gen(function* () {
           const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
-          yield* play.expect(HtmlLocator.role("heading", { name: "Drafts" })).toHaveCount(1);
+          yield* play.expect(HtmlLocator.role("heading", { name: "Posts" })).toHaveCount(1);
+          yield* play
+            .expect(HtmlLocator.role("button", { name: "Drafts" }))
+            .toHaveAttribute("aria-pressed", "true");
           yield* play
             .expect(HtmlLocator.role("button", { name: /Unfinished Q4 release draft/u }))
             .toHaveCount(1);
           yield* play
             .expect(HtmlLocator.role("button", { name: /Scheduled announcement/u }))
             .toHaveCount(0);
-          expect(listInputs.some((i) => i.status === "draft")).toBe(true);
 
-          // Opening "+ New post" from Drafts keeps us on /drafts and mounts QuickPostDialog + LazyRichComposerEditor
+          // Opening "+ New post" from Drafts tab stays on Drafts tab and mounts QuickPostDialog
           yield* play.click(
             Locator.inside(Locator.tag("header"), HtmlLocator.role("button", { name: "New post" })),
           );
@@ -308,13 +302,16 @@ describe("RichComposerEditor (lazy TipTap) & live Drafts route", () => {
           yield* play.type(HtmlLocator.label("Post copy"), "Fresh draft from Drafts view");
           yield* play.click(HtmlLocator.role("button", { name: "Save draft" }));
           expect(createdBody).toBe("Fresh draft from Drafts view");
-          // Still on Drafts screen (never redirected away to /posts), and URL ?filter=status:... was stripped
-          yield* play.expect(HtmlLocator.role("heading", { name: "Drafts" })).toHaveCount(1);
-          yield* play.expect(HtmlLocator.role("button", { name: "Clear" })).toHaveCount(0);
+          yield* play
+            .expect(HtmlLocator.role("button", { name: "Drafts" }))
+            .toHaveAttribute("aria-pressed", "true");
+          yield* play
+            .expect(HtmlLocator.role("button", { name: /Fresh draft from Drafts view/u }))
+            .toHaveCount(1);
         }).pipe(
           Effect.provide([
             TestHost.layer(),
-            Router.memory({ routes: AppRoute, url: "/studio/drafts?filter=status:draft" }),
+            Router.memory({ routes: AppRoute, url: "/studio/drafts" }),
             makeSignedInAuthLayer(),
             domains,
           ]),

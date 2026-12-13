@@ -43,6 +43,7 @@ import { Empty } from "#ui/empty";
 import { EmptyAgentIllustration } from "#ui/empty-illustrations";
 import { AlertBanner } from "#ui/feedback";
 import { Input } from "#ui/input";
+import { ResizeHandle } from "#ui/resize-handle";
 
 const NewConversationIdsCommand = Command.make("peal/agent/NewIds", {}, () =>
   Effect.sync(() => ({
@@ -1283,7 +1284,7 @@ export const AgentScreen = Html.component({
       h.div.class("flex min-h-0 flex-1 overflow-hidden").children(
         h.aside
           .class(
-            "hidden w-[232px] shrink-0 flex-col border-r-[0.5px] border-hairline bg-canvas tablet:flex",
+            "hidden w-[var(--peal-agent-sidebar-width,244px)] shrink-0 flex-col border-r-[0.5px] border-hairline bg-canvas tablet:flex",
           )
           .children(
             h.div
@@ -1298,6 +1299,16 @@ export const AgentScreen = Html.component({
               ),
             renderHistoryList(false),
           ),
+        ResizeHandle(h, {
+          cssVar: "--peal-agent-sidebar-width",
+          storageKey: "peal.agentSidebarWidth",
+          minWidth: 200,
+          maxWidth: 380,
+          defaultWidth: 244,
+          growDirection: "right",
+          label: t("nav.resizeHistory"),
+          class: "hidden tablet:flex -mx-[3px]",
+        }),
         Drawer(h, {
           key: "agent-mobile-history-drawer",
           props: { open: model.historyDrawerOpen, swipeDirection: "left" },

@@ -1,5 +1,26 @@
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig, loadEnv, type Plugin } from "vite";
+import { normalizeCrispWebsiteId } from "./src/lib/support.ts";
+
+const injectDevCrispMeta = (crispWebsiteId: string | null): Plugin => ({
+  name: "peal-dev-crisp-meta",
+  apply: "serve",
+  transformIndexHtml(html) {
+    if (crispWebsiteId === null) {
+      return html;
+    }
+    return {
+      html,
+      tags: [
+        {
+          tag: "meta",
+          attrs: { name: "peal-crisp-website-id", content: crispWebsiteId },
+          injectTo: "head",
+        },
+      ],
+    };
+  },
+});
 
 const preloadInterLatin = (): Plugin => ({
   name: "peal-preload-inter-latin",
@@ -36,9 +57,10 @@ const preloadInterLatin = (): Plugin => ({
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, ".", "");
   const apiTarget = env["PEAL_API_URL"] ?? "http://127.0.0.1:8787";
+  const crispWebsiteId = normalizeCrispWebsiteId(env["PEAL_CRISP_WEBSITE_ID"]);
 
   return {
-    plugins: [tailwindcss(), preloadInterLatin()],
+    plugins: [tailwindcss(), preloadInterLatin(), injectDevCrispMeta(crispWebsiteId)],
     build: {
       outDir: "dist/client",
       emptyOutDir: true,

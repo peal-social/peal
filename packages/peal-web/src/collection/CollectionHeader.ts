@@ -2,7 +2,7 @@ import * as Schema from "effect/Schema";
 import { UiSchema, type View } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Menu } from "effect/ui/kit";
-import { Bell, ChevronDown, PanelRight, Plus, Sparkles, Star } from "lucide";
+import { Bell, ChevronDown, PanelRight, Plus, Star } from "lucide";
 import { cn } from "#lib/cn";
 import { t } from "#lib/i18n";
 import { icon } from "#lib/icons";
@@ -116,12 +116,11 @@ export interface CollectionHeaderOptions<Msg> {
   readonly displayControl?: View.Content<Msg> | undefined;
   readonly inspectorOpen?: boolean | undefined;
   readonly onToggleInspector?: Msg | undefined;
-  readonly onOpenAgent?: Msg | undefined;
 }
 
 /**
  * Standardized two-tier `87.5px` (`44px` Row 1 + `43.5px` Row 2) collection
- * header shared across Posts, Inbox, Channels, Drafts, and Media screens.
+ * header shared across Posts, Inbox, Channels, and Media screens.
  */
 export const CollectionHeader = <Msg>(h: Html.H<Msg>, options: CollectionHeaderOptions<Msg>) => {
   const tabs = options.tabs ?? [];
@@ -186,7 +185,7 @@ export const CollectionHeader = <Msg>(h: Html.H<Msg>, options: CollectionHeaderO
               ),
         ),
       ),
-    // Row 2: 43.5px view tabs (left) + circular Filter / Display / Inspector + Agent pills (right)
+    // Row 2: 43.5px view tabs (left) + circular Filter / Display / Inspector pills (right)
     h.div.class("flex h-[43.5px] items-center justify-between gap-2 px-2").children(
       h.div.class("flex min-w-0 items-center gap-1").children(
         collapseTabsOnMobile && options.activeTab !== undefined && options.onSelectTab !== undefined
@@ -228,16 +227,6 @@ export const CollectionHeader = <Msg>(h: Html.H<Msg>, options: CollectionHeaderO
                 "aria-pressed": options.inspectorOpen === true ? "true" : "false",
               })
               .children(icon(h, PanelRight)),
-        options.onOpenAgent === undefined
-          ? undefined
-          : Button(h, {
-              variant: "pill",
-              size: "pill",
-              onPress: options.onOpenAgent,
-            }).children(
-              icon(h, Sparkles),
-              h.span.class("sr-only tablet:not-sr-only").children(t("nav.agent")),
-            ),
       ),
     ),
   );

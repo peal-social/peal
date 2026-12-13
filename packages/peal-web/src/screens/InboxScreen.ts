@@ -81,7 +81,6 @@ import { icon } from "#lib/icons";
 import { formatDateTime, formatShortDate } from "#lib/intl-cache";
 import { channelSummaryOf, formatHandle, platformMeta, shortEntityCode } from "#lib/platforms";
 import { AppRoute } from "#routes";
-import { ShellUiMessage, ShellUiProvider } from "#shell/providers";
 import { InboxUI, SocialAccountsUI } from "#sync/domain";
 import {
   DenialTagSchema,
@@ -1657,7 +1656,6 @@ const InboxScreenMsg = UiSchema.TaggedEnum({
     clearsReply: Schema.Boolean,
   },
   DismissedError: {},
-  OpenedPalette: {},
   PressedEscape: {},
   DetectedDenial: { tag: DenialTagSchema },
   ListRecovered: {},
@@ -2553,7 +2551,6 @@ export const InboxScreen = Html.component({
     DismissedError: ($) => $.evolve({ errorBanner: null, handledDenial: null }),
     ListRecovered: ($) =>
       $.model.handledDenial === null ? $.model : $.evolve({ handledDenial: null }),
-    OpenedPalette: ($) => $.send(ShellUiProvider, ShellUiMessage.OpenPalette()),
     PressedEscape: ($) => {
       if ($.model.filterOpen || $.model.displayOpen) {
         return $.evolve({ filterOpen: false, displayOpen: false });
@@ -3061,7 +3058,6 @@ export const InboxScreen = Html.component({
         }),
         inspectorOpen: model.inspectorOpen,
         onToggleInspector: InboxScreenMsg.ToggledInspector(),
-        onOpenAgent: InboxScreenMsg.OpenedPalette(),
       }),
       h.div
         .attrs({ "aria-live": "assertive", "aria-atomic": "true" })

@@ -7,6 +7,7 @@ import { t } from "#lib/i18n";
 import { icon } from "#lib/icons";
 import { Button } from "#ui/button";
 import { DrawerBackdrop, DrawerPopup, DrawerTitle, DrawerViewport } from "#ui/drawer";
+import { ResizeHandle } from "#ui/resize-handle";
 import { TabsList, TabsTab } from "#ui/tabs";
 
 export const DESKTOP_SPLIT_QUERY = "(width > 1024px)";
@@ -123,20 +124,32 @@ export const SplitInspector = Html.component({
       if (!h.props.open) {
         return h.span.attr("aria-hidden", "true").class("hidden");
       }
-      return h.aside
-        .attr("aria-label", h.props.title)
-        .class(
-          "mr-2 mb-2 ml-1 flex w-[420px] shrink-0 flex-col overflow-hidden rounded-control " +
-            "border-[0.5px] border-hairline bg-surface-subtle",
-        )
-        .children(
-          renderHeader(
-            h.h2
-              .class("m-0 truncate text-[13px] font-medium text-ink-primary")
-              .children(h.props.title),
+      return h.div.class("flex min-h-0 shrink-0 items-stretch").children(
+        ResizeHandle(h, {
+          cssVar: "--peal-inspector-width",
+          storageKey: "peal.inspectorWidth",
+          minWidth: 300,
+          maxWidth: 600,
+          defaultWidth: 420,
+          growDirection: "left",
+          label: t("nav.resizeInspector"),
+          class: "-mx-[2px]",
+        }),
+        h.aside
+          .attr("aria-label", h.props.title)
+          .class(
+            "mr-2 mb-2 flex w-[var(--peal-inspector-width,420px)] shrink-0 flex-col overflow-hidden " +
+              "rounded-control border-[0.5px] border-hairline bg-surface-subtle",
+          )
+          .children(
+            renderHeader(
+              h.h2
+                .class("m-0 truncate text-[13px] font-medium text-ink-primary")
+                .children(h.props.title),
+            ),
+            renderBody(),
           ),
-          renderBody(),
-        );
+      );
     }
 
     return Drawer(h, {

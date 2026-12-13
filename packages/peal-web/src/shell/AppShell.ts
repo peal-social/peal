@@ -11,6 +11,8 @@ import {
   TabletSidebarDrawer,
 } from "#shell/Navigation";
 import { WorkspaceSummarySchema } from "#shell/providers";
+import { ShortcutSheet } from "#shell/ShortcutSheet";
+import { ResizeHandle } from "#ui/resize-handle";
 
 const MainContentRef = Html.ref("MainContent", "main");
 
@@ -55,6 +57,9 @@ export const AppShell = Html.component({
       ...(h.props.workspaces === undefined ? {} : { workspaces: h.props.workspaces }),
     };
 
+    const showDesktopSidebar =
+      h.props.activeSection !== "inbox" && h.props.activeSection !== "agent";
+
     return h.div.class("flex h-dvh w-full overflow-hidden bg-chrome text-ink-primary").children(
       h.a
         .attrs({ href: "#main-content" })
@@ -65,10 +70,24 @@ export const AppShell = Html.component({
         .on("click", AppShellMessage.SkippedToMain(), { preventDefault: true })
         .children(t("app.skipToContent")),
       DesktopRail(h, { key: "desktop-rail", props: navProps }),
-      DesktopSidebar(h, { key: "desktop-sidebar", props: navProps }),
+      showDesktopSidebar
+        ? DesktopSidebar(h, { key: "desktop-sidebar", props: navProps })
+        : undefined,
+      showDesktopSidebar
+        ? ResizeHandle(h, {
+            cssVar: "--peal-sidebar-width",
+            storageKey: "peal.sidebarWidth",
+            minWidth: 180,
+            maxWidth: 420,
+            defaultWidth: 244,
+            growDirection: "right",
+            label: t("nav.resizeSidebar"),
+            class: "hidden sidebar:flex -mx-[3px]",
+          })
+        : undefined,
       TabletSidebarDrawer(h, { key: "tablet-drawer", props: navProps }),
-      // Mount CommandPaletteIsland before `<main>` so two-key `g → *` shell
-      // sequences always take precedence over single-key screen shortcuts (`c`).
+      // Mount CommandPaletteIsland and ShortcutSheet before `<main>` so shell
+      // sequences always take precedence over single-key screen shortcuts.
       CommandPaletteIsland(h, {
         key: "command-palette",
         props: {
@@ -77,6 +96,7 @@ export const AppShell = Html.component({
           ...(h.props.workspaces === undefined ? {} : { workspaces: h.props.workspaces }),
         },
       }),
+      ShortcutSheet(h, { key: "shortcut-sheet" }),
       h.main
         .ref(MainContentRef)
         .id("main-content")

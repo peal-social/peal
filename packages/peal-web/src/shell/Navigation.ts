@@ -1,8 +1,11 @@
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Command, Router, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Drawer, Menu } from "effect/ui/kit";
 import {
+  Activity,
+  BookOpen,
   Check,
   ChevronDown,
   ChevronRight,
@@ -10,21 +13,24 @@ import {
   HelpCircle,
   Home,
   Inbox,
+  Keyboard,
   LayoutList,
+  LifeBuoy,
   LogOut,
   Menu as MenuIcon,
-  Moon,
+  MessageSquare,
   PanelLeft,
+  ScrollText,
   Search,
   Settings,
   Sparkles,
   SquarePen,
-  Sun,
 } from "lucide";
 import { AuthMessage, AuthProvider } from "#auth/AuthProvider";
 import { cn } from "#lib/cn";
 import { t } from "#lib/i18n";
 import { icon, PealMark } from "#lib/icons";
+import { HELP_LINKS, openExternalHelpUrl, openSupportChat } from "#lib/support";
 import {
   AppRoute,
   sectionHref,
@@ -37,19 +43,38 @@ import {
   ComposeUiProvider,
   ShellUiMessage,
   ShellUiProvider,
-  ThemeMessage,
-  ThemeProvider,
   WorkspaceSummarySchema,
 } from "#shell/providers";
 import {
-  primarySections,
-  workspaceGroupSections,
+  sidebarPrimarySections,
+  sidebarWorkspaceSections,
   type WorkspaceSectionSpec,
 } from "#shell/sections";
 import { InboxUnreadProvider } from "#sync/domain";
+import { Avatar } from "#ui/avatar";
 import { Button } from "#ui/button";
 import { DrawerBackdrop, DrawerPopup, DrawerTitle, DrawerViewport } from "#ui/drawer";
 import { MenuItem, MenuPopup, MenuPositioner, MenuSeparator } from "#ui/menu";
+
+const SupportIdentitySchema = Schema.Struct({
+  userId: Schema.String,
+  workspaceSlug: Schema.String,
+  email: Schema.String,
+  name: Schema.String,
+  impersonatedBy: Schema.NullOr(Schema.String),
+});
+
+const OpenExternalHelpCommand = Command.make(
+  "peal/shell/OpenExternalHelp",
+  { args: { url: Schema.String } },
+  ({ url }) => Effect.sync(() => openExternalHelpUrl(url)),
+);
+
+const OpenSupportChatCommand = Command.make(
+  "peal/shell/OpenSupportChat",
+  { args: { person: Schema.NullOr(SupportIdentitySchema) } },
+  ({ person }) => Effect.sync(() => openSupportChat(person)),
+);
 
 const NavProps = Schema.Struct({
   workspace: Schema.String,
@@ -58,64 +83,118 @@ const NavProps = Schema.Struct({
   workspaces: Schema.optionalKey(Schema.Array(WorkspaceSummarySchema)),
 });
 
+const RailMenuKindSchema = Schema.Literals(["none", "workspace", "account", "help"]);
+
 const RailMessage = UiSchema.TaggedEnum({
-  SetWorkspaceMenuOpen: { open: Schema.Boolean },
+  SetMenuOpen: { menu: RailMenuKindSchema, open: Schema.Boolean },
   PickedWorkspaceMenu: { value: Schema.String },
+  PickedAccountMenu: { value: Schema.String },
+  PickedHelpMenu: { value: Schema.String },
   OpenedPalette: {},
-  ToggledTheme: {},
 });
 
 /**
  * Far-left `48px` primary icon rail visible at `> 640px` (`tablet:` & desktop).
- * Houses workspace switcher, core destination shortcuts, search (`⌘K`), theme,
- * and help utility icons.
+ * Houses workspace switcher, core destination shortcuts (Home, Inbox, Agent, Search),
+ * signed-in user avatar menu, and help/support resources menu.
  */
 export const DesktopRail = Html.component({
   name: "DesktopRail",
   props: NavProps,
-  model: Schema.Struct({ menuOpen: Schema.Boolean }),
+  model: Schema.Struct({ openMenu: RailMenuKindSchema }),
   message: RailMessage,
   reads: {
-    theme: ThemeProvider,
     auth: { owner: AuthProvider, optional: true },
     inboxUnread: { owner: InboxUnreadProvider, optional: true },
   },
 }).make({
-  init: () => ({ menuOpen: false }),
+  init: () => ({ openMenu: "none" }),
   update: {
-    SetWorkspaceMenuOpen: ($, { open }) => $.evolve({ menuOpen: open }),
+    SetMenuOpen: ($, { menu, open }) => {
+      if (open) {
+        return $.evolve({ openMenu: menu });
+      }
+      return $.model.openMenu === menu ? $.evolve({ openMenu: "none" }) : $.model;
+    },
     PickedWorkspaceMenu: ($, { value }) => {
       if (value.startsWith("ws:")) {
         const slug = value.slice(3);
-        return $.evolve({ menuOpen: false }).run(
+        return $.evolve({ openMenu: "none" }).run(
           Router.push(AppRoute, sectionRoute(slug, $.props.activeSection ?? "posts")).pipe(
             Command.asNoop,
           ),
         );
       }
       switch (value) {
-        case "theme":
-          return $.evolve({ menuOpen: false }).send(ThemeProvider, ThemeMessage.Toggled());
-        case "palette":
-          return $.evolve({ menuOpen: false }).send(ShellUiProvider, ShellUiMessage.OpenPalette());
         case "settings":
-          return $.evolve({ menuOpen: false }).run(
+          return $.evolve({ openMenu: "none" }).run(
             Router.push(AppRoute, sectionRoute($.props.workspace, "settings")).pipe(Command.asNoop),
           );
         case "sign-out":
-          return $.evolve({ menuOpen: false }).send(AuthProvider, AuthMessage.SignOutRequested());
+          return $.evolve({ openMenu: "none" }).send(AuthProvider, AuthMessage.SignOutRequested());
         default:
-          return $.evolve({ menuOpen: false });
+          return $.evolve({ openMenu: "none" });
       }
     },
-    OpenedPalette: ($) => $.send(ShellUiProvider, ShellUiMessage.OpenPalette()),
-    ToggledTheme: ($) => $.send(ThemeProvider, ThemeMessage.Toggled()),
+    PickedAccountMenu: ($, { value }) => {
+      switch (value) {
+        case "settings":
+          return $.evolve({ openMenu: "none" }).run(
+            Router.push(AppRoute, sectionRoute($.props.workspace, "settings")).pipe(Command.asNoop),
+          );
+        case "sign-out":
+          return $.evolve({ openMenu: "none" }).send(AuthProvider, AuthMessage.SignOutRequested());
+        default:
+          return $.evolve({ openMenu: "none" });
+      }
+    },
+    PickedHelpMenu: ($, { value }) => {
+      const closed = $.evolve({ openMenu: "none" });
+      switch (value) {
+        case "docs":
+          return closed.run(
+            OpenExternalHelpCommand.make({ url: HELP_LINKS.docs }).pipe(Command.asNoop),
+          );
+        case "support": {
+          const user = $.reads.auth?.user ?? null;
+          const person =
+            user === null
+              ? null
+              : {
+                  userId: user.id,
+                  workspaceSlug: $.props.workspace,
+                  email: user.email,
+                  name: user.name,
+                  impersonatedBy: user.impersonatedBy,
+                };
+          return closed.run(OpenSupportChatCommand.make({ person }).pipe(Command.asNoop));
+        }
+        case "shortcuts":
+          return closed.send(ShellUiProvider, ShellUiMessage.OpenShortcuts());
+        case "status":
+          return closed.run(
+            OpenExternalHelpCommand.make({ url: HELP_LINKS.status }).pipe(Command.asNoop),
+          );
+        case "discord":
+          return closed.run(
+            OpenExternalHelpCommand.make({ url: HELP_LINKS.discord }).pipe(Command.asNoop),
+          );
+        case "changelog":
+          return closed.run(
+            OpenExternalHelpCommand.make({ url: HELP_LINKS.changelog }).pipe(Command.asNoop),
+          );
+        default:
+          return closed;
+      }
+    },
+    OpenedPalette: ($) =>
+      $.evolve({ openMenu: "none" }).send(ShellUiProvider, ShellUiMessage.OpenPalette()),
   },
   view: (h, model) => {
     const { workspace, activeSection, workspaces } = h.props;
     const unreadInbox = h.props.unreadInbox || h.reads.inboxUnread === true;
-    const isDark = h.reads.theme === "dark";
-    const isSignedIn = h.reads.auth?.status === "signed-in";
+    const authUser = h.reads.auth?.status === "signed-in" ? h.reads.auth.user : null;
+    const isSignedIn = authUser !== null;
     const switchableWorkspaces =
       workspaces !== undefined && workspaces.length > 1 ? workspaces : [];
     const railLinkClass = (active: boolean) =>
@@ -133,34 +212,29 @@ export const DesktopRail = Html.component({
         "hidden w-[48px] shrink-0 flex-col items-center bg-chrome pt-3.5 pb-3 select-none tablet:flex",
       )
       .children(
-        // Top workspace switcher badge
+        // Top workspace switcher badge: Workspace settings, Switch workspace, Sign out
         Menu(h, {
           key: "workspace-menu",
           props: {
-            open: model.menuOpen,
+            open: model.openMenu === "workspace",
             side: "right",
             align: "start",
             sideOffset: 8,
             items: [
+              { value: "settings", label: t("nav.workspaceSettings") },
               ...switchableWorkspaces.map((ws) => ({
                 value: `ws:${ws.slug}`,
                 label: ws.name,
               })),
-              { value: "settings", label: t("nav.settings") },
-              {
-                value: "theme",
-                label: isDark ? t("theme.switchToLight") : t("theme.switchToDark"),
-              },
-              { value: "palette", label: t("palette.label") },
               ...(isSignedIn ? [{ value: "sign-out", label: t("auth.signOut") }] : []),
             ],
           },
           onEmit: (event) => {
             switch (event._tag) {
               case "RequestedOpen":
-                return RailMessage.SetWorkspaceMenuOpen({ open: true });
+                return RailMessage.SetMenuOpen({ menu: "workspace", open: true });
               case "RequestedClose":
-                return RailMessage.SetWorkspaceMenuOpen({ open: false });
+                return RailMessage.SetMenuOpen({ menu: "workspace", open: false });
               case "Picked":
                 return RailMessage.PickedWorkspaceMenu({ value: event.value });
               default:
@@ -182,6 +256,18 @@ export const DesktopRail = Html.component({
               menu.mounted
                 ? MenuPositioner(h, menu).children(
                     MenuPopup(h, menu).children(
+                      MenuItem(h, menu, { value: "settings" }).children(
+                        icon(h, Settings),
+                        t("nav.workspaceSettings"),
+                      ),
+                      switchableWorkspaces.length > 0 ? MenuSeparator(h, menu) : undefined,
+                      switchableWorkspaces.length > 0
+                        ? h.div
+                            .class(
+                              "px-2.5 pt-1 pb-1 text-[11px] font-medium text-ink-tertiary select-none",
+                            )
+                            .children(t("workspace.switchHeading"))
+                        : undefined,
                       ...switchableWorkspaces.map((ws) =>
                         MenuItem(h, menu, { value: `ws:${ws.slug}` })
                           .attr("aria-current", ws.slug === workspace ? "true" : undefined)
@@ -195,20 +281,6 @@ export const DesktopRail = Html.component({
                               ),
                             h.span.class("min-w-0 flex-1 truncate").children(ws.name),
                           ),
-                      ),
-                      switchableWorkspaces.length > 0 ? MenuSeparator(h, menu) : undefined,
-                      MenuItem(h, menu, { value: "settings" }).children(
-                        icon(h, Settings),
-                        t("nav.settings"),
-                      ),
-                      MenuItem(h, menu, { value: "theme" }).children(
-                        icon(h, isDark ? Sun : Moon),
-                        isDark ? t("theme.switchToLight") : t("theme.switchToDark"),
-                      ),
-                      MenuSeparator(h, menu),
-                      MenuItem(h, menu, { value: "palette" }).children(
-                        icon(h, Search),
-                        t("palette.label"),
                       ),
                       isSignedIn ? MenuSeparator(h, menu) : undefined,
                       isSignedIn
@@ -268,22 +340,151 @@ export const DesktopRail = Html.component({
             .on("click", RailMessage.OpenedPalette())
             .children(icon(h, Search)),
         ),
-        // Bottom utility icons
+        // Bottom utility stack: signed-in user avatar + Help & resources menu
         h.div.class("mt-auto flex flex-col items-center gap-1.5").children(
-          Button(h, {
-            variant: "pill-ghost",
-            size: "icon-sm",
-            onPress: RailMessage.ToggledTheme(),
-          })
-            .attr("aria-label", t("theme.toggle"))
-            .children(icon(h, isDark ? Sun : Moon, { class: "size-4" })),
-          Button(h, {
-            variant: "pill-ghost",
-            size: "icon-sm",
-            onPress: RailMessage.OpenedPalette(),
-          })
-            .attr("aria-label", t("nav.help"))
-            .children(icon(h, HelpCircle, { class: "size-4" })),
+          authUser !== null
+            ? Menu(h, {
+                key: "account-menu",
+                props: {
+                  open: model.openMenu === "account",
+                  side: "right",
+                  align: "end",
+                  sideOffset: 8,
+                  items: [
+                    { value: "settings", label: t("nav.workspaceSettings") },
+                    { value: "sign-out", label: t("auth.signOut") },
+                  ],
+                },
+                onEmit: (event) => {
+                  switch (event._tag) {
+                    case "RequestedOpen":
+                      return RailMessage.SetMenuOpen({ menu: "account", open: true });
+                    case "RequestedClose":
+                      return RailMessage.SetMenuOpen({ menu: "account", open: false });
+                    case "Picked":
+                      return RailMessage.PickedAccountMenu({ value: event.value });
+                    default:
+                      return undefined;
+                  }
+                },
+                view: (menu) =>
+                  h.div.children(
+                    menu
+                      .trigger({
+                        element: h.button
+                          .attr("aria-label", t("nav.accountMenu"))
+                          .class(
+                            "flex size-8 cursor-pointer items-center justify-center rounded-full " +
+                              "transition-[background-color] duration-120 hover:bg-surface-active",
+                          ),
+                      })
+                      .children(
+                        Avatar(h, {
+                          key: "rail-user-avatar",
+                          name: authUser.name || authUser.email,
+                          ...(authUser.image === null ? {} : { src: authUser.image }),
+                          size: "sm",
+                        }),
+                      ),
+                    menu.mounted
+                      ? MenuPositioner(h, menu).children(
+                          MenuPopup(h, menu).children(
+                            h.div
+                              .class("px-2.5 py-1.5")
+                              .children(
+                                h.p
+                                  .class("m-0 truncate text-xs font-medium text-ink-primary")
+                                  .children(authUser.name || authUser.email),
+                                h.p
+                                  .class("m-0 truncate text-[11px] text-ink-tertiary")
+                                  .children(authUser.email),
+                              ),
+                            MenuSeparator(h, menu),
+                            MenuItem(h, menu, { value: "settings" }).children(
+                              icon(h, Settings),
+                              t("nav.workspaceSettings"),
+                            ),
+                            MenuSeparator(h, menu),
+                            MenuItem(h, menu, {
+                              value: "sign-out",
+                              variant: "destructive",
+                            }).children(icon(h, LogOut), t("auth.signOut")),
+                          ),
+                        )
+                      : undefined,
+                  ),
+              })
+            : undefined,
+          Menu(h, {
+            key: "help-menu",
+            props: {
+              open: model.openMenu === "help",
+              side: "right",
+              align: "end",
+              sideOffset: 8,
+              items: [
+                { value: "docs", label: t("help.docs") },
+                { value: "support", label: t("help.support") },
+                { value: "shortcuts", label: t("help.shortcuts") },
+                { value: "status", label: t("help.status") },
+                { value: "discord", label: t("help.discord") },
+                { value: "changelog", label: t("help.changelog") },
+              ],
+            },
+            onEmit: (event) => {
+              switch (event._tag) {
+                case "RequestedOpen":
+                  return RailMessage.SetMenuOpen({ menu: "help", open: true });
+                case "RequestedClose":
+                  return RailMessage.SetMenuOpen({ menu: "help", open: false });
+                case "Picked":
+                  return RailMessage.PickedHelpMenu({ value: event.value });
+                default:
+                  return undefined;
+              }
+            },
+            view: (menu) =>
+              h.div.children(
+                menu
+                  .trigger({
+                    element: h.button
+                      .attr("aria-label", t("nav.help"))
+                      .class(cn(railLinkClass(model.openMenu === "help"), "cursor-pointer")),
+                  })
+                  .children(icon(h, HelpCircle, { class: "size-4" })),
+                menu.mounted
+                  ? MenuPositioner(h, menu).children(
+                      MenuPopup(h, menu).children(
+                        MenuItem(h, menu, { value: "docs" }).children(
+                          icon(h, BookOpen),
+                          t("help.docs"),
+                        ),
+                        MenuItem(h, menu, { value: "support" }).children(
+                          icon(h, LifeBuoy),
+                          t("help.support"),
+                        ),
+                        MenuItem(h, menu, { value: "shortcuts" }).children(
+                          icon(h, Keyboard),
+                          t("help.shortcuts"),
+                        ),
+                        MenuSeparator(h, menu),
+                        MenuItem(h, menu, { value: "status" }).children(
+                          icon(h, Activity),
+                          t("help.status"),
+                        ),
+                        MenuItem(h, menu, { value: "discord" }).children(
+                          icon(h, MessageSquare),
+                          t("help.discord"),
+                        ),
+                        MenuItem(h, menu, { value: "changelog" }).children(
+                          icon(h, ScrollText),
+                          t("help.changelog"),
+                        ),
+                      ),
+                    )
+                  : undefined,
+              ),
+          }),
         ),
       );
   },
@@ -358,7 +559,7 @@ const renderSidebarList = <Msg>(
       ),
     ),
     // Quick top-level destinations
-    h.div.class("flex flex-col gap-0.5").children(...primarySections.map(navRow)),
+    h.div.class("flex flex-col gap-0.5").children(...sidebarPrimarySections.map(navRow)),
     // Collapsible Workspace group
     h.div.class("mt-4 flex flex-col gap-0.5").children(
       h.button
@@ -379,7 +580,7 @@ const renderSidebarList = <Msg>(
         ),
       options.workspaceCollapsed
         ? undefined
-        : h.div.class("flex flex-col gap-0.5").children(...workspaceGroupSections.map(navRow)),
+        : h.div.class("flex flex-col gap-0.5").children(...sidebarWorkspaceSections.map(navRow)),
     ),
   );
 };
@@ -411,9 +612,7 @@ export const DesktopSidebar = Html.component({
     OpenedPalette: ($) => $.send(ShellUiProvider, ShellUiMessage.OpenPalette()),
     RequestedCompose: ($) => {
       const triggered = $.send(ComposeUiProvider, ComposeUiMessage.RequestCompose());
-      return $.props.activeSection === "posts" ||
-        $.props.activeSection === "drafts" ||
-        $.props.activeSection === "calendar"
+      return $.props.activeSection === "posts"
         ? triggered
         : triggered.run(
             Router.push(AppRoute, sectionRoute($.props.workspace, "posts")).pipe(Command.asNoop),
@@ -425,7 +624,9 @@ export const DesktopSidebar = Html.component({
     const unreadInbox = h.props.unreadInbox || h.reads.inboxUnread === true;
     return h.nav
       .attr("aria-label", t("nav.sidebar"))
-      .class("hidden w-[244px] shrink-0 flex-col bg-chrome select-none sidebar:flex")
+      .class(
+        "hidden w-[var(--peal-sidebar-width,244px)] shrink-0 flex-col bg-chrome select-none sidebar:flex",
+      )
       .children(
         renderSidebarList(h, {
           workspace: h.props.workspace,
@@ -478,9 +679,7 @@ export const TabletSidebarDrawer = Html.component({
         ShellUiProvider,
         ShellUiMessage.SetMobileDrawerOpen({ open: false }),
       ).send(ComposeUiProvider, ComposeUiMessage.RequestCompose());
-      return $.props.activeSection === "posts" ||
-        $.props.activeSection === "drafts" ||
-        $.props.activeSection === "calendar"
+      return $.props.activeSection === "posts"
         ? base
         : base.run(
             Router.push(AppRoute, sectionRoute($.props.workspace, "posts")).pipe(Command.asNoop),
@@ -654,9 +853,7 @@ export const MobileBottomDock = Html.component({
     ToggledDrawer: ($) => $.send(ShellUiProvider, ShellUiMessage.ToggleMobileDrawer()),
     RequestedCompose: ($) => {
       const triggered = $.send(ComposeUiProvider, ComposeUiMessage.RequestCompose());
-      return $.props.activeSection === "posts" ||
-        $.props.activeSection === "drafts" ||
-        $.props.activeSection === "calendar"
+      return $.props.activeSection === "posts"
         ? triggered
         : triggered.run(
             Router.push(AppRoute, sectionRoute($.props.workspace, "posts")).pipe(Command.asNoop),

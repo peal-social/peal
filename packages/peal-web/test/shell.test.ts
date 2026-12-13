@@ -41,12 +41,34 @@ const SignedInTestAuthLayer = Layer.merge(
 );
 
 describe("peal-web AppShell, routing, and Command Palette", () => {
-  it("redirects / to /studio/posts and resolves unknown paths to NotFound", () => {
+  it("redirects /, /:workspace/drafts, and /:workspace/calendar into WorkspacePosts and resolves unknown paths to NotFound", () => {
     const rootResolved = AppRoute.resolve("/");
     expect(Option.isSome(rootResolved)).toBe(true);
     if (Option.isSome(rootResolved)) {
       expect(rootResolved.value.redirected).toBe(true);
       expect(rootResolved.value.route._tag).toBe("WorkspacePosts");
+    }
+
+    const draftsResolved = AppRoute.resolve("/studio/drafts");
+    expect(Option.isSome(draftsResolved)).toBe(true);
+    if (Option.isSome(draftsResolved)) {
+      expect(draftsResolved.value.redirected).toBe(true);
+      expect(draftsResolved.value.route._tag).toBe("WorkspacePosts");
+      if (draftsResolved.value.route._tag === "WorkspacePosts") {
+        expect(draftsResolved.value.route.search.view).toBe("drafts");
+      }
+    }
+
+    const calendarResolved = AppRoute.resolve("/studio/calendar?view=week&date=2026-06-15");
+    expect(Option.isSome(calendarResolved)).toBe(true);
+    if (Option.isSome(calendarResolved)) {
+      expect(calendarResolved.value.redirected).toBe(true);
+      expect(calendarResolved.value.route._tag).toBe("WorkspacePosts");
+      if (calendarResolved.value.route._tag === "WorkspacePosts") {
+        expect(calendarResolved.value.route.search.layout).toBe("calendar");
+        expect(calendarResolved.value.route.search.calView).toBe("week");
+        expect(calendarResolved.value.route.search.date).toBe("2026-06-15");
+      }
     }
 
     const unknownResolved = AppRoute.resolve("/studio/unknown/extra");
@@ -159,30 +181,88 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
 
         yield* play.expect(HtmlLocator.role("heading", { name: "Posts" })).toHaveText("Posts");
 
+        // Posts mounts contextual desktop sidebar + resize separator without Calendar/Drafts links or Agent header pill
+        yield* play
+          .expect(HtmlLocator.role("navigation", { name: "Workspace navigation" }))
+          .toHaveCount(1);
+        yield* play
+          .expect(HtmlLocator.role("separator", { name: "Resize sidebar" }))
+          .toHaveCount(1);
+        yield* play.expect(HtmlLocator.role("link", { name: "Drafts" })).toHaveCount(0);
+        yield* play.expect(HtmlLocator.role("link", { name: "Calendar" })).toHaveCount(0);
+        yield* play.expect(HtmlLocator.role("button", { name: "Agent" })).toHaveCount(0);
+        yield* play
+          .expect(HtmlLocator.role("button", { name: "Switch color theme" }))
+          .toHaveCount(0);
+
         // Unrelated sequence does not navigate
         yield* play.press("g");
         yield* play.press("z");
         yield* play.expectIgnored();
         yield* play.expect(HtmlLocator.role("heading", { name: "Posts" })).toHaveText("Posts");
 
-        // Valid g then i sequence navigates to Inbox
+        // Valid g then i sequence navigates to Inbox and hides the secondary desktop sidebar
         yield* play.press("g");
         yield* play.press("i");
         yield* play.expect(HtmlLocator.role("heading", { name: "Inbox" })).toHaveText("Inbox");
+        yield* play
+          .expect(HtmlLocator.role("navigation", { name: "Workspace navigation" }))
+          .toHaveCount(0);
+        yield* play
+          .expect(HtmlLocator.role("separator", { name: "Resize sidebar" }))
+          .toHaveCount(0);
+
+        // Agent also renders without the secondary desktop sidebar
+        yield* play.press("g");
+        yield* play.press("a");
+        yield* play.expect(HtmlLocator.role("heading", { name: "Agent" })).toHaveText("Agent");
+        yield* play
+          .expect(HtmlLocator.role("navigation", { name: "Workspace navigation" }))
+          .toHaveCount(0);
 
         // Typing g then p inside Command Palette input does not trigger navigation sequence
         yield* play.press("k", { meta: true });
         const input = HtmlLocator.role("combobox", { name: "Command palette" });
         yield* play.type(input, "gp");
         yield* play.keydown(input, "Escape");
-        yield* play.expect(HtmlLocator.role("heading", { name: "Inbox" })).toHaveText("Inbox");
+        yield* play.expect(HtmlLocator.role("heading", { name: "Agent" })).toHaveText("Agent");
 
-        // Workspace switcher menu navigates to Settings
+        // Rail bottom exposes User Avatar menu + Help menu (Docs, Support, Keyboard shortcuts, Status, Discord, Changelog)
+        yield* play.click(HtmlLocator.role("button", { name: "Account menu" }));
+        yield* play.expect(HtmlLocator.role("menuitem", { name: "Sign out" })).toHaveCount(1);
+        yield* play.click(HtmlLocator.role("button", { name: "Help and resources" }));
+        yield* play.expect(HtmlLocator.role("menuitem", { name: "Docs" })).toHaveCount(1);
+        yield* play.expect(HtmlLocator.role("menuitem", { name: "Support" })).toHaveCount(1);
+        yield* play.expect(HtmlLocator.role("menuitem", { name: "Status" })).toHaveCount(1);
+        yield* play
+          .expect(HtmlLocator.role("menuitem", { name: "Discord community" }))
+          .toHaveCount(1);
+        yield* play.expect(HtmlLocator.role("menuitem", { name: "Changelog" })).toHaveCount(1);
+        yield* play.click(HtmlLocator.role("menuitem", { name: "Keyboard shortcuts" }));
+        yield* play
+          .expect(HtmlLocator.role("dialog", { name: "Keyboard shortcuts" }))
+          .toHaveCount(1);
+        yield* play.click(HtmlLocator.role("button", { name: "Close" }));
+        yield* play
+          .expect(HtmlLocator.role("dialog", { name: "Keyboard shortcuts" }))
+          .toHaveCount(0);
+
+        // Workspace switcher menu keeps only Workspace settings / Switch workspace / Sign out
         yield* play.click(HtmlLocator.role("button", { name: "Workspace menu" }));
-        yield* play.click(HtmlLocator.role("menuitem", { name: "Settings" }));
+        yield* play
+          .expect(HtmlLocator.role("menuitem", { name: "Command palette" }))
+          .toHaveCount(0);
+        yield* play
+          .expect(HtmlLocator.role("menuitem", { name: /Switch to (Light|Dark) theme/u }))
+          .toHaveCount(0);
+        yield* play.click(HtmlLocator.role("menuitem", { name: "Workspace settings" }));
         yield* play
           .expect(HtmlLocator.role("heading", { name: "Settings" }))
           .toHaveText("Settings");
+        // Secondary sidebar returns on Settings
+        yield* play
+          .expect(HtmlLocator.role("navigation", { name: "Workspace navigation" }))
+          .toHaveCount(1);
       }).pipe(
         Effect.provide([
           TestHost.layer(),
@@ -388,13 +468,20 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
         yield* play.type(input, "inbox");
         yield* play.press("k", { meta: true });
 
-        // Toggle theme from desktop rail
-        yield* play.click(HtmlLocator.role("button", { name: "Switch color theme" }));
+        // Open and close Keyboard Shortcuts dialog via `?` and Help menu
+        yield* play.press("?");
+        yield* play
+          .expect(HtmlLocator.role("dialog", { name: "Keyboard shortcuts" }))
+          .toHaveCount(1);
+        yield* play.press("?", { modal: true });
+        yield* play
+          .expect(HtmlLocator.role("dialog", { name: "Keyboard shortcuts" }))
+          .toHaveCount(0);
 
         // Toggle tablet sidebar drawer
         yield* play.click(HtmlLocator.role("button", { name: "Open navigation menu" }));
 
-        // Main screen never re-rendered during AuthProvider verify, palette, drawer, or theme change
+        // Main screen never re-rendered during AuthProvider verify, palette, shortcuts, or drawer
         expect(mainCanvasRenders).toBe(1);
       }).pipe(
         Effect.provide([

@@ -200,7 +200,17 @@ const proxyApi = (apiBase: string) =>
     ),
   );
 
-const serveStaticOrSpa = (clientDir: string) =>
+const injectCrispMeta = (html: string, crispWebsiteId: string | null): string => {
+  if (crispWebsiteId === null) {
+    return html;
+  }
+  const tag = `<meta name="peal-crisp-website-id" content="${crispWebsiteId}" />`;
+  return html.includes("</head>")
+    ? html.replace("</head>", `  ${tag}\n  </head>`)
+    : `${tag}\n${html}`;
+};
+
+const serveStaticOrSpa = (clientDir: string, crispWebsiteId: string | null) =>
   Effect.gen(function* () {
     const req = yield* HttpServerRequest;
     const fs = yield* FileSystem.FileSystem;
@@ -245,6 +255,18 @@ const serveStaticOrSpa = (clientDir: string) =>
     const contentType = contentTypes[ext] ?? "application/octet-stream";
     const isHashedAsset = resolvedFile !== null && decoded.startsWith("/assets/");
 
+    if (ext === ".html" && crispWebsiteId !== null) {
+      return yield* fs.readFileString(targetFile).pipe(
+        Effect.map((html) =>
+          HttpServerResponse.text(injectCrispMeta(html, crispWebsiteId), {
+            contentType: "text/html; charset=utf-8",
+            headers: { "cache-control": "no-cache" },
+          }),
+        ),
+        Effect.orElseSucceed(() => HttpServerResponse.text("Not found", { status: 404 })),
+      );
+    }
+
     return yield* HttpServerResponse.file(targetFile, {
       contentType,
       headers: {
@@ -262,11 +284,19 @@ export const SecurityHeadersMiddleware = HttpRouter.middleware((app) => withSecu
   global: true,
 });
 
-export const makeWebRoutes = (options: { readonly apiBase: string; readonly clientDir: string }) =>
+export const makeWebRoutes = (options: {
+  readonly apiBase: string;
+  readonly clientDir: string;
+  readonly crispWebsiteId?: string | null | undefined;
+}) =>
   Layer.mergeAll(
     SecurityHeadersMiddleware,
     HttpRouter.add("GET", "/healthz", HttpServerResponse.jsonUnsafe({ ok: true }, { status: 200 })),
     HttpRouter.add("*", "/api/*", proxyApi(options.apiBase)),
     HttpRouter.add("*", "/api", proxyApi(options.apiBase)),
-    HttpRouter.add("GET", "/*", serveStaticOrSpa(options.clientDir)),
+    HttpRouter.add(
+      "GET",
+      "/*",
+      serveStaticOrSpa(options.clientDir, options.crispWebsiteId ?? null),
+    ),
   );

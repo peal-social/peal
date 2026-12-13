@@ -1,0 +1,201 @@
+// Self-contained Crisp support chat loader and public help resource links.
+// Crisp's script never loads until the signed-in person explicitly opens Support
+// (and is never offered while staff act as another person).
+
+export const HELP_LINKS = {
+  docs: "https://docs.peal.social",
+  status: "https://status.peal.social",
+  discord: "https://discord.gg/VBZ5pPT9ss",
+  changelog: "https://peal.social/changelog",
+  supportFallback: "mailto:hello@peal.social",
+} as const;
+
+const CRISP_SCRIPT_URL = "https://client.crisp.chat/l.js";
+const CRISP_COOKIE_PREFIX = "crisp-client/session/";
+const CRISP_COOKIE_SECONDS = 183 * 86_400;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
+
+type CrispCommand = readonly unknown[];
+
+interface CrispQueue {
+  readonly is?: (key: string) => boolean;
+  readonly push: (command: CrispCommand) => void;
+}
+
+declare global {
+  interface Window {
+    $crisp?: CrispQueue;
+    CRISP_COOKIE_EXPIRE?: number;
+    CRISP_RUNTIME_CONFIG?: { locale?: string };
+    CRISP_WEBSITE_ID?: string;
+  }
+}
+
+export interface SupportIdentity {
+  readonly userId: string;
+  readonly workspaceSlug: string;
+  readonly email: string;
+  readonly name: string;
+  readonly impersonatedBy: string | null;
+}
+
+/** Validates and normalizes an optional Crisp website UUID. */
+export const normalizeCrispWebsiteId = (raw: string | null | undefined): string | null => {
+  if (raw === null || raw === undefined) {
+    return null;
+  }
+  const trimmed = raw.trim().toLowerCase();
+  return UUID_PATTERN.test(trimmed) ? trimmed : null;
+};
+
+/** Reads the server-injected Crisp website ID from `<meta name="peal-crisp-website-id">`. */
+export const readCrispWebsiteId = (): string | null => {
+  if (typeof globalThis.document === "undefined") {
+    return null;
+  }
+  const raw = globalThis.document
+    .querySelector('meta[name="peal-crisp-website-id"]')
+    ?.getAttribute("content");
+  return normalizeCrispWebsiteId(raw);
+};
+
+let crispState: "idle" | "loading" | "ready" | "failed" = "idle";
+let openWhenReady = false;
+let lastUserId: string | null = null;
+
+const crispQueue = (): CrispQueue => {
+  if (globalThis.window.$crisp !== undefined) {
+    return globalThis.window.$crisp;
+  }
+  const pending: CrispCommand[] = [];
+  globalThis.window.$crisp = pending;
+  return pending;
+};
+
+const pushCrisp = (...command: unknown[]): void => {
+  crispQueue().push(command);
+};
+
+const showCrisp = (): void => {
+  pushCrisp("do", "chat:show");
+  pushCrisp("do", "chat:open");
+};
+
+const identifyCrisp = (person: SupportIdentity): void => {
+  if (lastUserId !== null && lastUserId !== person.userId) {
+    pushCrisp("do", "session:reset");
+  }
+  lastUserId = person.userId;
+  pushCrisp("set", "user:email", [person.email]);
+  pushCrisp("set", "user:nickname", [person.name]);
+  pushCrisp("set", "session:data", [
+    [
+      ["user_id", person.userId],
+      ["workspace", person.workspaceSlug],
+    ],
+  ]);
+};
+
+/** Opens an external help URL safely in a new tab with `noopener,noreferrer`. */
+export const openExternalHelpUrl = (url: string): void => {
+  if (typeof globalThis.window === "undefined") {
+    return;
+  }
+  globalThis.window.open(url, "_blank", "noopener,noreferrer");
+};
+
+/**
+ * Opens Crisp support chat on demand when `PEAL_CRISP_WEBSITE_ID` is configured
+ * and the person is not being impersonated. Falls back to `mailto:hello@peal.social`
+ * on self-hosted / local instances without Crisp configured.
+ */
+export const openSupportChat = (person: SupportIdentity | null): void => {
+  if (typeof globalThis.window === "undefined" || typeof globalThis.document === "undefined") {
+    return;
+  }
+  const websiteId = readCrispWebsiteId();
+  if (websiteId === null || person?.impersonatedBy != null) {
+    openExternalHelpUrl(HELP_LINKS.supportFallback);
+    return;
+  }
+
+  if (person !== null) {
+    identifyCrisp(person);
+  }
+
+  if (crispState === "ready") {
+    showCrisp();
+    return;
+  }
+
+  if (crispState === "failed") {
+    crispState = "idle";
+    for (const el of globalThis.document.querySelectorAll(`script[src="${CRISP_SCRIPT_URL}"]`)) {
+      el.remove();
+    }
+  }
+
+  openWhenReady = true;
+  if (crispState === "loading") {
+    return;
+  }
+
+  crispState = "loading";
+  globalThis.window.CRISP_COOKIE_EXPIRE = CRISP_COOKIE_SECONDS;
+  globalThis.window.CRISP_WEBSITE_ID = websiteId;
+  globalThis.window.CRISP_RUNTIME_CONFIG = { locale: "en" };
+  pushCrisp("safe", true);
+  pushCrisp("do", "chat:hide");
+  pushCrisp("on", "session:loaded", () => {
+    crispState = "ready";
+    if (openWhenReady) {
+      openWhenReady = false;
+      showCrisp();
+    }
+  });
+  pushCrisp("on", "chat:closed", () => {
+    pushCrisp("do", "chat:hide");
+  });
+
+  const script = globalThis.document.createElement("script");
+  script.src = CRISP_SCRIPT_URL;
+  script.async = true;
+  script.addEventListener("error", () => {
+    crispState = "failed";
+    openWhenReady = false;
+  });
+  globalThis.document.head.append(script);
+};
+
+/** Resets any active Crisp session and expires its session cookies on sign-out. */
+export const forgetCrispConversation = (): void => {
+  lastUserId = null;
+  if (typeof globalThis.window === "undefined" || typeof globalThis.document === "undefined") {
+    return;
+  }
+  if (crispState === "ready") {
+    pushCrisp("do", "session:reset");
+  }
+  const hostLabels = globalThis.location.hostname.split(".");
+  for (const pair of globalThis.document.cookie.split(";")) {
+    const eq = pair.indexOf("=");
+    if (eq <= 0) {
+      continue;
+    }
+    const rawName = pair.slice(0, eq).trim();
+    let decodedName = rawName;
+    try {
+      decodedName = decodeURIComponent(rawName);
+    } catch {
+      // Keep raw name if malformed.
+    }
+    if (!decodedName.startsWith(CRISP_COOKIE_PREFIX)) {
+      continue;
+    }
+    globalThis.document.cookie = `${rawName}=; path=/; max-age=0`;
+    for (let i = 0; i < hostLabels.length - 1; i += 1) {
+      const domain = hostLabels.slice(i).join(".");
+      globalThis.document.cookie = `${rawName}=; path=/; domain=${domain}; max-age=0`;
+    }
+  }
+};

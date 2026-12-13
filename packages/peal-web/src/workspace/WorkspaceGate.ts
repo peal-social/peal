@@ -17,7 +17,6 @@ import { PealMark } from "#lib/icons";
 import { AppRoute, sectionRoute, WorkspaceSectionSchema } from "#routes";
 import { AgentScreen } from "#screens/AgentScreen";
 import { AnalyticsScreen } from "#screens/AnalyticsScreen";
-import { CalendarScreen } from "#screens/CalendarScreen";
 import { ChannelsScreen } from "#screens/ChannelsScreen";
 import { InboxScreen } from "#screens/InboxScreen";
 import { MediaScreen } from "#screens/MediaScreen";
@@ -366,6 +365,8 @@ const WorkspaceShellViewProps = Schema.Struct({
   workspaces: Schema.Array(WorkspaceSummarySchema),
   activeSection: WorkspaceSectionSchema,
   sectionView: Schema.optionalKey(Schema.String),
+  sectionLayout: Schema.optionalKey(Schema.String),
+  sectionCalView: Schema.optionalKey(Schema.String),
   sectionDate: Schema.optionalKey(Schema.String),
   sectionFilter: Schema.optionalKey(Schema.String),
 });
@@ -408,21 +409,14 @@ const WorkspaceShellViewInner = Html.component({
             props: {
               workspace: h.props.workspaceSlug,
               workspaceId: h.props.workspaceId,
-              mode: "all",
               ...(h.props.sectionView === undefined ? {} : { initialView: h.props.sectionView }),
-              ...(h.props.sectionFilter === undefined
+              ...(h.props.sectionLayout === undefined
                 ? {}
-                : { initialFilter: h.props.sectionFilter }),
-            },
-            onEmit: onWorkspaceRevoked,
-          });
-        case "drafts":
-          return PostsScreen(h, {
-            key: `screen-${h.props.workspaceId}-drafts`,
-            props: {
-              workspace: h.props.workspaceSlug,
-              workspaceId: h.props.workspaceId,
-              mode: "drafts",
+                : { initialLayout: h.props.sectionLayout }),
+              ...(h.props.sectionCalView === undefined
+                ? {}
+                : { initialCalView: h.props.sectionCalView }),
+              ...(h.props.sectionDate === undefined ? {} : { initialDate: h.props.sectionDate }),
               ...(h.props.sectionFilter === undefined
                 ? {}
                 : { initialFilter: h.props.sectionFilter }),
@@ -449,20 +443,6 @@ const WorkspaceShellViewInner = Html.component({
               workspace: h.props.workspaceSlug,
               workspaceId: h.props.workspaceId,
               ...(h.props.sectionView === undefined ? {} : { initialView: h.props.sectionView }),
-              ...(h.props.sectionFilter === undefined
-                ? {}
-                : { initialFilter: h.props.sectionFilter }),
-            },
-            onEmit: onWorkspaceRevoked,
-          });
-        case "calendar":
-          return CalendarScreen(h, {
-            key: `screen-${h.props.workspaceId}-calendar`,
-            props: {
-              workspace: h.props.workspaceSlug,
-              workspaceId: h.props.workspaceId,
-              ...(h.props.sectionView === undefined ? {} : { initialView: h.props.sectionView }),
-              ...(h.props.sectionDate === undefined ? {} : { initialDate: h.props.sectionDate }),
               ...(h.props.sectionFilter === undefined
                 ? {}
                 : { initialFilter: h.props.sectionFilter }),
@@ -619,6 +599,8 @@ const WorkspaceResolverProps = Schema.Struct({
   routeSlug: Schema.String,
   activeSection: WorkspaceSectionSchema,
   sectionView: Schema.optionalKey(Schema.String),
+  sectionLayout: Schema.optionalKey(Schema.String),
+  sectionCalView: Schema.optionalKey(Schema.String),
   sectionDate: Schema.optionalKey(Schema.String),
   sectionFilter: Schema.optionalKey(Schema.String),
 });
@@ -742,6 +724,10 @@ const WorkspaceResolverInner = Html.component({
           workspaces: summaries,
           activeSection: h.props.activeSection,
           ...(h.props.sectionView === undefined ? {} : { sectionView: h.props.sectionView }),
+          ...(h.props.sectionLayout === undefined ? {} : { sectionLayout: h.props.sectionLayout }),
+          ...(h.props.sectionCalView === undefined
+            ? {}
+            : { sectionCalView: h.props.sectionCalView }),
           ...(h.props.sectionDate === undefined ? {} : { sectionDate: h.props.sectionDate }),
           ...(h.props.sectionFilter === undefined ? {} : { sectionFilter: h.props.sectionFilter }),
         },
@@ -784,6 +770,8 @@ const WorkspaceGateProps = Schema.Struct({
   routeSlug: Schema.String,
   activeSection: WorkspaceSectionSchema,
   sectionView: Schema.optionalKey(Schema.String),
+  sectionLayout: Schema.optionalKey(Schema.String),
+  sectionCalView: Schema.optionalKey(Schema.String),
   sectionDate: Schema.optionalKey(Schema.String),
   sectionFilter: Schema.optionalKey(Schema.String),
 });
@@ -845,6 +833,8 @@ export const WorkspaceGate = Html.component({
         routeSlug: h.props.routeSlug,
         activeSection: h.props.activeSection,
         ...(h.props.sectionView === undefined ? {} : { sectionView: h.props.sectionView }),
+        ...(h.props.sectionLayout === undefined ? {} : { sectionLayout: h.props.sectionLayout }),
+        ...(h.props.sectionCalView === undefined ? {} : { sectionCalView: h.props.sectionCalView }),
         ...(h.props.sectionDate === undefined ? {} : { sectionDate: h.props.sectionDate }),
         ...(h.props.sectionFilter === undefined ? {} : { sectionFilter: h.props.sectionFilter }),
       },
