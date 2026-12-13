@@ -1,4 +1,3 @@
-import * as Cause from "effect/Cause";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -20,7 +19,6 @@ import { TimeZone, zoneOf } from "peal-domain-shared/TimeZone";
 import { LocalDate, LocalTime } from "peal-domain-shared/WallClock";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import type { Entry as RosterEntry } from "peal-domain-social-accounts/Account/Roster.view";
-import type { Platform } from "peal-domain-social-accounts/Platform";
 import { AuthMessage, AuthProvider } from "#auth/AuthProvider";
 import { CollectionHeader } from "#collection/CollectionHeader";
 import {
@@ -60,6 +58,7 @@ import { cn } from "#lib/cn";
 import { t, type MessageKey } from "#lib/i18n";
 import { icon } from "#lib/icons";
 import { formatDateTime, formatShortDate } from "#lib/intl-cache";
+import { channelSummaryOf, shortEntityCode } from "#lib/platforms";
 import { AppRoute } from "#routes";
 import {
   ComposeUiMessage,
@@ -73,6 +72,12 @@ import {
   PublishingUI,
   SocialAccountsUI,
 } from "#sync/domain";
+import {
+  DenialTagSchema,
+  extractDenialTagFromFailure,
+  extractQueryDenialTag,
+  isRejectionQueryCause,
+} from "#sync/refusals";
 import { Badge, BadgeDot } from "#ui/badge";
 import { Button } from "#ui/button";
 import {
@@ -86,37 +91,6 @@ import {
 import { Empty } from "#ui/empty";
 import { EmptyPostsIllustration } from "#ui/empty-illustrations";
 import { Separator } from "#ui/separator";
-
-const DenialTagSchema = Schema.Literals([
-  "Unauthorized",
-  "WorkspaceNotFound",
-  "SecondStepRequired",
-]);
-type DenialTag = typeof DenialTagSchema.Type;
-
-const platformMeta: Readonly<Record<Platform, { readonly label: string; readonly color: string }>> =
-  {
-    instagram: { label: "Instagram", color: "#e1306c" },
-    linkedin: { label: "LinkedIn", color: "#0a66c2" },
-    x: { label: "X", color: "#71767b" },
-    youtube: { label: "YouTube", color: "#ff3b30" },
-    bluesky: { label: "Bluesky", color: "#1185fe" },
-    mastodon: { label: "Mastodon", color: "#6364ff" },
-    threads: { label: "Threads", color: "#6b7280" },
-    facebook: { label: "Facebook", color: "#1877f2" },
-    tiktok: { label: "TikTok", color: "#ff2d55" },
-    pinterest: { label: "Pinterest", color: "#e60023" },
-    googleBusiness: { label: "Google Business", color: "#4285f4" },
-    discord: { label: "Discord", color: "#5865f2" },
-    telegram: { label: "Telegram", color: "#26a5e4" },
-    slack: { label: "Slack", color: "#4a154b" },
-    snapchat: { label: "Snapchat", color: "#d4b300" },
-    whatsapp: { label: "WhatsApp", color: "#25d366" },
-    wordpress: { label: "WordPress", color: "#21759b" },
-    devto: { label: "Dev.to", color: "#6b7280" },
-    hashnode: { label: "Hashnode", color: "#2962ff" },
-    wordpressCom: { label: "WordPress.com", color: "#21759b" },
-  };
 
 const statusOrder: ReadonlyArray<Listed> = [
   "pendingApproval",
@@ -181,52 +155,11 @@ const displayStatusOfWritten = (
   }
 };
 
-const shortPostCode = (postId: string): string =>
-  (postId.length > 8 ? postId.slice(0, 8) : postId).toUpperCase();
+const shortPostCode = shortEntityCode;
 
 const titleOfRow = (row: PostRow): string => {
   const first = (row.firstLine ?? "").trim();
   return first === "" ? t("posts.untitled") : first;
-};
-
-const channelSummaryOf = (
-  accountId: string,
-  roster: Readonly<Record<string, RosterEntry>>,
-): { readonly label: string; readonly color: string } => {
-  const entry = roster[accountId];
-  if (entry === undefined) {
-    return {
-      label: shortPostCode(accountId),
-      color: "#9699a3",
-    };
-  }
-  const platform = platformMeta[entry.platform];
-  const label =
-    (entry.label ?? "").trim() ||
-    (entry.displayName ?? "").trim() ||
-    (entry.handle.trim() !== "" ? `@${entry.handle.replace(/^@/u, "")}` : platform.label);
-  return { label, color: platform.color };
-};
-
-const extractDenialTagFromFailure = (failure: unknown): DenialTag | null => {
-  if (typeof failure !== "object" || failure === null || !("_tag" in failure)) {
-    return null;
-  }
-  const tagged = failure as { readonly _tag: unknown; readonly error?: unknown };
-  if (
-    tagged._tag !== "Denied" ||
-    typeof tagged.error !== "object" ||
-    tagged.error === null ||
-    !("_tag" in tagged.error)
-  ) {
-    return null;
-  }
-  const errTag = (tagged.error as { readonly _tag: unknown })._tag;
-  return errTag === "Unauthorized" ||
-    errTag === "WorkspaceNotFound" ||
-    errTag === "SecondStepRequired"
-    ? errTag
-    : null;
 };
 
 const formatDomainError = (failure: unknown): string => {
@@ -258,30 +191,6 @@ const formatDomainError = (failure: unknown): string => {
     }
   }
   return t("posts.error.action");
-};
-
-const extractQueryDenialTag = <E>(cause: Cause.Cause<E>): DenialTag | null => {
-  const err = Cause.findErrorOption(cause);
-  return Option.isSome(err) ? extractDenialTagFromFailure(err.value) : null;
-};
-
-const isPostNotFoundQueryCause = <E>(cause: Cause.Cause<E>): boolean => {
-  const err = Cause.findErrorOption(cause);
-  if (Option.isNone(err)) {
-    return false;
-  }
-  const value: unknown = err.value;
-  if (typeof value !== "object" || value === null || !("_tag" in value)) {
-    return false;
-  }
-  const tagged = value as { readonly _tag: unknown; readonly rejection?: unknown };
-  return (
-    tagged._tag === "Rejected" &&
-    typeof tagged.rejection === "object" &&
-    tagged.rejection !== null &&
-    "_tag" in tagged.rejection &&
-    (tagged.rejection as { readonly _tag: unknown })._tag === "PostNotFound"
-  );
 };
 
 const viewTabs = [
@@ -965,6 +874,12 @@ const InspectorActionSchema = Schema.Literals([
   "delete",
 ]);
 
+const PendingPostActionSchema = Schema.Struct({
+  postId: PostId,
+  action: InspectorActionSchema,
+  seq: Schema.Finite,
+});
+
 const InspectorPanelProps = Schema.Struct({
   postId: PostId,
   roster: Schema.Record(
@@ -974,6 +889,7 @@ const InspectorPanelProps = Schema.Struct({
       color: Schema.String,
     }),
   ),
+  pendingAction: Schema.NullOr(InspectorActionSchema),
 });
 
 const InspectorPanelMsg = UiSchema.TaggedEnum({
@@ -982,40 +898,31 @@ const InspectorPanelMsg = UiSchema.TaggedEnum({
   ClickedUnschedule: {},
   ClickedCancel: {},
   ClickedDelete: {},
-  ActionSucceeded: { deleted: Schema.Boolean },
-  ActionFailed: { message: Schema.String, denial: Schema.NullOr(DenialTagSchema) },
   DetailsDenied: { tag: DenialTagSchema },
 });
 
 const InspectorPanelEvents = UiSchema.TaggedEnum({
-  DeletedPost: { postId: PostId },
-  ActionError: { message: Schema.String },
+  RequestedApprove: { postId: PostId, requestId: RequestId, subjectHash: Schema.String },
+  RequestedReject: { postId: PostId, requestId: RequestId, subjectHash: Schema.String },
+  RequestedUnschedule: { postId: PostId },
+  RequestedCancel: { postId: PostId },
+  RequestedDelete: { postId: PostId },
   DomainDenied: { tag: DenialTagSchema },
 });
-
-const matchInspectorCommand = <R, A, E>(
-  cmd: Command.Unmatched<A, E, R, "Effect">,
-  deleted = false,
-) =>
-  Command.match(cmd, {
-    onSuccess: () => InspectorPanelMsg.ActionSucceeded({ deleted }),
-    onFailure: (failure) =>
-      InspectorPanelMsg.ActionFailed({
-        message: formatDomainError(failure),
-        denial: extractDenialTagFromFailure(failure),
-      }),
-  });
 
 /**
  * Live post inspector body combining instant frame-0 metadata from
  * `PostPreviewProvider` with live streaming `PublishingUI.Details` content,
  * per-target delivery statuses, and domain-valid mutation controls.
+ *
+ * Mutations are emitted to `PostsScreen` so optimistic list/tab removals
+ * never unmount the panel while an RPC is still in flight.
  */
 const PostInspectorPanel = Html.component({
   name: "PostInspectorPanel",
   restore: false,
   props: InspectorPanelProps,
-  model: Schema.Struct({ pendingAction: Schema.NullOr(InspectorActionSchema) }),
+  model: Schema.Null,
   message: InspectorPanelMsg,
   events: InspectorPanelEvents,
   reads: {
@@ -1036,68 +943,43 @@ const PostInspectorPanel = Html.component({
     },
   },
 }).make({
-  init: () => ({ pendingAction: null }),
+  init: () => null,
   update: {
     ClickedApprove: ($, { requestId, subjectHash }) =>
-      $.model.pendingAction !== null
+      $.props.pendingAction !== null
         ? $.model
-        : $.evolve({ pendingAction: "approve" }).run(
-            matchInspectorCommand(
-              PublishingUI.ApprovePost.make({
-                input: { postId: $.props.postId, requestId, subjectHash },
-              }),
-            ),
+        : $.emit(
+            InspectorPanelEvents.RequestedApprove({
+              postId: $.props.postId,
+              requestId,
+              subjectHash,
+            }),
           ),
     ClickedReject: ($, { requestId, subjectHash }) =>
-      $.model.pendingAction !== null
+      $.props.pendingAction !== null
         ? $.model
-        : $.evolve({ pendingAction: "reject" }).run(
-            matchInspectorCommand(
-              PublishingUI.RejectPost.make({
-                input: { postId: $.props.postId, requestId, subjectHash },
-              }),
-            ),
+        : $.emit(
+            InspectorPanelEvents.RequestedReject({
+              postId: $.props.postId,
+              requestId,
+              subjectHash,
+            }),
           ),
     ClickedUnschedule: ($) =>
-      $.model.pendingAction !== null
+      $.props.pendingAction !== null
         ? $.model
-        : $.evolve({ pendingAction: "unschedule" }).run(
-            matchInspectorCommand(
-              PublishingUI.UnschedulePost.make({ input: { postId: $.props.postId } }),
-            ),
-          ),
+        : $.emit(InspectorPanelEvents.RequestedUnschedule({ postId: $.props.postId })),
     ClickedCancel: ($) =>
-      $.model.pendingAction !== null
+      $.props.pendingAction !== null
         ? $.model
-        : $.evolve({ pendingAction: "cancel" }).run(
-            matchInspectorCommand(
-              PublishingUI.CancelPost.make({ input: { postId: $.props.postId } }),
-            ),
-          ),
+        : $.emit(InspectorPanelEvents.RequestedCancel({ postId: $.props.postId })),
     ClickedDelete: ($) =>
-      $.model.pendingAction !== null
+      $.props.pendingAction !== null
         ? $.model
-        : $.evolve({ pendingAction: "delete" }).run(
-            matchInspectorCommand(
-              PublishingUI.DeletePost.make({ input: { postId: $.props.postId } }),
-              true,
-            ),
-          ),
-    ActionSucceeded: ($, { deleted }) => {
-      const next = $.evolve({ pendingAction: null });
-      return deleted
-        ? next.emit(InspectorPanelEvents.DeletedPost({ postId: $.props.postId }))
-        : next;
-    },
-    ActionFailed: ($, { message, denial }) => {
-      const base = $.evolve({ pendingAction: null }).emit(
-        InspectorPanelEvents.ActionError({ message }),
-      );
-      return denial === null ? base : base.emit(InspectorPanelEvents.DomainDenied({ tag: denial }));
-    },
+        : $.emit(InspectorPanelEvents.RequestedDelete({ postId: $.props.postId })),
     DetailsDenied: ($, { tag }) => $.emit(InspectorPanelEvents.DomainDenied({ tag })),
   },
-  view: (h, model) => {
+  view: (h) => {
     const preview =
       h.reads.preview !== undefined && h.reads.preview?.postId === h.props.postId
         ? h.reads.preview
@@ -1110,7 +992,8 @@ const PostInspectorPanel = Html.component({
     // Check authoritative `PostNotFound` rejection FIRST so stale cached `Created`
     // snapshots never mask a post that has been deleted on the server.
     const detailsNotFound =
-      (AsyncResult.isFailure(detailsRes) && isPostNotFoundQueryCause(detailsRes.cause)) ||
+      (AsyncResult.isFailure(detailsRes) &&
+        isRejectionQueryCause(detailsRes.cause, "PostNotFound")) ||
       (detailsSnapshot !== undefined &&
         (Option.isNone(detailsSnapshot.state) || detailsSnapshot.state.value._tag !== "Created"));
     if (detailsNotFound) {
@@ -1185,7 +1068,7 @@ const PostInspectorPanel = Html.component({
             statusLabel: null,
           }));
 
-    const anyPending = model.pendingAction !== null;
+    const anyPending = h.props.pendingAction !== null;
 
     return h.div.class("flex flex-col gap-4 text-[13px]").children(
       // Status + loading indicator
@@ -1288,7 +1171,7 @@ const PostInspectorPanel = Html.component({
               ? Button(h, {
                   variant: "default",
                   size: "sm",
-                  loading: model.pendingAction === "approve",
+                  loading: h.props.pendingAction === "approve",
                   props: { disabled: anyPending },
                   onPress: InspectorPanelMsg.ClickedApprove({
                     requestId: written.status.requestId,
@@ -1300,7 +1183,7 @@ const PostInspectorPanel = Html.component({
               ? Button(h, {
                   variant: "secondary",
                   size: "sm",
-                  loading: model.pendingAction === "reject",
+                  loading: h.props.pendingAction === "reject",
                   props: { disabled: anyPending },
                   onPress: InspectorPanelMsg.ClickedReject({
                     requestId: written.status.requestId,
@@ -1312,7 +1195,7 @@ const PostInspectorPanel = Html.component({
               ? Button(h, {
                   variant: "secondary",
                   size: "sm",
-                  loading: model.pendingAction === "unschedule",
+                  loading: h.props.pendingAction === "unschedule",
                   props: { disabled: anyPending },
                   onPress: InspectorPanelMsg.ClickedUnschedule(),
                 }).children(t("posts.action.unschedule"))
@@ -1321,7 +1204,7 @@ const PostInspectorPanel = Html.component({
               ? Button(h, {
                   variant: "outline",
                   size: "sm",
-                  loading: model.pendingAction === "cancel",
+                  loading: h.props.pendingAction === "cancel",
                   props: { disabled: anyPending },
                   onPress: InspectorPanelMsg.ClickedCancel(),
                 }).children(t("posts.action.cancel"))
@@ -1330,7 +1213,7 @@ const PostInspectorPanel = Html.component({
               ? Button(h, {
                   variant: "destructive",
                   size: "sm",
-                  loading: model.pendingAction === "delete",
+                  loading: h.props.pendingAction === "delete",
                   props: { disabled: anyPending },
                   onPress: InspectorPanelMsg.ClickedDelete(),
                 }).children(icon(h, Trash2, { class: "size-3" }), t("posts.action.delete"))
@@ -1414,6 +1297,8 @@ const PostsScreenModel = Schema.Struct({
   activeId: Schema.NullOr(Schema.String),
   scrollSeq: Schema.Finite,
   selectedIds: Schema.Array(Schema.String),
+  pendingInspectorActions: Schema.Array(PendingPostActionSchema),
+  pendingActionSeq: Schema.Finite,
   errorBanner: Schema.NullOr(Schema.String),
   handledDenial: Schema.NullOr(DenialTagSchema),
 });
@@ -1454,13 +1339,17 @@ const PostsScreenMsg = UiSchema.TaggedEnum({
   PickedContextAction: { id: Schema.String, action: Schema.String },
   DeletedSelected: {},
   LoadedMore: {},
+  InspectorRequestedApprove: { postId: PostId, requestId: RequestId, subjectHash: Schema.String },
+  InspectorRequestedReject: { postId: PostId, requestId: RequestId, subjectHash: Schema.String },
+  InspectorRequestedUnschedule: { postId: PostId },
+  InspectorRequestedCancel: { postId: PostId },
+  InspectorRequestedDelete: { postId: PostId },
   MutationSettled: {
     ok: Schema.Boolean,
     error: Schema.NullOr(Schema.String),
     denial: Schema.NullOr(DenialTagSchema),
+    pending: Schema.NullOr(PendingPostActionSchema),
   },
-  InspectorDeletedPost: { postId: PostId },
-  InspectorError: { message: Schema.String },
   DismissedError: {},
   DetectedDenial: { tag: DenialTagSchema },
   ListRecovered: {},
@@ -1761,14 +1650,19 @@ const parsePostUrlFilters = (raw: string | undefined): ReadonlyArray<FilterRule>
   return rules;
 };
 
-const matchPostMutation = <R, A, E>(cmd: Command.Unmatched<A, E, R, "Effect">) =>
+const matchPostMutation = <R, A, E>(
+  cmd: Command.Unmatched<A, E, R, "Effect">,
+  pending: typeof PendingPostActionSchema.Type | null = null,
+) =>
   Command.match(cmd, {
-    onSuccess: () => PostsScreenMsg.MutationSettled({ ok: true, error: null, denial: null }),
+    onSuccess: () =>
+      PostsScreenMsg.MutationSettled({ ok: true, error: null, denial: null, pending }),
     onFailure: (failure) =>
       PostsScreenMsg.MutationSettled({
         ok: false,
         error: formatDomainError(failure),
         denial: extractDenialTagFromFailure(failure),
+        pending,
       }),
   });
 
@@ -1788,6 +1682,7 @@ export const PostsScreen = Html.component({
     filterOpen: false,
     displayOpen: false,
     composerOpen: false,
+    pendingInspectorActions: [],
     errorBanner: null,
     handledDenial: null,
   }),
@@ -1853,6 +1748,8 @@ export const PostsScreen = Html.component({
     activeId: null,
     scrollSeq: 0,
     selectedIds: [],
+    pendingInspectorActions: [],
+    pendingActionSeq: 0,
     errorBanner: null,
     handledDenial: null,
   }),
@@ -2147,12 +2044,95 @@ export const PostsScreen = Html.component({
         : step;
     },
     LoadedMore: ($) => $.loadMore("list"),
-    MutationSettled: ($, { ok, error, denial }) => {
+    InspectorRequestedApprove: ($, { postId, requestId, subjectHash }) => {
+      if ($.model.pendingInspectorActions.some((entry) => entry.postId === postId)) {
+        return $.model;
+      }
+      const seq = $.model.pendingActionSeq + 1;
+      const pending = { postId, action: "approve" as const, seq };
+      return $.evolve({
+        pendingActionSeq: seq,
+        pendingInspectorActions: [...$.model.pendingInspectorActions, pending],
+        errorBanner: null,
+      }).run(
+        matchPostMutation(
+          PublishingUI.ApprovePost.make({ input: { postId, requestId, subjectHash } }),
+          pending,
+        ),
+      );
+    },
+    InspectorRequestedReject: ($, { postId, requestId, subjectHash }) => {
+      if ($.model.pendingInspectorActions.some((entry) => entry.postId === postId)) {
+        return $.model;
+      }
+      const seq = $.model.pendingActionSeq + 1;
+      const pending = { postId, action: "reject" as const, seq };
+      return $.evolve({
+        pendingActionSeq: seq,
+        pendingInspectorActions: [...$.model.pendingInspectorActions, pending],
+        errorBanner: null,
+      }).run(
+        matchPostMutation(
+          PublishingUI.RejectPost.make({ input: { postId, requestId, subjectHash } }),
+          pending,
+        ),
+      );
+    },
+    InspectorRequestedUnschedule: ($, { postId }) => {
+      if ($.model.pendingInspectorActions.some((entry) => entry.postId === postId)) {
+        return $.model;
+      }
+      const seq = $.model.pendingActionSeq + 1;
+      const pending = { postId, action: "unschedule" as const, seq };
+      return $.evolve({
+        pendingActionSeq: seq,
+        pendingInspectorActions: [...$.model.pendingInspectorActions, pending],
+        errorBanner: null,
+      }).run(matchPostMutation(PublishingUI.UnschedulePost.make({ input: { postId } }), pending));
+    },
+    InspectorRequestedCancel: ($, { postId }) => {
+      if ($.model.pendingInspectorActions.some((entry) => entry.postId === postId)) {
+        return $.model;
+      }
+      const seq = $.model.pendingActionSeq + 1;
+      const pending = { postId, action: "cancel" as const, seq };
+      return $.evolve({
+        pendingActionSeq: seq,
+        pendingInspectorActions: [...$.model.pendingInspectorActions, pending],
+        errorBanner: null,
+      }).run(matchPostMutation(PublishingUI.CancelPost.make({ input: { postId } }), pending));
+    },
+    InspectorRequestedDelete: ($, { postId }) => {
+      if ($.model.pendingInspectorActions.some((entry) => entry.postId === postId)) {
+        return $.model;
+      }
+      const seq = $.model.pendingActionSeq + 1;
+      const pending = { postId, action: "delete" as const, seq };
+      return $.evolve({
+        pendingActionSeq: seq,
+        pendingInspectorActions: [...$.model.pendingInspectorActions, pending],
+        errorBanner: null,
+        inspectorOpen: false,
+        activeId: $.model.activeId === postId ? null : $.model.activeId,
+        selectedIds: (selected) => selected.filter((id) => id !== postId),
+      })
+        .send(PostPreviewProvider, PostPreviewMessage.Cleared())
+        .run(matchPostMutation(PublishingUI.DeletePost.make({ input: { postId } }), pending));
+    },
+    MutationSettled: ($, { ok, error, denial, pending }) => {
+      const nextPending =
+        pending === null
+          ? $.model.pendingInspectorActions
+          : $.model.pendingInspectorActions.filter((entry) => entry.seq !== pending.seq);
       if (denial !== null) {
         if ($.model.handledDenial === denial) {
-          return $.evolve({ errorBanner: error });
+          return $.evolve({ pendingInspectorActions: nextPending, errorBanner: error });
         }
-        const marked = $.evolve({ errorBanner: error, handledDenial: denial });
+        const marked = $.evolve({
+          pendingInspectorActions: nextPending,
+          errorBanner: error,
+          handledDenial: denial,
+        });
         if (denial === "Unauthorized") {
           return marked.send(AuthProvider, AuthMessage.SignOutRequested());
         }
@@ -2163,15 +2143,10 @@ export const PostsScreen = Html.component({
         }
         return marked;
       }
-      return ok ? $.evolve({ handledDenial: null }) : $.evolve({ errorBanner: error });
+      return ok
+        ? $.evolve({ pendingInspectorActions: nextPending, handledDenial: null })
+        : $.evolve({ pendingInspectorActions: nextPending, errorBanner: error });
     },
-    InspectorDeletedPost: ($, { postId }) =>
-      $.evolve({
-        inspectorOpen: false,
-        activeId: $.model.activeId === postId ? null : $.model.activeId,
-        selectedIds: (selected) => selected.filter((id) => id !== postId),
-      }).send(PostPreviewProvider, PostPreviewMessage.Cleared()),
-    InspectorError: ($, { message }) => $.evolve({ errorBanner: message }),
     DismissedError: ($) => $.evolve({ errorBanner: null, handledDenial: null }),
     ListRecovered: ($) =>
       $.model.handledDenial === null ? $.model : $.evolve({ handledDenial: null }),
@@ -2683,10 +2658,30 @@ export const PostsScreen = Html.component({
                     props: {
                       postId: inspectedPost.postId,
                       roster: rosterSummaries,
+                      pendingAction:
+                        model.pendingInspectorActions.find(
+                          (entry) => entry.postId === inspectedPost.postId,
+                        )?.action ?? null,
                     },
                     onEmit: {
-                      DeletedPost: ({ postId }) => PostsScreenMsg.InspectorDeletedPost({ postId }),
-                      ActionError: ({ message }) => PostsScreenMsg.InspectorError({ message }),
+                      RequestedApprove: ({ postId, requestId, subjectHash }) =>
+                        PostsScreenMsg.InspectorRequestedApprove({
+                          postId,
+                          requestId,
+                          subjectHash,
+                        }),
+                      RequestedReject: ({ postId, requestId, subjectHash }) =>
+                        PostsScreenMsg.InspectorRequestedReject({
+                          postId,
+                          requestId,
+                          subjectHash,
+                        }),
+                      RequestedUnschedule: ({ postId }) =>
+                        PostsScreenMsg.InspectorRequestedUnschedule({ postId }),
+                      RequestedCancel: ({ postId }) =>
+                        PostsScreenMsg.InspectorRequestedCancel({ postId }),
+                      RequestedDelete: ({ postId }) =>
+                        PostsScreenMsg.InspectorRequestedDelete({ postId }),
                       DomainDenied: ({ tag }) => PostsScreenMsg.DetectedDenial({ tag }),
                     },
                   }),

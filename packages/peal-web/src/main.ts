@@ -3,6 +3,7 @@ import * as Layer from "effect/Layer";
 import { Router } from "effect/ui";
 import { BrowserHost, BrowserRouter } from "effect/ui/html";
 import { makeAuthCommandsLayer } from "#auth/commands";
+import { makeConnectCommandsLayer } from "#sync/connect";
 import { BrowserWorkspaceDomainsLayer } from "#sync/workspace-layers";
 import { App } from "./App.ts";
 import { AppRoute } from "./routes.ts";
@@ -17,6 +18,7 @@ if (mountPoint !== null) {
     Layer.provide([
       BrowserRouter.layer({ routes: AppRoute }),
       makeAuthCommandsLayer(),
+      makeConnectCommandsLayer(),
       BrowserWorkspaceDomainsLayer,
     ]),
   );

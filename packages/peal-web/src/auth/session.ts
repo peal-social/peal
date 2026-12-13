@@ -7,6 +7,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { Subscription } from "effect/ui";
 import { t } from "#lib/i18n";
+import { PENDING_OAUTH_STORAGE_KEY } from "#sync/connect";
 import {
   DEFAULT_MAX_AGE_MS,
   forgetUserQueryCacheEffect,
@@ -140,6 +141,17 @@ export const writeSessionHint = (hint: SessionHint): void => {
     window.localStorage.setItem(SESSION_HINT_KEY, encodeHint(hint));
   } catch {
     // Storage unavailable (private browsing / quota).
+  }
+};
+
+export const clearPendingOAuthContext = (): void => {
+  if (typeof window === "undefined") {
+    return;
+  }
+  try {
+    window.sessionStorage.removeItem(PENDING_OAUTH_STORAGE_KEY);
+  } catch {
+    // Storage unavailable.
   }
 };
 
@@ -403,6 +415,7 @@ export const signOutEffect = (options: {
 }): Effect.Effect<void> =>
   Effect.gen(function* () {
     clearSessionHint();
+    clearPendingOAuthContext();
     if (options.userId !== null) {
       yield* forgetUserQueryCacheEffect(options.userId, options.backend);
     }
@@ -438,6 +451,7 @@ export const handleDomainRefusalEffect = (options: {
   if (options.refusalTag === "Unauthorized") {
     return Effect.gen(function* () {
       clearSessionHint();
+      clearPendingOAuthContext();
       yield* forgetUserQueryCacheEffect(options.userId, options.backend);
     });
   }

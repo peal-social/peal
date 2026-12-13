@@ -15,8 +15,14 @@ import { AppRoute } from "../src/routes.ts";
 import { AppShell } from "../src/shell/AppShell.ts";
 import { SidebarDrawerTrigger } from "../src/shell/Navigation.ts";
 import { ShellUiProvider, ThemeProvider } from "../src/shell/providers.ts";
+import { OfflineConnectCommandsLayer } from "../src/sync/connect.ts";
 import { DefaultTestWorkspaceDomainsLayer } from "../src/sync/workspace-layers.ts";
 import { DialogBackdrop, DialogPopup, DialogTitle, DialogViewport } from "../src/ui/dialog.ts";
+
+const DefaultTestDomainsAndConnectLayer = Layer.merge(
+  DefaultTestWorkspaceDomainsLayer,
+  OfflineConnectCommandsLayer,
+);
 
 const SignedInTestAuthLayer = Layer.merge(
   OfflineAuthCommandsLayer,
@@ -67,15 +73,15 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
             TestHost.layer(),
             Router.memory({ routes: AppRoute, url: "/studio/unknown/extra" }),
             OfflineAuthCommandsLayer,
-            DefaultTestWorkspaceDomainsLayer,
+            DefaultTestDomainsAndConnectLayer,
           ]),
         );
 
         yield* Effect.gen(function* () {
           const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
           yield* play
-            .expect(HtmlLocator.role("heading", { name: "Connecting channel" }))
-            .toHaveText("Connecting channel");
+            .expect(HtmlLocator.role("heading", { name: "Connection could not be completed" }))
+            .toHaveText("Connection could not be completed");
           yield* play
             .expect(HtmlLocator.role("navigation", { name: "Main navigation" }))
             .toHaveCount(0);
@@ -84,7 +90,7 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
             TestHost.layer(),
             Router.memory({ routes: AppRoute, url: "/connect/instagram/callback" }),
             OfflineAuthCommandsLayer,
-            DefaultTestWorkspaceDomainsLayer,
+            DefaultTestDomainsAndConnectLayer,
           ]),
         );
       }),
@@ -140,7 +146,7 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
           TestHost.layer(),
           Router.memory({ routes: AppRoute, url: "/studio/posts" }),
           SignedInTestAuthLayer,
-          DefaultTestWorkspaceDomainsLayer,
+          DefaultTestDomainsAndConnectLayer,
         ]),
       ),
   );
@@ -182,7 +188,7 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
           TestHost.layer(),
           Router.memory({ routes: AppRoute, url: "/studio/posts" }),
           SignedInTestAuthLayer,
-          DefaultTestWorkspaceDomainsLayer,
+          DefaultTestDomainsAndConnectLayer,
         ]),
       ),
   );
@@ -200,7 +206,7 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
         TestHost.layer(),
         Router.memory({ routes: AppRoute, url: "/studio/posts" }),
         SignedInTestAuthLayer,
-        DefaultTestWorkspaceDomainsLayer,
+        DefaultTestDomainsAndConnectLayer,
       ]),
     ),
   );

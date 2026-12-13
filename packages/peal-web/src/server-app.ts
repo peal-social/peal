@@ -43,6 +43,7 @@ const forwardRequestHeaders = [
   "content-type",
   "cookie",
   "origin",
+  "peal-workspace",
   "referer",
   "traceparent",
   "x-forwarded-for",
