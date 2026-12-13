@@ -11,6 +11,7 @@ import {
   workspaceSlugOf,
   type AppRouteValue,
 } from "#routes";
+import { ConnectCallbackScreen } from "#screens/ConnectCallbackScreen";
 import { LoginScreen } from "#screens/LoginScreen";
 import { ThemeProvider } from "#shell/providers";
 import { WorkspaceGate } from "#workspace/WorkspaceGate";
@@ -74,10 +75,16 @@ export const App = Html.component({
         case "Login":
           return LoginScreen(h, { key: "login-screen" });
         case "ConnectCallback":
-          return standaloneCard(
-            t("route.callbackTitle"),
-            t("route.callbackDescription", { platform: route.params.platform }),
-          );
+          return ConnectCallbackScreen(h, {
+            key: `connect-callback-${route.params.platform}-${route.search.state ?? "none"}`,
+            props: {
+              platform: route.params.platform,
+              ...(route.search.state === undefined ? {} : { state: route.search.state }),
+              ...(route.search.code === undefined ? {} : { code: route.search.code }),
+              ...(route.search.error === undefined ? {} : { error: route.search.error }),
+              ...(route.search.iss === undefined ? {} : { iss: route.search.iss }),
+            },
+          });
         case "Review":
           return standaloneCard(t("route.reviewTitle"), t("route.reviewDescription"));
         case "DataDeletion":
@@ -96,15 +103,18 @@ export const App = Html.component({
 
       const routeSlug = workspaceSlugOf(route);
       const activeSection = activeSectionOf(route) ?? "posts";
-      const postsSearch = route._tag === "WorkspacePosts" ? route.search : undefined;
+      const sectionSearch =
+        route._tag === "WorkspacePosts" || route._tag === "WorkspaceChannels"
+          ? route.search
+          : undefined;
 
       return WorkspaceGate(h, {
         key: "workspace-gate",
         props: {
           routeSlug,
           activeSection,
-          ...(postsSearch?.view === undefined ? {} : { postsView: postsSearch.view }),
-          ...(postsSearch?.filter === undefined ? {} : { postsFilter: postsSearch.filter }),
+          ...(sectionSearch?.view === undefined ? {} : { sectionView: sectionSearch.view }),
+          ...(sectionSearch?.filter === undefined ? {} : { sectionFilter: sectionSearch.filter }),
         },
       });
     };

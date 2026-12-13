@@ -115,10 +115,18 @@ describe("peal-web production server", () => {
     }
   });
 
-  it("proxies /api with stripped encoding/hop-by-hop headers, intact Set-Cookie, redirects, and HEAD length", async () => {
+  it("proxies /api with stripped encoding/hop-by-hop headers, intact Set-Cookie, redirects, peal-workspace header, and HEAD length", async () => {
     const seenUrls: string[] = [];
+    let seenWorkspaceHeader: string | null = null;
     const { handler, dispose } = makeHandler((request) => {
       seenUrls.push(request.url);
+      if (request.url.endsWith("/api/rpc/social-accounts")) {
+        seenWorkspaceHeader = request.headers["peal-workspace"] ?? null;
+        return new Response(JSON.stringify({ ok: true }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
       if (request.url.endsWith("/api/auth/login")) {
         const headers = new Headers({
           "content-type": "application/json",
@@ -174,6 +182,16 @@ describe("peal-web production server", () => {
       const head = await handler(new Request("http://localhost/api/media/1", { method: "HEAD" }));
       expect(head.status).toBe(200);
       expect(head.headers.get("content-length")).toBe("4096");
+
+      // Workspace scope header is forwarded intact to upstream /api
+      const rpc = await handler(
+        new Request("http://localhost/api/rpc/social-accounts", {
+          method: "POST",
+          headers: { "peal-workspace": "ws-north" },
+        }),
+      );
+      expect(rpc.status).toBe(200);
+      expect(seenWorkspaceHeader).toBe("ws-north");
 
       // Encoded traversal inside /api never reaches upstream
       const escaped = await handler(new Request("http://localhost/api/%2e%2e/internal"));

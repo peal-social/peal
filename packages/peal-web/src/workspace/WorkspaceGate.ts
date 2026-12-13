@@ -1,4 +1,4 @@
-import * as Cause from "effect/Cause";
+import type * as Cause from "effect/Cause";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -15,6 +15,7 @@ import { PurgeWorkspaceCacheCommand } from "#auth/commands";
 import { t } from "#lib/i18n";
 import { icon, PealMark } from "#lib/icons";
 import { AppRoute, sectionRoute, WorkspaceSectionSchema } from "#routes";
+import { ChannelsScreen } from "#screens/ChannelsScreen";
 import { PostsScreen } from "#screens/PostsScreen";
 import { AppShell } from "#shell/AppShell";
 import { SidebarDrawerTrigger } from "#shell/Navigation";
@@ -26,7 +27,8 @@ import {
   WorkspaceSummarySchema,
 } from "#shell/providers";
 import { sectionSpecById } from "#shell/sections";
-import { AccessUI, PostPreviewProvider } from "#sync/domain";
+import { AccessUI, ChannelPreviewProvider, PostPreviewProvider } from "#sync/domain";
+import { extractQueryDenialTag, isRejectionQueryCause } from "#sync/refusals";
 import { WorkspaceDomains } from "#sync/workspace-layers";
 import { Button } from "#ui/button";
 import { Empty } from "#ui/empty";
@@ -60,25 +62,8 @@ const InvalidateWorkspacesCommand = Command.make("peal/workspace/InvalidateList"
   AccessUI.Workspaces.invalidate(),
 );
 
-const isUnauthorizedQueryCause = <E>(cause: Cause.Cause<E>): boolean => {
-  const err = Cause.findErrorOption(cause);
-  if (Option.isNone(err)) {
-    return false;
-  }
-  const value: unknown = err.value;
-  if (typeof value !== "object" || value === null || !("_tag" in value)) {
-    return false;
-  }
-  const tagged = value as {
-    readonly _tag: unknown;
-    readonly error?: { readonly _tag?: unknown } | undefined;
-    readonly rejection?: { readonly _tag?: unknown } | undefined;
-  };
-  return (
-    (tagged._tag === "Denied" && tagged.error?._tag === "Unauthorized") ||
-    (tagged._tag === "Rejected" && tagged.rejection?._tag === "NotSignedIn")
-  );
-};
+const isUnauthorizedQueryCause = <E>(cause: Cause.Cause<E>): boolean =>
+  extractQueryDenialTag(cause) === "Unauthorized" || isRejectionQueryCause(cause, "NotSignedIn");
 
 const renderLoadingView = <Msg>(h: Html.H<Msg>) =>
   h.main
@@ -488,12 +473,12 @@ const WorkspaceShellViewProps = Schema.Struct({
   workspaceSlug: Schema.String,
   workspaces: Schema.Array(WorkspaceSummarySchema),
   activeSection: WorkspaceSectionSchema,
-  postsView: Schema.optionalKey(Schema.String),
-  postsFilter: Schema.optionalKey(Schema.String),
+  sectionView: Schema.optionalKey(Schema.String),
+  sectionFilter: Schema.optionalKey(Schema.String),
 });
 
 const WorkspaceShellViewMsg = UiSchema.TaggedEnum({
-  PostsWorkspaceRevoked: { workspaceId: WorkspaceId },
+  ScreenWorkspaceRevoked: { workspaceId: WorkspaceId },
 });
 
 const WorkspaceShellViewEvents = UiSchema.TaggedEnum({
@@ -510,7 +495,7 @@ const WorkspaceShellViewInner = Html.component({
 }).make({
   init: () => null,
   update: {
-    PostsWorkspaceRevoked: ($, { workspaceId }) =>
+    ScreenWorkspaceRevoked: ($, { workspaceId }) =>
       $.emit(WorkspaceShellViewEvents.WorkspaceRevoked({ workspaceId })),
   },
   view: (h) =>
@@ -523,42 +508,64 @@ const WorkspaceShellViewInner = Html.component({
             PostPreviewProvider(h, {
               key: `post-preview-provider-${h.props.workspaceId}`,
               view: () =>
-                AppShell(h, {
-                  key: "app-shell",
-                  props: {
-                    workspace: h.props.workspaceSlug,
-                    activeSection: h.props.activeSection,
-                    unreadInbox: false,
-                    workspaces: h.props.workspaces,
-                  },
-                  slots: {
-                    main:
-                      h.props.activeSection === "posts"
-                        ? PostsScreen(h, {
-                            key: `screen-${h.props.workspaceId}-posts`,
-                            props: {
-                              workspace: h.props.workspaceSlug,
-                              workspaceId: h.props.workspaceId,
-                              ...(h.props.postsView === undefined
-                                ? {}
-                                : { initialView: h.props.postsView }),
-                              ...(h.props.postsFilter === undefined
-                                ? {}
-                                : { initialFilter: h.props.postsFilter }),
-                            },
-                            onEmit: {
-                              WorkspaceRevoked: ({ workspaceId }) =>
-                                WorkspaceShellViewMsg.PostsWorkspaceRevoked({ workspaceId }),
-                            },
-                          })
-                        : WorkspacePlaceholderScreen(h, {
-                            key: `screen-${h.props.workspaceId}-${h.props.activeSection}`,
-                            props: {
-                              workspace: h.props.workspaceSlug,
-                              section: h.props.activeSection,
-                            },
-                          }),
-                  },
+                ChannelPreviewProvider(h, {
+                  key: `channel-preview-provider-${h.props.workspaceId}`,
+                  view: () =>
+                    AppShell(h, {
+                      key: "app-shell",
+                      props: {
+                        workspace: h.props.workspaceSlug,
+                        activeSection: h.props.activeSection,
+                        unreadInbox: false,
+                        workspaces: h.props.workspaces,
+                      },
+                      slots: {
+                        main:
+                          h.props.activeSection === "posts"
+                            ? PostsScreen(h, {
+                                key: `screen-${h.props.workspaceId}-posts`,
+                                props: {
+                                  workspace: h.props.workspaceSlug,
+                                  workspaceId: h.props.workspaceId,
+                                  ...(h.props.sectionView === undefined
+                                    ? {}
+                                    : { initialView: h.props.sectionView }),
+                                  ...(h.props.sectionFilter === undefined
+                                    ? {}
+                                    : { initialFilter: h.props.sectionFilter }),
+                                },
+                                onEmit: {
+                                  WorkspaceRevoked: ({ workspaceId }) =>
+                                    WorkspaceShellViewMsg.ScreenWorkspaceRevoked({ workspaceId }),
+                                },
+                              })
+                            : h.props.activeSection === "channels"
+                              ? ChannelsScreen(h, {
+                                  key: `screen-${h.props.workspaceId}-channels`,
+                                  props: {
+                                    workspace: h.props.workspaceSlug,
+                                    workspaceId: h.props.workspaceId,
+                                    ...(h.props.sectionView === undefined
+                                      ? {}
+                                      : { initialView: h.props.sectionView }),
+                                    ...(h.props.sectionFilter === undefined
+                                      ? {}
+                                      : { initialFilter: h.props.sectionFilter }),
+                                  },
+                                  onEmit: {
+                                    WorkspaceRevoked: ({ workspaceId }) =>
+                                      WorkspaceShellViewMsg.ScreenWorkspaceRevoked({ workspaceId }),
+                                  },
+                                })
+                              : WorkspacePlaceholderScreen(h, {
+                                  key: `screen-${h.props.workspaceId}-${h.props.activeSection}`,
+                                  props: {
+                                    workspace: h.props.workspaceSlug,
+                                    section: h.props.activeSection,
+                                  },
+                                }),
+                      },
+                    }),
                 }),
             }),
         }),
@@ -628,8 +635,8 @@ const WorkspaceResolverProps = Schema.Struct({
   impersonated: Schema.Boolean,
   routeSlug: Schema.String,
   activeSection: WorkspaceSectionSchema,
-  postsView: Schema.optionalKey(Schema.String),
-  postsFilter: Schema.optionalKey(Schema.String),
+  sectionView: Schema.optionalKey(Schema.String),
+  sectionFilter: Schema.optionalKey(Schema.String),
 });
 
 const WorkspaceResolverModel = Schema.Struct({
@@ -747,8 +754,8 @@ const WorkspaceResolverInner = Html.component({
           workspaceSlug: matched.slug,
           workspaces: summaries,
           activeSection: h.props.activeSection,
-          ...(h.props.postsView === undefined ? {} : { postsView: h.props.postsView }),
-          ...(h.props.postsFilter === undefined ? {} : { postsFilter: h.props.postsFilter }),
+          ...(h.props.sectionView === undefined ? {} : { sectionView: h.props.sectionView }),
+          ...(h.props.sectionFilter === undefined ? {} : { sectionFilter: h.props.sectionFilter }),
         },
         onEmit: {
           WorkspaceRevoked: ({ workspaceId }) =>
@@ -787,8 +794,8 @@ const SignedOutRedirect = Html.component({
 const WorkspaceGateProps = Schema.Struct({
   routeSlug: Schema.String,
   activeSection: WorkspaceSectionSchema,
-  postsView: Schema.optionalKey(Schema.String),
-  postsFilter: Schema.optionalKey(Schema.String),
+  sectionView: Schema.optionalKey(Schema.String),
+  sectionFilter: Schema.optionalKey(Schema.String),
 });
 
 const WorkspaceGateMsg = UiSchema.TaggedEnum({
@@ -847,8 +854,8 @@ export const WorkspaceGate = Html.component({
         impersonated: auth.user.impersonatedBy !== null,
         routeSlug: h.props.routeSlug,
         activeSection: h.props.activeSection,
-        ...(h.props.postsView === undefined ? {} : { postsView: h.props.postsView }),
-        ...(h.props.postsFilter === undefined ? {} : { postsFilter: h.props.postsFilter }),
+        ...(h.props.sectionView === undefined ? {} : { sectionView: h.props.sectionView }),
+        ...(h.props.sectionFilter === undefined ? {} : { sectionFilter: h.props.sectionFilter }),
       },
     });
   },

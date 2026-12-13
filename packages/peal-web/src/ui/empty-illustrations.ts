@@ -54,3 +54,53 @@ export const EmptyPostsIllustration = <Msg>(
         fill: "var(--peal-border-subtle)",
       }),
     );
+
+export const EmptyChannelsIllustration = <Msg>(
+  h: Html.H<Msg>,
+  options: { readonly class?: string | undefined } = {},
+) =>
+  h
+    .el("svg")
+    .attrs({
+      class: cn("h-[84px] w-[112px] text-ink-tertiary", options.class),
+      viewBox: "0 0 112 84",
+      fill: "none",
+      "aria-hidden": "true",
+    })
+    .children(
+      h.el("rect").attrs({
+        x: "16",
+        y: "14",
+        width: "80",
+        height: "56",
+        rx: "10",
+        fill: "var(--peal-surface-subtle)",
+        stroke: "var(--peal-border-subtle)",
+        "stroke-width": "1",
+      }),
+      h.el("circle").attrs({
+        cx: "38",
+        cy: "42",
+        r: "11",
+        fill: "var(--peal-accent)",
+        "fill-opacity": "0.75",
+      }),
+      h.el("circle").attrs({
+        cx: "74",
+        cy: "34",
+        r: "8",
+        fill: "var(--peal-border-overlay)",
+      }),
+      h.el("circle").attrs({
+        cx: "74",
+        cy: "54",
+        r: "8",
+        fill: "var(--peal-border-subtle)",
+      }),
+      h.el("path").attrs({
+        d: "M49 39 L66 35 M49 45 L66 52",
+        stroke: "var(--peal-border-control)",
+        "stroke-width": "1.5",
+        "stroke-linecap": "round",
+      }),
+    );

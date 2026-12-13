@@ -24,6 +24,12 @@ export const AppRoute = Route.union(
     Login: Route.make("/login"),
     ConnectCallback: Route.make("/connect/:platform/callback", {
       params: { platform: Schema.String },
+      search: {
+        state: Schema.optionalKey(Schema.String),
+        code: Schema.optionalKey(Schema.String),
+        error: Schema.optionalKey(Schema.String),
+        iss: Schema.optionalKey(Schema.String),
+      },
     }),
     Review: Route.make("/review/:token", {
       params: { token: Schema.String },
@@ -49,6 +55,10 @@ export const AppRoute = Route.union(
     }),
     WorkspaceChannels: Route.make("/:workspace/channels", {
       params: workspaceParam,
+      search: {
+        view: Schema.optionalKey(Schema.String),
+        filter: Schema.optionalKey(Schema.String),
+      },
     }),
     WorkspaceMedia: Route.make("/:workspace/media", { params: workspaceParam }),
     WorkspaceAnalytics: Route.make("/:workspace/analytics", {
@@ -125,7 +135,7 @@ export const sectionRoute = (workspace: string, section: WorkspaceSection): AppR
     case "drafts":
       return AppRoute.WorkspaceDrafts({ params });
     case "channels":
-      return AppRoute.WorkspaceChannels({ params });
+      return AppRoute.WorkspaceChannels({ params, search: {} });
     case "media":
       return AppRoute.WorkspaceMedia({ params });
     case "analytics":

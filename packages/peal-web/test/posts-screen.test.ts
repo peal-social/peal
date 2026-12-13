@@ -32,6 +32,7 @@ import {
   VerifySessionCommand,
 } from "../src/auth/commands.ts";
 import { AppRoute } from "../src/routes.ts";
+import { OfflineConnectCommandsLayer } from "../src/sync/connect.ts";
 import {
   makeMemoryIdbBackend,
   resetPurgeBarrierForTests,
@@ -49,16 +50,18 @@ const testUser = {
 } as const;
 
 const makeSignedInAuthLayer = (backend?: IdbBackend) =>
-  Layer.merge(
+  Layer.mergeAll(
     backend === undefined ? OfflineAuthCommandsLayer : makeAuthCommandsLayer({ backend }),
+    OfflineConnectCommandsLayer,
     VerifySessionCommand.toLayer(() =>
       Effect.succeed({ _tag: "Authenticated" as const, user: testUser }),
     ),
   );
 
 const makeSignedOutAuthLayer = () =>
-  Layer.merge(
+  Layer.mergeAll(
     OfflineAuthCommandsLayer,
+    OfflineConnectCommandsLayer,
     VerifySessionCommand.toLayer(() => Effect.succeed({ _tag: "Unauthenticated" as const })),
   );
 
@@ -674,6 +677,7 @@ describe("peal-web WorkspaceGate and live PostsScreen", () => {
 
         const gatedAuthLayer = Layer.mergeAll(
           OfflineAuthCommandsLayer,
+          OfflineConnectCommandsLayer,
           VerifySessionCommand.toLayer(() =>
             Effect.succeed({ _tag: "Authenticated" as const, user: testUser }),
           ),
@@ -1020,6 +1024,8 @@ describe("peal-web WorkspaceGate and live PostsScreen", () => {
           firstLine: "Board page two draft",
         };
 
+        let deletedFromInspector = 0;
+        const deletedIds = new Set<string>();
         const domainsLayer = makeTestWorkspaceDomainsLayer({
           accessClient: {
             Workspaces: () => Effect.succeed({ workspaces: [northWorkspace] }),
@@ -1035,13 +1041,21 @@ describe("peal-web WorkspaceGate and live PostsScreen", () => {
             List: (_input: unknown, opts?: { readonly after?: string | undefined }) =>
               Effect.succeed(
                 opts?.after === "p2"
-                  ? { entries: [page2Row], cursor: null }
-                  : { entries: [igRow, liRow, failedRow], cursor: "p2" },
+                  ? {
+                      entries: [page2Row].filter((row) => !deletedIds.has(row.postId)),
+                      cursor: null,
+                    }
+                  : {
+                      entries: [igRow, liRow, failedRow].filter(
+                        (row) => !deletedIds.has(row.postId),
+                      ),
+                      cursor: "p2",
+                    },
               ),
             Details: {
               snapshot: (key: string) =>
-                key === postIgId
-                  ? Effect.fail(PostNotFound.make({ postId: postIgId }))
+                key === postIgId || deletedIds.has(key)
+                  ? Effect.fail(PostNotFound.make({ postId: Schema.decodeSync(PostId)(key) }))
                   : Effect.succeed({
                       state: {
                         _tag: "Created",
@@ -1059,6 +1073,16 @@ describe("peal-web WorkspaceGate and live PostsScreen", () => {
                       cursor: 1,
                     }),
               watch: () => Stream.never,
+            },
+            DeletePost: (input: { readonly postId: PostId }) => {
+              deletedFromInspector += 1;
+              deletedIds.add(input.postId);
+              return Effect.succeed({
+                commandId: `cmd-del-inspector-${deletedFromInspector}`,
+                reply: {},
+                receipt: { stream: `Post/${input.postId}`, version: 2 },
+                commits: [{ stream: `Post/${input.postId}`, version: 2 }],
+              });
             },
           },
         });
@@ -1138,6 +1162,18 @@ describe("peal-web WorkspaceGate and live PostsScreen", () => {
           yield* play
             .expect(HtmlLocator.role("button", { name: /Board page two draft/u }))
             .toHaveAttribute("aria-current", "true");
+
+          // 7. Deleting a post directly from PostInspectorPanel completes DeletePost even though optimistic removal closes/unmounts the panel
+          yield* play.click(
+            Locator.inside(
+              HtmlLocator.role("complementary"),
+              HtmlLocator.role("button", { name: "Delete post" }),
+            ),
+          );
+          expect(deletedFromInspector).toBe(1);
+          yield* play
+            .expect(HtmlLocator.role("button", { name: /Board page two draft/u }))
+            .toHaveCount(0);
         }).pipe(
           Effect.provide([
             TestHost.layer(),
