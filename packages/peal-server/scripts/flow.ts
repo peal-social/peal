@@ -194,7 +194,8 @@ const flow = (name: string, mode: { readonly _tag: "answer" | "lose" }) =>
       );
 
       const postId = PostId.make(`post-${run}`);
-      const at = DateTime.add(yield* DateTime.now, { seconds: 2 });
+      const now = yield* DateTime.now;
+      const at = DateTime.add(now, { seconds: 2 });
       const sent = yield* publishing.SendPost(
         {
           postId,
@@ -338,6 +339,7 @@ const wave = Effect.gen(function* () {
   const targetId = PostTargetId.make(`target-${run}`);
   const platformPostId = yield* Effect.gen(function* () {
     const publishing = yield* PublishingApi.Client;
+    const now = yield* DateTime.now;
     yield* publishing.SendPost(
       {
         postId,
@@ -346,7 +348,7 @@ const wave = Effect.gen(function* () {
         targets: [{ targetId, socialAccountId }],
         when: {
           _tag: "Instant",
-          at: DateTime.add(yield* DateTime.now, { seconds: 1 }),
+          at: DateTime.add(now, { seconds: 1 }),
           timeZone: TimeZone.make("UTC"),
         },
         queueId: null,
@@ -404,18 +406,17 @@ const wave = Effect.gen(function* () {
     toldOnce("post.scheduled", postId),
   );
   const signature = delivered[0];
-  const mac =
-    signature === undefined
-      ? ""
-      : Base64.encode(
-          yield* hmacSha256(
-            Result.getOrElse(
-              Base64.decodeLenient(secret.replace(/^whsec_/u, "")),
-              () => new Uint8Array(),
-            ),
-            `${signature.headers["webhook-id"]}.${signature.headers["webhook-timestamp"]}.${signature.body}`,
-          ),
-        );
+  let mac = "";
+  if (signature !== undefined) {
+    const digest = yield* hmacSha256(
+      Result.getOrElse(
+        Base64.decodeLenient(secret.replace(/^whsec_/u, "")),
+        () => new Uint8Array(),
+      ),
+      `${signature.headers["webhook-id"]}.${signature.headers["webhook-timestamp"]}.${signature.body}`,
+    );
+    mac = Base64.encode(digest);
+  }
   yield* check(
     "wave: the delivery is signed with the endpoint's secret",
     (signature?.headers["webhook-signature"] ?? "").split(" ").includes(`v1,${mac}`),
@@ -458,7 +459,8 @@ const wave = Effect.gen(function* () {
     const answered = yield* replies;
 
     const analytics = yield* AnalyticsApi.Client;
-    const today = calendarDayOf(yield* DateTime.now);
+    const now = yield* DateTime.now;
+    const today = calendarDayOf(now);
     const tracked = yield* waitFor(
       analytics.Posts({ from: today, to: today }, { headers }),
       (page) => page.posts.some((row) => row.targetId === targetId),
@@ -502,7 +504,8 @@ const wave = Effect.gen(function* () {
       }
     ).posts.filter((each) => each.title === `A synthetic article ${run}`).length;
 
-    const account = String(yield* Clock.currentTimeMillis).slice(-9);
+    const currentMillis = yield* Clock.currentTimeMillis;
+    const account = String(currentMillis).slice(-9);
     const signedIn = yield* json("POST", "/test/ads/connect", headers, {
       workspaceId,
       userId: owner.userId,
@@ -537,6 +540,7 @@ const wave = Effect.gen(function* () {
       allowed,
     );
     const ads = yield* AdsApi.Client;
+    const boostNow = yield* DateTime.now;
     const refused = yield* ads
       .RequestBoost(
         {
@@ -547,7 +551,7 @@ const wave = Effect.gen(function* () {
           budget: { _tag: "Lifetime", amount: 2_000 },
           currency: eur,
           startsAt: null,
-          endsAt: DateTime.add(yield* DateTime.now, { days: 3 }),
+          endsAt: DateTime.add(boostNow, { days: 3 }),
           targeting: { countries: ["CA"], ageMin: 18, ageMax: 65 },
           specialAdCategory: "none",
           beneficiary: null,

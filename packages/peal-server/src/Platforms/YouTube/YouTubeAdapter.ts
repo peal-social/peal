@@ -287,7 +287,8 @@ export const youtubeAdapter = (settings: YouTubeSettings) =>
         if (isQuotaSpent(failed)) yield* exhaustToday(quota, bucket, allowance);
         if (failed._tag !== "Answered")
           return yield* Unavailable.make({ code: "unreadableAnswer" });
-        return yield* refusalOf(failed, yield* DateTime.now);
+        const now = yield* DateTime.now;
+        return yield* refusalOf(failed, now);
       });
 
     // --- Signing in -------------------------------------------------------
@@ -600,12 +601,10 @@ export const youtubeAdapter = (settings: YouTubeSettings) =>
         // The video exists whatever the journal says: a resume would ask the session.
         yield* journal.made(call.idempotencyKey, video.id).pipe(Effect.ignore);
         const live = yield* processed(call.grant.secret, video, chosen);
-        return yield* withThumbnail(
-          call,
-          chosen,
-          live,
-          yield* journal.find(call.idempotencyKey).pipe(Effect.orElseSucceed(Option.none)),
-        );
+        const entry = yield* journal
+          .find(call.idempotencyKey)
+          .pipe(Effect.orElseSucceed(Option.none));
+        return yield* withThumbnail(call, chosen, live, entry);
       });
 
     /**
@@ -683,14 +682,15 @@ export const youtubeAdapter = (settings: YouTubeSettings) =>
               ? yield* upload(call, file, session.value, asked.next)
               : asked;
         } else {
-          standing = yield* upload(call, file, yield* openSession(call, chosen, file), 0);
+          const opened = yield* openSession(call, chosen, file);
+          standing = yield* upload(call, file, opened, 0);
         }
         const settled = yield* settle(standing);
         if (settled !== "Expired") return settled;
         if (yield* finalSent()) return { _tag: "Unknown", reason: "noResponse" } as const;
-        const again = yield* settle(
-          yield* upload(call, file, yield* openSession(call, chosen, file), 0),
-        );
+        const retrySession = yield* openSession(call, chosen, file);
+        const retryStanding = yield* upload(call, file, retrySession, 0);
+        const again = yield* settle(retryStanding);
 
         return again === "Expired" ? ({ _tag: "Unknown", reason: "noResponse" } as const) : again;
       });
@@ -735,7 +735,8 @@ export const youtubeAdapter = (settings: YouTubeSettings) =>
           return { _tag: "Unknown", reason: "unreadableResponse" } as const;
         // YouTube failed on the comment itself: it may be there.
         if (failed.status >= 500) return { _tag: "Unknown", reason: "noResponse" } as const;
-        return yield* refusalOf(failed, yield* DateTime.now);
+        const now = yield* DateTime.now;
+        return yield* refusalOf(failed, now);
       });
 
     /**

@@ -59,7 +59,8 @@ const route = <T, A>(
 ) =>
   Effect.gen(function* () {
     const request = yield* HttpServerRequest;
-    const decoded = decode(yield* request.text.pipe(Effect.orElseSucceed(() => "")));
+    const text = yield* request.text.pipe(Effect.orElseSucceed(() => ""));
+    const decoded = decode(text);
     if (Option.isNone(decoded)) return answer(400, { _tag: "BadRequest" });
     const authenticator = yield* Authenticator;
     const actor = yield* authenticator

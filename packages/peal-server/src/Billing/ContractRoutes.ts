@@ -114,7 +114,8 @@ const passes = (captcha: Option.Option<Captcha>, token: string | undefined) =>
                 }),
               ),
             );
-            const answer = yield* Schema.decodeUnknownEffect(TurnstileAnswer)(yield* response.json);
+            const rawAnswer = yield* response.json;
+            const answer = yield* Schema.decodeUnknownEffect(TurnstileAnswer)(rawAnswer);
 
             return answer.success === true;
           }).pipe(
@@ -257,7 +258,8 @@ const routesWith = (enabled: boolean) =>
             const day = form.value.desiredOn ?? null;
             const desiredAt = day === null ? Option.some(null) : endOfDay(day);
             if (Option.isNone(desiredAt)) return refused(400, "InvalidRequest");
-            const requestId = ContractRequestId.make(yield* randomUuid);
+            const rawRequestId = yield* randomUuid;
+            const requestId = ContractRequestId.make(rawRequestId);
             const billing = yield* BillingInternalApi.Client;
             const links = yield* RequestLinks;
             // Sealed under the request's own key as it reaches the model, and counted by a pseudonym.

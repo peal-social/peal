@@ -112,18 +112,14 @@ describe("connecting ad accounts through a sign-in", () => {
         const other = yield* signInAs(
           member(workspaceId, ownerPermissions, UserId.make("user-other"), session),
         );
-        assert.strictEqual(
-          yield* tagOf(
-            other.callback(Headers.empty, "meta", { state, code: "synthetic-code", error: null }),
-          ),
-          "SignInFailed",
+        const otherError = yield* tagOf(
+          other.callback(Headers.empty, "meta", { state, code: "synthetic-code", error: null }),
         );
-        assert.strictEqual(
-          yield* tagOf(
-            signIn.callback(Headers.empty, "meta", { state, code: "synthetic-code", error: null }),
-          ),
-          "SignInFailed",
+        assert.strictEqual(otherError, "SignInFailed");
+        const replayError = yield* tagOf(
+          signIn.callback(Headers.empty, "meta", { state, code: "synthetic-code", error: null }),
         );
+        assert.strictEqual(replayError, "SignInFailed");
 
         const again =
           new URL((yield* signIn.start(Headers.empty, "meta")).url).searchParams.get("state") ?? "";
@@ -142,15 +138,13 @@ describe("connecting ad accounts through a sign-in", () => {
             connectable: true,
           },
         ]);
-        assert.strictEqual(
-          yield* tagOf(
-            signIn.choose(Headers.empty, "meta", {
-              selection: listing.selection,
-              picked: ["meta:9999"],
-            }),
-          ),
-          "NotOffered",
+        const chooseError = yield* tagOf(
+          signIn.choose(Headers.empty, "meta", {
+            selection: listing.selection,
+            picked: ["meta:9999"],
+          }),
         );
+        assert.strictEqual(chooseError, "NotOffered");
 
         const again2 =
           new URL((yield* signIn.start(Headers.empty, "meta")).url).searchParams.get("state") ?? "";
@@ -198,17 +192,17 @@ describe("connecting ad accounts through a sign-in", () => {
             keyId: "key-synthetic",
           }),
         );
-        assert.strictEqual(yield* tagOf(viaKey.start(Headers.empty, "meta")), "PersonRequired");
+        const apiKeyError = yield* tagOf(viaKey.start(Headers.empty, "meta"));
+        assert.strictEqual(apiKeyError, "PersonRequired");
         const owner = yield* signInAs(member(workspaceId, ownerPermissions, "user-owner", session));
         const state =
           new URL((yield* owner.start(Headers.empty, "meta")).url).searchParams.get("state") ?? "";
-        assert.strictEqual(
-          yield* tagOf(
-            owner.callback(Headers.empty, "meta", { state, code: null, error: "access_denied" }),
-          ),
-          "SignInFailed",
+        const deniedError = yield* tagOf(
+          owner.callback(Headers.empty, "meta", { state, code: null, error: "access_denied" }),
         );
-        assert.strictEqual(yield* tagOf(owner.start(Headers.empty, "google")), null);
+        assert.strictEqual(deniedError, "SignInFailed");
+        const googleStartError = yield* tagOf(owner.start(Headers.empty, "google"));
+        assert.strictEqual(googleStartError, null);
       }).pipe(Effect.scoped, Effect.provide(signedInWorld())),
     60_000,
   );
@@ -222,29 +216,28 @@ describe("the operator's ads settings", () => {
 
   it.effect("off unless set, Meta unless the networks are named, and Google Ads never spends", () =>
     Effect.gen(function* () {
-      assert.deepStrictEqual(yield* read({}), Exit.succeed(modesOf({})));
-      assert.deepStrictEqual(yield* read({ PEAL_ADS: " " }), Exit.succeed(modesOf({})));
+      const unset = yield* read({});
+      assert.deepStrictEqual(unset, Exit.succeed(modesOf({})));
+      const blank = yield* read({ PEAL_ADS: " " });
+      assert.deepStrictEqual(blank, Exit.succeed(modesOf({})));
+      const defaultSpend = yield* read({ PEAL_ADS: "spend" });
+      assert.deepStrictEqual(defaultSpend, Exit.succeed(modesOf({ meta: "spend" })));
+      const googleAndMeta = yield* read({ PEAL_ADS: "spend", PEAL_ADS_NETWORKS: "google, meta" });
       assert.deepStrictEqual(
-        yield* read({ PEAL_ADS: "spend" }),
-        Exit.succeed(modesOf({ meta: "spend" })),
-      );
-      assert.deepStrictEqual(
-        yield* read({ PEAL_ADS: "spend", PEAL_ADS_NETWORKS: "google, meta" }),
+        googleAndMeta,
         Exit.succeed(modesOf({ meta: "spend", google: "read" })),
       );
-      assert.deepStrictEqual(
-        yield* read({ PEAL_ADS: "read", PEAL_ADS_NETWORKS: "google" }),
-        Exit.succeed(modesOf({ google: "read" })),
-      );
+      const googleOnly = yield* read({ PEAL_ADS: "read", PEAL_ADS_NETWORKS: "google" });
+      assert.deepStrictEqual(googleOnly, Exit.succeed(modesOf({ google: "read" })));
     }),
   );
 
   it.effect("anything else stops the server", () =>
     Effect.gen(function* () {
-      assert.isTrue(Exit.isFailure(yield* read({ PEAL_ADS: "maybe" })));
-      assert.isTrue(
-        Exit.isFailure(yield* read({ PEAL_ADS: "read", PEAL_ADS_NETWORKS: "meta,unknownnet" })),
-      );
+      const badMode = yield* read({ PEAL_ADS: "maybe" });
+      assert.isTrue(Exit.isFailure(badMode));
+      const badNetwork = yield* read({ PEAL_ADS: "read", PEAL_ADS_NETWORKS: "meta,unknownnet" });
+      assert.isTrue(Exit.isFailure(badNetwork));
     }),
   );
 });
@@ -384,7 +377,8 @@ describe("ads sweep vs forgetting", () => {
         assert.strictEqual(ran.read, 0);
 
         // Must NOT resurrect the forgotten account in sweeps, campaigns, or facts.
-        assert.notInclude(yield* insights.due(new Date("2999-01-01T00:00:00Z"), 100), adAccountId);
+        const dueAfterSweep = yield* insights.due(new Date("2999-01-01T00:00:00Z"), 100);
+        assert.notInclude(dueAfterSweep, adAccountId);
         assert.deepStrictEqual(
           (yield* insights.campaigns(adAccountId, { after: null, take: 10 })).entries,
           [],
@@ -414,12 +408,14 @@ describe("ads sweep vs forgetting", () => {
 
         // Inject a stale sweep row (e.g. from an out-of-order schedule or pre-fix resurrection).
         yield* insights.schedule(workspaceId, adAccountId, now);
-        assert.include(yield* insights.due(now, 100), adAccountId);
+        const dueBeforeSweep = yield* insights.due(now, 100);
+        assert.include(dueBeforeSweep, adAccountId);
 
         const ran = yield* sweep(now);
         assert.strictEqual(ran.read, 0);
         // Must be deleted rather than rescheduled 5 minutes later.
-        assert.notInclude(yield* insights.due(new Date("2999-01-01T00:00:00Z"), 100), adAccountId);
+        const dueAfterSweep = yield* insights.due(new Date("2999-01-01T00:00:00Z"), 100);
+        assert.notInclude(dueAfterSweep, adAccountId);
       }).pipe(Effect.scoped, Effect.provide(world("memory"))),
     30_000,
   );
@@ -493,14 +489,14 @@ describe("ads sweep vs forgetting", () => {
             const err = Cause.squash(first.cause) as { readonly _tag?: string };
             assert.strictEqual(err._tag, "ConsistencyTimeout");
           }
-          assert.deepStrictEqual(yield* insights.due(new Date("2026-11-30T10:00:01Z"), 10), []);
+          const dueBeforeCatchUp = yield* insights.due(new Date("2026-11-30T10:00:01Z"), 10);
+          assert.deepStrictEqual(dueBeforeCatchUp, []);
 
           // Once AccountLedger catches up, retrying the delivery schedules the sweep row.
           caughtUp = true;
           yield* handle(trigger);
-          assert.deepStrictEqual(yield* insights.due(new Date("2026-11-30T10:00:01Z"), 10), [
-            adAccountId,
-          ]);
+          const dueAfterCatchUp = yield* insights.due(new Date("2026-11-30T10:00:01Z"), 10);
+          assert.deepStrictEqual(dueAfterCatchUp, [adAccountId]);
         }).pipe(
           Effect.provide([
             SyncingLive.pipe(

@@ -571,7 +571,8 @@ describe("credentials file lock and read safety", () => {
       const file = `${directory}/credentials.json`;
       const corrupt = '{"version":1,"servers":{broken';
       yield* fs.writeFileString(file, corrupt, { mode: 0o600 });
-      const expiresAt = DateTime.add(yield* DateTime.now, { hours: 1 });
+      const now = yield* DateTime.now;
+      const expiresAt = DateTime.add(now, { hours: 1 });
       let changeCalled = false;
 
       const exit = yield* changeFile((current) => {
@@ -615,7 +616,8 @@ describe("credentials file lock and read safety", () => {
         },
       });
       yield* baseFs.writeFileString(file, original, { mode: 0o600 });
-      const expiresAt = DateTime.add(yield* DateTime.now, { hours: 1 });
+      const now = yield* DateTime.now;
+      const expiresAt = DateTime.add(now, { hours: 1 });
       let changeCalled = false;
 
       const unreadableFs: FileSystem.FileSystem = {
@@ -668,7 +670,8 @@ describe("credentials file lock and read safety", () => {
       const fs = yield* FileSystem.FileSystem;
       const directory = yield* fs.makeTempDirectoryScoped();
       const file = `${directory}/credentials.json`;
-      const expiresAt = DateTime.add(yield* DateTime.now, { hours: 1 });
+      const now = yield* DateTime.now;
+      const expiresAt = DateTime.add(now, { hours: 1 });
 
       yield* changeFile((current) => [
         {

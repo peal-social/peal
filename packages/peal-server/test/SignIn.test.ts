@@ -378,8 +378,10 @@ describe("sign-up by invitation", () => {
         Memberships,
         MembershipsLive.pipe(Layer.provide(fakeAccess)),
       );
-      assert.isFalse(yield* memberships.invited(email, expiredId));
-      assert.isTrue(yield* memberships.invited(email, activeId));
+      const expiredInvited = yield* memberships.invited(email, expiredId);
+      assert.isFalse(expiredInvited);
+      const activeInvited = yield* memberships.invited(email, activeId);
+      assert.isTrue(activeInvited);
     }).pipe(Effect.provide(InviteeAddressesLive(inMemorySecret))),
   );
 });

@@ -100,7 +100,8 @@ Effect.gen(function* () {
     authorization: `Bearer ${yield* issueKey(url, owner, "Viewer", ["post:read"])}`,
   };
 
-  const today = DateTime.formatIsoDateUtc(yield* DateTime.now);
+  const now = yield* DateTime.now;
+  const today = DateTime.formatIsoDateUtc(now);
 
   const createBody = {
     workspaceId,

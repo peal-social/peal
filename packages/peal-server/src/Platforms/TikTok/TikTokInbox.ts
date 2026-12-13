@@ -982,10 +982,8 @@ export const tiktokInboxSettings: Effect.Effect<TikTokInboxSettings | null, Conf
   Effect.gen(function* () {
     const base = yield* tiktokSettings;
     if (base === null) return null;
-    const raw = Option.filter(
-      yield* Config.option(Config.String("TIKTOK_BUSINESS_API_BASE_URL")),
-      (value) => value.trim() !== "",
-    );
+    const configuredBaseUrl = yield* Config.option(Config.String("TIKTOK_BUSINESS_API_BASE_URL"));
+    const raw = Option.filter(configuredBaseUrl, (value) => value.trim() !== "");
     const apiBaseUrl = Option.getOrElse(raw, () => DEFAULT_API_BASE_URL).trim();
     const parsed = URL.parse(apiBaseUrl);
     if (parsed === null || (parsed.protocol !== "https:" && parsed.protocol !== "http:")) {

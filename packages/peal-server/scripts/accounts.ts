@@ -59,7 +59,8 @@ const signUp = (url: string, name: string) =>
         }),
       ),
     );
-    const body = yield* bodyOf(yield* response.text);
+    const text = yield* response.text;
+    const body = yield* bodyOf(text);
     const id = Option.flatMap(Schema.decodeUnknownOption(SignedUp)(body), (answer) =>
       Option.fromUndefinedOr(answer.user?.id),
     );
@@ -137,7 +138,8 @@ export const issueKey = (
         HttpClientRequest.bodyJsonUnsafe({ name, permissions }),
       ),
     );
-    const body = yield* bodyOf(yield* response.text);
+    const text = yield* response.text;
+    const body = yield* bodyOf(text);
     const key = Option.flatMap(Schema.decodeUnknownOption(Issued)(body), (answer) =>
       Option.fromUndefinedOr(answer.key),
     );

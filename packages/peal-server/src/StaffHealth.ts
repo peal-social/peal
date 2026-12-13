@@ -67,12 +67,13 @@ const health = Effect.gen(function* () {
   );
 
   const waiting = Object.entries(reconnecting?.accounts ?? {});
+  const configuredRelease = yield* release.pipe(Effect.orElseSucceed(() => Option.none<string>()));
+  const now = yield* DateTime.now;
+
   return answer(200, {
     ready,
-    release: Option.getOrNull(
-      yield* release.pipe(Effect.orElseSucceed(() => Option.none<string>())),
-    ),
-    checkedAt: DateTime.formatIso(yield* DateTime.now),
+    release: Option.getOrNull(configuredRelease),
+    checkedAt: DateTime.formatIso(now),
     cluster: facts,
     crons: cronsOf(),
     reconnecting: {

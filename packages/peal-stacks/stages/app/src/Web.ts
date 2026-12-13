@@ -121,9 +121,10 @@ export const Web = (after?: Output.Output<unknown>) =>
         Effect.orDie,
       ),
     });
-    const supportEnv = webSupportEnvironment(
-      yield* Config.option(Config.String("PEAL_CRISP_WEBSITE_ID")).pipe(Effect.orDie),
+    const crispWebsiteId = yield* Config.option(Config.String("PEAL_CRISP_WEBSITE_ID")).pipe(
+      Effect.orDie,
     );
+    const supportEnv = webSupportEnvironment(crispWebsiteId);
     const projectId = Option.isSome(posthogProjectId) ? posthogProjectId.value.trim() : "";
     const hasCliKey =
       Option.isSome(posthogCliKey) && Redacted.value(posthogCliKey.value).trim() !== "";

@@ -79,14 +79,17 @@ export const PartnerWorkspacesGroupLive = HttpApiBuilder.group(
               headers["idempotency-key"],
               payload,
             );
+            let workspaceId: WorkspaceId | undefined;
+            if (headers["idempotency-key"] !== undefined) {
+              const rawWorkspaceId = yield* keys.idOf("workspace");
+              workspaceId = WorkspaceId.make(rawWorkspaceId);
+            }
+
             return yield* createPartnerWorkspace(caller, {
               name: payload.name,
               externalId: payload.externalId ?? null,
               slug: payload.slug === undefined ? undefined : Slug.make(payload.slug),
-              workspaceId:
-                headers["idempotency-key"] === undefined
-                  ? undefined
-                  : WorkspaceId.make(yield* keys.idOf("workspace")),
+              workspaceId,
               commandId: keys.commandId,
             }).pipe(
               Effect.catch(

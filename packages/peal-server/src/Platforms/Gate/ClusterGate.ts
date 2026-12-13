@@ -149,7 +149,8 @@ export const makeClusterGate = <Name extends string, Id extends string, ENotTake
           hosted,
           Layer.effectDiscard(
             Effect.gen(function* () {
-              yield* Deferred.succeed(joined, yield* Sharding.Sharding);
+              const sharding = yield* Sharding.Sharding;
+              yield* Deferred.succeed(joined, sharding);
             }),
           ),
         );

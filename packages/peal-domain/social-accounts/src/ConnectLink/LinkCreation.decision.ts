@@ -38,8 +38,11 @@ export class LinkCreation extends Domain.Decision(CreateLink, {
     const actor = yield* memberWith(connectSocialAccounts, cmd.workspaceId);
     const chat = cmd.platforms.find(isChat);
     if (chat !== undefined) return yield* NotSupported.make({ platform: chat });
-    if (cmd.returnUrl !== null && !allowsReturnTo(yield* CurrentReturnOrigins, cmd.returnUrl)) {
-      return yield* ReturnUrlRefused.make({ returnUrl: cmd.returnUrl });
+    if (cmd.returnUrl !== null) {
+      const returnOrigins = yield* CurrentReturnOrigins;
+      if (!allowsReturnTo(returnOrigins, cmd.returnUrl)) {
+        return yield* ReturnUrlRefused.make({ returnUrl: cmd.returnUrl });
+      }
     }
     // A token's digest is never drawn twice; this is the same command again.
     if (link.state._tag !== "Absent") return [];

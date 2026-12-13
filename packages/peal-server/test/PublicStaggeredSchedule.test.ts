@@ -270,7 +270,8 @@ describe("public API staggered scheduling & PUT schedule ergonomics", () => {
         );
 
         // 2. Detach from the queue via `queueId: null` and add a staggered wall-clock target override!
-        const futureAt = DateTime.formatIso(DateTime.add(yield* DateTime.now, { days: 5 }));
+        const now = yield* DateTime.now;
+        const futureAt = DateTime.formatIso(DateTime.add(now, { days: 5 }));
         const detached = yield* call("PUT", `/api/v1/posts/${postId}`, auth, {
           content: { parts: [{ text: "Detached with staggered DST wallClock target" }] },
           targets: [

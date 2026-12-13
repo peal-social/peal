@@ -114,7 +114,8 @@ export const RecyclerLive = Recycler.toLayer(
       const postId = occurrencePostOf(ruleId, occurrence);
       let schedule: Schedule = { at: dueAt, timeZone: rule.timeZone };
       if (rule.queueId !== null) {
-        const queue = keptIn(yield* queues.get(Queue.ref(rule.queueId)), rule.workspaceId);
+        const queueState = yield* queues.get(Queue.ref(rule.queueId));
+        const queue = keptIn(queueState, rule.workspaceId);
         if (queue === undefined) return yield* end(ruleId, occurrence, "queueGone");
         // The queue's first free time at or after the due time.
         const slot = nextSlotOf(queue, postId, DateTime.subtract(dueAt, { milliseconds: 1 }));

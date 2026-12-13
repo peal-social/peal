@@ -104,6 +104,7 @@ export const PlacingsSlot = Layer.effect(
 export const fillPlacings = Layer.effectDiscard(
   Effect.gen(function* () {
     const placings = yield* Placings;
-    yield* placings.fill(yield* AdsInternalApi.Client);
+    const ads = yield* AdsInternalApi.Client;
+    yield* placings.fill(ads);
   }),
 );

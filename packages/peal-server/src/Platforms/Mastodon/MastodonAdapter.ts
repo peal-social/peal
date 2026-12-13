@@ -1008,7 +1008,9 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
               return Option.none<typeof Context.Type>();
             if (answered.status !== 200) return yield* readRefusal(answered);
 
-            return Option.some(yield* readAs(Context)(answered));
+            const context = yield* readAs(Context)(answered);
+
+            return Option.some(context);
           });
         const opens = (status: Status) =>
           status.in_reply_to_id === undefined || status.in_reply_to_id === null;
@@ -1044,7 +1046,8 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
     const readMessages = (secret: Secret, revisions: ReadonlyMap<string, string | null>) =>
       Effect.gen(function* () {
         const own = secret.account?.id ?? "";
-        const since = DateTime.subtractDuration(yield* DateTime.now, messagesKept);
+        const now = yield* DateTime.now;
+        const since = DateTime.subtractDuration(now, messagesKept);
         const conversations: Array<ReadConversation> = [];
         let path: string | null = `/api/v1/conversations?limit=${conversationPage}`;
         let listedWhole = true;

@@ -233,7 +233,8 @@ describe("ForgetAccount role check and legal hold ordering", () => {
         const accountState = yield* accounts.get(Account.ref(editor));
         assert.deepStrictEqual(accountState, { _tag: "Open" });
 
-        const closureView = Option.getOrUndefined(yield* closure.get(Account.ref(editor)));
+        const closureOption = yield* closure.get(Account.ref(editor));
+        const closureView = Option.getOrUndefined(closureOption);
         assert.strictEqual(closureView?._tag, "Refused");
         if (closureView?._tag === "Refused") {
           assert.strictEqual(closureView.reason, "lastOwner");
@@ -303,7 +304,8 @@ describe("ForgetAccount role check and legal hold ordering", () => {
         const accountAfterRefusal = yield* accounts.get(Account.ref(owner));
         assert.deepStrictEqual(accountAfterRefusal, { _tag: "Open" });
 
-        const closureAfterRefusal = Option.getOrUndefined(yield* closure.get(Account.ref(owner)));
+        const closureOptionAfterRefusal = yield* closure.get(Account.ref(owner));
+        const closureAfterRefusal = Option.getOrUndefined(closureOptionAfterRefusal);
         assert.strictEqual(closureAfterRefusal?._tag, "Refused");
         if (closureAfterRefusal?._tag === "Refused") {
           assert.strictEqual(closureAfterRefusal.reason, "lastOwner");
@@ -327,7 +329,8 @@ describe("ForgetAccount role check and legal hold ordering", () => {
         const accountAfterRetry = yield* accounts.get(Account.ref(owner));
         assert.deepStrictEqual(accountAfterRetry, { _tag: "Closed" });
 
-        const closureAfterRetry = Option.getOrUndefined(yield* closure.get(Account.ref(owner)));
+        const closureOptionAfterRetry = yield* closure.get(Account.ref(owner));
+        const closureAfterRetry = Option.getOrUndefined(closureOptionAfterRetry);
         assert.strictEqual(closureAfterRetry?._tag, "Closed");
 
         const wsAfterRetry = yield* workspaces.get(ws);

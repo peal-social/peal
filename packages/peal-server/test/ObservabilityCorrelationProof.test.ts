@@ -325,19 +325,23 @@ describe("End-to-end correlated observability proof", () => {
               payload,
               signed(payload, webhookSecret),
             );
-          assert.deepStrictEqual(yield* deliver(subPayload), {
+          const subFirst = yield* deliver(subPayload);
+          assert.deepStrictEqual(subFirst, {
             status: 200,
             outcome: "subscription",
           });
-          assert.deepStrictEqual(yield* deliver(subPayload), {
+          const subReplay = yield* deliver(subPayload);
+          assert.deepStrictEqual(subReplay, {
             status: 200,
             outcome: "subscription",
           });
-          assert.deepStrictEqual(yield* deliver(invoicePayload), {
+          const invoiceFirst = yield* deliver(invoicePayload);
+          assert.deepStrictEqual(invoiceFirst, {
             status: 200,
             outcome: "payment",
           });
-          assert.deepStrictEqual(yield* deliver(invoicePayload), {
+          const invoiceReplay = yield* deliver(invoicePayload);
+          assert.deepStrictEqual(invoiceReplay, {
             status: 200,
             outcome: "payment",
           });

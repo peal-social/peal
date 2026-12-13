@@ -47,9 +47,10 @@ if (import.meta.main) {
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
+    const migrations = yield* embedded;
     yield* fs.writeFileString(
       path.join(root, "src", "Migrations.generated.ts"),
-      render(yield* embedded),
+      render(migrations),
     );
   }).pipe(Effect.provide(NodeServices.layer), NodeRuntime.runMain);
 }

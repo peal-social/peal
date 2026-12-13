@@ -181,7 +181,11 @@ export const createPartnerWorkspace = Effect.fn(function* (
   },
 ) {
   const access = yield* AccessInternalApi.Client;
-  const workspaceId = input.workspaceId ?? WorkspaceId.make(yield* randomUuid);
+  let workspaceId = input.workspaceId;
+  if (workspaceId === undefined) {
+    const generatedId = yield* randomUuid;
+    workspaceId = WorkspaceId.make(generatedId);
+  }
   yield* access.AddCustomer(
     {
       partnerId: caller.partnerId,
@@ -281,7 +285,9 @@ const offboard = withScope("workspaces:delete", (caller) =>
     const params = yield* HttpRouter.params;
 
     const workspaceId = WorkspaceId.make(params["workspaceId"] ?? "");
-    return answer(202, yield* offboardPartnerWorkspace(caller, workspaceId));
+    const result = yield* offboardPartnerWorkspace(caller, workspaceId);
+
+    return answer(202, result);
   }),
 );
 

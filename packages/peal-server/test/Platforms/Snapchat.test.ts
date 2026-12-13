@@ -165,15 +165,13 @@ describe("Snapchat", () => {
         yield* withSnapchat({ profile: "none" }, ({ adapter }) =>
           Effect.gen(function* () {
             if (adapter.signIn._tag !== "Redirect") return assert.fail("a page");
-            assert.deepStrictEqual(
-              yield* adapter.signIn.complete({
-                code: "synthetic-code",
-                redirectUri,
-                kept: "",
-                server: null,
-              }),
-              [],
-            );
+            const reached = yield* adapter.signIn.complete({
+              code: "synthetic-code",
+              redirectUri,
+              kept: "",
+              server: null,
+            });
+            assert.deepStrictEqual(reached, []);
           }),
         );
         yield* withSnapchat({ profile: "forbidden" }, ({ adapter }) =>
@@ -203,7 +201,8 @@ describe("Snapchat", () => {
     () =>
       withSnapchat({}, ({ fake, adapter, call }) =>
         Effect.gen(function* () {
-          const outcome = yield* adapter.publish(yield* call("key-spotlight"));
+          const spotlightCall = yield* call("key-spotlight");
+          const outcome = yield* adapter.publish(spotlightCall);
           assert.deepStrictEqual(outcome, {
             _tag: "Live",
             platformPostId: "synthetic-spotlight-1",
@@ -238,12 +237,11 @@ describe("Snapchat", () => {
     () =>
       withSnapchat({}, ({ fake, adapter, call }) =>
         Effect.gen(function* () {
-          yield* adapter.publish(
-            yield* call("key-even", {
-              media: [{ assetId: evenClip, altText: "" }],
-              options: { platform: "snapchat", locale: "fr_FR" },
-            }),
-          );
+          const evenCall = yield* call("key-even", {
+            media: [{ assetId: evenClip, altText: "" }],
+            options: { platform: "snapchat", locale: "fr_FR" },
+          });
+          yield* adapter.publish(evenCall);
           const [object] = fake.media();
           if (object === undefined) return assert.fail("one media object");
           assert.deepStrictEqual(
@@ -267,9 +265,8 @@ describe("Snapchat", () => {
             { assetId: clip, altText: "" },
           ],
         ]) {
-          const refused = yield* adapter
-            .publish(yield* call("key-refused", { media }))
-            .pipe(Effect.flip);
+          const refusedCall = yield* call("key-refused", { media });
+          const refused = yield* adapter.publish(refusedCall).pipe(Effect.flip);
           assert.strictEqual(refused._tag, "MediaRefused");
         }
         assert.lengthOf(fake.media(), 0);
@@ -288,11 +285,13 @@ describe("Snapchat", () => {
             (request) => request.path.endsWith("/spotlights"),
             "loseAnswer",
           );
-          assert.deepStrictEqual(yield* adapter.publish(sent), {
+          const lostPublish = yield* adapter.publish(sent);
+          assert.deepStrictEqual(lostPublish, {
             _tag: "Unknown",
             reason: "noResponse",
           });
-          assert.deepStrictEqual(yield* adapter.resume(sent), {
+          const lostResume = yield* adapter.resume(sent);
+          assert.deepStrictEqual(lostResume, {
             _tag: "Unknown",
             reason: "noResponse",
           });
@@ -325,15 +324,15 @@ describe("Snapchat", () => {
         yield* withSnapchat({}, ({ fake, adapter, call }) =>
           Effect.gen(function* () {
             fake.revoke();
-            assert.strictEqual(
-              (yield* adapter.publish(yield* call("key-revoked")).pipe(Effect.flip))._tag,
-              "TokenRefused",
-            );
+            const revokedCall = yield* call("key-revoked");
+            const refused = yield* adapter.publish(revokedCall).pipe(Effect.flip);
+            assert.strictEqual(refused._tag, "TokenRefused");
           }),
         );
         yield* withSnapchat({ foreignPath: true }, ({ fake, adapter, call }) =>
           Effect.gen(function* () {
-            const refused = yield* adapter.publish(yield* call("key-foreign")).pipe(Effect.flip);
+            const foreignCall = yield* call("key-foreign");
+            const refused = yield* adapter.publish(foreignCall).pipe(Effect.flip);
             assert.strictEqual(
               refused._tag === "Unavailable" ? refused.code : null,
               "unexpectedPath",

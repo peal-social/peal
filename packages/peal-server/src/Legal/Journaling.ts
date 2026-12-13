@@ -182,7 +182,10 @@ export const journaling =
               content.has(options.rpc)
                 ? Effect.gen(function* () {
                     const exit = yield* Effect.exit(inner(effect, options));
-                    if (Exit.isSuccess(exit)) yield* keep(yield* CurrentActor, options.headers);
+                    if (Exit.isSuccess(exit)) {
+                      const actor = yield* CurrentActor;
+                      yield* keep(actor, options.headers);
+                    }
                     return yield* exit;
                   })
                 : inner(effect, options);

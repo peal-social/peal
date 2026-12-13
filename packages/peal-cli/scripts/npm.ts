@@ -42,7 +42,8 @@ const decodeManifest = Schema.decodeUnknownEffect(
 export const workspaceVersion = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const { path, root } = yield* located;
-  const manifest = yield* decodeManifest(yield* fs.readFileString(path.join(root, "package.json")));
+  const rawManifest = yield* fs.readFileString(path.join(root, "package.json"));
+  const manifest = yield* decodeManifest(rawManifest);
 
   return manifest.version;
 });

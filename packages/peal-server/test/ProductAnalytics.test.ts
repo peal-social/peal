@@ -496,7 +496,8 @@ describe("ProductAnalyticsSettings", () => {
 
   it.effect("is off without a key, and on PostHog's EU Cloud with one", () =>
     Effect.gen(function* () {
-      assert.isTrue(Option.isNone(yield* read({})));
+      const off = yield* read({});
+      assert.isTrue(Option.isNone(off));
       const on = yield* read({
         PEAL_POSTHOG_KEY: "phc_synthetic",
         PEAL_POSTHOG_EXCLUDED_IDS: `${userId}, ${workspaceId}`,

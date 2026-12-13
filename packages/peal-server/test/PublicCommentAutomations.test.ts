@@ -262,7 +262,8 @@ describe("public REST API /api/v1/comment-automations", () => {
           )
           .pipe(Effect.orDie);
 
-        const afterStart = DateTime.add(yield* DateTime.now, { seconds: 2 });
+        const startedAt = yield* DateTime.now;
+        const afterStart = DateTime.add(startedAt, { seconds: 2 });
         yield* fake.change(
           plantComments("ig-media-pub-1", [
             {
@@ -396,7 +397,8 @@ describe("public REST API /api/v1/comment-automations", () => {
         assert.deepStrictEqual(extRule.body.actions, ["like", "hide"]);
         assert.strictEqual(extRule.body.alsoMatchInDms, true);
 
-        const extAfter = DateTime.add(yield* DateTime.now, { seconds: 2 });
+        const extStartedAt = yield* DateTime.now;
+        const extAfter = DateTime.add(extStartedAt, { seconds: 2 });
         yield* fake.change(
           plantComments(extPlatformPostId, [
             {

@@ -116,7 +116,9 @@ export const findServer = Effect.fn(function* ({ hostname, zone, projectId }: Se
 
   const id = matches[0]?.id;
   if (id === undefined) return undefined;
-  return attributesOf(yield* Dedibox.getServer({ zone, server_id: id }), zone);
+  const server = yield* Dedibox.getServer({ zone, server_id: id });
+
+  return attributesOf(server, zone);
 });
 
 export const ServerProvider = () =>

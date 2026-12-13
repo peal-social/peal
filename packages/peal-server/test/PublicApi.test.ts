@@ -45,7 +45,8 @@ const people = Effect.gen(function* () {
     "analytics:read",
     "audit-logs:read",
   ]);
-  const viewer = browser(yield* join(ws, "viewer", "viewer"), ws);
+  const viewerMember = yield* join(ws, "viewer", "viewer");
+  const viewer = browser(viewerMember, ws);
 
   return { owner, admin, viewer };
 });
@@ -102,7 +103,8 @@ describe("the public API, in the contract's shapes", () => {
         workspaceId: ws,
       });
       yield* follow(code1, human);
-      const today = calendarDayOf(yield* DateTime.now);
+      const now = yield* DateTime.now;
+      const today = calendarDayOf(now);
       const list = yield* eventually(
         call(HttpClientRequest.get("/api/v1/links"), admin),
         ({ body }) =>
@@ -135,7 +137,8 @@ describe("the public API, in the contract's shapes", () => {
       const missing = yield* call(HttpClientRequest.get("/api/v1/links/Zzz0000"), admin);
       assert.strictEqual(missing.status, 404);
       yield* openWorkspace("ws-2");
-      const outsider = browser(yield* join("ws-2", "viewer", "outsider"), "ws-2");
+      const outsiderMember = yield* join("ws-2", "viewer", "outsider");
+      const outsider = browser(outsiderMember, "ws-2");
       const stranger = yield* call(HttpClientRequest.get(`/api/v1/links/${code1}`), outsider);
       assert.strictEqual(stranger.status, 404);
     }).pipe(Effect.provide(served())),

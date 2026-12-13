@@ -55,30 +55,27 @@ describe("the quota ledger", () => {
       });
       yield* ledger.prune({ bucketPrefix: "connect.secret:", before: "2026-12-01T09" });
       // The pruned hour has room again; the kept one and the other bucket do not.
-      assert.isTrue(
-        yield* ledger.spend({
-          bucket: "connect.secret:ws",
-          day: "2026-12-01T08",
-          units: 1,
-          allowance: 1,
-        }),
-      );
-      assert.isFalse(
-        yield* ledger.spend({
-          bucket: "connect.secret:ws",
-          day: "2026-12-01T10",
-          units: 1,
-          allowance: 1,
-        }),
-      );
-      assert.isFalse(
-        yield* ledger.spend({
-          bucket: "linkedin.comments.app",
-          day: "2026-11-01",
-          units: 1,
-          allowance: 1,
-        }),
-      );
+      const prunedHour = yield* ledger.spend({
+        bucket: "connect.secret:ws",
+        day: "2026-12-01T08",
+        units: 1,
+        allowance: 1,
+      });
+      assert.isTrue(prunedHour);
+      const keptHour = yield* ledger.spend({
+        bucket: "connect.secret:ws",
+        day: "2026-12-01T10",
+        units: 1,
+        allowance: 1,
+      });
+      assert.isFalse(keptHour);
+      const otherBucket = yield* ledger.spend({
+        bucket: "linkedin.comments.app",
+        day: "2026-11-01",
+        units: 1,
+        allowance: 1,
+      });
+      assert.isFalse(otherBucket);
     }).pipe(Effect.provide(MemoryQuotaLedger)),
   );
 });

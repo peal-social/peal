@@ -91,9 +91,8 @@ describe("Pinterest", () => {
     () =>
       Effect.gen(function* () {
         const { pinterest, adapter, reached } = yield* setUp;
-        const outcome = yield* adapter.publish(
-          yield* callOf(reached.secret, "key-image", { options: onBoard }),
-        );
+        const call = yield* callOf(reached.secret, "key-image", { options: onBoard });
+        const outcome = yield* adapter.publish(call);
         assert.strictEqual(outcome._tag, "Live");
         const [pin] = pinterest.pins();
         assert.deepStrictEqual(pin?.body["media_source"], {
@@ -112,16 +111,17 @@ describe("Pinterest", () => {
   it.effect("a Pin without a board, or without a file, is refused before anything is sent", () =>
     Effect.gen(function* () {
       const { pinterest, adapter, reached } = yield* setUp;
-      const noBoard = yield* adapter
-        .publish(yield* callOf(reached.secret, "key-noboard"))
-        .pipe(Effect.flip);
+      const noBoardCall = yield* callOf(reached.secret, "key-noboard");
+      const noBoard = yield* adapter.publish(noBoardCall).pipe(Effect.flip);
       assert.deepStrictEqual(
         [noBoard._tag, "code" in noBoard ? noBoard.code : null],
         ["ContentRefused", "boardMissing"],
       );
-      const noFile = yield* adapter
-        .publish(yield* callOf(reached.secret, "key-nofile", { media: [], options: onBoard }))
-        .pipe(Effect.flip);
+      const noFileCall = yield* callOf(reached.secret, "key-nofile", {
+        media: [],
+        options: onBoard,
+      });
+      const noFile = yield* adapter.publish(noFileCall).pipe(Effect.flip);
       assert.deepStrictEqual(
         [noFile._tag, "code" in noFile ? noFile.code : null],
         ["MediaRefused", "mediaRequired"],
@@ -136,12 +136,11 @@ describe("Pinterest", () => {
       Effect.gen(function* () {
         const { pinterest, adapter, reached } = yield* setUp;
         pinterest.processFor(2);
-        const outcome = yield* adapter.publish(
-          yield* callOf(reached.secret, "key-video", {
-            media: [{ assetId: video, altText: "" }],
-            options: { ...onBoard, coverSecond: 2 },
-          }),
-        );
+        const call = yield* callOf(reached.secret, "key-video", {
+          media: [{ assetId: video, altText: "" }],
+          options: { ...onBoard, coverSecond: 2 },
+        });
+        const outcome = yield* adapter.publish(call);
         assert.strictEqual(outcome._tag, "Live");
         const [uploaded] = [...pinterest.media().values()];
         assert.isAbove(uploaded?.uploaded ?? 0, 5 * 1024 * 1024);
@@ -159,13 +158,12 @@ describe("Pinterest", () => {
       Effect.gen(function* () {
         const { pinterest, adapter, reached, files } = yield* setUp;
         pinterest.processFor(1);
+        const call = yield* callOf(reached.secret, "key-streamed", {
+          media: [{ assetId: video, altText: "" }],
+          options: onBoard,
+        });
         const outcome = yield* adapter
-          .publish(
-            yield* callOf(reached.secret, "key-streamed", {
-              media: [{ assetId: video, altText: "" }],
-              options: onBoard,
-            }),
-          )
+          .publish(call)
           .pipe(Effect.provideService(UploadChunk, 1024 * 1024));
         assert.strictEqual(outcome._tag, "Live");
         const [uploaded] = [...pinterest.media().values()];
@@ -180,11 +178,10 @@ describe("Pinterest", () => {
   it.effect("a board that is not the account's is Pinterest's refusal, its code kept", () =>
     Effect.gen(function* () {
       const { adapter, reached } = yield* setUp;
-      const refused = yield* adapter
-        .publish(
-          yield* callOf(reached.secret, "key-board", { options: { ...onBoard, boardId: "9" } }),
-        )
-        .pipe(Effect.flip);
+      const call = yield* callOf(reached.secret, "key-board", {
+        options: { ...onBoard, boardId: "9" },
+      });
+      const refused = yield* adapter.publish(call).pipe(Effect.flip);
       assert.deepStrictEqual(
         [refused._tag, "code" in refused ? refused.code : null],
         ["ContentRefused", "pinterest2001"],
@@ -203,7 +200,8 @@ describe("Pinterest", () => {
           (request) => request.method === "POST" && request.path === "/v5/pins",
           "loseAnswer",
         );
-        assert.deepStrictEqual(yield* adapter.publish(call), {
+        const lost = yield* adapter.publish(call);
+        assert.deepStrictEqual(lost, {
           _tag: "Unknown",
           reason: "noResponse",
         });
@@ -257,9 +255,10 @@ describe("Pinterest", () => {
             server: null,
           });
           if (reached === undefined) return assert.fail("one account reached");
-          const outcome = yield* adapter
-            .publish(yield* callOf(reached.secret, `key-redirect-${status}`, { options: onBoard }))
-            .pipe(Effect.result);
+          const call = yield* callOf(reached.secret, `key-redirect-${status}`, {
+            options: onBoard,
+          });
+          const outcome = yield* adapter.publish(call).pipe(Effect.result);
           assert.isFalse(outcome._tag === "Success" && outcome.success._tag === "Live");
           assert.deepStrictEqual(elsewhere, []);
         }),
@@ -269,17 +268,18 @@ describe("Pinterest", () => {
   it.effect("deletes a Pin, and one already gone is alreadyGone", () =>
     Effect.gen(function* () {
       const { adapter, reached } = yield* setUp;
-      const live = yield* adapter.publish(
-        yield* callOf(reached.secret, "key-delete", { options: onBoard }),
-      );
+      const call = yield* callOf(reached.secret, "key-delete", { options: onBoard });
+      const live = yield* adapter.publish(call);
       if (live._tag !== "Live" || adapter.remove === undefined) return assert.fail("live");
       const change = {
         grant: grantOf(reached),
         platformPostId: live.platformPostId,
         resumed: false,
       };
-      assert.deepStrictEqual(yield* adapter.remove(change), { alreadyGone: false });
-      assert.deepStrictEqual(yield* adapter.remove(change), { alreadyGone: true });
+      const firstRemove = yield* adapter.remove(change);
+      assert.deepStrictEqual(firstRemove, { alreadyGone: false });
+      const secondRemove = yield* adapter.remove(change);
+      assert.deepStrictEqual(secondRemove, { alreadyGone: true });
     }),
   );
 
@@ -289,20 +289,14 @@ describe("Pinterest", () => {
       Effect.gen(function* () {
         const { pinterest, adapter, reached } = yield* setUp;
         pinterest.expire();
-        assert.strictEqual(
-          (yield* adapter
-            .publish(yield* callOf(reached.secret, "key-expired", { options: onBoard }))
-            .pipe(Effect.flip))._tag,
-          "TokenRefused",
-        );
+        const expiredCall = yield* callOf(reached.secret, "key-expired", { options: onBoard });
+        const expiredFailure = yield* adapter.publish(expiredCall).pipe(Effect.flip);
+        assert.strictEqual(expiredFailure._tag, "TokenRefused");
         if (adapter.renew === undefined) return assert.fail("Pinterest renews");
         const renewed = yield* adapter.renew(grantOf(reached));
-        assert.strictEqual(
-          (yield* adapter.publish(
-            yield* callOf(renewed.secret, "key-renewed", { options: onBoard }),
-          ))._tag,
-          "Live",
-        );
+        const renewedCall = yield* callOf(renewed.secret, "key-renewed", { options: onBoard });
+        const renewedOutcome = yield* adapter.publish(renewedCall);
+        assert.strictEqual(renewedOutcome._tag, "Live");
         assert.strictEqual(
           (yield* adapter.renew(grantOf(reached)).pipe(Effect.flip))._tag,
           "TokenRefused",
@@ -313,29 +307,27 @@ describe("Pinterest", () => {
   it.effect("reads a Pin's analytics and the account's counters; a Pin gone is missing", () =>
     Effect.gen(function* () {
       const { http, adapter, metrics, reached } = yield* setUp;
-      const live = yield* adapter.publish(
-        yield* callOf(reached.secret, "key-metrics", { options: onBoard }),
-      );
+      const call = yield* callOf(reached.secret, "key-metrics", { options: onBoard });
+      const live = yield* adapter.publish(call);
       if (live._tag !== "Live") return assert.fail("live");
       const read = { socialAccountId, secret: reached.secret, scopes: reached.scopes };
-      assert.deepStrictEqual(
-        yield* metrics.post({ ...read, platformPostId: live.platformPostId }),
-        {
-          _tag: "Counted",
-          metrics: {
-            likes: 11,
-            comments: 2,
-            shares: 6,
-            quotes: null,
-            impressions: 410,
-            clicks: null,
-            reach: null,
-            saves: 6,
-            views: null,
-          },
+      const counted = yield* metrics.post({ ...read, platformPostId: live.platformPostId });
+      assert.deepStrictEqual(counted, {
+        _tag: "Counted",
+        metrics: {
+          likes: 11,
+          comments: 2,
+          shares: 6,
+          quotes: null,
+          impressions: 410,
+          clicks: null,
+          reach: null,
+          saves: 6,
+          views: null,
         },
-      );
-      assert.deepStrictEqual(yield* metrics.post({ ...read, platformPostId: "123" }), {
+      });
+      const missing = yield* metrics.post({ ...read, platformPostId: "123" });
+      assert.deepStrictEqual(missing, {
         _tag: "Missing",
       });
       // No answer says nothing of the Pin: the read is put off, never failed.
@@ -378,29 +370,30 @@ describe("Pinterest", () => {
     () =>
       Effect.gen(function* () {
         const { adapter, reached } = yield* setUp;
-        assert.deepStrictEqual(
-          yield* adapter.lookup(grantOf(reached), { _tag: "PinterestBoards", cursor: null }),
-          {
-            _tag: "PinterestBoards",
-            boards: [{ id: "1001", name: "Synthetic board", privacy: "PUBLIC" }],
-            cursor: "synthetic-next",
-          },
-        );
-        assert.deepStrictEqual(
-          yield* adapter.lookup(grantOf(reached), {
-            _tag: "PinterestBoardSections",
-            boardId: "1001",
-            cursor: null,
-          }),
-          {
-            _tag: "PinterestBoardSections",
-            sections: [{ id: "2001", name: "Synthetic section" }],
-            cursor: null,
-          },
-        );
-        assert.isUndefined(
-          yield* adapter.lookup(grantOf(reached), { _tag: "YouTubePlaylists", cursor: null }),
-        );
+        const boards = yield* adapter.lookup(grantOf(reached), {
+          _tag: "PinterestBoards",
+          cursor: null,
+        });
+        assert.deepStrictEqual(boards, {
+          _tag: "PinterestBoards",
+          boards: [{ id: "1001", name: "Synthetic board", privacy: "PUBLIC" }],
+          cursor: "synthetic-next",
+        });
+        const sections = yield* adapter.lookup(grantOf(reached), {
+          _tag: "PinterestBoardSections",
+          boardId: "1001",
+          cursor: null,
+        });
+        assert.deepStrictEqual(sections, {
+          _tag: "PinterestBoardSections",
+          sections: [{ id: "2001", name: "Synthetic section" }],
+          cursor: null,
+        });
+        const unsupported = yield* adapter.lookup(grantOf(reached), {
+          _tag: "YouTubePlaylists",
+          cursor: null,
+        });
+        assert.isUndefined(unsupported);
       }),
   );
 });

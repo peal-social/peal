@@ -185,7 +185,8 @@ describe("ProductAnalytics correlation spine", () => {
         const [first, second] = events;
         assert.isDefined(first);
         assert.strictEqual(first.uuid, second?.uuid);
-        assert.strictEqual(first.uuid, yield* deterministicEventUuid("pub:evt_001"));
+        const expectedUuid = yield* deterministicEventUuid("pub:evt_001");
+        assert.strictEqual(first.uuid, expectedUuid);
 
         const props = first.properties;
         assert.strictEqual(props["$session_id"], consentedSessionId);

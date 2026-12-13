@@ -264,11 +264,8 @@ export const stripeContracts = (settings: StripeSettings) => {
         itemsOf(invoices, decodeInvoice).filter(({ amount_paid }) => amount_paid > 0),
         (invoice) =>
           Effect.gen(function* () {
-            const left = yield* refundableOf(
-              "describe",
-              invoice,
-              yield* notesOf("describe", invoice.id),
-            );
+            const notes = yield* notesOf("describe", invoice.id);
+            const left = yield* refundableOf("describe", invoice, notes);
 
             return { ...invoice, left };
           }),
@@ -350,7 +347,8 @@ export const stripeContracts = (settings: StripeSettings) => {
             );
             const invoice = decodeInvoice(answered);
             if (Option.isNone(invoice)) return yield* unreadable("credit");
-            const credited = Math.min(amount, yield* refundableOf("credit", invoice.value, notes));
+            const refundable = yield* refundableOf("credit", invoice.value, notes);
+            const credited = Math.min(amount, refundable);
             if (credited <= 0) return { credited: 0 };
             return yield* CreateCreditNote({
               invoice: invoiceId,

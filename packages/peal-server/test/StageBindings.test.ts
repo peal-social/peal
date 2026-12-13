@@ -77,9 +77,8 @@ const boundValue = (process: Bound, name: string) =>
   Effect.gen(function* () {
     const output = process.env[name];
     if (output === undefined) return undefined;
-    const value = unpackEnvValue<unknown>(
-      Packed(yield* Output.evaluate(output, applied).pipe(Effect.orDie)),
-    );
+    const evaluated = yield* Output.evaluate(output, applied).pipe(Effect.orDie);
+    const value = unpackEnvValue<unknown>(Packed(evaluated));
 
     return Redacted.isRedacted(value) ? String(Redacted.value(value)) : String(value);
   });
@@ -146,20 +145,19 @@ describe("a server's stage's generated secrets, as a plan binds them", () => {
     () =>
       Effect.gen(function* () {
         const declared: Declared = {};
-        declared["Api"] = boundOf(
-          yield* Process(
-            "Api",
-            { main: "api.ts" },
-            serverStartUp(
-              Effect.gen(function* () {
-                declared["ApiObjects"] = yield* objectHost("ApiObjects");
-                yield* checks;
+        const apiProcess = yield* Process(
+          "Api",
+          { main: "api.ts" },
+          serverStartUp(
+            Effect.gen(function* () {
+              declared["ApiObjects"] = yield* objectHost("ApiObjects");
+              yield* checks;
 
-                return {};
-              }),
-            ),
+              return {};
+            }),
           ),
         );
+        declared["Api"] = boundOf(apiProcess);
         yield* assertGenerated(declared);
       }).pipe(planned),
   );
@@ -176,16 +174,15 @@ describe("a server's stage's generated secrets, as a plan binds them", () => {
           }),
         );
         // `cronJob`'s deploy branch: the jobs and the pool, under `whileDeployingServer`.
-        declared["Cron"] = boundOf(
-          yield* Process(
-            "Cron",
-            { main: "cron.ts" },
-            Effect.succeed({}).pipe(
-              Effect.provide(Layer.merge(jobs, RunnerSettings)),
-              whileDeployingServer,
-            ),
+        const cronProcess = yield* Process(
+          "Cron",
+          { main: "cron.ts" },
+          Effect.succeed({}).pipe(
+            Effect.provide(Layer.merge(jobs, RunnerSettings)),
+            whileDeployingServer,
           ),
         );
+        declared["Cron"] = boundOf(cronProcess);
         yield* assertGenerated(declared);
       }).pipe(planned),
   );

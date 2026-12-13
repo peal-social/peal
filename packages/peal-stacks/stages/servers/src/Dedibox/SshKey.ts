@@ -104,7 +104,8 @@ export const SshKeyProvider = () =>
       }),
       reconcile: Effect.fn(function* ({ news, output }) {
         // Observe: the project's keys now.
-        const found = matchingKey(yield* keysOf(news.projectId), news, output?.sshKeyId);
+        const existingKeys = yield* keysOf(news.projectId);
+        const found = matchingKey(existingKeys, news, output?.sshKeyId);
         if (found === undefined) {
           const made = yield* Iam.createSSHKey({
             name: news.name,

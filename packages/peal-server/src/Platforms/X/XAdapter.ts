@@ -652,7 +652,8 @@ export const xAdapter = (settings: XSettings) =>
     const resume = (call: PublishCall) =>
       Effect.gen(function* () {
         // No note: the call stopped before the post was sent, which is safe to send now.
-        if (Option.isNone(yield* notes.read(call.idempotencyKey))) return yield* publish(call);
+        const kept = yield* notes.read(call.idempotencyKey);
+        if (Option.isNone(kept)) return yield* publish(call);
         const listed = yield* recentOf(call.grant.secret, call.startedAt, call.replyTo !== null);
 
         const unknown: Outcome = { _tag: "Unknown", reason: "noResponse" };
@@ -752,7 +753,8 @@ export const xAdapter = (settings: XSettings) =>
     const findReply = (call: ReplyCall) =>
       Effect.gen(function* () {
         if (call.kind === "repost") return yield* reply(call);
-        if (Option.isNone(yield* notes.read(call.idempotencyKey))) return yield* reply(call);
+        const kept = yield* notes.read(call.idempotencyKey);
+        if (Option.isNone(kept)) return yield* reply(call);
         const listed = yield* recentOf(call.grant.secret, call.startedAt, true);
 
         const unknown: Outcome = { _tag: "Unknown", reason: "noResponse" };

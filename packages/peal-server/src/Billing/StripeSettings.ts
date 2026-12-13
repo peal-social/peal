@@ -49,13 +49,16 @@ export const stripeSettings: Effect.Effect<
   const apiKey = yield* Config.option(Config.Redacted("STRIPE_SECRET_KEY"));
 
   if (Option.isNone(apiKey)) return Option.none();
+  const apiUrl = yield* Config.String("STRIPE_API_URL").pipe(
+    Config.withDefault(Stripe.DEFAULT_API_BASE_URL),
+  );
+  const lookupKeyPrefix = yield* prefix;
+
   return Option.some({
     apiKey: apiKey.value,
-    apiUrl: yield* Config.String("STRIPE_API_URL").pipe(
-      Config.withDefault(Stripe.DEFAULT_API_BASE_URL),
-    ),
-    prefix: yield* prefix,
-    lookupKeys: catalogueLookupKeysOf(yield* prefix),
+    apiUrl,
+    prefix: lookupKeyPrefix,
+    lookupKeys: catalogueLookupKeysOf(lookupKeyPrefix),
     webhookSecret: yield* Config.option(Config.Redacted("STRIPE_WEBHOOK_SECRET")),
     meterWebhookSecret: yield* Config.option(Config.Redacted("STRIPE_METER_WEBHOOK_SECRET")),
     portalConfiguration: yield* Config.option(Config.String("STRIPE_PORTAL_CONFIGURATION")),

@@ -128,12 +128,13 @@ export const VisitLive = Visit.toLayer(
       if (!reviewable(post)) return yield* LinkClosed.make({ reason: closureOf(post) });
       const visitor = yield* Visitor;
       const status = post.status;
-      const ids = sees(link.access)
-        ? Option.match(yield* postThreads.get(link.postId).pipe(Effect.orDie), {
-            onNone: () => [],
-            onSome: (view) => view.threads,
-          })
-        : [];
+      const maybeThreads = sees(link.access)
+        ? yield* postThreads.get(link.postId).pipe(Effect.orDie)
+        : Option.none();
+      const ids = Option.match(maybeThreads, {
+        onNone: () => [],
+        onSome: (view) => view.threads,
+      });
       const read = yield* Effect.forEach(
         ids,
         (threadId) =>

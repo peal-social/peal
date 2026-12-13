@@ -34,7 +34,8 @@ describe("NoticeIndex dual-projection reconciliation (memory)", () => {
         yield* index.issue([earlier, later]);
         yield* index.address(earlier.noticeId, [user]);
         yield* index.address(later.noticeId, [user]);
-        assert.strictEqual(yield* index.unread(user), 1);
+        const unread = yield* index.unread(user);
+        assert.strictEqual(unread, 1);
         const page = yield* index.page(user, false, { after: undefined, take: 10 });
         assert.deepStrictEqual(
           page.entries.map((row) => [row.noticeId, row.read]),
@@ -54,7 +55,8 @@ describe("NoticeIndex dual-projection reconciliation (memory)", () => {
         yield* index.read(user, notice.noticeId);
         yield* index.issue([notice]);
         yield* index.address(notice.noticeId, [user]);
-        assert.strictEqual(yield* index.unread(user), 0);
+        const unread = yield* index.unread(user);
+        assert.strictEqual(unread, 0);
         const page = yield* index.page(user, false, { after: undefined, take: 10 });
         assert.deepStrictEqual(
           page.entries.map((row) => [row.noticeId, row.read]),
@@ -73,12 +75,14 @@ describe("NoticeIndex dual-projection reconciliation (memory)", () => {
         yield* index.forget(forgotten);
         yield* index.issue([notice]);
         yield* index.address(notice.noticeId, [forgotten, active]);
-        assert.strictEqual(yield* index.unread(forgotten), 0);
+        const forgottenUnread = yield* index.unread(forgotten);
+        assert.strictEqual(forgottenUnread, 0);
         assert.deepStrictEqual(
           (yield* index.page(forgotten, false, { after: undefined, take: 10 })).entries,
           [],
         );
-        assert.strictEqual(yield* index.unread(active), 1);
+        const activeUnread = yield* index.unread(active);
+        assert.strictEqual(activeUnread, 1);
       }),
     );
   });

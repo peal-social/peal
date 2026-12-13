@@ -220,10 +220,11 @@ export const devtoSite = (settings: DevToSettings) =>
             : yield* writes.withPermits(1)(
                 slot.pipe(Effect.andThen(write.pipe(Effect.ensuring(ended)))),
               );
-          const wait =
-            "status" in answer && answer.status === 429
-              ? retryAfterMillis(answer, yield* Clock.currentTimeMillis)
-              : null;
+          let wait: number | null = null;
+          if ("status" in answer && answer.status === 429) {
+            const now = yield* Clock.currentTimeMillis;
+            wait = retryAfterMillis(answer, now);
+          }
           if (wait === null || tries >= maxShortWaits || wait > Duration.toMillis(shortWaitLimit))
             return answer;
           yield* Effect.sleep(Duration.millis(wait));

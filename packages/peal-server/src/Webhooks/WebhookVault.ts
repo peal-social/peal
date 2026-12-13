@@ -156,7 +156,8 @@ export const WebhookVaultLive = Layer.effect(
       issueSecret: (endpointId) =>
         Effect.gen(function* () {
           const secret = `${secretPrefix}${Buffer.from(SecureRandom.randomBytesUnsafe(secretBytes)).toString("base64")}`;
-          const secretId = SecretId.make(yield* randomUuid);
+          const rawSecretId = yield* randomUuid;
+          const secretId = SecretId.make(rawSecretId);
           yield* rows.putSecret({
             secretId,
             endpointId,
@@ -175,7 +176,8 @@ export const WebhookVaultLive = Layer.effect(
           const current = (from === null ? [] : yield* rows.headers(from)).filter(
             (row) => row.endpointId === endpointId,
           );
-          const setId = HeaderSetId.make(yield* randomUuid);
+          const rawSetId = yield* randomUuid;
+          const setId = HeaderSetId.make(rawSetId);
           const createdAt = yield* DateTime.nowAsDate;
           const copied = (name: string) =>
             Option.match(

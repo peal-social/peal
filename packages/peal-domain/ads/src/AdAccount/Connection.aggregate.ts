@@ -42,8 +42,8 @@ export class Connection extends Domain.Aggregate(
     keyOf: (cmd) => cmd.connectionId,
     decide: {
       RecordSignIn: Effect.fn(function* (s, cmd) {
-        if (!reads(yield* CurrentModes, cmd.network))
-          return yield* AdsUnavailable.make({ network: cmd.network });
+        const modes = yield* CurrentModes;
+        if (!reads(modes, cmd.network)) return yield* AdsUnavailable.make({ network: cmd.network });
 
         if (s._tag === "SignedIn" && s.access === "working") return [];
         return [

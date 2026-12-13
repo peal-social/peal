@@ -520,7 +520,8 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
             "posts.create",
             payload,
           );
-          const postId = PostId.make(yield* keys.idOf("post"));
+          const rawPostId = yield* keys.idOf("post");
+          const postId = PostId.make(rawPostId);
           const resolved = yield* resolveInlineMedia(
             payload.content,
             workspaceId,
@@ -617,7 +618,8 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
               )
               .pipe(answer({ ...exists, ...scheduling, DuplicatePost }));
             if (inlineRecycling !== undefined) {
-              const ruleId = RecyclingRuleId.make(yield* keys.idOf("recycling-rule"));
+              const rawRuleId = yield* keys.idOf("recycling-rule");
+              const ruleId = RecyclingRuleId.make(rawRuleId);
               const recyclingOptions = {
                 ...options,
                 ...(options.commandId === undefined
@@ -978,7 +980,8 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
             params,
             params.postId,
           );
-          const postId = PostId.make(yield* keys.idOf("post"));
+          const rawPostId = yield* keys.idOf("post");
+          const postId = PostId.make(rawPostId);
           yield* publishing
             .CopyPost({ postId, fromPostId: PostId.make(params.postId), workspaceId }, options)
             .pipe(

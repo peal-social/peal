@@ -158,7 +158,8 @@ export const settleWithin = Duration.seconds(5);
  */
 export const settleStale = Effect.gen(function* () {
   const vault = yield* WebhookVault;
-  const endpointIds = yield* vault.unsettled(yield* cutoff, settledPerDraw);
+  const before = yield* cutoff;
+  const endpointIds = yield* vault.unsettled(before, settledPerDraw);
   yield* Effect.forEach(endpointIds, (endpointId) => reconcile(EndpointId.make(endpointId)), {
     concurrency: 1,
     discard: true,
@@ -191,7 +192,8 @@ export const settleAll = Effect.gen(function* () {
   let settledCount = 0;
   let inARow = 0;
   for (let round = 0; round < settleRounds; round += 1) {
-    const pending = yield* vault.unsettled(yield* cutoff, failed.size + settledPerRound);
+    const before = yield* cutoff;
+    const pending = yield* vault.unsettled(before, failed.size + settledPerRound);
     const endpointIds = pending.filter((endpointId) => !failed.has(endpointId));
     if (endpointIds.length === 0) {
       break;
@@ -285,7 +287,10 @@ export const createEndpoint = Effect.fn("Webhooks.createEndpoint")(function* (
   const vault = yield* WebhookVault;
   yield* checkValues(request.headers.map(({ value }) => value));
   yield* settleStale;
-  const endpointId = request.endpointId ?? EndpointId.make(yield* randomUuid);
+  const endpointId =
+    request.endpointId !== undefined
+      ? request.endpointId
+      : yield* Effect.map(randomUuid, (id) => EndpointId.make(id));
   const { secretId, secret } = yield* vault.issueSecret(endpointId);
   // An address the model refuses has no origin: its headers are not sealed, and the model says why.
   const origin = originOfInput(request.url);
@@ -339,8 +344,9 @@ export const rotateSecret = Effect.fn("Webhooks.rotateSecret")(function* (
   const { holdings } = yield* holdingsOf(request.endpointId);
   // Absent may be one the caller is creating at this moment: drawn, it is settled like any other.
   if (!isTheirs(holdings, request.workspaceId) && holdings.state !== "Absent") {
+    const unusedSecretId = yield* randomUuid;
     yield* webhooks.RotateSecret(
-      { ...request, secretId: SecretId.make(yield* randomUuid) },
+      { ...request, secretId: SecretId.make(unusedSecretId) },
       { headers, consistency: "strong" },
     );
     return yield* Effect.die(

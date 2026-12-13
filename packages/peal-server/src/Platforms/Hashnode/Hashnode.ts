@@ -614,7 +614,9 @@ export const hashnodeSite = (settings: HashnodeSettings) =>
         if (DateTime.isLessThan(now, DateTime.addDuration(siteCall.startedAt, cacheLife)))
           return yield* PlatformUnavailable.make({ code: "readCache" });
 
-        return asFind(yield* lookUp(siteCall, siteCall.since));
+        const outcome = yield* lookUp(siteCall, siteCall.since);
+
+        return asFind(outcome);
       });
 
     const update = (change: SiteChange) =>

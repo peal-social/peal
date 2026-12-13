@@ -204,7 +204,8 @@ export const RoundsLive = Layer.effect(
         const assistant = yield* internalAs(member);
         const ask = (poolId: WorkspaceId, day: string) =>
           Effect.gen(function* () {
-            const requestId = RequestId.make(yield* randomUuid);
+            const id = yield* randomUuid;
+            const requestId = RequestId.make(id);
             const reply = yield* assistant.OpenRequest(
               {
                 requestId,
@@ -218,7 +219,8 @@ export const RoundsLive = Layer.effect(
 
             return { requestId, reply };
           });
-        const today = calendarDayOf(yield* DateTime.now);
+        const now = yield* DateTime.now;
+        const today = calendarDayOf(now);
         const { requestId, reply } = yield* ask(member.workspaceId, today).pipe(
           Effect.catchTag("Outdated", ({ poolId, day }) => ask(poolId, day)),
           Effect.catch((rejection: { readonly _tag: string }) =>

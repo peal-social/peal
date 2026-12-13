@@ -406,7 +406,8 @@ export const erasureSlot = () => {
   const fill = Layer.effectDiscard(
     Effect.gen(function* () {
       const { impl } = yield* Slot;
-      yield* Deferred.succeed(impl, yield* erasureCalls);
+      const calls = yield* erasureCalls;
+      yield* Deferred.succeed(impl, calls);
     }),
   ).pipe(Layer.provide(slot));
   return { layer, fill };

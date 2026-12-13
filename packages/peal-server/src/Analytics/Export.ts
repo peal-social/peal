@@ -154,7 +154,9 @@ export const exportLines = (
           const next: Option.Option<typeof first> =
             page.cursor === null
               ? Option.none()
-              : Option.some(yield* analytics.Posts({ ...range, after: page.cursor }, { headers }));
+              : yield* analytics
+                  .Posts({ ...range, after: page.cursor }, { headers })
+                  .pipe(Effect.asSome);
 
           return [page.posts.map((row) => lineOf(kind, format, postCells(row))), next] as const;
         }),

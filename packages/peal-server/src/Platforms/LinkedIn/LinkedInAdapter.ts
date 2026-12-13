@@ -591,7 +591,8 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
         const image = value?.image ?? "";
         if (image === "") return yield* unreadable();
         const url = yield* uploadUrlOf(value?.uploadUrl, settings.api);
-        yield* put(http, secret.accessToken, url, yield* files.bytes(file)).pipe(
+        const imageBytes = yield* files.bytes(file);
+        yield* put(http, secret.accessToken, url, imageBytes).pipe(
           Effect.mapError(unanswered),
           Effect.flatMap(stored),
         );
@@ -842,7 +843,8 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
       Effect.gen(function* () {
         const unknown: Outcome = { _tag: "Unknown", reason: "noResponse" };
         // No note: the call stopped before the post was sent, which is safe to send now.
-        if (Option.isNone(yield* notes.read(call.idempotencyKey))) return yield* publish(call);
+        const note = yield* notes.read(call.idempotencyKey);
+        if (Option.isNone(note)) return yield* publish(call);
         const account = yield* accountOf(call.grant.secret);
         const sent = commentaryOf(call);
         if (!isOrganization(account) || sent.trim() === "") return unknown;
@@ -968,7 +970,8 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
         const unknown: Outcome = { _tag: "Unknown", reason: "noResponse" };
         const account = yield* accountOf(call.grant.secret);
         if (call.kind === "repost" || !isOrganization(account)) return unknown;
-        if (Option.isNone(yield* notes.read(call.idempotencyKey))) return yield* reply(call);
+        const note = yield* notes.read(call.idempotencyKey);
+        if (Option.isNone(note)) return yield* reply(call);
         const page = yield* listComments(
           http,
           settings,

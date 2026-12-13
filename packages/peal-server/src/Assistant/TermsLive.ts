@@ -111,10 +111,11 @@ export const TermsLive = Layer.effect(
           };
           return { terms: daily, claim: Option.none() };
         }
+        const now = yield* DateTime.now;
         const book = {
           workspaceId,
           customerId,
-          month: monthOf(yield* DateTime.now),
+          month: monthOf(now),
           meter: meterOf(use),
           units: 1,
         };

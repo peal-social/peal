@@ -104,8 +104,10 @@ describe("the outbound guard", () => {
 
   it.effect("refuses what is not HTTPS on the default port", () =>
     Effect.gen(function* () {
-      assert.strictEqual(yield* reasonOf("http://receiver.example/"), "notHttps");
-      assert.strictEqual(yield* reasonOf("https://receiver.example:8443/"), "notHttps");
+      const plainHttp = yield* reasonOf("http://receiver.example/");
+      assert.strictEqual(plainHttp, "notHttps");
+      const customPort = yield* reasonOf("https://receiver.example:8443/");
+      assert.strictEqual(customPort, "notHttps");
     }),
   );
 
@@ -113,27 +115,38 @@ describe("the outbound guard", () => {
     "refuses a host with any address that is not public, and literals inside the network",
     () =>
       Effect.gen(function* () {
-        assert.strictEqual(yield* reasonOf("https://inside.example/"), "notPublic");
-        assert.strictEqual(yield* reasonOf("https://mixed.example/"), "notPublic");
-        assert.strictEqual(yield* reasonOf("https://mapped.example/"), "notPublic");
-        assert.strictEqual(yield* reasonOf("https://127.0.0.1/"), "notPublic");
-        assert.strictEqual(yield* reasonOf("https://[::ffff:7f00:1]/"), "notPublic");
-        assert.strictEqual(yield* reasonOf("https://[::1]/"), "notPublic");
-        assert.strictEqual(yield* reasonOf("https://169.254.169.254/latest"), "notPublic");
+        const privateHost = yield* reasonOf("https://inside.example/");
+        assert.strictEqual(privateHost, "notPublic");
+        const mixedHost = yield* reasonOf("https://mixed.example/");
+        assert.strictEqual(mixedHost, "notPublic");
+        const mappedHost = yield* reasonOf("https://mapped.example/");
+        assert.strictEqual(mappedHost, "notPublic");
+        const loopbackV4 = yield* reasonOf("https://127.0.0.1/");
+        assert.strictEqual(loopbackV4, "notPublic");
+        const mappedLoopback = yield* reasonOf("https://[::ffff:7f00:1]/");
+        assert.strictEqual(mappedLoopback, "notPublic");
+        const loopbackV6 = yield* reasonOf("https://[::1]/");
+        assert.strictEqual(loopbackV6, "notPublic");
+        const linkLocal = yield* reasonOf("https://169.254.169.254/latest");
+        assert.strictEqual(linkLocal, "notPublic");
       }),
   );
 
   it.effect("refuses Peal's own origin, with or without a trailing dot", () =>
     Effect.gen(function* () {
-      assert.strictEqual(yield* reasonOf("https://app.peal.test/api/webhooks"), "ownServer");
-      assert.strictEqual(yield* reasonOf("https://APP.peal.test./api"), "ownServer");
+      const exactOrigin = yield* reasonOf("https://app.peal.test/api/webhooks");
+      assert.strictEqual(exactOrigin, "ownServer");
+      const trailingDot = yield* reasonOf("https://APP.peal.test./api");
+      assert.strictEqual(trailingDot, "ownServer");
     }),
   );
 
   it.effect("tells a name that does not exist from a lookup failing for now", () =>
     Effect.gen(function* () {
-      assert.strictEqual(yield* reasonOf("https://nowhere.example/"), "unknownHost");
-      assert.strictEqual(yield* reasonOf("https://broken.example/"), "lookupFailed");
+      const unknownHost = yield* reasonOf("https://nowhere.example/");
+      assert.strictEqual(unknownHost, "unknownHost");
+      const brokenHost = yield* reasonOf("https://broken.example/");
+      assert.strictEqual(brokenHost, "lookupFailed");
     }),
   );
 
@@ -141,7 +154,8 @@ describe("the outbound guard", () => {
     Effect.gen(function* () {
       const destination = yield* check("https://nas.home.example/feed.xml");
       assert.strictEqual(destination.address, "127.0.0.1");
-      assert.strictEqual(yield* reasonOf("http://nas.home.example/feed.xml"), "notHttps");
+      const insecureAllowed = yield* reasonOf("http://nas.home.example/feed.xml");
+      assert.strictEqual(insecureAllowed, "notHttps");
     }),
   );
 });
@@ -332,9 +346,11 @@ describe("the public HTTP client", () => {
           Effect.match({ onSuccess: () => "answered", onFailure: (failure) => failure._tag }),
         );
       // The allowed host resolves inside the network: it is the one the local server stands for.
-      assert.strictEqual(yield* send("https://nas.home.example/slow"), "OutboundTimedOut");
+      const slowOutcome = yield* send("https://nas.home.example/slow");
+      assert.strictEqual(slowOutcome, "OutboundTimedOut");
       assert.strictEqual(opened, 1);
-      assert.strictEqual(yield* send("https://inside.example/"), "OutboundRefused");
+      const insideOutcome = yield* send("https://inside.example/");
+      assert.strictEqual(insideOutcome, "OutboundRefused");
       assert.strictEqual(opened, 1);
     }).pipe(Effect.scoped),
   );

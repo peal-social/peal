@@ -57,9 +57,8 @@ export const writeBuildContext = (options: {
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const checksums = readChecksums(
-      yield* fs.readFileString(path.join(options.release, "SHA256SUMS")),
-    );
+    const checksumsText = yield* fs.readFileString(path.join(options.release, "SHA256SUMS"));
+    const checksums = readChecksums(checksumsText);
     yield* fs.makeDirectory(options.context, { recursive: true });
     for (const [arch, file] of Object.entries(executables)) {
       const bytes = yield* fs.readFile(path.join(options.release, file));

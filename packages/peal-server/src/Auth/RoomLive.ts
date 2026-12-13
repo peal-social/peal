@@ -40,7 +40,8 @@ export const BillingForRoomSlot = Layer.effect(
 export const fillBillingForRoom = Layer.effectDiscard(
   Effect.gen(function* () {
     const slot = yield* BillingForRoom;
-    yield* slot.fill(yield* BillingInternalApi.Client);
+    const billing = yield* BillingInternalApi.Client;
+    yield* slot.fill(billing);
   }),
 );
 

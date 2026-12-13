@@ -121,7 +121,8 @@ export const attachExternalThread = Effect.fn("Peal.Inbox.attachExternalThread")
   if (input.waitForRead !== false) {
     // Wait briefly for the runner's `ThreadRefresh` policy to record the initial read
     // (`Schedule` advances `nextReadAt` past `afterNudge`, or clears it if the thread ended).
-    const afterNudgeMs = DateTime.toEpochMillis(yield* DateTime.now);
+    const afterNudge = yield* DateTime.now;
+    const afterNudgeMs = DateTime.toEpochMillis(afterNudge);
     for (let attempt = 0; attempt < 120; attempt += 1) {
       const current = yield* threadIndex.get(threadId);
       if (

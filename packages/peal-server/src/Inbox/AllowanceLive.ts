@@ -39,7 +39,8 @@ export const InboxAllowanceLive = Allowance.toLayer(
     return {
       claim: ({ claimId, workspaceId, at }) =>
         Effect.gen(function* () {
-          yield* billing.ClaimUsage(yield* book(workspaceId, at), { commandId: claimId }).pipe(
+          const usage = yield* book(workspaceId, at);
+          yield* billing.ClaimUsage(usage, { commandId: claimId }).pipe(
             Effect.asVoid,
             // Billing's own refusal of the month; anything else is billing failing, a defect.
             Effect.catch((error) =>

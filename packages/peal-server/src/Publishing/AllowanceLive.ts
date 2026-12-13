@@ -114,8 +114,9 @@ export const PostClaimsLive = Layer.effect(
           return { _tag: "Granted" as const, month, fresh: false, round: row.value.round };
         }
         const round = Option.match(row, { onNone: () => 1, onSome: (held) => held.round + 1 });
+        const usage = yield* book(workspaceId, month);
         const claimed = yield* billing
-          .ClaimUsage(yield* book(workspaceId, month), { commandId: `posts:${claimId}#${round}` })
+          .ClaimUsage(usage, { commandId: `posts:${claimId}#${round}` })
           .pipe(
             Effect.as(true),
             Effect.catchTag("LimitReached", () => Effect.succeed(false)),
@@ -132,8 +133,9 @@ export const PostClaimsLive = Layer.effect(
         const row = yield* ledger.get(claimId);
         if (Option.isNone(row) || !row.value.held) return;
         if (expectedRound !== undefined && row.value.round !== expectedRound) return;
+        const usage = yield* book(workspaceId, month);
         yield* billing
-          .ReturnUsage(yield* book(workspaceId, month), {
+          .ReturnUsage(usage, {
             commandId: `posts:${claimId}#${row.value.round}:return`,
           })
           .pipe(Effect.orDie);

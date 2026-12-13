@@ -204,7 +204,8 @@ describe("public API queues (next-slot, preview, reshuffle, default queue)", () 
         assert.strictEqual(afterPreview.body.slots[1].status, "free");
 
         // Schedule a second post at a later custom slot on the queue (30 days out), then reshuffle.
-        const farFuture = DateTime.formatIso(DateTime.add(yield* DateTime.now, { days: 30 }));
+        const now = yield* DateTime.now;
+        const farFuture = DateTime.formatIso(DateTime.add(now, { days: 30 }));
         const post2 = yield* call("POST", "/api/v1/posts", auth, {
           content: { parts: [{ text: "Far future post to reshuffle" }] },
           targets: [{ socialAccountId: accountId }],

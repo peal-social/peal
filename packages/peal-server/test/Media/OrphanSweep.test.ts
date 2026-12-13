@@ -196,7 +196,8 @@ describe("the orphan sweep", () => {
       const { folder, run } = world([file("media/ws-sweep/gone.png")], [], {
         settings: { ...settings, enabled: false },
       });
-      assert.deepStrictEqual(yield* run, { swept: 0, bytes: 0, stopped: Option.none() });
+      const result = yield* run;
+      assert.deepStrictEqual(result, { swept: 0, bytes: 0, stopped: Option.none() });
       assert.deepStrictEqual(folder.keys(), ["media/ws-sweep/gone.png"]);
     }),
   );

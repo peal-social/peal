@@ -52,7 +52,11 @@ export const OfficerLive = Layer.effect(
     return (effect) =>
       Effect.gen(function* () {
         const actor = yield* CurrentActor;
-        const officer = actor._tag === "Staff" && holdsLegalRole(yield* rolesOf(actor.staffId));
+        let officer = false;
+        if (actor._tag === "Staff") {
+          const roles = yield* rolesOf(actor.staffId);
+          officer = holdsLegalRole(roles);
+        }
         return yield* Effect.provideService(effect, CurrentOfficer, { officer });
       });
   }),

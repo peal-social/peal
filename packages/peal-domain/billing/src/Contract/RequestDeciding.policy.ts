@@ -53,7 +53,8 @@ export const RequestDecidingLive = RequestDeciding.toLayer(
     return Effect.fn(function* ({ source, event }) {
       const customerId: WorkspaceId | null = event.customerId;
       if (customerId === null) return;
-      const found = contractOf(yield* customers.get(Customer.ref(customerId)), event.receivedAt);
+      const customer = yield* customers.get(Customer.ref(customerId));
+      const found = contractOf(customer, event.receivedAt);
       if (found === undefined) {
         yield* requests.send(DecideRequest.make({ requestId: source.id, contract: null }));
         return;

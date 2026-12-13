@@ -311,6 +311,7 @@ export const metaMetrics = (settings: {
               fields: ["followers_count", "fan_count"],
             }),
           ).pipe(Effect.flatMap(decoded(FacebookPage)));
+          const now = yield* DateTime.now;
           const insights = yield* optional(
             onGraph(
               as,
@@ -318,7 +319,7 @@ export const metaMetrics = (settings: {
                 page_id: call.secret.account?.id ?? "me",
                 metric: ["page_impressions", "page_impressions_unique"],
                 period: "day",
-                ...lastMonth(yield* DateTime.now),
+                ...lastMonth(now),
               }),
             ).pipe(Effect.flatMap(decoded(Insights))),
           );
@@ -438,7 +439,8 @@ export const metaMetrics = (settings: {
               fields: ["followers_count", "follows_count", "media_count"],
             }),
           ).pipe(Effect.flatMap(decoded(InstagramUser)));
-          const asked = { metric: ["reach"], period: "day", ...lastMonth(yield* DateTime.now) };
+          const now = yield* DateTime.now;
+          const asked = { metric: ["reach"], period: "day", ...lastMonth(now) };
           // Instagram Login's node is the Instagram-only user, on its own host; the same edge.
           const read =
             call.secret.account?.server === "instagramLogin"
@@ -548,12 +550,13 @@ export const metaMetrics = (settings: {
         ),
       socialAccount: (call) =>
         Effect.gen(function* () {
+          const now = yield* DateTime.now;
           const insights = yield* onThreads(
             call.secret,
             getUserThreadsInsights({
               threads_user_id: call.secret.account?.id ?? "me",
               metric: ["views", "followers_count"],
-              ...lastMonth(yield* DateTime.now),
+              ...lastMonth(now),
             }),
           ).pipe(Effect.flatMap(decoded(Insights)));
 

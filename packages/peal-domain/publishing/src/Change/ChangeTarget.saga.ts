@@ -178,19 +178,16 @@ export const ChangeTargetLive = ChangeTarget.toLayer(
 
       const call = (part: (typeof plan.parts)[number], attempt: number) =>
         Effect.gen(function* () {
-          const before = targetOf(yield* posts.get(postId), targetId);
+          const postBefore = yield* posts.get(postId);
+          const before = targetOf(postBefore, targetId);
           const existing = callOf(before, changeId, part.index, attempt);
           if (existing !== undefined) return yield* found(existing, part, attempt);
           const { reply } = yield* posts.send(
             StartChangeCall.make({ postId, targetId, changeId, part: part.index, attempt }),
           );
           if (reply.call._tag === "Go") return yield* ask(part, attempt, false);
-          const after = callOf(
-            targetOf(yield* posts.get(postId), targetId),
-            changeId,
-            part.index,
-            attempt,
-          );
+          const postAfter = yield* posts.get(postId);
+          const after = callOf(targetOf(postAfter, targetId), changeId, part.index, attempt);
 
           return after === undefined
             ? ({ _tag: "Stopped" } as Called)

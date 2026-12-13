@@ -180,35 +180,42 @@ describe("Stripe billing correlation with PostHog and Axiom", () => {
             { commandId: `enrol:${ws}`, consistency: "strong" },
           );
 
-          assert.deepStrictEqual(yield* deliver(subscriptionCreated), {
+          const subscriptionFirst = yield* deliver(subscriptionCreated);
+          assert.deepStrictEqual(subscriptionFirst, {
             status: 200,
             outcome: "subscription",
           });
           // Replay the same subscription webhook: PostHog UUID must stay identical for deduplication.
-          assert.deepStrictEqual(yield* deliver(subscriptionCreated), {
+          const subscriptionReplay = yield* deliver(subscriptionCreated);
+          assert.deepStrictEqual(subscriptionReplay, {
             status: 200,
             outcome: "subscription",
           });
 
-          assert.deepStrictEqual(yield* deliver(invoicePaid), {
+          const paymentFirst = yield* deliver(invoicePaid);
+          assert.deepStrictEqual(paymentFirst, {
             status: 200,
             outcome: "payment",
           });
           // Replay the same invoice webhook: PostHog UUID must stay identical.
-          assert.deepStrictEqual(yield* deliver(invoicePaid), {
+          const paymentReplay = yield* deliver(invoicePaid);
+          assert.deepStrictEqual(paymentReplay, {
             status: 200,
             outcome: "payment",
           });
 
-          assert.deepStrictEqual(yield* deliver(invoiceFailed), {
+          const paymentFailed = yield* deliver(invoiceFailed);
+          assert.deepStrictEqual(paymentFailed, {
             status: 200,
             outcome: "paymentFailed",
           });
-          assert.deepStrictEqual(yield* deliver(chargeRefunded), {
+          const refund = yield* deliver(chargeRefunded);
+          assert.deepStrictEqual(refund, {
             status: 200,
             outcome: "refund",
           });
-          assert.deepStrictEqual(yield* deliver(refundFailed), {
+          const creditProblem = yield* deliver(refundFailed);
+          assert.deepStrictEqual(creditProblem, {
             status: 200,
             outcome: "creditProblem",
           });

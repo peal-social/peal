@@ -169,8 +169,11 @@ export const PlatformCallsLive = Layer.effect(
           const withPlatform = <X, Y>(eff: Effect.Effect<X, Y>) =>
             eff.pipe(Effect.provideService(CurrentPlatform, access.platform));
           let set = current.value;
-          if (adapter?.renew !== undefined && isRunningOut(set, yield* DateTime.now)) {
-            set = yield* withPlatform(renewed(adapter, socialAccountId, set));
+          if (adapter?.renew !== undefined) {
+            const now = yield* DateTime.now;
+            if (isRunningOut(set, now)) {
+              set = yield* withPlatform(renewed(adapter, socialAccountId, set));
+            }
           }
           const grantOf = (of: OpenSet): Grant => ({ socialAccountId, secret: of.secret });
           const first = yield* withPlatform(use(grantOf(set))).pipe(Effect.result);

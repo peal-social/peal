@@ -661,9 +661,13 @@ describe("public API Idempotency-Key replay", () => {
         const endpoint = counting(200);
         const request = () => requestOf("POST", "/api/v1/posts", { text: "purge" });
         yield* guarded(author, request(), endpoint.handler);
-        assert.strictEqual(yield* store.purge(dateAt(yield* Clock.currentTimeMillis)), 0);
+        const initialMillis = yield* Clock.currentTimeMillis;
+        const initialPurged = yield* store.purge(dateAt(initialMillis));
+        assert.strictEqual(initialPurged, 0);
         yield* TestClock.adjust("25 hours");
-        assert.strictEqual(yield* store.purge(dateAt(yield* Clock.currentTimeMillis)), 0);
+        const afterOneDayMillis = yield* Clock.currentTimeMillis;
+        const afterOneDayPurged = yield* store.purge(dateAt(afterOneDayMillis));
+        assert.strictEqual(afterOneDayPurged, 0);
         const after = yield* guarded(author, request(), endpoint.handler);
         assert.isUndefined(after.headers[replayHeader]);
         assert.strictEqual(endpoint.runs(), 2);
@@ -676,7 +680,9 @@ describe("public API Idempotency-Key replay", () => {
         assert.strictEqual(JSON.parse(textOf(other))._tag, "IdempotencyKeyReused");
 
         yield* TestClock.adjust("30 days");
-        assert.strictEqual(yield* store.purge(dateAt(yield* Clock.currentTimeMillis)), 1);
+        const afterThirtyDaysMillis = yield* Clock.currentTimeMillis;
+        const afterThirtyDaysPurged = yield* store.purge(dateAt(afterThirtyDaysMillis));
+        assert.strictEqual(afterThirtyDaysPurged, 1);
         yield* guarded(author, request(), endpoint.handler);
         assert.strictEqual(endpoint.runs(), 3);
 

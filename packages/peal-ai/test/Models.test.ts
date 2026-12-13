@@ -94,7 +94,8 @@ describe("AI server model configuration", () => {
 
   it.effect("reads optional PEAL_AI_FALLBACK_* for Google Gemini fallback", () =>
     Effect.gen(function* () {
-      assert.isTrue(Option.isNone(yield* readFallback({})));
+      const emptyFallback = yield* readFallback({});
+      assert.isTrue(Option.isNone(emptyFallback));
 
       const fallback = yield* readFallback({
         PEAL_AI_FALLBACK_PROVIDER: "google",
@@ -165,7 +166,8 @@ describe("fallback writer rotation", () => {
 
         assert.strictEqual(textResult.text, "from-google");
         assert.strictEqual(objResult.value.text, "from-google-obj");
-        assert.strictEqual(yield* Ref.get(fallbackCalls), 2);
+        const fallbackCount = yield* Ref.get(fallbackCalls);
+        assert.strictEqual(fallbackCount, 2);
       }),
   );
 
@@ -183,7 +185,8 @@ describe("fallback writer rotation", () => {
       const model = withFallbackLanguageModel(primary, fallback);
       const err = yield* model.generateText({ prompt: "hi" }).pipe(Effect.flip);
       assert.strictEqual(err.reason._tag, "ContentPolicyError");
-      assert.strictEqual(yield* Ref.get(fallbackCalls), 0);
+      const fallbackCount = yield* Ref.get(fallbackCalls);
+      assert.strictEqual(fallbackCount, 0);
     }),
   );
 

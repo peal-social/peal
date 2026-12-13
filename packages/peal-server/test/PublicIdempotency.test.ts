@@ -174,31 +174,35 @@ describe("public API Idempotency-Key conflict detection", () => {
         const key = "shared-entity-key-1";
         const wfTestA = yield* idempotency("ws-1", "workflows.test", key, {}, "wf_a");
         const wfTestB = yield* idempotency("ws-1", "workflows.test", key, {}, "wf_b");
-        assert.notStrictEqual(yield* wfTestA.idOf("execution"), yield* wfTestB.idOf("execution"));
+        const wfTestIdA = yield* wfTestA.idOf("execution");
+        const wfTestIdB = yield* wfTestB.idOf("execution");
+        assert.notStrictEqual(wfTestIdA, wfTestIdB);
 
         const wfTrigA = yield* idempotency("ws-1", "workflows.trigger", key, {}, "wf_a");
         const wfTrigB = yield* idempotency("ws-1", "workflows.trigger", key, {}, "wf_b");
-        assert.notStrictEqual(yield* wfTrigA.idOf("execution"), yield* wfTrigB.idOf("execution"));
+        const wfTrigIdA = yield* wfTrigA.idOf("execution");
+        const wfTrigIdB = yield* wfTrigB.idOf("execution");
+        assert.notStrictEqual(wfTrigIdA, wfTrigIdB);
 
         const wfDupA = yield* idempotency("ws-1", "workflows.duplicate", key, {}, "wf_a");
         const wfDupB = yield* idempotency("ws-1", "workflows.duplicate", key, {}, "wf_b");
-        assert.notStrictEqual(yield* wfDupA.idOf("workflow"), yield* wfDupB.idOf("workflow"));
+        const wfDupIdA = yield* wfDupA.idOf("workflow");
+        const wfDupIdB = yield* wfDupB.idOf("workflow");
+        assert.notStrictEqual(wfDupIdA, wfDupIdB);
         assert.notStrictEqual(wfDupA.commandId, wfDupB.commandId);
 
         const campA = yield* idempotency("ws-1", "ads.updateCampaign", key, {}, "cmp_a");
         const campB = yield* idempotency("ws-1", "ads.updateCampaign", key, {}, "cmp_b");
-        assert.notStrictEqual(
-          yield* campA.idOf("campaign-update"),
-          yield* campB.idOf("campaign-update"),
-        );
+        const campUpdateIdA = yield* campA.idOf("campaign-update");
+        const campUpdateIdB = yield* campB.idOf("campaign-update");
+        assert.notStrictEqual(campUpdateIdA, campUpdateIdB);
         assert.notStrictEqual(campA.commandId, campB.commandId);
 
         const adSetA = yield* idempotency("ws-1", "ads.updateAdSet", key, {}, "as_a");
         const adSetB = yield* idempotency("ws-1", "ads.updateAdSet", key, {}, "as_b");
-        assert.notStrictEqual(
-          yield* adSetA.idOf("adset-update"),
-          yield* adSetB.idOf("adset-update"),
-        );
+        const adSetUpdateIdA = yield* adSetA.idOf("adset-update");
+        const adSetUpdateIdB = yield* adSetB.idOf("adset-update");
+        assert.notStrictEqual(adSetUpdateIdA, adSetUpdateIdB);
         assert.notStrictEqual(adSetA.commandId, adSetB.commandId);
 
         const tplA = yield* idempotency(
@@ -215,7 +219,9 @@ describe("public API Idempotency-Key conflict detection", () => {
           {},
           "tpl_b",
         );
-        assert.notStrictEqual(yield* tplA.idOf("t0"), yield* tplB.idOf("t0"));
+        const tplIdA = yield* tplA.idOf("t0");
+        const tplIdB = yield* tplB.idOf("t0");
+        assert.notStrictEqual(tplIdA, tplIdB);
         assert.notStrictEqual(tplA.commandId, tplB.commandId);
       }),
   );

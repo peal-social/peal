@@ -45,7 +45,9 @@ export const ConnectionsLive = Connections.toLayer(
       const { userId, via } = yield* signedIn();
       if (!isInPerson(via)) return yield* PersonRequired.make();
       const after = yield* pageEndOf(page.after);
-      return yield* journal.page(userId, yield* DateTime.now, { after, take: page.take });
+      const now = yield* DateTime.now;
+
+      return yield* journal.page(userId, now, { after, take: page.take });
     });
   }),
   { take: { default: defaultPageSize, max: maxPageSize } },

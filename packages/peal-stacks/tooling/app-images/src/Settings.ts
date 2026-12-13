@@ -52,18 +52,16 @@ export const readAppImagesSettings = Effect.gen(function* () {
   const context = yield* Config.String("PEAL_APP_IMAGES_CONTEXT").pipe(
     Config.withDefault("/tmp/peal-app-images"),
   );
-  const username = nonEmpty(yield* Config.option(Config.String("GITHUB_ACTOR")));
-  const password = Option.filter(
-    yield* Config.option(Config.Redacted("GITHUB_TOKEN")),
-    (secret) => Redacted.value(secret).trim() !== "",
-  );
+  const rawActor = yield* Config.option(Config.String("GITHUB_ACTOR"));
+  const username = nonEmpty(rawActor);
+  const rawToken = yield* Config.option(Config.Redacted("GITHUB_TOKEN"));
+  const password = Option.filter(rawToken, (secret) => Redacted.value(secret).trim() !== "");
   const pusher = Option.zipWith(username, password, (user, token) => ({
     username: user,
     password: token,
   }));
-  const explicitPlatforms = nonEmpty(
-    yield* Config.option(Config.String("PEAL_APP_IMAGES_PLATFORMS")),
-  );
+  const rawPlatforms = yield* Config.option(Config.String("PEAL_APP_IMAGES_PLATFORMS"));
+  const explicitPlatforms = nonEmpty(rawPlatforms);
   const platform = Option.match(explicitPlatforms, {
     onSome: (value) => Option.some(value.trim()),
     onNone: () =>

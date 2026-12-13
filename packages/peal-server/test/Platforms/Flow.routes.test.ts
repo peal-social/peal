@@ -39,10 +39,8 @@ describe("Discord and LinkedIn through the routes", () => {
           (yield* SocialAccountsInternalApi.Client).Access.get(discordId),
           (access) => access?._tag === "Connected",
         );
-        assert.strictEqual(
-          resultOf(yield* publishTo("discord", workspaceId, headers, [discordId], [])),
-          "published",
-        );
+        const discordPublished = yield* publishTo("discord", workspaceId, headers, [discordId], []);
+        assert.strictEqual(resultOf(discordPublished), "published");
         assert.strictEqual(discord.messages().length, 1);
 
         const started = yield* post("/api/v1/social-accounts/connect/linkedin", headers, {
@@ -62,10 +60,14 @@ describe("Discord and LinkedIn through the routes", () => {
           (yield* SocialAccountsInternalApi.Client).Access.get(memberId),
           (access) => access?._tag === "Connected",
         );
-        assert.strictEqual(
-          resultOf(yield* publishTo("linkedin", workspaceId, headers, [memberId], [])),
-          "published",
+        const linkedinPublished = yield* publishTo(
+          "linkedin",
+          workspaceId,
+          headers,
+          [memberId],
+          [],
         );
+        assert.strictEqual(resultOf(linkedinPublished), "published");
         assert.strictEqual(linkedin.posts().length, 1);
 
         // The platform's page sends the browser back with an OAuth error: the member's own
@@ -233,12 +235,15 @@ describe("Pinterest, Facebook, Instagram, Business Profile and Slack through the
         const { workspaceId, headers } = yield* opened("pinterest");
         const { url, state } = yield* started("pinterest", workspaceId, headers);
         const { code } = pinterest.approve(url);
-        const pinsId = yield* admitted(
-          yield* post("/api/v1/social-accounts/connect/pinterest/callback", headers, {
+        const callback = yield* post(
+          "/api/v1/social-accounts/connect/pinterest/callback",
+          headers,
+          {
             state,
             code,
-          }),
+          },
         );
+        const pinsId = yield* admitted(callback);
         const assetId = yield* stored(workspaceId, headers, "pinterest");
         const finished = yield* publishTo(
           "pinterest",
@@ -283,12 +288,11 @@ describe("Pinterest, Facebook, Instagram, Business Profile and Slack through the
         );
         // What the browser holds names the Pages, never their tokens.
         assert.notInclude(JSON.stringify(back.json), facebook.pageToken);
-        const pageId = yield* admitted(
-          yield* post("/api/v1/social-accounts/connect/facebook/accounts", headers, {
-            selection: back.json["selection"],
-            picked: [facebook.pageId],
-          }),
-        );
+        const picked = yield* post("/api/v1/social-accounts/connect/facebook/accounts", headers, {
+          selection: back.json["selection"],
+          picked: [facebook.pageId],
+        });
+        const pageId = yield* admitted(picked);
         const finished = yield* publishTo("facebook", workspaceId, headers, [pageId], []);
         assert.strictEqual(resultOf(finished), "published", JSON.stringify(finished));
         assert.strictEqual(facebook.posts().length, 1);
@@ -305,12 +309,15 @@ describe("Pinterest, Facebook, Instagram, Business Profile and Slack through the
       return Effect.gen(function* () {
         const { workspaceId, headers } = yield* opened("instagram");
         const { state } = yield* started("instagram", workspaceId, headers, "instagramLogin");
-        const gramId = yield* admitted(
-          yield* post("/api/v1/social-accounts/connect/instagram/callback", headers, {
+        const callback = yield* post(
+          "/api/v1/social-accounts/connect/instagram/callback",
+          headers,
+          {
             state,
             code: instagram.approve(),
-          }),
+          },
         );
+        const gramId = yield* admitted(callback);
         const assetId = yield* stored(workspaceId, headers, "instagram");
         const finished = yield* publishTo("instagram", workspaceId, headers, [gramId], [assetId]);
         assert.strictEqual(resultOf(finished), "published", JSON.stringify(finished));
@@ -328,13 +335,12 @@ describe("Pinterest, Facebook, Instagram, Business Profile and Slack through the
       return Effect.gen(function* () {
         const { workspaceId, headers } = yield* opened("business");
         const { url } = yield* started("googleBusiness", workspaceId, headers);
-        const locationId = yield* admitted(
-          yield* post(
-            "/api/v1/social-accounts/connect/googleBusiness/callback",
-            headers,
-            google.approve(url),
-          ),
+        const callback = yield* post(
+          "/api/v1/social-accounts/connect/googleBusiness/callback",
+          headers,
+          google.approve(url),
         );
+        const locationId = yield* admitted(callback);
         const finished = yield* publishTo("business", workspaceId, headers, [locationId], []);
         assert.strictEqual(resultOf(finished), "published", JSON.stringify(finished));
         assert.strictEqual(business.posts().length, 1);
@@ -350,12 +356,11 @@ describe("Pinterest, Facebook, Instagram, Business Profile and Slack through the
       return Effect.gen(function* () {
         const { workspaceId, headers } = yield* opened("slack");
         const { state } = yield* started("slack", workspaceId, headers);
-        const channelId = yield* admitted(
-          yield* post("/api/v1/social-accounts/connect/slack/callback", headers, {
-            state,
-            code: "synthetic-code",
-          }),
-        );
+        const callback = yield* post("/api/v1/social-accounts/connect/slack/callback", headers, {
+          state,
+          code: "synthetic-code",
+        });
+        const channelId = yield* admitted(callback);
         const finished = yield* publishTo("slack", workspaceId, headers, [channelId], []);
         assert.strictEqual(resultOf(finished), "published", JSON.stringify(finished));
         assert.strictEqual(slack.posted().length, 1);

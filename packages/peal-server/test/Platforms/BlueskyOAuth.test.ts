@@ -290,11 +290,10 @@ describe("Bluesky with OAuth", () => {
       Effect.gen(function* () {
         const { world, adapter, reached } = yield* setUp();
         world.rotateNonces();
-        const outcome = yield* adapter.publish(
-          yield* callOf(reached.secret, "oauth-1", {
-            text: "Hello @friend.bsky.test and @nobody.bsky.test",
-          }),
-        );
+        const call = yield* callOf(reached.secret, "oauth-1", {
+          text: "Hello @friend.bsky.test and @nobody.bsky.test",
+        });
+        const outcome = yield* adapter.publish(call);
         assert.strictEqual(outcome._tag, "Live");
         const [post] = world.records();
         const value = post?.value as {
@@ -358,17 +357,15 @@ describe("Bluesky with OAuth", () => {
     () =>
       Effect.gen(function* () {
         const { world, adapter, reached } = yield* setUp();
-        const first = yield* adapter.publish(
-          yield* callOf(reached.secret, "oauth-video-1", {
-            media: [{ assetId: video, altText: "" }],
-          }),
-        );
+        const firstCall = yield* callOf(reached.secret, "oauth-video-1", {
+          media: [{ assetId: video, altText: "" }],
+        });
+        const first = yield* adapter.publish(firstCall);
         assert.strictEqual(first._tag, "Live");
-        const second = yield* adapter.publish(
-          yield* callOf(reached.secret, "oauth-video-2", {
-            media: [{ assetId: video, altText: "" }],
-          }),
-        );
+        const secondCall = yield* callOf(reached.secret, "oauth-video-2", {
+          media: [{ assetId: video, altText: "" }],
+        });
+        const second = yield* adapter.publish(secondCall);
         assert.strictEqual(second._tag, "Live");
         assert.strictEqual(world.uploads(), 2);
         assert.strictEqual(world.videos().length, 1);
@@ -409,9 +406,8 @@ describe("Bluesky with OAuth", () => {
           replyMentioned: true,
           disableQuotes: true,
         } as PublishCall["options"];
-        const first = yield* adapter.publish(
-          yield* callOf(reached.secret, "oauth-gated", { media: [], options }),
-        );
+        const firstCall = yield* callOf(reached.secret, "oauth-gated", { media: [], options });
+        const first = yield* adapter.publish(firstCall);
         assert.strictEqual(first._tag, "Live");
         const uri = first._tag === "Live" ? first.platformPostId : "";
         const rkey = uri.slice(uri.lastIndexOf("/") + 1);
@@ -430,13 +426,12 @@ describe("Bluesky with OAuth", () => {
           ),
           ["app.bsky.feed.threadgate#mentionRule", "app.bsky.feed.threadgate#followerRule"],
         );
-        yield* adapter.publish(
-          yield* callOf(reached.secret, "oauth-gated-2", {
-            media: [],
-            options,
-            replyTo: { parent: uri, root: uri },
-          }),
-        );
+        const replyCall = yield* callOf(reached.secret, "oauth-gated-2", {
+          media: [],
+          options,
+          replyTo: { parent: uri, root: uri },
+        });
+        yield* adapter.publish(replyCall);
         assert.strictEqual(
           world.records().filter((each) => each.collection === "app.bsky.feed.threadgate").length,
           1,
@@ -461,7 +456,8 @@ describe("Bluesky with OAuth", () => {
             request.path.endsWith("applyWrites") && request.headers["dpop"] !== undefined,
           "loseAnswer",
         );
-        assert.deepStrictEqual(yield* adapter.publish(call), {
+        const outcome = yield* adapter.publish(call);
+        assert.deepStrictEqual(outcome, {
           _tag: "Unknown",
           reason: "noResponse",
         });
@@ -479,19 +475,16 @@ describe("Bluesky with OAuth", () => {
       Effect.gen(function* () {
         const { world, adapter, reached } = yield* setUp();
         world.expire();
-        const refused = yield* adapter
-          .publish(yield* callOf(reached.secret, "oauth-expired", { media: [] }))
-          .pipe(Effect.flip);
+        const expiredCall = yield* callOf(reached.secret, "oauth-expired", { media: [] });
+        const refused = yield* adapter.publish(expiredCall).pipe(Effect.flip);
         assert.strictEqual(refused._tag, "TokenRefused");
         const renewed = yield* adapter.renew!({ socialAccountId, secret: reached.secret });
         assert.notStrictEqual(renewed.secret.accessToken, reached.secret.accessToken);
         assert.notStrictEqual(renewed.secret.refreshToken, reached.secret.refreshToken);
         assert.strictEqual(renewed.secret.dpop?.key, reached.secret.dpop?.key);
-        assert.strictEqual(
-          (yield* adapter.publish(yield* callOf(renewed.secret, "oauth-renewed", { media: [] })))
-            ._tag,
-          "Live",
-        );
+        const renewedCall = yield* callOf(renewed.secret, "oauth-renewed", { media: [] });
+        const renewedOutcome = yield* adapter.publish(renewedCall);
+        assert.strictEqual(renewedOutcome._tag, "Live");
         const again = yield* adapter.renew!({ socialAccountId, secret: reached.secret }).pipe(
           Effect.flip,
         );
@@ -504,9 +497,8 @@ describe("Bluesky with OAuth", () => {
     () =>
       Effect.gen(function* () {
         const { world, http, adapter, inbox, reached } = yield* setUp();
-        const live = yield* adapter.publish(
-          yield* callOf(reached.secret, "oauth-inbox", { media: [] }),
-        );
+        const publishCall = yield* callOf(reached.secret, "oauth-inbox", { media: [] });
+        const live = yield* adapter.publish(publishCall);
         const uri = live._tag === "Live" ? live.platformPostId : "";
         const comment = world.replyTo(uri, "A synthetic question");
         const read = yield* inbox.comments.read({ secret: reached.secret, platformPostId: uri });
@@ -527,7 +519,8 @@ describe("Bluesky with OAuth", () => {
             request.path.endsWith("createRecord") && request.headers["dpop"] !== undefined,
           "loseAnswer",
         );
-        assert.deepStrictEqual(yield* inbox.comments.reply(call), {
+        const replyOutcome = yield* inbox.comments.reply(call);
+        assert.deepStrictEqual(replyOutcome, {
           _tag: "Unconfirmed",
           reason: "noResponse",
         });
@@ -549,10 +542,11 @@ describe("Bluesky with OAuth", () => {
         assert.isTrue(
           reread._tag === "Read" && reread.comments.some((each) => each.fromSocialAccount),
         );
-        assert.deepStrictEqual(
-          yield* inbox.comments.read({ secret: reached.secret, platformPostId: `${uri}-gone` }),
-          { _tag: "Missing" },
-        );
+        const missing = yield* inbox.comments.read({
+          secret: reached.secret,
+          platformPostId: `${uri}-gone`,
+        });
+        assert.deepStrictEqual(missing, { _tag: "Missing" });
         // Bluesky's chat is not read: its adapter has no messages, which the inbox refuses before any call.
         assert.isFalse("messages" in inbox);
       }),
@@ -563,9 +557,8 @@ describe("Bluesky with OAuth", () => {
     () =>
       Effect.gen(function* () {
         const { world, adapter, inbox, reached } = yield* setUp();
-        const live = yield* adapter.publish(
-          yield* callOf(reached.secret, "oauth-hide", { media: [] }),
-        );
+        const publishCall = yield* callOf(reached.secret, "oauth-hide", { media: [] });
+        const live = yield* adapter.publish(publishCall);
         const uri = live._tag === "Live" ? live.platformPostId : "";
         const comment = world.replyTo(uri, "A synthetic heckle");
         const gateOf = () =>
@@ -616,9 +609,8 @@ describe("Bluesky with OAuth", () => {
   it.effect("metrics read a post's counts and the account's from the AppView", () =>
     Effect.gen(function* () {
       const { adapter, reached } = yield* setUp();
-      const live = yield* adapter.publish(
-        yield* callOf(reached.secret, "oauth-metrics", { media: [] }),
-      );
+      const publishCall = yield* callOf(reached.secret, "oauth-metrics", { media: [] });
+      const live = yield* adapter.publish(publishCall);
       const reader = metricsOf(adapter);
       if (reader === undefined) return assert.fail("Bluesky reads metrics");
       const call = { socialAccountId, secret: reached.secret, scopes: [] };
@@ -640,7 +632,8 @@ describe("Bluesky with OAuth", () => {
           views: null,
         },
       });
-      assert.deepStrictEqual(yield* reader.socialAccount(call), {
+      const accountMetrics = yield* reader.socialAccount(call);
+      assert.deepStrictEqual(accountMetrics, {
         counters: { followers: 21, following: 4, posts: 1 },
         days: [],
       });

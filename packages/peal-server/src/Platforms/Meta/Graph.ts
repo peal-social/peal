@@ -578,8 +578,10 @@ export const exchange = <A>(
         ...(timeout === undefined ? {} : { timeout }),
       })
       .pipe(Effect.mapError((noAnswer): Failed => ({ _tag: "NoAnswer", noAnswer })));
-    if (answer.status < 200 || answer.status >= 300)
-      return yield* Effect.fail(failedAnswer(answer, yield* Clock.currentTimeMillis));
+    if (answer.status < 200 || answer.status >= 300) {
+      const nowMillis = yield* Clock.currentTimeMillis;
+      return yield* Effect.fail(failedAnswer(answer, nowMillis));
+    }
     return yield* Schema.decodeEffect(Schema.fromJsonString(schema))(
       new TextDecoder().decode(answer.body),
     ).pipe(Effect.mapError((): Failed => ({ _tag: "Unreadable" })));

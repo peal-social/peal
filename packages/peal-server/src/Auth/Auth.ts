@@ -124,8 +124,9 @@ export const AuthLive = <E>(
       // (a stack in context, outside the runtime): Better Auth's secret is
       // then a deploy output not resolved yet, and there is no database to
       // write the client to. A running server, a test or `bun run dev` does.
-      const deploying =
-        !globalThis.__ALCHEMY_RUNTIME__ && Option.isSome(yield* Effect.serviceOption(Stack));
+      const deploying = globalThis.__ALCHEMY_RUNTIME__
+        ? false
+        : yield* Effect.serviceOption(Stack).pipe(Effect.map(Option.isSome));
       if (!deploying) yield* registerCliClient(auth);
       const handle = yield* Effect.serviceOption(AuthHandle);
       if (handle._tag === "Some") yield* handle.value.complete(auth);

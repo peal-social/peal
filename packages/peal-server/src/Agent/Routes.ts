@@ -88,7 +88,8 @@ const refusalStatus = new Map<string, number>([
  */
 const suggestion = Effect.gen(function* () {
   const request = yield* HttpServerRequest;
-  const body = decodeSuggestion(yield* request.text.pipe(Effect.orElseSucceed(() => "")));
+  const rawBody = yield* request.text.pipe(Effect.orElseSucceed(() => ""));
+  const body = decodeSuggestion(rawBody);
   if (Option.isNone(body)) return answer(400, { _tag: "BadRequest" });
   const authenticator = yield* Authenticator;
   const actor = yield* authenticator
@@ -155,7 +156,8 @@ const addressRefusal = (address: string | null): "notPublic" | "unknownHost" | n
  */
 const sealProviderKey = Effect.gen(function* () {
   const request = yield* HttpServerRequest;
-  const body = decodeProvider(yield* request.text.pipe(Effect.orElseSucceed(() => "")));
+  const rawBody = yield* request.text.pipe(Effect.orElseSucceed(() => ""));
+  const body = decodeProvider(rawBody);
   const named = request.headers["peal-workspace"];
   if (Option.isNone(body) || named === undefined) return answer(400, { _tag: "BadRequest" });
   const authenticator = yield* Authenticator;

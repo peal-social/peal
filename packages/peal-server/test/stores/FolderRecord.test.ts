@@ -26,7 +26,8 @@ for (const [name, record, available] of implementations) {
           Effect.gen(function* () {
             const folder = yield* FolderRecord;
             const self = yield* folder.self;
-            assert.deepStrictEqual(yield* folder.peek, Option.some(self));
+            const peeked = yield* folder.peek;
+            assert.deepStrictEqual(peeked, Option.some(self));
             assert.deepStrictEqual((yield* folder.self).id, self.id);
             const next = yield* folder.advance;
             assert.strictEqual(next, self.epoch + 1);
@@ -41,12 +42,11 @@ for (const [name, record, available] of implementations) {
             const folder = yield* FolderRecord;
             yield* folder.self;
             yield* folder.saveOrphanCursor(Option.some("media/ws-1/asset-1.png"));
-            assert.deepStrictEqual(
-              yield* folder.orphanCursor,
-              Option.some("media/ws-1/asset-1.png"),
-            );
+            const savedCursor = yield* folder.orphanCursor;
+            assert.deepStrictEqual(savedCursor, Option.some("media/ws-1/asset-1.png"));
             yield* folder.saveOrphanCursor(Option.none());
-            assert.deepStrictEqual(yield* folder.orphanCursor, Option.none());
+            const clearedCursor = yield* folder.orphanCursor;
+            assert.deepStrictEqual(clearedCursor, Option.none());
           }),
         );
       });

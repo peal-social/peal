@@ -90,7 +90,8 @@ const refusalBody = (failure: ReviewLinkRefusal) => {
  */
 const makeLink = Effect.gen(function* () {
   const request = yield* HttpServerRequest;
-  const body = decodeBody(yield* request.text.pipe(Effect.orElseSucceed(() => "")));
+  const rawBody = yield* request.text.pipe(Effect.orElseSucceed(() => ""));
+  const body = decodeBody(rawBody);
   if (Option.isNone(body)) return answer(400, { _tag: "BadRequest" });
   const token = yield* drawToken;
   const linkId = linkIdOf(token);

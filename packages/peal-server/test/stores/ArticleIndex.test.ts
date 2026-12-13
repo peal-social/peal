@@ -146,8 +146,9 @@ for (const [name, store, available] of implementations) {
                 ofOther.entries.map((row) => row.articleId),
                 [mid.articleId],
               );
+              const workspaceArticles = yield* index.ofWorkspace(ws);
               assert.deepStrictEqual(
-                yield* index.ofWorkspace(ws),
+                workspaceArticles,
                 [old, mid, recent].map((row) => row.articleId).sort(),
               );
             }),
@@ -166,13 +167,12 @@ for (const [name, store, available] of implementations) {
               yield* index.show(row.articleId, [file]);
             }
             yield* index.show(a.articleId, [file]);
-            assert.deepStrictEqual(
-              yield* index.showing(ws, file),
-              [a.articleId, b.articleId].sort(),
-            );
+            const showingBefore = yield* index.showing(ws, file);
+            assert.deepStrictEqual(showingBefore, [a.articleId, b.articleId].sort());
             yield* index.hide(a.articleId, file);
             yield* index.remove(b.articleId);
-            assert.deepStrictEqual(yield* index.showing(ws, file), []);
+            const showingAfter = yield* index.showing(ws, file);
+            assert.deepStrictEqual(showingAfter, []);
           }),
         );
 
@@ -181,7 +181,8 @@ for (const [name, store, available] of implementations) {
             const files = yield* SiteFiles;
             const account = SocialAccountId.make(`social-account-${unique()}`);
             const file = MediaAssetId.make(`asset-${unique()}`);
-            assert.isTrue(Option.isNone(yield* files.get(account, file)));
+            const initial = yield* files.get(account, file);
+            assert.isTrue(Option.isNone(initial));
             yield* files.put(account, file, {
               siteMediaId: "41",
               url: "https://site.example.test/a.png",
@@ -190,15 +191,16 @@ for (const [name, store, available] of implementations) {
               siteMediaId: "42",
               url: "https://site.example.test/b.png",
             });
+            const stored = yield* files.get(account, file);
             assert.deepStrictEqual(
-              yield* files.get(account, file),
+              stored,
               Option.some({ siteMediaId: "41", url: "https://site.example.test/a.png" }),
             );
-            assert.isTrue(
-              Option.isNone(
-                yield* files.get(SocialAccountId.make(`social-account-${unique()}`), file),
-              ),
+            const otherAccountFile = yield* files.get(
+              SocialAccountId.make(`social-account-${unique()}`),
+              file,
             );
+            assert.isTrue(Option.isNone(otherAccountFile));
           }),
         );
       });

@@ -33,9 +33,8 @@ const main = Effect.gen(function* () {
     return yield* Usage.make({ message: "usage: bun scripts/check-host.ts sandbox|production" });
   }
   const settings = serverSettings[stage];
-  const keys = publicKeysOf(
-    yield* Config.String("PEAL_ADMIN_SSH_PUBLIC_KEYS").pipe(Config.withDefault("")),
-  );
+  const rawKeys = yield* Config.String("PEAL_ADMIN_SSH_PUBLIC_KEYS").pipe(Config.withDefault(""));
+  const keys = publicKeysOf(rawKeys);
   if (keys.length === 0) {
     return yield* Usage.make({ message: "PEAL_ADMIN_SSH_PUBLIC_KEYS names no key." });
   }

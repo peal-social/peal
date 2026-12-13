@@ -71,8 +71,10 @@ for (const [name, store, available] of implementations) {
                   read: false,
                 },
               ]);
-              assert.strictEqual(yield* index.unread(bo), 1);
-              assert.deepStrictEqual(yield* index.ofWorkspace(ws), [notice.noticeId]);
+              const boUnread = yield* index.unread(bo);
+              assert.strictEqual(boUnread, 1);
+              const workspaceNotices = yield* index.ofWorkspace(ws);
+              assert.deepStrictEqual(workspaceNotices, [notice.noticeId]);
             }),
         );
 
@@ -81,7 +83,8 @@ for (const [name, store, available] of implementations) {
             const index = yield* NoticeIndex;
             const ana = UserId.make(`user-${unique()}`);
             yield* index.address(NoticeId.make(`test:gone:${unique()}`), [ana]);
-            assert.strictEqual(yield* index.unread(ana), 0);
+            const unread = yield* index.unread(ana);
+            assert.strictEqual(unread, 0);
           }),
         );
 
@@ -103,7 +106,8 @@ for (const [name, store, available] of implementations) {
               yield* index.read(ana, d.noticeId);
               yield* index.readAll(ana, b.issuedAt);
               yield* index.resolve(c.noticeId);
-              assert.strictEqual(yield* index.unread(ana), 0);
+              const unread = yield* index.unread(ana);
+              assert.strictEqual(unread, 0);
               const all = yield* index.page(ana, false, first(10));
               assert.deepStrictEqual(
                 all.entries.map((row) => row.read),
@@ -164,14 +168,17 @@ for (const [name, store, available] of implementations) {
             yield* index.address(a.noticeId, [ana, bo]);
             yield* index.address(b.noticeId, [ana, bo]);
             yield* index.forget(ana);
-            assert.strictEqual(yield* index.unread(ana), 0);
-            assert.strictEqual(yield* index.unread(bo), 2);
+            const anaUnread = yield* index.unread(ana);
+            assert.strictEqual(anaUnread, 0);
+            const boUnread = yield* index.unread(bo);
+            assert.strictEqual(boUnread, 2);
             yield* index.remove(a.noticeId);
             assert.deepStrictEqual(
               (yield* index.page(bo, false, first(10))).entries.map((row) => row.noticeId),
               [b.noticeId],
             );
-            assert.deepStrictEqual(yield* index.ofWorkspace(ws), [b.noticeId]);
+            const workspaceNotices = yield* index.ofWorkspace(ws);
+            assert.deepStrictEqual(workspaceNotices, [b.noticeId]);
           }),
         );
 
@@ -193,7 +200,8 @@ for (const [name, store, available] of implementations) {
               yield* index.address(before.noticeId, [ana]);
               yield* index.address(atMark.noticeId, [ana]);
               yield* index.address(after.noticeId, [ana]);
-              assert.strictEqual(yield* index.unread(ana), 1);
+              const unreadBeforeReplay = yield* index.unread(ana);
+              assert.strictEqual(unreadBeforeReplay, 1);
               const all = yield* index.page(ana, false, first(10));
               assert.deepStrictEqual(
                 all.entries.map((row) => [row.noticeId, row.read]),
@@ -205,7 +213,8 @@ for (const [name, store, available] of implementations) {
               );
               // Replaying address does not revert read rows back to unread.
               yield* index.address(atMark.noticeId, [ana]);
-              assert.strictEqual(yield* index.unread(ana), 1);
+              const unreadAfterReplay = yield* index.unread(ana);
+              assert.strictEqual(unreadAfterReplay, 1);
             }),
         );
 
@@ -226,7 +235,8 @@ for (const [name, store, available] of implementations) {
               yield* index.issue([secondNotice]);
               yield* index.read(ana, secondNotice.noticeId);
               yield* index.address(secondNotice.noticeId, [ana]);
-              assert.strictEqual(yield* index.unread(ana), 0);
+              const unreadBeforeReplay = yield* index.unread(ana);
+              assert.strictEqual(unreadBeforeReplay, 0);
               const all = yield* index.page(ana, false, first(10));
               assert.deepStrictEqual(
                 all.entries.map((row) => [row.noticeId, row.read]),
@@ -238,7 +248,8 @@ for (const [name, store, available] of implementations) {
               // Replaying address keeps both rows read.
               yield* index.address(firstNotice.noticeId, [ana]);
               yield* index.address(secondNotice.noticeId, [ana]);
-              assert.strictEqual(yield* index.unread(ana), 0);
+              const unreadAfterReplay = yield* index.unread(ana);
+              assert.strictEqual(unreadAfterReplay, 0);
             }),
         );
 
@@ -255,9 +266,11 @@ for (const [name, store, available] of implementations) {
               yield* index.forget(ana);
               yield* index.issue([notice]);
               yield* index.address(notice.noticeId, [ana, bo]);
-              assert.strictEqual(yield* index.unread(ana), 0);
+              const anaUnread = yield* index.unread(ana);
+              assert.strictEqual(anaUnread, 0);
               assert.deepStrictEqual((yield* index.page(ana, false, first(10))).entries, []);
-              assert.strictEqual(yield* index.unread(bo), 1);
+              const boUnread = yield* index.unread(bo);
+              assert.strictEqual(boUnread, 1);
               assert.deepStrictEqual(
                 (yield* index.page(bo, false, first(10))).entries.map((row) => row.noticeId),
                 [notice.noticeId],
@@ -317,7 +330,8 @@ describe.skipIf(databaseUrl === "")(
             assert.strictEqual(forgottenReaders?.count, 0);
             assert.strictEqual(forgottenMarks?.count, 0);
             assert.strictEqual(readerMarks?.count, 0);
-            assert.strictEqual(yield* index.unread(reader), 0);
+            const readerUnread = yield* index.unread(reader);
+            assert.strictEqual(readerUnread, 0);
           }).pipe(Effect.scoped),
       );
 
@@ -343,9 +357,12 @@ describe.skipIf(databaseUrl === "")(
             { concurrency: "unbounded" },
           );
 
-          assert.strictEqual(yield* index.unread(readUser), 0);
-          assert.strictEqual(yield* index.unread(allReadUser), 0);
-          assert.strictEqual(yield* index.unread(forgottenUser), 0);
+          const readUnread = yield* index.unread(readUser);
+          assert.strictEqual(readUnread, 0);
+          const allReadUnread = yield* index.unread(allReadUser);
+          assert.strictEqual(allReadUnread, 0);
+          const forgottenUnread = yield* index.unread(forgottenUser);
+          assert.strictEqual(forgottenUnread, 0);
           assert.deepStrictEqual((yield* index.page(forgottenUser, false, first(10))).entries, []);
           assert.deepStrictEqual(
             (yield* index.page(readUser, false, first(10))).entries.map((row) => row.read),

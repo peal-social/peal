@@ -420,6 +420,7 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
                   issued.handle ??
                   Option.getOrUndefined(Option.map(profile, (found) => found.handle)) ??
                   did;
+                const now = yield* DateTime.now;
                 const reached: Reached = {
                   platformAccountId: did,
                   handle: `@${handle}`,
@@ -430,7 +431,7 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
                     Option.flatMap(profile, (found) => Option.fromNullishOr(found.avatar)),
                   ),
                   secret: issued.secret,
-                  lifetime: lifetimeOf(issued.expiresAt, yield* DateTime.now),
+                  lifetime: lifetimeOf(issued.expiresAt, now),
                   scopes: issued.scopes,
                 };
 
@@ -443,9 +444,10 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
         if (grant.secret.dpop !== undefined) {
           if (oauth === undefined) return yield* TokenRefused.make();
           const issued = yield* oauth.renew(grant.secret);
+          const now = yield* DateTime.now;
           const renewed: Renewed = {
             secret: issued.secret,
-            lifetime: lifetimeOf(issued.expiresAt, yield* DateTime.now),
+            lifetime: lifetimeOf(issued.expiresAt, now),
             scopes: issued.scopes,
           };
           return renewed;
@@ -574,9 +576,9 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
     /** A token the PDS signs for the video service to store the video on the PDS in the account's name. */
     const serviceToken = (secret: Secret, pds: string) =>
       Effect.gen(function* () {
+        const now = yield* DateTime.now;
         const exp = Math.floor(
-          DateTime.toEpochMillis(DateTime.addDuration(yield* DateTime.now, serviceTokenLifetime)) /
-            1000,
+          DateTime.toEpochMillis(DateTime.addDuration(now, serviceTokenLifetime)) / 1000,
         );
         const answer = yield* call(
           secret,
@@ -795,7 +797,8 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
                 parent: yield* strongRefOf(secret, publishCall.replyTo.parent),
                 root: yield* strongRefOf(secret, publishCall.replyTo.root),
               };
-        const facets = facetsOf(publishCall.text, yield* mentionedDids(secret, publishCall.text));
+        const mentions = yield* mentionedDids(secret, publishCall.text);
+        const facets = facetsOf(publishCall.text, mentions);
         const options =
           publishCall.options?.platform === "bluesky" ? publishCall.options : undefined;
         const languages = options?.languages ?? [];
@@ -954,17 +957,19 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
         const rkey = keyOf(changeCall.platformPostId);
         const op = changeCall.enabled
           ? Repo.deleteRecord({ repo: did, collection: threadgateCollection, rkey })
-          : Repo.putRecord({
-              repo: did,
-              collection: threadgateCollection,
-              rkey,
-              record: {
-                $type: threadgateCollection,
-                post: changeCall.platformPostId,
-                allow: [],
-                createdAt: DateTime.formatIso(yield* DateTime.now),
-              },
-            });
+          : yield* Effect.map(DateTime.now, (now) =>
+              Repo.putRecord({
+                repo: did,
+                collection: threadgateCollection,
+                rkey,
+                record: {
+                  $type: threadgateCollection,
+                  post: changeCall.platformPostId,
+                  allow: [],
+                  createdAt: DateTime.formatIso(now),
+                },
+              }),
+            );
         yield* call(changeCall.grant.secret, op).pipe(
           Effect.asVoid,
           Effect.catch((failed) => {
@@ -982,10 +987,8 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
       Effect.gen(function* () {
         const subject = yield* strongRefOf(replyCall.grant.secret, replyCall.platformPostId);
         const createdAt = DateTime.formatIso(replyCall.startedAt);
-        const facets = facetsOf(
-          replyCall.text ?? "",
-          yield* mentionedDids(replyCall.grant.secret, replyCall.text ?? ""),
-        );
+        const mentions = yield* mentionedDids(replyCall.grant.secret, replyCall.text ?? "");
+        const facets = facetsOf(replyCall.text ?? "", mentions);
 
         return replyCall.kind === "repost"
           ? {
@@ -1209,7 +1212,8 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
       Effect.gen(function* () {
         const { secret } = answerCall;
         const reply = yield* answerTarget(secret, answerCall.commentUri);
-        const facets = facetsOf(answerCall.text, yield* mentionedDids(secret, answerCall.text));
+        const mentions = yield* mentionedDids(secret, answerCall.text);
+        const facets = facetsOf(answerCall.text, mentions);
         const record = {
           $type: postCollection,
           text: answerCall.text,

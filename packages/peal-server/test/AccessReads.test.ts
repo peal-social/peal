@@ -201,11 +201,12 @@ describe("a person's workspaces", () => {
 
       const found = yield* access.BySlug({ slug: slugOf(second) }, { headers: browser(editor) });
       assert.strictEqual(found.workspaceId, second);
-      assert.strictEqual(
-        yield* tagOf(access.BySlug({ slug: slugOf(second) }, { headers: browser(owner) })),
-        "WorkspaceNotFound",
+      const bySlugError = yield* tagOf(
+        access.BySlug({ slug: slugOf(second) }, { headers: browser(owner) }),
       );
-      assert.strictEqual(yield* tagOf(access.Workspaces({}, { headers: {} })), "Unauthorized");
+      assert.strictEqual(bySlugError, "WorkspaceNotFound");
+      const anonError = yield* tagOf(access.Workspaces({}, { headers: {} }));
+      assert.strictEqual(anonError, "Unauthorized");
 
       // A key acts in its own workspace: it lists that one only.
       const key = yield* keyOf(editor, first, ["member:read"]);
@@ -222,7 +223,8 @@ describe("a person's workspaces", () => {
       const first = `ws-${unique()}`;
       const owner = yield* openWorkspace(first);
       const sources = yield* DigestSources;
-      assert.deepStrictEqual(yield* sources.workspacesOf(owner.userId), [WorkspaceId.make(first)]);
+      const workspaces = yield* sources.workspacesOf(owner.userId);
+      assert.deepStrictEqual(workspaces, [WorkspaceId.make(first)]);
     }).pipe(Effect.provide(DigestSourcesLive.pipe(Layer.provideMerge(served())))),
   );
 });
@@ -281,10 +283,8 @@ describe("a workspace named by the path", () => {
         assert.deepStrictEqual(roster?.members, { [owner.userId]: "owner" });
         // Without the path or the header, the session sees a person, whom the view refuses.
         const bare = yield* overHttp(owner, rpcPath);
-        assert.strictEqual(
-          yield* tagOf(bare.Members.get(WorkspaceId.make(ws))),
-          "MissingPermission",
-        );
+        const bareError = yield* tagOf(bare.Members.get(WorkspaceId.make(ws)));
+        assert.strictEqual(bareError, "MissingPermission");
         const mismatch = yield* call(HttpClientRequest.post(`${rpcPath}/w/${ws}`), {
           ...browser(owner, `ws-${unique()}`),
         });
@@ -307,20 +307,16 @@ describe("a workspace named by the path", () => {
 
       // The same read without the path is a person's, which the view refuses.
       const bare = yield* overWebSocket(owner, rpcPath);
-      assert.strictEqual(
-        yield* tagOf(
-          bare.Members.watch(WorkspaceId.make(ws)).pipe(Stream.take(1), Stream.runCollect),
-        ),
-        "MissingPermission",
+      const bareError = yield* tagOf(
+        bare.Members.watch(WorkspaceId.make(ws)).pipe(Stream.take(1), Stream.runCollect),
       );
+      assert.strictEqual(bareError, "MissingPermission");
       // Someone not in the workspace is refused by the session, as a call through the path is. (Over a
       // WebSocket, a refusal by the session drops the socket on this platform instead of delivering it:
       // see the report; the read is still never served.)
       const outsider = yield* overHttp(stranger, `${rpcPath}/w/${ws}`);
-      assert.strictEqual(
-        yield* tagOf(outsider.Members.get(WorkspaceId.make(ws))),
-        "WorkspaceNotFound",
-      );
+      const outsiderError = yield* tagOf(outsider.Members.get(WorkspaceId.make(ws)));
+      assert.strictEqual(outsiderError, "WorkspaceNotFound");
     }).pipe(Effect.scoped, Effect.provide(served())),
   );
 });

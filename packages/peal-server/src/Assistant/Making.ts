@@ -169,7 +169,8 @@ const MakingOverClient = Layer.effect(
             // No command id of the caller's: the same request id asked again is `RequestExists`, never asked twice.
             { headers, consistency: "strong" },
           );
-        const opened = yield* ask(workspaceId, calendarDayOf(yield* DateTime.now)).pipe(
+        const now = yield* DateTime.now;
+        const opened = yield* ask(workspaceId, calendarDayOf(now)).pipe(
           Effect.catchTag("Outdated", ({ poolId, day }) => ask(poolId as WorkspaceId, day)),
           Effect.mapError((rejection: { readonly _tag: string }) =>
             refuse(openStatus.get(rejection._tag) ?? 503, { ...rejection, _tag: rejection._tag }),

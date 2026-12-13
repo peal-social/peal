@@ -488,7 +488,8 @@ describe("the public API", () => {
         });
         assert.deepStrictEqual(tagged.body, { tagIds: [tag.body.id] });
 
-        const at = DateTime.formatIso(DateTime.add(yield* DateTime.now, { hours: 2 }));
+        const now = yield* DateTime.now;
+        const at = DateTime.formatIso(DateTime.add(now, { hours: 2 }));
         const scheduled = yield* call("POST", `/api/v1/posts/${postId}/schedule`, key, {
           schedule: { type: "at", at, timeZone: "Europe/Paris" },
         });
@@ -497,10 +498,11 @@ describe("the public API", () => {
         // Five minutes ago: past the minute's grace. Forty days ago, in an earlier month, whose posts billing
         // counts no more: refused as past too, before any month is claimed.
         for (const ago of [{ minutes: 5 }, { days: 40 }]) {
+          const pastNow = yield* DateTime.now;
           const past = yield* call("POST", `/api/v1/posts/${postId}/schedule`, key, {
             schedule: {
               type: "at",
-              at: DateTime.formatIso(DateTime.subtract(yield* DateTime.now, ago)),
+              at: DateTime.formatIso(DateTime.subtract(pastNow, ago)),
             },
           });
           assert.strictEqual(past.status, 422, JSON.stringify(past.body));
@@ -619,7 +621,8 @@ describe("the public API", () => {
           );
         const writer = yield* narrow(["post:create", "post:schedule"]);
 
-        const at = DateTime.formatIso(DateTime.add(yield* DateTime.now, { hours: 2 }));
+        const now = yield* DateTime.now;
+        const at = DateTime.formatIso(DateTime.add(now, { hours: 2 }));
         const scheduled = yield* call(
           "POST",
           "/api/v1/posts",
@@ -694,7 +697,8 @@ describe("the public API", () => {
         const account = yield* connected("flow", workspaceId, key);
         const mediaId = yield* uploaded(key);
 
-        const at = DateTime.formatIso(DateTime.add(yield* DateTime.now, { seconds: 2 }));
+        const now = yield* DateTime.now;
+        const at = DateTime.formatIso(DateTime.add(now, { seconds: 2 }));
         const created = yield* call(
           "POST",
           "/api/v1/posts",

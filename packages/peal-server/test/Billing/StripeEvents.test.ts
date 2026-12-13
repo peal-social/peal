@@ -159,7 +159,8 @@ describe("the payment provider's events", () => {
   it.effect("a failed refund is recorded as a credit problem", () =>
     run(
       Effect.gen(function* () {
-        assert.deepStrictEqual(yield* deliver(unreachable, refundFailed), {
+        const answered = yield* deliver(unreachable, refundFailed);
+        assert.deepStrictEqual(answered, {
           status: 200,
           outcome: "creditProblem",
         });
@@ -202,7 +203,8 @@ describe("the payment provider's events", () => {
           created: 1,
           data: { object: {} },
         });
-        assert.deepStrictEqual(yield* deliver(unreachable, payload), {
+        const answered = yield* deliver(unreachable, payload);
+        assert.deepStrictEqual(answered, {
           status: 200,
           outcome: "ignored",
         });
@@ -287,28 +289,24 @@ describe("the payment provider's events", () => {
             id: "evt_synthetic_thin",
             type: "v2.core.event_destination.ping",
           });
-          assert.deepStrictEqual(
-            yield* receiveThinEvent(
-              settingsAt(unreachable),
-              payload,
-              signed(payload, meterWebhookSecret),
-            ),
-            {
-              status: 200,
-              outcome: "ignored",
-            },
+          const verified = yield* receiveThinEvent(
+            settingsAt(unreachable),
+            payload,
+            signed(payload, meterWebhookSecret),
           );
-          assert.deepStrictEqual(
-            yield* receiveThinEvent(
-              settingsAt(unreachable),
-              payload,
-              signed(payload, webhookSecret),
-            ),
-            {
-              status: 400,
-              outcome: "badSignature",
-            },
+          assert.deepStrictEqual(verified, {
+            status: 200,
+            outcome: "ignored",
+          });
+          const wrongSecret = yield* receiveThinEvent(
+            settingsAt(unreachable),
+            payload,
+            signed(payload, webhookSecret),
           );
+          assert.deepStrictEqual(wrongSecret, {
+            status: 400,
+            outcome: "badSignature",
+          });
         }),
       ),
   );

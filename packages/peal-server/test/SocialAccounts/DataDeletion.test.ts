@@ -50,24 +50,23 @@ describe("a signed request", () => {
         user_id: "1001",
         issued_at: 1_790_000_000,
       });
+      const validUser = yield* signedUser(signed, secret);
       assert.deepStrictEqual(
-        Option.map(yield* signedUser(signed, secret), (read) => read.userId),
+        Option.map(validUser, (read) => read.userId),
         Option.some("1001"),
       );
-      assert.isTrue(
-        Option.isNone(
-          yield* signedUser(
-            signedRequestOf({ algorithm: "HMAC-SHA256", user_id: "1001" }, "another"),
-            secret,
-          ),
-        ),
+      const wrongSecret = yield* signedUser(
+        signedRequestOf({ algorithm: "HMAC-SHA256", user_id: "1001" }, "another"),
+        secret,
       );
-      assert.isTrue(
-        Option.isNone(
-          yield* signedUser(signedRequestOf({ algorithm: "plain", user_id: "1001" }), secret),
-        ),
+      assert.isTrue(Option.isNone(wrongSecret));
+      const wrongAlgorithm = yield* signedUser(
+        signedRequestOf({ algorithm: "plain", user_id: "1001" }),
+        secret,
       );
-      assert.isTrue(Option.isNone(yield* signedUser("not-a-signed-request", secret)));
+      assert.isTrue(Option.isNone(wrongAlgorithm));
+      const malformed = yield* signedUser("not-a-signed-request", secret);
+      assert.isTrue(Option.isNone(malformed));
     }),
   );
 });

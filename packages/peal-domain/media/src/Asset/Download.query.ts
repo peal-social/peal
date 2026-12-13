@@ -63,10 +63,8 @@ export const DownloadLive = Download.toLayer(
       }
       if (s._tag !== "Ready")
         return yield* NotPublishable.make({ assetId, reason: "notReady", status: statusOf(s) });
-      const expiresAt = DateTime.addDuration(
-        yield* DateTime.now,
-        Duration.minutes(downloadMinutes),
-      );
+      const now = yield* DateTime.now;
+      const expiresAt = DateTime.addDuration(now, Duration.minutes(downloadMinutes));
 
       return {
         assetId,

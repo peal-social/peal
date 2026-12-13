@@ -35,7 +35,8 @@ export class Authorization extends Domain.Decision(AllowSpending, {
     if (a._tag !== "Connected")
       return yield* AdAccountNotFound.make({ adAccountId: cmd.adAccountId });
     const network = networkOf(ceiling.id);
-    if (!spends(yield* CurrentModes, network)) {
+    const modes = yield* CurrentModes;
+    if (!spends(modes, network)) {
       return yield* SpendingUnavailable.make({ network });
     }
     if (cmd.ceiling.currency !== a.currency) {

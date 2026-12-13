@@ -53,8 +53,9 @@ const handled = (handler: (request: Request) => Promise<Response>) =>
   Effect.gen(function* () {
     const request = yield* HttpServerRequest;
     const web = yield* Effect.orDie(ServerRequest.toWeb(request));
+    const response = yield* Effect.promise(() => handler(web));
 
-    return HttpServerResponse.fromWeb(yield* Effect.promise(() => handler(web)));
+    return HttpServerResponse.fromWeb(response);
   });
 
 const TokenBody = Schema.Struct({ token: Schema.NonEmptyString });
@@ -244,7 +245,8 @@ const readerOf = Effect.gen(function* () {
     readonly banExpires?: unknown;
     readonly role?: unknown;
   }
-  const now = DateTime.toDateUtc(yield* DateTime.now);
+  const nowUtc = yield* DateTime.now;
+  const now = DateTime.toDateUtc(nowUtc);
   const active = (row: UserActivityRow | null) =>
     row !== null &&
     !(

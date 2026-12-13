@@ -384,6 +384,7 @@ export const instagramAdapter = (settings: InstagramSettings) =>
             }
             // `user_id` is the professional account's id the other APIs name it by; `id` the app-scoped user's.
             const accountId = idText(profile.user_id ?? profile.id);
+            const now = yield* DateTime.now;
             const reached: Reached = {
               platformAccountId: accountId,
               handle: `@${profile.username}`,
@@ -397,7 +398,7 @@ export const instagramAdapter = (settings: InstagramSettings) =>
                 account: { id: accountId, server: "instagramLogin" },
                 grant: idText(profile.id),
               },
-              lifetime: lifetimeOf(long.expires_in, yield* DateTime.now),
+              lifetime: lifetimeOf(long.expires_in, now),
               scopes: granted,
             };
 
@@ -603,9 +604,10 @@ export const instagramAdapter = (settings: InstagramSettings) =>
           { grant_type: "ig_refresh_token", access_token: grant.secret.accessToken },
           LongLived,
         ).pipe(Effect.provideService(PlatformHttp, http), Effect.mapError(renewalRefusal));
+        const now = yield* DateTime.now;
         const answer: Renewed = {
           secret: { ...grant.secret, accessToken: reveal(renewed.access_token) },
-          lifetime: lifetimeOf(renewed.expires_in, yield* DateTime.now),
+          lifetime: lifetimeOf(renewed.expires_in, now),
           scopes: grant.secret.scopes ?? [],
         };
 
@@ -771,19 +773,18 @@ export const instagramAdapter = (settings: InstagramSettings) =>
         const items: Array<string> = [];
         for (const attached of publishCall.media) {
           const file = yield* fileOf(publishCall, attached.assetId);
-          items.push(
-            yield* container(
-              secret,
-              accountId,
-              file.kind === "image"
-                ? {
-                    image_url: file.download.url,
-                    is_carousel_item: true,
-                    ...(attached.altText.trim() === "" ? {} : { alt_text: attached.altText }),
-                  }
-                : { media_type: "VIDEO", video_url: file.download.url, is_carousel_item: true },
-            ),
+          const itemId = yield* container(
+            secret,
+            accountId,
+            file.kind === "image"
+              ? {
+                  image_url: file.download.url,
+                  is_carousel_item: true,
+                  ...(attached.altText.trim() === "" ? {} : { alt_text: attached.altText }),
+                }
+              : { media_type: "VIDEO", video_url: file.download.url, is_carousel_item: true },
           );
+          items.push(itemId);
         }
         yield* processed(secret, items);
         const id = yield* container(secret, accountId, {
@@ -899,10 +900,11 @@ export const instagramAdapter = (settings: InstagramSettings) =>
         const accountId = yield* accountOf(publishCall.grant.secret);
         yield* quotaCheck(publishCall.grant.secret, accountId);
         const containerId = yield* prepared(publishCall, accountId);
-        yield* notes.note(
-          publishCall.idempotencyKey,
-          yield* Schema.encodeEffect(Note)({ step: "publish", containerId }).pipe(Effect.orDie),
-        );
+        const encodedNote = yield* Schema.encodeEffect(Note)({
+          step: "publish",
+          containerId,
+        }).pipe(Effect.orDie);
+        yield* notes.note(publishCall.idempotencyKey, encodedNote);
         const outcome = yield* publishContainer(publishCall, accountId, containerId);
 
         // No answer: the container says whether it went, and is published again only when it did not.
@@ -982,8 +984,8 @@ export const instagramAdapter = (settings: InstagramSettings) =>
       Effect.gen(function* () {
         if (replyCall.kind === "repost")
           return yield* ContentRefused.make({ code: "repostNotSupported" });
-        if (Option.isNone(yield* notes.read(replyCall.idempotencyKey)))
-          return yield* reply(replyCall);
+        const kept = yield* notes.read(replyCall.idempotencyKey);
+        if (Option.isNone(kept)) return yield* reply(replyCall);
         const accountId = yield* accountOf(replyCall.grant.secret);
         return yield* call(
           replyCall.grant.secret,

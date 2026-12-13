@@ -244,19 +244,20 @@ export const SocialAccountsGroupLive = HttpApiBuilder.group(
               payload.label === null
                 ? null
                 : yield* decodeWith(Label, ["body", "label"])(payload.label);
+            const options = yield* commandOptions(
+              workspaceId,
+              "socialAccounts.rename",
+              headers,
+              request.headers,
+              {
+                params,
+                payload,
+              },
+            );
             yield* socialAccounts
               .RenameAccount(
                 { accountId: SocialAccountId.make(params.socialAccountId), label },
-                yield* commandOptions(
-                  workspaceId,
-                  "socialAccounts.rename",
-                  headers,
-                  request.headers,
-                  {
-                    params,
-                    payload,
-                  },
-                ),
+                options,
               )
               .pipe(answer({ AccountNotFound: notFound }));
             return yield* details(params.socialAccountId, request.headers, answers);
@@ -266,17 +267,15 @@ export const SocialAccountsGroupLive = HttpApiBuilder.group(
           "disable",
           Effect.fn(function* ({ headers, params, request }) {
             const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+            const options = yield* commandOptions(
+              workspaceId,
+              "socialAccounts.disable",
+              headers,
+              request.headers,
+              params,
+            );
             yield* socialAccounts
-              .DisableAccount(
-                { accountId: SocialAccountId.make(params.socialAccountId) },
-                yield* commandOptions(
-                  workspaceId,
-                  "socialAccounts.disable",
-                  headers,
-                  request.headers,
-                  params,
-                ),
-              )
+              .DisableAccount({ accountId: SocialAccountId.make(params.socialAccountId) }, options)
               .pipe(answer({ AccountNotFound: notFound }));
             return yield* details(params.socialAccountId, request.headers, answers);
           }),
@@ -285,17 +284,15 @@ export const SocialAccountsGroupLive = HttpApiBuilder.group(
           "enable",
           Effect.fn(function* ({ headers, params, request }) {
             const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+            const options = yield* commandOptions(
+              workspaceId,
+              "socialAccounts.enable",
+              headers,
+              request.headers,
+              params,
+            );
             yield* socialAccounts
-              .EnableAccount(
-                { accountId: SocialAccountId.make(params.socialAccountId) },
-                yield* commandOptions(
-                  workspaceId,
-                  "socialAccounts.enable",
-                  headers,
-                  request.headers,
-                  params,
-                ),
-              )
+              .EnableAccount({ accountId: SocialAccountId.make(params.socialAccountId) }, options)
               .pipe(answer({ AccountNotFound: notFound }));
             return yield* details(params.socialAccountId, request.headers, answers);
           }),
@@ -304,16 +301,17 @@ export const SocialAccountsGroupLive = HttpApiBuilder.group(
           "disconnect",
           Effect.fn(function* ({ headers, params, request }) {
             const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+            const options = yield* commandOptions(
+              workspaceId,
+              "socialAccounts.disconnect",
+              headers,
+              request.headers,
+              params,
+            );
             yield* socialAccounts
               .DisconnectAccount(
                 { accountId: SocialAccountId.make(params.socialAccountId) },
-                yield* commandOptions(
-                  workspaceId,
-                  "socialAccounts.disconnect",
-                  headers,
-                  request.headers,
-                  params,
-                ),
+                options,
               )
               .pipe(answer({ AccountNotFound: notFound }));
           }),
@@ -329,8 +327,9 @@ export const SocialAccountsGroupLive = HttpApiBuilder.group(
             if (state === null || state._tag !== "Present") {
               return yield* SocialAccountNotFound.make({ socialAccountId: params.socialAccountId });
             }
+            const now = yield* DateTime.now;
 
-            return healthOf(params.socialAccountId, state, yield* DateTime.now);
+            return healthOf(params.socialAccountId, state, now);
           }),
         )
         .handle(
@@ -421,6 +420,13 @@ export const SocialAccountsGroupLive = HttpApiBuilder.group(
                 ],
               });
             }
+            const options = yield* commandOptions(
+              workspaceId,
+              "socialAccounts.setDefaults",
+              headers,
+              request.headers,
+              { params, payload },
+            );
             yield* publishing
               .SetDefaults(
                 {
@@ -428,13 +434,7 @@ export const SocialAccountsGroupLive = HttpApiBuilder.group(
                   workspaceId,
                   options: decoded,
                 },
-                yield* commandOptions(
-                  workspaceId,
-                  "socialAccounts.setDefaults",
-                  headers,
-                  request.headers,
-                  { params, payload },
-                ),
+                options,
               )
               .pipe(
                 answer({
@@ -468,16 +468,17 @@ export const SocialAccountsGroupLive = HttpApiBuilder.group(
               });
             }
             yield* details(params.socialAccountId, request.headers, answers);
+            const options = yield* commandOptions(
+              workspaceId,
+              "socialAccounts.clearDefaults",
+              headers,
+              request.headers,
+              params,
+            );
             yield* publishing
               .ClearDefaults(
                 { socialAccountId: SocialAccountId.make(params.socialAccountId), workspaceId },
-                yield* commandOptions(
-                  workspaceId,
-                  "socialAccounts.clearDefaults",
-                  headers,
-                  request.headers,
-                  params,
-                ),
+                options,
               )
               .pipe(
                 answer({
@@ -592,7 +593,8 @@ export const ConnectLinksGroupLive = HttpApiBuilder.group(PublicApi, "connectLin
             commandId === undefined
               ? yield* randomBase64Url(32)
               : yield* Hashes.sha256Base64Url(`connect-link\u0000${commandId}`);
-          const linkId = ConnectLinkId.make(yield* Hashes.sha256Hex(token));
+          const linkDigest = yield* Hashes.sha256Hex(token);
+          const linkId = ConnectLinkId.make(linkDigest);
           // The model's own schemas check the platforms, the login and the locale.
           const input = yield* decodeWith(CreateLinkInput)({
             platforms: payload.platforms,

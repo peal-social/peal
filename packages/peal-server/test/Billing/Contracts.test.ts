@@ -109,30 +109,24 @@ describe.skipIf(mock.url === "")(
         mock.url,
         Effect.gen(function* () {
           const provider = yield* contracts;
-          assert.deepStrictEqual(
-            yield* provider.cancelAt({
-              subscriptionId: "sub_synthetic_1",
-              at: null,
-              idempotencyKey: "contract-synthetic-cancel",
-            }),
-            {},
-          );
-          assert.deepStrictEqual(
-            yield* provider.cancelAt({
-              subscriptionId: "sub_synthetic_1",
-              at: DateTime.makeUnsafe("2027-02-15T00:00:00Z"),
-              idempotencyKey: "contract-synthetic-cancel-on",
-            }),
-            {},
-          );
-          assert.deepStrictEqual(
-            yield* provider.end({
-              subscriptionId: "sub_synthetic_1",
-              invoiceNow: true,
-              idempotencyKey: "contract-synthetic-end",
-            }),
-            {},
-          );
+          const cancelAtPeriodEnd = yield* provider.cancelAt({
+            subscriptionId: "sub_synthetic_1",
+            at: null,
+            idempotencyKey: "contract-synthetic-cancel",
+          });
+          assert.deepStrictEqual(cancelAtPeriodEnd, {});
+          const cancelOnDay = yield* provider.cancelAt({
+            subscriptionId: "sub_synthetic_1",
+            at: DateTime.makeUnsafe("2027-02-15T00:00:00Z"),
+            idempotencyKey: "contract-synthetic-cancel-on",
+          });
+          assert.deepStrictEqual(cancelOnDay, {});
+          const ended = yield* provider.end({
+            subscriptionId: "sub_synthetic_1",
+            invoiceNow: true,
+            idempotencyKey: "contract-synthetic-end",
+          });
+          assert.deepStrictEqual(ended, {});
         }),
       ),
     );
@@ -177,13 +171,16 @@ describe("the link emailed to a form's sender", () => {
     Effect.gen(function* () {
       const signer = yield* RequestLinks;
       const token = yield* signer.tokenOf(requestId);
-      assert.deepStrictEqual(yield* signer.read(token), Option.some(requestId));
-      assert.deepStrictEqual(yield* signer.read(`${requestId}.forged`), Option.none());
-      assert.deepStrictEqual(
-        yield* signer.read(`${String(requestId).slice(0, -1)}2.${token.split(".")[1] ?? ""}`),
-        Option.none(),
+      const valid = yield* signer.read(token);
+      assert.deepStrictEqual(valid, Option.some(requestId));
+      const forged = yield* signer.read(`${requestId}.forged`);
+      assert.deepStrictEqual(forged, Option.none());
+      const tampered = yield* signer.read(
+        `${String(requestId).slice(0, -1)}2.${token.split(".")[1] ?? ""}`,
       );
-      assert.deepStrictEqual(yield* signer.read(""), Option.none());
+      assert.deepStrictEqual(tampered, Option.none());
+      const empty = yield* signer.read("");
+      assert.deepStrictEqual(empty, Option.none());
     }).pipe(Effect.provide(links)),
   );
 });

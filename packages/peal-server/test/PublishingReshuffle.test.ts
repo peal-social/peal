@@ -101,8 +101,9 @@ describe("a queue's reshuffle, through the server", () => {
           platformAccountId: "fake-reshuffle",
           handle: "@reshuffle@fake.invalid",
         });
+        const connectedBody = yield* connected.json;
         const { socialAccountId } = yield* Schema.decodeUnknownEffect(Connected)(
-          yield* connected.json,
+          connectedBody,
         ).pipe(Effect.orDie);
         const socialAccounts = yield* SocialAccountsInternalApi.Client;
         yield* waitFor(

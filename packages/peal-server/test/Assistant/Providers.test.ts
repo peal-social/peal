@@ -360,12 +360,10 @@ describe("voice-overs", () => {
   it.effect("a provider this server has no adapter for asks nothing", () =>
     Effect.gen(function* () {
       const { sent, makers } = fakeHttp(() => ({ status: 200 }));
-      assert.strictEqual(
-        yield* failureOf(
-          run(makers, (m) => m.speak(endpointOf("fal"), { text: "Welcome", voice: null })),
-        ),
-        "notOffered",
+      const failure = yield* failureOf(
+        run(makers, (m) => m.speak(endpointOf("fal"), { text: "Welcome", voice: null })),
       );
+      assert.strictEqual(failure, "notOffered");
       assert.strictEqual(sent.length, 0);
     }),
   );
@@ -484,14 +482,12 @@ describe("videos", () => {
           seconds: null,
           firstFrame: null,
         };
-        assert.strictEqual(
-          yield* failureOf(run(makers, (m) => m.film(endpointOf("google"), ask))),
-          "refused",
+        const googleFailure = yield* failureOf(
+          run(makers, (m) => m.film(endpointOf("google"), ask)),
         );
-        assert.strictEqual(
-          yield* failureOf(run(makers, (m) => m.film(endpointOf("xai"), ask))),
-          "notOffered",
-        );
+        assert.strictEqual(googleFailure, "refused");
+        const xaiFailure = yield* failureOf(run(makers, (m) => m.film(endpointOf("xai"), ask)));
+        assert.strictEqual(xaiFailure, "notOffered");
       }),
   );
 });
@@ -551,15 +547,15 @@ describe("slideshows", () => {
           ? { status: 201, json: { response: { id: "render-2" } } }
           : { status: 200, json: { response: { id: "render-2", status: "failed" } } },
       );
-      assert.strictEqual(
-        yield* failureOf(run(failedRender.makers, (m) => m.compose(endpointOf("shotstack"), {}))),
-        "refused",
+      const renderFailure = yield* failureOf(
+        run(failedRender.makers, (m) => m.compose(endpointOf("shotstack"), {})),
       );
+      assert.strictEqual(renderFailure, "refused");
       const noCredits = fakeHttp(() => ({ status: 402, json: { message: "synthetic" } }));
-      assert.strictEqual(
-        yield* failureOf(run(noCredits.makers, (m) => m.compose(endpointOf("shotstack"), {}))),
-        "settingsRefused",
+      const creditsFailure = yield* failureOf(
+        run(noCredits.makers, (m) => m.compose(endpointOf("shotstack"), {})),
       );
+      assert.strictEqual(creditsFailure, "settingsRefused");
     }),
   );
 });

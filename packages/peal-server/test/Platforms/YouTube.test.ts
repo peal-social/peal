@@ -205,11 +205,10 @@ describe("YouTube", () => {
   it.live("a video goes up in parts through one journaled session, then its thumbnail", () =>
     Effect.gen(function* () {
       const { youtube, adapter, callOf, sliced, context } = yield* setUp();
-      const outcome = yield* adapter.publish(
-        yield* callOf("key-video", {
-          options: options({ thumbnailMediaId: thumbnail, tags: ["one"] }),
-        }),
-      );
+      const call = yield* callOf("key-video", {
+        options: options({ thumbnailMediaId: thumbnail, tags: ["one"] }),
+      });
+      const outcome = yield* adapter.publish(call);
       assert.strictEqual(outcome._tag, "Live");
       if (outcome._tag !== "Live") return;
       assert.strictEqual(
@@ -249,7 +248,8 @@ describe("YouTube", () => {
   it.live("a video YouTube keeps private, although asked public, says so", () =>
     Effect.gen(function* () {
       const { adapter, callOf } = yield* setUp({ forcePrivate: true });
-      const outcome = yield* adapter.publish(yield* callOf("key-private"));
+      const call = yield* callOf("key-private");
+      const outcome = yield* adapter.publish(call);
       assert.strictEqual(outcome._tag === "Live" ? outcome.keptPrivate : null, true);
     }),
   );
@@ -275,7 +275,8 @@ describe("YouTube", () => {
         yield* http.next(googleOrigins.uploads, lastPart, "loseAnswer");
         for (let turn = 0; turn < 4; turn += 1)
           yield* http.next(googleOrigins.uploads, question, "unreachable");
-        assert.deepStrictEqual(yield* adapter.publish(call), {
+        const published = yield* adapter.publish(call);
+        assert.deepStrictEqual(published, {
           _tag: "Unknown",
           reason: "noResponse",
         });
@@ -342,12 +343,14 @@ describe("YouTube", () => {
       yield* http.next(googleOrigins.uploads, lastPart, "loseAnswer");
       for (let turn = 0; turn < 4; turn += 1)
         yield* http.next(googleOrigins.uploads, question, "unreachable");
-      assert.deepStrictEqual(yield* adapter.publish(call), {
+      const published = yield* adapter.publish(call);
+      assert.deepStrictEqual(published, {
         _tag: "Unknown",
         reason: "noResponse",
       });
       youtube.expireSessions(404);
-      assert.deepStrictEqual(yield* adapter.resume(call), {
+      const resumed = yield* adapter.resume(call);
+      assert.deepStrictEqual(resumed, {
         _tag: "Unknown",
         reason: "noResponse",
       });
@@ -367,7 +370,8 @@ describe("YouTube", () => {
       } satisfies Record<string, Handler>;
       const { youtube, adapter, callOf, context } = yield* setUp({ others });
       youtube.moveSessionsTo("https://uploads.example.test");
-      const refused = yield* adapter.publish(yield* callOf("key-elsewhere")).pipe(Effect.flip);
+      const call = yield* callOf("key-elsewhere");
+      const refused = yield* adapter.publish(call).pipe(Effect.flip);
       assert.strictEqual(
         refused._tag === "Unavailable" ? refused.code : refused._tag,
         "uploadUrlNotAllowed",
@@ -399,7 +403,8 @@ describe("YouTube", () => {
   it.effect("past the server's uploads of the day, nothing is sent until Pacific midnight", () =>
     Effect.gen(function* () {
       const { youtube, adapter, callOf } = yield* setUp({ dailyUploads: 0 });
-      const refused = yield* adapter.publish(yield* callOf("key-day")).pipe(Effect.flip);
+      const call = yield* callOf("key-day");
+      const refused = yield* adapter.publish(call).pipe(Effect.flip);
       assert.strictEqual(refused._tag, "RateLimited");
       if (refused._tag !== "RateLimited") return;
       assert.strictEqual(refused.code, "quotaExceeded");
@@ -414,16 +419,22 @@ describe("YouTube", () => {
       Effect.gen(function* () {
         const { youtube, adapter, callOf, context } = yield* setUp();
         youtube.spendQuota();
-        const refused = yield* adapter.publish(yield* callOf("key-quota")).pipe(Effect.flip);
+        const call = yield* callOf("key-quota");
+        const refused = yield* adapter.publish(call).pipe(Effect.flip);
         assert.strictEqual(
           refused._tag === "RateLimited" ? refused.code : refused._tag,
           "quotaExceeded",
         );
         const quota = Context.get(context, QuotaLedger);
-        const day = quotaDayOf(yield* DateTime.now);
-        assert.isFalse(
-          yield* quota.spend({ bucket: quotaBuckets.uploads, day, units: 1, allowance: 100 }),
-        );
+        const now = yield* DateTime.now;
+        const day = quotaDayOf(now);
+        const spent = yield* quota.spend({
+          bucket: quotaBuckets.uploads,
+          day,
+          units: 1,
+          allowance: 100,
+        });
+        assert.isFalse(spent);
       }),
   );
 
@@ -436,23 +447,21 @@ describe("YouTube", () => {
   it.effect("a post without its options or with two files is refused before any call", () =>
     Effect.gen(function* () {
       const { youtube, adapter, callOf } = yield* setUp();
-      const noTitle = yield* adapter
-        .publish(yield* callOf("k1", { options: { platform: "youtube", madeForKids: false } }))
-        .pipe(Effect.flip);
+      const noTitleCall = yield* callOf("k1", {
+        options: { platform: "youtube", madeForKids: false },
+      });
+      const noTitle = yield* adapter.publish(noTitleCall).pipe(Effect.flip);
       assert.strictEqual(
         noTitle._tag === "ContentRefused" ? noTitle.code : noTitle._tag,
         "optionsMissing",
       );
-      const two = yield* adapter
-        .publish(
-          yield* callOf("k2", {
-            media: [
-              { assetId: video, altText: "" },
-              { assetId: video, altText: "" },
-            ],
-          }),
-        )
-        .pipe(Effect.flip);
+      const twoVideosCall = yield* callOf("k2", {
+        media: [
+          { assetId: video, altText: "" },
+          { assetId: video, altText: "" },
+        ],
+      });
+      const two = yield* adapter.publish(twoVideosCall).pipe(Effect.flip);
       assert.strictEqual(two._tag === "MediaRefused" ? two.code : two._tag, "oneVideoRequired");
       assert.strictEqual(youtube.requests().length, 1);
     }),
@@ -464,7 +473,8 @@ describe("YouTube", () => {
       Effect.gen(function* () {
         const { oauth, adapter, callOf, secret } = yield* setUp();
         oauth.expireAccessTokens();
-        const refused = yield* adapter.publish(yield* callOf("key-token")).pipe(Effect.flip);
+        const call = yield* callOf("key-token");
+        const refused = yield* adapter.publish(call).pipe(Effect.flip);
         assert.strictEqual(refused._tag, "TokenRefused");
         const renew = adapter.renew;
         if (renew === undefined) return;
@@ -498,7 +508,8 @@ describe("YouTube", () => {
     () =>
       Effect.gen(function* () {
         const { youtube, http, adapter, callOf, secret } = yield* setUp();
-        const live = yield* adapter.publish(yield* callOf("key-commented"));
+        const publishCall = yield* callOf("key-commented");
+        const live = yield* adapter.publish(publishCall);
         if (live._tag !== "Live" || adapter.reply === undefined || adapter.findReply === undefined)
           return;
         const startedAt = yield* DateTime.now;
@@ -524,7 +535,8 @@ describe("YouTube", () => {
           (request) => request.method === "POST",
           "loseAnswer",
         );
-        assert.deepStrictEqual(yield* adapter.reply(lost), {
+        const lostReply = yield* adapter.reply(lost);
+        assert.deepStrictEqual(lostReply, {
           _tag: "Unknown",
           reason: "noResponse",
         });
@@ -570,7 +582,8 @@ describe("YouTube", () => {
   it.live("reads a video's numbers and the channel's", () =>
     Effect.gen(function* () {
       const { adapter, callOf, secret, context } = yield* setUp();
-      const live = yield* adapter.publish(yield* callOf("key-metrics"));
+      const call = yield* callOf("key-metrics");
+      const live = yield* adapter.publish(call);
       if (live._tag !== "Live") return;
       const metrics = yield* youtubeMetrics.pipe(Effect.provide(context));
       const read = yield* metrics.post({
@@ -593,10 +606,13 @@ describe("YouTube", () => {
           views: 321,
         },
       });
-      assert.deepStrictEqual(
-        yield* metrics.post({ socialAccountId, secret, scopes: [], platformPostId: "gone" }),
-        { _tag: "Missing" },
-      );
+      const missing = yield* metrics.post({
+        socialAccountId,
+        secret,
+        scopes: [],
+        platformPostId: "gone",
+      });
+      assert.deepStrictEqual(missing, { _tag: "Missing" });
       const account = yield* metrics.socialAccount({ socialAccountId, secret, scopes: [] });
       assert.deepStrictEqual(account.counters, { followers: 1200, following: null, posts: 12 });
       const refused = yield* metrics
@@ -616,7 +632,8 @@ describe("YouTube", () => {
     () =>
       Effect.gen(function* () {
         const { youtube, http, adapter, callOf, secret, context } = yield* setUp();
-        const live = yield* adapter.publish(yield* callOf("key-inbox"));
+        const call = yield* callOf("key-inbox");
+        const live = yield* adapter.publish(call);
         if (live._tag !== "Live") return;
         const top = youtube.plantComment(live.platformPostId, "Nice video", 3);
         const inbox = yield* youtubeInbox({ dailyCommentUnits: 100 }).pipe(Effect.provide(context));
@@ -659,7 +676,8 @@ describe("YouTube", () => {
           idempotencyKey: "r2",
           startedAt,
         };
-        assert.deepStrictEqual(yield* inbox.comments.reply(lost), {
+        const lostReply = yield* inbox.comments.reply(lost);
+        assert.deepStrictEqual(lostReply, {
           _tag: "Unconfirmed",
           reason: "noResponse",
         });
@@ -676,7 +694,8 @@ describe("YouTube", () => {
     () =>
       Effect.gen(function* () {
         const { youtube, adapter, callOf, secret, context } = yield* setUp();
-        const live = yield* adapter.publish(yield* callOf("key-moderate"));
+        const call = yield* callOf("key-moderate");
+        const live = yield* adapter.publish(call);
         if (live._tag !== "Live") return;
         const top = youtube.plantComment(live.platformPostId, "A synthetic heckle");
         const inbox = yield* youtubeInbox({ dailyCommentUnits: 100 }).pipe(Effect.provide(context));
@@ -764,28 +783,29 @@ describe("YouTube", () => {
       Effect.gen(function* () {
         const { adapter, secret } = yield* setUp();
         const grant = { socialAccountId, secret };
-        assert.deepStrictEqual(
-          yield* adapter.lookup(grant, { _tag: "YouTubePlaylists", cursor: null }),
-          {
-            _tag: "YouTubePlaylists",
-            playlists: [{ id: "PLsynthetic", title: "Synthetic list", privacy: "public" }],
-            cursor: "synthetic-next",
-          },
-        );
-        assert.deepStrictEqual(
-          yield* adapter.lookup(grant, {
-            _tag: "YouTubeVideoCategories",
-            regionCode: null,
-            language: "fr",
-          }),
-          {
-            _tag: "YouTubeVideoCategories",
-            categories: [{ id: "22", title: "People & Blogs" }],
-          },
-        );
-        assert.isUndefined(
-          yield* adapter.lookup(grant, { _tag: "LinkedInOrganizations", vanityName: "synthetic" }),
-        );
+        const playlists = yield* adapter.lookup(grant, {
+          _tag: "YouTubePlaylists",
+          cursor: null,
+        });
+        assert.deepStrictEqual(playlists, {
+          _tag: "YouTubePlaylists",
+          playlists: [{ id: "PLsynthetic", title: "Synthetic list", privacy: "public" }],
+          cursor: "synthetic-next",
+        });
+        const categories = yield* adapter.lookup(grant, {
+          _tag: "YouTubeVideoCategories",
+          regionCode: null,
+          language: "fr",
+        });
+        assert.deepStrictEqual(categories, {
+          _tag: "YouTubeVideoCategories",
+          categories: [{ id: "22", title: "People & Blogs" }],
+        });
+        const wrongKind = yield* adapter.lookup(grant, {
+          _tag: "LinkedInOrganizations",
+          vanityName: "synthetic",
+        });
+        assert.isUndefined(wrongKind);
       }),
   );
 

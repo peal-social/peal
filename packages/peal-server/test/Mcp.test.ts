@@ -258,6 +258,8 @@ describe("the MCP endpoint", () => {
         );
         assert.isArray(auditLogs.message?.["result"]?.structuredContent?.entries);
 
+        const reader = yield* openWorkspace("ws-reader");
+        const readerKey = yield* keyOf(reader, "ws-reader", ["post:read"]);
         const refused = yield* rpc(
           {
             jsonrpc: "2.0",
@@ -266,7 +268,7 @@ describe("the MCP endpoint", () => {
             params: { name: "audit-logs_List_ask", arguments: { input: {} } },
           },
           {
-            credential: yield* keyOf(yield* openWorkspace("ws-reader"), "ws-reader", ["post:read"]),
+            credential: readerKey,
             headers: fullHeaders,
             ...(session === undefined ? {} : { session }),
           },

@@ -137,8 +137,9 @@ describe("the composer's and the review page's reads, through the server", () =>
           platformAccountId: "fake-reads",
           handle: "@reads@fake.invalid",
         });
+        const connectedBody = yield* connected.json;
         const { socialAccountId } = yield* Schema.decodeUnknownEffect(Connected)(
-          yield* connected.json,
+          connectedBody,
         ).pipe(Effect.orDie);
         const socialAccounts = yield* SocialAccountsInternalApi.Client;
         yield* waitFor(
@@ -150,7 +151,8 @@ describe("the composer's and the review page's reads, through the server", () =>
         const postId = PostId.make("post-reads");
         const targets = [{ targetId: PostTargetId.make("target-reads"), socialAccountId }];
         const utc = TimeZone.make("UTC");
-        const inAnHour = DateTime.add(yield* DateTime.now, { hours: 1 });
+        const now = yield* DateTime.now;
+        const inAnHour = DateTime.add(now, { hours: 1 });
 
         // Checked without saving: every problem at once, nothing made.
         const verdict = yield* publishing.Validation(
@@ -173,12 +175,10 @@ describe("the composer's and the review page's reads, through the server", () =>
         assert.isFalse(verdict.sendable);
         assert.deepStrictEqual(verdict.emptyParts, [2]);
         assert.isTrue(verdict.violations.some((violation) => violation._tag === "textTooLong"));
-        assert.strictEqual(
-          yield* publishing.Details.get(postId, { headers }).pipe(
-            Effect.catchTag("PostNotFound", () => Effect.succeed(null)),
-          ),
-          null,
+        const missingPost = yield* publishing.Details.get(postId, { headers }).pipe(
+          Effect.catchTag("PostNotFound", () => Effect.succeed(null)),
         );
+        assert.strictEqual(missingPost, null);
 
         // Scheduled, then changed in one step: still scheduled, under a new revision.
         yield* publishing.SendPost(
@@ -249,7 +249,8 @@ describe("the composer's and the review page's reads, through the server", () =>
           visited.addressDigest,
           createHmac("sha256", salt).update("203.0.113.7").digest("hex"),
         );
-        assert.strictEqual(visited.window, windowOf(yield* DateTime.now));
+        const visitedAt = yield* DateTime.now;
+        assert.strictEqual(visited.window, windowOf(visitedAt));
         const unknown = yield* visitors
           .Visit({ linkId: linkIdOf("token-synthetic-never-made") }, {})
           .pipe(Effect.flip);
@@ -447,8 +448,9 @@ describe("the public API's lookups", () => {
               platformAccountId: id,
               handle: `@${id}`,
             });
+            const connectedBody = yield* connected.json;
             const { socialAccountId } = yield* Schema.decodeUnknownEffect(Connected)(
-              yield* connected.json,
+              connectedBody,
             ).pipe(Effect.orDie);
             yield* waitFor(
               (yield* SocialAccountsInternalApi.Client).Access.get(socialAccountId),

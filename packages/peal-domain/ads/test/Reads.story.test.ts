@@ -156,8 +156,10 @@ describe("the insights store", () => {
         { campaigns: [], days: [], complete: true },
         new Date("2026-11-30T11:00:00Z"),
       );
-      expect(yield* insights.due(new Date("2026-11-30T10:59:59Z"), 10)).toEqual([]);
-      expect(yield* insights.due(new Date("2026-11-30T11:00:00Z"), 10)).toEqual([adAccountId]);
+      const dueBefore = yield* insights.due(new Date("2026-11-30T10:59:59Z"), 10);
+      expect(dueBefore).toEqual([]);
+      const dueAt = yield* insights.due(new Date("2026-11-30T11:00:00Z"), 10);
+      expect(dueAt).toEqual([adAccountId]);
     }).pipe(Effect.provide(MemoryInsights)),
   );
 });
@@ -175,7 +177,8 @@ describe("the listing pace", () => {
             "Taken",
           );
         }
-        expect(yield* pace.take(ws, connection, "meta", new Date(start + 20_000))).toEqual({
+        const limited = yield* pace.take(ws, connection, "meta", new Date(start + 20_000));
+        expect(limited).toEqual({
           _tag: "Limited",
           until: new Date(start + 3_600_000),
         });

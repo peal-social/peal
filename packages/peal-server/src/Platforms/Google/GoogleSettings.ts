@@ -87,10 +87,8 @@ export const googleAdsSettings = Effect.gen(function* () {
   const client = yield* clientOf("GOOGLE_ADS");
   if (client === null) return null;
   const developerToken = yield* nonBlankRedacted("GOOGLE_ADS_DEVELOPER_TOKEN");
-  const writeRaw = Option.getOrElse(
-    yield* Config.option(Config.String("PEAL_ADS_GOOGLE_WRITE")),
-    () => "",
-  )
+  const writeSetting = yield* Config.option(Config.String("PEAL_ADS_GOOGLE_WRITE"));
+  const writeRaw = Option.getOrElse(writeSetting, () => "")
     .trim()
     .toLowerCase();
 

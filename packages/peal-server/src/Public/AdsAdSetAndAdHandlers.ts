@@ -131,7 +131,8 @@ export const withAdSetAndAdHandlers = (
           headers["idempotency-key"],
           payload,
         );
-        const commitmentId = BoostId.make(yield* keys.idOf("adset"));
+        const rawCommitmentId = yield* keys.idOf("adset");
+        const commitmentId = BoostId.make(rawCommitmentId);
         const { reply: reserved } = yield* ads
           .ReserveSpend(
             {
@@ -168,10 +169,8 @@ export const withAdSetAndAdHandlers = (
             }),
           );
 
-        const effectiveStartsAt = startOf(
-          { startsAt: payload.startsAt ?? null },
-          yield* DateTime.now,
-        );
+        const now = yield* DateTime.now;
+        const effectiveStartsAt = startOf({ startsAt: payload.startsAt ?? null }, now);
         const networkAccountId = networkAccountOf(adAccountId);
         const created = yield* gate
           .serial(
@@ -279,7 +278,8 @@ export const withAdSetAndAdHandlers = (
             },
             params.adSetId,
           );
-          reservedId = BoostId.make(yield* keys.idOf("adset-update"));
+          const rawReservedId = yield* keys.idOf("adset-update");
+          reservedId = BoostId.make(rawReservedId);
           yield* ads
             .ReserveSpend(
               {
@@ -578,7 +578,8 @@ export const withAdSetAndAdHandlers = (
             objectId: params.alertId,
           });
         }
-        yield* alertDismissals.dismiss(workspaceId, params.alertId, yield* nowDate);
+        const dismissedAt = yield* nowDate;
+        yield* alertDismissals.dismiss(workspaceId, params.alertId, dismissedAt);
       }),
     )
     .handle(
@@ -735,7 +736,8 @@ export const withAdSetAndAdHandlers = (
           return yield* mapNetworkError(adAccountId, "ad", params.adId)(result.failure);
         }
         if (result.success.status === "active" || result.success.status === "inReview") {
-          yield* managed.count(adAccountId, [result.success.id], yield* nowDate);
+          const countedAt = yield* nowDate;
+          yield* managed.count(adAccountId, [result.success.id], countedAt);
         }
 
         return toAd(adAccountId, result.success);
@@ -787,7 +789,8 @@ export const withAdSetAndAdHandlers = (
             .pipe(Effect.result);
           if (turned._tag === "Success") {
             status = turned.success.status;
-            yield* managed.count(adAccountId, [copied.copiedId], yield* nowDate);
+            const countedAt = yield* nowDate;
+            yield* managed.count(adAccountId, [copied.copiedId], countedAt);
           } else if (turned.failure._tag === "OutcomeUnknown" || turned.failure._tag === "Lost") {
             status = yield* settleActivationOutcome(adapter, reach, copied.copiedId);
           } else {

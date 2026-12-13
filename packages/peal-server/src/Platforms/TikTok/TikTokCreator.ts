@@ -99,7 +99,8 @@ export const readCreator = (
     if (Option.isSome(blocked))
       return { _tag: "blocked", reason: blocked.value } satisfies TikTokPosting;
     if (!isOk(answer)) {
-      const refusal = refusalOf(answer, yield* Clock.currentTimeMillis);
+      const nowMillis = yield* Clock.currentTimeMillis;
+      const refusal = refusalOf(answer, nowMillis);
       return yield* refusal._tag === "ContentRefused"
         ? Unavailable.make({ code: refusal.code })
         : refusal;

@@ -51,7 +51,8 @@ export default class PealApi extends Docker.Service<PealApi>()(
     const settings = yield* Settings;
     const postgres = yield* Postgres;
     const runtime = yield* RuntimeImage;
-    const scratch = yield* Docker.Volume("PealApiScratch", yield* Engine);
+    const engine = yield* Engine;
+    const scratch = yield* Docker.Volume("PealApiScratch", engine);
     const budget = yield* MemoryBudget;
     // On a server the tunnel's connector (or a self-hoster's Caddy, through the
     // web app) reaches the Api on a network of

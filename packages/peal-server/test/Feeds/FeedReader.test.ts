@@ -196,7 +196,8 @@ describe("reading a feed", () => {
             "blog.example/feed@93.184.215.14",
           ],
         );
-        assert.strictEqual(failureOf(yield* reading("https://blog.example/r4")), "unreachable");
+        const fourth = yield* reading("https://blog.example/r4");
+        assert.strictEqual(failureOf(fourth), "unreachable");
       }).pipe(Effect.provide(host.layer));
     },
   );
@@ -223,11 +224,8 @@ describe("reading a feed", () => {
           "/plain",
           "/own",
         ]) {
-          assert.strictEqual(
-            failureOf(yield* reading(`https://blog.example${path}`)),
-            "refused",
-            path,
-          );
+          const read = yield* reading(`https://blog.example${path}`);
+          assert.strictEqual(failureOf(read), "refused", path);
         }
         assert.isTrue(
           host.sent.every(({ destination }) => destination.url.host === "blog.example"),
@@ -241,15 +239,18 @@ describe("reading a feed", () => {
     () => {
       const host = readerOver({});
       return Effect.gen(function* () {
-        assert.strictEqual(failureOf(yield* reading("https://inside.example/feed")), "refused");
-        assert.strictEqual(failureOf(yield* reading("https://10.1.2.3/feed")), "refused");
-        assert.strictEqual(failureOf(yield* reading("https://[fe80::1]/feed")), "refused");
-        assert.strictEqual(failureOf(yield* reading("https://blog.example:8443/feed")), "refused");
-        assert.strictEqual(failureOf(yield* reading("not an address")), "refused");
-        assert.strictEqual(
-          failureOf(yield* reading("https://nowhere.example/feed")),
-          "unreachable",
-        );
+        const inside = yield* reading("https://inside.example/feed");
+        assert.strictEqual(failureOf(inside), "refused");
+        const privateIpv4 = yield* reading("https://10.1.2.3/feed");
+        assert.strictEqual(failureOf(privateIpv4), "refused");
+        const linkLocalIpv6 = yield* reading("https://[fe80::1]/feed");
+        assert.strictEqual(failureOf(linkLocalIpv6), "refused");
+        const customPort = yield* reading("https://blog.example:8443/feed");
+        assert.strictEqual(failureOf(customPort), "refused");
+        const malformed = yield* reading("not an address");
+        assert.strictEqual(failureOf(malformed), "refused");
+        const unresolved = yield* reading("https://nowhere.example/feed");
+        assert.strictEqual(failureOf(unresolved), "unreachable");
         assert.lengthOf(host.sent, 0);
       }).pipe(Effect.provide(host.layer));
     },
@@ -262,7 +263,8 @@ describe("reading a feed", () => {
     });
     return Effect.gen(function* () {
       assert.strictEqual((yield* reading("https://blog.example/at"))._tag, "Read");
-      assert.strictEqual(failureOf(yield* reading("https://blog.example/over")), "tooLarge");
+      const overLimit = yield* reading("https://blog.example/over");
+      assert.strictEqual(failureOf(overLimit), "tooLarge");
     }).pipe(Effect.provide(host.layer));
   });
 
@@ -273,7 +275,8 @@ describe("reading a feed", () => {
       ),
     });
     return Effect.gen(function* () {
-      assert.strictEqual(failureOf(yield* reading("https://blog.example/feed")), "notAFeed");
+      const read = yield* reading("https://blog.example/feed");
+      assert.strictEqual(failureOf(read), "notAFeed");
     }).pipe(Effect.provide(host.layer));
   });
 
@@ -293,8 +296,10 @@ describe("reading a feed", () => {
       ),
     });
     return Effect.gen(function* () {
-      assert.strictEqual(failureOf(yield* reading("https://blog.example/html")), "notAFeed");
-      assert.strictEqual(failureOf(yield* reading("https://blog.example/json")), "notAFeed");
+      const html = yield* reading("https://blog.example/html");
+      assert.strictEqual(failureOf(html), "notAFeed");
+      const json = yield* reading("https://blog.example/json");
+      assert.strictEqual(failureOf(json), "notAFeed");
       assert.strictEqual((yield* reading("https://blog.example/jsonfeed"))._tag, "Read");
     }).pipe(Effect.provide(host.layer));
   });
@@ -314,14 +319,16 @@ describe("reading a feed", () => {
         failure: "rateLimited",
         retryAfterMillis: 120_000,
       });
-      assert.strictEqual(failureOf(yield* reading("https://blog.example/down")), "serverError");
-      assert.strictEqual(failureOf(yield* reading("https://blog.example/missing")), "notFound");
-      assert.strictEqual(failureOf(yield* reading("https://blog.example/gone")), "gone");
-      assert.strictEqual(
-        failureOf(yield* reading("https://blog.example/forbidden")),
-        "unreachable",
-      );
-      assert.strictEqual(failureOf(yield* reading("https://blog.example/broken")), "unreachable");
+      const down = yield* reading("https://blog.example/down");
+      assert.strictEqual(failureOf(down), "serverError");
+      const missing = yield* reading("https://blog.example/missing");
+      assert.strictEqual(failureOf(missing), "notFound");
+      const gone = yield* reading("https://blog.example/gone");
+      assert.strictEqual(failureOf(gone), "gone");
+      const forbidden = yield* reading("https://blog.example/forbidden");
+      assert.strictEqual(failureOf(forbidden), "unreachable");
+      const broken = yield* reading("https://blog.example/broken");
+      assert.strictEqual(failureOf(broken), "unreachable");
     }).pipe(Effect.provide(host.layer));
   });
 
@@ -330,7 +337,8 @@ describe("reading a feed", () => {
     return Effect.gen(function* () {
       const fiber = yield* reading("https://blog.example/slow").pipe(Effect.forkChild);
       yield* TestClock.adjust("21 seconds");
-      assert.strictEqual(failureOf(yield* Fiber.join(fiber)), "timeout");
+      const result = yield* Fiber.join(fiber);
+      assert.strictEqual(failureOf(result), "timeout");
     }).pipe(Effect.provide(host.layer));
   });
 });

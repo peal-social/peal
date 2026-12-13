@@ -71,7 +71,11 @@ export class Booking extends Domain.Decision(RequestBoost, {
     if (a._tag !== "Connected")
       return yield* AdAccountNotFound.make({ adAccountId: cmd.adAccountId });
     const network = networkOf(ceiling.id);
-    if (!traits[network].spends || !spends(yield* CurrentModes, network)) {
+    if (!traits[network].spends) {
+      return yield* SpendingUnavailable.make({ network });
+    }
+    const modes = yield* CurrentModes;
+    if (!spends(modes, network)) {
       return yield* SpendingUnavailable.make({ network });
     }
     if (a.status !== "active") return yield* AccountUnusable.make({ status: a.status });

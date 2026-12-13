@@ -281,6 +281,7 @@ export const threadsAdapter = (settings: ThreadsSettings) =>
               fields: ["id", "username", "name", "threads_profile_picture_url"],
             }),
           ).pipe(Effect.flatMap(decoded(Profile)));
+          const now = yield* DateTime.now;
           const reached: Reached = {
             platformAccountId: idText(profile.id),
             handle: `@${profile.username}`,
@@ -294,7 +295,7 @@ export const threadsAdapter = (settings: ThreadsSettings) =>
               account: { id: idText(profile.id), server: null },
               grant: idText(profile.id),
             },
-            lifetime: lifetimeOf(long.expires_in, yield* DateTime.now),
+            lifetime: lifetimeOf(long.expires_in, now),
             scopes: [...granted],
           };
 
@@ -324,9 +325,10 @@ export const threadsAdapter = (settings: ThreadsSettings) =>
           { grant_type: "th_refresh_token", access_token: grant.secret.accessToken },
           LongLived,
         ).pipe(Effect.mapError(renewalRefusal), Effect.provideService(PlatformHttp, http));
+        const now = yield* DateTime.now;
         const answer: Renewed = {
           secret: { ...grant.secret, accessToken: reveal(renewed.access_token) },
-          lifetime: lifetimeOf(renewed.expires_in, yield* DateTime.now),
+          lifetime: lifetimeOf(renewed.expires_in, now),
           scopes: grant.secret.scopes ?? [],
         };
 
@@ -484,12 +486,11 @@ export const threadsAdapter = (settings: ThreadsSettings) =>
         const items: Array<string> = [];
         for (const attached of publishCall.media) {
           const file = yield* fileOf(publishCall, attached.assetId);
-          items.push(
-            yield* container(secret, accountId, {
-              ...itemParams(file, attached.altText),
-              is_carousel_item: true,
-            }),
-          );
+          const itemId = yield* container(secret, accountId, {
+            ...itemParams(file, attached.altText),
+            is_carousel_item: true,
+          });
+          items.push(itemId);
         }
         yield* processed(secret, items);
         const id = yield* container(secret, accountId, {
@@ -615,10 +616,11 @@ export const threadsAdapter = (settings: ThreadsSettings) =>
       found: () => Effect.Effect<Listed | null>,
     ) =>
       Effect.gen(function* () {
-        yield* notes.note(
-          key,
-          yield* Schema.encodeEffect(Note)({ step: "publish", containerId }).pipe(Effect.orDie),
-        );
+        const encodedNote = yield* Schema.encodeEffect(Note)({
+          step: "publish",
+          containerId,
+        }).pipe(Effect.orDie);
+        yield* notes.note(key, encodedNote);
         const outcome = yield* publishContainer(secret, accountId, containerId);
 
         return outcome._tag === "Unknown" && outcome.reason === "noResponse"

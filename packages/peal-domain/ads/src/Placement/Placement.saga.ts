@@ -81,6 +81,7 @@ export const PlacementLive = Placement.toLayer(
 
     return Effect.fn(function* ({ key: boostId }) {
       const read = boosts.get(boostId);
+      const readAsked = Effect.map(read, asked);
       const { ids, end, start, lookUp, settlePending, sent } = callsOf(
         boostId,
         `Placement/${boostId}`,
@@ -95,10 +96,10 @@ export const PlacementLive = Placement.toLayer(
       // Make one object, paused, unless it is made already.
       const make = (step: (typeof creates)[number]) =>
         Effect.gen(function* () {
-          let s = asked(yield* read);
+          let s = yield* readAsked;
           if (s === undefined) return "Stop" as Next;
           const pending = yield* settlePending(s);
-          s = asked(yield* read);
+          s = yield* readAsked;
           if (s === undefined) return "Stop" as Next;
           const current = objectOf(s.objects, step.step);
           if (current !== null) return "Continue" as Next;
@@ -135,10 +136,10 @@ export const PlacementLive = Placement.toLayer(
       // Turn on an object under the paused campaign: a state, so it may be sent again.
       const turnOn = (step: "activateAd" | "activateAdSet") =>
         Effect.gen(function* () {
-          let s = asked(yield* read);
+          let s = yield* readAsked;
           if (s === undefined) return "Stop" as Next;
           const pending = yield* settlePending(s);
-          s = asked(yield* read);
+          s = yield* readAsked;
           if (s === undefined) return "Stop" as Next;
           if (pending !== undefined && pending.outcome._tag === "Unknown") return "Retry" as Next;
           const last = lastCallOf(s, step)?.outcome;
@@ -164,13 +165,13 @@ export const PlacementLive = Placement.toLayer(
 
       // The one request that spends, after the ceiling's last check.
       const spend = Effect.gen(function* () {
-        let s = asked(yield* read);
+        let s = yield* readAsked;
         if (s === undefined) return "Stop" as Next;
         const pending = yield* settlePending(s);
         // A start cut short is settled by what the network says, never sent again in this attempt.
         if (pending !== undefined)
           return pending.next === "Continue" ? ("Stop" as Next) : pending.next;
-        s = asked(yield* read);
+        s = yield* readAsked;
         if (s === undefined || s.objects.campaignId === null) return "Stop" as Next;
         const account = networkAccountOf(s.order.adAccountId);
         const modes = yield* settings.modes;
@@ -193,7 +194,7 @@ export const PlacementLive = Placement.toLayer(
       // Hold the post for the boost: publishing then keeps it as it is.
       const hold = (name: string) =>
         Effect.gen(function* () {
-          const s = asked(yield* read);
+          const s = yield* readAsked;
           if (s === undefined) return "Stop" as Next;
           const held = yield* posts
             .hold({
@@ -216,7 +217,7 @@ export const PlacementLive = Placement.toLayer(
       // Read the account from the network now.
       const check = (name: string) =>
         Effect.gen(function* () {
-          const s = asked(yield* read);
+          const s = yield* readAsked;
           if (s === undefined) return "Stop" as Next;
           const account = networkAccountOf(s.order.adAccountId);
           return yield* gate
@@ -263,11 +264,11 @@ export const PlacementLive = Placement.toLayer(
 
       // Past the last attempt: hold the campaign paused if it was ever told to run, then fail.
       const giveUp = Effect.gen(function* () {
-        let s = asked(yield* read);
+        let s = yield* readAsked;
         if (s === undefined) return;
         const pending = yield* settlePending(s);
         if (pending !== undefined && pending.next === "Stop") return;
-        s = asked(yield* read);
+        s = yield* readAsked;
         if (s === undefined) return;
         const tried = s.calls.some((call) => call.step === "activateCampaign");
         const campaignId = s.objects.campaignId;

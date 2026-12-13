@@ -77,22 +77,30 @@ export const disclosureReader = Effect.gen(function* () {
     for (const row of rows) {
       const held = yield* holds.get(row.userId);
       if (held._tag !== "Held") continue;
-      const identity = covers.has("identity")
-        ? Option.getOrNull(yield* vault.open(Identity, held.identity).pipe(Effect.orDie))
-        : null;
+      let identity: DisclosedAccount["identity"] = null;
+      if (covers.has("identity")) {
+        const openedIdentity = yield* vault.open(Identity, held.identity).pipe(Effect.orDie);
+        identity = Option.getOrNull(openedIdentity);
+      }
       let identifiers: DisclosedAccount["identifiers"] = null;
       if (covers.has("identifiers")) {
-        identifiers =
-          held.identifiers === null
-            ? []
-            : opened(yield* vault.open(Identifiers, held.identifiers).pipe(Effect.orDie), []);
+        if (held.identifiers === null) {
+          identifiers = [];
+        } else {
+          const openedIdentifiers = yield* vault
+            .open(Identifiers, held.identifiers)
+            .pipe(Effect.orDie);
+          identifiers = opened(openedIdentifiers, []);
+        }
       }
       let payments: DisclosedAccount["payments"] = null;
       if (covers.has("payments")) {
-        payments =
-          held.payments === null
-            ? []
-            : opened(yield* vault.open(Payments, held.payments).pipe(Effect.orDie), []);
+        if (held.payments === null) {
+          payments = [];
+        } else {
+          const openedPayments = yield* vault.open(Payments, held.payments).pipe(Effect.orDie);
+          payments = opened(openedPayments, []);
+        }
       }
       accounts.push({
         userId: row.userId,

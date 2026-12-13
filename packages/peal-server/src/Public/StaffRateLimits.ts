@@ -78,9 +78,8 @@ const rateLimits = (perMinute: number) =>
     const staff = yield* staffOf(false);
     if (Result.isFailure(staff)) return staff.failure;
     const windows = yield* RateWindows;
-    const since = dateAt(
-      windowOf(yield* Clock.currentTimeMillis).getTime() - (minutesRead - 1) * 60_000,
-    );
+    const nowMillis = yield* Clock.currentTimeMillis;
+    const since = dateAt(windowOf(nowMillis).getTime() - (minutesRead - 1) * 60_000);
     const busiest = yield* windows.busiest(since, callersListed);
     const own = yield* (yield* WorkspaceLimits).list;
 

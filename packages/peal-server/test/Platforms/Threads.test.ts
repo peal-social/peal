@@ -105,17 +105,16 @@ describe("Threads", () => {
   it.effect("text with a poll and its options goes out, and a thread's next part answers it", () =>
     Effect.gen(function* () {
       const { api, adapter, account } = yield* setUp({ processingReads: 1 });
-      const first = yield* adapter.publish(
-        yield* callOf(account.secret, "key-0", {
-          media: [],
-          poll: { choices: ["Yes", "No"], durationMinutes: 1440 } as never,
-          options: {
-            platform: "threads",
-            replyControl: "accounts_you_follow",
-            topicTag: "synthetic",
-          },
-        }),
-      );
+      const firstCall = yield* callOf(account.secret, "key-0", {
+        media: [],
+        poll: { choices: ["Yes", "No"], durationMinutes: 1440 } as never,
+        options: {
+          platform: "threads",
+          replyControl: "accounts_you_follow",
+          topicTag: "synthetic",
+        },
+      });
+      const first = yield* adapter.publish(firstCall);
       assert.strictEqual(first._tag, "Live");
       const container = [...api.store.containers.values()][0]?.params;
       assert.strictEqual(container?.["media_type"], "TEXT");
@@ -126,9 +125,11 @@ describe("Threads", () => {
         option_b: "No",
       });
       const id = first._tag === "Live" ? first.platformPostId : "";
-      yield* adapter.publish(
-        yield* callOf(account.secret, "key-1", { media: [], replyTo: { parent: id, root: id } }),
-      );
+      const followUpCall = yield* callOf(account.secret, "key-1", {
+        media: [],
+        replyTo: { parent: id, root: id },
+      });
+      yield* adapter.publish(followUpCall);
       assert.strictEqual([...api.store.containers.values()][1]?.params["reply_to_id"], id);
     }),
   );
@@ -136,14 +137,13 @@ describe("Threads", () => {
   it.effect("a carousel's items are made first", () =>
     Effect.gen(function* () {
       const { api, adapter, account } = yield* setUp();
-      yield* adapter.publish(
-        yield* callOf(account.secret, "key-carousel", {
-          media: [
-            { assetId: jpeg, altText: "" },
-            { assetId: jpegToo, altText: "A pixel" },
-          ],
-        }),
-      );
+      const carouselCall = yield* callOf(account.secret, "key-carousel", {
+        media: [
+          { assetId: jpeg, altText: "" },
+          { assetId: jpegToo, altText: "A pixel" },
+        ],
+      });
+      yield* adapter.publish(carouselCall);
       const containers = [...api.store.containers.values()];
       assert.strictEqual(containers.at(-1)?.params["media_type"], "CAROUSEL");
       assert.strictEqual(String(containers.at(-1)?.params["children"]).split(",").length, 2);
@@ -172,33 +172,29 @@ describe("Threads", () => {
     () =>
       Effect.gen(function* () {
         const { api, http, adapter, account } = yield* setUp();
-        const first = yield* adapter.publish(
-          yield* callOf(account.secret, "key-root-a", { media: [] }),
-        );
-        const second = yield* adapter.publish(
-          yield* callOf(account.secret, "key-root-b", { media: [] }),
-        );
+        const rootACall = yield* callOf(account.secret, "key-root-a", { media: [] });
+        const first = yield* adapter.publish(rootACall);
+        const rootBCall = yield* callOf(account.secret, "key-root-b", { media: [] });
+        const second = yield* adapter.publish(rootBCall);
         const [a, b] = [first, second].map((each) =>
           each._tag === "Live" ? each.platformPostId : "",
         );
         const reply = { media: [], text: "The same synthetic follow-up" };
-        yield* adapter.publish(
-          yield* callOf(account.secret, "key-reply-a", {
-            ...reply,
-            replyTo: { parent: a ?? "", root: a ?? "" },
-          }),
-        );
+        const replyACall = yield* callOf(account.secret, "key-reply-a", {
+          ...reply,
+          replyTo: { parent: a ?? "", root: a ?? "" },
+        });
+        yield* adapter.publish(replyACall);
         yield* http.next(
           hosts.threadsGraph,
           (request) => request.path.endsWith("/threads_publish"),
           "loseAnswer",
         );
-        const lost = yield* adapter.publish(
-          yield* callOf(account.secret, "key-reply-b", {
-            ...reply,
-            replyTo: { parent: b ?? "", root: b ?? "" },
-          }),
-        );
+        const replyBCall = yield* callOf(account.secret, "key-reply-b", {
+          ...reply,
+          replyTo: { parent: b ?? "", root: b ?? "" },
+        });
+        const lost = yield* adapter.publish(replyBCall);
         const underB = api.store.media.find((each) => each.replyTo === b);
         assert.deepInclude(lost, { _tag: "Live", platformPostId: underB?.id ?? "" });
       }),
@@ -219,9 +215,8 @@ describe("Threads", () => {
           (request) => request.method === "GET" && request.path.endsWith("/threads"),
           "unreachable",
         );
-        const outcome = yield* adapter.publish(
-          yield* callOf(account.secret, "key-lost-unfound", { media: [] }),
-        );
+        const lostCall = yield* callOf(account.secret, "key-lost-unfound", { media: [] });
+        const outcome = yield* adapter.publish(lostCall);
         assert.deepStrictEqual(outcome, { _tag: "Unknown", reason: "noResponse" });
       }),
   );
@@ -229,10 +224,9 @@ describe("Threads", () => {
   it.effect("a call that never reached its publish is made anew on resume", () =>
     Effect.gen(function* () {
       const { api, adapter, account } = yield* setUp();
-      assert.strictEqual(
-        (yield* adapter.resume(yield* callOf(account.secret, "key-fresh", { media: [] })))._tag,
-        "Live",
-      );
+      const freshCall = yield* callOf(account.secret, "key-fresh", { media: [] });
+      const resumed = yield* adapter.resume(freshCall);
+      assert.strictEqual(resumed._tag, "Live");
       assert.strictEqual(api.store.media.length, 1);
     }),
   );
@@ -241,9 +235,8 @@ describe("Threads", () => {
     Effect.gen(function* () {
       const { api, adapter, account } = yield* setUp();
       api.refuseTokens();
-      const refused = yield* adapter
-        .publish(yield* callOf(account.secret, "key-refused", { media: [] }))
-        .pipe(Effect.flip);
+      const refusedCall = yield* callOf(account.secret, "key-refused", { media: [] });
+      const refused = yield* adapter.publish(refusedCall).pipe(Effect.flip);
       assert.strictEqual(refused._tag, "TokenRefused");
     }),
   );
@@ -251,9 +244,8 @@ describe("Threads", () => {
   it.effect("a delete whose answer was lost is unavailable, to be made again: never a defect", () =>
     Effect.gen(function* () {
       const { http, adapter, account, grant } = yield* setUp();
-      const live = yield* adapter.publish(
-        yield* callOf(account.secret, "key-delete-lost", { media: [] }),
-      );
+      const deleteCall = yield* callOf(account.secret, "key-delete-lost", { media: [] });
+      const live = yield* adapter.publish(deleteCall);
       const platformPostId = live._tag === "Live" ? live.platformPostId : "";
       yield* http.next(hosts.threadsGraph, (request) => request.method === "DELETE", "loseAnswer");
       const lost = yield* adapter.remove!({ grant, platformPostId, resumed: false }).pipe(
@@ -261,7 +253,8 @@ describe("Threads", () => {
       );
       assert.strictEqual(lost._tag, "Unavailable");
       // Made again, it finds the post gone.
-      assert.deepStrictEqual(yield* adapter.remove!({ grant, platformPostId, resumed: true }), {
+      const removed = yield* adapter.remove!({ grant, platformPostId, resumed: true });
+      assert.deepStrictEqual(removed, {
         alreadyGone: true,
       });
     }),
@@ -272,9 +265,8 @@ describe("Threads", () => {
     () =>
       Effect.gen(function* () {
         const { api, adapter, account, grant } = yield* setUp();
-        const live = yield* adapter.publish(
-          yield* callOf(account.secret, "key-replied", { media: [] }),
-        );
+        const publishCall = yield* callOf(account.secret, "key-replied", { media: [] });
+        const live = yield* adapter.publish(publishCall);
         const platformPostId = live._tag === "Live" ? live.platformPostId : "";
         const startedAt = (yield* callOf(account.secret, "x")).startedAt;
         const reply = yield* adapter.reply!({
@@ -313,10 +305,12 @@ describe("Threads", () => {
           "Live",
         );
         assert.deepStrictEqual(api.reposts(), [platformPostId]);
-        assert.deepStrictEqual(yield* adapter.remove!({ grant, platformPostId, resumed: false }), {
+        const firstRemove = yield* adapter.remove!({ grant, platformPostId, resumed: false });
+        assert.deepStrictEqual(firstRemove, {
           alreadyGone: false,
         });
-        assert.deepStrictEqual(yield* adapter.remove!({ grant, platformPostId, resumed: true }), {
+        const secondRemove = yield* adapter.remove!({ grant, platformPostId, resumed: true });
+        assert.deepStrictEqual(secondRemove, {
           alreadyGone: true,
         });
       }),

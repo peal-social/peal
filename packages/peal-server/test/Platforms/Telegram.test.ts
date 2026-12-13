@@ -105,16 +105,19 @@ describe("Telegram", () => {
         const { signIn, telegram } = yield* setUp;
         const refused = (identifier: string, secret: string) =>
           signIn.connect({ identifier, secret }).pipe(Effect.flip, Effect.map(reasonOf));
-        assert.strictEqual(yield* refused("@peal_synthetic", "not a token"), "credentialsRefused");
-        assert.strictEqual(yield* refused("not a chat!", botToken), "chatNotFound");
+        const badToken = yield* refused("@peal_synthetic", "not a token");
+        assert.strictEqual(badToken, "credentialsRefused");
+        const badChat = yield* refused("not a chat!", botToken);
+        assert.strictEqual(badChat, "chatNotFound");
         assert.strictEqual(telegram.requests().length, 0);
-        assert.strictEqual(
-          yield* refused("@peal_synthetic", "123456:synthetic-other-token"),
-          "credentialsRefused",
-        );
-        assert.strictEqual(yield* refused("@unknown_chat", botToken), "chatNotFound");
-        assert.strictEqual(yield* refused("@someone", botToken), "chatKindNotSupported");
-        assert.strictEqual(yield* refused("@peal_muted", botToken), "cannotPost");
+        const wrongToken = yield* refused("@peal_synthetic", "123456:synthetic-other-token");
+        assert.strictEqual(wrongToken, "credentialsRefused");
+        const unknownChat = yield* refused("@unknown_chat", botToken);
+        assert.strictEqual(unknownChat, "chatNotFound");
+        const privateChat = yield* refused("@someone", botToken);
+        assert.strictEqual(privateChat, "chatKindNotSupported");
+        const mutedChat = yield* refused("@peal_muted", botToken);
+        assert.strictEqual(mutedChat, "cannotPost");
         // A group where the bot is a member connects.
         const group = yield* signIn.connect({ identifier: "@peal_readers", secret: botToken });
         assert.strictEqual(group.handle, "Peal readers");
@@ -138,12 +141,11 @@ describe("Telegram", () => {
     () =>
       Effect.gen(function* () {
         const { adapter, secret, telegram } = yield* connected;
-        const outcome = yield* adapter.publish(
-          yield* callOf(secret, "key-text", {
-            media: [],
-            options: { platform: "telegram", silent: true, linkPreview: false },
-          }),
-        );
+        const textCall = yield* callOf(secret, "key-text", {
+          media: [],
+          options: { platform: "telegram", silent: true, linkPreview: false },
+        });
+        const outcome = yield* adapter.publish(textCall);
         assert.strictEqual(outcome._tag, "Live");
         if (outcome._tag !== "Live") return;
         const [message] = telegram.messages();
@@ -159,14 +161,16 @@ describe("Telegram", () => {
   it.effect("a photo goes out with sendPhoto and its caption; a video with its facts", () =>
     Effect.gen(function* () {
       const { adapter, secret, telegram } = yield* connected;
-      const photo = yield* adapter.publish(yield* callOf(secret, "key-photo"));
+      const photoCall = yield* callOf(secret, "key-photo");
+      const photo = yield* adapter.publish(photoCall);
       assert.strictEqual(
         photo._tag === "Live" ? photo.platformPostId.startsWith("m:") : false,
         true,
       );
-      const clip = yield* adapter.publish(
-        yield* callOf(secret, "key-video", { media: [{ assetId: video, altText: "" }] }),
-      );
+      const videoCall = yield* callOf(secret, "key-video", {
+        media: [{ assetId: video, altText: "" }],
+      });
+      const clip = yield* adapter.publish(videoCall);
       assert.strictEqual(clip._tag, "Live");
       const [first, then] = telegram.messages();
       assert.strictEqual(first?.method, "sendPhoto");
@@ -183,14 +187,13 @@ describe("Telegram", () => {
     () =>
       Effect.gen(function* () {
         const { adapter, secret, telegram } = yield* connected;
-        const outcome = yield* adapter.publish(
-          yield* callOf(secret, "key-album", {
-            media: [
-              { assetId: image, altText: "" },
-              { assetId: video, altText: "" },
-            ],
-          }),
-        );
+        const albumCall = yield* callOf(secret, "key-album", {
+          media: [
+            { assetId: image, altText: "" },
+            { assetId: video, altText: "" },
+          ],
+        });
+        const outcome = yield* adapter.publish(albumCall);
         const albums = telegram.requests().filter((request) => request.method === "sendMediaGroup");
         assert.strictEqual(albums.length, 1);
         assert.strictEqual(albums[0]?.params.files.length, 2);
@@ -213,11 +216,14 @@ describe("Telegram", () => {
   it.effect("a thread's next part replies to the first message of the part before", () =>
     Effect.gen(function* () {
       const { adapter, secret, telegram } = yield* connected;
-      const first = yield* adapter.publish(yield* callOf(secret, "key-first", { media: [] }));
+      const firstCall = yield* callOf(secret, "key-first", { media: [] });
+      const first = yield* adapter.publish(firstCall);
       const parent = first._tag === "Live" ? first.platformPostId : "";
-      yield* adapter.publish(
-        yield* callOf(secret, "key-next", { media: [], replyTo: { parent, root: parent } }),
-      );
+      const nextCall = yield* callOf(secret, "key-next", {
+        media: [],
+        replyTo: { parent, root: parent },
+      });
+      yield* adapter.publish(nextCall);
       const reply = telegram.messages()[1];
       assert.strictEqual(
         JSON.parse(reply?.params.fields["reply_parameters"] ?? "{}").message_id,
@@ -231,25 +237,26 @@ describe("Telegram", () => {
       const { adapter, secret, telegram, http } = yield* connected;
       const call = yield* callOf(secret, "key-lost", { media: [] });
       yield* http.next(origin, (request) => request.path.endsWith("/sendMessage"), "loseAnswer");
-      assert.deepStrictEqual(yield* adapter.publish(call), {
+      const lostPublish = yield* adapter.publish(call);
+      assert.deepStrictEqual(lostPublish, {
         _tag: "Unknown",
         reason: "noResponse",
       });
-      assert.deepStrictEqual(yield* adapter.resume(call), {
+      const lostResume = yield* adapter.resume(call);
+      assert.deepStrictEqual(lostResume, {
         _tag: "Unknown",
         reason: "noResponse",
       });
       assert.strictEqual(telegram.messages().length, 1);
       // An album's lost answer is unknown too.
       yield* http.next(origin, (request) => request.path.endsWith("/sendMediaGroup"), "loseAnswer");
-      const album = yield* adapter.publish(
-        yield* callOf(secret, "key-lost-album", {
-          media: [
-            { assetId: image, altText: "" },
-            { assetId: second, altText: "" },
-          ],
-        }),
-      );
+      const albumCall = yield* callOf(secret, "key-lost-album", {
+        media: [
+          { assetId: image, altText: "" },
+          { assetId: second, altText: "" },
+        ],
+      });
+      const album = yield* adapter.publish(albumCall);
       assert.deepStrictEqual(album, { _tag: "Unknown", reason: "noResponse" });
     }),
   );
@@ -260,7 +267,8 @@ describe("Telegram", () => {
       const call = yield* callOf(secret, "key-never-begun", { media: [] });
       const resumed = yield* adapter.resume(call);
       assert.strictEqual(resumed._tag, "Live");
-      assert.deepStrictEqual(yield* adapter.resume(call), {
+      const repeatResume = yield* adapter.resume(call);
+      assert.deepStrictEqual(repeatResume, {
         _tag: "Unknown",
         reason: "noResponse",
       });
@@ -274,9 +282,8 @@ describe("Telegram", () => {
       const adapter = yield* telegramAdapter({ api: "https://nowhere.test" }).pipe(
         Effect.provide([set.http.layer, Files, MemoryCallNotes]),
       );
-      const failure = yield* adapter
-        .publish(yield* callOf(set.secret, "key-unsent", { media: [] }))
-        .pipe(Effect.flip);
+      const unsentCall = yield* callOf(set.secret, "key-unsent", { media: [] });
+      const failure = yield* adapter.publish(unsentCall).pipe(Effect.flip);
       assert.strictEqual(failure._tag, "Unavailable");
     }),
   );
@@ -284,18 +291,18 @@ describe("Telegram", () => {
   it.effect("a revoked token is the token's refusal; a migrated group is refused as sent", () =>
     Effect.gen(function* () {
       const { adapter, secret, telegram } = yield* connected;
-      const moved = yield* adapter
-        .publish(
-          yield* callOf({ ...secret, account: { id: "-1000000", server: null } }, "key-moved", {
-            media: [],
-          }),
-        )
-        .pipe(Effect.flip);
+      const movedCall = yield* callOf(
+        { ...secret, account: { id: "-1000000", server: null } },
+        "key-moved",
+        {
+          media: [],
+        },
+      );
+      const moved = yield* adapter.publish(movedCall).pipe(Effect.flip);
       assert.strictEqual(moved._tag === "ContentRefused" ? moved.code : moved._tag, "chatMigrated");
       telegram.revoke();
-      const refused = yield* adapter
-        .publish(yield* callOf(secret, "key-revoked", { media: [] }))
-        .pipe(Effect.flip);
+      const revokedCall = yield* callOf(secret, "key-revoked", { media: [] });
+      const refused = yield* adapter.publish(revokedCall).pipe(Effect.flip);
       assert.strictEqual(refused._tag, "TokenRefused");
     }),
   );
@@ -306,9 +313,8 @@ describe("Telegram", () => {
       Effect.gen(function* () {
         const { adapter, secret, telegram } = yield* connected;
         telegram.kick();
-        const refused = yield* adapter
-          .publish(yield* callOf(secret, "key-kicked", { media: [] }))
-          .pipe(Effect.flip);
+        const kickedCall = yield* callOf(secret, "key-kicked", { media: [] });
+        const refused = yield* adapter.publish(kickedCall).pipe(Effect.flip);
         assert.strictEqual(
           refused._tag === "ContentRefused" ? refused.code : refused._tag,
           "cannotPost",
@@ -322,7 +328,8 @@ describe("Telegram", () => {
       Effect.gen(function* () {
         const { adapter, secret, telegram } = yield* connected;
         const grant = { socialAccountId, secret };
-        const text = yield* adapter.publish(yield* callOf(secret, "key-edit-text", { media: [] }));
+        const textCall = yield* callOf(secret, "key-edit-text", { media: [] });
+        const text = yield* adapter.publish(textCall);
         const textId = text._tag === "Live" ? text.platformPostId : "";
         yield* (
           adapter.edit?.({
@@ -353,14 +360,13 @@ describe("Telegram", () => {
             text: "Edited, synthetic",
           }) ?? Effect.void
         );
-        const album = yield* adapter.publish(
-          yield* callOf(secret, "key-edit-album", {
-            media: [
-              { assetId: image, altText: "" },
-              { assetId: second, altText: "" },
-            ],
-          }),
-        );
+        const albumCall = yield* callOf(secret, "key-edit-album", {
+          media: [
+            { assetId: image, altText: "" },
+            { assetId: second, altText: "" },
+          ],
+        });
+        const album = yield* adapter.publish(albumCall);
         const albumId = album._tag === "Live" ? album.platformPostId : "";
         yield* (
           adapter.edit?.({

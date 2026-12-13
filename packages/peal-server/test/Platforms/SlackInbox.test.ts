@@ -296,11 +296,18 @@ describe("Slack DMs & bot mentions inbox adapter and Events API", () => {
           },
         });
         const sig = `v0=${createHmac("sha256", Redacted.value(secret)).update(`v0:${ts}:${sampleBody}`).digest("hex")}`;
-        assert.isTrue(yield* signedBySlack(secret, ts, sampleBody, sig, now));
-        assert.isFalse(yield* signedBySlack(secret, ts, sampleBody, "v0=bad", now));
-        assert.isFalse(
-          yield* signedBySlack(secret, String(Number(ts) - 600), sampleBody, sig, now),
+        const validSig = yield* signedBySlack(secret, ts, sampleBody, sig, now);
+        assert.isTrue(validSig);
+        const badSig = yield* signedBySlack(secret, ts, sampleBody, "v0=bad", now);
+        assert.isFalse(badSig);
+        const staleSig = yield* signedBySlack(
+          secret,
+          String(Number(ts) - 600),
+          sampleBody,
+          sig,
+          now,
         );
+        assert.isFalse(staleSig);
 
         const ws = WorkspaceId.make("ws-slack-1");
         const sa = SocialAccountId.make("sa-slack-1");
@@ -354,7 +361,8 @@ describe("Slack DMs & bot mentions inbox adapter and Events API", () => {
               ts: "1796472005.000100",
             },
           });
-          assert.strictEqual(yield* receiveSlackEvents(botSelf, now), 0);
+          const ignoredCount = yield* receiveSlackEvents(botSelf, now);
+          assert.strictEqual(ignoredCount, 0);
 
           const convId = ConversationId.make(`${sa}/C12345:1796472000.000100`);
           const fact = yield* store.facts(convId);

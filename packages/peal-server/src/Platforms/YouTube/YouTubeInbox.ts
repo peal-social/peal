@@ -158,12 +158,12 @@ export const youtubeInbox = (settings: YouTubeInboxSettings) =>
           (failed.reason !== null && rateReasons.has(failed.reason))
         ) {
           const after = failed.retryAfterMillis;
+          if (after === null) return { _tag: "Wait", until: null } satisfies Stop;
+          const now = yield* DateTime.now;
+
           return {
             _tag: "Wait",
-            until:
-              after === null
-                ? null
-                : DateTime.addDuration(yield* DateTime.now, Duration.millis(after)),
+            until: DateTime.addDuration(now, Duration.millis(after)),
           } satisfies Stop;
         }
 
@@ -182,7 +182,8 @@ export const youtubeInbox = (settings: YouTubeInboxSettings) =>
         const own = secret.account?.id;
         const comments: Array<ReadComment> = [];
         const short: Array<string> = [];
-        const refreshBy = DateTime.addDuration(yield* DateTime.now, youtubeRefreshWithin);
+        const now = yield* DateTime.now;
+        const refreshBy = DateTime.addDuration(now, youtubeRefreshWithin);
         const partial = () => ({ _tag: "Read", complete: false, comments, refreshBy }) as const;
         const halted = (stop: Stop) => {
           if (stop._tag === "Token") {
@@ -212,8 +213,11 @@ export const youtubeInbox = (settings: YouTubeInboxSettings) =>
             textFormat: "plainText",
             ...(pageToken === undefined ? {} : { pageToken }),
           }).pipe(sdk(secret), Effect.result);
-          if (listed._tag === "Failure")
-            return yield* halted(yield* stopOf(listed.failure, threadsGone));
+          if (listed._tag === "Failure") {
+            const stop = yield* stopOf(listed.failure, threadsGone);
+
+            return yield* halted(stop);
+          }
           for (const thread of listed.success.items) {
             const top = thread.snippet?.topLevelComment;
             if (top === undefined) continue;

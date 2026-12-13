@@ -180,8 +180,9 @@ export const AuthenticatorLive = Layer.effect(
     /** An account that may act now: it exists and is not banned. */
     const standingAccount = Effect.fn(function* (userId: string) {
       const account = yield* accountOf(userId);
-      if (account === null || banned(account, DateTime.toDateUtc(yield* DateTime.now)))
-        return yield* refused;
+      if (account === null) return yield* refused;
+      const now = yield* DateTime.now;
+      if (banned(account, DateTime.toDateUtc(now))) return yield* refused;
 
       return account;
     });
@@ -212,7 +213,8 @@ export const AuthenticatorLive = Layer.effect(
       token: string,
       named: string | undefined,
     ) {
-      const bearer = yield* access.Bearer.get(yield* digestOf(token)).pipe(Effect.orDie);
+      const digest = yield* digestOf(token);
+      const bearer = yield* access.Bearer.get(digest).pipe(Effect.orDie);
       if (bearer === null || bearer._tag !== "Active") return yield* refused;
       const now = yield* DateTime.now;
       if (bearer.expiresAt !== null && !DateTime.isGreaterThan(bearer.expiresAt, now))
@@ -250,7 +252,8 @@ export const AuthenticatorLive = Layer.effect(
      * holds there now, never what only a person decides.
      */
     const byPartnerKey = Effect.fn("Peal.authenticate.partnerKey")(function* (token: string) {
-      const bearer = yield* access.PartnerBearer.get(yield* digestOf(token)).pipe(Effect.orDie);
+      const digest = yield* digestOf(token);
+      const bearer = yield* access.PartnerBearer.get(digest).pipe(Effect.orDie);
       if (bearer === null || bearer._tag !== "Active") return yield* refused;
       const now = yield* DateTime.now;
       if (bearer.expiresAt !== null && !DateTime.isGreaterThan(bearer.expiresAt, now))

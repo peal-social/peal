@@ -258,11 +258,10 @@ describe("Phase C1 — Targeting Discovery & Custom/Saved Audiences", () => {
         const fake = yield* FakeNetwork;
         const storedAtNetwork = yield* fake.audienceUsers(audienceId);
         assert.strictEqual(storedAtNetwork.length, 1);
-        assert.strictEqual(
-          storedAtNetwork[0]!.emailHash,
-          yield* sha256Hex("synthetic.alice@example.invalid"),
-        );
-        assert.strictEqual(storedAtNetwork[0]!.phoneHash, yield* sha256Hex("15550109999"));
+        const expectedEmailHash = yield* sha256Hex("synthetic.alice@example.invalid");
+        assert.strictEqual(storedAtNetwork[0]!.emailHash, expectedEmailHash);
+        const expectedPhoneHash = yield* sha256Hex("15550109999");
+        assert.strictEqual(storedAtNetwork[0]!.phoneHash, expectedPhoneHash);
         assert.isFalse(JSON.stringify(storedAtNetwork).includes("example.invalid"));
         assert.isFalse(JSON.stringify(storedAtNetwork).includes("555"));
 

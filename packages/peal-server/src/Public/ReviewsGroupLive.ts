@@ -202,17 +202,15 @@ export const ReviewsGroupLive = HttpApiBuilder.group(PublicApi, "reviews", (hand
           const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
           const apiHeaders = atSurface("api", request.headers);
           const reviewId = resolveReviewId(params.reviewId);
+          const options = yield* commandOptions(
+            workspaceId,
+            "reviews.reply",
+            headers["idempotency-key"],
+            request.headers,
+            { reviewId, text: payload.text },
+          );
           const { reply } = yield* inbox
-            .ReplyToReview(
-              { reviewId, text: payload.text },
-              yield* commandOptions(
-                workspaceId,
-                "reviews.reply",
-                headers["idempotency-key"],
-                request.headers,
-                { reviewId, text: payload.text },
-              ),
-            )
+            .ReplyToReview({ reviewId, text: payload.text }, options)
             .pipe(
               answer({
                 ReviewNotFound: () => ReviewNotFound.make({ reviewId: params.reviewId }),
@@ -245,25 +243,21 @@ export const ReviewsGroupLive = HttpApiBuilder.group(PublicApi, "reviews", (hand
           const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
           const apiHeaders = atSurface("api", request.headers);
           const reviewId = resolveReviewId(params.reviewId);
-          yield* inbox
-            .WithdrawReviewReply(
-              { reviewId },
-              yield* commandOptions(
-                workspaceId,
-                "reviews.deleteReply",
-                headers["idempotency-key"],
-                request.headers,
-                { reviewId },
-              ),
-            )
-            .pipe(
-              answer({
-                ReviewNotFound: () => ReviewNotFound.make({ reviewId: params.reviewId }),
-                ReviewReplyUnavailable,
-                ReviewReplyPending,
-                CommandIdReused: () => IdempotencyKeyReused.make({}),
-              }),
-            );
+          const options = yield* commandOptions(
+            workspaceId,
+            "reviews.deleteReply",
+            headers["idempotency-key"],
+            request.headers,
+            { reviewId },
+          );
+          yield* inbox.WithdrawReviewReply({ reviewId }, options).pipe(
+            answer({
+              ReviewNotFound: () => ReviewNotFound.make({ reviewId: params.reviewId }),
+              ReviewReplyUnavailable,
+              ReviewReplyPending,
+              CommandIdReused: () => IdempotencyKeyReused.make({}),
+            }),
+          );
           const row = yield* loadReview(reviewId, apiHeaders).pipe(Effect.option);
 
           const mapped = row._tag === "Some" ? withdrawalOf(row.value.withdrawal) : null;
@@ -280,23 +274,19 @@ export const ReviewsGroupLive = HttpApiBuilder.group(PublicApi, "reviews", (hand
           const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
           const apiHeaders = atSurface("api", request.headers);
           const reviewId = resolveReviewId(params.reviewId);
-          yield* inbox
-            .ArchiveReview(
-              { reviewId },
-              yield* commandOptions(
-                workspaceId,
-                "reviews.archive",
-                headers["idempotency-key"],
-                request.headers,
-                { reviewId },
-              ),
-            )
-            .pipe(
-              answer({
-                ReviewNotFound: () => ReviewNotFound.make({ reviewId: params.reviewId }),
-                CommandIdReused: () => IdempotencyKeyReused.make({}),
-              }),
-            );
+          const options = yield* commandOptions(
+            workspaceId,
+            "reviews.archive",
+            headers["idempotency-key"],
+            request.headers,
+            { reviewId },
+          );
+          yield* inbox.ArchiveReview({ reviewId }, options).pipe(
+            answer({
+              ReviewNotFound: () => ReviewNotFound.make({ reviewId: params.reviewId }),
+              CommandIdReused: () => IdempotencyKeyReused.make({}),
+            }),
+          );
           const row = yield* loadReview(reviewId, apiHeaders);
 
           return reviewOf(row);
@@ -308,23 +298,19 @@ export const ReviewsGroupLive = HttpApiBuilder.group(PublicApi, "reviews", (hand
           const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
           const apiHeaders = atSurface("api", request.headers);
           const reviewId = resolveReviewId(params.reviewId);
-          yield* inbox
-            .OpenReview(
-              { reviewId },
-              yield* commandOptions(
-                workspaceId,
-                "reviews.reopen",
-                headers["idempotency-key"],
-                request.headers,
-                { reviewId },
-              ),
-            )
-            .pipe(
-              answer({
-                ReviewNotFound: () => ReviewNotFound.make({ reviewId: params.reviewId }),
-                CommandIdReused: () => IdempotencyKeyReused.make({}),
-              }),
-            );
+          const options = yield* commandOptions(
+            workspaceId,
+            "reviews.reopen",
+            headers["idempotency-key"],
+            request.headers,
+            { reviewId },
+          );
+          yield* inbox.OpenReview({ reviewId }, options).pipe(
+            answer({
+              ReviewNotFound: () => ReviewNotFound.make({ reviewId: params.reviewId }),
+              CommandIdReused: () => IdempotencyKeyReused.make({}),
+            }),
+          );
           const row = yield* loadReview(reviewId, apiHeaders);
 
           return reviewOf(row);

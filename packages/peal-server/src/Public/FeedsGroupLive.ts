@@ -156,7 +156,8 @@ export const FeedsGroupLive = HttpApiBuilder.group(
             "feeds.create",
             payload,
           );
-          const feedId = FeedId.make(yield* idOf("feed"));
+          const rawFeedId = yield* idOf("feed");
+          const feedId = FeedId.make(rawFeedId);
           const address = yield* decodeWith(FeedAddress, ["body", "address"])(payload.address);
           const details = yield* feedDetailsOf(payload);
           yield* publishing.CreateFeed({ feedId, workspaceId, address, ...details }, options).pipe(

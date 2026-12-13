@@ -215,7 +215,11 @@ export const PlatformLive = Platform.toLayer(
               Effect.gen(function* () {
                 if (!dispatch) yield* recordPublishRetry(adapter.platform, "resume");
                 const stopped = dispatch ? yield* dispatching(args) : null;
-                if (stopped === null) return asTarget(yield* run(adapter, call));
+                if (stopped === null) {
+                  const outcome = yield* run(adapter, call);
+
+                  return asTarget(outcome);
+                }
                 if (stopped._tag === "Unknown") return stopped;
                 return yield* stopped;
               }),

@@ -11,6 +11,7 @@ import * as Base64Url from "effect/encoding/Base64Url";
 import { newKey } from "../src/Platforms/Bluesky/Dpop.ts";
 
 Effect.gen(function* () {
-  const keyId = `key-${DateTime.formatIsoDateUtc(yield* DateTime.now)}`;
+  const now = yield* DateTime.now;
+  const keyId = `key-${DateTime.formatIsoDateUtc(now)}`;
   yield* Console.log(`${keyId}:${Base64Url.encode(newKey().sealed)}`);
 }).pipe(NodeRuntime.runMain);

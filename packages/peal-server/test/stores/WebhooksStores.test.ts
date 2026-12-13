@@ -114,7 +114,8 @@ for (const [name, stores, available] of implementations) {
               yield* index.apply(row.deliveryId, 3, { _tag: "Resent", run: 2 });
               const resent = yield* index.page(ws, noFilter, first(10));
               assert.strictEqual(resent.entries[0]?.run, 2);
-              assert.deepStrictEqual(yield* index.ofWorkspace(ws), [
+              const workspaceDeliveries = yield* index.ofWorkspace(ws);
+              assert.deepStrictEqual(workspaceDeliveries, [
                 { deliveryId: row.deliveryId, eventId: row.eventId },
               ]);
               yield* index.remove([row.deliveryId]);
@@ -235,7 +236,8 @@ for (const [name, stores, available] of implementations) {
                 (yield* rows.secretsOf(endpointId)).map((row) => row.secretId),
                 [s2],
               );
-              assert.isTrue(Option.isSome(yield* rows.secret(s2)));
+              const secretRow = yield* rows.secret(s2);
+              assert.isTrue(Option.isSome(secretRow));
 
               const header = (
                 setId: string,
@@ -270,15 +272,18 @@ for (const [name, stores, available] of implementations) {
               yield* rows.putHeaders([header(h2, 0, "X-Token", "2026-11-30T10:00:00Z")]);
               yield* rows.record(endpointId, { setId: h2 }, 5);
               // The set a newer version replaced goes at once.
-              assert.deepStrictEqual(yield* rows.headers(h1), []);
+              const replacedHeaders = yield* rows.headers(h1);
+              assert.deepStrictEqual(replacedHeaders, []);
               assert.deepStrictEqual(
                 (yield* rows.headers(h2)).map((row) => [row.name, row.recorded]),
                 [["X-Token", true]],
               );
               yield* rows.record(endpointId, { setId: null }, 6);
-              assert.deepStrictEqual(yield* rows.headers(h2), []);
+              const clearedHeaders = yield* rows.headers(h2);
+              assert.deepStrictEqual(clearedHeaders, []);
               yield* rows.discard(endpointId);
-              assert.deepStrictEqual(yield* rows.secretsOf(endpointId), []);
+              const remainingSecrets = yield* rows.secretsOf(endpointId);
+              assert.deepStrictEqual(remainingSecrets, []);
             }),
         );
 
@@ -437,17 +442,26 @@ for (const [name, stores, available] of implementations) {
               const forgetBefore = new Date("2026-11-29T09:00:00Z");
               const take = (count: number, kind: "single" | "bulk" = "single", at = hour) =>
                 counts.take({ workspaceId, kind, hour: at, count, allowed: 3, forgetBefore });
-              assert.isTrue(yield* take(2));
-              assert.isFalse(yield* take(2));
-              assert.isTrue(yield* take(1));
-              assert.isFalse(yield* take(1));
+              const firstTwo = yield* take(2);
+              assert.isTrue(firstTwo);
+              const exceededTwo = yield* take(2);
+              assert.isFalse(exceededTwo);
+              const thirdUnit = yield* take(1);
+              assert.isTrue(thirdUnit);
+              const fourthUnit = yield* take(1);
+              assert.isFalse(fourthUnit);
               // Another kind and another hour have their own counts.
-              assert.isTrue(yield* take(3, "bulk"));
-              assert.isTrue(yield* take(3, "single", new Date("2026-11-30T10:00:00Z")));
-              assert.isFalse(yield* take(4, "single", new Date("2026-11-30T11:00:00Z")));
+              const bulkQuota = yield* take(3, "bulk");
+              assert.isTrue(bulkQuota);
+              const nextHour = yield* take(3, "single", new Date("2026-11-30T10:00:00Z"));
+              assert.isTrue(nextHour);
+              const overNextHour = yield* take(4, "single", new Date("2026-11-30T11:00:00Z"));
+              assert.isFalse(overNextHour);
               yield* counts.giveBack({ workspaceId, kind: "single", hour, count: 1 });
-              assert.isTrue(yield* take(1));
-              assert.isFalse(yield* take(1));
+              const reclaimed = yield* take(1);
+              assert.isTrue(reclaimed);
+              const afterReclaimed = yield* take(1);
+              assert.isFalse(afterReclaimed);
             }),
         );
       });

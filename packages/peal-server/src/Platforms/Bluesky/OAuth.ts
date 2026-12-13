@@ -244,7 +244,8 @@ export const oauthClient = (
         const did = decoder.decode(answer.value.body).trim();
         if (didPattern.test(did)) return Option.some(did);
       }
-      const dids = [...new Set(yield* dnsDidsOf(handle))];
+      const dnsDids = yield* dnsDidsOf(handle);
+      const dids = [...new Set(dnsDids)];
 
       return dids.length === 1 && dids[0] !== undefined && didPattern.test(dids[0])
         ? Option.some(dids[0])
@@ -504,7 +505,9 @@ export const oauthClient = (
       if (!(token.scope ?? "").split(" ").includes("atproto"))
         return yield* SignInRefused.make({ reason: "denied" });
 
-      return issuedOf(token, key.value, metadata, identity, yield* DateTime.now);
+      const now = yield* DateTime.now;
+
+      return issuedOf(token, key.value, metadata, identity, now);
     });
 
   /**

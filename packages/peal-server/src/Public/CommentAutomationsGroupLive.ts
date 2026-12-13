@@ -357,7 +357,8 @@ export const CommentAutomationsGroupLive = HttpApiBuilder.group(
             linkClicks: [],
           };
         }
-        const day = DateTime.formatIsoDateUtc(yield* DateTime.now);
+        const now = yield* DateTime.now;
+        const day = DateTime.formatIsoDateUtc(now);
         const dm = dmOf(state);
         const commentReply = commentReplyOf(state);
         const linkClicks = yield* resolveLinkClicks(
@@ -546,6 +547,13 @@ export const CommentAutomationsGroupLive = HttpApiBuilder.group(
               headers["idempotency-key"],
             );
             const repeatPolicy = domainRepeatOf(payload.repeatPolicy);
+            const options = yield* commandOptionsOf(
+              workspaceId,
+              "comment-automations.create",
+              headers["idempotency-key"],
+              request.headers,
+              payload,
+            );
             const receipt = yield* inbox
               .StartAutomation(
                 {
@@ -569,13 +577,7 @@ export const CommentAutomationsGroupLive = HttpApiBuilder.group(
                     : { alsoMatchInDms: payload.alsoMatchInDms }),
                   ...(payload.triggers === undefined ? {} : { triggers: payload.triggers }),
                 },
-                yield* commandOptionsOf(
-                  workspaceId,
-                  "comment-automations.create",
-                  headers["idempotency-key"],
-                  request.headers,
-                  payload,
-                ),
+                options,
               )
               .pipe(answer(createErrors));
 
@@ -676,6 +678,13 @@ export const CommentAutomationsGroupLive = HttpApiBuilder.group(
             }
 
             const repeatPolicy = domainRepeatOf(payload.repeatPolicy);
+            const options = yield* commandOptionsOf(
+              workspaceId,
+              `comment-automations.update:${automationId}`,
+              headers["idempotency-key"],
+              request.headers,
+              payload,
+            );
             const receipt = yield* inbox
               .ChangeAutomation(
                 {
@@ -697,13 +706,7 @@ export const CommentAutomationsGroupLive = HttpApiBuilder.group(
                     : { alsoMatchInDms: payload.alsoMatchInDms }),
                   ...(payload.triggers === undefined ? {} : { triggers: payload.triggers }),
                 },
-                yield* commandOptionsOf(
-                  workspaceId,
-                  `comment-automations.update:${automationId}`,
-                  headers["idempotency-key"],
-                  request.headers,
-                  payload,
-                ),
+                options,
               )
               .pipe(answer(updateErrors));
 
@@ -722,17 +725,15 @@ export const CommentAutomationsGroupLive = HttpApiBuilder.group(
           Effect.fn(function* ({ headers, params, request }) {
             const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
             const automationId = AutomationId.make(params.automationId);
+            const options = yield* commandOptionsOf(
+              workspaceId,
+              `comment-automations.delete:${automationId}`,
+              headers["idempotency-key"],
+              request.headers,
+              {},
+            );
             yield* inbox
-              .StopAutomation(
-                { automationId, workspaceId },
-                yield* commandOptionsOf(
-                  workspaceId,
-                  `comment-automations.delete:${automationId}`,
-                  headers["idempotency-key"],
-                  request.headers,
-                  {},
-                ),
-              )
+              .StopAutomation({ automationId, workspaceId }, options)
               .pipe(answer({ AutomationNotFound, CommandIdReused: IdempotencyKeyReused }));
           }),
         )
@@ -741,24 +742,20 @@ export const CommentAutomationsGroupLive = HttpApiBuilder.group(
           Effect.fn(function* ({ headers, params, request }) {
             const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
             const automationId = AutomationId.make(params.automationId);
-            const receipt = yield* inbox
-              .PauseAutomation(
-                { automationId },
-                yield* commandOptionsOf(
-                  workspaceId,
-                  `comment-automations.pause:${automationId}`,
-                  headers["idempotency-key"],
-                  request.headers,
-                  {},
-                ),
-              )
-              .pipe(
-                answer({
-                  AutomationNotFound,
-                  AutomationOver,
-                  CommandIdReused: IdempotencyKeyReused,
-                }),
-              );
+            const options = yield* commandOptionsOf(
+              workspaceId,
+              `comment-automations.pause:${automationId}`,
+              headers["idempotency-key"],
+              request.headers,
+              {},
+            );
+            const receipt = yield* inbox.PauseAutomation({ automationId }, options).pipe(
+              answer({
+                AutomationNotFound,
+                AutomationOver,
+                CommandIdReused: IdempotencyKeyReused,
+              }),
+            );
             const state = yield* inbox.Details.get(automationId, {
               headers: atSurface("api", request.headers),
               atLeast: positionsOf(receipt),
@@ -774,24 +771,20 @@ export const CommentAutomationsGroupLive = HttpApiBuilder.group(
           Effect.fn(function* ({ headers, params, request }) {
             const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
             const automationId = AutomationId.make(params.automationId);
-            const receipt = yield* inbox
-              .ResumeAutomation(
-                { automationId },
-                yield* commandOptionsOf(
-                  workspaceId,
-                  `comment-automations.resume:${automationId}`,
-                  headers["idempotency-key"],
-                  request.headers,
-                  {},
-                ),
-              )
-              .pipe(
-                answer({
-                  AutomationNotFound,
-                  AutomationOver,
-                  CommandIdReused: IdempotencyKeyReused,
-                }),
-              );
+            const options = yield* commandOptionsOf(
+              workspaceId,
+              `comment-automations.resume:${automationId}`,
+              headers["idempotency-key"],
+              request.headers,
+              {},
+            );
+            const receipt = yield* inbox.ResumeAutomation({ automationId }, options).pipe(
+              answer({
+                AutomationNotFound,
+                AutomationOver,
+                CommandIdReused: IdempotencyKeyReused,
+              }),
+            );
             const state = yield* inbox.Details.get(automationId, {
               headers: atSurface("api", request.headers),
               atLeast: positionsOf(receipt),

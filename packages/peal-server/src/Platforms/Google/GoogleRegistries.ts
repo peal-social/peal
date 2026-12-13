@@ -27,10 +27,14 @@ export const googleAdapters = Effect.gen(function* () {
   if (youtube !== null) {
     // Built in the registry's scope, so the ledger's connections live as long as it.
     const stores = yield* Layer.build(Layer.merge(UploadJournalLive, QuotaLedgerFromConfig));
-    adapters.push(yield* youtubeAdapter(youtube).pipe(Effect.provide(stores)));
+    const adapter = yield* youtubeAdapter(youtube).pipe(Effect.provide(stores));
+    adapters.push(adapter);
   }
   const business = yield* googleBusinessSettings;
-  if (business !== null) adapters.push(yield* googleBusinessAdapter(business));
+  if (business !== null) {
+    const adapter = yield* googleBusinessAdapter(business);
+    adapters.push(adapter);
+  }
 
   return adapters;
 }).pipe(Effect.orDie);

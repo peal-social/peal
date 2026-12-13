@@ -59,9 +59,12 @@ for (const [name, store, available] of implementations) {
                 platform: "x",
                 held: "connected",
               });
-              assert.strictEqual(yield* index.connected([a, b], null), 2);
-              assert.strictEqual(yield* index.connected([a, b], one), 1);
-              assert.strictEqual(yield* index.connected([], null), 0);
+              const bothConnected = yield* index.connected([a, b], null);
+              assert.strictEqual(bothConnected, 2);
+              const excludingOne = yield* index.connected([a, b], one);
+              assert.strictEqual(excludingOne, 1);
+              const noneConnected = yield* index.connected([], null);
+              assert.strictEqual(noneConnected, 0);
             }),
         );
 
@@ -77,25 +80,30 @@ for (const [name, store, available] of implementations) {
               platform: "mastodon",
               held: "pending",
             });
-            assert.strictEqual(yield* index.connected([ws], null), 0);
+            const whilePending = yield* index.connected([ws], null);
+            assert.strictEqual(whilePending, 0);
             yield* index.put({
               accountId: account,
               workspaceId: ws,
               platform: "mastodon",
               held: "connected",
             });
-            assert.strictEqual(yield* index.connected([ws], null), 1);
+            const onceConnected = yield* index.connected([ws], null);
+            assert.strictEqual(onceConnected, 1);
             yield* index.put({
               accountId: account,
               workspaceId: moved,
               platform: "mastodon",
               held: "connected",
             });
-            assert.strictEqual(yield* index.connected([ws], null), 0);
-            assert.strictEqual(yield* index.connected([moved], null), 1);
+            const oldWorkspace = yield* index.connected([ws], null);
+            assert.strictEqual(oldWorkspace, 0);
+            const newWorkspace = yield* index.connected([moved], null);
+            assert.strictEqual(newWorkspace, 1);
             yield* index.remove(account);
             yield* index.remove(account);
-            assert.strictEqual(yield* index.connected([moved], null), 0);
+            const afterRemoval = yield* index.connected([moved], null);
+            assert.strictEqual(afterRemoval, 0);
           }),
         );
 
@@ -152,8 +160,10 @@ for (const [name, store, available] of implementations) {
                 [mine, theirs].toSorted(),
               );
               yield* index.remove(theirs);
-              assert.deepStrictEqual(yield* index.holding("facebook", page), [mine]);
-              assert.deepStrictEqual(yield* index.holding("facebook", `page-${unique()}`), []);
+              const remaining = yield* index.holding("facebook", page);
+              assert.deepStrictEqual(remaining, [mine]);
+              const unknownPage = yield* index.holding("facebook", `page-${unique()}`);
+              assert.deepStrictEqual(unknownPage, []);
             }),
         );
       });

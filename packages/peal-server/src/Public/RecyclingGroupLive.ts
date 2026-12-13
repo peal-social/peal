@@ -229,7 +229,8 @@ export const RecyclingGroupLive = HttpApiBuilder.group(
             "recycling.create",
             payload,
           );
-          const ruleId = RecyclingRuleId.make(yield* idOf("recycling-rule"));
+          const rawRuleId = yield* idOf("recycling-rule");
+          const ruleId = RecyclingRuleId.make(rawRuleId);
           const postId = yield* decodeWith(PostId, ["body", "postId"])(payload.postId);
           const interval = yield* decodeRecyclingInterval(payload.interval);
           const ending = yield* decodeRecyclingEnding(payload.ending);

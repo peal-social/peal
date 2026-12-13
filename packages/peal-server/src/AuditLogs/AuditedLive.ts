@@ -208,10 +208,11 @@ export const AuditedLive = Layer.effect(
         if (actor._tag === "Staff") {
           if (!staffActions.has(rpc)) return yield* exit;
           const input = Option.getOrUndefined(call)?.input;
+          const now = yield* DateTime.now;
           yield* auditLogs
             .RecordStaffEntry(
               {
-                day: calendarDayOf(yield* DateTime.now),
+                day: calendarDayOf(now),
                 staffId: actor.staffId,
                 action: staffActions.get(rpc) ?? actionOf("unknown", rpc._tag),
                 reason:
@@ -232,11 +233,12 @@ export const AuditedLive = Layer.effect(
           return yield* exit;
         }
         const action = actions.get(rpc) ?? actionOf("unknown", rpc._tag);
+        const now = yield* DateTime.now;
         yield* auditLogs
           .RecordEntry(
             {
               workspaceId: actor.workspaceId,
-              day: calendarDayOf(yield* DateTime.now),
+              day: calendarDayOf(now),
               action,
               result: Exit.isSuccess(exit) ? "success" : "failure",
               reason,
@@ -302,10 +304,11 @@ export const AuditedLive = Layer.effect(
         // Staff acting as the member: the command is theirs too, kept in
         // the staff's audit log under its own action, naming the account.
         if (actor.via?._tag === "Session" && actor.via.impersonatedBy !== undefined) {
+          const staffNow = yield* DateTime.now;
           yield* auditLogs
             .RecordStaffEntry(
               {
-                day: calendarDayOf(yield* DateTime.now),
+                day: calendarDayOf(staffNow),
                 staffId: actor.via.impersonatedBy,
                 action: actions.get(rpc) ?? actionOf("unknown", rpc._tag),
                 reason: null,

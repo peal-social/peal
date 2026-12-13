@@ -362,7 +362,8 @@ describe("metered assistant Terms retries", () => {
             { consistency: "strong" },
           )
           .pipe(Effect.orDie);
-        assert.strictEqual(yield* readUsed(month), 2);
+        const usedAfterOpen = yield* readUsed(month);
+        assert.strictEqual(usedAfterOpen, 2);
 
         yield* assistant
           .CloseRequest(
@@ -391,7 +392,8 @@ describe("metered assistant Terms retries", () => {
             { consistency: "strong" },
           )
           .pipe(Effect.orDie);
-        assert.strictEqual(yield* readUsed(month), 2);
+        const usedAfterFirst = yield* readUsed(month);
+        assert.strictEqual(usedAfterFirst, 2);
 
         const duplicate = yield* assistant
           .OpenRequest(
@@ -404,7 +406,8 @@ describe("metered assistant Terms retries", () => {
           assert.strictEqual(duplicate.failure._tag, "RequestExists");
         }
 
-        assert.strictEqual(yield* readUsed(month), 2);
+        const usedAfterDuplicate = yield* readUsed(month);
+        assert.strictEqual(usedAfterDuplicate, 2);
       }).pipe(Effect.scoped, Effect.provide(world(fakeWriter(true)))),
     30_000,
   );
@@ -423,7 +426,8 @@ describe("metered assistant Terms retries", () => {
           .generateText({ prompt: JSON.stringify({ requestId: reqKey }) })
           .pipe(Effect.orDie);
 
-        assert.strictEqual(yield* readUsed(month), 2);
+        const used = yield* readUsed(month);
+        assert.strictEqual(used, 2);
       }).pipe(Effect.scoped, Effect.provide(world(fakeWriter(true)))),
     30_000,
   );
@@ -445,7 +449,8 @@ describe("metered assistant Terms retries", () => {
 
         const forgiven = yield* eventually(readForgiven(month), (n) => n === 1);
         assert.strictEqual(forgiven, 1);
-        assert.strictEqual(yield* readUsed(month), 1);
+        const used = yield* readUsed(month);
+        assert.strictEqual(used, 1);
       }).pipe(Effect.scoped, Effect.provide(world(fakeWriter(false)))),
     30_000,
   );
@@ -489,7 +494,8 @@ describe("metered assistant Terms retries", () => {
 
         const forgiven = yield* eventually(readForgiven(month), (n) => n === 1);
         assert.strictEqual(forgiven, 1);
-        assert.strictEqual(yield* readUsed(month), 1);
+        const usedAfterClose = yield* readUsed(month);
+        assert.strictEqual(usedAfterClose, 1);
       }).pipe(
         Effect.scoped,
         Effect.provide(world(fakeWriter(true), { shouldTimeoutApplied: () => timeoutOpen })),

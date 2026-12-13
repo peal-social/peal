@@ -403,7 +403,8 @@ export const publishTo = (
   Effect.gen(function* () {
     const publishing = yield* PublishingApi.Client;
     const postId = PostId.make(`post-${name}`);
-    const at = DateTime.add(yield* DateTime.now, { seconds: 2 });
+    const now = yield* DateTime.now;
+    const at = DateTime.add(now, { seconds: 2 });
     yield* publishing.SendPost(
       {
         postId,

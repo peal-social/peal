@@ -33,14 +33,13 @@ const decodeNetwork = Schema.decodeUnknownOption(Network);
  * `read`. Anything else fails with {@link InvalidAdsSettings}.
  */
 export const modesConfig = Effect.gen(function* () {
-  const written = Option.getOrElse(
-    yield* Config.option(Config.String("PEAL_ADS")),
-    () => "",
-  ).trim();
+  const adsMode = yield* Config.option(Config.String("PEAL_ADS"));
+  const written = Option.getOrElse(adsMode, () => "").trim();
   const mode = written === "" ? Option.some<Mode>("off") : decodeMode(written);
   if (Option.isNone(mode))
     return yield* InvalidAdsSettings.make({ reason: "PEAL_ADS is off, read or spend" });
-  const names = Option.getOrElse(yield* Config.option(Config.String("PEAL_ADS_NETWORKS")), () => "")
+  const adsNetworks = yield* Config.option(Config.String("PEAL_ADS_NETWORKS"));
+  const names = Option.getOrElse(adsNetworks, () => "")
     .split(",")
     .map((name) => name.trim())
     .filter((name) => name !== "");
@@ -54,10 +53,8 @@ export const modesConfig = Effect.gen(function* () {
     }
     named.add(network.value);
   }
-  const googleWriteRaw = Option.getOrElse(
-    yield* Config.option(Config.String("PEAL_ADS_GOOGLE_WRITE")),
-    () => "",
-  )
+  const googleWriteConfig = yield* Config.option(Config.String("PEAL_ADS_GOOGLE_WRITE"));
+  const googleWriteRaw = Option.getOrElse(googleWriteConfig, () => "")
     .trim()
     .toLowerCase();
 

@@ -207,11 +207,10 @@ export const BucketBytes = Layer.effect(
         if (response.status !== 200 && !(range !== null && response.status === 206)) {
           return yield* Unavailable.make({ code: "mediaStore" });
         }
-        const bytes = new Uint8Array(
-          yield* response.arrayBuffer.pipe(
-            Effect.mapError(() => Unavailable.make({ code: "mediaStore" })),
-          ),
+        const buffer = yield* response.arrayBuffer.pipe(
+          Effect.mapError(() => Unavailable.make({ code: "mediaStore" })),
         );
+        const bytes = new Uint8Array(buffer);
 
         // A store that ignored the range answered the whole file: cut it here.
         return range !== null && response.status === 200
@@ -270,7 +269,8 @@ export const MediaFilesSlot = Layer.effectContext(
   Effect.gen(function* () {
     const slot = yield* Deferred.make<MediaClient>();
     const bytes = yield* FileBytes;
-    const uploads = yield* Semaphore.make(yield* uploadSlotsConfig.pipe(Effect.orDie));
+    const uploadSlots = yield* uploadSlotsConfig.pipe(Effect.orDie);
+    const uploads = yield* Semaphore.make(uploadSlots);
 
     const files = MediaFiles.of({
       deliver: ({ workspaceId, assetId, minutes }) =>
@@ -300,6 +300,7 @@ export const MediaFilesSlot = Layer.effectContext(
 export const fillMediaFiles = Layer.effectDiscard(
   Effect.gen(function* () {
     const slot = yield* MediaClientSlot;
-    yield* Deferred.succeed(slot, yield* MediaInternalApiClient);
+    const media = yield* MediaInternalApiClient;
+    yield* Deferred.succeed(slot, media);
   }),
 );

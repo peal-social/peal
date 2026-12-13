@@ -34,21 +34,31 @@ export const RealInboxPlatforms: Layer.Layer<InboxPlatforms, never, PlatformHttp
         { concurrency: 1 },
       );
       // Bluesky and Mastodon, from their folders.
-      Object.assign(adapters, yield* blueskyInboxEntry, yield* mastodonInboxEntry);
+      const bluesky = yield* blueskyInboxEntry;
+      const mastodon = yield* mastodonInboxEntry;
+      Object.assign(adapters, bluesky, mastodon);
       // Facebook Pages, Instagram and Threads, where Meta's apps are set.
-      Object.assign(adapters, yield* metaInboxEntry);
+      const meta = yield* metaInboxEntry;
+      Object.assign(adapters, meta);
       // X and LinkedIn, where their apps are set.
-      Object.assign(adapters, yield* xInboxEntry, yield* linkedinInboxEntry);
+      const x = yield* xInboxEntry;
+      const linkedin = yield* linkedinInboxEntry;
+      Object.assign(adapters, x, linkedin);
       // YouTube's comments and Google Business Profile's reviews, where their Google clients are set.
-      Object.assign(adapters, yield* googleInbox);
+      const google = yield* googleInbox;
+      Object.assign(adapters, google);
       // TikTok Business comments, where the TikTok app is set.
-      Object.assign(adapters, yield* tiktokInboxEntry);
+      const tiktok = yield* tiktokInboxEntry;
+      Object.assign(adapters, tiktok);
       // WhatsApp Business Cloud API direct messages, where WhatsApp/Meta app settings are set.
-      Object.assign(adapters, yield* whatsappInboxEntry);
+      const whatsapp = yield* whatsappInboxEntry;
+      Object.assign(adapters, whatsapp);
       // Telegram Bot direct messages.
-      Object.assign(adapters, yield* telegramInboxEntry);
+      const telegram = yield* telegramInboxEntry;
+      Object.assign(adapters, telegram);
       // Slack DMs and bot mention threads, where the Slack app is set.
-      Object.assign(adapters, yield* slackInboxEntry);
+      const slack = yield* slackInboxEntry;
+      Object.assign(adapters, slack);
 
       return InboxPlatforms.of({ of: (platform) => adapters[platform] });
     }),

@@ -157,7 +157,8 @@ export const orphanSweep = (settings: SweepSettings) =>
           ).pipe(Effect.annotateLogs({ reason: verdict.reason }));
           return { ...nothing, stopped: Option.some(verdict.reason) };
         }
-        const before = DateTime.subtractDuration(yield* DateTime.now, settings.orphansAfter);
+        const startedAt = yield* DateTime.now;
+        const before = DateTime.subtractDuration(startedAt, settings.orphansAfter);
         let after = yield* record.orphanCursor;
         let swept = 0;
         let bytes = 0;

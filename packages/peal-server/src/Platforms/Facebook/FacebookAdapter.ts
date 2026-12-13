@@ -345,7 +345,8 @@ export const facebookAdapter = (settings: FacebookSettings) =>
         for (let index = 0; index < media.length; index += 1) {
           const { file, altText } = yield* fileOf(publishCall, index);
           if (file.kind === "video") return yield* ContentRefused.make({ code: "mixedMedia" });
-          photos.push(yield* unpublishedPhoto(secret, pageId, file, altText));
+          const photoId = yield* unpublishedPhoto(secret, pageId, file, altText);
+          photos.push(photoId);
         }
         return yield* commit(
           idempotencyKey,

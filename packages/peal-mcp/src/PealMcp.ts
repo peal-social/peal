@@ -310,7 +310,8 @@ export const WorkspaceTools: Layer.Layer<never, never, McpServer.McpServer> = Mc
               const current = yield* CurrentMcpCaller;
               let caller = current;
               if (Option.isNone(caller) && Option.isSome(resolver)) {
-                caller = yield* resolver.value.resolve(yield* headers);
+                const requestHeaders = yield* headers;
+                caller = yield* resolver.value.resolve(requestHeaders);
               }
               if (Option.isNone(caller)) {
                 return yield* Effect.fail({

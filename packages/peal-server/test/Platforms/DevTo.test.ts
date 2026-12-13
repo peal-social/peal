@@ -60,9 +60,14 @@ describe("DEV", () => {
     () =>
       Effect.gen(function* () {
         const { adapter, secret, files, dev } = yield* setUp;
-        const live = yield* adapter.publish(
-          yield* siteCallOf("devto", secret, files, contentOf("Hello DEV"), "key-publish"),
+        const firstCall = yield* siteCallOf(
+          "devto",
+          secret,
+          files,
+          contentOf("Hello DEV"),
+          "key-publish",
         );
+        const live = yield* adapter.publish(firstCall);
         assert.deepStrictEqual(live, {
           _tag: "Live",
           platformPostId: String(dev.articles()[0]?.id),
@@ -73,9 +78,14 @@ describe("DEV", () => {
         assert.strictEqual(dev.articles()[0]?.mainImage, "https://media.dev.test/1.png");
         assert.include(dev.articles()[0]?.body ?? "", "https://media.dev.test/1.png");
         assert.isTrue(dev.articles()[0]?.published);
-        yield* adapter.publish(
-          yield* siteCallOf("devto", secret, files, contentOf("Hello again"), "key-again"),
+        const secondCall = yield* siteCallOf(
+          "devto",
+          secret,
+          files,
+          contentOf("Hello again"),
+          "key-again",
         );
+        yield* adapter.publish(secondCall);
         assert.strictEqual(dev.images().length, 1);
       }),
   );
@@ -83,17 +93,17 @@ describe("DEV", () => {
   it.live("a draft stays a draft; a future time goes as DEV's own", () =>
     Effect.gen(function* () {
       const { adapter, secret, files, dev } = yield* setUp;
-      yield* adapter.publish(
-        yield* siteCallOf(
-          "devto",
-          secret,
-          files,
-          contentOf("A draft", { siteStatus: "draft" }),
-          "key-draft",
-        ),
+      const draftCall = yield* siteCallOf(
+        "devto",
+        secret,
+        files,
+        contentOf("A draft", { siteStatus: "draft" }),
+        "key-draft",
       );
+      yield* adapter.publish(draftCall);
       assert.isFalse(dev.articles()[0]?.published);
-      const at = DateTime.add(yield* DateTime.now, { days: 1 });
+      const now = yield* DateTime.now;
+      const at = DateTime.add(now, { days: 1 });
       const call = yield* siteCallOf(
         "devto",
         secret,
@@ -134,20 +144,25 @@ describe("DEV", () => {
           contentOf("Same title"),
           "key-other",
         );
-        assert.deepStrictEqual(yield* adapter.find(other), {
+        const foundOther = yield* adapter.find(other);
+        assert.deepStrictEqual(foundOther, {
           _tag: "Unknown",
           reason: "severalOnSite",
         });
-        assert.deepStrictEqual(yield* adapter.resume(other), {
+        const resumedOther = yield* adapter.resume(other);
+        assert.deepStrictEqual(resumedOther, {
           _tag: "Unknown",
           reason: "severalOnSite",
         });
-        assert.deepStrictEqual(
-          yield* adapter.find(
-            yield* siteCallOf("devto", secret, files, contentOf("Nothing like it"), "key-none"),
-          ),
-          { _tag: "Absent" },
+        const missingCall = yield* siteCallOf(
+          "devto",
+          secret,
+          files,
+          contentOf("Nothing like it"),
+          "key-none",
         );
+        const missing = yield* adapter.find(missingCall);
+        assert.deepStrictEqual(missing, { _tag: "Absent" });
       }),
   );
 
@@ -156,9 +171,14 @@ describe("DEV", () => {
     () =>
       Effect.gen(function* () {
         const { adapter, secret, files, dev } = yield* setUp;
-        const live = yield* adapter.publish(
-          yield* siteCallOf("devto", secret, files, contentOf("Before"), "key-change"),
+        const publishCall = yield* siteCallOf(
+          "devto",
+          secret,
+          files,
+          contentOf("Before"),
+          "key-change",
         );
+        const live = yield* adapter.publish(publishCall);
         const id = live._tag === "Live" ? live.platformPostId : "";
         yield* adapter.update(siteChangeOf("devto", secret, files, id, contentOf("After")));
         assert.strictEqual(dev.articles()[0]?.title, "After");

@@ -56,7 +56,8 @@ describe("the first lines of rows kept before", () => {
         assert.strictEqual(lines.get(idOf(count - 1)), `Opening of ${idOf(count - 1)}`);
         assert.strictEqual(reads.length, count);
         // Nothing left: one read of the index, no post read.
-        assert.deepStrictEqual(yield* fillFirstLines(read), { filled: 0, passed: 0, failed: 0 });
+        const second = yield* fillFirstLines(read);
+        assert.deepStrictEqual(second, { filled: 0, passed: 0, failed: 0 });
         assert.strictEqual(reads.length, count);
       }).pipe(Effect.provide(memoryPostIndex(Array.from({ length: count }, (_, n) => rowOf(n)))));
     },
@@ -91,7 +92,8 @@ describe("the first lines of rows kept before", () => {
       assert.deepStrictEqual(reads, [idOf(2)]);
       assert.deepStrictEqual(run, { filled: 0, passed: 1, failed: 0 });
       assert.strictEqual((yield* linesOf).size, 0);
-      assert.deepStrictEqual(yield* index.unknownFirstLines(Option.none(), 10), []);
+      const remaining = yield* index.unknownFirstLines(Option.none(), 10);
+      assert.deepStrictEqual(remaining, []);
     }).pipe(Effect.provide(memoryPostIndex([rowOf(1), rowOf(2)]))),
   );
 
@@ -102,15 +104,17 @@ describe("the first lines of rows kept before", () => {
         Effect.succeed(postId === idOf(1) ? { _tag: "Absent" as const } : saying("Kept")),
       );
       assert.deepStrictEqual(run, { filled: 2, passed: 0, failed: 0 });
+      const lines = yield* linesOf;
       assert.deepStrictEqual(
-        yield* linesOf,
+        lines,
         new Map([
           [idOf(1), null],
           [idOf(2), "Kept"],
         ]),
       );
       // Known with none: a later run never reads it again.
-      assert.deepStrictEqual(yield* index.unknownFirstLines(Option.none(), 10), []);
+      const remaining = yield* index.unknownFirstLines(Option.none(), 10);
+      assert.deepStrictEqual(remaining, []);
     }).pipe(Effect.provide(memoryPostIndex([rowOf(1), rowOf(2)]))),
   );
 

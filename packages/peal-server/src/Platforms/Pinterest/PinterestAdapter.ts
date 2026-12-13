@@ -520,7 +520,8 @@ export const pinterestAdapter = (settings: PinterestSettings) =>
       Effect.gen(function* () {
         const unknown: Outcome = { _tag: "Unknown", reason: "noResponse" };
         // No note: the call stopped before the Pin was sent, which is safe to send now.
-        if (Option.isNone(yield* notes.read(call.idempotencyKey))) return yield* publish(call);
+        const keptNote = yield* notes.read(call.idempotencyKey);
+        if (Option.isNone(keptNote)) return yield* publish(call);
         const board = yield* boardOf(call);
         const options = optionsOf(call);
         const sent = {

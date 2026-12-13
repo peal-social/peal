@@ -361,7 +361,8 @@ export const wordpressSite = (settings: WordPressSiteSettings) =>
           workspaceId: granted.workspaceId,
           assetId: content.coverId,
         });
-        const again = yield* upload(routes)(file, yield* media.bytes(file));
+        const coverBytes = yield* media.bytes(file);
+        const again = yield* upload(routes)(file, coverBytes);
         yield* send(routes, {
           method: "POST",
           url: routes.url(`/wp/v2/posts/${encodeURIComponent(platformPostId)}`, { _fields: "id" }),

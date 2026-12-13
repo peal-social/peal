@@ -337,6 +337,7 @@ export default defineConfig({
         "effecttsgo/type-union-to-schema-union": "error",
         "effecttsgo/unnecessary-arrow-block": "error",
         "effecttsgo/unsafe-effect-type-assertion": "error",
+        "effecttsgo/yield-in-call-argument": "error",
 
         // Plugs the randomness gap `@effect/tsgo` does not cover.
         "eslint/no-nested-ternary": "error",
@@ -815,6 +816,7 @@ export default defineConfig({
         "effect/dispatch-unions-exhaustively": "off",
         "effect/separate-yields-from-the-return": "off",
         "effect/use-named-combinators": "off",
+        "effecttsgo/yield-in-call-argument": "off",
         "eslint/no-nested-ternary": "off",
         "eslint/no-restricted-properties": "off",
       },

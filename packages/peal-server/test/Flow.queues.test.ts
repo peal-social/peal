@@ -116,7 +116,8 @@ describe("queues and live changes", () => {
         assert.strictEqual(changeOf(removed)?.change?.status, "done");
         const post = (yield* fake.posts)[0];
         assert.deepInclude(post, { text: "Hello again, edited", edits: 1, removed: true });
-        assert.deepStrictEqual(yield* fake.callsByKind, {
+        const calls = yield* fake.callsByKind;
+        assert.deepStrictEqual(calls, {
           publish: 1,
           remove: 1,
           edit: 1,

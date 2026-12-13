@@ -162,7 +162,10 @@ export const GeneratorsLive = Generators.toLayer(
           for (const { assetId, kinds } of named) {
             const file = yield* readyOf(actor, MediaAssetId.make(assetId), kinds);
             generated ||= file.aiGenerated;
-            if (!links.has(assetId)) links.set(assetId, yield* linkOf(actor, file));
+            if (!links.has(assetId)) {
+              const link = yield* linkOf(actor, file);
+              links.set(assetId, link);
+            }
           }
           const assetId = yield* compose(
             actor,

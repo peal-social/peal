@@ -96,7 +96,11 @@ const asMember = <A, R>(
     const request = yield* HttpServerRequest;
     const rawNetwork = (yield* HttpRouter.params)["network"];
     const network = yield* Schema.decodeUnknownEffect(Network)(rawNetwork);
-    const body = read === null ? null : yield* Schema.decodeEffect(read)(yield* request.json);
+    let body: A | null = null;
+    if (read !== null) {
+      const json = yield* request.json;
+      body = yield* Schema.decodeEffect(read)(json);
+    }
     const signIn = yield* AdsSignIn;
     return yield* act(signIn, atSurface("api", request.headers), network, body).pipe(
       Effect.flatMap((answer) => HttpServerResponse.json(answer).pipe(Effect.orDie)),

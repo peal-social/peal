@@ -190,7 +190,8 @@ export const googleOAuth = (client: GoogleClient) =>
           request.client,
         ).pipe(Effect.mapError(unanswered));
         if (answer.status !== 200) {
-          const down = outage(answer, yield* Clock.currentTimeMillis);
+          const now = yield* Clock.currentTimeMillis;
+          const down = outage(answer, now);
           if (down !== null)
             return yield* Unavailable.make({
               code: down._tag === "Unavailable" ? down.code : "http429",

@@ -61,9 +61,11 @@ describe("the access model's reads", () => {
       const roster = yield* asViewer.Members.get(ws);
       assert.deepStrictEqual(roster?.members, { [owner]: "owner", [viewer]: "viewer" });
       const stranger = yield* as(member("ws-other", table.owner, "u-stranger"));
-      assert.strictEqual(yield* flip(stranger.Members.get(ws)), "MissingPermission");
+      const strangerError = yield* flip(stranger.Members.get(ws));
+      assert.strictEqual(strangerError, "MissingPermission");
       const nobody = yield* as(person("u-nobody"));
-      assert.strictEqual(yield* flip(nobody.Members.get(ws)), "MissingPermission");
+      const nobodyError = yield* flip(nobody.Members.get(ws));
+      assert.strictEqual(nobodyError, "MissingPermission");
     }).pipe(Effect.scoped, Effect.provide(world())),
   );
 
@@ -71,9 +73,11 @@ describe("the access model's reads", () => {
     Effect.gen(function* () {
       yield* setUp;
       const asOwner = yield* as(member(ws, table.owner, owner));
-      assert.deepStrictEqual(yield* asOwner.Keys.get(ws), null);
+      const ownerKeys = yield* asOwner.Keys.get(ws);
+      assert.deepStrictEqual(ownerKeys, null);
       const asViewer = yield* as(member(ws, table.viewer, viewer));
-      assert.strictEqual(yield* flip(asViewer.Keys.get(ws)), "MissingPermission");
+      const viewerError = yield* flip(asViewer.Keys.get(ws));
+      assert.strictEqual(viewerError, "MissingPermission");
     }).pipe(Effect.scoped, Effect.provide(world())),
   );
 });

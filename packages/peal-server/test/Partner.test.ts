@@ -195,7 +195,8 @@ describe("partner accounts, served", () => {
           .OpenPartner({ workspaceId: WorkspaceId.make(home), name: "Embedding Co" }, { headers })
           .pipe(Effect.flip);
         assert.strictEqual(refused._tag, "PartnerAccountsClosed");
-        assert.deepStrictEqual(yield* access.SelfService({}, { headers }), { canOpen: false });
+        const selfService = yield* access.SelfService({}, { headers });
+        assert.deepStrictEqual(selfService, { canOpen: false });
         const desk = yield* asStaff;
         yield* desk.GrantPartner(
           { workspaceId: WorkspaceId.make(home), name: "Embedding Co" },
@@ -294,7 +295,8 @@ describe("partner accounts, served", () => {
         const access = yield* AccessApi.Client;
         const headers = Headers.fromInput(browser(owner, home));
 
-        assert.deepStrictEqual(yield* access.SelfService({}, { headers }), { canOpen: true });
+        const selfService = yield* access.SelfService({}, { headers });
+        assert.deepStrictEqual(selfService, { canOpen: true });
         yield* access.OpenPartner(
           { workspaceId: WorkspaceId.make(home), name: "SelfServe Embed" },
           { headers, consistency: "strong" },

@@ -266,14 +266,12 @@ describe("an administrator's key at the hosting company", () => {
   it.effect("is named after its body, whatever its comment or its place in the list", () =>
     Effect.gen(function* () {
       const label = yield* keyLabelOf(syntheticKey);
-      assert.strictEqual(
-        label,
-        yield* keyLabelOf("ssh-ed25519 AAAAsyntheticTestKeyNotARealKey000000000000000000 renamed"),
+      const renamedLabel = yield* keyLabelOf(
+        "ssh-ed25519 AAAAsyntheticTestKeyNotARealKey000000000000000000 renamed",
       );
-      assert.notStrictEqual(
-        label,
-        yield* keyLabelOf("ssh-ed25519 AAAAsyntheticSecondKey other@test"),
-      );
+      assert.strictEqual(label, renamedLabel);
+      const otherLabel = yield* keyLabelOf("ssh-ed25519 AAAAsyntheticSecondKey other@test");
+      assert.notStrictEqual(label, otherLabel);
       assert.match(label, /^[0-9a-f]{12}$/u);
     }),
   );

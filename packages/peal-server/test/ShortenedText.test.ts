@@ -72,7 +72,8 @@ describe("the shortener at send", () => {
   it.effect("sends the text as written without a base", () =>
     Effect.gen(function* () {
       const shortener = yield* Shortener;
-      expect(yield* shortener.shorten({ ...part, text: `Read ${long}` })).toBe(`Read ${long}`);
+      const shortened = yield* shortener.shorten({ ...part, text: `Read ${long}` });
+      expect(shortened).toBe(`Read ${long}`);
     }).pipe(Effect.provide(Layer.fresh(ShortenerLive)), inWorld([code1], {}, false)),
   );
 });

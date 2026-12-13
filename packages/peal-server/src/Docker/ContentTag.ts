@@ -44,12 +44,8 @@ export const contentTag = (
     const parts: Array<Uint8Array> = [];
     for (const root of paths) {
       for (const file of yield* filesOf(root)) {
-        parts.push(
-          encoder.encode(relative(root, file)),
-          separator,
-          yield* fs.readFile(file),
-          separator,
-        );
+        const contents = yield* fs.readFile(file);
+        parts.push(encoder.encode(relative(root, file)), separator, contents, separator);
       }
     }
 

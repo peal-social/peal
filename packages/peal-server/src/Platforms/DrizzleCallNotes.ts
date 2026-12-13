@@ -28,9 +28,8 @@ export const DrizzleCallNotes = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
       return CallNotes.of({
         note: (idempotencyKey, note) =>
           Effect.gen(function* () {
-            const expiresAt = DateTime.toDateUtc(
-              DateTime.addDuration(yield* DateTime.now, noteLifetime),
-            );
+            const now = yield* DateTime.now;
+            const expiresAt = DateTime.toDateUtc(DateTime.addDuration(now, noteLifetime));
             yield* run(
               db
                 .insert(callNotes)
@@ -40,7 +39,8 @@ export const DrizzleCallNotes = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
           }),
         read: (idempotencyKey) =>
           Effect.gen(function* () {
-            const now = DateTime.toDateUtc(yield* DateTime.now);
+            const nowUtc = yield* DateTime.now;
+            const now = DateTime.toDateUtc(nowUtc);
             const rows = yield* run(
               db
                 .select({ note: callNotes.note })

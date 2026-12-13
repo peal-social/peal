@@ -132,7 +132,11 @@ export const FeedReaderLive = Reader.toLayer(
         if (!URL.canParse(address)) return failed("refused");
         const { answer, url } = yield* follow(new URL(address), etag, lastModified, 0);
         if (answer.status === 304) return { _tag: "NotModified" } as const;
-        if (answer.status !== 200) return statusFailure(answer, yield* DateTime.now);
+        if (answer.status !== 200) {
+          const now = yield* DateTime.now;
+
+          return statusFailure(answer, now);
+        }
 
         if (answer.overflowed || answer.body.byteLength > maxFeedBytes) return failed("tooLarge");
         const feed = readFeed(textOf(answer.body), url.href);

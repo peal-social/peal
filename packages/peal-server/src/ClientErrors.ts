@@ -207,7 +207,9 @@ export const ClientErrorRoutes: Layer.Layer<never, Config.ConfigError, HttpRoute
         "/api/client-errors",
         Effect.gen(function* () {
           const request = yield* HttpServerRequest;
-          if (!admitted(addressOf(request, settings), yield* Clock.currentTimeMillis)) {
+          const address = addressOf(request, settings);
+          const now = yield* Clock.currentTimeMillis;
+          if (!admitted(address, now)) {
             yield* drop("rateLimited");
             return HttpServerResponse.jsonUnsafe(
               { code: "too_many_requests" },

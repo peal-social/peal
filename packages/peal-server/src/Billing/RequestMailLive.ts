@@ -44,13 +44,13 @@ export const RequestMailLive = RequestMail.toLayer(
             assetsUrl: links.assets,
             identity: Option.getOrNull(identity[locale]),
           };
-          const url =
-            request.outcome === "confirm"
-              ? links.page(
-                  `/contract-request?token=${encodeURIComponent(yield* signer.tokenOf(request.requestId))}`,
-                  locale,
-                )
-              : links.page("/", locale);
+          let url: string;
+          if (request.outcome === "confirm") {
+            const token = yield* signer.tokenOf(request.requestId);
+            url = links.page(`/contract-request?token=${encodeURIComponent(token)}`, locale);
+          } else {
+            url = links.page("/", locale);
+          }
           const rendered = yield* Effect.promise((): Promise<RenderedEmail> =>
             renderAccountEmail(
               {

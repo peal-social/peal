@@ -24,7 +24,8 @@ describe("the gate in one process", () => {
         { concurrency: 1 },
       );
       yield* Effect.forEach(fibers, Fiber.join, { concurrency: 1 });
-      assert.deepStrictEqual(yield* Ref.get(log), [
+      const entries = yield* Ref.get(log);
+      assert.deepStrictEqual(entries, [
         "first in",
         "first out",
         "second in",
@@ -53,7 +54,8 @@ describe("the gate in one process", () => {
         ),
       );
       yield* Fiber.join(first);
-      assert.deepStrictEqual(yield* Ref.get(log), ["a2", "a1"]);
+      const entries = yield* Ref.get(log);
+      assert.deepStrictEqual(entries, ["a2", "a1"]);
     }).pipe(Effect.provide(MemoryGate)),
   );
 
@@ -62,7 +64,8 @@ describe("the gate in one process", () => {
       const gate = yield* Gate;
       const failed = yield* gate.serial(a1, Effect.fail("refused" as const)).pipe(Effect.flip);
       assert.strictEqual(failed, "refused");
-      assert.strictEqual(yield* gate.serial(a1, Effect.succeed("next")), "next");
+      const next = yield* gate.serial(a1, Effect.succeed("next"));
+      assert.strictEqual(next, "next");
     }).pipe(Effect.provide(MemoryGate)),
   );
 });

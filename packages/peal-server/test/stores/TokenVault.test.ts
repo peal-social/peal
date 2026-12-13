@@ -37,10 +37,13 @@ describe("TokenCipher", () => {
       assert.match(sealed, /^k1\.[\w-]+\.[\w-]+$/u);
       assert.notInclude(sealed, "synthetic-plain");
       // A rotated keyring still opens what the old key sealed, and seals with the new one.
-      assert.strictEqual(yield* current.open(sealed, "acc-1"), "synthetic-plain");
-      assert.match(yield* current.seal("synthetic-plain", "acc-1"), /^k2\./u);
+      const opened = yield* current.open(sealed, "acc-1");
+      assert.strictEqual(opened, "synthetic-plain");
+      const resealed = yield* current.seal("synthetic-plain", "acc-1");
+      assert.match(resealed, /^k2\./u);
       // Bound to the account: another context does not open it.
-      assert.isTrue(Exit.isFailure(yield* Effect.exit(current.open(sealed, "acc-2"))));
+      const wrongContextExit = yield* Effect.exit(current.open(sealed, "acc-2"));
+      assert.isTrue(Exit.isFailure(wrongContextExit));
     }),
   );
 
@@ -67,9 +70,12 @@ for (const [name, rows, available] of implementations) {
             const vault = yield* TokenVault;
             const stored = yield* TokenRows;
             const account = SocialAccountId.make(`acc-${unique()}`);
-            assert.isTrue(Option.isNone(yield* vault.current(account)));
-            assert.strictEqual(yield* vault.save(account, "mastodon", secret(1), "signIn"), 1);
-            assert.strictEqual(yield* vault.save(account, "mastodon", secret(2), "renewal"), 2);
+            const initial = yield* vault.current(account);
+            assert.isTrue(Option.isNone(initial));
+            const firstGen = yield* vault.save(account, "mastodon", secret(1), "signIn");
+            assert.strictEqual(firstGen, 1);
+            const secondGen = yield* vault.save(account, "mastodon", secret(2), "renewal");
+            assert.strictEqual(secondGen, 2);
             const current = yield* vault.current(account);
             assert.deepInclude(Option.getOrUndefined(current), {
               generation: 2,
@@ -95,8 +101,10 @@ for (const [name, rows, available] of implementations) {
               source: "signIn" as const,
               savedAt: new Date(),
             };
-            assert.isTrue(yield* stored.insert(row));
-            assert.isFalse(yield* stored.insert({ ...row, sealed: "k2.c.d" }));
+            const firstInsert = yield* stored.insert(row);
+            assert.isTrue(firstInsert);
+            const duplicateInsert = yield* stored.insert({ ...row, sealed: "k2.c.d" });
+            assert.isFalse(duplicateInsert);
           }),
         );
 
@@ -113,13 +121,16 @@ for (const [name, rows, available] of implementations) {
               yield* vault.save(from, "bluesky", secret(2), "renewal");
               yield* vault.rebind(from, to);
               yield* vault.rebind(from, to);
-              assert.isTrue(Option.isNone(yield* vault.current(from)));
-              assert.deepInclude(Option.getOrUndefined(yield* vault.current(to)), {
+              const fromAfterRebind = yield* vault.current(from);
+              assert.isTrue(Option.isNone(fromAfterRebind));
+              const toAfterRebind = yield* vault.current(to);
+              assert.deepInclude(Option.getOrUndefined(toAfterRebind), {
                 generation: 2,
                 secret: secret(2),
               });
               yield* vault.discard(to);
-              assert.isTrue(Option.isNone(yield* vault.current(to)));
+              const toAfterDiscard = yield* vault.current(to);
+              assert.isTrue(Option.isNone(toAfterDiscard));
             }),
         );
 
@@ -133,15 +144,21 @@ for (const [name, rows, available] of implementations) {
                 SocialAccountId.make(`acc-${unique()}`),
               ];
               // Source account A reached generation 3 before moving to B.
-              assert.strictEqual(yield* vault.save(from, "bluesky", secret(1), "signIn"), 1);
-              assert.strictEqual(yield* vault.save(from, "bluesky", secret(2), "renewal"), 2);
-              assert.strictEqual(yield* vault.save(from, "bluesky", secret(3), "renewal"), 3);
+              const gen1 = yield* vault.save(from, "bluesky", secret(1), "signIn");
+              assert.strictEqual(gen1, 1);
+              const gen2 = yield* vault.save(from, "bluesky", secret(2), "renewal");
+              assert.strictEqual(gen2, 2);
+              const gen3 = yield* vault.save(from, "bluesky", secret(3), "renewal");
+              assert.strictEqual(gen3, 3);
               // Before rebind(A, B) runs, user reconnects B with afterGeneration=3 -> gen 4.
-              assert.strictEqual(yield* vault.save(to, "bluesky", secret(9), "signIn", 3), 4);
+              const gen4 = yield* vault.save(to, "bluesky", secret(9), "signIn", 3);
+              assert.strictEqual(gen4, 4);
               // Delayed Departure.rebind(A, B) must not overwrite B's newer sign-in, and must remove A.
               yield* vault.rebind(from, to);
-              assert.isTrue(Option.isNone(yield* vault.current(from)));
-              assert.deepInclude(Option.getOrUndefined(yield* vault.current(to)), {
+              const fromAfterRebind = yield* vault.current(from);
+              assert.isTrue(Option.isNone(fromAfterRebind));
+              const toAfterRebind = yield* vault.current(to);
+              assert.deepInclude(Option.getOrUndefined(toAfterRebind), {
                 generation: 4,
                 source: "signIn",
                 secret: secret(9),
@@ -164,8 +181,10 @@ for (const [name, rows, available] of implementations) {
               // Independent gen 1 sign-in on B (e.g. if Access lagged before drop/retry): rebind must not overwrite it with gen 2..3.
               yield* vault.save(toB, "bluesky", secret(99), "signIn");
               yield* vault.rebind(fromA, toB);
-              assert.isTrue(Option.isNone(yield* vault.current(fromA)));
-              assert.deepInclude(Option.getOrUndefined(yield* vault.current(toB)), {
+              const fromAAfterRebind = yield* vault.current(fromA);
+              assert.isTrue(Option.isNone(fromAAfterRebind));
+              const toBAfterRebind = yield* vault.current(toB);
+              assert.deepInclude(Option.getOrUndefined(toBAfterRebind), {
                 generation: 1,
                 source: "signIn",
                 secret: secret(99),
@@ -180,8 +199,10 @@ for (const [name, rows, available] of implementations) {
               yield* vault.save(fromC, "bluesky", secret(11), "renewal");
               yield* vault.save(toC, "bluesky", secret(10), "signIn");
               yield* vault.rebind(fromC, toC);
-              assert.isTrue(Option.isNone(yield* vault.current(fromC)));
-              assert.deepInclude(Option.getOrUndefined(yield* vault.current(toC)), {
+              const fromCAfterRebind = yield* vault.current(fromC);
+              assert.isTrue(Option.isNone(fromCAfterRebind));
+              const toCAfterRebind = yield* vault.current(toC);
+              assert.deepInclude(Option.getOrUndefined(toCAfterRebind), {
                 generation: 2,
                 source: "renewal",
                 secret: secret(11),
@@ -201,14 +222,21 @@ for (const [name, rows, available] of implementations) {
                 SocialAccountId.make(`acc-${unique()}`),
               ];
               yield* vault.save(one, "googleBusiness", { ...secret(1), grant }, "signIn");
-              assert.isFalse(yield* vault.grantHeldElsewhere(one, "googleBusiness", grant));
+              const heldInitially = yield* vault.grantHeldElsewhere(one, "googleBusiness", grant);
+              assert.isFalse(heldInitially);
               // Another location of the same sign-in: one revocation would end both.
               yield* vault.save(two, "googleBusiness", { ...secret(2), grant }, "signIn");
-              assert.isTrue(yield* vault.grantHeldElsewhere(one, "googleBusiness", grant));
+              const heldByTwo = yield* vault.grantHeldElsewhere(one, "googleBusiness", grant);
+              assert.isTrue(heldByTwo);
               // The same grant on another platform is another client's: no matter.
               yield* vault.save(other, "youtube", { ...secret(3), grant }, "signIn");
               yield* vault.discard(two);
-              assert.isFalse(yield* vault.grantHeldElsewhere(one, "googleBusiness", grant));
+              const heldAfterDiscard = yield* vault.grantHeldElsewhere(
+                one,
+                "googleBusiness",
+                grant,
+              );
+              assert.isFalse(heldAfterDiscard);
               // A newer set of another identity is the one that counts.
               yield* vault.save(two, "googleBusiness", { ...secret(4), grant }, "signIn");
               yield* vault.save(
@@ -217,7 +245,12 @@ for (const [name, rows, available] of implementations) {
                 { ...secret(5), grant: "someone-else" },
                 "signIn",
               );
-              assert.isFalse(yield* vault.grantHeldElsewhere(one, "googleBusiness", grant));
+              const heldAfterReplacement = yield* vault.grantHeldElsewhere(
+                one,
+                "googleBusiness",
+                grant,
+              );
+              assert.isFalse(heldAfterReplacement);
             }),
         );
 
@@ -228,7 +261,8 @@ for (const [name, rows, available] of implementations) {
               const vault = yield* TokenVault;
               const account = SocialAccountId.make(`acc-${unique()}`);
               yield* vault.save(account, "x", secret(1), "signIn");
-              const set = Option.getOrThrow(yield* vault.current(account));
+              const currentSet = yield* vault.current(account);
+              const set = Option.getOrThrow(currentSet);
               // A rotating refresh token: it works once, and the platform takes its time.
               const used: Array<string | null> = [];
               const adapter = {
@@ -269,7 +303,8 @@ for (const [name, rows, available] of implementations) {
               const vault = yield* TokenVault;
               const account = SocialAccountId.make(`acc-${unique()}`);
               yield* vault.save(account, "x", secret(1), "signIn");
-              const set = Option.getOrThrow(yield* vault.current(account));
+              const currentSet = yield* vault.current(account);
+              const set = Option.getOrThrow(currentSet);
               // A member signs in again, outside the gate, before the renewal takes the lock.
               yield* vault.exclusive(account, vault.save(account, "x", secret(2), "signIn"));
               const asked: Array<string | null> = [];
@@ -291,7 +326,8 @@ for (const [name, rows, available] of implementations) {
               const failure = yield* Effect.flip(renewAndSave(adapter, account, set));
               assert.deepInclude(failure, { _tag: "NewerSignIn", generation: 2 });
               assert.deepStrictEqual(asked, []);
-              assert.deepInclude(Option.getOrUndefined(yield* vault.current(account)), {
+              const currentAfterFailure = yield* vault.current(account);
+              assert.deepInclude(Option.getOrUndefined(currentAfterFailure), {
                 generation: 2,
                 source: "signIn",
                 secret: secret(2),
@@ -306,7 +342,8 @@ for (const [name, rows, available] of implementations) {
               const vault = yield* TokenVault;
               const account = SocialAccountId.make(`acc-${unique()}`);
               yield* vault.save(account, "x", secret(1), "signIn");
-              const set = Option.getOrThrow(yield* vault.current(account));
+              const currentSet = yield* vault.current(account);
+              const set = Option.getOrThrow(currentSet);
               yield* vault.discard(account);
               const asked: Array<string | null> = [];
               const adapter = {
@@ -327,7 +364,8 @@ for (const [name, rows, available] of implementations) {
               const failure = yield* Effect.flip(renewAndSave(adapter, account, set));
               assert.strictEqual(failure._tag, "Unavailable");
               assert.deepStrictEqual(asked, []);
-              assert.isTrue(Option.isNone(yield* vault.current(account)));
+              const currentAfterDiscard = yield* vault.current(account);
+              assert.isTrue(Option.isNone(currentAfterDiscard));
             }),
         );
       });

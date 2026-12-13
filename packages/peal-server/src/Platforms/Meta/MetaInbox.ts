@@ -853,14 +853,18 @@ export const metaMessages = (
         Effect.mapError(refusedAs),
       );
       if (recipient === null) return yield* InboxRefused.make({ reason: "conversationGone" });
-      const since = lastWrote === null ? null : DateTime.distance(lastWrote, yield* DateTime.now);
-      const late = since !== null && Duration.isGreaterThan(since, responseWindow);
-      // Checked again at delivery: past the 24 hours, only a message the model let go under the tag goes.
-      if (
-        late &&
-        (!messaging.humanAgent || !humanAgent || Duration.isGreaterThan(since, humanAgentWindow))
-      ) {
-        return yield* InboxRefused.make({ reason: "windowClosed" });
+      let late = false;
+      if (lastWrote !== null) {
+        const now = yield* DateTime.now;
+        const since = DateTime.distance(lastWrote, now);
+        late = Duration.isGreaterThan(since, responseWindow);
+        // Checked again at delivery: past the 24 hours, only a message the model let go under the tag goes.
+        if (
+          late &&
+          (!messaging.humanAgent || !humanAgent || Duration.isGreaterThan(since, humanAgentWindow))
+        ) {
+          return yield* InboxRefused.make({ reason: "windowClosed" });
+        }
       }
       const messageBody =
         dmPayload !== undefined

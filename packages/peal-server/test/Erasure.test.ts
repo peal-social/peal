@@ -91,8 +91,9 @@ describe.skipIf(databaseUrl === "")(
             platformAccountId: markers.platformId,
             handle: `@${markers.handle}@fake.invalid`,
           });
+          const connectedBody = yield* connected.json;
           const { socialAccountId } = yield* Schema.decodeUnknownEffect(Connected)(
-            yield* connected.json,
+            connectedBody,
           ).pipe(Effect.orDie);
           const socialAccounts = yield* SocialAccountsInternalApi.Client;
           yield* waitFor(
@@ -128,6 +129,7 @@ describe.skipIf(databaseUrl === "")(
           const publishing = yield* PublishingApi.Client;
           const postId = PostId.make(`post-${tag}`);
           const targetId = PostTargetId.make(`target-${tag}`);
+          const now = yield* DateTime.now;
           yield* publishing.SendPost(
             {
               postId,
@@ -136,7 +138,7 @@ describe.skipIf(databaseUrl === "")(
               targets: [{ targetId, socialAccountId }],
               when: {
                 _tag: "Instant",
-                at: DateTime.add(yield* DateTime.now, { seconds: 1 }),
+                at: DateTime.add(now, { seconds: 1 }),
                 timeZone: TimeZone.make("UTC"),
               },
               queueId: null,
@@ -192,8 +194,9 @@ describe.skipIf(databaseUrl === "")(
             platformAccountId: `site-${tag}`,
             handle: `site-${tag}.fake.invalid`,
           });
+          const siteBody = yield* site.json;
           const { socialAccountId: siteId } = yield* Schema.decodeUnknownEffect(Connected)(
-            yield* site.json,
+            siteBody,
           ).pipe(Effect.orDie);
           yield* waitFor(socialAccounts.Access.get(siteId), (state) => state?._tag === "Connected");
           const blogs = yield* BlogsApi.Client;

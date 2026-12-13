@@ -108,7 +108,9 @@ export const DataDeletionRoutes = Layer.unwrap(
       const form = yield* signedRequestOf;
 
       if (Option.isNone(form)) return Option.none();
-      return Option.map(yield* signedUser(form.value, secret), (user) => ({
+      const verified = yield* signedUser(form.value, secret);
+
+      return Option.map(verified, (user) => ({
         app: app.value,
         ...user,
       }));
@@ -139,7 +141,8 @@ export const DataDeletionRoutes = Layer.unwrap(
           const code = yield* randomBase64Url(12);
           const internal = yield* SocialAccountsInternalApi.Client;
           // The ad connections the user signed in with on the main app are the ads model's.
-          const { accounts, connections } = splitHolders(yield* held(app, userId));
+          const holders = yield* held(app, userId);
+          const { accounts, connections } = splitHolders(holders);
           yield* eraseConnections(connections, code);
           for (const { accountId } of accounts) {
             yield* internal
@@ -170,7 +173,8 @@ export const DataDeletionRoutes = Layer.unwrap(
           if (Option.isNone(read)) return yield* refused;
           const { app, issuedAt, userId } = read.value;
           const internal = yield* SocialAccountsInternalApi.Client;
-          const { accounts, connections } = splitHolders(yield* held(app, userId));
+          const holders = yield* held(app, userId);
+          const { accounts, connections } = splitHolders(holders);
           yield* deauthorizeConnections(connections, issuedAt);
           for (const { accountId, generation } of accounts) {
             // The model ignores a deauthorization older than the account's last sign-in.

@@ -200,10 +200,8 @@ describe.skipIf(Option.isNone(liveSettings))(
               });
               const fetched = yield* send(delivered.download);
               assert.strictEqual(fetched.status, 200);
-              assert.deepStrictEqual(
-                new Uint8Array(yield* Effect.promise(() => fetched.arrayBuffer())),
-                png,
-              );
+              const bytes = yield* Effect.promise(() => fetched.arrayBuffer());
+              assert.deepStrictEqual(new Uint8Array(bytes), png);
 
               yield* media.DeleteAsset({ assetId, workspaceId });
               const key = keyOf(workspaceId, assetId, "image/png");

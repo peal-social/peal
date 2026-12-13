@@ -48,7 +48,8 @@ export const EraseLive = Erase.toLayer(
         yield* Activity.make({
           name: `endpoint/${endpointId}`,
           execute: Effect.gen(function* () {
-            yield* endpoints.rewritten(yield* endpoints.rewrite(endpointId, DropEndpoint.make()));
+            const endpointRewrite = yield* endpoints.rewrite(endpointId, DropEndpoint.make());
+            yield* endpoints.rewritten(endpointRewrite);
             yield* secrets.discard({ endpointId });
           }).pipe(Effect.orDie),
         });
@@ -58,17 +59,20 @@ export const EraseLive = Erase.toLayer(
         execute: Effect.gen(function* () {
           const all = yield* index.ofWorkspace(key);
           for (const eventId of new Set(all.map((one) => one.eventId))) {
-            yield* events.rewritten(yield* events.rewrite(eventId, DropEvent.make()));
+            const eventRewrite = yield* events.rewrite(eventId, DropEvent.make());
+            yield* events.rewritten(eventRewrite);
           }
           for (const { deliveryId } of all) {
-            yield* deliveries.rewritten(yield* deliveries.rewrite(deliveryId, DropDelivery.make()));
+            const deliveryRewrite = yield* deliveries.rewrite(deliveryId, DropDelivery.make());
+            yield* deliveries.rewritten(deliveryRewrite);
           }
         }).pipe(Effect.orDie),
       });
       yield* Activity.make({
         name: "roster",
         execute: Effect.gen(function* () {
-          yield* rosters.rewritten(yield* rosters.rewrite(key, DropRoster.make()));
+          const rosterRewrite = yield* rosters.rewrite(key, DropRoster.make());
+          yield* rosters.rewritten(rosterRewrite);
         }).pipe(Effect.orDie),
       });
     });

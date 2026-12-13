@@ -79,12 +79,13 @@ export const AutomationsActionsLive = Layer.effect(
                   automationId: request.automationId,
                   runId: request.runId,
                 };
+          const bodyJson = yield* encodeJson(payload).pipe(Effect.mapError(invalidBody));
           const answer = yield* http
             .send({
               url,
               method: "POST",
               headers: { "content-type": "application/json" },
-              body: encoder.encode(yield* encodeJson(payload).pipe(Effect.mapError(invalidBody))),
+              body: encoder.encode(bodyJson),
               maxBytes: 64 * 1024,
               timeout: "10 seconds",
             })
@@ -108,6 +109,12 @@ export const AutomationsActionsLive = Layer.effect(
       callWebhook: (request) =>
         Effect.gen(function* () {
           const url = yield* parseHttpsUrl(request.url);
+          const bodyJson = yield* encodeJson(
+            request.body ?? {
+              automationId: request.automationId,
+              runId: request.runId,
+            },
+          ).pipe(Effect.mapError(invalidBody));
           const answer = yield* http
             .send({
               url,
@@ -116,14 +123,7 @@ export const AutomationsActionsLive = Layer.effect(
                 "content-type": "application/json",
                 ...request.headers,
               },
-              body: encoder.encode(
-                yield* encodeJson(
-                  request.body ?? {
-                    automationId: request.automationId,
-                    runId: request.runId,
-                  },
-                ).pipe(Effect.mapError(invalidBody)),
-              ),
+              body: encoder.encode(bodyJson),
               maxBytes: 128 * 1024,
               timeout: "10 seconds",
             })
@@ -384,7 +384,8 @@ export const AutomationsMeteringLive = Layer.effect(
     return Metering.of({
       checkAllowance: (workspaceId) =>
         Effect.gen(function* () {
-          const month = monthOf(yield* DateTime.now);
+          const now = yield* DateTime.now;
+          const month = monthOf(now);
           const { paused } = yield* billing
             .Room({ workspaceId, meter: "automationRuns", month })
             .pipe(Effect.orDie);

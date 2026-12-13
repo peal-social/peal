@@ -65,7 +65,8 @@ export class LinkPage extends Domain.View(
 export const LinkPageLive = LinkPage.toLayer(
   Effect.succeed(
     Effect.fn(function* (_request, state) {
-      const standing = standingOf(state ?? { _tag: "Absent" }, yield* DateTime.now);
+      const now = yield* DateTime.now;
+      const standing = standingOf(state ?? { _tag: "Absent" }, now);
       if (standing === "absent") return yield* LinkNotFound.make();
       if (standing !== "open") return yield* LinkClosed.make({ reason: standing });
     }),

@@ -35,10 +35,14 @@ for (const [name, windows, available] of implementations) {
             const store = yield* RateWindows;
             const key = `key:${unique()}`;
             const now = windowOf(Date.now());
-            assert.strictEqual(yield* store.take(key, now), 1);
-            assert.strictEqual(yield* store.take(key, now), 2);
-            assert.strictEqual(yield* store.take(`app:${unique()}`, now), 1);
-            assert.strictEqual(yield* store.take(key, new Date(now.getTime() + 60_000)), 1);
+            const first = yield* store.take(key, now);
+            assert.strictEqual(first, 1);
+            const second = yield* store.take(key, now);
+            assert.strictEqual(second, 2);
+            const otherCaller = yield* store.take(`app:${unique()}`, now);
+            assert.strictEqual(otherCaller, 1);
+            const nextMinute = yield* store.take(key, new Date(now.getTime() + 60_000));
+            assert.strictEqual(nextMinute, 1);
           }),
         );
 

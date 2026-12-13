@@ -21,10 +21,8 @@ export const tiktokSettings: Effect.Effect<TikTokSettings | null, Config.ConfigE
   function* () {
     const client = yield* oauthClientOf("TIKTOK", "CLIENT_KEY");
     if (client === null) return null;
-    const prefix = Option.filter(
-      yield* Config.option(Config.String("TIKTOK_MEDIA_URL_PREFIX")),
-      (value) => value.trim() !== "",
-    );
+    const configuredPrefix = yield* Config.option(Config.String("TIKTOK_MEDIA_URL_PREFIX"));
+    const prefix = Option.filter(configuredPrefix, (value) => value.trim() !== "");
     const pullFrom = Option.map(prefix, (value) => URL.parse(value.trim()));
     if (Option.exists(pullFrom, (url) => url === null || url.protocol !== "https:")) {
       return yield* Effect.die(new Error("TIKTOK_MEDIA_URL_PREFIX is not an HTTPS URL"));

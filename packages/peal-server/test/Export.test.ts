@@ -75,7 +75,10 @@ const connect = (owner: Person, workspaceId: string) =>
       ),
     );
 
-    return (yield* Schema.decodeUnknownEffect(Connected)(yield* response.json)).socialAccountId;
+    const body = yield* response.json;
+    const connected = yield* Schema.decodeUnknownEffect(Connected)(body);
+
+    return connected.socialAccountId;
   }).pipe(Effect.orDie);
 
 /** A draft by `author` in `workspaceId`, on `socialAccountId`. */

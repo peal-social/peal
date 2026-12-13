@@ -247,11 +247,8 @@ export const LookupsGroupLive = HttpApiBuilder.group(PublicApi, "lookups", (hand
             answers,
           )).find(({ name }) => name === params.name);
           if (lookup === undefined) return yield* LookupNotFound.make({});
-          const answered = yield* look(
-            params.socialAccountId,
-            yield* askOf(lookup, query),
-            request.headers,
-          );
+          const lookupRequest = yield* askOf(lookup, query);
+          const answered = yield* look(params.socialAccountId, lookupRequest, request.headers);
 
           const result = resultOf(answered);
           return result === undefined ? yield* PlatformUnreachable.make({}) : result;

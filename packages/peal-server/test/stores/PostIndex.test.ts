@@ -98,7 +98,8 @@ for (const [name, store, available] of implementations) {
                 .page(ws, {}, first(10))
                 .pipe(Effect.map((page) => page.entries.map((each) => each.firstLine)));
               yield* index.insert(row, []);
-              assert.deepStrictEqual(yield* lines, ["Synthetic opening"]);
+              const initial = yield* lines;
+              assert.deepStrictEqual(initial, ["Synthetic opening"]);
               yield* index.update(row.postId, { status: "scheduled" });
               // A post written again (an event delivered twice) leaves its row as it is.
               yield* index.insert({ ...row, firstLine: "Written twice" }, []);
@@ -106,13 +107,17 @@ for (const [name, store, available] of implementations) {
                 { ...row, status: "scheduled" },
               ]);
               // A row known from its writing is never one the job fills.
-              assert.isFalse(yield* index.learnFirstLine(row.postId, "From the job"));
+              const learned = yield* index.learnFirstLine(row.postId, "From the job");
+              assert.isFalse(learned);
               yield* index.update(row.postId, { firstLine: null });
-              assert.deepStrictEqual(yield* lines, [null]);
+              const cleared = yield* lines;
+              assert.deepStrictEqual(cleared, [null]);
               yield* index.update(row.postId, { firstLine: "Edited opening" });
-              assert.deepStrictEqual(yield* lines, ["Edited opening"]);
+              const edited = yield* lines;
+              assert.deepStrictEqual(edited, ["Edited opening"]);
               yield* index.remove(row.postId);
-              assert.deepStrictEqual(yield* lines, []);
+              const afterRemove = yield* lines;
+              assert.deepStrictEqual(afterRemove, []);
             }),
         );
 
@@ -220,20 +225,23 @@ for (const [name, store, available] of implementations) {
                   .pipe(Effect.map((page) => page.entries.map((row) => row.postId)));
               const mastodon = SocialAccountId.make("mastodon");
               const bluesky = SocialAccountId.make("bluesky");
-              assert.deepStrictEqual(yield* ids({ socialAccountIds: [mastodon] }), [
-                c.postId,
-                a.postId,
-              ]);
-              assert.deepStrictEqual(
-                yield* ids({ socialAccountIds: [bluesky, SocialAccountId.make("x")] }),
-                [b.postId, a.postId],
-              );
-              assert.deepStrictEqual(yield* ids({ socialAccountIds: [] }), []);
-              assert.deepStrictEqual(yield* ids({ tagIds: [launch] }), [c.postId]);
-              assert.deepStrictEqual(yield* ids({ queueIds: [queue] }), [b.postId]);
-              assert.deepStrictEqual(yield* ids({ result: "failed" }), [b.postId]);
+              const byMastodon = yield* ids({ socialAccountIds: [mastodon] });
+              assert.deepStrictEqual(byMastodon, [c.postId, a.postId]);
+              const byBlueskyOrX = yield* ids({
+                socialAccountIds: [bluesky, SocialAccountId.make("x")],
+              });
+              assert.deepStrictEqual(byBlueskyOrX, [b.postId, a.postId]);
+              const byEmptyAccounts = yield* ids({ socialAccountIds: [] });
+              assert.deepStrictEqual(byEmptyAccounts, []);
+              const byTag = yield* ids({ tagIds: [launch] });
+              assert.deepStrictEqual(byTag, [c.postId]);
+              const byQueue = yield* ids({ queueIds: [queue] });
+              assert.deepStrictEqual(byQueue, [b.postId]);
+              const byResult = yield* ids({ result: "failed" });
+              assert.deepStrictEqual(byResult, [b.postId]);
               yield* index.dropTarget(a.postId, targetOf(a, "mastodon").targetId);
-              assert.deepStrictEqual(yield* ids({ socialAccountIds: [mastodon] }), [c.postId]);
+              const afterDropTarget = yield* ids({ socialAccountIds: [mastodon] });
+              assert.deepStrictEqual(afterDropTarget, [c.postId]);
               const kept = (yield* index.page(
                 ws,
                 { socialAccountIds: [bluesky] },
@@ -358,30 +366,33 @@ for (const [name, store, available] of implementations) {
           Effect.gen(function* () {
             const ledger = yield* ClaimLedger;
             const claimId = `post-${unique()}@2026-11`;
-            assert.isTrue(Option.isNone(yield* ledger.get(claimId)));
-            assert.isTrue(yield* ledger.markHeld(claimId, 1));
+            const initial = yield* ledger.get(claimId);
+            assert.isTrue(Option.isNone(initial));
+            const firstHold = yield* ledger.markHeld(claimId, 1);
+            assert.isTrue(firstHold);
             // A concurrent or duplicate markHeld while held cannot overwrite ownership.
-            assert.isFalse(yield* ledger.markHeld(claimId, 1));
-            assert.isFalse(yield* ledger.markHeld(claimId, 2));
-            assert.deepStrictEqual(
-              yield* ledger.get(claimId),
-              Option.some({ claimId, round: 1, held: true }),
-            );
+            const duplicateHold = yield* ledger.markHeld(claimId, 1);
+            assert.isFalse(duplicateHold);
+            const preemptHold = yield* ledger.markHeld(claimId, 2);
+            assert.isFalse(preemptHold);
+            const heldRound1 = yield* ledger.get(claimId);
+            assert.deepStrictEqual(heldRound1, Option.some({ claimId, round: 1, held: true }));
             // Releasing the wrong round is a no-op; releasing the matching round succeeds once.
-            assert.isFalse(yield* ledger.markReleased(claimId, 2));
-            assert.isTrue(yield* ledger.markReleased(claimId, 1));
-            assert.isFalse(yield* ledger.markReleased(claimId, 1));
-            assert.deepStrictEqual(
-              yield* ledger.get(claimId),
-              Option.some({ claimId, round: 1, held: false }),
-            );
+            const wrongRoundRelease = yield* ledger.markReleased(claimId, 2);
+            assert.isFalse(wrongRoundRelease);
+            const matchingRelease = yield* ledger.markReleased(claimId, 1);
+            assert.isTrue(matchingRelease);
+            const duplicateRelease = yield* ledger.markReleased(claimId, 1);
+            assert.isFalse(duplicateRelease);
+            const releasedRound1 = yield* ledger.get(claimId);
+            assert.deepStrictEqual(releasedRound1, Option.some({ claimId, round: 1, held: false }));
             // Re-acquiring requires a strictly newer round.
-            assert.isFalse(yield* ledger.markHeld(claimId, 1));
-            assert.isTrue(yield* ledger.markHeld(claimId, 2));
-            assert.deepStrictEqual(
-              yield* ledger.get(claimId),
-              Option.some({ claimId, round: 2, held: true }),
-            );
+            const staleReacquire = yield* ledger.markHeld(claimId, 1);
+            assert.isFalse(staleReacquire);
+            const round2Hold = yield* ledger.markHeld(claimId, 2);
+            assert.isTrue(round2Hold);
+            const heldRound2 = yield* ledger.get(claimId);
+            assert.deepStrictEqual(heldRound2, Option.some({ claimId, round: 2, held: true }));
           }),
         );
       });
@@ -439,10 +450,8 @@ describe.skipIf(databaseUrl === "")(
               const ours = (ids: ReadonlyArray<PostId>) =>
                 ids.filter((id) => [a.postId, b.postId, c.postId].includes(id));
               const sorted = [a.postId, b.postId, c.postId].sort();
-              assert.deepStrictEqual(
-                ours(yield* index.unknownFirstLines(Option.none(), 10_000)),
-                sorted,
-              );
+              const unknownBefore = yield* index.unknownFirstLines(Option.none(), 10_000);
+              assert.deepStrictEqual(ours(unknownBefore), sorted);
               // A row not known shows no first line.
               assert.deepStrictEqual(
                 (yield* index.page(ws, {}, first(10))).entries.map((row) => row.firstLine),
@@ -450,10 +459,14 @@ describe.skipIf(databaseUrl === "")(
               );
               yield* index.update(b.postId, { firstLine: "Live edit" });
               yield* index.remove(c.postId);
-              assert.isTrue(yield* index.learnFirstLine(a.postId, "From the job"));
-              assert.isFalse(yield* index.learnFirstLine(a.postId, "Again"));
-              assert.isFalse(yield* index.learnFirstLine(b.postId, "Stale from the job"));
-              assert.isFalse(yield* index.learnFirstLine(c.postId, "Gone"));
+              const learnedFirst = yield* index.learnFirstLine(a.postId, "From the job");
+              assert.isTrue(learnedFirst);
+              const learnedAgain = yield* index.learnFirstLine(a.postId, "Again");
+              assert.isFalse(learnedAgain);
+              const learnedOverEdit = yield* index.learnFirstLine(b.postId, "Stale from the job");
+              assert.isFalse(learnedOverEdit);
+              const learnedDeleted = yield* index.learnFirstLine(c.postId, "Gone");
+              assert.isFalse(learnedDeleted);
               const lines = new Map(
                 (yield* index.page(ws, {}, first(10))).entries.map((row) => [
                   row.postId,
@@ -467,10 +480,8 @@ describe.skipIf(databaseUrl === "")(
                   [b.postId, "Live edit"],
                 ]),
               );
-              assert.deepStrictEqual(
-                ours(yield* index.unknownFirstLines(Option.none(), 10_000)),
-                [],
-              );
+              const unknownAfter = yield* index.unknownFirstLines(Option.none(), 10_000);
+              assert.deepStrictEqual(ours(unknownAfter), []);
             }),
           ),
       );

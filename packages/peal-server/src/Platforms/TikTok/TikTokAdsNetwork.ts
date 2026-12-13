@@ -426,13 +426,12 @@ export const makeTikTokAdsAdapter = (
       if (res.status === 429) {
         return yield* NetworkUnavailable.make({ code: "rate_limited", retryAfterMillis: null });
       }
-      const parsed = asRecord(
-        yield* Schema.decodeEffect(jsonText)(new TextDecoder().decode(res.body)).pipe(
-          Effect.mapError(() =>
-            NetworkUnavailable.make({ code: "bad_json", retryAfterMillis: null }),
-          ),
+      const decoded = yield* Schema.decodeEffect(jsonText)(new TextDecoder().decode(res.body)).pipe(
+        Effect.mapError(() =>
+          NetworkUnavailable.make({ code: "bad_json", retryAfterMillis: null }),
         ),
       );
+      const parsed = asRecord(decoded);
       const code = numOf(parsed["code"], 0);
       if (code !== 0 && code !== 20001) {
         if (code === 40102 || code === 40104 || code === 40105) {

@@ -135,7 +135,8 @@ export const AssistantPersonalDataLive = Layer.effect(
       Effect.gen(function* () {
         const payer = yield* billing.Payer.get(workspaceId, { atLeast: [] });
         const pool = payer?.customerId ?? workspaceId;
-        const today = DateTime.startOf(yield* DateTime.now, "day");
+        const now = yield* DateTime.now;
+        const today = DateTime.startOf(now, "day");
         const days = Array.from({ length: Assistant.usageDaysCopied }, (_, back) =>
           calendarDayOf(DateTime.subtract(today, { days: back })),
         );

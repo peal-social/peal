@@ -74,7 +74,8 @@ describe("Phase D1 — Google Ads Write (operator switch, micros math & write gu
 
         const readOnly = NetworkRefused.make({ kind: "other", code: "readOnly" });
         for (const write of writes(false)) {
-          assert.deepStrictEqual(yield* Effect.exit(write), Exit.fail(readOnly));
+          const exit = yield* Effect.exit(write);
+          assert.deepStrictEqual(exit, Exit.fail(readOnly));
         }
         assert.deepStrictEqual(reached, []);
 

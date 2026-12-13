@@ -318,11 +318,10 @@ export const makeSnapchatAdsAdapter = (
         if (res.status < 200 || res.status >= 300) {
           return yield* SignInFailed.make({ reason: "codeRejected" });
         }
-        const parsed = asRecord(
-          yield* Schema.decodeEffect(jsonText)(new TextDecoder().decode(res.body)).pipe(
-            Effect.mapError(() => SignInFailed.make({ reason: "codeRejected" })),
-          ),
-        );
+        const decodedBody = yield* Schema.decodeEffect(jsonText)(
+          new TextDecoder().decode(res.body),
+        ).pipe(Effect.mapError(() => SignInFailed.make({ reason: "codeRejected" })));
+        const parsed = asRecord(decodedBody);
         const accessToken = strOf(parsed["access_token"]);
         if (!accessToken) return yield* SignInFailed.make({ reason: "codeRejected" });
 

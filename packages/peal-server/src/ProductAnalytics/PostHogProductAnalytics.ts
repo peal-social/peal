@@ -304,7 +304,8 @@ export const PostHogProductAnalytics = (
                     : { billing_account: billingAccountGroup }),
                 };
 
-          if (leftOutEvent(event.distinctId, workspaceGroup, yield* Ref.get(forgotten))) {
+          const gone = yield* Ref.get(forgotten);
+          if (leftOutEvent(event.distinctId, workspaceGroup, gone)) {
             return yield* count("skipped");
           }
 
@@ -340,7 +341,8 @@ export const PostHogProductAnalytics = (
 
           const outcome = yield* stateLock.withPermits(1)(
             Effect.gen(function* () {
-              if (leftOutEvent(event.distinctId, workspaceGroup, yield* Ref.get(forgotten))) {
+              const currentGone = yield* Ref.get(forgotten);
+              if (leftOutEvent(event.distinctId, workspaceGroup, currentGone)) {
                 return "skipped" as const;
               }
               const queued = yield* Queue.offer(queue, {
@@ -393,7 +395,8 @@ export const PostHogProductAnalytics = (
             event.groupType === "workspace"
               ? workspaceSubject(event.groupKey)
               : billingAccountSubject(event.groupKey);
-          if (leftOutEvent(distinctId, event.groupKey, yield* Ref.get(forgotten))) {
+          const gone = yield* Ref.get(forgotten);
+          if (leftOutEvent(distinctId, event.groupKey, gone)) {
             return yield* count("skipped");
           }
           const spanTraceId = yield* currentTraceId;
@@ -405,7 +408,8 @@ export const PostHogProductAnalytics = (
               : yield* deterministicEventUuid(`group:${event.groupType}:${event.eventId}`);
           const outcome = yield* stateLock.withPermits(1)(
             Effect.gen(function* () {
-              if (leftOutEvent(distinctId, event.groupKey, yield* Ref.get(forgotten))) {
+              const currentGone = yield* Ref.get(forgotten);
+              if (leftOutEvent(distinctId, event.groupKey, currentGone)) {
                 return "skipped" as const;
               }
               const queued = yield* Queue.offer(queue, {

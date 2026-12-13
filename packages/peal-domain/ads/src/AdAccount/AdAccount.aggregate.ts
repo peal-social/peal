@@ -58,7 +58,8 @@ export class AdAccount extends Domain.Aggregate(
     decide: {
       ConnectAdAccount: Effect.fn(function* (s, cmd) {
         const network = networkOf(networkAccountOf(cmd.adAccountId));
-        if (!reads(yield* CurrentModes, network)) return yield* AdsUnavailable.make({ network });
+        const modes = yield* CurrentModes;
+        if (!reads(modes, network)) return yield* AdsUnavailable.make({ network });
 
         if (s._tag === "Connected" && s.connectionId === cmd.connectionId) return [];
         return [

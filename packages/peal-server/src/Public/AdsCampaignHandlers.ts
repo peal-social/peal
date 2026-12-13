@@ -130,10 +130,13 @@ export const withCampaignHandlers = (
           if (planned._tag === "Invalid") {
             return yield* InvalidBoost.make({ violations: [...planned.violations] });
           }
-          const dryId =
-            payload.commitmentId === undefined
-              ? BoostId.make(yield* randomUuid)
-              : yield* decodeWith(BoostId, ["body", "commitmentId"])(payload.commitmentId);
+          let dryId: BoostId;
+          if (payload.commitmentId === undefined) {
+            const rawDryId = yield* randomUuid;
+            dryId = BoostId.make(rawDryId);
+          } else {
+            dryId = yield* decodeWith(BoostId, ["body", "commitmentId"])(payload.commitmentId);
+          }
           const ceilingState = yield* answers.Spending.get(networkAccountId, {
             headers: atSurface("api", request.headers),
           }).pipe(
@@ -183,9 +186,13 @@ export const withCampaignHandlers = (
           canonicalBody,
         );
         const callerId = payload.commitmentId !== undefined;
-        const commitmentId = callerId
-          ? yield* decodeWith(BoostId, ["body", "commitmentId"])(payload.commitmentId)
-          : BoostId.make(yield* keys.idOf("standalone"));
+        let commitmentId: BoostId;
+        if (callerId) {
+          commitmentId = yield* decodeWith(BoostId, ["body", "commitmentId"])(payload.commitmentId);
+        } else {
+          const rawCommitmentId = yield* keys.idOf("standalone");
+          commitmentId = BoostId.make(rawCommitmentId);
+        }
 
         const { adapter, reach } = yield* reachFor(adAccountId);
         const createCampaignOp = yield* requireManagementOp(adapter, "createCampaign");
@@ -344,7 +351,8 @@ export const withCampaignHandlers = (
         }
 
         if (finalStatus === "active") {
-          yield* managed.count(adAccountId, [created.ad.id], yield* nowDate);
+          const countedAt = yield* nowDate;
+          yield* managed.count(adAccountId, [created.ad.id], countedAt);
         }
 
         return {
@@ -402,7 +410,8 @@ export const withCampaignHandlers = (
             headers["idempotency-key"],
             payload,
           );
-          reservedId = BoostId.make(yield* keys.idOf("campaign"));
+          const rawReservedId = yield* keys.idOf("campaign");
+          reservedId = BoostId.make(rawReservedId);
           const { reply } = yield* ads
             .ReserveSpend(
               {
@@ -484,7 +493,9 @@ export const withCampaignHandlers = (
             if (reservedId !== null) yield* releaseCommitment(adAccountId, reservedId);
             return yield* mapNetworkError(adAccountId, "campaign", created.id)(activated.failure);
           }
-          yield* managed.count(adAccountId, [created.id], yield* nowDate);
+          const countedAt = yield* nowDate;
+          yield* managed.count(adAccountId, [created.id], countedAt);
+
           return toCampaignDetails(adAccountId, account.currency, activated.success);
         }
 
@@ -566,7 +577,8 @@ export const withCampaignHandlers = (
           }
         }
         if (activatedIds.length > 0) {
-          yield* managed.count(adAccountId, activatedIds, yield* nowDate);
+          const countedAt = yield* nowDate;
+          yield* managed.count(adAccountId, activatedIds, countedAt);
         }
 
         return { results };
@@ -629,7 +641,8 @@ export const withCampaignHandlers = (
             { params, payload },
             params.campaignId,
           );
-          reservedId = BoostId.make(yield* keys.idOf("campaign-update"));
+          const rawReservedId = yield* keys.idOf("campaign-update");
+          reservedId = BoostId.make(rawReservedId);
           yield* ads
             .ReserveSpend(
               {
@@ -762,7 +775,8 @@ export const withCampaignHandlers = (
           return yield* mapNetworkError(adAccountId, "campaign", params.campaignId)(result.failure);
         }
         if (result.success.status === "active" || result.success.status === "inReview") {
-          yield* managed.count(adAccountId, [result.success.id], yield* nowDate);
+          const countedAt = yield* nowDate;
+          yield* managed.count(adAccountId, [result.success.id], countedAt);
         }
 
         return toCampaignDetails(adAccountId, account.currency, result.success);
@@ -814,7 +828,8 @@ export const withCampaignHandlers = (
             .pipe(Effect.result);
           if (turned._tag === "Success") {
             status = turned.success.status;
-            yield* managed.count(adAccountId, [copied.copiedId], yield* nowDate);
+            const countedAt = yield* nowDate;
+            yield* managed.count(adAccountId, [copied.copiedId], countedAt);
           } else if (turned.failure._tag === "OutcomeUnknown" || turned.failure._tag === "Lost") {
             status = yield* settleActivationOutcome(adapter, reach, copied.copiedId);
           } else {

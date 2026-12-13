@@ -407,8 +407,10 @@ describe("notifications, hosted", () => {
             listed.entries.map((row) => row.noticeId),
             [second, first],
           );
-          assert.deepStrictEqual(yield* mine.Unread({ userId: owner }), { count: 2 });
-          assert.deepStrictEqual(yield* SubscriptionRef.get(recorded.sent), []);
+          const unreadBefore = yield* mine.Unread({ userId: owner });
+          assert.deepStrictEqual(unreadBefore, { count: 2 });
+          const sentBefore = yield* SubscriptionRef.get(recorded.sent);
+          assert.deepStrictEqual(sentBefore, []);
           yield* advance("5 minutes");
           const sent = yield* sentAtLeast(recorded, 2);
           assert.deepStrictEqual(
@@ -422,7 +424,8 @@ describe("notifications, hosted", () => {
           );
           yield* mine.MarkRead({ userId: owner, noticeId: first });
           yield* settle;
-          assert.deepStrictEqual(yield* mine.Unread({ userId: owner }), { count: 1 });
+          const unreadAfter = yield* mine.Unread({ userId: owner });
+          assert.deepStrictEqual(unreadAfter, { count: 1 });
         }).pipe(Effect.provide(world(recorded)), Effect.scoped);
       }),
   );
@@ -471,8 +474,10 @@ describe("notifications, hosted", () => {
         yield* settle;
         // Settled, the try is refused and the next one put off: its deadline is on the clock.
         yield* advance("5 minutes");
-        assert.strictEqual(yield* SubscriptionRef.get(recorded.refusals), 1);
-        assert.deepStrictEqual(yield* SubscriptionRef.get(recorded.sent), []);
+        const refusals = yield* SubscriptionRef.get(recorded.refusals);
+        assert.strictEqual(refusals, 1);
+        const sentWhileRefused = yield* SubscriptionRef.get(recorded.sent);
+        assert.deepStrictEqual(sentWhileRefused, []);
         yield* Ref.set(recorded.refuse, false);
         yield* advance("1 minute");
         const sent = yield* sentAtLeast(recorded, 1);
@@ -507,18 +512,22 @@ describe("notifications, hosted", () => {
           );
         assert.isNotNull(link);
         const token = link?.[1] ?? "";
-        assert.isFalse(yield* unsubscribe(`${token}x`));
-        assert.isTrue(yield* unsubscribe(token));
+        const invalidUnsubscribe = yield* unsubscribe(`${token}x`);
+        assert.isFalse(invalidUnsubscribe);
+        const firstUnsubscribe = yield* unsubscribe(token);
+        assert.isTrue(firstUnsubscribe);
         yield* settle;
         assert.isFalse((yield* mine.Choices.get(owner))?.email.weeklyDigest ?? true);
         assert.match(email?.idempotencyKey ?? "", new RegExp(`^weekly-digest:${owner}:`, "u"));
         // Turned on again, the old link stops nothing.
         yield* mine.ChoosePreferences({ userId: owner, email: { weeklyDigest: true } });
-        assert.isTrue(yield* unsubscribe(token));
+        const replayUnsubscribe = yield* unsubscribe(token);
+        assert.isTrue(replayUnsubscribe);
         yield* settle;
         assert.isTrue((yield* mine.Choices.get(owner))?.email.weeklyDigest ?? false);
         const links = yield* DigestLinks;
-        assert.isTrue(Option.isSome(yield* links.read(token)));
+        const decodedLink = yield* links.read(token);
+        assert.isTrue(Option.isSome(decodedLink));
       }).pipe(Effect.provide(world(recorded)), Effect.scoped);
     }),
   );
@@ -592,13 +601,16 @@ describe("notifications, hosted", () => {
         yield* issue(5);
         yield* settle;
         const mine = yield* asPerson(owner);
-        assert.deepStrictEqual(yield* mine.Unread({ userId: owner }), { count: 1 });
+        const unreadInitial = yield* mine.Unread({ userId: owner });
+        assert.deepStrictEqual(unreadInitial, { count: 1 });
         yield* advance("180 days");
-        assert.deepStrictEqual(yield* mine.Unread({ userId: owner }), { count: 0 });
+        const unreadExpired = yield* mine.Unread({ userId: owner });
+        assert.deepStrictEqual(unreadExpired, { count: 0 });
         assert.deepStrictEqual((yield* mine.List({ userId: owner }, {})).entries, []);
         yield* issue(5);
         yield* settle;
-        assert.deepStrictEqual(yield* mine.Unread({ userId: owner }), { count: 0 });
+        const unreadReissued = yield* mine.Unread({ userId: owner });
+        assert.deepStrictEqual(unreadReissued, { count: 0 });
       }).pipe(Effect.provide(world(recorded)), Effect.scoped);
     }),
   );

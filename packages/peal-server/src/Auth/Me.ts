@@ -141,10 +141,11 @@ const me = Effect.gen(function* () {
   const userId = person.value.user.id;
   const methods = yield* signInMethodsOf(userId);
   const row = yield* userRow(userId);
+  const now = yield* DateTime.now;
 
   return answer(200, {
     hasPassword: methods.some(({ providerId }) => providerId === "credential"),
-    measurement: standingChoice(row, yield* DateTime.now),
+    measurement: standingChoice(row, now),
   });
 });
 

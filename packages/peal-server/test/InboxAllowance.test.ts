@@ -53,7 +53,8 @@ describe("the inbox's outbound messages, as billing counts them", () => {
       const at = DateTime.makeUnsafe(new Date());
       yield* allowance.claim({ claimId: "reply:counted", workspaceId, at });
       yield* allowance.release({ claimId: "reply:never-claimed", workspaceId, at });
-      assert.strictEqual(yield* usedAfterOneMore(workspaceId), 2);
+      const used = yield* usedAfterOneMore(workspaceId);
+      assert.strictEqual(used, 2);
     }).pipe(Effect.scoped, Effect.provide(world())),
   );
 
@@ -64,7 +65,8 @@ describe("the inbox's outbound messages, as billing counts them", () => {
       const at = DateTime.makeUnsafe(new Date());
       yield* allowance.claim({ claimId: "reply:stranded", workspaceId, at });
       yield* allowance.release({ claimId: "reply:stranded", workspaceId, at });
-      assert.strictEqual(yield* usedAfterOneMore(workspaceId), 1);
+      const used = yield* usedAfterOneMore(workspaceId);
+      assert.strictEqual(used, 1);
     }).pipe(Effect.scoped, Effect.provide(world())),
   );
 
@@ -77,7 +79,8 @@ describe("the inbox's outbound messages, as billing counts them", () => {
       yield* allowance.release({ claimId: "reply:slow", workspaceId, at });
       yield* allowance.claim({ claimId: "reply:slow", workspaceId, at });
       yield* allowance.release({ claimId: "reply:slow", workspaceId, at });
-      assert.strictEqual(yield* usedAfterOneMore(workspaceId), 1);
+      const used = yield* usedAfterOneMore(workspaceId);
+      assert.strictEqual(used, 1);
     }).pipe(Effect.scoped, Effect.provide(world())),
   );
 });

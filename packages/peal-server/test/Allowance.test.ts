@@ -74,8 +74,8 @@ const world = (pending?: Month) => {
   const claimed: Array<string> = [];
   const claim = ({ month }: { readonly month: Month }) =>
     Effect.gen(function* () {
-      if (month < monthOf(yield* DateTime.now))
-        return yield* Effect.die(new Error("NotCurrentPeriod"));
+      const current = yield* DateTime.now;
+      if (month < monthOf(current)) return yield* Effect.die(new Error("NotCurrentPeriod"));
 
       claimed.push(month);
       return { _tag: "Granted" as const, month, fresh: true, round: 1 };
@@ -438,14 +438,16 @@ describe("the monthly allowance", () => {
           // Delayed Release.policy invokes release after immediate reschedule into 2026-12:
           yield* claims.release(args);
           assert.strictEqual(billingUsed, 1);
-          assert.isTrue(Option.isSome(yield* ledger.get(args.claimId)));
-          assert.strictEqual(Option.getOrThrow(yield* ledger.get(args.claimId)).held, true);
+          const kept = yield* ledger.get(args.claimId);
+          assert.isTrue(Option.isSome(kept));
+          assert.strictEqual(Option.getOrThrow(kept).held, true);
 
           // Once the post is truly Draft or Deleted, release returns the unit:
           livePost = { _tag: "Deleted", workspaceId };
           yield* claims.release(args);
           assert.strictEqual(billingUsed, 0);
-          assert.strictEqual(Option.getOrThrow(yield* ledger.get(args.claimId)).held, false);
+          const released = yield* ledger.get(args.claimId);
+          assert.strictEqual(Option.getOrThrow(released).held, false);
         }).pipe(Effect.provide(layer));
       }),
   );
@@ -610,8 +612,9 @@ describe("the monthly allowance", () => {
             .pipe(Effect.flip);
           assert.strictEqual(timeoutErr._tag, "ConsistencyTimeout");
           assert.strictEqual(billingUsed, 1);
+          const committedRow = yield* ledger.get(committedArgs.claimId);
           assert.deepStrictEqual(
-            yield* ledger.get(committedArgs.claimId),
+            committedRow,
             Option.some({ claimId: committedArgs.claimId, round: 1, held: true }),
           );
 
@@ -626,8 +629,9 @@ describe("the monthly allowance", () => {
             .pipe(Effect.flip);
           assert.strictEqual(rejected, "SlotTaken");
           assert.strictEqual(billingUsed, 1);
+          const rejectedRow = yield* ledger.get(rejectedArgs.claimId);
           assert.deepStrictEqual(
-            yield* ledger.get(rejectedArgs.claimId),
+            rejectedRow,
             Option.some({ claimId: rejectedArgs.claimId, round: 1, held: false }),
           );
         }).pipe(Effect.provide(layer));

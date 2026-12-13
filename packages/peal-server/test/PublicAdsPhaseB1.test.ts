@@ -596,7 +596,8 @@ describe("Phase B1 — Standalone Ads, Full Hierarchy CRUD, Review & Alerts", ()
 
       // Pause managedAds meter by filling the free allowance via BillingInternalApi.
       const billing = yield* BillingInternalApi.Client;
-      const month = monthOf(yield* DateTime.now);
+      const now = yield* DateTime.now;
+      const month = monthOf(now);
       // Use a small spend cap or pause the workspace's managedAds meter directly if needed:
       const room = yield* billing
         .Room({ workspaceId, meter: "managedAds", month })

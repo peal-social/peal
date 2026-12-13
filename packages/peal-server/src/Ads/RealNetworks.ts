@@ -25,23 +25,35 @@ export const RealNetworks: Layer.Layer<NetworkAdapters, never, PlatformHttp> = L
   Effect.gen(function* () {
     const adapters: Partial<Record<Network, NetworkAdapter>> = {};
     // Google Ads, read only, where its client is set.
-    Object.assign(adapters, yield* googleNetworks);
+    const google = yield* googleNetworks;
     // Meta's, where the operator offers it and the main app is set.
-    Object.assign(adapters, yield* metaNetworks);
+    const meta = yield* metaNetworks;
     // LinkedIn Ads, where its OAuth client is set.
-    Object.assign(adapters, yield* linkedinNetworks);
+    const linkedin = yield* linkedinNetworks;
     // TikTok Ads, where its Marketing API app credentials are set.
-    Object.assign(adapters, yield* tiktokNetworks);
+    const tiktok = yield* tiktokNetworks;
     // Pinterest Ads, where its OAuth app credentials are set.
-    Object.assign(adapters, yield* pinterestNetworks);
+    const pinterest = yield* pinterestNetworks;
     // X Ads, where its OAuth 2.0 client credentials are set.
-    Object.assign(adapters, yield* xNetworks);
+    const x = yield* xNetworks;
     // Reddit Ads, where its OAuth 2.0 client credentials are set.
-    Object.assign(adapters, yield* redditNetworks);
+    const reddit = yield* redditNetworks;
     // Snapchat Ads, where its OAuth 2.0 client credentials are set.
-    Object.assign(adapters, yield* snapchatNetworks);
+    const snapchat = yield* snapchatNetworks;
     // Microsoft Ads, where its OAuth client and developer token are set.
-    Object.assign(adapters, yield* microsoftNetworks);
+    const microsoft = yield* microsoftNetworks;
+    Object.assign(
+      adapters,
+      google,
+      meta,
+      linkedin,
+      tiktok,
+      pinterest,
+      x,
+      reddit,
+      snapchat,
+      microsoft,
+    );
 
     return NetworkAdapters.of({ of: (network) => adapters[network] });
   }),

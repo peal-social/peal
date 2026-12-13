@@ -263,7 +263,7 @@ export const AdsLeadsGroupLive = HttpApiBuilder.group(PublicApi, "adsLeads", (ha
         }
         const dryId =
           options.payload.commitmentId === undefined
-            ? BoostId.make(yield* randomUuid)
+            ? yield* Effect.map(randomUuid, (id) => BoostId.make(id))
             : yield* decodeWith(BoostId, ["body", "commitmentId"])(options.payload.commitmentId);
         const ceilingState = yield* answers.Spending.get(networkAccountId, {
           headers: atSurface("api", options.requestHeaders),
@@ -315,7 +315,7 @@ export const AdsLeadsGroupLive = HttpApiBuilder.group(PublicApi, "adsLeads", (ha
       const callerId = options.payload.commitmentId !== undefined;
       const commitmentId = callerId
         ? yield* decodeWith(BoostId, ["body", "commitmentId"])(options.payload.commitmentId)
-        : BoostId.make(yield* keys.idOf(options.objective));
+        : yield* Effect.map(keys.idOf(options.objective), (id) => BoostId.make(id));
 
       const { adapter, reach } = yield* reachFor(adAccountId);
       const createCampaignOp = yield* requireManagementOp(adapter, "createCampaign");

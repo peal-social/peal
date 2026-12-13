@@ -36,10 +36,9 @@ export const DeliveryLive = Delivery.toLayer(
       const conversation = yield* conversations.get(source);
       if (conversation._tag !== "Open") return;
       const { workspaceId, userId } = conversation;
-      const usable = visible(
-        yield* shelves.get(Shelf.ref(deskId(workspaceId, userId))),
-        yield* catalogues.get(Catalogue.ref(workspaceId)),
-      );
+      const shelf = yield* shelves.get(Shelf.ref(deskId(workspaceId, userId)));
+      const catalogue = yield* catalogues.get(Catalogue.ref(workspaceId));
+      const usable = visible(shelf, catalogue);
       const picked = new Set(event.skills.map((skill) => skill.skillId));
       const message = yield* Schema.encodeEffect(Schema.fromJsonString(Schema.Json))({
         text: event.text,

@@ -107,7 +107,8 @@ const writeFile = (contents: CredentialsFile) =>
     const { directory, file } = yield* credentialsPath;
     yield* fs.makeDirectory(directory, { recursive: true, mode: directoryMode });
     const copy = `${file}.${yield* randomUuid}`;
-    yield* fs.writeFileString(copy, yield* Schema.encodeEffect(CredentialsFile)(contents), {
+    const encoded = yield* Schema.encodeEffect(CredentialsFile)(contents);
+    yield* fs.writeFileString(copy, encoded, {
       mode: fileMode,
     });
     // A umask may have narrowed the mode, never widened it: set it again.
@@ -216,7 +217,8 @@ export const changeFile = <A>(
 ) =>
   withFileLock(
     Effect.gen(function* () {
-      const [next, result] = change(yield* readFile);
+      const current = yield* readFile;
+      const [next, result] = change(current);
       if (next !== undefined) yield* writeFile(next);
 
       return result;

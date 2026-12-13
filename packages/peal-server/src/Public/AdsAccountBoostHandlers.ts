@@ -151,17 +151,15 @@ export const withAccountBoostHandlers = (handlers: AdsGroupHandlers, ctx: AdsGro
       Effect.fn(function* ({ headers, params, request }) {
         const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
         const adAccountId = yield* accountIdIn(params.adAccountId, workspaceId);
+        const options = yield* commandOptions(
+          workspaceId,
+          "ads.disconnectAccount",
+          headers,
+          request.headers,
+          params,
+        );
         yield* ads
-          .DisconnectAdAccount(
-            { adAccountId },
-            yield* commandOptions(
-              workspaceId,
-              "ads.disconnectAccount",
-              headers,
-              request.headers,
-              params,
-            ),
-          )
+          .DisconnectAdAccount({ adAccountId }, options)
           .pipe(answer({ AdAccountNotFound, BoostsRunning }));
       }),
     )
@@ -171,23 +169,25 @@ export const withAccountBoostHandlers = (handlers: AdsGroupHandlers, ctx: AdsGro
         const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
         const adAccountId = yield* accountIdIn(params.adAccountId, workspaceId);
         const ceiling = yield* decodeWith(Money, ["body", "ceiling"])(payload.ceiling);
-        yield* ads
-          .AllowSpending(
-            { adAccountId, ceiling },
-            yield* commandOptions(workspaceId, "ads.allowSpending", headers, request.headers, {
-              params,
-              payload,
-            }),
-          )
-          .pipe(
-            answer({
-              AdAccountNotFound,
-              SpendingUnavailable,
-              CurrencyMismatch,
-              CeilingEmpty,
-              HeldElsewhere,
-            }),
-          );
+        const options = yield* commandOptions(
+          workspaceId,
+          "ads.allowSpending",
+          headers,
+          request.headers,
+          {
+            params,
+            payload,
+          },
+        );
+        yield* ads.AllowSpending({ adAccountId, ceiling }, options).pipe(
+          answer({
+            AdAccountNotFound,
+            SpendingUnavailable,
+            CurrencyMismatch,
+            CeilingEmpty,
+            HeldElsewhere,
+          }),
+        );
         return yield* readSpending(adAccountId, workspaceId, request.headers, answers);
       }),
     )
@@ -196,17 +196,15 @@ export const withAccountBoostHandlers = (handlers: AdsGroupHandlers, ctx: AdsGro
       Effect.fn(function* ({ headers, params, request }) {
         const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
         const adAccountId = yield* accountIdIn(params.adAccountId, workspaceId);
+        const options = yield* commandOptions(
+          workspaceId,
+          "ads.stopSpending",
+          headers,
+          request.headers,
+          params,
+        );
         yield* ads
-          .StopSpending(
-            { adAccountId },
-            yield* commandOptions(
-              workspaceId,
-              "ads.stopSpending",
-              headers,
-              request.headers,
-              params,
-            ),
-          )
+          .StopSpending({ adAccountId }, options)
           .pipe(answer({ AdAccountNotFound, BoostsRunning }));
       }),
     )
@@ -289,10 +287,13 @@ export const withAccountBoostHandlers = (handlers: AdsGroupHandlers, ctx: AdsGro
           if (planned._tag === "Invalid") {
             return yield* InvalidBoost.make({ violations: [...planned.violations] });
           }
-          const dryRunBoostId =
-            payload.boostId === undefined
-              ? BoostId.make(yield* randomUuid)
-              : yield* decodeWith(BoostId, ["body", "boostId"])(payload.boostId);
+          let dryRunBoostId: BoostId;
+          if (payload.boostId === undefined) {
+            const generatedBoostId = yield* randomUuid;
+            dryRunBoostId = BoostId.make(generatedBoostId);
+          } else {
+            dryRunBoostId = yield* decodeWith(BoostId, ["body", "boostId"])(payload.boostId);
+          }
           const ceilingState = yield* answers.Spending.get(networkAccountId, asCaller).pipe(
             Effect.catchTag("MissingPermission", () => Effect.succeed(null)),
             answer({}),
@@ -361,9 +362,13 @@ export const withAccountBoostHandlers = (handlers: AdsGroupHandlers, ctx: AdsGro
           canonicalBody,
         );
         const callerBoostId = payload.boostId !== undefined;
-        const boostId = callerBoostId
-          ? yield* decodeWith(BoostId, ["body", "boostId"])(payload.boostId)
-          : BoostId.make(yield* keys.idOf("boost"));
+        let boostId: BoostId;
+        if (payload.boostId !== undefined) {
+          boostId = yield* decodeWith(BoostId, ["body", "boostId"])(payload.boostId);
+        } else {
+          const generatedBoostId = yield* keys.idOf("boost");
+          boostId = BoostId.make(generatedBoostId);
+        }
         yield* ads
           .RequestBoost(
             {
@@ -468,12 +473,14 @@ export const withAccountBoostHandlers = (handlers: AdsGroupHandlers, ctx: AdsGro
       Effect.fn(function* ({ headers, params, request }) {
         const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
         const boostId = yield* boostIdOf(params.boostId);
-        yield* ads
-          .PauseBoost(
-            { boostId },
-            yield* commandOptions(workspaceId, "ads.pauseBoost", headers, request.headers, params),
-          )
-          .pipe(answer({ BoostNotFound, CallInFlight }));
+        const options = yield* commandOptions(
+          workspaceId,
+          "ads.pauseBoost",
+          headers,
+          request.headers,
+          params,
+        );
+        yield* ads.PauseBoost({ boostId }, options).pipe(answer({ BoostNotFound, CallInFlight }));
         return yield* readBoost(boostId, request.headers, answers);
       }),
     )
@@ -482,12 +489,14 @@ export const withAccountBoostHandlers = (handlers: AdsGroupHandlers, ctx: AdsGro
       Effect.fn(function* ({ headers, params, request }) {
         const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
         const boostId = yield* boostIdOf(params.boostId);
-        yield* ads
-          .ResumeBoost(
-            { boostId },
-            yield* commandOptions(workspaceId, "ads.resumeBoost", headers, request.headers, params),
-          )
-          .pipe(answer({ BoostNotFound, CallInFlight }));
+        const options = yield* commandOptions(
+          workspaceId,
+          "ads.resumeBoost",
+          headers,
+          request.headers,
+          params,
+        );
+        yield* ads.ResumeBoost({ boostId }, options).pipe(answer({ BoostNotFound, CallInFlight }));
         return yield* readBoost(boostId, request.headers, answers);
       }),
     )
@@ -496,12 +505,14 @@ export const withAccountBoostHandlers = (handlers: AdsGroupHandlers, ctx: AdsGro
       Effect.fn(function* ({ headers, params, request }) {
         const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
         const boostId = yield* boostIdOf(params.boostId);
-        yield* ads
-          .StopBoost(
-            { boostId },
-            yield* commandOptions(workspaceId, "ads.stopBoost", headers, request.headers, params),
-          )
-          .pipe(answer({ BoostNotFound, CallInFlight }));
+        const options = yield* commandOptions(
+          workspaceId,
+          "ads.stopBoost",
+          headers,
+          request.headers,
+          params,
+        );
+        yield* ads.StopBoost({ boostId }, options).pipe(answer({ BoostNotFound, CallInFlight }));
         return yield* readBoost(boostId, request.headers, answers);
       }),
     )

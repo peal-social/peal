@@ -280,7 +280,8 @@ export const linkedinInbox = (settings: LinkedInSettings) =>
       Effect.gen(function* () {
         const unconfirmed: Sending = { _tag: "Unconfirmed", reason: "noResponse" };
         const page = call.secret.account?.id ?? "";
-        const listed = yield* listOf(call.secret, call.platformCommentId, yield* DateTime.now);
+        const now = yield* DateTime.now;
+        const listed = yield* listOf(call.secret, call.platformCommentId, now);
 
         if (listed._tag === "Gone") return unconfirmed;
         const since = DateTime.toEpochMillis(DateTime.subtractDuration(call.startedAt, clockSkew));

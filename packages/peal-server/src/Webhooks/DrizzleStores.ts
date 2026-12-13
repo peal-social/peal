@@ -76,7 +76,8 @@ export const DrizzleDeliveryIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<
             db.select().from(deliveries).where(eq(deliveries.deliveryId, deliveryId)).limit(1),
           );
           if (kept === undefined || kept.seq >= seq) return;
-          const next = applyChange(yield* decodeRow(kept.row).pipe(Effect.orDie), change);
+          const current = yield* decodeRow(kept.row).pipe(Effect.orDie);
+          const next = applyChange(current, change);
           const written = yield* query(
             db
               .update(deliveries)

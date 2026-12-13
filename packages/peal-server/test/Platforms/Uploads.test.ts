@@ -38,7 +38,8 @@ describe("upload slots", () => {
         const large = yield* files.deliver({ workspaceId: "ws" as never, assetId: video });
         const big = { ...large, byteSize: largeUpload };
         const small = { ...large, byteSize: largeUpload - 1 };
-        const hold = holdOn(yield* Semaphore.make(1));
+        const slots = yield* Semaphore.make(1);
+        const hold = holdOn(slots);
         const first = yield* Scope.make();
         yield* hold(big).pipe(Scope.provide(first));
         const started = yield* Deferred.make<void>();
@@ -46,12 +47,14 @@ describe("upload slots", () => {
           hold(big).pipe(Effect.andThen(Deferred.succeed(started, undefined)), Effect.scoped),
         );
         yield* Effect.yieldNow;
-        assert.isFalse(yield* Deferred.isDone(started));
+        const startedBeforeRelease = yield* Deferred.isDone(started);
+        assert.isFalse(startedBeforeRelease);
         // A picture passes while the slot is taken.
         yield* Effect.scoped(hold(small));
         yield* Scope.close(first, Exit.void);
         yield* Fiber.join(second);
-        assert.isTrue(yield* Deferred.isDone(started));
+        const startedAfterRelease = yield* Deferred.isDone(started);
+        assert.isTrue(startedAfterRelease);
       }).pipe(Effect.provide(manyFiles().layer)),
   );
 });

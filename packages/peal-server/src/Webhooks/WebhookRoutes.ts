@@ -233,7 +233,8 @@ export const WebhookRoutes = Layer.mergeAll(
     "/api/webhooks/endpoints/:endpointId/rotate",
     Effect.gen(function* () {
       const { headers, workspaceId } = yield* requestOf(Schema.Unknown);
-      const endpointId = yield* endpointOf(yield* HttpRouter.params);
+      const params = yield* HttpRouter.params;
+      const endpointId = yield* endpointOf(params);
       const rotated = yield* rotateSecret({ workspaceId, endpointId }, headers);
       return yield* HttpServerResponse.json(
         { endpoint: rotated.endpoint, secret: Redacted.value(rotated.secret) },
@@ -246,7 +247,8 @@ export const WebhookRoutes = Layer.mergeAll(
     "/api/webhooks/endpoints/:endpointId",
     Effect.gen(function* () {
       const { headers, workspaceId, body } = yield* requestOf(Change);
-      const endpointId = yield* endpointOf(yield* HttpRouter.params);
+      const params = yield* HttpRouter.params;
+      const endpointId = yield* endpointOf(params);
       const { headers: given, ...rest } = body;
       const updated = yield* updateEndpoint(
         {

@@ -124,10 +124,11 @@ export const googleBusinessInbox = Effect.gen(function* () {
           if (failed._tag !== "Answered") return { _tag: "PutOff", until: null } as const;
           const kind = kindOf(failed);
           if (kind === "token") return yield* InboxRefused.make({ reason: "reconnectNeeded" });
-          const until =
-            kind === "rateLimited" && failed.retryAfterMillis !== null
-              ? DateTime.addDuration(yield* DateTime.now, Duration.millis(failed.retryAfterMillis))
-              : null;
+          let until: DateTime.Utc | null = null;
+          if (kind === "rateLimited" && failed.retryAfterMillis !== null) {
+            const now = yield* DateTime.now;
+            until = DateTime.addDuration(now, Duration.millis(failed.retryAfterMillis));
+          }
           // The project's quota (zero until Google gives access), the location gone or no longer managed: the read waits.
           return { _tag: "PutOff", until } as const;
         }

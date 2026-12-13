@@ -1458,7 +1458,8 @@ export const PlatformEventRoutes = Layer.unwrap(
             },
           );
           if (!signed.includes(true)) return HttpServerResponse.empty({ status: 401 });
-          yield* receiveMetaEvents(body, yield* DateTime.now);
+          const now = yield* DateTime.now;
+          yield* receiveMetaEvents(body, now);
 
           return HttpServerResponse.empty({ status: 200 });
         }),
@@ -1504,7 +1505,8 @@ export const PlatformEventRoutes = Layer.unwrap(
           if (!(yield* signedBy(whatsapp.appSecret, body, signature))) {
             return HttpServerResponse.empty({ status: 401 });
           }
-          yield* receiveWhatsAppEvents(body, yield* DateTime.now);
+          const now = yield* DateTime.now;
+          yield* receiveWhatsAppEvents(body, now);
 
           return HttpServerResponse.empty({ status: 200 });
         }),
@@ -1523,7 +1525,8 @@ export const PlatformEventRoutes = Layer.unwrap(
             return HttpServerResponse.empty({ status: 401 });
           }
           const body = yield* Effect.orDie(request.text);
-          yield* receiveTelegramEvents(SocialAccountId.make(accountId), body, yield* DateTime.now);
+          const now = yield* DateTime.now;
+          yield* receiveTelegramEvents(SocialAccountId.make(accountId), body, now);
 
           return HttpServerResponse.empty({ status: 200 });
         }),

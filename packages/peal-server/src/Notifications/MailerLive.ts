@@ -179,10 +179,8 @@ export const NotificationsMailerLive = NotificationsMailer.toLayer(
           for (const [place, told] of notices.entries()) {
             const event = eventOf(told.kind, nameOf);
             if (Option.isSome(event)) {
-              const workspaceName = Option.getOrElse(
-                yield* workforce.name(told.workspaceId),
-                () => "",
-              );
+              const foundName = yield* workforce.name(told.workspaceId);
+              const workspaceName = Option.getOrElse(foundName, () => "");
               const rendered = yield* render(() =>
                 renderNoticeEmail(
                   {
@@ -237,9 +235,10 @@ export const NotificationsMailerLive = NotificationsMailer.toLayer(
           const engagement = acting.value.permissions.includes("analytics:read")
             ? yield* sources.engagementOf(workspaceId, range)
             : Option.none();
+          const foundName = yield* workforce.name(workspaceId);
           workspaces.push({
             workspaceId,
-            name: Option.getOrElse(yield* workforce.name(workspaceId), () => ""),
+            name: Option.getOrElse(foundName, () => ""),
             counts,
             engagement,
             wentOut: figures.wentOut,

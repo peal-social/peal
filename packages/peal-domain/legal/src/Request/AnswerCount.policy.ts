@@ -31,7 +31,8 @@ export const AnswerCountLive = AnswerCount.toLayer(
       const request = yield* requests.get(source);
       if (request._tag !== "Answered" || request.counted) return;
       const requestId = RequestId.make(source.id);
-      const disclosure = yield* read(requestId, request, yield* DateTime.now);
+      const now = yield* DateTime.now;
+      const disclosure = yield* read(requestId, request, now);
       yield* requests
         .send(
           CountAnswer.make({

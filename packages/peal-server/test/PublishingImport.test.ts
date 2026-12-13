@@ -97,9 +97,10 @@ describe("a CSV import, through the server", () => {
           platformAccountId: "fake-import",
           handle: "@import@fake.invalid",
         });
-        const { socialAccountId } = yield* Schema.decodeUnknownEffect(Connected)(
-          yield* connected.json,
-        ).pipe(Effect.orDie);
+        const body = yield* connected.json;
+        const { socialAccountId } = yield* Schema.decodeUnknownEffect(Connected)(body).pipe(
+          Effect.orDie,
+        );
         const socialAccounts = yield* SocialAccountsInternalApi.Client;
         yield* waitFor(
           socialAccounts.Access.get(socialAccountId),
@@ -107,7 +108,8 @@ describe("a CSV import, through the server", () => {
         );
 
         const publishing = yield* PublishingApi.Client;
-        const at = DateTime.formatIso(DateTime.add(yield* DateTime.now, { days: 2 }));
+        const now = yield* DateTime.now;
+        const at = DateTime.formatIso(DateTime.add(now, { days: 2 }));
         const csv = [
           "text,social_accounts,at",
           `First synthetic post,${socialAccountId},${at}`,

@@ -152,13 +152,11 @@ for (const [name, store, available] of journals) {
             assert.deepStrictEqual(nobody, []);
             // A year on, nothing of it is read, though it is still stored.
             const later = t("2027-06-03T10:00:01Z");
-            assert.deepStrictEqual(
-              yield* journal.find(
-                { userIds: [userId], workspaceIds: [], since: Option.none(), until: later },
-                later,
-              ),
-              [],
+            const expired = yield* journal.find(
+              { userIds: [userId], workspaceIds: [], since: Option.none(), until: later },
+              later,
             );
+            assert.deepStrictEqual(expired, []);
           }),
       );
 
@@ -240,8 +238,10 @@ for (const [name, store, available] of holdIndexes) {
             [email],
           );
           yield* index.remove(userId);
-          assert.deepStrictEqual(yield* index.find({ userId }), []);
-          assert.deepStrictEqual(yield* index.find({ email }), []);
+          const byUser = yield* index.find({ userId });
+          assert.deepStrictEqual(byUser, []);
+          const byEmail = yield* index.find({ email });
+          assert.deepStrictEqual(byEmail, []);
         }),
       );
     });
@@ -339,13 +339,18 @@ for (const [name, store, available] of keyStores) {
         Effect.gen(function* () {
           const keys = yield* Domain.KeyStore;
           const subject = `legal-hold.user-${unique()}.identity`;
-          assert.isTrue(Option.isNone(yield* keys.get(subject)));
-          assert.strictEqual(yield* keys.create(subject, "synthetic-key-1"), "synthetic-key-1");
-          assert.strictEqual(yield* keys.create(subject, "synthetic-key-2"), "synthetic-key-1");
-          assert.deepStrictEqual(yield* keys.get(subject), Option.some("synthetic-key-1"));
+          const initial = yield* keys.get(subject);
+          assert.isTrue(Option.isNone(initial));
+          const created = yield* keys.create(subject, "synthetic-key-1");
+          assert.strictEqual(created, "synthetic-key-1");
+          const kept = yield* keys.create(subject, "synthetic-key-2");
+          assert.strictEqual(kept, "synthetic-key-1");
+          const stored = yield* keys.get(subject);
+          assert.deepStrictEqual(stored, Option.some("synthetic-key-1"));
           yield* keys.delete(subject);
           yield* keys.delete(subject);
-          assert.isTrue(Option.isNone(yield* keys.get(subject)));
+          const afterDelete = yield* keys.get(subject);
+          assert.isTrue(Option.isNone(afterDelete));
         }).pipe(Effect.provide(RuntimeContext.phantom)),
       );
     });

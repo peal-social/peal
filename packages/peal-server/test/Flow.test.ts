@@ -70,6 +70,7 @@ describe("what the models ask of each other", () => {
         const { socialAccountId } = yield* connect(workspaceId, headers, "leaves-1");
         const publishing = yield* PublishingApi.Client;
         const postId = PostId.make("post-leaves");
+        const now = yield* DateTime.now;
         yield* publishing.SendPost(
           {
             postId,
@@ -78,7 +79,7 @@ describe("what the models ask of each other", () => {
             targets: [{ targetId: PostTargetId.make("target-leaves"), socialAccountId }],
             when: {
               _tag: "Instant",
-              at: DateTime.add(yield* DateTime.now, { seconds: 2 }),
+              at: DateTime.add(now, { seconds: 2 }),
               timeZone: TimeZone.make("UTC"),
             },
             queueId: null,
@@ -103,7 +104,9 @@ describe("what the models ask of each other", () => {
           }
         ).targets[0];
         assert.deepInclude(target?.status, { _tag: "Failed", reason: "socialAccountDisconnected" });
-        assert.strictEqual(yield* (yield* FakePlatform).calls, 0);
+        const fakePlatform = yield* FakePlatform;
+        const calls = yield* fakePlatform.calls;
+        assert.strictEqual(calls, 0);
       }).pipe(Effect.provide(served("memory"))),
     60_000,
   );

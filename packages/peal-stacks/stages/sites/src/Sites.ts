@@ -273,8 +273,10 @@ const deployBlog = (
     const givenKey = yield* Config.option(Config.Redacted("PEAL_BLOG_ENCRYPTION_KEY"));
     const encryptionKey = Option.isSome(givenKey)
       ? givenKey.value
-      : Output.map(yield* makeRandom("BlogEncryptionKey", { bytes: 32 }), (hex) =>
-          hex.pipe(Redacted.value, emdashKeyOf, Redacted.make),
+      : yield* makeRandom("BlogEncryptionKey", { bytes: 32 }).pipe(
+          Effect.map((generated) =>
+            Output.map(generated, (hex) => hex.pipe(Redacted.value, emdashKeyOf, Redacted.make)),
+          ),
         );
 
     const mailKey = yield* Config.option(Config.Redacted("PEAL_BLOG_RESEND_API_KEY"));

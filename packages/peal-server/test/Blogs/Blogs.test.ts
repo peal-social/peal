@@ -147,9 +147,10 @@ const opened = (name: string, platform: SitePlatform | SocialPlatform = "wordpre
       "audit-logs:read",
     ]);
     const headers = { authorization: `Bearer ${key}`, "peal-workspace": workspaceId, origin };
+    const socialAccounts = yield* SocialAccountsInternalApi.Client;
     // A site's sign-in answered, as the test route connects one on the fake site.
     const socialAccountId = yield* connectReached(
-      yield* SocialAccountsInternalApi.Client,
+      socialAccounts,
       Headers.fromInput(headers),
       { workspaceId, platform, login: null, accountId: null },
       {
@@ -162,7 +163,6 @@ const opened = (name: string, platform: SitePlatform | SocialPlatform = "wordpre
         scopes: [],
       },
     ).pipe(Effect.orDie);
-    const socialAccounts = yield* SocialAccountsInternalApi.Client;
     yield* waitFor(
       socialAccounts.Access.get(socialAccountId),
       (state) => state?._tag === "Connected",
@@ -508,10 +508,12 @@ for (const where of ["memory", "postgres"] as const) {
               blogs.Details.get(articleId),
               (state) => state?._tag === "Created" && state.content.coverId === null,
             );
-            assert.deepStrictEqual(yield* eraseArticles(workspaceId), []);
+            const remaining = yield* eraseArticles(workspaceId);
+            assert.deepStrictEqual(remaining, []);
             const gone = yield* blogs.Details.get(articleId).pipe(Effect.flip);
             assert.strictEqual(gone._tag, "ArticleNotFound");
-            assert.deepStrictEqual(yield* index.ofWorkspace(workspaceId), []);
+            const indexed = yield* index.ofWorkspace(workspaceId);
+            assert.deepStrictEqual(indexed, []);
           }).pipe(Effect.orDie, Effect.provide(world(where))),
         60_000,
       );

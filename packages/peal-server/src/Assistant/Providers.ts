@@ -77,10 +77,13 @@ const send = (http: PublicHttp["Service"], asked: Asked) =>
       try: () => new URL(asked.url),
       catch: () => failed("addressRefused"),
     });
-    const body =
-      asked.json !== undefined
-        ? new TextEncoder().encode(yield* encodeJson(asked.json).pipe(Effect.orDie))
-        : (asked.body?.bytes ?? null);
+    let body: Uint8Array | null;
+    if (asked.json !== undefined) {
+      const encodedJson = yield* encodeJson(asked.json).pipe(Effect.orDie);
+      body = new TextEncoder().encode(encodedJson);
+    } else {
+      body = asked.body?.bytes ?? null;
+    }
     const contentType = asked.json !== undefined ? "application/json" : asked.body?.contentType;
     const answer = yield* http
       .send({
@@ -164,7 +167,8 @@ const directHttp: PublicHttp["Service"] = {
         HttpClientRequest.setHeaders(headers),
       );
       const answer = yield* client.execute(request);
-      const bytes = new Uint8Array(yield* answer.arrayBuffer);
+      const buffer = yield* answer.arrayBuffer;
+      const bytes = new Uint8Array(buffer);
 
       return {
         status: answer.status,
@@ -429,12 +433,9 @@ const speak = (
           )?.inlineData?.data;
           if (data === undefined) return yield* failed("unusableAnswer");
           // Google answers 24 kHz 16-bit mono PCM, with no header.
-          return yield* madeOf(
-            wavOf(yield* decodeBase64(data), 24_000),
-            "audio/wav",
-            "audio",
-            "audio/wav",
-          );
+          const pcm = yield* decodeBase64(data);
+
+          return yield* madeOf(wavOf(pcm, 24_000), "audio/wav", "audio", "audio/wav");
         }),
     }),
     Match.orElse(() => Effect.fail(failed("notOffered"))),

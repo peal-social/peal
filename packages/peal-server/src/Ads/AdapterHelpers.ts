@@ -161,7 +161,8 @@ export const managementBridge = (
         const snapshot: Snapshot = { campaigns, days: [], complete: true };
         return snapshot;
       }
-      const until = DateTime.formatIsoDateUtc(yield* DateTime.now);
+      const now = yield* DateTime.now;
+      const until = DateTime.formatIsoDateUtc(now);
       const rows = yield* management.queryInsights!({
         ...reach,
         level: options.insightsLevel,

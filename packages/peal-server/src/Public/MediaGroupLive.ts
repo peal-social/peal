@@ -156,9 +156,10 @@ export const MediaGroupLive = HttpApiBuilder.group(PublicApi, "media", (handlers
             headers["idempotency-key"],
             payload,
           );
+          const rawAssetId = yield* keys.idOf("media");
           return yield* importMediaFromUrl({
             workspaceId,
-            assetId: MediaAssetId.make(yield* keys.idOf("media")),
+            assetId: MediaAssetId.make(rawAssetId),
             url: payload.url,
             ...(payload.fileName === undefined ? {} : { fileName: payload.fileName }),
             ...(payload.altText === undefined ? {} : { altText: payload.altText }),
@@ -183,7 +184,8 @@ export const MediaGroupLive = HttpApiBuilder.group(PublicApi, "media", (handlers
             headers["idempotency-key"],
             payload,
           );
-          const assetId = MediaAssetId.make(yield* keys.idOf("media"));
+          const rawAssetId = yield* keys.idOf("media");
+          const assetId = MediaAssetId.make(rawAssetId);
           const receipt = yield* media
             .CreateUpload(
               {
@@ -253,17 +255,15 @@ export const MediaGroupLive = HttpApiBuilder.group(PublicApi, "media", (handlers
         "complete",
         Effect.fn(function* ({ headers, params, request }) {
           const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const options = yield* commandOptions(
+            workspaceId,
+            "media.complete",
+            headers["idempotency-key"],
+            request.headers,
+            params,
+          );
           yield* media
-            .CompleteUpload(
-              { assetId: MediaAssetId.make(params.mediaId), workspaceId },
-              yield* commandOptions(
-                workspaceId,
-                "media.complete",
-                headers["idempotency-key"],
-                request.headers,
-                params,
-              ),
-            )
+            .CompleteUpload({ assetId: MediaAssetId.make(params.mediaId), workspaceId }, options)
             .pipe(
               answer({
                 AssetNotFound: notFound,
@@ -357,16 +357,17 @@ export const MediaGroupLive = HttpApiBuilder.group(PublicApi, "media", (handlers
         "describe",
         Effect.fn(function* ({ headers, params, payload, request }) {
           const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const options = yield* commandOptions(
+            workspaceId,
+            "media.describe",
+            headers["idempotency-key"],
+            request.headers,
+            { params, payload },
+          );
           yield* media
             .DescribeAsset(
               { assetId: MediaAssetId.make(params.mediaId), workspaceId, altText: payload.altText },
-              yield* commandOptions(
-                workspaceId,
-                "media.describe",
-                headers["idempotency-key"],
-                request.headers,
-                { params, payload },
-              ),
+              options,
             )
             .pipe(answer({ AssetNotFound: notFound, AltTextTooLong }));
           return yield* details(params.mediaId, request.headers, answers);
@@ -376,17 +377,15 @@ export const MediaGroupLive = HttpApiBuilder.group(PublicApi, "media", (handlers
         "delete",
         Effect.fn(function* ({ headers, params, request }) {
           const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const options = yield* commandOptions(
+            workspaceId,
+            "media.delete",
+            headers["idempotency-key"],
+            request.headers,
+            params,
+          );
           yield* media
-            .DeleteAsset(
-              { assetId: MediaAssetId.make(params.mediaId), workspaceId },
-              yield* commandOptions(
-                workspaceId,
-                "media.delete",
-                headers["idempotency-key"],
-                request.headers,
-                params,
-              ),
-            )
+            .DeleteAsset({ assetId: MediaAssetId.make(params.mediaId), workspaceId }, options)
             .pipe(answer({ AssetNotFound: notFound, InUse: MediaInUse }));
         }),
       );

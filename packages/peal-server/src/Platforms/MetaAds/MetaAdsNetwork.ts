@@ -622,7 +622,8 @@ export const metaAdsNetwork = (settings: MetaAdsSettings) =>
           after = nextCursor(listed.paging);
           if (after === null) break;
         }
-        const until = DateTime.formatIsoDateUtc(DateTime.add(yield* DateTime.now, { days: 1 }));
+        const now = yield* DateTime.now;
+        const until = DateTime.formatIsoDateUtc(DateTime.add(now, { days: 1 }));
         const days: Array<InsightDay> = [];
         for (const level of ["campaign", "ad"] as const) {
           let cursor: string | null = null;

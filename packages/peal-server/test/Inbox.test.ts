@@ -441,14 +441,17 @@ for (const [where, [store, available]] of Object.entries(stores)) {
                 (page) => page.entries[0]?.comments === 1,
               );
               assert.strictEqual(threads.entries[0]?.comments, 1);
-              assert.isTrue(yield* inbox.Kept({ ask: { _tag: "Thread", threadId } }));
+              const threadKept = yield* inbox.Kept({ ask: { _tag: "Thread", threadId } });
+              assert.isTrue(threadKept);
               // Ended, a reused record would take back what its run wrote.
               yield* inbox.EndThread({ threadId, reason: "removed" }, { consistency: "strong" });
-              assert.isFalse(yield* inbox.Kept({ ask: { _tag: "Thread", threadId } }));
+              const endedThreadKept = yield* inbox.Kept({ ask: { _tag: "Thread", threadId } });
+              assert.isFalse(endedThreadKept);
               // Messages never turned on are not kept.
-              assert.isFalse(
-                yield* inbox.Kept({ ask: { _tag: "Messages", socialAccountId: accountId } }),
-              );
+              const messagesKept = yield* inbox.Kept({
+                ask: { _tag: "Messages", socialAccountId: accountId },
+              });
+              assert.isFalse(messagesKept);
             }).pipe(Effect.scoped, Effect.provide(world.layer));
           }),
         60_000,
@@ -744,15 +747,17 @@ for (const [where, [store, available]] of Object.entries(stores)) {
                 ],
               });
               const secret = Redacted.make("synthetic-meta-app-secret");
-              assert.isTrue(
-                yield* signedBy(
-                  secret,
-                  body,
-                  `sha256=${createHmac("sha256", "synthetic-meta-app-secret").update(body).digest("hex")}`,
-                ),
+              const validSignature = yield* signedBy(
+                secret,
+                body,
+                `sha256=${createHmac("sha256", "synthetic-meta-app-secret").update(body).digest("hex")}`,
               );
-              assert.isFalse(yield* signedBy(secret, body, "sha256=00"));
-              assert.strictEqual(yield* receiveMetaEvents(body, yield* DateTime.now), 1);
+              assert.isTrue(validSignature);
+              const invalidSignature = yield* signedBy(secret, body, "sha256=00");
+              assert.isFalse(invalidSignature);
+              const receivedAt = yield* DateTime.now;
+              const accepted = yield* receiveMetaEvents(body, receivedAt);
+              assert.strictEqual(accepted, 1);
               // An entry Meta sent more than a day ago, kept and sent again, causes nothing; a list of batches is read whole.
               const stale = JSON.stringify([
                 {
@@ -760,7 +765,9 @@ for (const [where, [store, available]] of Object.entries(stores)) {
                   entry: [{ id: `page-${name}`, time: Date.now() - 2 * 86_400_000, messaging: [] }],
                 },
               ]);
-              assert.strictEqual(yield* receiveMetaEvents(stale, yield* DateTime.now), 0);
+              const staleReceivedAt = yield* DateTime.now;
+              const staleAccepted = yield* receiveMetaEvents(stale, staleReceivedAt);
+              assert.strictEqual(staleAccepted, 0);
               const after = yield* owner
                 .Messages({ conversationId }, { atLeast: [] })
                 .pipe(Effect.orDie);
@@ -798,7 +805,8 @@ for (const [where, [store, available]] of Object.entries(stores)) {
                   },
                 ],
               });
-              yield* receiveMetaEvents(receiptBody, yield* DateTime.now).pipe(
+              const receiptAt = yield* DateTime.now;
+              yield* receiveMetaEvents(receiptBody, receiptAt).pipe(
                 Effect.provideService(
                   InboxAnnouncements,
                   InboxAnnouncements.of({
@@ -945,7 +953,8 @@ for (const [where, [store, available]] of Object.entries(stores)) {
               );
               const locations = yield* ReviewLocations;
               yield* locations.follow(accountId, ws, DateTime.makeUnsafe(Date.now() - 1000));
-              yield* sweepReviews(yield* DateTime.now);
+              const sweptAt = yield* DateTime.now;
+              yield* sweepReviews(sweptAt);
 
               const owner = yield* world.asActor(member(ws, answerer, `owner-${name}`, inPerson));
               const listed = yield* owner.Reviews({}, { atLeast: [] }).pipe(Effect.orDie);
@@ -997,7 +1006,8 @@ for (const [where, [store, available]] of Object.entries(stores)) {
               );
               const locations = yield* ReviewLocations;
               yield* locations.follow(accountId, ws, DateTime.makeUnsafe(Date.now() - 1000));
-              yield* sweepReviews(yield* DateTime.now);
+              const sweptAt = yield* DateTime.now;
+              yield* sweepReviews(sweptAt);
 
               const owner = yield* world.asActor(member(ws, answerer, `owner-${name}`, inPerson));
               const reviewId = `${accountId}/rv-${name}` as never;

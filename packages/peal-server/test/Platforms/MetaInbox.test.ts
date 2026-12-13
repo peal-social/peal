@@ -43,7 +43,8 @@ const facebookSetUp = Effect.gen(function* () {
     server: null,
   });
   if (page === undefined) return yield* Effect.die("one Page");
-  const live = yield* adapter.publish(yield* callOf(page.secret, "key-post", { media: [] }));
+  const publishCall = yield* callOf(page.secret, "key-post", { media: [] });
+  const live = yield* adapter.publish(publishCall);
 
   const postId = live._tag === "Live" ? live.platformPostId : "";
   return { graph, http, inbox, secret: page.secret, postId };
@@ -117,7 +118,8 @@ describe("Facebook Pages' inbox", () => {
           (request) => request.path.endsWith(`${top}/comments`) && request.method === "POST",
           "loseAnswer",
         );
-        assert.deepStrictEqual(yield* inbox.comments.reply(call), {
+        const replyOutcome = yield* inbox.comments.reply(call);
+        assert.deepStrictEqual(replyOutcome, {
           _tag: "Unconfirmed",
           reason: "noResponse",
         });
@@ -146,7 +148,8 @@ describe("Facebook Pages' inbox", () => {
           (request) => request.path.endsWith(`${postId}/comments`) && request.method === "POST",
           "loseAnswer",
         );
-        assert.deepStrictEqual(yield* inbox.comments.comment!(topCall), {
+        const commentOutcome = yield* inbox.comments.comment!(topCall);
+        assert.deepStrictEqual(commentOutcome, {
           _tag: "Unconfirmed",
           reason: "noResponse",
         });
@@ -194,12 +197,10 @@ describe("Facebook Pages' inbox", () => {
     () =>
       Effect.gen(function* () {
         const { graph, inbox, secret } = yield* facebookSetUp;
-        assert.deepStrictEqual(
-          yield* inbox.comments
-            .read({ secret, platformPostId: "1001_gone" })
-            .pipe(Effect.orElseSucceed(() => ({ _tag: "Missing" as const }))),
-          { _tag: "Missing" },
-        );
+        const missing = yield* inbox.comments
+          .read({ secret, platformPostId: "1001_gone" })
+          .pipe(Effect.orElseSucceed(() => ({ _tag: "Missing" as const })));
+        assert.deepStrictEqual(missing, { _tag: "Missing" });
         graph.refuseTokens();
         const refused = yield* inbox.comments
           .read({ secret, platformPostId: "1001_gone" })
@@ -242,7 +243,8 @@ describe("Facebook Pages' inbox", () => {
           (request) => request.path.endsWith("/me/messages"),
           "loseAnswer",
         );
-        assert.deepStrictEqual(yield* inbox.messages.send(call), {
+        const sendOutcome = yield* inbox.messages.send(call);
+        assert.deepStrictEqual(sendOutcome, {
           _tag: "Unconfirmed",
           reason: "noResponse",
         });
@@ -274,7 +276,8 @@ describe("Facebook Pages' inbox", () => {
           (request) => request.path.endsWith("/me/messages"),
           "loseAnswer",
         );
-        assert.deepStrictEqual(yield* inbox.privateReplies.send(call), {
+        const privateReplyOutcome = yield* inbox.privateReplies.send(call);
+        assert.deepStrictEqual(privateReplyOutcome, {
           _tag: "Unconfirmed",
           reason: "noResponse",
         });
@@ -325,9 +328,10 @@ describe("Instagram's inbox", () => {
         login: way,
       });
       if (account === undefined) return yield* Effect.die("one account");
-      const live = yield* adapter.publish(
-        yield* callOf(account.secret, "key-post", { media: [{ assetId: jpeg, altText: "" }] }),
-      );
+      const publishCall = yield* callOf(account.secret, "key-post", {
+        media: [{ assetId: jpeg, altText: "" }],
+      });
+      const live = yield* adapter.publish(publishCall);
 
       const postId = live._tag === "Live" ? live.platformPostId : "";
       const store = way === "instagramLogin" ? instagram.login : instagram.page;
@@ -416,9 +420,8 @@ describe("Threads' inbox", () => {
           server: null,
         });
         if (account === undefined) return yield* Effect.die("one account");
-        const live = yield* adapter.publish(
-          yield* callOf(account.secret, "key-post", { media: [] }),
-        );
+        const publishCall = yield* callOf(account.secret, "key-post", { media: [] });
+        const live = yield* adapter.publish(publishCall);
         const postId = live._tag === "Live" ? live.platformPostId : "";
         const top = api.comment(postId, "A synthetic question");
         const read = yield* inbox.comments.read({ secret: account.secret, platformPostId: postId });

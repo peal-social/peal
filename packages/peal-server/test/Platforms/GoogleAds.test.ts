@@ -104,7 +104,8 @@ describe("Google Ads", () => {
     () =>
       Effect.gen(function* () {
         const { ads, network, reach } = yield* setUp();
-        assert.deepStrictEqual(plain(yield* network.describe(reach)), {
+        const described = yield* network.describe(reach);
+        assert.deepStrictEqual(plain(described), {
           currency: "EUR",
           status: "active",
           spendCap: null,
@@ -147,7 +148,8 @@ describe("Google Ads", () => {
                 query.customer === "1234567890",
             ),
         );
-        assert.deepStrictEqual(yield* network.isRunning({ ...reach, objectId: "11" }), {
+        const running = yield* network.isRunning({ ...reach, objectId: "11" });
+        assert.deepStrictEqual(running, {
           _tag: "Found",
           running: true,
         });
@@ -192,14 +194,12 @@ describe("Google Ads", () => {
           .setRunning({ ...reach, objectId: "11", running: true })
           .pipe(Effect.flip);
         assert.strictEqual(run._tag === "NetworkRefused" ? run.code : run._tag, "readOnly");
-        assert.deepStrictEqual(
-          yield* network.find({
-            ...reach,
-            boostId: BoostId.make("boost-synthetic"),
-            object: "campaign",
-          }),
-          { _tag: "Absent" },
-        );
+        const found = yield* network.find({
+          ...reach,
+          boostId: BoostId.make("boost-synthetic"),
+          object: "campaign",
+        });
+        assert.deepStrictEqual(found, { _tag: "Absent" });
         assert.deepStrictEqual(ads.requests(), []);
       }),
   );

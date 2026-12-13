@@ -158,7 +158,8 @@ const user = staffOnly(
         context.internalAdapter.listSessions(userId),
       ]),
     );
-    const now = DateTime.toEpochMillis(yield* DateTime.now);
+    const nowUtc = yield* DateTime.now;
+    const now = DateTime.toEpochMillis(nowUtc);
     const access = yield* AccessInternalApi.Client;
     const { workspaces } = yield* access
       .WorkspacesOf({ userId: UserId.make(userId) })

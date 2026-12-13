@@ -171,7 +171,8 @@ export const SendTargetLive = SendTarget.toLayer(
 
       const call = (part: number, attempt: number) =>
         Effect.gen(function* () {
-          const before = targetOf(yield* posts.get(postId), targetId);
+          const beforePost = yield* posts.get(postId);
+          const before = targetOf(beforePost, targetId);
           if (before === undefined) return { _tag: "Stopped" } as Called;
           const existing = callOf(before, round, part, attempt);
           if (existing !== undefined) return yield* found(before, existing, part, attempt);
@@ -182,7 +183,8 @@ export const SendTargetLive = SendTarget.toLayer(
             return yield* ask(part, attempt, reply.call, reply.call.idempotencyKey, false);
           }
           // Refused to start: unless a run started this very call meanwhile, nothing goes.
-          const after = targetOf(yield* posts.get(postId), targetId);
+          const afterPost = yield* posts.get(postId);
+          const after = targetOf(afterPost, targetId);
 
           const started = after === undefined ? undefined : callOf(after, round, part, attempt);
           return after !== undefined && started !== undefined

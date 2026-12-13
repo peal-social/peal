@@ -78,6 +78,7 @@ export const NewAccountsSlot = Layer.effect(
 export const fillNewAccounts = Layer.effectDiscard(
   Effect.gen(function* () {
     const hook = yield* NewAccounts;
-    yield* hook.fill(yield* NotificationsInternalApi.Client);
+    const notifications = yield* NotificationsInternalApi.Client;
+    yield* hook.fill(notifications);
   }),
 );

@@ -54,10 +54,8 @@ describe("create", () => {
           `${base.href}${code2}`,
           `${base.href}x`,
         ]);
-        assert.deepStrictEqual(yield* create(request([other, destination])), [
-          `${base.href}${code2}`,
-          `${base.href}${code1}`,
-        ]);
+        const second = yield* create(request([other, destination]));
+        assert.deepStrictEqual(second, [`${base.href}${code2}`, `${base.href}${code1}`]);
       }),
     ),
   );
@@ -65,9 +63,11 @@ describe("create", () => {
   it.live("draws again when another link holds the code drawn", () =>
     inWorld([code1, code1, code3])(
       Effect.gen(function* () {
-        assert.deepStrictEqual(yield* create(request([destination])), [`${base.href}${code1}`]);
+        const first = yield* create(request([destination]));
+        assert.deepStrictEqual(first, [`${base.href}${code1}`]);
         // The next part draws code1 again, which the first link holds: code3 is drawn next.
-        assert.deepStrictEqual(yield* create(request([destination], 1)), [`${base.href}${code3}`]);
+        const second = yield* create(request([destination], 1));
+        assert.deepStrictEqual(second, [`${base.href}${code3}`]);
       }),
     ),
   );
@@ -89,7 +89,8 @@ describe("create", () => {
       false,
     )(
       Effect.gen(function* () {
-        assert.deepStrictEqual(yield* create(request([destination])), [destination]);
+        const created = yield* create(request([destination]));
+        assert.deepStrictEqual(created, [destination]);
       }),
     ),
   );
@@ -106,9 +107,12 @@ describe("follow", () => {
     inWorld([code1])(
       Effect.gen(function* () {
         yield* create(request([destination]));
-        assert.deepStrictEqual(yield* follow(code1, crawler), { _tag: "found", destination });
-        assert.deepStrictEqual(yield* follow(code1, human), { _tag: "found", destination });
-        assert.deepStrictEqual(yield* follow(code1, { ...human, method: "HEAD" }), {
+        const crawlerVisit = yield* follow(code1, crawler);
+        assert.deepStrictEqual(crawlerVisit, { _tag: "found", destination });
+        const humanVisit = yield* follow(code1, human);
+        assert.deepStrictEqual(humanVisit, { _tag: "found", destination });
+        const headVisit = yield* follow(code1, { ...human, method: "HEAD" });
+        assert.deepStrictEqual(headVisit, {
           _tag: "found",
           destination,
         });
@@ -133,13 +137,15 @@ describe("follow", () => {
         );
         assert.isTrue(off.reply.disabled);
         assert.isNotNull(off.reply.disabledAt);
-        assert.deepStrictEqual(yield* follow(code1, human), { _tag: "disabled" });
+        const whileDisabled = yield* follow(code1, human);
+        assert.deepStrictEqual(whileDisabled, { _tag: "disabled" });
         const on = yield* desk.EnableLink(
           { code: code1, reason: "Report withdrawn" },
           { consistency: "strong" },
         );
         assert.deepStrictEqual(on.reply, { disabled: false, disabledAt: null });
-        assert.deepStrictEqual(yield* follow(code1, human), { _tag: "found", destination });
+        const afterEnabled = yield* follow(code1, human);
+        assert.deepStrictEqual(afterEnabled, { _tag: "found", destination });
       }),
     ),
   );
@@ -147,8 +153,10 @@ describe("follow", () => {
   it.live("answers unknown for a code no link has, and for no code at all", () =>
     inWorld([code1])(
       Effect.gen(function* () {
-        assert.deepStrictEqual(yield* follow(code2, human), { _tag: "unknown" });
-        assert.deepStrictEqual(yield* follow("not a code", human), { _tag: "unknown" });
+        const missing = yield* follow(code2, human);
+        assert.deepStrictEqual(missing, { _tag: "unknown" });
+        const invalid = yield* follow("not a code", human);
+        assert.deepStrictEqual(invalid, { _tag: "unknown" });
       }),
     ),
   );
@@ -157,7 +165,8 @@ describe("follow", () => {
     inWorld([code1], { live: false })(
       Effect.gen(function* () {
         yield* create(request([destination]));
-        assert.deepStrictEqual(yield* follow(code1, human), { _tag: "unknown" });
+        const visit = yield* follow(code1, human);
+        assert.deepStrictEqual(visit, { _tag: "unknown" });
       }),
     ),
   );
@@ -166,7 +175,8 @@ describe("follow", () => {
     inWorld([code1], { active: false })(
       Effect.gen(function* () {
         yield* create(request([destination]));
-        assert.deepStrictEqual(yield* follow(code1, human), { _tag: "disabled" });
+        const visit = yield* follow(code1, human);
+        assert.deepStrictEqual(visit, { _tag: "disabled" });
       }),
     ),
   );
@@ -183,20 +193,25 @@ describe("who reads what", () => {
     inWorld([code1])(
       Effect.gen(function* () {
         const admin = yield* asMember(ws, ["post:read", "organization:update"]);
-        assert.isNull(yield* admin.Default.get(ws));
+        const initialDefault = yield* admin.Default.get(ws);
+        assert.isNull(initialDefault);
         const chose = yield* admin.ChooseDefault(
           { workspaceId: ws, byDefault: true },
           { consistency: "strong" },
         );
         assert.deepStrictEqual(chose.reply, { byDefault: true });
-        assert.deepStrictEqual(yield* admin.Default.get(ws), { byDefault: true });
+        const updatedDefault = yield* admin.Default.get(ws);
+        assert.deepStrictEqual(updatedDefault, { byDefault: true });
 
         const noRead = yield* asMember(ws, ["analytics:read"]);
-        assert.strictEqual(yield* flip(noRead.Default.get(ws)), "MissingPermission");
+        const noReadError = yield* flip(noRead.Default.get(ws));
+        assert.strictEqual(noReadError, "MissingPermission");
         const stranger = yield* asMember(otherWs, ["post:read"]);
-        assert.strictEqual(yield* flip(stranger.Default.get(ws)), "MissingPermission");
+        const strangerError = yield* flip(stranger.Default.get(ws));
+        assert.strictEqual(strangerError, "MissingPermission");
         const nobody = yield* ShortLinksApi.clientInProcess;
-        assert.strictEqual(yield* flip(nobody.Default.get(ws)), "Unauthorized");
+        const nobodyError = yield* flip(nobody.Default.get(ws));
+        assert.strictEqual(nobodyError, "Unauthorized");
       }),
     ),
   );
@@ -212,12 +227,16 @@ describe("who reads what", () => {
           assert.strictEqual(clicks?.destination, destination);
 
           const noAnalytics = yield* asMember(ws, ["post:read"]);
-          assert.strictEqual(yield* flip(noAnalytics.Clicks.get(code1)), "MissingPermission");
+          const noAnalyticsError = yield* flip(noAnalytics.Clicks.get(code1));
+          assert.strictEqual(noAnalyticsError, "MissingPermission");
           const stranger = yield* asMember(otherWs, ["analytics:read"]);
-          assert.strictEqual(yield* flip(stranger.Clicks.get(code1)), "LinkNotFound");
-          assert.strictEqual(yield* flip(reader.Clicks.get(code2)), "LinkNotFound");
+          const strangerError = yield* flip(stranger.Clicks.get(code1));
+          assert.strictEqual(strangerError, "LinkNotFound");
+          const missingCodeError = yield* flip(reader.Clicks.get(code2));
+          assert.strictEqual(missingCodeError, "LinkNotFound");
           const publishing = yield* workspaceClient(system("publishing"));
-          assert.strictEqual(yield* flip(publishing.Clicks.get(code1)), "MissingPermission");
+          const publishingError = yield* flip(publishing.Clicks.get(code1));
+          assert.strictEqual(publishingError, "MissingPermission");
         }),
       ),
   );

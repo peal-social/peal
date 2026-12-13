@@ -58,7 +58,8 @@ export const ManagedAdsLive = Layer.effect(
     return ManagedAds.of({
       allowance: (workspaceId) =>
         Effect.gen(function* () {
-          const month = monthOf(yield* DateTime.now);
+          const now = yield* DateTime.now;
+          const month = monthOf(now);
           const { paused } = yield* billing
             .Room({ workspaceId, meter: "managedAds", month })
             .pipe(Effect.orDie);

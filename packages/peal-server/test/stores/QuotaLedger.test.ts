@@ -24,17 +24,23 @@ for (const [name, store, available] of implementations) {
             const quota = yield* QuotaLedger;
             const bucket = `youtube.test.${unique()}`;
             const day = "2026-12-01";
-            assert.isTrue(yield* quota.spend({ bucket, day, units: 2, allowance: 3 }));
-            assert.isFalse(yield* quota.spend({ bucket, day, units: 2, allowance: 3 }));
+            const withinAllowance = yield* quota.spend({ bucket, day, units: 2, allowance: 3 });
+            assert.isTrue(withinAllowance);
+            const overAllowance = yield* quota.spend({ bucket, day, units: 2, allowance: 3 });
+            assert.isFalse(overAllowance);
             const spends = yield* Effect.all(
               Array.from({ length: 5 }, () => quota.spend({ bucket, day, units: 1, allowance: 3 })),
               { concurrency: "unbounded" },
             );
             assert.strictEqual(spends.filter(Boolean).length, 1);
             // Another day starts from nothing.
-            assert.isTrue(
-              yield* quota.spend({ bucket, day: "2026-12-02", units: 3, allowance: 3 }),
-            );
+            const nextDay = yield* quota.spend({
+              bucket,
+              day: "2026-12-02",
+              units: 3,
+              allowance: 3,
+            });
+            assert.isTrue(nextDay);
           }),
         );
 
@@ -43,9 +49,13 @@ for (const [name, store, available] of implementations) {
             const quota = yield* QuotaLedger;
             const bucket = `youtube.test.${unique()}`;
             yield* quota.exhaust({ bucket, day: "2026-12-01", allowance: 100 });
-            assert.isFalse(
-              yield* quota.spend({ bucket, day: "2026-12-01", units: 1, allowance: 100 }),
-            );
+            const afterExhaust = yield* quota.spend({
+              bucket,
+              day: "2026-12-01",
+              units: 1,
+              allowance: 100,
+            });
+            assert.isFalse(afterExhaust);
           }),
         );
       });

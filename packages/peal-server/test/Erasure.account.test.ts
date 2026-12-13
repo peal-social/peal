@@ -54,8 +54,9 @@ describe.skipIf(databaseUrl === "")(
               handle: `@kept-${tag}@fake.invalid`,
             },
           );
+          const connectedBody = yield* connected.json;
           const { socialAccountId } = yield* Schema.decodeUnknownEffect(Connected)(
-            yield* connected.json,
+            connectedBody,
           ).pipe(Effect.orDie);
           yield* waitFor(
             (yield* SocialAccountsInternalApi.Client).Access.get(socialAccountId),

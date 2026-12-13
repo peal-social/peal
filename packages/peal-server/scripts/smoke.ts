@@ -111,10 +111,11 @@ const png = Uint8Array.from(
 
 const smoke = Effect.gen(function* () {
   // Without a mail catcher the mail goes out for real: to Resend's address that accepts it and reaches no one.
+  const startedAt = yield* Clock.currentTimeMillis;
   const { url, mail, origin, run, email, unknownShortLink } = smokeSettings(
     process.argv.slice(2),
     process.env,
-    yield* Clock.currentTimeMillis,
+    startedAt,
   );
   const get = (address: string, headers: Record<string, string> = {}) =>
     HttpClient.execute(HttpClientRequest.get(address, { headers }));
@@ -151,9 +152,10 @@ const smoke = Effect.gen(function* () {
   if (signIn.status === 403 && mail !== undefined) {
     let token: string | undefined;
     for (let attempt = 0; attempt < 30 && token === undefined; attempt++) {
-      const found = yield* json(
-        yield* get(`${mail}/api/v1/search?query=${encodeURIComponent(`to:${email}`)}`),
+      const searchResponse = yield* get(
+        `${mail}/api/v1/search?query=${encodeURIComponent(`to:${email}`)}`,
       );
+      const found = yield* json(searchResponse);
       const message = found?.messages?.[0];
       if (message === undefined) {
         yield* Effect.sleep("1 second");
@@ -164,7 +166,8 @@ const smoke = Effect.gen(function* () {
         found.messages.length === 1,
         found.messages.length,
       );
-      const body = yield* json(yield* get(`${mail}/api/v1/message/${message.ID}`));
+      const messageResponse = yield* get(`${mail}/api/v1/message/${message.ID}`);
+      const body = yield* json(messageResponse);
       token = /confirm-email\?token=([^\s"&>]+)/u.exec(String(body?.Text ?? ""))?.[1];
     }
     yield* check("the mail holds a confirmation link", token !== undefined);
@@ -245,9 +248,10 @@ const smoke = Effect.gen(function* () {
   if (signedIn) yield* check("a workspace is opened", opened === "opened", opened);
   const key = signedIn ? yield* issueKey : givenKey;
   if (!signedIn) {
-    const workspace = yield* json(
-      yield* get(`${url}/api/v1/workspace`, { authorization: `Bearer ${givenKey}` }),
-    );
+    const workspaceResponse = yield* get(`${url}/api/v1/workspace`, {
+      authorization: `Bearer ${givenKey}`,
+    });
+    const workspace = yield* json(workspaceResponse);
     yield* check(
       "the given key reads its workspace",
       Predicate.isString(workspace?.id),
@@ -279,7 +283,9 @@ const smoke = Effect.gen(function* () {
   yield* check("the upload is completed", isOk(completed), completed.status);
   let status = "";
   for (let attempt = 0; attempt < 60 && status !== "ready"; attempt++) {
-    status = (yield* json(yield* get(`${url}/api/v1/media/${mediaId}`, bearer)))?.status ?? "";
+    const mediaResponse = yield* get(`${url}/api/v1/media/${mediaId}`, bearer);
+    const mediaStatus = yield* json(mediaResponse);
+    status = mediaStatus?.status ?? "";
     if (status !== "ready") yield* Effect.sleep("500 millis");
   }
   yield* check("the file is probed from the bucket and ready", status === "ready", status);
@@ -310,8 +316,10 @@ const smoke = Effect.gen(function* () {
               ),
             ]),
           );
-  if (inBucket !== undefined)
-    yield* check("the object is in the bucket under the stage's prefix", yield* inBucket(true));
+  if (inBucket !== undefined) {
+    const objectPresent = yield* inBucket(true);
+    yield* check("the object is in the bucket under the stage's prefix", objectPresent);
+  }
 
   const deleted = yield* HttpClient.execute(
     HttpClientRequest.delete(`${url}/api/v1/media/${mediaId}`, { headers: bearer }),

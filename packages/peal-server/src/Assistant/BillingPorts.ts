@@ -67,11 +67,12 @@ export const AllowanceLive = Allowance.toLayer(
     }) =>
       Effect.gen(function* () {
         const customerId = yield* payerOf(args.workspaceId);
+        const now = yield* DateTime.now;
 
         return {
           workspaceId: args.workspaceId,
           customerId,
-          month: monthOf(yield* DateTime.now),
+          month: monthOf(now),
           meter: args.meter,
           units: args.units,
         };

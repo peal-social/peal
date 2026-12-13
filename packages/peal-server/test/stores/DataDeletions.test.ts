@@ -40,7 +40,8 @@ for (const [name, store, available] of implementations) {
               DateTime.formatIso(found.value.completedAt),
               "2026-11-20T10:00:01.000Z",
             );
-            assert.isTrue(Option.isNone(yield* deletions.find(`synthetic-${unique()}`)));
+            const missing = yield* deletions.find(`synthetic-${unique()}`);
+            assert.isTrue(Option.isNone(missing));
           }),
         );
       });

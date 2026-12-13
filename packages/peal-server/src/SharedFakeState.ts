@@ -69,9 +69,8 @@ export const fakeStateOnPostgres = <S, E, R>(
                 sql`SELECT state FROM peal_test.fakes WHERE name = ${name} FOR UPDATE`,
               );
               const found = rows[0]?.["state"];
-              const [answer, next] = change(
-                yield* decode(Predicate.isString(found) ? found : empty),
-              );
+              const current = yield* decode(Predicate.isString(found) ? found : empty);
+              const [answer, next] = change(current);
               yield* db.execute(
                 sql`UPDATE peal_test.fakes SET state = ${yield* encode(next)} WHERE name = ${name}`,
               );

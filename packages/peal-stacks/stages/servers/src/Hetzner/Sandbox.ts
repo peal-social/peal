@@ -29,7 +29,8 @@ export const architectureOf = (serverType: string): Architecture =>
  */
 export const hetznerServer = (settings: HetznerSettings) =>
   Effect.gen(function* () {
-    const keys = publicKeysOf(yield* Config.String("PEAL_ADMIN_SSH_PUBLIC_KEYS"));
+    const rawKeys = yield* Config.String("PEAL_ADMIN_SSH_PUBLIC_KEYS");
+    const keys = publicKeysOf(rawKeys);
     const sshKey = yield* Hetzner.SshKey("AdminKey", {
       name: `${settings.name}-admin`,
       publicKey: keys[0] ?? "",

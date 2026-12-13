@@ -84,18 +84,20 @@ const setUp = Effect.gen(function* () {
     return yield* Effect.die("accounts");
   const liveOf = (outcome: { readonly _tag: string; readonly platformPostId?: string }) =>
     outcome.platformPostId ?? "";
-  const fbPost = liveOf(yield* fb.publish(yield* callOf(page.secret, "fb", { media: [] })));
-  const fbVideoPost = liveOf(
-    yield* fb.publish(
-      yield* callOf(page.secret, "fb-video", { media: [{ assetId: video, altText: "" }] }),
-    ),
-  );
-  const igPost = liveOf(
-    yield* ig.publish(
-      yield* callOf(gram.secret, "ig", { media: [{ assetId: jpeg, altText: "" }] }),
-    ),
-  );
-  const thPost = liveOf(yield* th.publish(yield* callOf(thread.secret, "th", { media: [] })));
+  const fbCall = yield* callOf(page.secret, "fb", { media: [] });
+  const fbPublished = yield* fb.publish(fbCall);
+  const fbPost = liveOf(fbPublished);
+  const fbVideoCall = yield* callOf(page.secret, "fb-video", {
+    media: [{ assetId: video, altText: "" }],
+  });
+  const fbVideoPublished = yield* fb.publish(fbVideoCall);
+  const fbVideoPost = liveOf(fbVideoPublished);
+  const igCall = yield* callOf(gram.secret, "ig", { media: [{ assetId: jpeg, altText: "" }] });
+  const igPublished = yield* ig.publish(igCall);
+  const igPost = liveOf(igPublished);
+  const thCall = yield* callOf(thread.secret, "th", { media: [] });
+  const thPublished = yield* th.publish(thCall);
+  const thPost = liveOf(thPublished);
 
   const read = (secret: typeof page.secret) => ({ socialAccountId, secret, scopes: [] });
   return {

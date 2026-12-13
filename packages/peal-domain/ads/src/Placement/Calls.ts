@@ -187,7 +187,9 @@ export const callsOf = (
       if (result._tag === "Done")
         return yield* end(seq, { _tag: "Done", objectId: objectOf(result.value) });
       if (result._tag === "Refused") return yield* end(seq, result.outcome);
-      return yield* end(seq, yield* lookUp(s, { step }));
+      const outcome = yield* lookUp(s, { step });
+
+      return yield* end(seq, outcome);
     });
 
   return { ids, end, start, lookUp, settlePending, sent };

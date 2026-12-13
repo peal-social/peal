@@ -152,6 +152,8 @@ export const outboundGuard = (settings: GuardSettings) =>
 /** The guard from the server's settings. */
 export const OutboundGuardLive = Layer.unwrap(
   Effect.gen(function* () {
-    return outboundGuard(yield* guardSettings);
+    const settings = yield* guardSettings;
+
+    return outboundGuard(settings);
   }),
 );

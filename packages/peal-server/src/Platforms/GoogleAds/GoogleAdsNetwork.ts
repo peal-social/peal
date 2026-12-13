@@ -451,7 +451,8 @@ export const googleAdsNetwork = (settings: GoogleAdsSettings) =>
           const access = yield* accessFor(reach);
           const facts = yield* factsOf(access, customerId);
           const campaigns = yield* search(access, customerId, campaignsQuery, CampaignRow);
-          const until = DateTime.formatIsoDateUtc(yield* DateTime.now);
+          const now = yield* DateTime.now;
+          const until = DateTime.formatIsoDateUtc(now);
           const days = yield* search(access, customerId, daysQuery(reach.since, until), DayRow);
 
           const kept: Array<InsightDay> = [];

@@ -190,7 +190,8 @@ export const QueuesGroupLive = HttpApiBuilder.group(PublicApi, "queues", (handle
             "queues.create",
             payload,
           );
-          const queueId = QueueId.make(yield* idOf("queue"));
+          const rawQueueId = yield* idOf("queue");
+          const queueId = QueueId.make(rawQueueId);
           const details = yield* queueDetailsOf(payload);
           yield* publishing
             .CreateQueue(
@@ -344,7 +345,8 @@ export const TagsGroupLive = HttpApiBuilder.group(PublicApi, "tags", (handlers) 
             "tags.create",
             payload,
           );
-          const tagId = TagId.make(yield* idOf("tag"));
+          const rawTagId = yield* idOf("tag");
+          const tagId = TagId.make(rawTagId);
           yield* publishing
             .CreateTag({ tagId, workspaceId, ...(yield* details(payload)) }, options)
             .pipe(answer({ ...saving, TagExists: IdempotencyKeyReused }));
@@ -449,7 +451,8 @@ export const SignaturesGroupLive = HttpApiBuilder.group(PublicApi, "signatures",
             "signatures.create",
             payload,
           );
-          const signatureId = SignatureId.make(yield* idOf("signature"));
+          const rawSignatureId = yield* idOf("signature");
+          const signatureId = SignatureId.make(rawSignatureId);
           const written = yield* details({
             name: payload.name,
             text: payload.text,
@@ -583,7 +586,8 @@ export const SocialAccountSetsGroupLive = HttpApiBuilder.group(
               "socialAccountSets.create",
               payload,
             );
-            const setId = SocialAccountSetId.make(yield* idOf("set"));
+            const rawSetId = yield* idOf("set");
+            const setId = SocialAccountSetId.make(rawSetId);
             const written = yield* details({ ...payload, options: payload.options ?? [] });
             yield* publishing
               .CreateSocialAccountSet({ setId, workspaceId, ...written }, options)

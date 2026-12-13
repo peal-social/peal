@@ -133,7 +133,9 @@ export const DomainProvider = () =>
       const found = yield* findByName(olds.name);
 
       if (found === undefined) return undefined;
-      return Unowned(toAttributes(yield* Resend.getDomain({ domain_id: found.id })));
+      const domain = yield* Resend.getDomain({ domain_id: found.id });
+
+      return Unowned(toAttributes(domain));
     }),
 
     reconcile: Effect.fn(function* ({ news, olds, output }) {

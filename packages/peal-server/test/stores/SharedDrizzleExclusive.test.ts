@@ -68,10 +68,10 @@ describe.skipIf(databaseUrl === "")(
           ).pipe(Effect.flip);
           assert.strictEqual(failed, "stopped");
           // Taken again at once: the failure let it go.
-          assert.strictEqual(
-            yield* exclusive(lockId, Effect.succeed("again")).pipe(Effect.timeout("2 seconds")),
-            "again",
+          const reacquired = yield* exclusive(lockId, Effect.succeed("again")).pipe(
+            Effect.timeout("2 seconds"),
           );
+          assert.strictEqual(reacquired, "again");
         }),
       );
 

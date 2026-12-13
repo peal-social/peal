@@ -154,26 +154,23 @@ describe("the legal role", () => {
         const desk = yield* account("desk-synthetic", "admin");
         const standing = yield* (yield* staffClient(officer)).Standing({});
         assert.deepStrictEqual(standing, { staffId: officer });
-        assert.strictEqual(
-          tagOf(yield* Effect.exit((yield* staffClient(desk)).Standing({}))),
-          "NotOfficer",
-        );
+        const deskClient = yield* staffClient(desk);
+        const deskExit = yield* Effect.exit(deskClient.Standing({}));
+        assert.strictEqual(tagOf(deskExit), "NotOfficer");
         for (const actor of [
           member("ws-synthetic", ["organization:update"], officer),
           person(officer),
           system("server"),
         ]) {
-          assert.strictEqual(
-            tagOf(yield* Effect.exit((yield* legalStaffAs(actor)).Standing({}))),
-            "NotOfficer",
-          );
+          const actorClient = yield* legalStaffAs(actor);
+          const actorExit = yield* Effect.exit(actorClient.Standing({}));
+          assert.strictEqual(tagOf(actorExit), "NotOfficer");
         }
         // Its role taken away, the next request is refused: nothing is cached.
         yield* setRole(officer, "admin");
-        assert.strictEqual(
-          tagOf(yield* Effect.exit((yield* staffClient(officer)).Standing({}))),
-          "NotOfficer",
-        );
+        const demotedClient = yield* staffClient(officer);
+        const demotedExit = yield* Effect.exit(demotedClient.Standing({}));
+        assert.strictEqual(tagOf(demotedExit), "NotOfficer");
       }).pipe(Effect.scoped, Effect.provide(legalWorld())),
   );
 });
@@ -353,10 +350,13 @@ describe("the connection journal's writer", () => {
   const lines = (who: UserId | null) =>
     Effect.gen(function* () {
       const journal = yield* Journal;
-      if (who !== null)
-        return (yield* journal.page(who, yield* DateTime.now, { after: Option.none(), take: 50 }))
-          .entries;
       const now = yield* DateTime.now;
+      if (who !== null) {
+        const page = yield* journal.page(who, now, { after: Option.none(), take: 50 });
+
+        return page.entries;
+      }
+
       return yield* journal.find(
         { userIds: [], workspaceIds: [ws], since: Option.none(), until: now },
         now,
@@ -383,12 +383,12 @@ describe("the connection journal's writer", () => {
         const opened = yield* Ref.make<ReadonlyArray<CalendarDay>>([]);
         yield* Effect.gen(function* () {
           const headers = { "x-forwarded-for": "2001:db8::7", "x-request-id": "req-synthetic-1" };
-          assert.strictEqual(tagOf(yield* choose(writer, headers)), "success");
-          assert.strictEqual(tagOf(yield* choose(writer, headers)), "success");
-          assert.strictEqual(
-            tagOf(yield* choose(writer, { "x-request-id": "req-synthetic-2" })),
-            "success",
-          );
+          const first = yield* choose(writer, headers);
+          assert.strictEqual(tagOf(first), "success");
+          const second = yield* choose(writer, headers);
+          assert.strictEqual(tagOf(second), "success");
+          const third = yield* choose(writer, { "x-request-id": "req-synthetic-2" });
+          assert.strictEqual(tagOf(third), "success");
           const kept = yield* lines(userId);
           // A client's request id names no line: the same id sent twice is two lines.
           assert.strictEqual(new Set(kept.map(({ id }) => id)).size, 3);
@@ -409,7 +409,8 @@ describe("the connection journal's writer", () => {
               { address: null, ...seen },
             ] satisfies ReadonlyArray<Omit<Connection, "at" | "id">>,
           );
-          const today = calendarDayOf(yield* DateTime.now);
+          const now = yield* DateTime.now;
+          const today = calendarDayOf(now);
           assert.isTrue((yield* Ref.get(opened)).every((day) => day === today));
         }).pipe(
           Effect.scoped,
@@ -464,11 +465,10 @@ describe("the connection journal's writer", () => {
           expected: string,
         ) =>
           Effect.gen(function* () {
-            assert.strictEqual(
-              tagOf(yield* choose(actor, { "x-request-id": "req-nothing" })),
-              expected,
-            );
-            assert.deepStrictEqual(yield* lines(null), []);
+            const outcome = yield* choose(actor, { "x-request-id": "req-nothing" });
+            assert.strictEqual(tagOf(outcome), expected);
+            const kept = yield* lines(null);
+            assert.deepStrictEqual(kept, []);
           }).pipe(
             Effect.scoped,
             Effect.provide(

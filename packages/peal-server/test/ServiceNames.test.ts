@@ -20,10 +20,8 @@ const nameOn = (stage: string, service: "api" | "runner") =>
 describe("the services' names", () => {
   it.effect("carry a developer's stage, as a DNS label of at most 63 characters", () =>
     Effect.gen(function* () {
-      assert.strictEqual(
-        yield* nameOn("live_synthetic_peal", "api"),
-        "app-peal-api-live-synthetic-peal",
-      );
+      const name = yield* nameOn("live_synthetic_peal", "api");
+      assert.strictEqual(name, "app-peal-api-live-synthetic-peal");
       const long = yield* nameOn(`live_synthetic_${"checkout".repeat(8)}`, "runner");
       assert.isAtMost(long.length, 63);
       assert.match(long, /^app-peal-runner-live-synthetic-[a-z0-9-]+-[0-9a-f]{8}$/u);

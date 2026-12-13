@@ -144,7 +144,8 @@ export const TokenVaultLive = Layer.effect(
             Option.match(latest, { onNone: () => 0, onSome: (row) => row.generation }),
             afterGeneration,
           ) + 1;
-        const sealed = yield* cipher.seal(yield* encode(secret).pipe(Effect.orDie), accountId);
+        const encodedSecret = yield* encode(secret).pipe(Effect.orDie);
+        const sealed = yield* cipher.seal(encodedSecret, accountId);
         const inserted = yield* rows.insert({
           accountId,
           generation,

@@ -126,7 +126,8 @@ export const ForgetAccountLive = ForgetAccount.toLayer(
           name,
           success: Plan,
           execute: Effect.gen(function* () {
-            const mine = Option.getOrUndefined(yield* memberships.get(userId).pipe(Effect.orDie));
+            const maybeMemberships = yield* memberships.get(userId).pipe(Effect.orDie);
+            const mine = Option.getOrUndefined(maybeMemberships);
             const alone: Array<WorkspaceId> = [];
             const shared: Array<WorkspaceId> = [];
             const lastOwnerOf: Array<WorkspaceId> = [];

@@ -103,7 +103,8 @@ describe("the Api's answers", () => {
       const tracerStates: Array<boolean> = [];
       for (const path of untracedPaths) {
         yield* Effect.gen(function* () {
-          tracerStates.push(yield* References.TracerEnabled);
+          const tracerEnabled = yield* References.TracerEnabled;
+          tracerStates.push(tracerEnabled);
 
           return HttpServerResponse.empty({ status: 204 });
         }).pipe(

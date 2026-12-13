@@ -77,7 +77,8 @@ describe("Tokens", () => {
           yield* Deferred.succeed(answer, undefined);
           yield* Fiber.join(renewal).pipe(Effect.ignore);
           yield* Fiber.join(discard);
-          assert.isTrue(Option.isNone(yield* vault.current(accountId)));
+          const afterDiscard = yield* vault.current(accountId);
+          assert.isTrue(Option.isNone(afterDiscard));
           // The set the platform holds now is the renewed one: it is the one taken back.
           assert.deepStrictEqual(revoked, [secret(2).accessToken]);
           // A renewal asked afterwards saves nothing.
@@ -85,7 +86,8 @@ describe("Tokens", () => {
             tokens.renew({ accountId, generation: Generation.make(1) }),
           );
           assert.strictEqual(late._tag, "PlatformUnavailable");
-          assert.isTrue(Option.isNone(yield* vault.current(accountId)));
+          const afterLateRenew = yield* vault.current(accountId);
+          assert.isTrue(Option.isNone(afterLateRenew));
         }).pipe(Effect.provide([layer, RuntimeContext.phantom]));
       }),
   );
@@ -113,8 +115,10 @@ describe("Tokens", () => {
           yield* Deferred.succeed(answer, undefined);
           yield* Fiber.join(renewal).pipe(Effect.ignore);
           yield* Fiber.join(rebind);
-          assert.isTrue(Option.isNone(yield* vault.current(from)));
-          const handed = Option.getOrUndefined(yield* vault.current(to));
+          const remainingFrom = yield* vault.current(from);
+          assert.isTrue(Option.isNone(remainingFrom));
+          const handedOption = yield* vault.current(to);
+          const handed = Option.getOrUndefined(handedOption);
           assert.strictEqual(handed?.generation, 2);
           assert.strictEqual(handed?.secret.accessToken, secret(2).accessToken);
         }).pipe(Effect.provide([layer, RuntimeContext.phantom]));
@@ -140,8 +144,10 @@ describe("Tokens", () => {
           yield* Effect.yieldNow;
           yield* Deferred.succeed(answer, undefined);
           yield* Fiber.join(renewal).pipe(Effect.ignore);
-          assert.strictEqual(yield* Fiber.join(signIn), 3);
-          assert.deepInclude(Option.getOrUndefined(yield* vault.current(accountId)), {
+          const signedInGeneration = yield* Fiber.join(signIn);
+          assert.strictEqual(signedInGeneration, 3);
+          const current = yield* vault.current(accountId);
+          assert.deepInclude(Option.getOrUndefined(current), {
             generation: 3,
             source: "signIn",
             secret: secret(9),
@@ -234,8 +240,10 @@ describe("Tokens", () => {
 
           // Delayed Departure.rebind(from, to) must remove `from` without overwriting `to`'s gen 4 sign-in.
           yield* tokens.rebind({ from, to });
-          assert.isTrue(Option.isNone(yield* vault.current(from)));
-          const current = Option.getOrUndefined(yield* vault.current(to));
+          const remainingFrom = yield* vault.current(from);
+          assert.isTrue(Option.isNone(remainingFrom));
+          const currentOption = yield* vault.current(to);
+          const current = Option.getOrUndefined(currentOption);
           assert.strictEqual(current?.generation, 4);
           assert.strictEqual(current?.secret.accessToken, secret(99).accessToken);
         }).pipe(Effect.provide([layer, RuntimeContext.phantom]));

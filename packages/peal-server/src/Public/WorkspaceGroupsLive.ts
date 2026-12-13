@@ -83,10 +83,13 @@ export const UsageGroupLive = HttpApiBuilder.group(PublicApi, "usage", (handlers
         const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
         const asCaller = { headers: atSurface("api", request.headers) };
         // The contract's pattern is the model's: any month it lets through is one.
-        const month =
-          query.month === undefined
-            ? monthOf(yield* DateTime.now)
-            : CalendarMonth.make(query.month);
+        let month: CalendarMonth;
+        if (query.month === undefined) {
+          const now = yield* DateTime.now;
+          month = monthOf(now);
+        } else {
+          month = CalendarMonth.make(query.month);
+        }
         const payer = yield* billingInternal.Payer.get(workspaceId).pipe(Effect.orDie);
         const customerId = payer?.customerId ?? workspaceId;
         // The caller's permission is checked here, before anything is read for them.

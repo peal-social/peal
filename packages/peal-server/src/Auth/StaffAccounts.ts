@@ -68,9 +68,10 @@ const keep = (entry: {
     const request = yield* HttpServerRequest;
     const auditLogs = yield* AuditLogsInternalApi.Client;
     const requestId = request.headers["x-request-id"] ?? (yield* randomUuid);
+    const now = yield* DateTime.now;
     yield* auditLogs.RecordStaffEntry(
       {
-        day: calendarDayOf(yield* DateTime.now),
+        day: calendarDayOf(now),
         staffId: entry.staffId,
         action: actionNames[entry.action],
         reason: entry.reason,
@@ -127,9 +128,11 @@ const targetOf = (userId: string) =>
       ends instanceof Date || Predicate.isString(ends)
         ? DateTime.make(ends)
         : Option.none<DateTime.Utc>();
+    const now = yield* DateTime.now;
+
     return Option.some({
       userId,
-      banned: banHolds(row.banned === true, expiresAt, yield* DateTime.now),
+      banned: banHolds(row.banned === true, expiresAt, now),
       staff: holdsStaffRole(Predicate.isString(row.role) ? row.role : null),
       confirmed: row.emailVerified === true,
       twoStep: row.twoFactorEnabled === true,
@@ -185,7 +188,8 @@ const onAccount = <B extends { readonly reason: StaffReason }, E, R>(
     const target = yield* targetOf(userId);
     if (Option.isNone(target)) return answer(404, { _tag: "UserNotFound" });
     const input = decoded.value;
-    const refused = refusalOf(staffId, target.value, ruled(input), yield* DateTime.now);
+    const now = yield* DateTime.now;
+    const refused = refusalOf(staffId, target.value, ruled(input), now);
     if (Option.isSome(refused)) {
       const tag = refusalTags[refused.value];
       yield* keep({ staffId, action, userId, reason: input.reason, refusal: tag });

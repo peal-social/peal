@@ -52,7 +52,9 @@ export const sendAsCaller = Effect.fn(function* (
   const queue =
     command.queueId === null
       ? undefined
-      : keptIn(yield* queues.get(Queue.ref(command.queueId)), workspaceId);
+      : yield* queues
+          .get(Queue.ref(command.queueId))
+          .pipe(Effect.map((state) => keptIn(state, workspaceId)));
   const next = queue === undefined ? undefined : nextSlotOf(queue, command.postId, now);
   const month = monthClaimed(command.when, now, next?._tag === "Free" ? next.at : undefined);
   // A time with no month to claim (past, or a queue with no room) is refused by the decision.
