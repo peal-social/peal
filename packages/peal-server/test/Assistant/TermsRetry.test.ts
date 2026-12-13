@@ -2,6 +2,7 @@ import * as Domain from "@alchemy.run/domain";
 import { Internals } from "@alchemy.run/domain/Model";
 import { assert, describe, it } from "@effect/vitest";
 import { AiError, LanguageModel } from "effect/ai";
+import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -119,15 +120,19 @@ const world = (
     Layer.provide(testServerModels),
     Layer.provide(Domain.InMemory),
   );
+  const assistantInternalsKey = Context.Service<Internals, Internals["Service"]>(
+    `alchemy/Domain/ModelInternals/${Assistant.modelName}`,
+  );
   const assistantCore =
     options?.shouldTimeoutApplied === undefined
       ? assistantBase
-      : Layer.effect(
-          Internals,
+      : Layer.effectContext(
           Effect.gen(function* () {
-            const internals = yield* Internals;
-
-            return {
+            const ctx = yield* Effect.context<Internals>();
+            const internals = Option.getOrElse(Context.getOption(ctx, assistantInternalsKey), () =>
+              Context.get(ctx, Internals),
+            );
+            const overridden: typeof Internals.Service = {
               ...internals,
               applied: (receipt, opts) =>
                 options.shouldTimeoutApplied?.()
@@ -141,6 +146,10 @@ const world = (
                     )
                   : internals.applied(receipt, opts),
             };
+            return ctx.pipe(
+              Context.add(Internals, overridden),
+              Context.add(assistantInternalsKey, overridden),
+            );
           }),
         ).pipe(Layer.provideMerge(assistantBase));
   const assistant = Layer.mergeAll(
