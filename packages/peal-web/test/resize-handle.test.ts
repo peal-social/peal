@@ -233,6 +233,12 @@ describe("peal-web <peal-resize-handle> behavioral contract", () => {
     handle.dispatchEvent(new win.KeyboardEvent("keydown", { key: "ArrowLeft" }));
     expect(doc.documentElement.style.getPropertyValue("--peal-sidebar-width")).toBe("232px");
 
+    // Browser navigation chords (Cmd/Alt/Ctrl+Arrow) are never hijacked
+    handle.dispatchEvent(new win.KeyboardEvent("keydown", { key: "ArrowLeft", metaKey: true }));
+    handle.dispatchEvent(new win.KeyboardEvent("keydown", { key: "ArrowLeft", altKey: true }));
+    handle.dispatchEvent(new win.KeyboardEvent("keydown", { key: "ArrowRight", ctrlKey: true }));
+    expect(doc.documentElement.style.getPropertyValue("--peal-sidebar-width")).toBe("232px");
+
     handle.dispatchEvent(new win.MouseEvent("dblclick"));
     expect(doc.documentElement.style.getPropertyValue("--peal-sidebar-width")).toBe("248px");
   });

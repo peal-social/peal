@@ -154,7 +154,7 @@ export const SplitInspector = Html.component({
         h.aside
           .attr("aria-label", h.props.title)
           .class(
-            "mr-2 mb-2 flex w-[var(--peal-inspector-width,420px)] max-w-full shrink-0 flex-col overflow-hidden " +
+            "mr-2 mb-2 flex w-[var(--peal-inspector-width,420px)] min-w-0 shrink flex-col overflow-hidden " +
               "rounded-control border-[0.5px] border-hairline bg-surface-subtle",
           )
           .children(

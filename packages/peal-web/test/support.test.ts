@@ -215,4 +215,88 @@ describe("peal-web Crisp support loader, privacy guards, and SPA sign-out reset"
       globalThis.document.querySelectorAll('script[src="https://client.crisp.chat/l.js"]').length,
     ).toBe(1);
   });
+
+  it("defers identity and preserves resetPending across loading-race user switches (Array & live runtime $crisp)", () => {
+    // Variant A: live non-Array $crisp runtime queue (after l.js evaluated, before session:loaded)
+    installDom(VALID_CRISP_ID);
+    const liveCommands: Array<readonly unknown[]> = [];
+    let onLoaded: (() => void) | undefined;
+    globalThis.window.$crisp = {
+      push: (cmd: readonly unknown[]) => {
+        liveCommands.push(cmd);
+        if (cmd[0] === "on" && cmd[1] === "session:loaded" && typeof cmd[2] === "function") {
+          onLoaded = cmd[2] as () => void;
+        }
+      },
+    };
+
+    // 1. User A clicks Support while loading -> zero PII pushed before session:loaded
+    openSupportChat(personA);
+    expect(liveCommands.some((cmd) => cmd[0] === "set")).toBe(false);
+
+    // 2. User A signs out, then User B signs in and clicks Support BEFORE session:loaded fires
+    forgetCrispConversation();
+    openSupportChat(personB);
+    expect(liveCommands.some((cmd) => cmd[0] === "set")).toBe(false);
+    expect(liveCommands.some((cmd) => cmd[0] === "do" && cmd[1] === "session:reset")).toBe(false);
+
+    // 3. session:loaded fires -> resets previous session FIRST, then identifies User B and opens
+    const beforeLoad = liveCommands.length;
+    onLoaded?.();
+    const onLoadCmds = liveCommands.slice(beforeLoad);
+    const resetIdx = onLoadCmds.findIndex((cmd) => cmd[0] === "do" && cmd[1] === "session:reset");
+    const bobEmailIdx = onLoadCmds.findIndex(
+      (cmd) =>
+        cmd[0] === "set" &&
+        cmd[1] === "user:email" &&
+        Array.isArray(cmd[2]) &&
+        cmd[2][0] === "bob@example.com",
+    );
+    const openIdx = onLoadCmds.findIndex((cmd) => cmd[0] === "do" && cmd[1] === "chat:open");
+    expect(resetIdx).toBeGreaterThanOrEqual(0);
+    expect(bobEmailIdx).toBeGreaterThan(resetIdx);
+    expect(openIdx).toBeGreaterThan(bobEmailIdx);
+    // Alice's email NEVER appeared in $crisp at all
+    expect(
+      liveCommands.some((cmd) => Array.isArray(cmd[2]) && cmd[2][0] === "alice@example.com"),
+    ).toBe(false);
+
+    // 4. Subsequent session:loaded (e.g. emitted after async reset) re-asserts Bob without reopening
+    const beforeSecondLoad = liveCommands.length;
+    onLoaded?.();
+    const secondLoadCmds = liveCommands.slice(beforeSecondLoad);
+    expect(secondLoadCmds).toContainEqual(["set", "user:email", ["bob@example.com"]]);
+    expect(secondLoadCmds).not.toContainEqual(["do", "chat:open"]);
+  });
+
+  it("suppresses mailto fallback on script error after sign-out and clears stale resetPending", () => {
+    const win = installDom(VALID_CRISP_ID);
+    openSupportChat(personA);
+    forgetCrispConversation();
+
+    // Script fails AFTER sign-out -> must NOT navigate to mailto:
+    const script = win.document.querySelector('script[src="https://client.crisp.chat/l.js"]');
+    script?.dispatchEvent(new win.Event("error"));
+    expect(lastAssignedHref).toBeNull();
+
+    // Next user clicks Support and script loads -> opens cleanly without spurious session:reset
+    openSupportChat(personB);
+    const queue = globalThis.window.$crisp as unknown as Array<readonly unknown[]>;
+    const sessionLoadedHook = queue.find((cmd) => cmd[0] === "on" && cmd[1] === "session:loaded");
+    const onLoaded = sessionLoadedHook?.[2] as (() => void) | undefined;
+    const beforeLoad = queue.length;
+    onLoaded?.();
+    const afterLoad = queue.slice(beforeLoad);
+    expect(afterLoad).not.toContainEqual(["do", "session:reset"]);
+    expect(afterLoad).toContainEqual(["set", "user:email", ["bob@example.com"]]);
+    expect(afterLoad).toContainEqual(["do", "chat:open"]);
+
+    // Guarded when location is absent in partial DOM environments
+    Object.defineProperty(globalThis, "location", {
+      value: undefined,
+      configurable: true,
+      writable: true,
+    });
+    expect(() => forgetCrispConversation()).not.toThrow();
+  });
 });

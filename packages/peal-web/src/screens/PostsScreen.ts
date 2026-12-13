@@ -607,6 +607,7 @@ export const PostsScreen = Html.component({
           activeTab: nextTab,
           calView: nextCalView,
           calDate: nextDate,
+          activeCalendarTitle: nextLayout === "calendar" ? $.model.activeCalendarTitle : null,
           display: { ...$.model.display, layout: nextLayout },
           rules: nextRules,
           selectedIds: [],
@@ -623,7 +624,7 @@ export const PostsScreen = Html.component({
     ToggledInspector: ($) => {
       const nextOpen = !$.model.inspectorOpen;
       if (!nextOpen) {
-        return $.evolve({ inspectorOpen: false }).send(
+        return $.evolve({ inspectorOpen: false, activeCalendarTitle: null }).send(
           PostPreviewProvider,
           PostPreviewMessage.Cleared(),
         );
@@ -661,7 +662,8 @@ export const PostsScreen = Html.component({
         : step;
     },
     ClosedComposer: ($) => $.evolve({ composerOpen: false, composerDefaultScheduleAt: null }),
-    CreatedPost: ($, { postId }) => $.evolve({ activeId: postId, errorBanner: null }),
+    CreatedPost: ($, { postId }) =>
+      $.evolve({ activeId: postId, activeCalendarTitle: null, errorBanner: null }),
     ToggledFilterValue: ($, { facet, value }) => {
       const { rows, roster } = extractRowsAndRoster($.queries);
       const rules = [...toggleFilterValue($.model.rules, facet, value)];

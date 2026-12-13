@@ -369,7 +369,7 @@ export const DesktopRail = Html.component({
                       .children(
                         Avatar(h, {
                           key: "rail-user-avatar",
-                          name: authUser.name || authUser.email,
+                          name: authUser.name.trim() || authUser.email,
                           ...(authUser.image === null ? {} : { src: authUser.image }),
                           size: "sm",
                         }),

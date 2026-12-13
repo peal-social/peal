@@ -359,6 +359,9 @@ export const ensureResizeHandleRegistered = (): boolean => {
     };
 
     #onKeyDown = (event: KeyboardEvent): void => {
+      if (event.metaKey || event.ctrlKey || event.altKey) {
+        return;
+      }
       const step = event.shiftKey ? 48 : 16;
       const sign = this.#growDirection === "right" ? 1 : -1;
       if (event.key === "ArrowRight") {

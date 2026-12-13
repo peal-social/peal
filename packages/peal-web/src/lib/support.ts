@@ -63,7 +63,8 @@ let crispState: "idle" | "loading" | "ready" | "failed" = "idle";
 let openWhenReady = false;
 let resetPending = false;
 let listenersRegistered = false;
-let lastUserId: string | null = null;
+let pendingPerson: SupportIdentity | null = null;
+let lastPerson: SupportIdentity | null = null;
 
 /** Resets module-level Crisp state between isolated DOM unit tests. */
 export const resetSupportStateForTests = (): void => {
@@ -71,7 +72,8 @@ export const resetSupportStateForTests = (): void => {
   openWhenReady = false;
   resetPending = false;
   listenersRegistered = false;
-  lastUserId = null;
+  pendingPerson = null;
+  lastPerson = null;
 };
 
 const crispQueue = (): CrispQueue => {
@@ -98,12 +100,8 @@ const closeAndResetCrisp = (): void => {
   pushCrisp("do", "session:reset");
 };
 
-const identifyCrisp = (person: SupportIdentity): void => {
-  if (resetPending || (lastUserId !== null && lastUserId !== person.userId)) {
-    resetPending = false;
-    pushCrisp("do", "session:reset");
-  }
-  lastUserId = person.userId;
+const applyPersonIdentity = (person: SupportIdentity): void => {
+  lastPerson = person;
   pushCrisp("set", "user:email", [person.email]);
   pushCrisp("set", "user:nickname", [person.name]);
   pushCrisp("set", "session:data", [
@@ -140,14 +138,16 @@ export const openSupportChat = (person: SupportIdentity | null): void => {
     return;
   }
 
-  if (person !== null) {
-    identifyCrisp(person);
-  } else if (resetPending) {
-    resetPending = false;
-    pushCrisp("do", "session:reset");
-  }
-
   if (crispState === "ready") {
+    if (person !== null) {
+      if (lastPerson !== null && lastPerson.userId !== person.userId) {
+        pushCrisp("do", "session:reset");
+      }
+      applyPersonIdentity(person);
+    } else if (lastPerson !== null) {
+      lastPerson = null;
+      pushCrisp("do", "session:reset");
+    }
     showCrisp();
     return;
   }
@@ -159,6 +159,10 @@ export const openSupportChat = (person: SupportIdentity | null): void => {
     }
   }
 
+  if (pendingPerson !== null && (person === null || pendingPerson.userId !== person.userId)) {
+    resetPending = true;
+  }
+  pendingPerson = person;
   openWhenReady = true;
   if (crispState === "loading") {
     return;
@@ -176,9 +180,20 @@ export const openSupportChat = (person: SupportIdentity | null): void => {
       crispState = "ready";
       if (resetPending) {
         resetPending = false;
-        openWhenReady = false;
         closeAndResetCrisp();
-        return;
+        if (!openWhenReady) {
+          pendingPerson = null;
+          return;
+        }
+      }
+      if (pendingPerson !== null) {
+        const nextPerson = pendingPerson;
+        pendingPerson = null;
+        applyPersonIdentity(nextPerson);
+      } else if (lastPerson !== null) {
+        // Re-assert active person identity idempotently if Crisp emits a subsequent
+        // `session:loaded` after an inline `session:reset`.
+        applyPersonIdentity(lastPerson);
       }
       if (openWhenReady) {
         openWhenReady = false;
@@ -194,9 +209,14 @@ export const openSupportChat = (person: SupportIdentity | null): void => {
   script.src = CRISP_SCRIPT_URL;
   script.async = true;
   script.addEventListener("error", () => {
+    const shouldFallback = openWhenReady;
     crispState = "failed";
     openWhenReady = false;
-    openSupportFallback();
+    resetPending = false;
+    pendingPerson = null;
+    if (shouldFallback) {
+      openSupportFallback();
+    }
   });
   globalThis.document.head.append(script);
 };
@@ -207,7 +227,8 @@ export const openSupportChat = (person: SupportIdentity | null): void => {
  */
 export const forgetCrispConversation = (): void => {
   openWhenReady = false;
-  lastUserId = null;
+  pendingPerson = null;
+  lastPerson = null;
   if (typeof globalThis.window === "undefined" || typeof globalThis.document === "undefined") {
     return;
   }
@@ -238,7 +259,8 @@ export const forgetCrispConversation = (): void => {
       }
     }
   }
-  const hostLabels = globalThis.location.hostname.split(".");
+  const hostname = typeof globalThis.location === "undefined" ? "" : globalThis.location.hostname;
+  const hostLabels = hostname === "" ? [] : hostname.split(".");
   for (const pair of globalThis.document.cookie.split(";")) {
     const eq = pair.indexOf("=");
     if (eq <= 0) {
