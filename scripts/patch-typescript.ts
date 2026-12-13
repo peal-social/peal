@@ -1,7 +1,6 @@
 // Patches the workspace's TypeScript, tsrs and Oxlint with Effect's language
 // service (effect-tsgo patch), so tsrs, tsc and the editor report Effect's
-// diagnostics, and Oxlint runs the `effecttsgo` rules of
-// oxlint.effect.config.ts.
+// diagnostics, and Oxlint runs the `effecttsgo` rules of oxlint.config.ts.
 //
 // @effect/tsgo ships a build for each TypeScript, tsrs, Oxlint and tsgolint
 // version it supports, and refuses any other. On install (the root package's

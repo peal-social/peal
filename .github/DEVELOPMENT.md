@@ -274,11 +274,11 @@ use `bun check --no-script`) and Oxlint's type-aware rules both run on
 `tsrs`, the Rust TypeScript 7 compiler patched by `@effect/tsgo` with
 Effect's diagnostics built in. Every lint command runs it as
 `effect-tsgo --tsrs-lint oxlint`.
-The packages built on Effect follow `oxlint.effect.config.ts`: Effect's
-`strict` preset, the opt-in `effecttsgo/*` rules, starter `anti-slop/*`
-rules, and Peal's `peal-design/*` rules. To lint one package with those
-rules, run
-`bunx effect-tsgo --tsrs-lint oxlint -c oxlint.effect.config.ts packages/peal-server`.
+The unified `oxlint.config.ts` covers the whole repository in one pass:
+Effect's `strict` preset, opt-in `effecttsgo/*` rules, `effect/*` and
+`effect-ui/*` rules from `devinjameson/effect-traits`, `anti-slop/*` rules,
+and Ultracite rules for non-Effect packages. To lint one package, run
+`bunx effect-tsgo --tsrs-lint oxlint packages/peal-server`.
 
 The server's store suites start a Postgres container for the run and remove
 it at the end (`PEAL_TEST_DATABASE_URL` names another; never the development

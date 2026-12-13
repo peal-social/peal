@@ -26,6 +26,9 @@ carries its own licence, which applies to it instead:
   its own licence.
 - .agents/skills/effect and .agents/skills/tear: third-party agent skills
   vendored under the MIT License, in each folder's LICENSE.
+- .agents/traits and oxlint: reusable Effect and Effect UI traits and Oxlint
+  plugins copied from https://github.com/devinjameson/effect-traits at commit
+  b85cebcae094f12fb21252d480bb024a2ad29349.
 - patches: changes to other projects' packages, each under the licence of
   the package it changes.
 

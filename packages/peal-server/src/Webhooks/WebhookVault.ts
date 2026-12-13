@@ -1,4 +1,5 @@
 import * as Context from "effect/Context";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -154,7 +155,7 @@ export const WebhookVaultLive = Layer.effect(
     return WebhookVault.of({
       issueSecret: (endpointId) =>
         Effect.gen(function* () {
-          const secret = `${secretPrefix}${Buffer.from(crypto.getRandomValues(new Uint8Array(secretBytes))).toString("base64")}`;
+          const secret = `${secretPrefix}${Buffer.from(SecureRandom.randomBytesUnsafe(secretBytes)).toString("base64")}`;
           const secretId = SecretId.make(yield* randomUuid);
           yield* rows.putSecret({
             secretId,
