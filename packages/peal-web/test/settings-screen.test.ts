@@ -5,7 +5,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { Router } from "effect/ui";
-import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
+import { HtmlLocator, HtmlPlay, TestMediaQueries } from "effect/ui/html/testing";
 import { Locator, TestHost } from "effect/ui/testing";
 import type { Belonging } from "peal-domain-access/Workspace/Belonging";
 import { Slug } from "peal-domain-access/Workspace/Slug.id";
@@ -17,6 +17,7 @@ import { EndpointId } from "peal-domain-webhooks/Endpoint/Endpoint.id";
 import { App } from "../src/App.ts";
 import { OfflineAuthCommandsLayer, VerifySessionCommand } from "../src/auth/commands.ts";
 import { AppRoute } from "../src/routes.ts";
+import { DESKTOP_SIDEBAR_QUERY } from "../src/shell/Navigation.ts";
 import { OfflineConnectCommandsLayer } from "../src/sync/connect.ts";
 import { makeWorkspaceRestCommandsLayer } from "../src/sync/rest.ts";
 import { makeTestWorkspaceDomainsLayer } from "../src/sync/workspace-layers.ts";
@@ -430,8 +431,16 @@ describe("SettingsScreen live tabs (General, Members, API keys, Webhooks, Notifi
         yield* Effect.gen(function* () {
           const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
 
-          // 1. General tab: mounts ONLY General streams (zero eager reads for inactive tabs)
-          yield* play.expect(HtmlLocator.role("heading", { name: "Settings" })).toHaveCount(1);
+          // 1. General tab: dedicated Settings shell hides workspace rail/sidebar and mounts ONLY General streams
+          yield* play.expect(HtmlLocator.role("navigation", { name: "Settings" })).toHaveCount(1);
+          yield* play.expect(HtmlLocator.role("link", { name: "Back to app" })).toHaveCount(1);
+          yield* play
+            .expect(HtmlLocator.role("navigation", { name: "Main navigation" }))
+            .toHaveCount(0);
+          yield* play
+            .expect(HtmlLocator.role("navigation", { name: "Workspace navigation" }))
+            .toHaveCount(0);
+          yield* play.expect(HtmlLocator.role("heading", { name: "General" })).toHaveCount(1);
           expect(directoryRequests).toBe(0);
           expect(keysReads).toBe(0);
           expect(webhooksReads).toBe(0);
@@ -446,7 +455,12 @@ describe("SettingsScreen live tabs (General, Members, API keys, Webhooks, Notifi
           // WorkspaceUpdated invalidated AccessUI.Workspaces so switcher refreshes
           expect(workspacesCalls).toBeGreaterThan(beforeWsCalls);
 
-          // Appearance switcher in General tab toggles Light and Dark themes cleanly
+          // 1b. Settings search finds Preferences via "appea" -> Light/Dark theme picker + Customize sidebar dialog
+          const searchInput = HtmlLocator.role("searchbox", { name: "Search settings…" });
+          yield* play.type(searchInput, "appea");
+          yield* play.click(HtmlLocator.role("button", { name: /Preferences/u }));
+          yield* play.expect(HtmlLocator.role("heading", { name: "Preferences" })).toHaveCount(1);
+          yield* play.expect(searchInput).toHaveValue("");
           const lightBtn = HtmlLocator.role("button", { name: "Light" });
           const darkBtn = HtmlLocator.role("button", { name: "Dark" });
           yield* play.click(lightBtn);
@@ -455,6 +469,15 @@ describe("SettingsScreen live tabs (General, Members, API keys, Webhooks, Notifi
           yield* play.click(darkBtn);
           yield* play.expect(darkBtn).toHaveAttribute("aria-pressed", "true");
           yield* play.expect(lightBtn).toHaveAttribute("aria-pressed", "false");
+          yield* play.click(HtmlLocator.role("button", { name: "Customize…" }));
+          yield* play
+            .expect(HtmlLocator.role("dialog", { name: "Customize sidebar" }))
+            .toHaveCount(1);
+          yield* play.click(HtmlLocator.role("button", { name: "Done" }));
+          yield* play
+            .expect(HtmlLocator.role("dialog", { name: "Customize sidebar" }))
+            .toHaveCount(0);
+          expect(directoryRequests).toBe(0);
 
           // 2. Members tab: directory loads lazily, Invite sends inv_-prefixed id, 2-step member removal works
           yield* play.click(HtmlLocator.role("tab", { name: "Members" }));
@@ -574,7 +597,7 @@ describe("SettingsScreen live tabs (General, Members, API keys, Webhooks, Notifi
 
         yield* Effect.gen(function* () {
           const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
-          yield* play.expect(HtmlLocator.role("heading", { name: "Settings" })).toHaveCount(1);
+          yield* play.expect(HtmlLocator.role("heading", { name: "General" })).toHaveCount(1);
 
           // Keys tab renders clear permission notice and hides creation form
           yield* play.click(HtmlLocator.role("tab", { name: "API keys" }));
@@ -594,6 +617,216 @@ describe("SettingsScreen live tabs (General, Members, API keys, Webhooks, Notifi
           Effect.provide([
             TestHost.layer(),
             Router.memory({ routes: AppRoute, url: "/studio/settings" }),
+            makeSignedInAuthLayer(),
+            domains,
+          ]),
+        );
+      }),
+  );
+
+  it.effect(
+    "deep-links ?view=preferences with zero domain reads, supports multi-word search/focus/skip-link, clears search on external URL sync, and flips tab orientation across viewport breakpoints",
+    () =>
+      Effect.gen(function* () {
+        let membersReads = 0;
+        let keysReads = 0;
+        let webhooksReads = 0;
+        let notificationsReads = 0;
+        let billingBilledReads = 0;
+
+        const studio: Belonging = {
+          workspaceId: wsId,
+          name: "North Studio",
+          slug: Schema.decodeSync(Slug)("studio"),
+          role: "owner",
+          twoStepRequired: false,
+        };
+
+        const domains = makeTestWorkspaceDomainsLayer({
+          accessClient: {
+            Workspaces: () => Effect.succeed({ workspaces: [studio] }),
+            BySlug: () => Effect.succeed(studio),
+            Members: {
+              snapshot: () => {
+                membersReads += 1;
+                return Effect.succeed({
+                  state: {
+                    name: studio.name,
+                    slug: "studio",
+                    members: { [userId]: "owner" },
+                    invitations: {},
+                    twoStepRequired: false,
+                  },
+                  cursor: 1,
+                });
+              },
+              watch: () => Stream.never,
+            },
+            Keys: {
+              snapshot: () => {
+                keysReads += 1;
+                return Effect.succeed({ state: { keys: {} }, cursor: 1 });
+              },
+              watch: () => Stream.never,
+            },
+          },
+          webhooksClient: {
+            Endpoints: {
+              snapshot: () => {
+                webhooksReads += 1;
+                return Effect.succeed({ state: { endpoints: {} }, cursor: 1 });
+              },
+              watch: () => Stream.never,
+            },
+          },
+          notificationsClient: {
+            Choices: {
+              snapshot: () => {
+                notificationsReads += 1;
+                return Effect.succeed({
+                  state: { email: defaultEmail, everyPost: false },
+                  cursor: 1,
+                });
+              },
+              watch: () => Stream.never,
+            },
+          },
+          billingClient: {
+            Billed: {
+              snapshot: () => {
+                billingBilledReads += 1;
+                return Effect.succeed({ state: { customerId: wsId }, cursor: 1 });
+              },
+              watch: () => Stream.never,
+            },
+          },
+        });
+
+        yield* Effect.gen(function* () {
+          yield* TestMediaQueries.set(DESKTOP_SIDEBAR_QUERY, true);
+          const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
+
+          // 1. Direct deep-link ?view=preferences mounts zero domain streams (including AccessUI.Members)
+          yield* play.expect(HtmlLocator.role("heading", { name: "Preferences" })).toHaveCount(1);
+          expect(membersReads).toBe(0);
+          expect(keysReads).toBe(0);
+          expect(webhooksReads).toBe(0);
+          expect(notificationsReads).toBe(0);
+          expect(billingBilledReads).toBe(0);
+
+          // 2. "View shortcuts" opens the Keyboard shortcuts dialog cleanly
+          yield* play.click(HtmlLocator.role("button", { name: "View shortcuts" }));
+          yield* play
+            .expect(HtmlLocator.role("dialog", { name: "Keyboard shortcuts" }))
+            .toHaveCount(1);
+          yield* play.click(HtmlLocator.role("button", { name: "Close" }));
+          yield* play
+            .expect(HtmlLocator.role("dialog", { name: "Keyboard shortcuts" }))
+            .toHaveCount(0);
+
+          // 3. "Skip to content" focuses <main> and <nav aria-label="Settings"> sits outside <main>
+          yield* play
+            .expect(
+              Locator.inside(
+                HtmlLocator.role("main"),
+                HtmlLocator.role("navigation", { name: "Settings" }),
+              ),
+            )
+            .toHaveCount(0);
+          yield* play.click(HtmlLocator.role("link", { name: "Skip to content" }));
+          yield* play.expect(HtmlLocator.role("main")).toBeFocused();
+
+          // 4. Desktop vs narrow viewport toggles tablist orientation (vertical <-> horizontal)
+          const tablist = HtmlLocator.role("tablist", { name: "Settings" });
+          yield* play.expect(tablist).toHaveAttributes({
+            "aria-orientation": "vertical",
+            "data-orientation": "vertical",
+          });
+          yield* TestMediaQueries.set(DESKTOP_SIDEBAR_QUERY, false);
+          yield* TestHost.settle;
+          yield* play.expect(tablist).toHaveAttribute("data-orientation", "horizontal");
+          yield* TestMediaQueries.set(DESKTOP_SIDEBAR_QUERY, true);
+          yield* TestHost.settle;
+          yield* play.expect(tablist).toHaveAttributes({
+            "aria-orientation": "vertical",
+            "data-orientation": "vertical",
+          });
+
+          // 5. Switch to General, verify empty/whitespace Enter does NOT jump back to Preferences
+          yield* play.click(HtmlLocator.role("tab", { name: "General" }));
+          yield* play.expect(HtmlLocator.role("heading", { name: "General" })).toHaveCount(1);
+          expect(membersReads).toBe(1);
+
+          const searchInput = HtmlLocator.role("searchbox", { name: "Search settings…" });
+          const searchForm = Locator.inside(
+            HtmlLocator.role("navigation", { name: "Settings" }),
+            Locator.tag("form"),
+          );
+          yield* play.fire(searchForm, "submit");
+          yield* play.expect(HtmlLocator.role("heading", { name: "General" })).toHaveCount(1);
+
+          // Whitespace-only input reveals Clear search, ignores Enter submit, and clears on Escape
+          yield* play.type(searchInput, "   ");
+          yield* play.expect(HtmlLocator.role("button", { name: "Clear search" })).toHaveCount(1);
+          yield* play.fire(searchForm, "submit");
+          yield* play.expect(HtmlLocator.role("heading", { name: "General" })).toHaveCount(1);
+          yield* play.keydown(searchInput, "Escape");
+          yield* play.expect(searchInput).toHaveValue("");
+          yield* play.expect(searchInput).toBeFocused();
+
+          // 6. Unmatched query announces live status; clicking Clear search restores focus to searchbox
+          yield* play.type(searchInput, "zzzznotfound");
+          yield* play
+            .expect(
+              Locator.inside(
+                HtmlLocator.role("navigation", { name: "Settings" }),
+                HtmlLocator.role("status"),
+              ),
+            )
+            .toHaveText("No matching settings.");
+          yield* play.click(HtmlLocator.role("button", { name: "Clear search" }));
+          yield* play.expect(searchInput).toHaveValue("");
+          yield* play.expect(searchInput).toBeFocused();
+
+          // 7. Multi-word query ("dark theme") matches Preferences; Enter submits, clears search, and focuses <main>
+          yield* play.type(searchInput, "dark theme");
+          yield* play
+            .expect(HtmlLocator.role("region", { name: "Matching settings" }))
+            .toHaveCount(1);
+          yield* play.expect(HtmlLocator.role("button", { name: /Preferences/u })).toHaveCount(1);
+          yield* play.fire(searchForm, "submit");
+          yield* play.expect(HtmlLocator.role("heading", { name: "Preferences" })).toHaveCount(1);
+          yield* play.expect(searchInput).toHaveValue("");
+          yield* play.expect(HtmlLocator.role("main")).toBeFocused();
+
+          // Active tab search result exposes aria-current="page"; multi-word hyphenated query ("two step") matches General
+          yield* play.type(searchInput, "dark");
+          yield* play
+            .expect(HtmlLocator.role("button", { name: /Preferences/u }))
+            .toHaveAttribute("aria-current", "page");
+          yield* play.type(searchInput, "two step");
+          yield* play.click(HtmlLocator.role("button", { name: /General/u }));
+          yield* play.expect(HtmlLocator.role("heading", { name: "General" })).toHaveCount(1);
+          yield* play.expect(HtmlLocator.role("main")).toBeFocused();
+
+          // 8. External URL navigation via Router syncs activeTab and resets stale search query
+          yield* play.type(searchInput, "webhooks");
+          const router = yield* Router.Router;
+          yield* router.push(
+            AppRoute.WorkspaceSettings({
+              params: { workspace: "studio" },
+              search: { view: "notifications" },
+            }),
+          );
+          yield* TestHost.settle;
+          yield* play.expect(HtmlLocator.role("heading", { name: "Notifications" })).toHaveCount(1);
+          yield* play.expect(searchInput).toHaveValue("");
+          expect(notificationsReads).toBe(1);
+        }).pipe(
+          Effect.provide([
+            TestHost.layer(),
+            TestMediaQueries.layer,
+            Router.memory({ routes: AppRoute, url: "/studio/settings?view=preferences" }),
             makeSignedInAuthLayer(),
             domains,
           ]),
