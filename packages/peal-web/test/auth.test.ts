@@ -304,9 +304,11 @@ describe("peal-web render-first auth, session hints, refusal cleanup, and LoginS
         expect(calledPaths).toEqual(["/api/auth/sign-out"]);
 
         // Active impersonated session verification (no prior user switch) preserves pending OAuth context,
-        // while cross-tab SwitchedUser clears pending OAuth context via VerifySessionCommand(purgeUserId)
+        // while cross-tab SwitchedUser -> Authenticated(sampleUser) clears it solely via VerifySessionCommand(purgeUserId)
         clearSessionHint();
         window.sessionStorage.setItem(PENDING_OAUTH_STORAGE_KEY, '{"workspaceSlug":"studio"}');
+        let releaseSwitchFetch: (() => void) | null = null;
+        let pendingDuringSwitchFetch: string | null | undefined = undefined;
         let sessionCalls = 0;
         const impersonatedFetch: typeof fetch = async (input) => {
           const url = requestUrlOf(input);
@@ -321,7 +323,18 @@ describe("peal-web render-first auth, session hints, refusal cleanup, and LoginS
                 { status: 200, headers: { "content-type": "application/json" } },
               );
             }
-            return new Response("null", { status: 401 });
+            // Capture pending OAuth value BEFORE Verified(Authenticated) runs (PurgeAuthCacheCommand is never called here)
+            pendingDuringSwitchFetch = window.sessionStorage.getItem(PENDING_OAUTH_STORAGE_KEY);
+            await new Promise<void>((resolve) => {
+              releaseSwitchFetch = resolve;
+            });
+            return new Response(
+              JSON.stringify({
+                session: { impersonatedBy: null },
+                user: sampleUser,
+              }),
+              { status: 200, headers: { "content-type": "application/json" } },
+            );
           }
           return new Response("{}", { status: 200 });
         };
@@ -347,9 +360,12 @@ describe("peal-web render-first auth, session hints, refusal cleanup, and LoginS
               }),
             }),
           );
-          yield* play
-            .expect(HtmlLocator.role("heading", { name: "Sign in to Peal" }))
-            .toHaveText("Sign in to Peal");
+          yield* play.expect(HtmlLocator.role("status")).toHaveText("Opening workspace…");
+          expect(pendingDuringSwitchFetch).toBeNull();
+          expect(window.sessionStorage.getItem(PENDING_OAUTH_STORAGE_KEY)).toBeNull();
+          releaseSwitchFetch?.();
+          yield* play.expect(HtmlLocator.role("heading", { name: "Posts" })).toHaveText("Posts");
+          expect(readSessionHint()?.user.id).toBe(sampleUser.id);
           expect(window.sessionStorage.getItem(PENDING_OAUTH_STORAGE_KEY)).toBeNull();
         }).pipe(
           Effect.provide([
