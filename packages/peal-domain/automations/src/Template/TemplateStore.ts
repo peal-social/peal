@@ -3,6 +3,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { AutomationKind } from "../RuleSpec.ts";
@@ -216,7 +217,7 @@ export const materializeTemplateSpec = <T, O extends Readonly<Record<string, unk
   value: T,
   overrides: O,
 ): unknown => {
-  if (typeof value === "string") {
+  if (Predicate.isString(value)) {
     // Exact full-string placeholder preserves non-string override types (e.g. numbers/arrays)
     const exact = /^\{\{\s*([a-zA-Z0-9_.-]+)\s*\}\}$/u.exec(value);
     if (exact?.[1] !== undefined && Object.hasOwn(overrides, exact[1])) {
@@ -225,15 +226,15 @@ export const materializeTemplateSpec = <T, O extends Readonly<Record<string, unk
     return value.replaceAll(/\{\{\s*([a-zA-Z0-9_.-]+)\s*\}\}/gu, (match, key: string) => {
       if (!Object.hasOwn(overrides, key)) return match;
       const v = overrides[key];
-      if (typeof v === "string") return v;
-      if (typeof v === "number" || typeof v === "boolean") return String(v);
+      if (Predicate.isString(v)) return v;
+      if (Predicate.isNumber(v) || Predicate.isBoolean(v)) return String(v);
       return match;
     });
   }
   if (Array.isArray(value)) {
     return value.map((item) => materializeTemplateSpec(item, overrides));
   }
-  if (typeof value === "object" && value !== null) {
+  if (Predicate.isObject(value)) {
     return Object.fromEntries(
       Object.entries(value).map(([k, v]) => [k, materializeTemplateSpec(v, overrides)]),
     );

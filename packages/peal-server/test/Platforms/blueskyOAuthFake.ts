@@ -1,4 +1,5 @@
 import { createHash, createPublicKey, verify } from "node:crypto";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import type { Handler, Incoming, Reply } from "./fakeServers.ts";
 
@@ -159,7 +160,7 @@ export const fakeOAuthWorld = (
       return fields.get("client_assertion") === null ? null : false;
     const assertion = jwtOf(fields.get("client_assertion") ?? "");
     if (assertion === null) return false;
-    const kid = typeof assertion.header["kid"] === "string" ? assertion.header["kid"] : null;
+    const kid = Predicate.isString(assertion.header["kid"]) ? assertion.header["kid"] : null;
     const key = (kid === null ? undefined : options.clientKeys?.[kid]) ?? options.clientKey;
     return fields.get("client_assertion_type") ===
       "urn:ietf:params:oauth:client-assertion-type:jwt-bearer" &&

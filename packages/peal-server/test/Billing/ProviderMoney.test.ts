@@ -7,6 +7,7 @@ import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
 import { Contracts } from "peal-domain-billing/Contract/Contracts.external";
 import { Payments } from "peal-domain-billing/Payments.external";
 import { outcomeOf } from "../../src/Billing/ProviderOutcome.ts";
@@ -57,7 +58,7 @@ const standIn = async (routes: Record<string, Answer | ((taken: Taken) => Answer
                 },
               },
             }
-          : typeof route === "function"
+          : Predicate.isFunction(route)
             ? route(one)
             : route;
       response.statusCode = answer.status ?? 200;

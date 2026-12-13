@@ -1,5 +1,6 @@
 import * as HttpApi from "effect/http-api/HttpApi";
 import type * as HttpApiGroup from "effect/http-api/HttpApiGroup";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import type * as SchemaAST from "effect/SchemaAST";
 import { isOpenApiNode, type OpenApiNode, type OpenApiValue } from "./OpenApiShape.ts";
@@ -74,8 +75,10 @@ const checksOf = (
 ): ReadonlyArray<{ readonly annotations?: Schema.Annotations.Filter | undefined }> =>
   "checks" in ast && Array.isArray(ast.checks) ? ast.checks : [];
 
-const descriptionOf = (ast: SchemaAST.AST): string | undefined =>
-  typeof ast.annotations?.["description"] === "string" ? ast.annotations["description"] : undefined;
+const descriptionOf = (ast: SchemaAST.AST): string | undefined => {
+  const description = ast.annotations?.["description"];
+  return Predicate.isString(description) ? description : undefined;
+};
 
 const applyBounds = (state: MutableLimitState, bounds: typeof BoundsPayload.Type): void => {
   if (bounds.minimum !== undefined) state.minimum = bounds.minimum;

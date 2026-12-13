@@ -708,4 +708,4 @@ export const TokenText = Schema.Union([
 
 /** A token's text, whichever way the SDK gave it. */
 export const reveal = (value: string | Redacted.Redacted<string>): string =>
-  typeof value === "string" ? value : Redacted.value(value);
+  Predicate.isString(value) ? value : Redacted.value(value);

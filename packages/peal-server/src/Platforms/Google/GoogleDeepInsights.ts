@@ -5,6 +5,7 @@ import {
 import { queryReports } from "@distilled.cloud/gcp/youtubeAnalytics_v2";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { maxCount } from "peal-domain-analytics/Metrics";
 import type { Range } from "peal-domain-analytics/Range";
@@ -51,16 +52,16 @@ type CellValue = typeof CellValueSchema.Type | undefined;
 const decodeCellValue = Schema.decodeUnknownOption(CellValueSchema);
 
 const intOf = (value: CellValue): number | null =>
-  typeof value === "number" && Number.isFinite(value)
+  Predicate.isNumber(value) && Number.isFinite(value)
     ? Math.min(Math.max(0, Math.round(value)), maxCount)
-    : typeof value === "string" && /^\d{1,12}$/u.test(value)
+    : Predicate.isString(value) && /^\d{1,12}$/u.test(value)
       ? Math.min(Number(value), maxCount)
       : null;
 
 const numOf = (value: CellValue): number | null =>
-  typeof value === "number" && Number.isFinite(value) ? Math.round(value * 10_000) / 10_000 : null;
+  Predicate.isNumber(value) && Number.isFinite(value) ? Math.round(value * 10_000) / 10_000 : null;
 
-const strOf = (value: CellValue): string | null => (typeof value === "string" ? value : null);
+const strOf = (value: CellValue): string | null => (Predicate.isString(value) ? value : null);
 
 const sumGiven = (values: ReadonlyArray<number | null>): number | null =>
   values.some((each) => each !== null)

@@ -2,6 +2,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import {
   defaultAutocompleteLimit,
@@ -100,21 +101,21 @@ const validateFieldValue = (
 ): Effect.Effect<CustomFieldValue, InvalidRequest> => {
   switch (definition.type) {
     case "text":
-      return typeof value === "string"
+      return Predicate.isString(value)
         ? Effect.succeed(value)
         : Effect.fail(invalid("value", `Custom field "${definition.slug}" requires a string.`));
     case "number":
-      return typeof value === "number" && Number.isFinite(value)
+      return Predicate.isNumber(value) && Number.isFinite(value)
         ? Effect.succeed(value)
         : Effect.fail(
             invalid("value", `Custom field "${definition.slug}" requires a finite number.`),
           );
     case "boolean":
-      return typeof value === "boolean"
+      return Predicate.isBoolean(value)
         ? Effect.succeed(value)
         : Effect.fail(invalid("value", `Custom field "${definition.slug}" requires a boolean.`));
     case "date": {
-      if (typeof value !== "string" || Number.isNaN(Date.parse(value))) {
+      if (!Predicate.isString(value) || Number.isNaN(Date.parse(value))) {
         return Effect.fail(
           invalid(
             "value",
@@ -125,7 +126,7 @@ const validateFieldValue = (
       return Effect.succeed(value);
     }
     case "select": {
-      if (typeof value !== "string" || !definition.options.includes(value)) {
+      if (!Predicate.isString(value) || !definition.options.includes(value)) {
         return Effect.fail(
           invalid(
             "value",

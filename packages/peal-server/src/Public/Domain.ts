@@ -1,6 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Headers from "effect/http/Headers";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import * as SchemaIssue from "effect/SchemaIssue";
 import {
@@ -91,7 +92,7 @@ export const answer =
   ): Effect.Effect<A, Produced<Map[keyof Map]> | CommonError, R> =>
     Effect.catch(self, (error): Effect.Effect<never, Produced<Map[keyof Map]> | CommonError> => {
       const tagged = error as { readonly _tag?: unknown };
-      if (typeof tagged._tag !== "string") return Effect.die(error);
+      if (!Predicate.isString(tagged._tag)) return Effect.die(error);
       const mapping = map[tagged._tag];
       if (mapping !== undefined) {
         if ("fields" in mapping) {
@@ -162,7 +163,7 @@ const digest = (...parts: ReadonlyArray<string>): Effect.Effect<string> =>
 /** A JSON text of a value with its keys sorted, so two equal requests read the same. */
 export const canonical = <T>(value: T): string =>
   JSON.stringify(value, (_, inner) =>
-    inner !== null && typeof inner === "object" && !Array.isArray(inner)
+    Predicate.isObject(inner)
       ? Object.fromEntries(Object.entries(inner).toSorted(([a], [b]) => a.localeCompare(b)))
       : inner,
   );
@@ -254,10 +255,8 @@ export const issuesOf = (error: Schema.SchemaError, path: ReadonlyArray<string |
         ...path,
         ...(issue.path ?? []).map((segment) => {
           const key: PropertyKey =
-            typeof segment === "object" && segment !== null && "key" in segment
-              ? segment.key
-              : segment;
-          return typeof key === "number" ? key : String(key);
+            Predicate.isObjectKeyword(segment) && "key" in segment ? segment.key : segment;
+          return Predicate.isNumber(key) ? key : String(key);
         }),
       ],
     }));

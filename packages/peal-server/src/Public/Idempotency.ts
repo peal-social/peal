@@ -9,6 +9,7 @@ import * as Cookies from "effect/http/Cookies";
 import type { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
 import * as Schedule from "effect/Schedule";
 import { retentionPeriods } from "peal-contract/data-processing";
 import { Replay, type ReplayRule } from "peal-contract/Replay";
@@ -269,11 +270,7 @@ const parseRequestBody = (raw: string): ParsedBody => {
   if (trimmed === "") return { canonicalBody: "", isValidateOnly: false };
   try {
     const parsed: unknown = JSON.parse(trimmed);
-    const isValidateOnly =
-      parsed !== null &&
-      typeof parsed === "object" &&
-      !Array.isArray(parsed) &&
-      (parsed as { readonly validateOnly?: unknown }).validateOnly === true;
+    const isValidateOnly = Predicate.isObject(parsed) && parsed["validateOnly"] === true;
     return { canonicalBody: canonical(parsed), isValidateOnly };
   } catch {
     return { canonicalBody: raw, isValidateOnly: false };

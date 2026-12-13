@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
+import * as Predicate from "effect/Predicate";
 import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
 import { UserId } from "peal-domain-shared/User.id";
 import { Auth } from "./Auth.ts";
@@ -58,15 +59,15 @@ interface StaffUserRow {
 }
 
 const isoOf = (value: Date | string | null | undefined): string | null =>
-  value instanceof Date ? value.toISOString() : typeof value === "string" ? value : null;
+  value instanceof Date ? value.toISOString() : Predicate.isString(value) ? value : null;
 
 /** One account as the search lists it. */
 const summaryOf = (row: StaffUserRow) => ({
   userId: String(row.id),
-  name: typeof row.name === "string" ? row.name : null,
-  email: typeof row.email === "string" ? row.email : null,
+  name: Predicate.isString(row.name) ? row.name : null,
+  email: Predicate.isString(row.email) ? row.email : null,
   emailVerified: row.emailVerified === true,
-  role: typeof row.role === "string" ? row.role : null,
+  role: Predicate.isString(row.role) ? row.role : null,
   banned: row.banned === true,
   createdAt: isoOf(row.createdAt),
 });
@@ -162,7 +163,7 @@ const user = staffOnly(
     return answer(200, {
       ...summaryOf(row),
       twoStepEnabled: row["twoFactorEnabled"] === true,
-      banReason: typeof row["banReason"] === "string" ? row["banReason"] : null,
+      banReason: Predicate.isString(row["banReason"]) ? row["banReason"] : null,
       banExpiresAt: isoOf(row["banExpires"]),
       signInMethods: accounts.map((account) =>
         account.providerId === "credential" ? "password" : account.providerId,

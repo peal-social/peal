@@ -2,6 +2,7 @@ import * as Domain from "@alchemy.run/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
 import { type ContentType, formats, type Kind } from "peal-domain-media/Asset/Format";
 import { keyOf } from "peal-domain-media/Asset/Key";
 import { MemberApi as MediaApi } from "peal-domain-media/MemberApi.api";
@@ -63,7 +64,7 @@ const workspaceOf = (actor: Actor): WorkspaceId | undefined =>
   actor._tag === "Member" ? actor.workspaceId : undefined;
 
 const tagOf = (cause: unknown): string | undefined =>
-  typeof cause === "object" && cause !== null && "_tag" in cause ? String(cause._tag) : undefined;
+  Predicate.hasProperty(cause, "_tag") ? String(cause._tag) : undefined;
 
 /** The files over media's member client (in process, its actor named per call) and the bucket's {@link StoredFiles}. */
 export const GeneratedFilesLive = Layer.effect(

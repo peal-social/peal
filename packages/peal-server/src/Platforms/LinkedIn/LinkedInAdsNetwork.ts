@@ -41,6 +41,7 @@ import * as Config from "effect/Config";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import type {
@@ -112,8 +113,8 @@ interface CreatedEntityResponse {
 
 const createdIdOf = (res: CreatedEntityResponse): string => {
   const raw = res.xRestliId ?? res.id;
-  if (typeof raw === "string") return urnIdOf(raw);
-  if (typeof raw === "number") return String(raw);
+  if (Predicate.isString(raw)) return urnIdOf(raw);
+  if (Predicate.isNumber(raw)) return String(raw);
   return "";
 };
 
@@ -237,7 +238,7 @@ const toLinkedInMoney = (minorUnits: number, currency: string) => ({
 
 const minorUnitsOfDecimal = (raw: string | number | undefined): number => {
   if (raw === undefined) return 0;
-  const num = typeof raw === "number" ? raw : Number(raw);
+  const num = Predicate.isNumber(raw) ? raw : Number(raw);
   return Number.isFinite(num) ? Math.ceil(num * 100) : 0;
 };
 

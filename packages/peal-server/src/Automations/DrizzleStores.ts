@@ -3,6 +3,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import {
@@ -648,10 +649,9 @@ export const DrizzleContacts = <E, R>(url: Url<E, R>) =>
             return {
               contactId: first.contactId,
               tags: Array.isArray(first.tags) ? (first.tags as ReadonlyArray<string>) : [],
-              fields:
-                first.fields !== null && typeof first.fields === "object"
-                  ? (first.fields as Record<string, string | number | boolean | null>)
-                  : {},
+              fields: Predicate.isObjectOrArray(first.fields)
+                ? (first.fields as Record<string, string | number | boolean | null>)
+                : {},
               socialAccountId: first.socialAccountId,
               conversationId: first.conversationId,
               platform: first.platform,

@@ -12,6 +12,7 @@ import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Metric from "effect/Metric";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { Deprecation, type DeprecationNotice } from "peal-contract/Deprecation";
 import { errorsByTag, generalErrorOf } from "peal-contract/ErrorCatalogue";
@@ -129,9 +130,11 @@ export const enveloped = (
     read !== undefined && read["message"] === ""
       ? Object.fromEntries(Object.entries(read).filter(([key]) => key !== "message"))
       : read;
-  const tag = typeof body?.["_tag"] === "string" ? body["_tag"] : undefined;
+  const rawTag = body?.["_tag"];
+  const tag = Predicate.isString(rawTag) ? rawTag : undefined;
   const known = tag === undefined ? undefined : catalogue.get(tag);
   const entry = known ?? (tag === undefined ? generalErrorOf(response.status) : undefined);
+  const rawMessage = body?.["message"];
   const envelope =
     entry === undefined
       ? {
@@ -146,9 +149,7 @@ export const enveloped = (
           _tag: entry.tag,
           code: entry.code,
           message:
-            typeof body?.["message"] === "string" && known !== undefined
-              ? body["message"]
-              : entry.message,
+            Predicate.isString(rawMessage) && known !== undefined ? rawMessage : entry.message,
           requestId,
         };
   return HttpServerResponse.jsonUnsafe(envelope, {
@@ -159,10 +160,9 @@ export const enveloped = (
 
 /** The router's failure for an address no route answers. */
 const isRouteNotFound = (cause: unknown): boolean =>
-  typeof cause === "object" &&
-  cause !== null &&
-  (cause as { readonly _tag?: unknown })._tag === "HttpServerError" &&
-  (cause as { readonly reason?: { readonly _tag?: unknown } }).reason?._tag === "RouteNotFound";
+  Predicate.isTagged(cause, "HttpServerError") &&
+  Predicate.hasProperty(cause, "reason") &&
+  Predicate.isTagged(cause.reason, "RouteNotFound");
 
 /** What the answers read of the contract, worked out on the first request. */
 let read:

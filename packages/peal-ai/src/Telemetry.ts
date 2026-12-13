@@ -5,6 +5,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Metric from "effect/Metric";
+import * as Predicate from "effect/Predicate";
 import * as Stream from "effect/Stream";
 
 /** Bounded AI task label for GenAI metrics and spans (never prompts or completions). */
@@ -45,13 +46,8 @@ const boundModel = (model: string): string => model.trim().slice(0, 64) || "unkn
 
 const errorTagOf = (cause: Cause.Cause<unknown>): string => {
   const error = Cause.squash(cause);
-  if (
-    typeof error === "object" &&
-    error !== null &&
-    "_tag" in error &&
-    typeof (error as { readonly _tag?: unknown })._tag === "string"
-  ) {
-    return (error as { readonly _tag: string })._tag.slice(0, 64);
+  if (Predicate.hasProperty(error, "_tag") && Predicate.isString(error._tag)) {
+    return error._tag.slice(0, 64);
   }
   if (error instanceof Error && error.name !== "") {
     return error.name.slice(0, 64);
@@ -74,21 +70,17 @@ interface UsagePayload {
 }
 
 const extractUsage = (usage: UsagePayload | undefined): TokenUsage => {
-  if (typeof usage !== "object" || usage === null) {
+  if (!Predicate.isObjectKeyword(usage)) {
     return { inputTokens: 0, outputTokens: 0 };
   }
-  const input =
-    typeof usage.inputTokens === "number"
-      ? usage.inputTokens
-      : typeof usage.inputTokens?.total === "number"
-        ? usage.inputTokens.total
-        : 0;
-  const output =
-    typeof usage.outputTokens === "number"
-      ? usage.outputTokens
-      : typeof usage.outputTokens?.total === "number"
-        ? usage.outputTokens.total
-        : 0;
+  const inputTotal = Predicate.isNumber(usage.inputTokens)
+    ? usage.inputTokens
+    : usage.inputTokens?.total;
+  const input = Predicate.isNumber(inputTotal) ? inputTotal : 0;
+  const outputTotal = Predicate.isNumber(usage.outputTokens)
+    ? usage.outputTokens
+    : usage.outputTokens?.total;
+  const output = Predicate.isNumber(outputTotal) ? outputTotal : 0;
   return {
     inputTokens: Number.isFinite(input) && input > 0 ? input : 0,
     outputTokens: Number.isFinite(output) && output > 0 ? output : 0,
@@ -166,7 +158,7 @@ export const instrumentLanguageModel = (
       const durationMs = Math.max(0, ended - started);
       if (Exit.isSuccess(exit)) {
         const usage = extractUsage(
-          typeof exit.value === "object" && exit.value !== null && "usage" in exit.value
+          Predicate.isObjectKeyword(exit.value) && "usage" in exit.value
             ? exit.value.usage
             : undefined,
         );
@@ -228,7 +220,7 @@ export const instrumentLanguageModel = (
         return model.streamText(options).pipe(
           Stream.tap((part) => {
             const usage = extractUsage(
-              typeof part === "object" && part !== null && "usage" in part ? part.usage : undefined,
+              Predicate.isObjectKeyword(part) && "usage" in part ? part.usage : undefined,
             );
             if (usage.inputTokens > 0) inputTokens = usage.inputTokens;
             if (usage.outputTokens > 0) outputTokens = usage.outputTokens;

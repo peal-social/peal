@@ -23,6 +23,7 @@ import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { maxCount, type SocialAccountDay } from "peal-domain-analytics/Metrics";
 import type { Platform } from "peal-domain-analytics/Platform";
@@ -140,7 +141,7 @@ const metaInstant = (raw: string | undefined): DateTime.Utc | null => {
 
 /** A count Meta gave, bounded; null where it gave none. */
 const countOf = (value: Schema.Json | undefined): number | null =>
-  typeof value === "number" && Number.isFinite(value) && value >= 0
+  Predicate.isNumber(value) && Number.isFinite(value) && value >= 0
     ? Math.min(Math.round(value), maxCount)
     : null;
 

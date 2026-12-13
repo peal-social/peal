@@ -78,7 +78,7 @@ export const sdkFailureOf = (cause: unknown): SdkFailure => {
     const noAnswer = noAnswerOf(cause);
     return noAnswer === undefined ? unsent : { _tag: "NoAnswer", noAnswer };
   }
-  if (!Predicate.hasProperty(cause, "_tag") || typeof cause._tag !== "string") return unsent;
+  if (!Predicate.hasProperty(cause, "_tag") || !Predicate.isString(cause._tag)) return unsent;
   const tag = cause._tag;
   if (tag.endsWith("ParseError")) return { _tag: "Unreadable" };
   const fields = Option.getOrElse(

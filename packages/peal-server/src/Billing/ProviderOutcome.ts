@@ -30,10 +30,10 @@ export const ProviderOutcome = Schema.Union([
 export type ProviderOutcome = typeof ProviderOutcome.Type;
 
 const tagOf = (cause: unknown): string =>
-  Predicate.hasProperty(cause, "_tag") && typeof cause._tag === "string" ? cause._tag : "unknown";
+  Predicate.hasProperty(cause, "_tag") && Predicate.isString(cause._tag) ? cause._tag : "unknown";
 
 const codeOf = (cause: unknown): string | undefined =>
-  Predicate.hasProperty(cause, "code") && typeof cause.code === "string" ? cause.code : undefined;
+  Predicate.hasProperty(cause, "code") && Predicate.isString(cause.code) ? cause.code : undefined;
 
 /**
  * Sorts an error of the provider's SDK. `refusals` are the codes of an

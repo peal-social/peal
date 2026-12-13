@@ -1,3 +1,4 @@
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 // What the server reads of the payment provider's events, and nothing more:
@@ -8,7 +9,7 @@ import * as Schema from "effect/Schema";
 const Ref = Schema.Union([Schema.NonEmptyString, Schema.Struct({ id: Schema.NonEmptyString })]);
 
 /** The id of a {@link Ref}. */
-export const idOf = (ref: typeof Ref.Type): string => (typeof ref === "string" ? ref : ref.id);
+export const idOf = (ref: typeof Ref.Type): string => (Predicate.isString(ref) ? ref : ref.id);
 
 const Metadata = Schema.Record(Schema.String, Schema.String).pipe(
   Schema.NullOr,

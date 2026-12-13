@@ -50,11 +50,11 @@ export const asArray = <T>(value: T): ReadonlyArray<WireRecord> =>
   Array.isArray(value) ? value.map(asRecord) : [];
 
 export const strOf = (value: WireValue, fallback = ""): string =>
-  typeof value === "string" ? value : typeof value === "number" ? String(value) : fallback;
+  Predicate.isString(value) ? value : Predicate.isNumber(value) ? String(value) : fallback;
 
 export const numOf = (value: WireValue, fallback = 0): number => {
-  if (typeof value === "number" && Number.isFinite(value)) return value;
-  if (typeof value === "string") {
+  if (Predicate.isNumber(value) && Number.isFinite(value)) return value;
+  if (Predicate.isString(value)) {
     const parsed = Number(value);
     return Number.isFinite(parsed) ? parsed : fallback;
   }
@@ -80,8 +80,8 @@ export const toSdkReadError = (
   if (noAnswer !== undefined) {
     return NetworkUnavailable.make({ code: noAnswer.reason ?? "noAnswer", retryAfterMillis: null });
   }
-  if (typeof cause === "object" && cause !== null && "_tag" in cause) {
-    const tag = String((cause as { readonly _tag: unknown })._tag);
+  if (Predicate.hasProperty(cause, "_tag")) {
+    const tag = String(cause._tag);
     const custom = onTag?.(tag, cause);
     if (custom !== undefined) return custom;
     if (tag === "Unauthorized") return TokenRejected.make({});

@@ -2,6 +2,7 @@ import * as ResponseValidation from "@distilled.cloud/core/response-validation";
 import * as Telegram from "@distilled.cloud/telegram/telegram";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import type {
   Attached,
@@ -326,7 +327,7 @@ export const telegramAdapter = (settings: TelegramSettings) =>
         const form = streamedForm(
           Object.entries(fields).map(([name, value]) => ({
             name,
-            value: typeof value === "string" ? value : JSON.stringify(value),
+            value: Predicate.isString(value) ? value : JSON.stringify(value),
           })),
           parts.map(({ name, file }) => ({
             name,

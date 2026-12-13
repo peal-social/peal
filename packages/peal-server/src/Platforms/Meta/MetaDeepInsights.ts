@@ -9,6 +9,7 @@ import {
 import type { MetaBusinessOpContext } from "@distilled.cloud/meta-business/Protocol";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { maxCount } from "peal-domain-analytics/Metrics";
 import type { Range } from "peal-domain-analytics/Range";
@@ -74,7 +75,7 @@ const FacebookPage = Schema.Struct({
 });
 
 const countOf = (value: Schema.Json | undefined): number | null =>
-  typeof value === "number" && Number.isFinite(value) && value >= 0
+  Predicate.isNumber(value) && Number.isFinite(value) && value >= 0
     ? Math.min(Math.round(value), maxCount)
     : null;
 
@@ -85,8 +86,9 @@ const sumGiven = (values: ReadonlyArray<number | null>): number | null =>
 
 const recordOf = (value: Schema.Json | undefined) => {
   const result: Record<string, number> = {};
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return result;
+  if (!Predicate.isReadonlyObject(value)) return result;
   for (const [key, raw] of Object.entries(value)) {
+    if (!Predicate.isNumber(raw)) continue;
     const parsed = countOf(raw);
     if (parsed !== null) result[key] = parsed;
   }
@@ -663,7 +665,7 @@ export const metaDeepInsights = (settings: {
 
           const entry = raw.data.find((each) => each.name === "post_reactions_by_type_total");
           const value = entry?.values?.at(-1)?.value;
-          if (typeof value !== "object" || value === null || Array.isArray(value)) {
+          if (!Predicate.isReadonlyObject(value)) {
             return {
               total: null,
               reactions: {

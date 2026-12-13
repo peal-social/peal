@@ -17,6 +17,7 @@ import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import type { Login } from "peal-domain-social-accounts/Platform";
@@ -250,7 +251,7 @@ const errorCodeOf = (status: string | undefined) => {
 const permissionsOf = (value: string | ReadonlyArray<string> | undefined): ReadonlyArray<string> =>
   value === undefined
     ? []
-    : typeof value === "string"
+    : Predicate.isString(value)
       ? value
           .split(",")
           .map((each) => each.trim())

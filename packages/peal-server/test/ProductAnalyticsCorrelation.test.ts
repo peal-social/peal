@@ -9,6 +9,7 @@ import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
 import * as Metric from "effect/Metric";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import * as References from "effect/References";
 import * as Schema from "effect/Schema";
@@ -226,7 +227,7 @@ describe("ProductAnalytics correlation spine", () => {
       assert.isDefined(events[0]);
       const props = events[0].properties;
       assert.strictEqual("$session_id" in props, false);
-      assert.strictEqual(typeof props["trace_id"], "string");
+      assert.isTrue(Predicate.isString(props["trace_id"]));
     }),
   );
 

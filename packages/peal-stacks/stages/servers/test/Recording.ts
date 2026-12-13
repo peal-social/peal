@@ -18,6 +18,7 @@ import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import { Providers } from "../src/Dedibox/Providers.ts";
 import type { ServerAttributes } from "../src/Dedibox/Server.ts";
@@ -69,9 +70,10 @@ const recordingProvider = <R extends ResourceLike>(type: string): ProviderServic
   read: () => Effect.undefined,
   lookup: (props) => {
     const record = (props ?? {}) as Props;
+    const hostname = record["hostname"];
     return Effect.succeed(
       (type === "Peal.Dedibox.Server"
-        ? syntheticServer(typeof record["hostname"] === "string" ? record["hostname"] : "")
+        ? syntheticServer(Predicate.isString(hostname) ? hostname : "")
         : undefined) as any,
     );
   },

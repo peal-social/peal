@@ -5,6 +5,7 @@ import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import { Erasure } from "peal-domain-access/Erasure/Erasure.external";
@@ -163,10 +164,9 @@ export const erasureCalls = Effect.gen(function* () {
           Effect.annotateLogs({
             distinctIds: distinctIds.join(","),
             "event.name": "peal.erasure.analytics_failed",
-            "peal.product_analytics.error":
-              typeof error.cause === "object" && error.cause !== null && "_tag" in error.cause
-                ? String((error.cause as { readonly _tag: unknown })._tag)
-                : "unknown",
+            "peal.product_analytics.error": Predicate.hasProperty(error.cause, "_tag")
+              ? String(error.cause._tag)
+              : "unknown",
           }),
         ),
       ),

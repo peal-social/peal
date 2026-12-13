@@ -7,6 +7,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 import * as Metric from "effect/Metric";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { orderConsentVersion } from "peal-contract/billing-plans";
 import { PortalFlow } from "peal-domain-billing/Customer/OpenPortal.command";
@@ -41,9 +42,7 @@ const statusOf = new Map<string, number>([
 
 const refused = (cause: unknown) => {
   const tag =
-    typeof cause === "object" && cause !== null && "_tag" in cause && typeof cause._tag === "string"
-      ? cause._tag
-      : "Unknown";
+    Predicate.hasProperty(cause, "_tag") && Predicate.isString(cause._tag) ? cause._tag : "Unknown";
   const status = statusOf.get(tag);
   return json(status ?? 503, {
     _tag: status === undefined ? "ProviderUnavailable" : tag,

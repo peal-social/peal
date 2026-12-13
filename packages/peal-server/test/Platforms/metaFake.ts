@@ -1,4 +1,5 @@
 import { createHmac } from "node:crypto";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import type { MetaHosts } from "../../src/Platforms/Meta/Graph.ts";
 import type { Handler, Incoming, Reply } from "./fakeServers.ts";
@@ -68,8 +69,7 @@ export interface MetaParams {
 
 /** The parameters of a request: its JSON body, else its form, else its query. */
 export const paramsOf = (request: Incoming): MetaParams => {
-  if (request.json !== undefined && request.json !== null && typeof request.json === "object")
-    return request.json as MetaParams;
+  if (Predicate.isObject(request.json)) return request.json as MetaParams;
   if ((request.headers["content-type"] ?? "").startsWith("multipart/form-data")) {
     // The SDK's POST bodies: one part a parameter, an object or a list JSON-encoded.
     const fields: Record<string, Schema.Json | undefined> = Object.fromEntries(request.query);
@@ -114,7 +114,7 @@ export const insightsQueryRefused = (
   else {
     try {
       const listed: unknown = JSON.parse(metric);
-      if (Array.isArray(listed) && listed.every((each) => typeof each === "string")) asked = listed;
+      if (Array.isArray(listed) && listed.every(Predicate.isString)) asked = listed;
     } catch {
       asked = [];
     }

@@ -6,6 +6,7 @@ import * as Exit from "effect/Exit";
 import * as Headers from "effect/http/Headers";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
 import { StaffApi as AccessStaffApi } from "peal-domain-access/StaffApi.api";
@@ -131,11 +132,10 @@ export const AuditedLive = Layer.effect(
           if (Option.isSome(analytics) && analytics.value.enabled && !impersonated) {
             const action = actions.get(rpc) ?? actionOf("unknown", rpc._tag);
             const call = decodePayload(payload);
-            const inputWorkspace = Option.flatMap(call, (p) =>
-              typeof p.input?.["workspaceId"] === "string"
-                ? Option.some(p.input["workspaceId"])
-                : Option.none(),
-            );
+            const inputWorkspace = Option.flatMap(call, (p) => {
+              const workspaceId = p.input?.["workspaceId"];
+              return Predicate.isString(workspaceId) ? Option.some(workspaceId) : Option.none();
+            });
             if (Option.isSome(inputWorkspace)) {
               const failure = Exit.isFailure(exit)
                 ? Cause.findErrorOption(exit.cause)
@@ -143,10 +143,7 @@ export const AuditedLive = Layer.effect(
               const reason = Option.match(failure, {
                 onNone: () => null,
                 onSome: (error) =>
-                  typeof error === "object" &&
-                  error !== null &&
-                  "_tag" in error &&
-                  typeof error._tag === "string"
+                  Predicate.hasProperty(error, "_tag") && Predicate.isString(error._tag)
                     ? error._tag
                     : null,
               });
@@ -191,10 +188,7 @@ export const AuditedLive = Layer.effect(
         const reason = Option.match(failure, {
           onNone: () => null,
           onSome: (error) =>
-            typeof error === "object" &&
-            error !== null &&
-            "_tag" in error &&
-            typeof error._tag === "string"
+            Predicate.hasProperty(error, "_tag") && Predicate.isString(error._tag)
               ? error._tag
               : null,
         });

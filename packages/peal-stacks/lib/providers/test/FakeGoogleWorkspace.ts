@@ -1,4 +1,5 @@
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import type { Answer, Handler } from "./FakeApi.ts";
 
@@ -36,7 +37,7 @@ const notFound = (message: string): Answer => ({
 
 const decode = (segment: string) => decodeURIComponent(segment);
 const text = (value: Schema.Json | undefined): string | undefined =>
-  typeof value === "string" ? value : undefined;
+  Predicate.isString(value) ? value : undefined;
 
 /**
  * In-memory fake of Google Admin Directory (user aliases) and Gmail API

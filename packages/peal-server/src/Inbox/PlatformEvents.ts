@@ -6,6 +6,7 @@ import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { Announcements } from "peal-domain-inbox/Announcements";
@@ -131,10 +132,10 @@ const decodeEvents = Schema.decodeUnknownOption(
 const maxEventAge = 24 * 60 * 60 * 1000;
 
 const parseEventTime = (time: Schema.Json | undefined): DateTime.Utc | null => {
-  if (typeof time === "number" && Number.isFinite(time)) {
+  if (Predicate.isNumber(time) && Number.isFinite(time)) {
     return DateTime.makeUnsafe(time < 100_000_000_000 ? time * 1000 : time);
   }
-  if (typeof time === "string" && time.trim() !== "") {
+  if (Predicate.isString(time) && time.trim() !== "") {
     const num = Number(time);
     if (Number.isFinite(num)) {
       return DateTime.makeUnsafe(num < 100_000_000_000 ? num * 1000 : num);
@@ -146,8 +147,11 @@ const parseEventTime = (time: Schema.Json | undefined): DateTime.Utc | null => {
 
 /** Whether an entry was sent more than `maxEventAge` before `now`; an unreadable time is no time. */
 const isStale = (time: Schema.Json | undefined, now: DateTime.Utc): boolean => {
-  const value =
-    typeof time === "number" ? time : typeof time === "string" ? Number(time) : Number.NaN;
+  const value = Predicate.isNumber(time)
+    ? time
+    : Predicate.isString(time)
+      ? Number(time)
+      : Number.NaN;
   if (!Number.isFinite(value)) return false;
   const millis = value < 100_000_000_000 ? value * 1000 : value;
   return DateTime.toEpochMillis(now) - millis > maxEventAge;
@@ -263,7 +267,7 @@ export const receiveTikTokDmEvents = Effect.fn("Peal.Inbox.receiveTikTokDmEvents
   const content =
     event.content === undefined
       ? null
-      : typeof event.content === "string"
+      : Predicate.isString(event.content)
         ? Option.getOrNull(decodeTikTokContent(event.content))
         : event.content;
   const convKey = event.conversation_id ?? content?.conversation_id ?? null;
@@ -275,7 +279,7 @@ export const receiveTikTokDmEvents = Effect.fn("Peal.Inbox.receiveTikTokDmEvents
   const text =
     content?.text === undefined
       ? ""
-      : typeof content.text === "string"
+      : Predicate.isString(content.text)
         ? content.text
         : content.text.body;
   const attachments: ReadonlyArray<InboundAttachment> =
@@ -408,10 +412,9 @@ export const receiveTikTokEvents = Effect.fn("Peal.Inbox.receiveTikTokEvents")(f
         ? String(event.item_id)
         : null;
   if (videoId === null && event.content !== undefined) {
-    const content =
-      typeof event.content === "string"
-        ? Option.getOrNull(decodeTikTokContent(event.content))
-        : event.content;
+    const content = Predicate.isString(event.content)
+      ? Option.getOrNull(decodeTikTokContent(event.content))
+      : event.content;
     if (content?.video_id !== undefined) videoId = String(content.video_id);
     else if (content?.item_id !== undefined) videoId = String(content.item_id);
   }
@@ -821,7 +824,7 @@ const instantFromWhatsAppTimestamp = (
   fallback: DateTime.Utc,
 ): DateTime.Utc => {
   if (raw === undefined) return fallback;
-  const num = typeof raw === "number" ? raw : Number(raw);
+  const num = Predicate.isNumber(raw) ? raw : Number(raw);
   if (!Number.isFinite(num)) return fallback;
   return DateTime.makeUnsafe(num < 100_000_000_000 ? num * 1000 : num);
 };

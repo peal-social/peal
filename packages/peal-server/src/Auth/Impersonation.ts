@@ -1,5 +1,6 @@
 import type { GenericEndpointContext } from "better-auth";
 import { APIError, getSessionFromCtx } from "better-auth/api";
+import * as Predicate from "effect/Predicate";
 
 /**
  * Better Auth's routes that let an application act as the person, whose
@@ -56,7 +57,7 @@ export const refuseImpersonated = async (ctx: GenericEndpointContext): Promise<v
   const impersonatedBy: unknown = (
     session?.session as { readonly impersonatedBy?: unknown } | undefined
   )?.impersonatedBy;
-  if (typeof impersonatedBy === "string" && impersonatedBy !== "") {
+  if (Predicate.isString(impersonatedBy) && impersonatedBy !== "") {
     throw APIError.from("FORBIDDEN", impersonationRefused);
   }
 };

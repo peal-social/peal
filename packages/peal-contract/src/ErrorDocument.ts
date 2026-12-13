@@ -1,3 +1,4 @@
+import * as Predicate from "effect/Predicate";
 import { errorCodeOf, generalErrors } from "./ErrorCodes.ts";
 import { isOpenApiNode, type OpenApiNode, type OpenApiValue } from "./OpenApiShape.ts";
 
@@ -34,10 +35,14 @@ const errorTagOf = (schema: OpenApiValue): string | undefined => {
   const properties = schema["properties"];
   const tag = properties["_tag"];
   const values = isOpenApiNode(tag) ? tag["enum"] : undefined;
-  if (!Array.isArray(values) || values.length !== 1 || typeof values[0] !== "string") {
+  if (!Array.isArray(values) || values.length !== 1) {
     return undefined;
   }
-  return envelope.every((field) => isOpenApiNode(properties[field])) ? values[0] : undefined;
+  const [first] = values;
+  if (!Predicate.isString(first)) {
+    return undefined;
+  }
+  return envelope.every((field) => isOpenApiNode(properties[field])) ? first : undefined;
 };
 
 /** Requires the envelope and states `code` as the literal of `tag`. */
@@ -57,7 +62,7 @@ const renameReferences = (value: OpenApiValue, renames: ReadonlyMap<string, stri
   }
   if (!isOpenApiNode(value)) return;
   for (const [key, child] of Object.entries(value)) {
-    const renamed = key === "$ref" && typeof child === "string" ? renames.get(child) : undefined;
+    const renamed = key === "$ref" && Predicate.isString(child) ? renames.get(child) : undefined;
     if (renamed === undefined) renameReferences(child, renames);
     else value[key] = renamed;
   }
@@ -112,10 +117,10 @@ const answerGeneralErrors = (operation: OpenApiValue): void => {
     const members = Array.isArray(schema["anyOf"]) ? schema["anyOf"] : [schema];
     json["schema"] = { anyOf: [...members, ref] };
     // Effect's own joiner for the descriptions of several errors of one status.
-    existing["description"] =
-      typeof existing["description"] === "string"
-        ? `${existing["description"]} | ${message}`
-        : message;
+    const existingDescription = existing["description"];
+    existing["description"] = Predicate.isString(existingDescription)
+      ? `${existingDescription} | ${message}`
+      : message;
   }
 };
 

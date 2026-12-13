@@ -1,3 +1,4 @@
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import type { Answer, Received } from "./FakeApi.ts";
 
@@ -124,9 +125,10 @@ export const fakeResend = () => {
       }
       if (method === "GET") return { status: 200, body: domainBody(row) };
       if (method === "PATCH") {
-        if (typeof input["open_tracking"] === "boolean") row.open_tracking = input["open_tracking"];
-        if (typeof input["click_tracking"] === "boolean")
-          row.click_tracking = input["click_tracking"];
+        const openTracking = input["open_tracking"];
+        if (Predicate.isBoolean(openTracking)) row.open_tracking = openTracking;
+        const clickTracking = input["click_tracking"];
+        if (Predicate.isBoolean(clickTracking)) row.click_tracking = clickTracking;
         return { status: 200, body: { object: "domain", id: row.id } };
       }
       if (method === "DELETE") {

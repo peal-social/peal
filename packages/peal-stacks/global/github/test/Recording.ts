@@ -17,6 +17,7 @@ import { PlatformServices } from "alchemy/Util/PlatformServices";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
 
 /**
  * A resource the program declared, as the engine persisted it once
@@ -36,7 +37,7 @@ interface Props {
 }
 
 const textOf = (value: PropValue): string =>
-  typeof value === "string" || typeof value === "number" || typeof value === "boolean"
+  Predicate.isString(value) || Predicate.isNumber(value) || Predicate.isBoolean(value)
     ? String(value)
     : "undefined";
 

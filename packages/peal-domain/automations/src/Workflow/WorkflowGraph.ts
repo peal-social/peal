@@ -1,3 +1,4 @@
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { parseDurationMs } from "../RuleSpec.ts";
 
@@ -185,13 +186,14 @@ export const validateWorkflowGraph = (spec: WorkflowSpec): ReadonlyArray<string>
     switch (node.type) {
       case "send_message": {
         const tag = cfg["tag"];
-        if (typeof tag === "string" && tag.toUpperCase() === "HUMAN_AGENT") {
+        if (Predicate.isString(tag) && tag.toUpperCase() === "HUMAN_AGENT") {
           violations.push(
             `Node '${node.id}': HUMAN_AGENT message tag is strictly forbidden for automated sends.`,
           );
         }
+        const text = cfg["text"];
         const hasContent =
-          (typeof cfg["text"] === "string" && cfg["text"].trim().length > 0) ||
+          (Predicate.isString(text) && text.trim().length > 0) ||
           cfg["template"] !== undefined ||
           (Array.isArray(cfg["cards"]) && cfg["cards"].length > 0) ||
           (Array.isArray(cfg["mediaUrls"]) && cfg["mediaUrls"].length > 0);
@@ -227,14 +229,15 @@ export const validateWorkflowGraph = (spec: WorkflowSpec): ReadonlyArray<string>
             `Node '${node.id}': reply_to_comment is not supported on platforms [${platforms.join(", ")}].`,
           );
         }
-        if (typeof cfg["text"] !== "string" || cfg["text"].trim().length === 0) {
+        const text = cfg["text"];
+        if (!Predicate.isString(text) || text.trim().length === 0) {
           violations.push(`Node '${node.id}': reply_to_comment requires non-empty text.`);
         }
         break;
       }
       case "delay": {
         const dur = cfg["duration"];
-        if (typeof dur !== "string" || parseDurationMs(dur) === null) {
+        if (!Predicate.isString(dur) || parseDurationMs(dur) === null) {
           violations.push(
             `Node '${node.id}': delay requires a valid duration (e.g. '5m', '1h', '1d').`,
           );
@@ -245,7 +248,7 @@ export const validateWorkflowGraph = (spec: WorkflowSpec): ReadonlyArray<string>
         const timeout = cfg["timeout"];
         if (
           timeout !== undefined &&
-          (typeof timeout !== "string" || parseDurationMs(timeout) === null)
+          (!Predicate.isString(timeout) || parseDurationMs(timeout) === null)
         ) {
           violations.push(`Node '${node.id}': wait_for_reply timeout must be a valid duration.`);
         }
@@ -253,30 +256,31 @@ export const validateWorkflowGraph = (spec: WorkflowSpec): ReadonlyArray<string>
       }
       case "a_b_split": {
         const pct = cfg["percentA"];
-        if (typeof pct !== "number" || pct < 0 || pct > 100) {
+        if (!Predicate.isNumber(pct) || pct < 0 || pct > 100) {
           violations.push(`Node '${node.id}': a_b_split requires percentA between 0 and 100.`);
         }
         break;
       }
       case "webhook": {
         const url = cfg["url"];
-        if (typeof url !== "string" || !url.startsWith("https://")) {
+        if (!Predicate.isString(url) || !url.startsWith("https://")) {
           violations.push(`Node '${node.id}': webhook node requires an HTTPS url.`);
         }
         break;
       }
       case "ai": {
         if (
-          typeof cfg["provider"] !== "string" ||
-          typeof cfg["model"] !== "string" ||
-          typeof cfg["prompt"] !== "string"
+          !Predicate.isString(cfg["provider"]) ||
+          !Predicate.isString(cfg["model"]) ||
+          !Predicate.isString(cfg["prompt"])
         ) {
           violations.push(`Node '${node.id}': ai node requires provider, model, and prompt.`);
         }
         break;
       }
       case "enroll_sequence": {
-        if (typeof cfg["sequenceId"] !== "string" || cfg["sequenceId"].length === 0) {
+        const sequenceId = cfg["sequenceId"];
+        if (!Predicate.isString(sequenceId) || sequenceId.length === 0) {
           violations.push(`Node '${node.id}': enroll_sequence requires sequenceId.`);
         }
         break;
@@ -284,7 +288,7 @@ export const validateWorkflowGraph = (spec: WorkflowSpec): ReadonlyArray<string>
       case "set_variable":
       case "set_field": {
         const key = node.type === "set_variable" ? cfg["variable"] : cfg["field"];
-        if (typeof key !== "string" || key.length === 0) {
+        if (!Predicate.isString(key) || key.length === 0) {
           violations.push(
             `Node '${node.id}': ${node.type} requires a non-empty ${node.type === "set_variable" ? "variable" : "field"} name.`,
           );
@@ -293,7 +297,8 @@ export const validateWorkflowGraph = (spec: WorkflowSpec): ReadonlyArray<string>
       }
       case "add_tag":
       case "remove_tag": {
-        if (typeof cfg["tag"] !== "string" || cfg["tag"].length === 0) {
+        const tag = cfg["tag"];
+        if (!Predicate.isString(tag) || tag.length === 0) {
           violations.push(`Node '${node.id}': ${node.type} requires a non-empty tag.`);
         }
         break;

@@ -4,6 +4,7 @@ import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
 import type { Role } from "peal-domain-shared/Role";
 import { UserId } from "peal-domain-shared/User.id";
@@ -129,7 +130,7 @@ const makeHarness = (options: HarnessOptions = {}) => {
         get: (ref) =>
           Effect.gen(function* () {
             const state = yield* real.get(ref);
-            const workspaceId = typeof ref === "string" ? ref : ref.id;
+            const workspaceId = Predicate.isString(ref) ? ref : ref.id;
             if (options.onWorkspaceRead !== undefined) {
               yield* options.onWorkspaceRead(workspaceId, real);
             }

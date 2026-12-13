@@ -1,14 +1,14 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Predicate from "effect/Predicate";
 import { handleDocsStatic, markdownPathFor, prefersMarkdown } from "../src/DocsWorker.ts";
 
 const makeAssets = (files: Readonly<Record<string, string>>) => ({
   fetch: async (input: Request | string | URL): Promise<Response> => {
-    const url =
-      typeof input === "string"
-        ? new URL(input)
-        : input instanceof URL
-          ? input
-          : new URL(input.url);
+    const url = Predicate.isString(input)
+      ? new URL(input)
+      : input instanceof URL
+        ? input
+        : new URL(input.url);
     const resolved = url.pathname === "/" ? "/index.html" : url.pathname;
     const body = files[resolved];
     if (body === undefined) return new Response("Not found", { status: 404 });

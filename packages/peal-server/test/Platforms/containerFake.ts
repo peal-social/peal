@@ -1,3 +1,4 @@
+import * as Predicate from "effect/Predicate";
 import { textOf } from "./fakeText.ts";
 import { type MetaParams, now } from "./metaFake.ts";
 
@@ -71,7 +72,7 @@ export const containerStore = (options: { readonly processingReads?: number }) =
         caption: caption(found.params),
         kind: textOf(found.params["media_type"], "IMAGE"),
         timestamp: now(),
-        replyTo: typeof replyTo === "string" ? replyTo : null,
+        replyTo: Predicate.isString(replyTo) ? replyTo : null,
       });
       return mediaId;
     },

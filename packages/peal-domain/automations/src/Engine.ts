@@ -1,5 +1,6 @@
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Predicate from "effect/Predicate";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { ApprovalId } from "./Approval/Approval.id.ts";
 import { type ApprovalRow, ApprovalStore } from "./Approval/ApprovalStore.ts";
@@ -175,11 +176,9 @@ export const runAutomationSteps = <F extends Readonly<Record<string, unknown>>>(
             break;
           }
           const postFacts = args.facts["post"];
+          const postIdFromFacts = isFactRecord(postFacts) ? postFacts["id"] : undefined;
           const postId =
-            args.subjectId ??
-            (isFactRecord(postFacts) && typeof postFacts["id"] === "string"
-              ? postFacts["id"]
-              : null);
+            args.subjectId ?? (Predicate.isString(postIdFromFacts) ? postIdFromFacts : null);
           if (postId === null) {
             firstError ??= "missing_post_id";
             outcomes.push({
@@ -232,7 +231,7 @@ export const runAutomationSteps = <F extends Readonly<Record<string, unknown>>>(
                 resolvePath(args.facts, "message.conversationId") ??
                 args.subjectId);
           const contactId =
-            typeof contactFromPath === "string" && contactFromPath.length > 0
+            Predicate.isString(contactFromPath) && contactFromPath.length > 0
               ? contactFromPath
               : null;
           if (contactId === null) {
@@ -667,7 +666,7 @@ export const dispatchAutomationEvent = (event: IncomingAutomationEvent) =>
         resolvePath(event.facts, "contact.id") ??
         resolvePath(event.facts, "message.contactId") ??
         resolvePath(event.facts, "message.conversationId");
-      if (typeof contactIdRaw === "string" && contactIdRaw.length > 0) {
+      if (Predicate.isString(contactIdRaw) && contactIdRaw.length > 0) {
         yield* handleInboundReplyForSequences({
           workspaceId: event.workspaceId,
           contactId: contactIdRaw,

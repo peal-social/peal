@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
+import * as Predicate from "effect/Predicate";
 import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { sharedDrizzle } from "./SharedDrizzle.ts";
@@ -68,7 +69,7 @@ export const fakeStateOnPostgres = <S, E, R>(
               );
               const found = rows[0]?.["state"];
               const [answer, next] = change(
-                yield* decode(typeof found === "string" ? found : empty),
+                yield* decode(Predicate.isString(found) ? found : empty),
               );
               yield* db.execute(
                 sql`UPDATE peal_test.fakes SET state = ${yield* encode(next)} WHERE name = ${name}`,

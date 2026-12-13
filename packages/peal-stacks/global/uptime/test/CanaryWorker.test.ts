@@ -1,13 +1,18 @@
 import { assert, describe, it } from "@effect/vitest";
+import * as Predicate from "effect/Predicate";
 import { runCanary } from "../src/CanaryWorker.ts";
 
 describe("the external Cloudflare Worker canary", () => {
   it("retries once before alerting Slack and Telegram with probe names and status only", async () => {
     const calls: Array<{ readonly url: string; readonly body: string | undefined }> = [];
     const fakeFetch = (async (input: string | URL | Request, init?: RequestInit) => {
-      const url =
-        typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-      calls.push({ url, body: typeof init?.body === "string" ? init.body : undefined });
+      const url = Predicate.isString(input)
+        ? input
+        : input instanceof URL
+          ? input.toString()
+          : input.url;
+      const body = init?.body;
+      calls.push({ url, body: Predicate.isString(body) ? body : undefined });
       if (url.endsWith("/api/ready")) {
         return new Response("secret internal stack trace", { status: 503 });
       }
@@ -51,8 +56,11 @@ describe("the external Cloudflare Worker canary", () => {
     let attempts = 0;
     const alerts: Array<string> = [];
     const fakeFetch = (async (input: string | URL | Request) => {
-      const url =
-        typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      const url = Predicate.isString(input)
+        ? input
+        : input instanceof URL
+          ? input.toString()
+          : input.url;
       const { hostname } = new URL(url);
       if (hostname === "hooks.example.test" || hostname === "api.telegram.org") {
         alerts.push(url);

@@ -14,6 +14,7 @@ import {
   unsubscribeFromWabaWebhooks,
 } from "@distilled.cloud/whatsapp/whatsapp";
 import * as Effect from "effect/Effect";
+import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import type {
   InboundAttachment,
@@ -37,17 +38,16 @@ import { defaultWhatsAppApiBaseUrl, whatsappSettings } from "./WhatsAppSettings.
 /** Normalizes a WhatsApp recipient identifier (digits only, stripping `+` and separators). */
 export const normalizeWhatsAppRecipient = (raw: string): string => raw.replace(/[^0-9]/gu, "");
 
-interface ErrorWithCode {
-  readonly code?: unknown;
-  readonly error?: { readonly code?: unknown } | null;
-}
-
 const whatsappErrorCodeOf = (cause: unknown): number | null => {
-  if (typeof cause !== "object" || cause === null) return null;
-  const record = cause as ErrorWithCode;
-  if (typeof record.code === "number") return record.code;
-  const inner = record.error;
-  if (typeof inner === "object" && inner !== null && typeof inner.code === "number") {
+  if (!Predicate.isObjectOrArray(cause)) return null;
+  if (Predicate.hasProperty(cause, "code") && Predicate.isNumber(cause.code)) return cause.code;
+  if (!Predicate.hasProperty(cause, "error")) return null;
+  const inner = cause.error;
+  if (
+    Predicate.isObjectOrArray(inner) &&
+    Predicate.hasProperty(inner, "code") &&
+    Predicate.isNumber(inner.code)
+  ) {
     return inner.code;
   }
   return null;
@@ -67,8 +67,8 @@ const mapWhatsAppSendError = (cause: unknown): Effect.Effect<Sending, InboxRefus
     return Effect.fail(InboxRefused.make({ reason: "rateLimited" }));
   }
   const tag =
-    typeof cause === "object" && cause !== null && "_tag" in cause
-      ? String((cause as { readonly _tag: unknown })._tag)
+    Predicate.isObjectOrArray(cause) && Predicate.hasProperty(cause, "_tag")
+      ? String(cause._tag)
       : "";
   if (tag === "AuthenticationError" || tag === "UnauthorizedError") {
     return Effect.fail(InboxRefused.make({ reason: "reconnectNeeded" }));

@@ -17,6 +17,7 @@ import { PlatformServices } from "alchemy/Util/PlatformServices";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import * as PostHog from "peal-stacks-providers/PostHog/Providers";
 
@@ -52,12 +53,14 @@ export interface RecordingOptions {
 
 /** What a recorded resource answers with: its props and the outputs the program reads. */
 const attributesOf = (options: RecordingOptions, type: string, id: string, props: Props) => {
-  if (type === "Axiom.Dataset")
+  if (type === "Axiom.Dataset") {
+    const name = props["name"];
     return {
       ...props,
-      id: typeof props["name"] === "string" ? props["name"] : "",
+      id: Predicate.isString(name) ? name : "",
       edgeDeploymentUrl: options.edgeUrl,
     };
+  }
   if (type === "Axiom.ApiToken")
     return { ...props, id: `${id}-id`, token: Redacted.make(`synthetic-${id}-token`) };
   if (type === "Axiom.Dashboard")

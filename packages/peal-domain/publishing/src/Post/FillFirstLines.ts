@@ -1,6 +1,7 @@
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import type { PostId } from "peal-domain-shared/Post.id";
 import { firstLineOf } from "./FirstLine.ts";
 import { PostIndex } from "./PostIndex.ts";
@@ -29,7 +30,7 @@ export interface FirstLinesRun {
 /** What a failure is, by its tag: never its message, which may hold a post's text. */
 const tagOf = (cause: Cause.Cause<unknown>): string => {
   const failure = Cause.squash(cause);
-  return typeof failure === "object" && failure !== null && "_tag" in failure
+  return Predicate.isObjectOrArray(failure) && Predicate.hasProperty(failure, "_tag")
     ? String(failure._tag)
     : "unknown";
 };

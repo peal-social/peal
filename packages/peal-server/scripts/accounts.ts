@@ -12,6 +12,7 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
 import { Slug } from "peal-domain-access/Workspace/Slug.id";
@@ -138,7 +139,7 @@ export const issueKey = (
     if (response.status !== 201 || Option.isNone(key)) {
       // Never the key itself, should one come with a refusal.
       const withoutKey: Schema.Json =
-        typeof body === "object" && body !== null && !Array.isArray(body)
+        Predicate.isObjectKeyword(body) && !Array.isArray(body)
           ? Object.fromEntries(Object.entries(body).filter(([field]) => field !== "key"))
           : body;
       return yield* ScriptFailed.make({

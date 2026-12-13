@@ -3,6 +3,7 @@ import { assert, describe, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
 import * as TestClock from "effect/testing/TestClock";
 import { member, staff, system } from "peal-domain-shared/Actor";
 import { CalendarDay } from "peal-domain-shared/CalendarDay";
@@ -68,7 +69,7 @@ const day = CalendarDay.make("2026-11-20");
 const as = (
   actor: Parameters<typeof member>[0] | ReturnType<typeof staff>,
   permissions: ReadonlyArray<string> = [],
-) => Story.provide(CurrentActor, typeof actor === "string" ? member(actor, permissions) : actor);
+) => Story.provide(CurrentActor, Predicate.isString(actor) ? member(actor, permissions) : actor);
 
 describe("issuing", () => {
   it.effect("a new destination gets the code drawn, on the link and its part together", () =>

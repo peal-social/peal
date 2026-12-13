@@ -3,6 +3,7 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { ConnectionId } from "peal-domain-ads/AdAccount/Connection.id";
 import { Network } from "peal-domain-ads/Network";
@@ -62,8 +63,8 @@ export const statusOf = (tag: string): number => {
 /** A refusal as the browser reads it: its kind, and the reason or the time a refusal carries. */
 const refused = (failure: { readonly _tag: string }, network?: string) => {
   const status = statusOf(failure._tag);
-  const code = "code" in failure && typeof failure.code === "string" ? failure.code : null;
-  const reason = "reason" in failure && typeof failure.reason === "string" ? failure.reason : null;
+  const code = "code" in failure && Predicate.isString(failure.code) ? failure.code : null;
+  const reason = "reason" in failure && Predicate.isString(failure.reason) ? failure.reason : null;
   const log =
     status >= 500 || failure._tag === "SignInFailed"
       ? Effect.logWarning("Ad sign-in route refused").pipe(
@@ -81,7 +82,7 @@ const refused = (failure: { readonly _tag: string }, network?: string) => {
         {
           _tag: failure._tag,
           ...(reason === null ? {} : { reason }),
-          ...("until" in failure && typeof failure.until === "string"
+          ...("until" in failure && Predicate.isString(failure.until)
             ? { until: failure.until }
             : {}),
         },

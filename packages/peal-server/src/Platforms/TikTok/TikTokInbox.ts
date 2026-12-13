@@ -19,6 +19,7 @@ import * as Config from "effect/Config";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import type { Participant } from "peal-domain-inbox/Conversation/ConversationStore";
@@ -160,7 +161,7 @@ const classifyEnvelopeStatus = (
 
 const parseInstant = (raw: string | number | undefined): DateTime.Utc | null => {
   if (raw === undefined) return null;
-  if (typeof raw === "number") {
+  if (Predicate.isNumber(raw)) {
     if (!Number.isFinite(raw)) return null;
     const ms = raw < 100_000_000_000 ? raw * 1000 : raw;
     return DateTime.makeUnsafe(ms);
@@ -194,10 +195,10 @@ const isGoneCode = (code: number): boolean => code === 40400 || code === 40404 |
 const classifyError = (cause: unknown): SdkFailure => {
   const noAnswer = noAnswerOf(cause);
   if (noAnswer !== undefined) return { _tag: "NoAnswer", noAnswer };
-  if (typeof cause !== "object" || cause === null || !("_tag" in cause)) {
+  if (!Predicate.isObjectOrArray(cause) || !Predicate.hasProperty(cause, "_tag")) {
     return { _tag: "Unreadable" };
   }
-  const tag = String((cause as { readonly _tag: unknown })._tag);
+  const tag = String(cause._tag);
   switch (tag) {
     case "Unauthorized":
       return { _tag: "Unauthorized" };
@@ -217,9 +218,7 @@ const classifyError = (cause: unknown): SdkFailure => {
       return { _tag: "Unreadable" };
     case "TiktokBusinessError": {
       const code =
-        "code" in cause && typeof (cause as { readonly code: unknown }).code === "number"
-          ? (cause as { readonly code: number }).code
-          : 0;
+        Predicate.hasProperty(cause, "code") && Predicate.isNumber(cause.code) ? cause.code : 0;
       return { _tag: "BusinessError", code };
     }
     default:

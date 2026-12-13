@@ -2,6 +2,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import {
   type AutomationActionLogSchema,
@@ -396,7 +397,7 @@ export const AutomationsGroupLive = HttpApiBuilder.group(PublicApi, "automations
             const overrides = target.overrides ?? {};
             const materialized = materializeTemplateSpec(found.spec, overrides);
             const candidate: Record<string, Schema.Json | undefined> = {};
-            if (typeof materialized === "object" && materialized !== null) {
+            if (Predicate.isObjectOrArray(materialized)) {
               Object.assign(candidate, materialized);
             }
             if (target.name !== undefined) {

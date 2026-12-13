@@ -2,6 +2,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import type * as Headers from "effect/http/Headers";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Stream from "effect/Stream";
 import { MemberApi as AnalyticsApi } from "peal-domain-analytics/MemberApi.api";
 import type { Range } from "peal-domain-analytics/Range";
@@ -67,7 +68,7 @@ const startsFormula = new RegExp(`^${formulaStart}|;\\s*${formulaStart}`, "u");
 
 const cellText = (cell: Cell): string => {
   if (cell === null) return "";
-  if (typeof cell === "number") return String(cell);
+  if (Predicate.isNumber(cell)) return String(cell);
   const safe = startsFormula.test(cell) ? `'${cell}` : cell;
   // Every text in quotes, so no separator inside it starts another cell.
   return `"${safe.replaceAll('"', '""')}"`;

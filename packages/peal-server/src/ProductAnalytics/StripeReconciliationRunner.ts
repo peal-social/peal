@@ -15,6 +15,7 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Metric from "effect/Metric";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalApi.api";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
@@ -130,10 +131,10 @@ const hogqlRows = (
     Effect.mapBoth({
       onFailure: (cause) => new ReconciliationCollectionError({ source: "posthog", cause }),
       onSuccess: (response) => {
-        if (typeof response !== "object" || response === null || !("results" in response)) {
+        if (!Predicate.hasProperty(response, "results")) {
           return [] as ReadonlyArray<ReadonlyArray<Schema.Json>>;
         }
-        const results = (response as { readonly results?: unknown }).results;
+        const results = response.results;
         return Array.isArray(results)
           ? results.flatMap((row) => Option.toArray(decodeHogqlRow(row)))
           : [];
@@ -142,11 +143,11 @@ const hogqlRows = (
   );
 
 const asString = (value: Schema.Json | undefined): string | null =>
-  typeof value === "string" && value.trim() !== "" ? value.trim() : null;
+  Predicate.isString(value) && value.trim() !== "" ? value.trim() : null;
 
 const asNumber = (value: Schema.Json | undefined): number => {
-  if (typeof value === "number" && Number.isFinite(value)) return value;
-  if (typeof value === "string") {
+  if (Predicate.isNumber(value) && Number.isFinite(value)) return value;
+  if (Predicate.isString(value)) {
     const parsed = Number(value);
     return Number.isFinite(parsed) ? parsed : 0;
   }
@@ -201,7 +202,7 @@ export const liveReconciliationSources = (
         const stripeCustomers: Array<StripeCustomerRecord> = rawCustomers.map((customer) => {
           const rawKey = customer.metadata?.[customerKey];
           const pealCustomerId =
-            typeof rawKey === "string" && rawKey.trim() !== "" ? rawKey.trim() : null;
+            Predicate.isString(rawKey) && rawKey.trim() !== "" ? rawKey.trim() : null;
           return { stripeCustomerId: customer.id, pealCustomerId };
         });
 
@@ -225,7 +226,7 @@ export const liveReconciliationSources = (
 
         const stripePaidInvoices: Array<PaidInvoiceRecord> = [];
         for (const invoice of rawInvoices) {
-          if (typeof invoice.id !== "string" || invoice.customer === null) continue;
+          if (!Predicate.isString(invoice.id) || invoice.customer === null) continue;
           const stripeCustomerId = idOf(invoice.customer);
           const billingAccountId =
             stripeCustomerId === null ? undefined : pealByStripeCustomer.get(stripeCustomerId);
@@ -252,7 +253,7 @@ export const liveReconciliationSources = (
           const fromSubMeta = sub.metadata?.[customerKey];
           const stripeCustomerId = idOf(sub.customer);
           const billingAccountId =
-            typeof fromSubMeta === "string" && fromSubMeta.trim() !== ""
+            Predicate.isString(fromSubMeta) && fromSubMeta.trim() !== ""
               ? fromSubMeta.trim()
               : stripeCustomerId === null
                 ? undefined

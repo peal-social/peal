@@ -14,6 +14,7 @@ import { jwt } from "better-auth/plugins/jwt";
 import { twoFactor } from "better-auth/plugins/two-factor";
 import * as Encoding from "effect/encoding/Base64Url";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import type { AuthMessage, Locale } from "./AuthMail.ts";
@@ -160,7 +161,7 @@ interface WorkspaceSession {
 
 /** The workspace the person picked for an MCP client, in their session. */
 const pickedWorkspace = (session: WorkspaceSession): string | undefined =>
-  typeof session.activeWorkspaceId === "string" && session.activeWorkspaceId !== ""
+  Predicate.isString(session.activeWorkspaceId) && session.activeWorkspaceId !== ""
     ? session.activeWorkspaceId
     : undefined;
 
@@ -244,9 +245,9 @@ const refuseRevokedRefreshToken = async (ctx: GenericEndpointContext): Promise<v
     where: [{ field: "token", value: await hashOAuthToken(presented.value.refresh_token) }],
   });
   if (row === null) return;
-  const clientId = typeof row.clientId === "string" ? row.clientId : "";
-  const userId = typeof row.userId === "string" ? row.userId : "";
-  const referenceId = typeof row.referenceId === "string" ? row.referenceId : null;
+  const clientId = Predicate.isString(row.clientId) ? row.clientId : "";
+  const userId = Predicate.isString(row.userId) ? row.userId : "";
+  const referenceId = Predicate.isString(row.referenceId) ? row.referenceId : null;
   if (clientId === "" || userId === "" || clientId === cliClientId) return;
   if (await consentExists(ctx.context.adapter, userId, clientId, referenceId)) return;
   await deleteGrantTokens(ctx.context.adapter, userId, clientId, referenceId);
@@ -269,9 +270,9 @@ const enforceConsentAfterRefresh = async (ctx: GenericEndpointContext): Promise<
     where: [{ field: "token", value: await hashOAuthToken(minted.value.refresh_token) }],
   });
   if (row === null) throw grantRevokedError();
-  const clientId = typeof row.clientId === "string" ? row.clientId : "";
-  const userId = typeof row.userId === "string" ? row.userId : "";
-  const referenceId = typeof row.referenceId === "string" ? row.referenceId : null;
+  const clientId = Predicate.isString(row.clientId) ? row.clientId : "";
+  const userId = Predicate.isString(row.userId) ? row.userId : "";
+  const referenceId = Predicate.isString(row.referenceId) ? row.referenceId : null;
   if (clientId === "" || userId === "" || clientId === cliClientId) return;
   if (await consentExists(ctx.context.adapter, userId, clientId, referenceId)) return;
   await deleteGrantTokens(ctx.context.adapter, userId, clientId, referenceId);
@@ -325,10 +326,10 @@ const profileFromIdToken: NonNullable<GenericOAuthConfig["getUserInfo"]> = async
   return {
     id: claims.sub,
     sub: claims.sub,
-    email: typeof claims.email === "string" ? claims.email.trim() : undefined,
+    email: Predicate.isString(claims.email) ? claims.email.trim() : undefined,
     emailVerified: claims.email_verified === true || claims.email_verified === "true",
-    name: typeof claims.name === "string" ? claims.name.slice(0, 100) : undefined,
-    hd: typeof claims.hd === "string" ? claims.hd : undefined,
+    name: Predicate.isString(claims.name) ? claims.name.slice(0, 100) : undefined,
+    hd: Predicate.isString(claims.hd) ? claims.hd : undefined,
   };
 };
 
@@ -412,7 +413,7 @@ const oauthServer = (settings: AuthSettings, hooks: AuthHooks) =>
     resourceSeedMode: "merge",
     cachedTrustedClients: new Set([cliClientId]),
     customAccessTokenClaims: ({ referenceId }) =>
-      typeof referenceId === "string" && referenceId !== ""
+      Predicate.isString(referenceId) && referenceId !== ""
         ? { [workspaceClaim]: referenceId }
         : {},
     // The workspace picker: an authorization asks which workspace the
@@ -606,11 +607,10 @@ export const authOptions = (settings: AuthSettings, hooks: AuthHooks) => {
       // The way this browser last signed in, set beside the session cookie.
       lastLoginMethod({
         cookieName: lastSignInCookie,
-        customResolveMethod: (ctx) =>
-          signInMethodOf(
-            ctx.path ?? "",
-            typeof ctx.params?.["id"] === "string" ? ctx.params["id"] : undefined,
-          ),
+        customResolveMethod: (ctx) => {
+          const id = ctx.params?.["id"];
+          return signInMethodOf(ctx.path ?? "", Predicate.isString(id) ? id : undefined);
+        },
       }),
       ...(providers.length === 0 ? [] : [genericOAuth({ config: [...providers] })]),
       oauthServer(settings, hooks),

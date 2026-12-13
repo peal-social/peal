@@ -1,4 +1,5 @@
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 /**
@@ -225,7 +226,7 @@ export const editFilesOf = (edit: Schema.JsonObject): ReadonlyArray<EditFile> | 
   mapEditSources(edit, (src, place) => {
     if (problem === undefined) {
       const found = sourceOf(src, place);
-      if (typeof found === "string") problem = found;
+      if (Predicate.isString(found)) problem = found;
       else if (found !== null) files.push(found);
     }
     return src;
@@ -370,7 +371,7 @@ export const editVideoOf = (edit: Schema.JsonObject): EditVideo | EditProblem =>
 /** The aspect an edit renders in, 16:9 where its output names none Peal renders. */
 export const editAspectOf = (edit: Schema.JsonObject): EditVideo["aspect"] => {
   const video = editVideoOf(edit);
-  return typeof video === "string" ? "16:9" : video.aspect;
+  return Predicate.isString(video) ? "16:9" : video.aspect;
 };
 
 /**
@@ -388,9 +389,9 @@ export const editProblemOf = <T>(
   if (object === undefined) return "editInvalid";
   const withDefaults = withOutputDefaults(object);
   const files = editFilesOf(withDefaults);
-  if (typeof files === "string") return files;
+  if (Predicate.isString(files)) return files;
   const video = editVideoOf(withDefaults);
-  if (typeof video === "string") return video;
+  if (Predicate.isString(video)) return video;
   if (video.aspect !== aspect) return "outputNotSupported";
   const named = editAssetIdsOf(withDefaults);
   if (named.length === 0) return "slides";

@@ -6,6 +6,7 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
 import { UserId } from "peal-domain-shared/User.id";
@@ -238,7 +239,7 @@ const revokeApplication = Effect.gen(function* () {
 });
 
 const isoOf = (value: Date | string | null | undefined): string | null =>
-  value instanceof Date ? value.toISOString() : typeof value === "string" ? value : null;
+  value instanceof Date ? value.toISOString() : Predicate.isString(value) ? value : null;
 
 /**
  * `GET /api/me/export`: the right of access, a copy of what this server
@@ -313,14 +314,15 @@ const exportData = Effect.gen(function* () {
     )),
   };
   // Told at each copy, never awaited: a copy someone else took with a stolen session is noticed.
-  if (typeof row["email"] === "string") {
+  const email = row["email"];
+  if (Predicate.isString(email)) {
     const locale = localeOf(row);
     const auth = yield* Auth;
     const context = yield* Effect.context<never>();
     Effect.runForkWith(context)(
       auth.send({
         _tag: "DataExported",
-        to: row["email"],
+        to: email,
         locale,
         url: `${auth.settings.publicUrl}${locale === "en" ? "" : `/${locale}`}`,
         via: "web",

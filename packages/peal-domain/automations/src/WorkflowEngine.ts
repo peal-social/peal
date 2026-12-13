@@ -1,5 +1,6 @@
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Predicate from "effect/Predicate";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { AutomationId } from "./Automation/Automation.id.ts";
 import { initialControls } from "./Controls/Controls.aggregate.ts";
@@ -40,8 +41,8 @@ const referralDedupeMs = 60_000;
 const window24hMs = 24 * 60 * 60_000;
 
 const asString = <T>(value: T, fallback: string): string => {
-  if (typeof value === "string") return value;
-  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  if (Predicate.isString(value)) return value;
+  if (Predicate.isNumber(value) || Predicate.isBoolean(value)) return String(value);
   return fallback;
 };
 
@@ -100,7 +101,7 @@ export const matchesWorkflowTrigger = (
   }
   if (trigger.type === "referral" && trigger.referralRef !== undefined) {
     const ref = event.referral?.["ref"];
-    if (typeof ref !== "string" || ref !== trigger.referralRef) return false;
+    if (!Predicate.isString(ref) || ref !== trigger.referralRef) return false;
   }
   if (trigger.keywords !== undefined && trigger.keywords.length > 0) {
     const text = (event.text ?? "").toLowerCase();
@@ -221,10 +222,12 @@ const runFromNode = (args: {
           continue;
         }
         case "set_variable": {
-          const name = typeof cfg["variable"] === "string" ? cfg["variable"] : "";
+          const rawName = cfg["variable"];
+          const name = Predicate.isString(rawName) ? rawName : "";
           const rawVal = cfg["value"];
-          const resolved =
-            typeof rawVal === "string" ? renderTemplate(rawVal, vars) : (rawVal ?? null);
+          const resolved = Predicate.isString(rawVal)
+            ? renderTemplate(rawVal, vars)
+            : (rawVal ?? null);
           if (name.length > 0) {
             vars[name] = resolved;
           }
@@ -238,14 +241,14 @@ const runFromNode = (args: {
           break;
         }
         case "set_field": {
-          const field = typeof cfg["field"] === "string" ? cfg["field"] : "";
+          const rawField = cfg["field"];
+          const field = Predicate.isString(rawField) ? rawField : "";
           const rawVal = cfg["value"];
-          const resolved =
-            typeof rawVal === "string"
-              ? renderTemplate(rawVal, vars)
-              : typeof rawVal === "number" || typeof rawVal === "boolean"
-                ? rawVal
-                : null;
+          const resolved = Predicate.isString(rawVal)
+            ? renderTemplate(rawVal, vars)
+            : Predicate.isNumber(rawVal) || Predicate.isBoolean(rawVal)
+              ? rawVal
+              : null;
           if (!args.execution.testMode && args.execution.contactId !== null && field.length > 0) {
             yield* contacts.setField(
               args.execution.workspaceId,
@@ -269,7 +272,8 @@ const runFromNode = (args: {
           break;
         }
         case "add_tag": {
-          const tag = typeof cfg["tag"] === "string" ? cfg["tag"] : "";
+          const rawTag = cfg["tag"];
+          const tag = Predicate.isString(rawTag) ? rawTag : "";
           if (!args.execution.testMode && args.execution.contactId !== null && tag.length > 0) {
             yield* contacts.addTag(args.execution.workspaceId, args.execution.contactId, tag);
           }
@@ -290,7 +294,8 @@ const runFromNode = (args: {
           break;
         }
         case "remove_tag": {
-          const tag = typeof cfg["tag"] === "string" ? cfg["tag"] : "";
+          const rawTag = cfg["tag"];
+          const tag = Predicate.isString(rawTag) ? rawTag : "";
           if (!args.execution.testMode && args.execution.contactId !== null && tag.length > 0) {
             yield* contacts.removeTag(args.execution.workspaceId, args.execution.contactId, tag);
           }
@@ -309,9 +314,11 @@ const runFromNode = (args: {
           break;
         }
         case "condition": {
-          const fact = typeof cfg["fact"] === "string" ? cfg["fact"] : "lastMessage";
+          const rawFact = cfg["fact"];
+          const fact = Predicate.isString(rawFact) ? rawFact : "lastMessage";
+          const rawOperator = cfg["operator"];
           const operator = (
-            typeof cfg["operator"] === "string" ? cfg["operator"] : "eq"
+            Predicate.isString(rawOperator) ? rawOperator : "eq"
           ) as ConditionOperator;
           const value = cfg["value"];
           const passed = evaluateCondition(
@@ -329,7 +336,8 @@ const runFromNode = (args: {
           break;
         }
         case "a_b_split": {
-          const percentA = typeof cfg["percentA"] === "number" ? cfg["percentA"] : 50;
+          const rawPercentA = cfg["percentA"];
+          const percentA = Predicate.isNumber(rawPercentA) ? rawPercentA : 50;
           const bucket = deterministicBucket(
             args.execution.workflowId,
             args.execution.contactId ?? args.execution.executionId,
@@ -346,7 +354,8 @@ const runFromNode = (args: {
           break;
         }
         case "delay": {
-          const duration = typeof cfg["duration"] === "string" ? cfg["duration"] : "5m";
+          const rawDuration = cfg["duration"];
+          const duration = Predicate.isString(rawDuration) ? rawDuration : "5m";
           const ms = parseDurationMs(duration) ?? 300_000;
           stepsExecuted += 1;
           if (args.execution.testMode) {
@@ -379,8 +388,10 @@ const runFromNode = (args: {
           return waiting;
         }
         case "wait_for_reply": {
-          const saveAs = typeof cfg["saveAs"] === "string" ? cfg["saveAs"] : "lastMessage";
-          const timeoutStr = typeof cfg["timeout"] === "string" ? cfg["timeout"] : "24h";
+          const rawSaveAs = cfg["saveAs"];
+          const saveAs = Predicate.isString(rawSaveAs) ? rawSaveAs : "lastMessage";
+          const rawTimeout = cfg["timeout"];
+          const timeoutStr = Predicate.isString(rawTimeout) ? rawTimeout : "24h";
           const timeoutMs = parseDurationMs(timeoutStr) ?? window24hMs;
           stepsExecuted += 1;
           if (args.execution.testMode) {
@@ -416,7 +427,7 @@ const runFromNode = (args: {
         }
         case "send_message": {
           const tag = cfg["tag"];
-          if (typeof tag === "string" && tag.toUpperCase() === "HUMAN_AGENT") {
+          if (Predicate.isString(tag) && tag.toUpperCase() === "HUMAN_AGENT") {
             yield* recordEvent({
               nodeId: node.id,
               nodeType: node.type,
@@ -448,7 +459,8 @@ const runFromNode = (args: {
             });
             return failed;
           }
-          const rawText = typeof cfg["text"] === "string" ? cfg["text"] : "";
+          const textVal = cfg["text"];
+          const rawText = Predicate.isString(textVal) ? textVal : "";
           const rendered = renderTemplate(rawText, vars);
           const hasTemplate = cfg["template"] !== undefined && cfg["template"] !== null;
           // 24h window guard unless WhatsApp template or test mode
@@ -554,7 +566,8 @@ const runFromNode = (args: {
           break;
         }
         case "reply_to_comment": {
-          const text = renderTemplate(typeof cfg["text"] === "string" ? cfg["text"] : "", vars);
+          const rawText = cfg["text"];
+          const text = renderTemplate(Predicate.isString(rawText) ? rawText : "", vars);
           if (!args.execution.testMode) {
             const commentId = asString(resolvePath(vars, "comment.id"), "");
             const threadId = asString(resolvePath(vars, "comment.threadId"), "");
@@ -617,7 +630,8 @@ const runFromNode = (args: {
           break;
         }
         case "enroll_sequence": {
-          const sequenceId = typeof cfg["sequenceId"] === "string" ? cfg["sequenceId"] : "";
+          const rawSequenceId = cfg["sequenceId"];
+          const sequenceId = Predicate.isString(rawSequenceId) ? rawSequenceId : "";
           if (
             !args.execution.testMode &&
             args.execution.contactId !== null &&
@@ -640,7 +654,8 @@ const runFromNode = (args: {
           break;
         }
         case "webhook": {
-          const url = typeof cfg["url"] === "string" ? cfg["url"] : "";
+          const rawUrl = cfg["url"];
+          const url = Predicate.isString(rawUrl) ? rawUrl : "";
           const method = cfg["method"] === "PUT" ? ("PUT" as const) : ("POST" as const);
           if (!args.execution.testMode && url.startsWith("https://")) {
             const res = yield* actions
@@ -696,13 +711,15 @@ const runFromNode = (args: {
           break;
         }
         case "ai": {
-          const provider = typeof cfg["provider"] === "string" ? cfg["provider"] : "openai";
-          const model = typeof cfg["model"] === "string" ? cfg["model"] : "gpt-4o-mini";
-          const prompt = renderTemplate(
-            typeof cfg["prompt"] === "string" ? cfg["prompt"] : "",
-            vars,
-          );
-          const saveAs = typeof cfg["saveAs"] === "string" ? cfg["saveAs"] : "aiOutput";
+          const rawProvider = cfg["provider"];
+          const provider = Predicate.isString(rawProvider) ? rawProvider : "openai";
+          const rawModel = cfg["model"];
+          const model = Predicate.isString(rawModel) ? rawModel : "gpt-4o-mini";
+          const rawPrompt = cfg["prompt"];
+          const prompt = renderTemplate(Predicate.isString(rawPrompt) ? rawPrompt : "", vars);
+          const rawSaveAs = cfg["saveAs"];
+          const saveAs = Predicate.isString(rawSaveAs) ? rawSaveAs : "aiOutput";
+          const systemPrompt = cfg["systemPrompt"];
           const output = args.execution.testMode
             ? `simulated_ai:${prompt.slice(0, 64)}`
             : yield* actions
@@ -711,9 +728,7 @@ const runFromNode = (args: {
                   provider,
                   model,
                   prompt,
-                  ...(typeof cfg["systemPrompt"] === "string"
-                    ? { systemPrompt: cfg["systemPrompt"] }
-                    : {}),
+                  ...(Predicate.isString(systemPrompt) ? { systemPrompt } : {}),
                 })
                 .pipe(
                   Effect.map((r) => r.output),
@@ -737,14 +752,14 @@ const runFromNode = (args: {
                 args.execution.contactId,
               "default",
             );
+            const assigneeId = cfg["assigneeId"];
+            const note = cfg["note"];
             yield* actions
               .handoffConversation({
                 workspaceId: args.execution.workspaceId,
                 conversationId,
-                ...(typeof cfg["assigneeId"] === "string" ? { assigneeId: cfg["assigneeId"] } : {}),
-                ...(typeof cfg["note"] === "string"
-                  ? { note: renderTemplate(cfg["note"], vars) }
-                  : {}),
+                ...(Predicate.isString(assigneeId) ? { assigneeId } : {}),
+                ...(Predicate.isString(note) ? { note: renderTemplate(note, vars) } : {}),
               })
               .pipe(Effect.ignore);
           }
@@ -1029,7 +1044,7 @@ export const dispatchWorkflowTrigger = (event: WorkflowTriggerEvent) =>
       const priority = yield* triggers.hasCommentAutomationPriority({
         workspaceId: event.workspaceId,
         socialAccountId,
-        postId: typeof postIdRaw === "string" ? postIdRaw : null,
+        postId: Predicate.isString(postIdRaw) ? postIdRaw : null,
         text,
       });
       if (priority) return [] as ReadonlyArray<WorkflowExecutionRow>;

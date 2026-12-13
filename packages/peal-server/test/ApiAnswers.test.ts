@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Logger from "effect/Logger";
+import * as Predicate from "effect/Predicate";
 import * as References from "effect/References";
 import { answering } from "../src/Docker/Answers.ts";
 import { untracedExactPaths, untracedPathPrefixes } from "../src/Telemetry.ts";
@@ -53,7 +54,7 @@ describe("the Api's answers", () => {
         assert.strictEqual(answered?.annotations["url.path"], "/api/v1/posts");
         assert.strictEqual(answered?.annotations["http.route"], "/api/v1/posts");
         assert.strictEqual(answered?.annotations["peal.surface"], "public_api");
-        assert.strictEqual(typeof answered?.annotations["duration_ms"], "number");
+        assert.isTrue(Predicate.isNumber(answered?.annotations["duration_ms"]));
         assert.isAtLeast(answered?.annotations["duration_ms"] as number, 0);
         assert.isTrue(
           exported.some((line) => JSON.stringify(line.message).includes("a handler's own line")),
@@ -84,7 +85,7 @@ describe("the Api's answers", () => {
       assert.strictEqual(answered?.annotations["http.route"], "/api/rpc/publishing/w/:workspace");
       assert.strictEqual(answered?.annotations["url.path"], "/api/rpc/publishing/w/:workspace");
       assert.strictEqual(answered?.annotations["peal.surface"], "domain");
-      assert.strictEqual(typeof answered?.annotations["trace_id"], "string");
+      assert.isTrue(Predicate.isString(answered?.annotations["trace_id"]));
     }),
   );
 

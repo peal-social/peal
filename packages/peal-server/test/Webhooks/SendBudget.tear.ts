@@ -7,6 +7,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
 import { bulkResendsPerHour, manualSendsPerHour } from "peal-domain-webhooks/Limits";
 import { SendBudget } from "peal-domain-webhooks/SendBudget.middleware";
 import { SendBudgetLive } from "../../src/Webhooks/SendBudgetLive.ts";
@@ -206,7 +207,7 @@ const makeSendBudgetApp = (bug: string | undefined): SendBudgetApp => {
         | { readonly _tag?: string; readonly retryAfterSeconds?: number }
         | string
         | undefined;
-      if (typeof failure === "object" && failure !== null && failure._tag === "TooManySends") {
+      if (Predicate.isObject(failure) && failure._tag === "TooManySends") {
         return {
           op: action.op,
           outcome: "rateLimited",

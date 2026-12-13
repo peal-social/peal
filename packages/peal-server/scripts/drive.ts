@@ -20,6 +20,7 @@ import * as Formatter from "effect/Formatter";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { issueKey, openWorkspace, originOf } from "./accounts.ts";
 
@@ -191,7 +192,7 @@ Effect.gen(function* () {
   const page = yield* call("GET", "/api/v1/links?limit=1", admin);
   yield* check(
     "a page of one has a cursor",
-    page.json?.items?.length === 1 && typeof page.json.nextCursor === "string",
+    page.json?.items?.length === 1 && Predicate.isString(page.json.nextCursor),
     page.json,
   );
   const next = yield* call(
@@ -234,7 +235,7 @@ Effect.gen(function* () {
   // short links' entries are read here.
   const settingsChanges = (json: any): any[] =>
     (json?.items ?? []).filter(
-      (item: any) => typeof item.action === "string" && item.action.startsWith("shortLinks."),
+      (item: any) => Predicate.isString(item.action) && item.action.startsWith("shortLinks."),
     );
   const logStarted = yield* Clock.currentTimeMillis;
   const log = yield* eventually(

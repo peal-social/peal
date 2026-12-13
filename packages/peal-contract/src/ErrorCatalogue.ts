@@ -72,7 +72,7 @@ const declaredErrors = (): ReadonlyArray<CatalogueEntry> => {
         for (const schema of service.error) {
           if (!Schema.isSchema(schema)) continue;
           const status = schema.ast.annotations?.["httpApiStatus"];
-          if (typeof status === "number") visit(status, schema);
+          if (Predicate.isNumber(status)) visit(status, schema);
         }
       }
     },

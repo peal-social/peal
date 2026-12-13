@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Headers from "effect/http/Headers";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
@@ -722,7 +723,7 @@ const ConnectFlowOverLedger = Layer.effect(
       });
 
     const failureReasonOf = (failure: ConnectFailure): string => {
-      if ("reason" in failure && typeof failure.reason === "string") return failure.reason;
+      if ("reason" in failure && Predicate.isString(failure.reason)) return failure.reason;
       switch (failure._tag) {
         case "AlreadyConnected":
           return "alreadyConnected";

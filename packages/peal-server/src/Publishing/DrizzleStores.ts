@@ -18,6 +18,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import {
@@ -123,11 +124,11 @@ export class PostIndexWriteFailed extends Schema.TaggedError<
  */
 const codeOf = (cause: unknown): string | null => {
   let at: unknown = cause;
-  for (let depth = 0; depth < 8 && typeof at === "object" && at !== null; depth += 1) {
+  for (let depth = 0; depth < 8 && Predicate.isObjectOrArray(at); depth += 1) {
     if (Cause.isCause(at)) at = Cause.squash(at);
-    if (typeof at !== "object" || at === null) return null;
-    if ("code" in at && typeof at.code === "string") return at.code;
-    at = "cause" in at ? at.cause : undefined;
+    if (!Predicate.isObjectOrArray(at)) return null;
+    if (Predicate.hasProperty(at, "code") && Predicate.isString(at.code)) return at.code;
+    at = Predicate.hasProperty(at, "cause") ? at.cause : undefined;
   }
   return null;
 };

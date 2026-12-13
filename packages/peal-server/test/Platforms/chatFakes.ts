@@ -1,3 +1,4 @@
+import * as Predicate from "effect/Predicate";
 import type * as Schema from "effect/Schema";
 import type { Incoming, Reply } from "./fakeServers.ts";
 
@@ -59,9 +60,9 @@ const bodyParamsOf = (request: Incoming): Params => {
   if (type.startsWith("application/x-www-form-urlencoded"))
     return { fields: Object.fromEntries(new URLSearchParams(request.text)), files: [] };
   const fields: Record<string, string> = {};
-  if (request.json !== null && typeof request.json === "object") {
+  if (Predicate.isObjectOrArray(request.json)) {
     for (const [key, value] of Object.entries(request.json))
-      fields[key] = typeof value === "string" ? value : JSON.stringify(value);
+      fields[key] = Predicate.isString(value) ? value : JSON.stringify(value);
   }
   return { fields, files: [] };
 };
@@ -403,7 +404,7 @@ export const fakeDiscord = (prefix = "/api/v10") => {
         channelId: thread ?? channelId,
         payload,
         files: params.files,
-        content: typeof payload["content"] === "string" ? payload["content"] : "",
+        content: Predicate.isString(payload["content"]) ? payload["content"] : "",
         deleted: false,
       };
       messages.push(made);

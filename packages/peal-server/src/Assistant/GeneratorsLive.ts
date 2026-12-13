@@ -1,6 +1,7 @@
 import type * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import type * as Schema from "effect/Schema";
 import type { Endpoint } from "peal-ai/Models";
 import type { FailureReason } from "peal-domain-assistant/Generation/Brief";
@@ -29,7 +30,7 @@ const refused = (reason: FailureReason) => GenerationRefused.make({ reason });
 
 /** A provider's failure, as the generation's: a provider this server has no adapter for is `unavailable`. */
 const reasonOf = (failure: MakeFailed | FileFailure): FailureReason =>
-  typeof failure === "string"
+  Predicate.isString(failure)
     ? failure
     : failure.reason === "notOffered"
       ? "unavailable"
@@ -154,7 +155,7 @@ export const GeneratorsLive = Generators.toLayer(
           // A whole edit: checked again (the model checked it when it was asked for), its files linked.
           const edit = withOutputDefaults(jsonObjectOf(plan.edit) ?? {});
           const named = editFilesOf(edit);
-          if (typeof named === "string") return yield* refused("mediaNotSupported");
+          if (Predicate.isString(named)) return yield* refused("mediaNotSupported");
           const links = new Map<string, string>();
           let generated = editGenerates(edit);
           for (const { assetId, kinds } of named) {

@@ -4,6 +4,7 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
@@ -139,7 +140,7 @@ const refused = (failure: { readonly _tag: string }) =>
   HttpServerResponse.json(
     {
       _tag: failure._tag,
-      ...("reason" in failure && typeof failure.reason === "string"
+      ...("reason" in failure && Predicate.isString(failure.reason)
         ? { reason: failure.reason }
         : {}),
     },

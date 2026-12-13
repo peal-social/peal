@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { Use } from "peal-domain-assistant/Provider/Catalogue";
 import { claimIdOf } from "peal-domain-assistant/Request/Allowance.external";
@@ -28,10 +29,7 @@ const Asked = Schema.Struct({
 const askedOf = Schema.decodeUnknownOption(Asked);
 
 const isConsistencyTimeout = (cause: unknown): boolean =>
-  typeof cause === "object" &&
-  cause !== null &&
-  "_tag" in cause &&
-  cause._tag === "ConsistencyTimeout";
+  Predicate.isTagged(cause, "ConsistencyTimeout");
 
 /** The meter a use spends on billing's book: images apart, every other request one of text. */
 const meterOf = (use: Use) =>

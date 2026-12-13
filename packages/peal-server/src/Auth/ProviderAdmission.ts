@@ -1,6 +1,7 @@
 import type { BetterAuthOptions } from "better-auth";
 import { getOAuthState } from "better-auth/api";
 import * as DateTime from "effect/DateTime";
+import * as Predicate from "effect/Predicate";
 import type { AuthHooks } from "./AuthOptions.ts";
 import type { SignUpMode } from "./AuthSettings.ts";
 import { admitsSignUp } from "./SignUpGate.ts";
@@ -60,12 +61,12 @@ export const admitProviderUser =
   async ({ user, source }, ctx) => {
     if (source.method !== "oauth") return undefined;
     if (user.emailVerified !== true) return refusal(providerRefusals.unverified);
-    const email = typeof user.email === "string" ? user.email : undefined;
+    const email = Predicate.isString(user.email) ? user.email : undefined;
     if (email === undefined || !isAddress(email)) return refusal(providerRefusals.invalid);
     const rawHd = source.oauth?.profile?.["hd"];
     if (
       source.oauth?.providerId === "google" &&
-      !googleVouchesFor(email, typeof rawHd === "string" ? rawHd : undefined)
+      !googleVouchesFor(email, Predicate.isString(rawHd) ? rawHd : undefined)
     ) {
       return refusal(providerRefusals.notAuthoritative);
     }
@@ -73,11 +74,12 @@ export const admitProviderUser =
       const state = (await getOAuthState().catch(() => null)) as {
         readonly invitationId?: unknown;
       } | null;
-      const invitationId = typeof state?.invitationId === "string" ? state.invitationId : undefined;
+      const rawInvitationId = state?.invitationId;
+      const invitationId = Predicate.isString(rawInvitationId) ? rawInvitationId : undefined;
       const admitted = await admitsSignUp(ctx, mode, hooks, email, invitationId).catch(() => false);
       return admitted ? undefined : refusal(providerRefusals.invitationOnly);
     }
-    if (typeof user.id !== "string") return refusal(providerRefusals.banned);
+    if (!Predicate.isString(user.id)) return refusal(providerRefusals.banned);
     const account = (await ctx.context.internalAdapter.findUserById(user.id).catch(() => null)) as {
       readonly banned?: boolean | null;
       readonly banExpires?: Date | null;

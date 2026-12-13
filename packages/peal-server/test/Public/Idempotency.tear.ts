@@ -10,6 +10,7 @@ import * as Fiber from "effect/Fiber";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
 import { member } from "peal-domain-shared/Actor";
 import { dateAt } from "../../src/Dates.ts";
 import {
@@ -110,8 +111,8 @@ const parseReplyFields = (text: string): ReplyFields => {
   if (text === "") return { tag: null, runId: null };
   const parsed = JSON.parse(text) as { readonly _tag?: unknown; readonly runId?: unknown };
   return {
-    tag: typeof parsed._tag === "string" ? parsed._tag : null,
-    runId: typeof parsed.runId === "number" ? parsed.runId : null,
+    tag: Predicate.isString(parsed._tag) ? parsed._tag : null,
+    runId: Predicate.isNumber(parsed.runId) ? parsed.runId : null,
   };
 };
 

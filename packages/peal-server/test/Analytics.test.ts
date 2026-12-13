@@ -9,6 +9,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Headers from "effect/http/Headers";
 import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
 import * as Schedule from "effect/Schedule";
 import * as Stream from "effect/Stream";
 import { InternalApi as AnalyticsInternalApi } from "peal-domain-analytics/InternalApi.api";
@@ -223,8 +224,9 @@ for (const [where, [store, available]] of Object.entries(stores)) {
             const world = worldOf(store, ws, start);
             const moveTo = (iso: string | DateTime.Utc) =>
               Effect.gen(function* () {
-                world.clock.now =
-                  typeof iso === "string" ? Date.parse(iso) : DateTime.toEpochMillis(iso);
+                world.clock.now = Predicate.isString(iso)
+                  ? Date.parse(iso)
+                  : DateTime.toEpochMillis(iso);
                 yield* world.control.drain;
               });
             return Effect.gen(function* () {

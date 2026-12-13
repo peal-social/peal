@@ -1,5 +1,6 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import * as Predicate from "effect/Predicate";
 
 /** A request the fake took: its method, path, headers and form body. */
 export interface Taken {
@@ -29,7 +30,7 @@ export const fakeProvider = async (
       taken.push({
         method: request.method ?? "",
         path: (request.url ?? "").split("?")[0] ?? "",
-        idempotencyKey: typeof key === "string" ? key : undefined,
+        idempotencyKey: Predicate.isString(key) ? key : undefined,
         form,
       });
       response.setHeader("content-type", "application/json");

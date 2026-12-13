@@ -11,6 +11,7 @@ import * as Headers from "effect/http/Headers";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
 import * as Schedule from "effect/Schedule";
 import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
 import { InvitationId } from "peal-domain-access/Invitation/Invitation.id";
@@ -898,7 +899,7 @@ describe("social provider sign-in", () => {
               new Promise<{ readonly server: http.Server; readonly url: string }>((resolve) => {
                 const server = http.createServer((req, res) => {
                   const address = server.address();
-                  const port = typeof address === "object" && address !== null ? address.port : 0;
+                  const port = address !== null && !Predicate.isString(address) ? address.port : 0;
                   const base = `http://127.0.0.1:${port}`;
                   if (req.url === "/.well-known/openid-configuration") {
                     res.writeHead(200, { "content-type": "application/json" });
@@ -923,7 +924,7 @@ describe("social provider sign-in", () => {
                 });
                 server.listen(0, "127.0.0.1", () => {
                   const address = server.address();
-                  const port = typeof address === "object" && address !== null ? address.port : 0;
+                  const port = address !== null && !Predicate.isString(address) ? address.port : 0;
                   resolve({ server, url: `http://127.0.0.1:${port}` });
                 });
               }),
@@ -955,7 +956,7 @@ describe("social provider sign-in", () => {
           );
           assert.strictEqual(started.status, 200, JSON.stringify(started.body));
           assert.strictEqual(started.body.redirect, false);
-          assert.strictEqual(typeof started.body.url, "string");
+          assert.isTrue(Predicate.isString(started.body.url));
           const authorizeUrl = new URL(String(started.body.url));
           assert.strictEqual(
             `${authorizeUrl.origin}${authorizeUrl.pathname}`,

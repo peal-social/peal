@@ -7,6 +7,7 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import type { Endpoint } from "peal-ai/Models";
@@ -276,12 +277,13 @@ const draw = (
       maxBytes: limits.image,
     });
     const first = (yield* readJson(ImagesAnswer, answer.body)).data[0];
-    if (typeof first?.b64_json === "string") {
+    if (first === undefined) return yield* failed("unusableAnswer");
+    if (Predicate.isString(first.b64_json)) {
       const bytes = yield* decodeBase64(first.b64_json);
       // Base64 names no type: only bytes that read as an image are kept.
       return yield* madeOf(bytes, sniffImage(bytes) ?? "unknown", "image", "image/png");
     }
-    if (typeof first?.url === "string") {
+    if (Predicate.isString(first.url)) {
       const fetched = yield* download(http, first.url, maxByteSize.image);
       return yield* madeOf(
         fetched.bytes,
@@ -627,7 +629,7 @@ const compose = (
         const { status, url: made } = (yield* readJson(RenderStatus, read.body)).response;
         if (status === "failed") return yield* failed("refused");
         if (status !== "done") return Option.none<string>();
-        return typeof made === "string" ? Option.some(made) : yield* failed("unusableAnswer");
+        return Predicate.isString(made) ? Option.some(made) : yield* failed("unusableAnswer");
       }),
       every,
       callTimeouts.compose,

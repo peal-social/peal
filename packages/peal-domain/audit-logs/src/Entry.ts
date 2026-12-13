@@ -1,3 +1,4 @@
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 // The values one audit log is made of: what was done (`action`), who did it
@@ -87,7 +88,7 @@ export const targetsOf = <T extends Readonly<Record<string, unknown>>>(input: T)
     const type = typeByField.get(field) ?? (field.endsWith("Id") ? field.slice(0, -2) : undefined);
     return type !== undefined &&
       targetType.test(type) &&
-      typeof value === "string" &&
+      Predicate.isString(value) &&
       targetId.test(value)
       ? [{ type, id: value }]
       : [];

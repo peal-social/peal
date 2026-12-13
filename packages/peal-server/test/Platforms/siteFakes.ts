@@ -1,3 +1,4 @@
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import type { Incoming, Reply } from "./fakeServers.ts";
 import { textOf } from "./fakeText.ts";
@@ -177,7 +178,7 @@ export const fakeWordPress = (origin: string, options: { readonly com?: boolean 
         featured: dropCover ? 0 : Number(body.featured_media ?? 0),
         tags: body.tags ?? [],
         categories: body.categories ?? [1],
-        dateGmt: typeof body.date_gmt === "string" ? body.date_gmt : nowGmt(),
+        dateGmt: Predicate.isString(body.date_gmt) ? body.date_gmt : nowGmt(),
         modifiedGmt: nowGmt(),
         trashed: false,
       };
@@ -199,8 +200,8 @@ export const fakeWordPress = (origin: string, options: { readonly com?: boolean 
         readonly content?: string;
         readonly featured_media?: number | string;
       };
-      if (typeof body.title === "string") post.title = body.title;
-      if (typeof body.content === "string") post.content = body.content;
+      if (Predicate.isString(body.title)) post.title = body.title;
+      if (Predicate.isString(body.content)) post.content = body.content;
       if (body.featured_media !== undefined) post.featured = Number(body.featured_media);
       post.modifiedGmt = nowGmt();
       return { status: 200, body: postBody(post) };
@@ -361,8 +362,8 @@ export const fakeDevTo = () => {
     if (request.method === "PUT") {
       if (article === undefined) return error(404);
       const { article: fields } = request.json as { readonly article: DevArticleInput };
-      if (typeof fields.title === "string") article.title = fields.title;
-      if (typeof fields.body_markdown === "string") article.body = fields.body_markdown;
+      if (Predicate.isString(fields.title)) article.title = fields.title;
+      if (Predicate.isString(fields.body_markdown)) article.body = fields.body_markdown;
       if (fields.published === false) article.published = false;
       return { status: 200, body: listed(article) };
     }

@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import type { Kind as NoticeKind } from "peal-domain-notifications/Notice/Kind";
 import type { SettledRound } from "peal-domain-publishing/Post/Webhooks";
 import {
@@ -165,7 +166,7 @@ const stringField = <T extends Readonly<Record<string, unknown>>>(
   key: string,
 ): string | undefined => {
   const value = data[key];
-  return typeof value === "string" && value !== "" ? value : undefined;
+  return Predicate.isString(value) && value !== "" ? value : undefined;
 };
 
 const numberField = <T extends Readonly<Record<string, unknown>>>(
@@ -173,7 +174,7 @@ const numberField = <T extends Readonly<Record<string, unknown>>>(
   key: string,
 ): number | undefined => {
   const value = data[key];
-  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+  return Predicate.isNumber(value) && Number.isFinite(value) ? value : undefined;
 };
 
 const booleanField = <T extends Readonly<Record<string, unknown>>>(
@@ -181,7 +182,7 @@ const booleanField = <T extends Readonly<Record<string, unknown>>>(
   key: string,
 ): boolean | undefined => {
   const value = data[key];
-  return typeof value === "boolean" ? value : undefined;
+  return Predicate.isBoolean(value) ? value : undefined;
 };
 
 /**

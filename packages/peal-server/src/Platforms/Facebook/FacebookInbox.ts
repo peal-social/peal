@@ -22,6 +22,7 @@ import {
 import type { MetaBusinessOpContext } from "@distilled.cloud/meta-business/Protocol";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import {
   type CommentsRead,
@@ -406,7 +407,7 @@ export const facebookInbox = (settings: {
                 : `${fbSyntheticReviewPrefix}${item.reviewer?.id === undefined ? "anon" : String(item.reviewer.id)}:${item.created_time}`;
             const rawRating = item.rating;
             const stars =
-              typeof rawRating === "number" &&
+              Predicate.isNumber(rawRating) &&
               Number.isInteger(rawRating) &&
               rawRating >= 1 &&
               rawRating <= 5

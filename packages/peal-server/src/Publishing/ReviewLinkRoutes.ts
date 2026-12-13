@@ -6,6 +6,7 @@ import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { InternalApi as PublishingInternalApi } from "peal-domain-publishing/InternalApi.api";
 import { Access, maxLifetimeHours, minLifetimeHours } from "peal-domain-publishing/Review/Access";
@@ -69,11 +70,11 @@ const refusalBody = (failure: ReviewLinkRefusal) => {
   const tag = failure._tag ?? "Unavailable";
   return {
     _tag: tag,
-    ...(typeof failure.maximum === "number" ? { maximum: failure.maximum } : {}),
-    ...(tag === "PostNotReviewable" && typeof failure.status === "string"
+    ...(Predicate.isNumber(failure.maximum) ? { maximum: failure.maximum } : {}),
+    ...(tag === "PostNotReviewable" && Predicate.isString(failure.status)
       ? { status: failure.status }
       : {}),
-    ...(typeof failure.permission === "string" ? { permission: failure.permission } : {}),
+    ...(Predicate.isString(failure.permission) ? { permission: failure.permission } : {}),
   };
 };
 

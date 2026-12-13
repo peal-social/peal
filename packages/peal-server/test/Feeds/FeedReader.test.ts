@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Dns from "effect/net/Dns";
+import * as Predicate from "effect/Predicate";
 import * as TestClock from "effect/testing/TestClock";
 import { FeedId } from "peal-domain-publishing/Feeds/Feed.id";
 import type { Answer as ReadAnswer } from "peal-domain-publishing/Feeds/Reader.external";
@@ -61,7 +62,7 @@ const readerOver = (routes: Record<string, Route>) => {
         if (route === undefined) return Effect.succeed(answer(404));
         if (route === "broken") return Effect.fail(new TransportFailed());
         if (route === "never") return Effect.never;
-        const given = typeof route === "function" ? route(exchange) : route;
+        const given = Predicate.isFunction(route) ? route(exchange) : route;
         // As the real transport: at most `maxBytes` read, and whether more came.
         return Effect.succeed({
           ...given,

@@ -9,6 +9,7 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
 import * as Schedule from "effect/Schedule";
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
 import { Slug } from "peal-domain-access/Workspace/Slug.id";
@@ -408,7 +409,7 @@ export const publishTo = (
         },
         targets: targets.map((target, index) => ({
           targetId: PostTargetId.make(`target-${name}-${index}`),
-          ...(typeof target === "string" ? { socialAccountId: target } : target),
+          ...(Predicate.isString(target) ? { socialAccountId: target } : target),
         })),
         when: { _tag: "Instant", at, timeZone: TimeZone.make("Europe/Paris") },
         queueId: null,

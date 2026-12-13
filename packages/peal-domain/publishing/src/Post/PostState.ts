@@ -1,4 +1,5 @@
 import * as DateTime from "effect/DateTime";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import type { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import type { PostTargetId } from "peal-domain-shared/PostTarget.id";
@@ -694,7 +695,7 @@ interface DigestPayload {
 const canonicalJson = (value: DigestPayload): string =>
   JSON.stringify(value, (_, inner) => {
     if (DateTime.isDateTime(inner)) return DateTime.formatIso(inner);
-    if (inner !== null && typeof inner === "object" && !Array.isArray(inner)) {
+    if (Predicate.isObject(inner)) {
       return Object.fromEntries(
         Object.entries(inner)
           .filter(([, v]) => v !== undefined)

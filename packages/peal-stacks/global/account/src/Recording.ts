@@ -17,6 +17,7 @@ import { PlatformServices } from "alchemy/Util/PlatformServices";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import * as Resend from "peal-stacks-providers/Resend/Providers";
 
@@ -59,7 +60,7 @@ const isRecordedProps = (value: RecordedValue): value is RecordedProps =>
   !Redacted.isRedacted(value);
 
 const labelOf = (value: RecordedValue): string =>
-  typeof value === "string" || typeof value === "number" || typeof value === "boolean"
+  Predicate.isString(value) || Predicate.isNumber(value) || Predicate.isBoolean(value)
     ? String(value)
     : "undefined";
 

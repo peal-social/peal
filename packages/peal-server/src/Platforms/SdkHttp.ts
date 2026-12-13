@@ -9,6 +9,7 @@ import type * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import type { Method } from "../Outbound/Transport.ts";
@@ -157,7 +158,7 @@ const encode = (
       const raw: unknown = body.body;
       if (raw instanceof Uint8Array)
         return Effect.succeed({ bytes: raw, contentType: body.contentType });
-      if (typeof raw === "string")
+      if (Predicate.isString(raw))
         return Effect.succeed({ bytes: encoder.encode(raw), contentType: body.contentType });
       if (raw instanceof ArrayBuffer)
         return Effect.succeed({ bytes: new Uint8Array(raw), contentType: body.contentType });

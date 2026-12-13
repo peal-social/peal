@@ -103,11 +103,11 @@ export const failedOf = (error: { readonly _tag: string }): Failed => {
     return {
       _tag: "Answered",
       status: fields.status ?? 0,
-      name: typeof fields.code === "string" ? fields.code : nameInBody(fields),
+      name: Predicate.isString(fields.code) ? fields.code : nameInBody(fields),
       retryAfterMillis: null,
     };
   }
-  if (typeof fields.code === "number") {
+  if (Predicate.isNumber(fields.code)) {
     // A Lexicon's typed error: its class is the XRPC name (`XrpcNotFound` for `NotFound`). The SDK
     // leaves its `code` at 0 (at 4a00df6): XRPC answers a named error 400, so 0 reads as 400.
     const status = fields.code === 0 ? 400 : fields.code;
@@ -138,4 +138,4 @@ export const xrpc =
 
 /** A token the SDK may give as `Redacted`, as Peal seals it. */
 export const reveal = (value: string | Redacted.Redacted<string>): string =>
-  typeof value === "string" ? value : Redacted.value(value);
+  Predicate.isString(value) ? value : Redacted.value(value);

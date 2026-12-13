@@ -10,6 +10,7 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import * as References from "effect/References";
 import type * as Schema from "effect/Schema";
@@ -461,7 +462,7 @@ describe("End-to-end correlated observability proof", () => {
         }
         assert.strictEqual(uniquePaid.size, 1);
         const [dedupedPaid] = [...uniquePaid.values()];
-        const asStr = <T>(v: T) => (typeof v === "string" ? v : "");
+        const asStr = <T>(v: T) => (Predicate.isString(v) ? v : "");
         const recon = reconcileBillingRevenue({
           stripeCustomers: [{ stripeCustomerId, pealCustomerId: workspaceId }],
           posthogBillingAccountIds: [workspaceId],

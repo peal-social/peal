@@ -1,6 +1,7 @@
 import * as Context from "effect/Context";
 import * as HttpApi from "effect/http-api/HttpApi";
 import type * as HttpApiGroup from "effect/http-api/HttpApiGroup";
+import * as Predicate from "effect/Predicate";
 import { idempotencyKeyInUseDescription } from "./Errors.ts";
 import { isOpenApiNode, type OpenApiNode, type OpenApiValue } from "./OpenApiShape.ts";
 
@@ -139,7 +140,8 @@ const operationAt = (paths: OpenApiNode, method: string, path: string): OpenApiN
 
 /** Ends an operation's description with these sentences. */
 const describe = (operation: OpenApiNode, sentences: string): void => {
-  const said = typeof operation["description"] === "string" ? `${operation["description"]} ` : "";
+  const description = operation["description"];
+  const said = Predicate.isString(description) ? `${description} ` : "";
   operation["description"] = `${said}${sentences}`;
 };
 
@@ -204,10 +206,11 @@ const keyless = <Id extends string, Groups extends HttpApiGroup.Constraint>(
 
 /** A reference to `IdempotencyKeyInUse`'s schema, before or after the error envelope renames it. */
 const inUseReference = /^#\/components\/schemas\/IdempotencyKeyInUse(?:Encoded)?$/u;
-const isInUse = (schema: OpenApiValue): boolean =>
-  isOpenApiNode(schema) &&
-  typeof schema["$ref"] === "string" &&
-  inUseReference.test(schema["$ref"]);
+const isInUse = (schema: OpenApiValue): boolean => {
+  if (!isOpenApiNode(schema)) return false;
+  const ref = schema["$ref"];
+  return Predicate.isString(ref) && inUseReference.test(ref);
+};
 
 /** Takes `IdempotencyKeyInUse` out of an operation's 409, and the 409 out when nothing else is left. */
 const withoutKeyInUse = (operation: OpenApiNode): void => {
@@ -225,8 +228,9 @@ const withoutKeyInUse = (operation: OpenApiNode): void => {
   if (!isOpenApiNode(schema) || !Array.isArray(members) || !members.some(isInUse)) return;
   const kept = members.filter((member) => !isInUse(member));
   json["schema"] = kept.length === 1 ? kept[0] : { ...schema, anyOf: kept };
-  if (typeof conflict["description"] === "string") {
-    conflict["description"] = conflict["description"]
+  const description = conflict["description"];
+  if (Predicate.isString(description)) {
+    conflict["description"] = description
       .split(" | ")
       .filter((part) => part !== idempotencyKeyInUseDescription)
       .join(" | ");

@@ -7,6 +7,7 @@ import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
@@ -66,7 +67,7 @@ const ask = <T>(headers: Record<string, string>, body: T) =>
     const response = yield* HttpClient.execute(
       HttpClientRequest.post(reviewLinkPath).pipe(
         HttpClientRequest.setHeaders(headers),
-        typeof body === "string"
+        Predicate.isString(body)
           ? HttpClientRequest.bodyText(body, "application/json")
           : HttpClientRequest.bodyJsonUnsafe(body),
       ),

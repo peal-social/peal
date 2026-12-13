@@ -3,6 +3,7 @@ import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
 import { MemoryCallNotes } from "../../src/Platforms/CallNotes.ts";
 import { facebookAdapter } from "../../src/Platforms/Facebook/FacebookAdapter.ts";
 import { facebookInbox } from "../../src/Platforms/Facebook/FacebookInbox.ts";
@@ -60,8 +61,7 @@ const wrapped = (graph: ReturnType<typeof fakeFacebook>) => {
     const aged =
       Duration.isZero(messagesAge) ||
       !request.path.includes("/t_") ||
-      typeof reply.body !== "object" ||
-      reply.body === null
+      !Predicate.isObjectOrArray(reply.body)
         ? reply
         : {
             ...reply,

@@ -13,6 +13,7 @@ import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import type { DmButton, DmRichPayload } from "peal-domain-inbox/Automation/Actions";
 import type { FailureReason } from "peal-domain-inbox/Comment/Reply";
@@ -480,7 +481,7 @@ const parseAttachments = (
     url: raw.image_data?.url ?? raw.video_data?.url ?? raw.audio_data?.url ?? raw.file_url ?? null,
     mimeType: raw.mime_type ?? null,
     filename: raw.name ?? null,
-    size: typeof raw.size === "number" && Number.isFinite(raw.size) ? Math.trunc(raw.size) : null,
+    size: Predicate.isNumber(raw.size) && Number.isFinite(raw.size) ? Math.trunc(raw.size) : null,
   }));
 
 const messageButtonToMeta = (button: MessageButton) => {
@@ -586,7 +587,7 @@ const conversationPages = 5;
 
 /** An instant as the Conversations API writes it: ISO 8601, or seconds or milliseconds. */
 const sentAtOf = (written: string | number | undefined): DateTime.Utc => {
-  if (typeof written === "number")
+  if (Predicate.isNumber(written))
     return DateTime.makeUnsafe(written < 100_000_000_000 ? written * 1000 : written);
   const parsed = instantOf(written);
   return DateTime.makeUnsafe(parsed === null ? 0 : parsed.getTime());

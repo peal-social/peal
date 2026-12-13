@@ -10,6 +10,7 @@ import type * as Headers from "effect/http/Headers";
 import type * as JsonSchema from "effect/JsonSchema";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
@@ -578,8 +579,8 @@ const isEmptySchema = (node: unknown): node is Record<string, never> =>
 const sanitizeSchemaObject = (node: JsonSchemaObject, depth: number): JsonSchemaObject => {
   // Replace externalized `$ref`s (TargetOptions / Suspend_ rich-text AST) with compact open objects
   // while keeping full runtime schema validation inside the Alchemy Domain handler.
-  if (typeof node["$ref"] === "string") {
-    const ref = node["$ref"];
+  const ref = node["$ref"];
+  if (Predicate.isString(ref)) {
     const description = ref.endsWith("/TargetOptions")
       ? "Optional platform-specific target options (inspect available options with publishing_Lookup_ask)."
       : ref.endsWith("/Suspend_")
@@ -598,7 +599,8 @@ const sanitizeSchemaObject = (node: JsonSchemaObject, depth: number): JsonSchema
       type: "object",
       additionalProperties: true,
     };
-    if (typeof node["description"] === "string") capped["description"] = node["description"];
+    const cappedDescription = node["description"];
+    if (Predicate.isString(cappedDescription)) capped["description"] = cappedDescription;
     return capped;
   }
 
@@ -607,7 +609,8 @@ const sanitizeSchemaObject = (node: JsonSchemaObject, depth: number): JsonSchema
     const filtered = node["anyOf"]
       .filter((member) => !isSpecialNumberUnionMember(member) && !isEmptySchema(member))
       .map((member) => sanitizeSchemaNode(member, depth + 1));
-    const description = typeof node["description"] === "string" ? node["description"] : undefined;
+    const rawDescription = node["description"];
+    const description = Predicate.isString(rawDescription) ? rawDescription : undefined;
     if (filtered.length === 1 && isJsonSchemaObject(filtered[0])) {
       return description === undefined ? filtered[0] : { ...filtered[0], description };
     }
@@ -655,7 +658,7 @@ const sanitizeSchemaObject = (node: JsonSchemaObject, depth: number): JsonSchema
 const sanitizeSchemaNode = <T>(node: T, depth: number): JsonSchemaValue => {
   if (node === null) return null;
   if (node === undefined) return undefined;
-  if (typeof node === "string" || typeof node === "number" || typeof node === "boolean") {
+  if (Predicate.isString(node) || Predicate.isNumber(node) || Predicate.isBoolean(node)) {
     return node;
   }
   if (Array.isArray(node)) {
@@ -773,14 +776,14 @@ const injectWorkspaceId = (
   const record: Readonly<Record<string, Schema.Json>> = isJsonObject(payload) ? payload : {};
   if (meta.workspaceBinding === "key") {
     const existing = record["key"];
-    if (typeof existing === "string" && existing !== "") return record;
+    if (Predicate.isString(existing) && existing !== "") return record;
     return { ...record, key: workspaceId };
   }
   const input: Readonly<Record<string, Schema.Json>> = isJsonObject(record["input"])
     ? record["input"]
     : {};
   const existing = input["workspaceId"];
-  if (typeof existing === "string" && existing !== "") return record;
+  if (Predicate.isString(existing) && existing !== "") return record;
   return { ...record, input: { ...input, workspaceId } };
 };
 
@@ -816,15 +819,18 @@ const parameterErrorMessage = (outcome: BaseToolOutcome): string => {
     if (!isRecord(cause)) return undefined;
     const reason = cause["reason"];
     if (isRecord(reason)) {
-      if (typeof reason["description"] === "string" && reason["description"] !== "") {
-        return reason["description"];
+      const description = reason["description"];
+      if (Predicate.isString(description) && description !== "") {
+        return description;
       }
-      if (typeof reason["message"] === "string" && reason["message"] !== "") {
-        return reason["message"];
+      const message = reason["message"];
+      if (Predicate.isString(message) && message !== "") {
+        return message;
       }
     }
-    if (typeof cause["message"] === "string" && cause["message"] !== "") {
-      return cause["message"];
+    const causeMessage = cause["message"];
+    if (Predicate.isString(causeMessage) && causeMessage !== "") {
+      return causeMessage;
     }
     return undefined;
   };

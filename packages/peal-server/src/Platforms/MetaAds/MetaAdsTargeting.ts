@@ -15,6 +15,7 @@ import {
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import type { AdOptimizationGoal, AdTargetingSpec } from "peal-contract/AdsSchemas";
 import type {
@@ -232,7 +233,7 @@ const UsersMutationReply = Schema.Struct({
 
 const parseMetaTimestamp = (raw: string | number | undefined): DateTime.Utc | null => {
   if (raw === undefined) return null;
-  if (typeof raw === "number") {
+  if (Predicate.isNumber(raw)) {
     const dt = DateTime.make(raw * 1000);
     return Option.isSome(dt) ? dt.value : null;
   }

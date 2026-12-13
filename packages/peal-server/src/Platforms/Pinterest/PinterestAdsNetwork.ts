@@ -7,6 +7,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import type * as HttpClient from "effect/http/HttpClient";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import type { AdEntityStatus, AdObjective, AdWritableStatus } from "peal-contract/AdsSchemas";
@@ -864,7 +865,7 @@ export const makePinterestAdsAdapter = (
         Effect.map((res): ManagedBidPricing => {
           const rawFloors = asRecord(res)["bid_floors"];
           const first = Array.isArray(rawFloors) ? rawFloors[0] : undefined;
-          const minor = typeof first === "number" ? minorFromMicros(first) : null;
+          const minor = Predicate.isNumber(first) ? minorFromMicros(first) : null;
           return {
             estimateReady: minor !== null,
             suggestedBidMin: minor,
@@ -1164,7 +1165,7 @@ export const makePinterestAdsAdapter = (
               platform: "pinterest",
               status: strOf(row["status"]) || null,
               snippet: strOf(row["code_snippet"]) || null,
-              automaticMatchingEnabled: typeof aemEnabled === "boolean" ? aemEnabled : null,
+              automaticMatchingEnabled: Predicate.isBoolean(aemEnabled) ? aemEnabled : null,
               lastFiredAt: parseUnixSeconds(row["last_fired_time_ms"]),
               createdAt: null,
             };

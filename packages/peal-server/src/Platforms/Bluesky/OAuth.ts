@@ -3,6 +3,7 @@ import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import type { Secret } from "../../SocialAccounts/TokenVault.ts";
 import { bodyAs, form } from "../Exchange.ts";
@@ -263,8 +264,8 @@ export const oauthClient = (
       const pds = document.service?.find(
         (service) => service.id === "#atproto_pds" || service.id === `${did}#atproto_pds`,
       );
-      const endpoint =
-        typeof pds?.serviceEndpoint === "string" ? URL.parse(pds.serviceEndpoint) : null;
+      const serviceEndpoint = pds?.serviceEndpoint;
+      const endpoint = Predicate.isString(serviceEndpoint) ? URL.parse(serviceEndpoint) : null;
       if (endpoint === null || endpoint.protocol !== "https:")
         return yield* SignInRefused.make({ reason: "failed" });
       const named =

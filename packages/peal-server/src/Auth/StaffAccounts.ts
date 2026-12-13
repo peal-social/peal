@@ -6,6 +6,7 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { InternalApi as AuditLogsInternalApi } from "peal-domain-audit-logs/InternalApi.api";
 import { calendarDayOf } from "peal-domain-shared/CalendarDay";
@@ -122,16 +123,16 @@ const targetOf = (userId: string) =>
     if (row === null) return Option.none();
     const ends = row.banExpires;
     const expiresAt =
-      ends instanceof Date || typeof ends === "string"
+      ends instanceof Date || Predicate.isString(ends)
         ? DateTime.make(ends)
         : Option.none<DateTime.Utc>();
     return Option.some({
       userId,
       banned: banHolds(row.banned === true, expiresAt, yield* DateTime.now),
-      staff: holdsStaffRole(typeof row.role === "string" ? row.role : null),
+      staff: holdsStaffRole(Predicate.isString(row.role) ? row.role : null),
       confirmed: row.emailVerified === true,
       twoStep: row.twoFactorEnabled === true,
-      email: typeof row.email === "string" ? row.email : null,
+      email: Predicate.isString(row.email) ? row.email : null,
     });
   });
 

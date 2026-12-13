@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "@effect/vitest";
 import * as OpenApi from "effect/http-api/OpenApi";
 import type * as JsonSchema from "effect/JsonSchema";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import type { SubscribableType } from "peal-domain-shared/WebhookEvents";
 import { errorCatalogue, generalErrorOf } from "../src/ErrorCatalogue.ts";
@@ -114,9 +115,11 @@ describe("the OpenAPI document", () => {
     for (const { where, schema } of limits) {
       expect(schema, where).toMatchObject({ type: "integer" });
       const bounded = schema as { readonly minimum?: unknown; readonly maximum?: unknown };
-      expect(typeof bounded.minimum === "number" && bounded.minimum >= 1, where).toBe(true);
+      expect(Predicate.isNumber(bounded.minimum) && bounded.minimum >= 1, where).toBe(true);
       expect(
-        typeof bounded.maximum === "number" && bounded.maximum >= (bounded.minimum as number),
+        Predicate.isNumber(bounded.minimum) &&
+          Predicate.isNumber(bounded.maximum) &&
+          bounded.maximum >= bounded.minimum,
         where,
       ).toBe(true);
     }
@@ -140,9 +143,9 @@ const propertyOf = (schema: Json | undefined, name: string): Json | undefined =>
 /** The tag of an error schema: its `_tag`'s single value. */
 const tagOf = (schema: Json): string | undefined => {
   const values = propertyOf(schema, "_tag")?.["enum"];
-  return Array.isArray(values) && values.length === 1 && typeof values[0] === "string"
-    ? values[0]
-    : undefined;
+  if (!Array.isArray(values) || values.length !== 1) return undefined;
+  const [first] = values;
+  return Predicate.isString(first) ? first : undefined;
 };
 /** The schemas an answer of a status may carry, by name. */
 const answeredWith = (operation: Operation, status: string): ReadonlyArray<string> => {
@@ -150,11 +153,10 @@ const answeredWith = (operation: Operation, status: string): ReadonlyArray<strin
   const schema = response?.content?.["application/json"]?.schema;
   const members: ReadonlyArray<OpenApiValue | JsonSchema.JsonSchema> =
     isJson(schema) && Array.isArray(schema["anyOf"]) ? schema["anyOf"] : [schema];
-  return members.flatMap((member) =>
-    isJson(member) && typeof member["$ref"] === "string"
-      ? [member["$ref"].replace("#/components/schemas/", "")]
-      : [],
-  );
+  return members.flatMap((member) => {
+    const ref = isJson(member) ? member["$ref"] : undefined;
+    return Predicate.isString(ref) ? [ref.replace("#/components/schemas/", "")] : [];
+  });
 };
 /** The general errors the document states every operation may answer. */
 const answeredEverywhere = generalErrors.filter(({ status }) => [400, 500, 503].includes(status));
@@ -171,8 +173,9 @@ const propertyNames = (
 ): Set<string> => {
   if (!isJson(schema) || seen.has(schema)) return found;
   seen.add(schema);
-  if (typeof schema["$ref"] === "string") {
-    const name = schema["$ref"].split("/").at(-1) ?? "";
+  const ref = schema["$ref"];
+  if (Predicate.isString(ref)) {
+    const name = ref.split("/").at(-1) ?? "";
     return propertyNames(document.components.schemas[name], seen, found);
   }
   const properties = schema["properties"];
@@ -467,7 +470,7 @@ describe("the document's schemas", () => {
     expect(Array.isArray(members)).toBe(true);
     const platforms = (Array.isArray(members) ? members : []).map((member) => {
       const reference = isJson(member) ? member["$ref"] : undefined;
-      const name = typeof reference === "string" ? reference.split("/").at(-1) : undefined;
+      const name = Predicate.isString(reference) ? reference.split("/").at(-1) : undefined;
       const option = name === undefined ? undefined : schemas[name];
       expect(option?.["required"], name).toContain("platform");
       const values = propertyOf(option, "platform")?.["enum"];

@@ -9,6 +9,7 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as Layer from "effect/Layer";
 import * as Metric from "effect/Metric";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
@@ -91,14 +92,13 @@ const normalizeIds = (distinctIds: ReadonlyArray<string>): ReadonlyArray<string>
 
 const workspaceOfCaptured = (event: CapturedEvent): string | undefined => {
   const groups = event.properties["$groups"];
-  if (typeof groups === "object" && groups !== null && "workspace" in groups) {
-    const workspace = (groups as { readonly workspace?: unknown }).workspace;
-    if (typeof workspace === "string") return workspace;
+  if (Predicate.hasProperty(groups, "workspace") && Predicate.isString(groups.workspace)) {
+    return groups.workspace;
   }
   const workspaceId = event.properties["workspace_id"];
-  if (typeof workspaceId === "string") return workspaceId;
+  if (Predicate.isString(workspaceId)) return workspaceId;
   const groupKey = event.properties["$group_key"];
-  return typeof groupKey === "string" ? groupKey : undefined;
+  return Predicate.isString(groupKey) ? groupKey : undefined;
 };
 
 // A request to PostHog is not Peal's to trace: no span of Peal's trace and
@@ -269,7 +269,7 @@ export const PostHogProductAnalytics = (
           const decoded = decodeEvent(input);
           if (Option.isNone(decoded)) {
             // By the event's name alone, when it has one: never a value.
-            const name = typeof input.name === "string" ? input.name : undefined;
+            const name = Predicate.isString(input.name) ? input.name : undefined;
             yield* count("invalid");
             return yield* warn("Left out a product analytics event that may not leave", {
               "peal.product_analytics.event": name !== undefined ? name.slice(0, 64) : "unknown",

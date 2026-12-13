@@ -2,6 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import { retentionPeriods } from "peal-contract/data-processing";
 import { dashboardsOf, mplQueryPackOf } from "../src/Dashboards.ts";
@@ -60,7 +61,7 @@ interface RecordedProps {
   readonly [key: string]: PropValue;
 }
 
-const textOf = (value: PropValue): string => (typeof value === "string" ? value : "");
+const textOf = (value: PropValue): string => (Predicate.isString(value) ? value : "");
 
 const props = (recorded: ReadonlyArray<Recorded>, id: string): RecordedProps => {
   const found = byId(recorded, id)?.props;

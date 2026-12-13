@@ -2,6 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import { facebookInbox } from "../../src/Platforms/Facebook/FacebookInbox.ts";
 import type { Secret } from "../../src/SocialAccounts/TokenVault.ts";
@@ -83,10 +84,9 @@ describe("Facebook Page ratings & recommendations adapter", () => {
               });
             }
             if (req.method === "POST" && req.path.endsWith("/story-rec-1/comments")) {
-              const parsed =
-                req.json !== null && typeof req.json === "object"
-                  ? (req.json as { readonly message?: string })
-                  : null;
+              const parsed = Predicate.isObject(req.json)
+                ? (req.json as { readonly message?: string })
+                : null;
               const message = parsed?.message ?? new URLSearchParams(req.text).get("message") ?? "";
               storyComments.push({
                 id: "fb-reply-1",

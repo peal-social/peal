@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
 import { type AdRuleStore, MemoryAdRuleStore } from "peal-domain-automations/AdRule/AdRuleStore";
 import {
   type ApprovalStore,
@@ -129,10 +130,10 @@ export const hostAutomations = <S, ES, RS, EM, RM, EP, RP>(options: {
                 workspaceId: event.workspaceId,
                 triggerType: event.type === "message.received" ? "inbound_message" : "comment",
                 occurredAt: event.occurredAt,
-                contactId: typeof contactRaw === "string" ? contactRaw : null,
-                socialAccountId: typeof socialAccountRaw === "string" ? socialAccountRaw : null,
-                conversationId: typeof conversationRaw === "string" ? conversationRaw : null,
-                text: typeof textRaw === "string" ? textRaw : null,
+                contactId: Predicate.isString(contactRaw) ? contactRaw : null,
+                socialAccountId: Predicate.isString(socialAccountRaw) ? socialAccountRaw : null,
+                conversationId: Predicate.isString(conversationRaw) ? conversationRaw : null,
+                text: Predicate.isString(textRaw) ? textRaw : null,
                 ...(event.type === "comment.received" && isFactRecord(event.facts["comment"])
                   ? { comment: event.facts["comment"] }
                   : {}),

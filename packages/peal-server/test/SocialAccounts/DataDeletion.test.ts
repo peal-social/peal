@@ -9,6 +9,7 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
@@ -108,7 +109,7 @@ const call = <T = undefined>(
     const request =
       body === undefined
         ? base
-        : typeof body === "string"
+        : Predicate.isString(body)
           ? HttpClientRequest.bodyText(base, body, "application/x-www-form-urlencoded")
           : HttpClientRequest.bodyJsonUnsafe(base, body);
     const response = yield* HttpClient.execute(request);

@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Base64Url from "effect/encoding/Base64Url";
 import * as Hex from "effect/encoding/Hex";
 import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
 
 /**
  * SHA-256 and HMAC-SHA256 over Effect's WebCrypto digests, for code that
@@ -18,7 +19,7 @@ const encoder = new TextEncoder();
 const sha256BlockBytes = 64;
 
 const bytesOf = (data: string | Uint8Array) =>
-  typeof data === "string" ? encoder.encode(data) : data;
+  Predicate.isString(data) ? encoder.encode(data) : data;
 
 const digestLayer = Digest.layerWebCrypto;
 const macLayer = Mac.layerWebCrypto.pipe(Layer.provide(SecureRandom.layerWebCrypto));

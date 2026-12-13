@@ -18,6 +18,7 @@ import { PlatformServices } from "alchemy/Util/PlatformServices";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import {
   accountsMonthly,
@@ -228,7 +229,8 @@ describe("the payment provider's catalogue", () => {
       const sandbox = yield* record("sandbox");
       const production = yield* record("production");
       const webhook = find(production.recorded, "Webhook");
-      const webhookUrl = typeof webhook["url"] === "string" ? webhook["url"] : "";
+      const rawWebhookUrl = webhook["url"];
+      const webhookUrl = Predicate.isString(rawWebhookUrl) ? rawWebhookUrl : "";
       assert.match(webhookUrl, /^https:\/\/[^/]+\/api\/stripe\/events$/u);
       assert.deepStrictEqual(webhook["enabledEvents"], [...webhookEvents]);
       const thin = find(production.recorded, "MeterErrors");

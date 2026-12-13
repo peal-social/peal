@@ -13,6 +13,7 @@ import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
@@ -169,7 +170,7 @@ const personOf = Effect.gen(function* () {
   ).pipe(Effect.orElseSucceed(() => null));
   if (
     session !== null &&
-    typeof session.session.impersonatedBy === "string" &&
+    Predicate.isString(session.session.impersonatedBy) &&
     session.session.impersonatedBy !== ""
   ) {
     return yield* Impersonated.make();
@@ -251,14 +252,12 @@ const readerOf = Effect.gen(function* () {
   );
   if (!active(userRow as UserActivityRow | null)) return Option.none();
   const impersonatedBy = session.session.impersonatedBy;
-  if (typeof impersonatedBy === "string" && impersonatedBy !== "") {
+  if (Predicate.isString(impersonatedBy) && impersonatedBy !== "") {
     const staffRow = (yield* Effect.promise(() =>
       context.internalAdapter.findUserById(impersonatedBy),
     )) as UserActivityRow | null;
-    if (
-      !active(staffRow) ||
-      !holdsStaffRole(typeof staffRow?.role === "string" ? staffRow.role : null)
-    ) {
+    const staffRole = staffRow?.role;
+    if (!active(staffRow) || !holdsStaffRole(Predicate.isString(staffRole) ? staffRole : null)) {
       return Option.none();
     }
   }

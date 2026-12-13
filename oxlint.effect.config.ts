@@ -193,6 +193,7 @@ export default defineConfig({
     "anti-slop/no-reduce-accumulator-copy": "error",
     "anti-slop/no-reflect-apply": "error",
     "anti-slop/no-reflect-get": "error",
+    "anti-slop/no-runtime-typeof": ["error", { allowInTypeGuards: true }],
     "anti-slop/no-unknown-type-aliases": "error",
     "anti-slop/no-widen-then-assert": "error",
     "no-irregular-whitespace": "off",
@@ -708,6 +709,7 @@ export default defineConfig({
         "anti-slop/no-known-value-widening": "off",
         "anti-slop/no-unknown-parameters": "off",
         "anti-slop/no-unsafe-dictionary-type": "off",
+        "anti-slop/no-runtime-typeof": "off",
       },
     },
     {

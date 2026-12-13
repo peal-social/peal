@@ -1,4 +1,5 @@
 import type * as DateTime from "effect/DateTime";
+import * as Predicate from "effect/Predicate";
 import type { AutomationSpec, Condition, EventTriggerName } from "./RuleSpec.ts";
 import { parseDurationMs } from "./RuleSpec.ts";
 
@@ -60,19 +61,19 @@ export const evaluateCondition = <F extends Readonly<Record<string, unknown>>>(
     case "neq":
       return actual !== expected;
     case "gt":
-      return typeof actual === "number" && typeof expected === "number" && actual > expected;
+      return Predicate.isNumber(actual) && Predicate.isNumber(expected) && actual > expected;
     case "gte":
-      return typeof actual === "number" && typeof expected === "number" && actual >= expected;
+      return Predicate.isNumber(actual) && Predicate.isNumber(expected) && actual >= expected;
     case "lt":
-      return typeof actual === "number" && typeof expected === "number" && actual < expected;
+      return Predicate.isNumber(actual) && Predicate.isNumber(expected) && actual < expected;
     case "lte":
-      return typeof actual === "number" && typeof expected === "number" && actual <= expected;
+      return Predicate.isNumber(actual) && Predicate.isNumber(expected) && actual <= expected;
     case "in":
       return Array.isArray(expected) && expected.some((item) => item === actual);
     case "not_in":
       return Array.isArray(expected) && !expected.some((item) => item === actual);
     case "contains": {
-      if (typeof actual === "string" && typeof expected === "string") {
+      if (Predicate.isString(actual) && Predicate.isString(expected)) {
         return actual.toLowerCase().includes(expected.toLowerCase());
       }
       if (Array.isArray(actual)) {
@@ -81,7 +82,7 @@ export const evaluateCondition = <F extends Readonly<Record<string, unknown>>>(
       return false;
     }
     case "not_contains": {
-      if (typeof actual === "string" && typeof expected === "string") {
+      if (Predicate.isString(actual) && Predicate.isString(expected)) {
         return !actual.toLowerCase().includes(expected.toLowerCase());
       }
       if (Array.isArray(actual)) {
@@ -91,12 +92,12 @@ export const evaluateCondition = <F extends Readonly<Record<string, unknown>>>(
     }
     case "starts_with":
       return (
-        typeof actual === "string" &&
-        typeof expected === "string" &&
+        Predicate.isString(actual) &&
+        Predicate.isString(expected) &&
         actual.toLowerCase().startsWith(expected.toLowerCase())
       );
     case "matches": {
-      if (typeof actual !== "string" || typeof expected !== "string" || expected.length > 128) {
+      if (!Predicate.isString(actual) || !Predicate.isString(expected) || expected.length > 128) {
         return false;
       }
       try {
@@ -108,17 +109,17 @@ export const evaluateCondition = <F extends Readonly<Record<string, unknown>>>(
     case "has_tag":
       return (
         Array.isArray(actual) &&
-        typeof expected === "string" &&
+        Predicate.isString(expected) &&
         actual.some(
-          (tag) => typeof tag === "string" && tag.toLowerCase() === expected.toLowerCase(),
+          (tag) => Predicate.isString(tag) && tag.toLowerCase() === expected.toLowerCase(),
         )
       );
     case "not_has_tag":
       return (
         !Array.isArray(actual) ||
-        typeof expected !== "string" ||
+        !Predicate.isString(expected) ||
         !actual.some(
-          (tag) => typeof tag === "string" && tag.toLowerCase() === expected.toLowerCase(),
+          (tag) => Predicate.isString(tag) && tag.toLowerCase() === expected.toLowerCase(),
         )
       );
   }
@@ -161,7 +162,7 @@ export const renderTemplate = <F extends Readonly<Record<string, unknown>>>(
   template.replaceAll(/\{\{\s*(?<path>[a-zA-Z0-9_.-]+)\s*\}\}/gu, (_, path: string) => {
     const value = resolvePath(facts, path);
     if (value === undefined || value === null) return "";
-    if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+    if (Predicate.isString(value) || Predicate.isNumber(value) || Predicate.isBoolean(value)) {
       return String(value);
     }
     return JSON.stringify(value);

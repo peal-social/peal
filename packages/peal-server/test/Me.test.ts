@@ -7,6 +7,7 @@ import * as Encoding from "effect/encoding/Base64Url";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
 import { Auth, AuthLive, inMemorySecret } from "../src/Auth/Auth.ts";
 import { MemoryAuthDatabase } from "../src/Auth/AuthDatabase.ts";
 import { servePeal } from "../src/Http.ts";
@@ -278,7 +279,7 @@ describe("the person's own routes", () => {
 
         // If a rotated refresh token was returned before revocation finished, presenting it now
         // must fail and leave zero refresh tokens behind.
-        if (refreshed.status === 200 && typeof refreshed.body?.refresh_token === "string") {
+        if (refreshed.status === 200 && Predicate.isString(refreshed.body?.refresh_token)) {
           const replay = yield* call(
             HttpClientRequest.post("/api/auth/oauth2/token").pipe(
               HttpClientRequest.bodyUrlParams({

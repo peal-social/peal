@@ -142,7 +142,7 @@ export const failedOf = (error: { readonly _tag: string }): Failed => {
   const classStatus = statusOfClass.get(error._tag);
   if (classStatus !== undefined) return answered(classStatus, fields.body, retryAfterOf(error));
   if (error._tag === "UnknownGCPError")
-    return answered(typeof fields.status === "number" ? fields.status : 0, fields.body, null);
+    return answered(Predicate.isNumber(fields.status) ? fields.status : 0, fields.body, null);
   // The SDK could not make the request (its input, the credentials): nothing left.
   return { _tag: "NoAnswer", noAnswer: { _tag: "NoAnswer", sent: "unsent", reason: null } };
 };

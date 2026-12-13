@@ -11,6 +11,7 @@ import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
+import * as Predicate from "effect/Predicate";
 import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { findRepositoryRoot } from "peal-stacks-topology";
@@ -59,7 +60,7 @@ const encoder = new TextEncoder();
 
 /** The bytes of `parts` one after the other, strings as UTF-8. */
 const concatenated = (parts: ReadonlyArray<string | Uint8Array>): Uint8Array => {
-  const chunks = parts.map((part) => (typeof part === "string" ? encoder.encode(part) : part));
+  const chunks = parts.map((part) => (Predicate.isString(part) ? encoder.encode(part) : part));
   const bytes = new Uint8Array(chunks.reduce((length, chunk) => length + chunk.length, 0));
   let offset = 0;
   for (const chunk of chunks) {
@@ -109,7 +110,7 @@ const writtenContext = Effect.fn("writtenContext")(function* (
   const path = yield* Path.Path;
   for (const file of files) {
     yield* fs.makeDirectory(path.join(folder, file.path, ".."), { recursive: true });
-    yield* typeof file.content === "string"
+    yield* Predicate.isString(file.content)
       ? fs.writeFileString(path.join(folder, file.path), file.content)
       : fs.writeFile(path.join(folder, file.path), file.content);
   }
