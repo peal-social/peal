@@ -205,16 +205,22 @@ const harness = (options?: {
     Layer.provide(Layer.mergeAll(readerSlot, publishingInternal, publishingClient)),
   );
 
+  const publishingInternalsKey = Context.Service<Internals, Internals["Service"]>(
+    `alchemy/Domain/ModelInternals/${Publishing.modelName}`,
+  );
+
   const publishingHost = Layer.effect(
     PublishingHost,
     Effect.gen(function* () {
       const ctx = yield* Effect.context<never>();
       if (options?.overrideInternals === undefined) return ctx;
-      const internals = Context.get(ctx as Context.Context<Internals>, Internals);
-      return Context.add(
-        ctx,
-        Internals,
-        options.overrideInternals(internals),
+      const internals = Option.getOrElse(Context.getOption(ctx, publishingInternalsKey), () =>
+        Context.get(ctx as Context.Context<Internals>, Internals),
+      );
+      const overridden = options.overrideInternals(internals);
+      return ctx.pipe(
+        Context.add(Internals, overridden),
+        Context.add(publishingInternalsKey, overridden),
       ) as Context.Context<never>;
     }),
   ).pipe(Layer.provide(publishingModel));
