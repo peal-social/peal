@@ -396,7 +396,9 @@ const reconcileVisibility = (
   const activeId =
     next.activeId !== null && visibleIds.includes(next.activeId)
       ? next.activeId
-      : (visibleIds[0] ?? null);
+      : next.inspectorOpen
+        ? (visibleIds[0] ?? null)
+        : null;
   const state: PostsScreenState = { ...next, selectedIds, activeId };
 
   if (activeId === null && prevActiveId !== null) {
@@ -1141,6 +1143,11 @@ export const PostsScreen = Html.component({
       : model.activeId !== null && visibleIdSet.has(model.activeId)
         ? model.activeId
         : (flattened.visibleItemIds[0] ?? null);
+    const highlightedPostId = model.inspectorOpen
+      ? activePostId
+      : model.activeId !== null && visibleIdSet.has(model.activeId)
+        ? model.activeId
+        : null;
     const inspectedRow =
       activePostId !== null
         ? (filteredPosts.find((row) => row.postId === activePostId) ??
@@ -1426,7 +1433,7 @@ export const PostsScreen = Html.component({
                                           0,
                                           post.socialAccountIds.length - 1,
                                         );
-                                        const active = activePostId === post.postId;
+                                        const active = highlightedPostId === post.postId;
                                         const dateMs = DateTime.toEpochMillis(
                                           post.scheduledAt ?? post.createdAt,
                                         );
@@ -1502,11 +1509,7 @@ export const PostsScreen = Html.component({
                   : CollectionList(h, {
                       key: "posts-virtual-list",
                       flattened,
-                      activeId: model.inspectorOpen
-                        ? activePostId
-                        : model.activeId !== null && visibleIdSet.has(model.activeId)
-                          ? model.activeId
-                          : null,
+                      activeId: highlightedPostId,
                       selectedIds: visibleSelected,
                       scrollSeq: model.scrollSeq,
                       listLabel: t("posts.title"),
@@ -1588,7 +1591,7 @@ export const PostsScreen = Html.component({
                               visibleProps.has("date")
                                 ? rowH.span
                                     .class(
-                                      "w-[46px] shrink-0 text-right text-xs text-ink-tertiary tabular-nums",
+                                      "min-w-[3rem] shrink-0 whitespace-nowrap text-right text-xs text-ink-tertiary tabular-nums",
                                     )
                                     .children(formatShortDate(dateMs))
                                 : undefined,

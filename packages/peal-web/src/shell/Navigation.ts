@@ -282,7 +282,6 @@ export const DesktopRail = Html.component({
               ...workspaceList.map((ws) => ({
                 value: `ws:${ws.slug}`,
                 label: ws.name,
-                group: "switch-workspace",
               })),
               ...(isSignedIn ? [{ value: "sign-out", label: t("auth.signOut") }] : []),
             ],
@@ -307,7 +306,7 @@ export const DesktopRail = Html.component({
                     .attr("aria-label", t("nav.workspaceMenu"))
                     .class(
                       cn(
-                        "inline-flex h-8 w-[38px] cursor-pointer items-center justify-center gap-0.5 rounded-control px-1 " +
+                        "inline-flex h-8 cursor-pointer items-center justify-center gap-0.5 rounded-control px-1 " +
                           "transition-[background-color,scale] duration-150 ease-[var(--peal-ease-out)] active:scale-[0.96]",
                         model.openMenu === "workspace"
                           ? "bg-surface-active"
@@ -343,19 +342,19 @@ export const DesktopRail = Html.component({
                       workspaceList.length > 0 || authUser !== null
                         ? MenuSeparator(h, menu)
                         : undefined,
-                      authUser !== null
+                      authUser !== null && workspaceList.length === 0
                         ? h.div
                             .class("truncate px-2.5 pt-1 pb-1 text-[11px] text-ink-tertiary")
                             .children(authUser.email)
                         : undefined,
                       workspaceList.length > 0
                         ? MenuGroup(h, menu, { group: "switch-workspace" }).children(
-                            workspaceList.length > 1 && authUser === null
-                              ? MenuGroupLabel(h, menu, {
-                                  group: "switch-workspace",
-                                  class: "pt-1",
-                                }).children(t("nav.switchWorkspace"))
-                              : undefined,
+                            MenuGroupLabel(h, menu, {
+                              group: "switch-workspace",
+                              class: "truncate pt-1",
+                            }).children(
+                              authUser !== null ? authUser.email : t("workspace.switchHeading"),
+                            ),
                             ...workspaceList.map((ws) =>
                               MenuItem(h, menu, { value: `ws:${ws.slug}` })
                                 .attr("aria-current", ws.slug === workspace ? "true" : undefined)
@@ -364,12 +363,14 @@ export const DesktopRail = Html.component({
                                     .attr("aria-hidden", "true")
                                     .class(
                                       "flex size-4 shrink-0 items-center justify-center rounded-[4px] " +
-                                        "bg-brand-soft text-[9px] font-semibold text-brand",
+                                        "bg-brand-soft text-[9px] font-semibold text-brand-soft-foreground",
                                     )
                                     .children(initialsOf(ws.name)),
                                   h.span.class("min-w-0 flex-1 truncate").children(ws.name),
                                   ws.slug === workspace
-                                    ? icon(h, Check, { class: "size-3 text-brand" })
+                                    ? icon(h, Check, {
+                                        class: "text-brand-soft-foreground",
+                                      }).attr("data-icon-accent", "true")
                                     : undefined,
                                 ),
                             ),
@@ -611,13 +612,18 @@ const renderSidebarList = <Msg>(
     return options.onNavigateLink === undefined ? link : link.on("click", options.onNavigateLink);
   };
 
-  const renderGroup = (groupId: SidebarGroupId, groupIdx: number) => {
-    const visibleSpecs = options.sidebarConfig[groupId]
-      .filter((id) => !hiddenSet.has(id))
-      .map((id) => sectionSpecById[id]);
-    if (visibleSpecs.length === 0) {
-      return undefined;
-    }
+  const visibleGroups = options.sidebarConfig.groupOrder
+    .map((groupId, groupIdx) => ({
+      groupId,
+      groupIdx,
+      visibleSpecs: options.sidebarConfig[groupId]
+        .filter((id) => !hiddenSet.has(id))
+        .map((id) => sectionSpecById[id]),
+    }))
+    .filter((entry) => entry.visibleSpecs.length > 0);
+
+  const renderGroup = (entry: (typeof visibleGroups)[number], visibleIdx: number) => {
+    const { groupId, groupIdx, visibleSpecs } = entry;
 
     // Top Personal section sits directly under "Home" without an extra heading;
     // Workspace (or Personal when moved below Workspace) renders as a collapsible group.
@@ -639,36 +645,38 @@ const renderSidebarList = <Msg>(
         Settled: () => undefined,
       },
       view: (collapsible) =>
-        collapsible.root(h.div.class(cn("flex flex-col gap-0.5", groupIdx > 0 && "mt-4"))).children(
-          collapsible
-            .trigger(
-              h.button.class(
-                "flex h-7 cursor-pointer items-center gap-1 rounded-control px-1.5 text-xs " +
-                  "font-medium text-ink-tertiary transition-colors duration-150 hover:text-ink-secondary",
-              ),
-            )
-            .children(
-              h.span.children(label),
-              icon(h, ChevronDown, {
-                class: cn(
-                  "size-3 text-ink-tertiary transition-transform duration-150 ease-[var(--peal-ease-out)]",
-                  collapsed && "-rotate-90",
+        collapsible
+          .root(h.div.class(cn("flex flex-col gap-0.5", visibleIdx > 0 && "mt-4")))
+          .children(
+            collapsible
+              .trigger(
+                h.button.class(
+                  "flex h-7 cursor-pointer items-center gap-1 rounded-control px-1.5 text-xs " +
+                    "font-medium text-ink-tertiary transition-colors duration-150 hover:text-ink-secondary",
                 ),
-              }),
-            ),
-          collapsible
-            .panel(
-              h.div.class(
-                "h-[var(--collapsible-panel-height)] overflow-hidden " +
-                  "transition-[height,opacity] duration-180 ease-[var(--peal-ease-out)] " +
-                  "data-[starting-style]:h-0 data-[starting-style]:opacity-0 " +
-                  "data-[ending-style]:h-0 data-[ending-style]:opacity-0",
+              )
+              .children(
+                h.span.children(label),
+                icon(h, ChevronDown, {
+                  class: cn(
+                    "size-3 text-ink-tertiary transition-transform duration-150 ease-[var(--peal-ease-out)]",
+                    collapsed && "-rotate-90",
+                  ),
+                }),
               ),
-            )
-            ?.children(
-              h.div.class("flex flex-col gap-0.5 pt-0.5").children(...visibleSpecs.map(navRow)),
-            ),
-        ),
+            collapsible
+              .panel(
+                h.div.class(
+                  "h-[var(--collapsible-panel-height)] overflow-hidden " +
+                    "transition-[height,opacity] duration-180 ease-[var(--peal-ease-out)] " +
+                    "data-[starting-style]:h-0 data-[starting-style]:opacity-0 " +
+                    "data-[ending-style]:h-0 data-[ending-style]:opacity-0",
+                ),
+              )
+              ?.children(
+                h.div.class("flex flex-col gap-0.5 pt-0.5").children(...visibleSpecs.map(navRow)),
+              ),
+          ),
     });
   };
 
@@ -705,16 +713,17 @@ const renderSidebarList = <Msg>(
             ),
         }),
       ),
-    ...options.sidebarConfig.groupOrder.map(renderGroup),
+    ...visibleGroups.map(renderGroup),
   );
 };
 
 const SidebarMessage = UiSchema.TaggedEnum({
-  SyncedPeeking: { peeking: Schema.Boolean },
+  SyncedShellState: { peeking: Schema.Boolean, peekSuppressed: Schema.Boolean },
   MediaChanged: { isDesktop: Schema.Boolean },
   ToggledSection: { section: Schema.String },
   ToggledCollapse: {},
   CollapsedByDrag: {},
+  CollapseSwipeEnded: {},
   SetOptionsMenuOpen: { open: Schema.Boolean },
   PickedSidebarOption: { value: Schema.String },
   RequestedCompose: {},
@@ -726,6 +735,7 @@ const SidebarMessage = UiSchema.TaggedEnum({
 
 const SidebarModel = Schema.Struct({
   peeking: Schema.Boolean,
+  peekSuppressed: Schema.Boolean,
   isDesktop: Schema.Boolean,
   optionsMenuOpen: Schema.Boolean,
   pointerInsidePeek: Schema.Boolean,
@@ -750,8 +760,9 @@ export const DesktopSidebar = Html.component({
     shell: {
       owner: ShellUiProvider,
       onChange: (shell) =>
-        SidebarMessage.SyncedPeeking({
+        SidebarMessage.SyncedShellState({
           peeking: shell.desktopSidebarCollapsed && shell.desktopSidebarPeeking,
+          peekSuppressed: shell.peekSuppressed,
         }),
     },
     compose: { owner: ComposeUiProvider, optional: true },
@@ -759,18 +770,24 @@ export const DesktopSidebar = Html.component({
 }).make({
   init: () => ({
     peeking: false,
+    peekSuppressed: false,
     isDesktop: true,
     optionsMenuOpen: false,
     pointerInsidePeek: false,
   }),
   update: {
-    SyncedPeeking: ($, { peeking }) => {
-      if ($.model.peeking === peeking) {
+    SyncedShellState: ($, { peeking, peekSuppressed }) => {
+      if ($.model.peeking === peeking && $.model.peekSuppressed === peekSuppressed) {
         return $.model;
       }
       return peeking
-        ? $.evolve({ peeking: true })
-        : $.evolve({ peeking: false, optionsMenuOpen: false, pointerInsidePeek: false });
+        ? $.evolve({ peeking: true, peekSuppressed })
+        : $.evolve({
+            peeking: false,
+            peekSuppressed,
+            optionsMenuOpen: false,
+            pointerInsidePeek: false,
+          });
     },
     MediaChanged: ($, { isDesktop }) => {
       if ($.model.isDesktop === isDesktop) {
@@ -799,9 +816,16 @@ export const DesktopSidebar = Html.component({
         : step;
     },
     CollapsedByDrag: ($) =>
-      $.evolve({ optionsMenuOpen: false, pointerInsidePeek: false })
-        .send(ShellUiProvider, ShellUiMessage.SetDesktopSidebarCollapsed({ collapsed: true }))
+      $.evolve({ optionsMenuOpen: false, pointerInsidePeek: false, peekSuppressed: true })
+        .send(ShellUiProvider, ShellUiMessage.CollapseDesktopSidebarByDrag())
         .run(FocusExpandSidebarButtonCommand.make().pipe(Command.asNoop)),
+    CollapseSwipeEnded: ($) =>
+      $.model.peekSuppressed
+        ? $.evolve({ peekSuppressed: false }).send(
+            ShellUiProvider,
+            ShellUiMessage.ReleasePeekSuppression(),
+          )
+        : $.model,
     SetOptionsMenuOpen: ($, { open }) => {
       if (open) {
         return $.evolve({ optionsMenuOpen: true }).send(
@@ -838,7 +862,7 @@ export const DesktopSidebar = Html.component({
           );
     },
     PeekEntered: ($) =>
-      $.model.isDesktop
+      $.model.isDesktop && !$.model.peekSuppressed
         ? $.evolve({ pointerInsidePeek: true }).send(
             ShellUiProvider,
             ShellUiMessage.PeekSidebarEntered(),
@@ -889,6 +913,13 @@ export const DesktopSidebar = Html.component({
       : []),
     ...(model.peeking
       ? [HtmlSubscription.onWindow("blur", () => SidebarMessage.PeekDismissed())]
+      : []),
+    ...(model.peekSuppressed
+      ? [
+          HtmlSubscription.onDocument("pointerup", () => SidebarMessage.CollapseSwipeEnded()),
+          HtmlSubscription.onDocument("pointercancel", () => SidebarMessage.CollapseSwipeEnded()),
+          HtmlSubscription.onWindow("blur", () => SidebarMessage.CollapseSwipeEnded()),
+        ]
       : []),
   ],
   view: (h, model) => {

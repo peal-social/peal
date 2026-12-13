@@ -6,7 +6,7 @@ import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 import { Router, UiSchema } from "effect/ui";
 import { Html, HtmlSubscription } from "effect/ui/html";
-import { HtmlLocator, HtmlPlay, TestMediaQueries } from "effect/ui/html/testing";
+import { HtmlLocator, HtmlPlay, TestGlobalEvents, TestMediaQueries } from "effect/ui/html/testing";
 import { Dialog } from "effect/ui/kit";
 import { Locator, TestHost } from "effect/ui/testing";
 import { App, defaultRoute } from "../src/App.ts";
@@ -259,12 +259,16 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
         yield* play.keydown(input, "Escape");
         yield* play.expect(HtmlLocator.role("heading", { name: "Agent" })).toHaveText("Agent");
 
-        // Top workspace menu owns Workspace settings + Sign out; bottom rail has no separate Account menu
+        // Top workspace menu owns Workspace settings, labeled workspace switcher group, and Sign out; bottom rail has no separate Account menu
         yield* play.expect(HtmlLocator.role("button", { name: "Account menu" })).toHaveCount(0);
         yield* play.click(HtmlLocator.role("button", { name: "Workspace menu" }));
         yield* play
           .expect(HtmlLocator.role("menuitem", { name: "Workspace settings" }))
           .toHaveCount(1);
+        yield* play.expect(HtmlLocator.role("group", { name: "shell@example.com" })).toHaveCount(1);
+        yield* play
+          .expect(HtmlLocator.role("menuitem", { name: "Peal Studio" }))
+          .toHaveAttribute("aria-current", "true");
         yield* play.expect(HtmlLocator.role("menuitem", { name: "Sign out" })).toHaveCount(1);
         // Bottom Peal logo opens Help & resources (Docs, Support, Keyboard shortcuts, Status, Discord, Changelog) with no Sign out
         yield* play.click(HtmlLocator.role("button", { name: "Help and resources" }));
@@ -597,10 +601,68 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
           .expect(HtmlLocator.role("dialog", { name: "Customize sidebar" }))
           .toHaveCount(1);
 
-        // Reorder Personal <-> Workspace sections, step Channels up into Personal, and close dialog
+        // Step Posts down into Workspace (emptying Personal), then step it right back up into empty Personal
+        yield* play.click(HtmlLocator.role("button", { name: "Move Posts down" }));
+        yield* play.expect(Locator.text("Drag an item here")).toHaveCount(1);
+        yield* play.click(HtmlLocator.role("button", { name: "Move Posts up" }));
+        yield* play.expect(Locator.text("Drag an item here")).toHaveCount(0);
+
+        // Swap Personal <-> Workspace sections -> Personal collapsible section header renders in sidebar
         yield* play.click(HtmlLocator.role("button", { name: "Move Personal section down" }));
-        yield* play.click(HtmlLocator.role("button", { name: "Move Channels down" }));
+        yield* play
+          .expect(
+            Locator.inside(
+              HtmlLocator.role("navigation", { name: "Workspace navigation" }),
+              HtmlLocator.role("button", { name: "Personal" }),
+            ),
+          )
+          .toHaveCount(1);
+
+        // Toggle visibility via Select -> hides Analytics from sidebar; hiding 4 items guards last visible item
+        yield* play.click(HtmlLocator.role("combobox", { name: "Visibility for Analytics" }));
+        yield* play.click(HtmlLocator.role("option", { name: "Hide" }));
+        yield* play
+          .expect(
+            Locator.inside(
+              HtmlLocator.role("navigation", { name: "Workspace navigation" }),
+              HtmlLocator.role("link", { name: "Analytics" }),
+            ),
+          )
+          .toHaveCount(0);
+        for (const name of ["Channels", "Media", "Settings"]) {
+          yield* play.click(HtmlLocator.role("combobox", { name: `Visibility for ${name}` }));
+          yield* play.click(HtmlLocator.role("option", { name: "Hide" }));
+        }
+        yield* play
+          .expect(HtmlLocator.role("combobox", { name: "Visibility for Posts" }))
+          .toHaveAttribute("disabled", "");
+
+        // Opening a Select then externally closing the dialog via Cmd+K clears ephemeral openSelectItem on reopen
+        yield* play.click(HtmlLocator.role("combobox", { name: "Visibility for Analytics" }));
+        yield* play
+          .expect(HtmlLocator.role("listbox", { name: "Visibility for Analytics" }))
+          .toHaveCount(1);
+        yield* play.press("k", { meta: true, modal: true });
+        yield* play
+          .expect(HtmlLocator.role("dialog", { name: "Customize sidebar" }))
+          .toHaveCount(0);
+        yield* play.press("k", { meta: true, modal: true });
+        yield* play.click(HtmlLocator.role("button", { name: "Sidebar options" }));
+        yield* play.click(HtmlLocator.role("menuitem", { name: "Customize sidebar…" }));
+        yield* play
+          .expect(HtmlLocator.role("listbox", { name: "Visibility for Analytics" }))
+          .toHaveCount(0);
+
+        // Reset restores all items in sidebar and disables Reset to default
         yield* play.click(HtmlLocator.role("button", { name: "Reset to default" }));
+        yield* play
+          .expect(
+            Locator.inside(
+              HtmlLocator.role("navigation", { name: "Workspace navigation" }),
+              HtmlLocator.role("link", { name: "Analytics" }),
+            ),
+          )
+          .toHaveCount(1);
         yield* play.click(HtmlLocator.role("button", { name: "Done" }));
         yield* play
           .expect(HtmlLocator.role("dialog", { name: "Customize sidebar" }))
@@ -719,12 +781,28 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
           .expect(HtmlLocator.role("navigation", { name: "Workspace navigation" }))
           .toHaveCount(1);
 
-        // 4. Dragging the sidebar resize handle collapses via `peal-collapse`, and Command Palette toggles back open
+        // 4. Dragging the sidebar resize handle collapses via `peal-collapse`, suppresses hover-peek until pointerup, and Command Palette toggles back open
         yield* play.fire(
           HtmlLocator.role("separator", { name: "Resize sidebar" }),
           "peal-collapse",
         );
         yield* play.expect(HtmlLocator.role("button", { name: "Show sidebar" })).toHaveCount(1);
+        // Sweeping into hotzone before pointerup does NOT bounce peek open
+        yield* play.fire(Locator.attr("data-sidebar-peek-hotzone", "true"), "pointerenter", {
+          pointerType: "mouse",
+        });
+        yield* play
+          .expect(HtmlLocator.role("navigation", { name: "Workspace navigation" }))
+          .toHaveCount(0);
+        // Releasing pointer restores normal hover-to-peek immediately
+        yield* TestGlobalEvents.fire("document", "pointerup");
+        yield* TestHost.settle;
+        yield* play.fire(Locator.attr("data-sidebar-peek-hotzone", "true"), "pointerenter", {
+          pointerType: "mouse",
+        });
+        yield* play
+          .expect(HtmlLocator.role("navigation", { name: "Workspace navigation" }))
+          .toHaveCount(1);
         yield* play.press("k", { meta: true });
         yield* play.type(
           HtmlLocator.role("combobox", { name: "Command palette" }),
@@ -735,6 +813,7 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
       }).pipe(
         Effect.provide([
           TestHost.layer(),
+          TestGlobalEvents.layer,
           Router.memory({ routes: AppRoute, url: "/studio/posts" }),
           OfflineAuthCommandsLayer,
         ]),

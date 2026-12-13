@@ -124,6 +124,8 @@ export const ShellUiMessage = UiSchema.TaggedEnum({
   ToggleMobileDrawer: {},
   ToggleDesktopSidebar: {},
   SetDesktopSidebarCollapsed: { collapsed: Schema.Boolean },
+  CollapseDesktopSidebarByDrag: {},
+  ReleasePeekSuppression: {},
   PeekSidebarEntered: {},
   PeekSidebarLeft: {},
   PeekSidebarDismissed: {},
@@ -145,6 +147,7 @@ const ShellUiModel = Schema.Struct({
   mobileDrawerOpen: Schema.Boolean,
   desktopSidebarCollapsed: Schema.Boolean,
   desktopSidebarPeeking: Schema.Boolean,
+  peekSuppressed: Schema.Boolean,
   paletteOpen: Schema.Boolean,
   paletteOpenSeq: Schema.Finite,
   shortcutsOpen: Schema.Boolean,
@@ -172,6 +175,8 @@ export const ShellUiProvider = Component.define({
       "ToggleMobileDrawer",
       "ToggleDesktopSidebar",
       "SetDesktopSidebarCollapsed",
+      "CollapseDesktopSidebarByDrag",
+      "ReleasePeekSuppression",
       "PeekSidebarEntered",
       "PeekSidebarLeft",
       "PeekSidebarDismissed",
@@ -193,6 +198,7 @@ export const ShellUiProvider = Component.define({
     mobileDrawerOpen: false,
     desktopSidebarCollapsed: readSidebarCollapsed(),
     desktopSidebarPeeking: false,
+    peekSuppressed: false,
     paletteOpen: false,
     paletteOpenSeq: 0,
     shortcutsOpen: false,
@@ -228,25 +234,42 @@ export const ShellUiProvider = Component.define({
       return $.evolve({
         desktopSidebarCollapsed: next,
         desktopSidebarPeeking: false,
+        peekSuppressed: false,
       }).run(
         Command.interrupt(DelayPeekHideCommand),
         PersistSidebarCollapsed.make({ collapsed: next }).pipe(Command.asNoop),
       );
     },
     SetDesktopSidebarCollapsed: ($, { collapsed }) => {
-      if ($.model.desktopSidebarCollapsed === collapsed && !$.model.desktopSidebarPeeking) {
+      if (
+        $.model.desktopSidebarCollapsed === collapsed &&
+        !$.model.desktopSidebarPeeking &&
+        !$.model.peekSuppressed
+      ) {
         return $.model;
       }
       return $.evolve({
         desktopSidebarCollapsed: collapsed,
         desktopSidebarPeeking: false,
+        peekSuppressed: false,
       }).run(
         Command.interrupt(DelayPeekHideCommand),
         PersistSidebarCollapsed.make({ collapsed }).pipe(Command.asNoop),
       );
     },
+    CollapseDesktopSidebarByDrag: ($) =>
+      $.evolve({
+        desktopSidebarCollapsed: true,
+        desktopSidebarPeeking: false,
+        peekSuppressed: true,
+      }).run(
+        Command.interrupt(DelayPeekHideCommand),
+        PersistSidebarCollapsed.make({ collapsed: true }).pipe(Command.asNoop),
+      ),
+    ReleasePeekSuppression: ($) =>
+      $.model.peekSuppressed ? $.evolve({ peekSuppressed: false }) : $.model,
     PeekSidebarEntered: ($) => {
-      if (!$.model.desktopSidebarCollapsed) {
+      if (!$.model.desktopSidebarCollapsed || $.model.peekSuppressed) {
         return $.model;
       }
       return $.model.desktopSidebarPeeking

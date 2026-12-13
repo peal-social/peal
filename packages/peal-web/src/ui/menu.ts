@@ -27,7 +27,7 @@ const itemClass =
   "text-ink-secondary no-underline outline-none select-none " +
   "data-[highlighted]:bg-surface-overlay-control data-[highlighted]:text-ink-primary " +
   "data-[popup-open]:bg-surface-overlay-control data-[disabled]:opacity-45 " +
-  "[&_svg]:size-3.5 [&_svg]:shrink-0 [&_svg]:text-ink-tertiary";
+  "[&_svg]:size-3.5 [&_svg]:shrink-0 [&_svg:not([data-icon-accent])]:text-ink-tertiary";
 
 const itemVariants = {
   default: "",

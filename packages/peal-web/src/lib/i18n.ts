@@ -34,7 +34,6 @@ const en = {
   "nav.openMenu": "Open navigation menu",
   "nav.workspaceMenu": "Workspace menu",
   "nav.workspaceSettings": "Workspace settings",
-  "nav.switchWorkspace": "Switch workspace",
   "nav.personal": "Personal",
   "nav.home": "Home",
   "nav.posts": "Posts",

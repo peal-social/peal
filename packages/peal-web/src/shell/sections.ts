@@ -84,28 +84,18 @@ export const workspaceSections: ReadonlyArray<WorkspaceSectionSpec> = [
   },
 ];
 
-export const sidebarPrimarySections: ReadonlyArray<WorkspaceSectionSpec> = workspaceSections.filter(
-  (spec) => spec.inHomeSidebar && spec.group === "primary",
-);
-
-export const sidebarWorkspaceSections: ReadonlyArray<WorkspaceSectionSpec> =
-  workspaceSections.filter((spec) => spec.inHomeSidebar && spec.group === "workspace");
-
 export const sectionSpecById: Readonly<Record<WorkspaceSection, WorkspaceSectionSpec>> =
   Object.fromEntries(workspaceSections.map((spec) => [spec.section, spec])) as Readonly<
     Record<WorkspaceSection, WorkspaceSectionSpec>
   >;
 
-export const SidebarSectionIdSchema = Schema.Literals([
-  "posts",
-  "channels",
-  "media",
-  "analytics",
-  "settings",
-]);
+const SIDEBAR_SECTION_IDS = ["posts", "channels", "media", "analytics", "settings"] as const;
+const SIDEBAR_GROUP_IDS = ["personal", "workspace"] as const;
+
+export const SidebarSectionIdSchema = Schema.Literals(SIDEBAR_SECTION_IDS);
 export type SidebarSectionId = typeof SidebarSectionIdSchema.Type;
 
-export const SidebarGroupIdSchema = Schema.Literals(["personal", "workspace"]);
+export const SidebarGroupIdSchema = Schema.Literals(SIDEBAR_GROUP_IDS);
 export type SidebarGroupId = typeof SidebarGroupIdSchema.Type;
 
 export const SidebarConfigSchema = Schema.Struct({
@@ -116,16 +106,8 @@ export const SidebarConfigSchema = Schema.Struct({
 });
 export type SidebarConfig = typeof SidebarConfigSchema.Type;
 
-const ALL_SIDEBAR_ITEMS: ReadonlyArray<SidebarSectionId> = [
-  "posts",
-  "channels",
-  "media",
-  "analytics",
-  "settings",
-];
-
-const SIDEBAR_ITEM_SET = new Set<string>(ALL_SIDEBAR_ITEMS);
-const SIDEBAR_GROUP_SET = new Set<string>(["personal", "workspace"]);
+const SIDEBAR_ITEM_SET = new Set<string>(SIDEBAR_SECTION_IDS);
+const SIDEBAR_GROUP_SET = new Set<string>(SIDEBAR_GROUP_IDS);
 
 export const DEFAULT_SIDEBAR_CONFIG: SidebarConfig = {
   groupOrder: ["personal", "workspace"],
@@ -210,7 +192,7 @@ export const normalizeSidebarConfig = (raw: unknown): SidebarConfig => {
   }
 
   // Keep at least one Home destination visible so the user can never lock out the sidebar.
-  if (hidden.length >= ALL_SIDEBAR_ITEMS.length) {
+  if (hidden.length >= SIDEBAR_SECTION_IDS.length) {
     hidden.pop();
   }
 
@@ -298,7 +280,7 @@ export const setSidebarItemVisible = (
   if (currentlyHidden) {
     return config;
   }
-  const visibleCount = ALL_SIDEBAR_ITEMS.length - config.hidden.length;
+  const visibleCount = SIDEBAR_SECTION_IDS.length - config.hidden.length;
   if (visibleCount <= 1) {
     return config;
   }

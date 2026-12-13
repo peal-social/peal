@@ -1,3 +1,4 @@
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -33,8 +34,15 @@ import { SelectItem, SelectPopup, SelectPositioner, SelectTrigger } from "#ui/se
 const ITEM_DRAG_MIME = "application/x-peal-sidebar-item";
 const GROUP_DRAG_MIME = "application/x-peal-sidebar-group";
 
+const decodeSectionId = (raw: string | undefined): SidebarSectionId | null =>
+  Option.getOrNull(Schema.decodeUnknownOption(SidebarSectionIdSchema)(raw));
+
+const decodeGroupId = (raw: string | undefined): SidebarGroupId | null =>
+  Option.getOrNull(Schema.decodeUnknownOption(SidebarGroupIdSchema)(raw));
+
 const CustomizeMsg = UiSchema.TaggedEnum({
   Closed: {},
+  SyncedDialogOpen: { open: Schema.Boolean },
   SwappedGroups: {},
   SteppedItem: { item: SidebarSectionIdSchema, delta: Schema.Literals([-1, 1]) },
   DroppedItemOnItem: {
@@ -45,38 +53,41 @@ const CustomizeMsg = UiSchema.TaggedEnum({
   DroppedItemOnGroup: {
     item: SidebarSectionIdSchema,
     targetGroup: SidebarGroupIdSchema,
+    targetIndex: Schema.Finite,
   },
   SetItemVisibility: {
     item: SidebarSectionIdSchema,
     visible: Schema.Boolean,
   },
   SetOpenSelect: {
-    item: Schema.NullOr(SidebarSectionIdSchema),
+    item: SidebarSectionIdSchema,
+    open: Schema.Boolean,
   },
-  SetDragOver: {
-    item: Schema.NullOr(SidebarSectionIdSchema),
-    group: Schema.NullOr(SidebarGroupIdSchema),
-  },
+  StartedDragItem: { item: SidebarSectionIdSchema },
+  StartedDragGroup: { group: SidebarGroupIdSchema },
+  EndedDrag: {},
+  EnteredDragOverItem: { item: SidebarSectionIdSchema },
+  LeftDragOverItem: { item: SidebarSectionIdSchema },
+  EnteredDragOverGroup: { group: SidebarGroupIdSchema },
+  LeftDragOverGroup: { group: SidebarGroupIdSchema },
   ResetDefaults: {},
 });
 
 const CustomizeModel = Schema.Struct({
   openSelectItem: Schema.NullOr(SidebarSectionIdSchema),
+  draggingItem: Schema.NullOr(SidebarSectionIdSchema),
+  draggingGroup: Schema.NullOr(SidebarGroupIdSchema),
   dragOverItem: Schema.NullOr(SidebarSectionIdSchema),
   dragOverGroup: Schema.NullOr(SidebarGroupIdSchema),
 });
 
-const decodeSectionId = (raw: string | undefined): SidebarSectionId | null =>
-  raw === "posts" ||
-  raw === "channels" ||
-  raw === "media" ||
-  raw === "analytics" ||
-  raw === "settings"
-    ? raw
-    : null;
-
-const decodeGroupId = (raw: string | undefined): SidebarGroupId | null =>
-  raw === "personal" || raw === "workspace" ? raw : null;
+const EMPTY_EPHEMERAL = {
+  openSelectItem: null,
+  draggingItem: null,
+  draggingGroup: null,
+  dragOverItem: null,
+  dragOverGroup: null,
+} as const;
 
 const groupLabel = (group: SidebarGroupId): string =>
   group === "personal" ? t("nav.personal") : t("nav.workspace");
@@ -91,22 +102,32 @@ export const CustomizeSidebarDialog = Html.component({
   restore: false,
   model: CustomizeModel,
   message: CustomizeMsg,
-  reads: { shell: ShellUiProvider },
+  reads: {
+    shell: {
+      owner: ShellUiProvider,
+      onChange: (shell) => CustomizeMsg.SyncedDialogOpen({ open: shell.customizeSidebarOpen }),
+    },
+  },
 }).make({
-  init: () => ({
-    openSelectItem: null,
-    dragOverItem: null,
-    dragOverGroup: null,
-  }),
+  init: () => ({ ...EMPTY_EPHEMERAL }),
   update: {
     Closed: ($) =>
-      $.evolve({
-        openSelectItem: null,
-        dragOverItem: null,
-        dragOverGroup: null,
-      }).send(ShellUiProvider, ShellUiMessage.CloseCustomizeSidebar()),
+      $.evolve(EMPTY_EPHEMERAL).send(ShellUiProvider, ShellUiMessage.CloseCustomizeSidebar()),
+    SyncedDialogOpen: ($, { open }) => {
+      if (
+        open ||
+        ($.model.openSelectItem === null &&
+          $.model.draggingItem === null &&
+          $.model.draggingGroup === null &&
+          $.model.dragOverItem === null &&
+          $.model.dragOverGroup === null)
+      ) {
+        return $.model;
+      }
+      return $.evolve(EMPTY_EPHEMERAL);
+    },
     SwappedGroups: ($) =>
-      $.evolve({ dragOverItem: null, dragOverGroup: null }).send(
+      $.evolve(EMPTY_EPHEMERAL).send(
         ShellUiProvider,
         ShellUiMessage.UpdateSidebarConfig({
           config: swapSidebarGroups($.reads.shell.sidebarConfig),
@@ -120,22 +141,19 @@ export const CustomizeSidebarDialog = Html.component({
         }),
       ),
     DroppedItemOnItem: ($, { item, targetGroup, targetIndex }) =>
-      $.evolve({ dragOverItem: null, dragOverGroup: null }).send(
+      $.evolve(EMPTY_EPHEMERAL).send(
         ShellUiProvider,
         ShellUiMessage.UpdateSidebarConfig({
           config: moveSidebarItemTo($.reads.shell.sidebarConfig, item, targetGroup, targetIndex),
         }),
       ),
-    DroppedItemOnGroup: ($, { item, targetGroup }) => {
-      const current = $.reads.shell.sidebarConfig;
-      const targetIndex = current[targetGroup].length;
-      return $.evolve({ dragOverItem: null, dragOverGroup: null }).send(
+    DroppedItemOnGroup: ($, { item, targetGroup, targetIndex }) =>
+      $.evolve(EMPTY_EPHEMERAL).send(
         ShellUiProvider,
         ShellUiMessage.UpdateSidebarConfig({
-          config: moveSidebarItemTo(current, item, targetGroup, targetIndex),
+          config: moveSidebarItemTo($.reads.shell.sidebarConfig, item, targetGroup, targetIndex),
         }),
-      );
-    },
+      ),
     SetItemVisibility: ($, { item, visible }) =>
       $.evolve({ openSelectItem: null }).send(
         ShellUiProvider,
@@ -143,29 +161,73 @@ export const CustomizeSidebarDialog = Html.component({
           config: setSidebarItemVisible($.reads.shell.sidebarConfig, item, visible),
         }),
       ),
-    SetOpenSelect: ($, { item }) =>
-      $.model.openSelectItem === item ? $.model : $.evolve({ openSelectItem: item }),
-    SetDragOver: ($, { item, group }) =>
-      $.model.dragOverItem === item && $.model.dragOverGroup === group
-        ? $.model
-        : $.evolve({ dragOverItem: item, dragOverGroup: group }),
-    ResetDefaults: ($) =>
+    SetOpenSelect: ($, { item, open }) => {
+      if (open) {
+        return $.model.openSelectItem === item ? $.model : $.evolve({ openSelectItem: item });
+      }
+      return $.model.openSelectItem === item ? $.evolve({ openSelectItem: null }) : $.model;
+    },
+    StartedDragItem: ($, { item }) =>
       $.evolve({
         openSelectItem: null,
+        draggingItem: item,
+        draggingGroup: null,
         dragOverItem: null,
         dragOverGroup: null,
-      }).send(ShellUiProvider, ShellUiMessage.ResetSidebarConfig()),
+      }),
+    StartedDragGroup: ($, { group }) =>
+      $.evolve({
+        openSelectItem: null,
+        draggingItem: null,
+        draggingGroup: group,
+        dragOverItem: null,
+        dragOverGroup: null,
+      }),
+    EndedDrag: ($) =>
+      $.model.draggingItem === null &&
+      $.model.draggingGroup === null &&
+      $.model.dragOverItem === null &&
+      $.model.dragOverGroup === null
+        ? $.model
+        : $.evolve({
+            draggingItem: null,
+            draggingGroup: null,
+            dragOverItem: null,
+            dragOverGroup: null,
+          }),
+    EnteredDragOverItem: ($, { item }) => {
+      if ($.model.draggingItem === item) {
+        return $.model.dragOverItem === null && $.model.dragOverGroup === null
+          ? $.model
+          : $.evolve({ dragOverItem: null, dragOverGroup: null });
+      }
+      return $.model.dragOverItem === item && $.model.dragOverGroup === null
+        ? $.model
+        : $.evolve({ dragOverItem: item, dragOverGroup: null });
+    },
+    LeftDragOverItem: ($, { item }) =>
+      $.model.dragOverItem === item ? $.evolve({ dragOverItem: null }) : $.model,
+    EnteredDragOverGroup: ($, { group }) => {
+      if ($.model.draggingGroup === group) {
+        return $.model.dragOverItem === null && $.model.dragOverGroup === null
+          ? $.model
+          : $.evolve({ dragOverItem: null, dragOverGroup: null });
+      }
+      return $.model.dragOverGroup === group && $.model.dragOverItem === null
+        ? $.model
+        : $.evolve({ dragOverItem: null, dragOverGroup: group });
+    },
+    LeftDragOverGroup: ($, { group }) =>
+      $.model.dragOverGroup === group ? $.evolve({ dragOverGroup: null }) : $.model,
+    ResetDefaults: ($) =>
+      $.evolve(EMPTY_EPHEMERAL).send(ShellUiProvider, ShellUiMessage.ResetSidebarConfig()),
   },
   view: (h, model) => {
     const { customizeSidebarOpen, sidebarConfig } = h.reads.shell;
     const hiddenSet = new Set<SidebarSectionId>(sidebarConfig.hidden);
     const totalVisible =
       sidebarConfig.personal.length + sidebarConfig.workspace.length - hiddenSet.size;
-    const flatOrder: ReadonlyArray<SidebarSectionId> = sidebarConfig.groupOrder.flatMap(
-      (group) => sidebarConfig[group],
-    );
-    const firstGlobalId = flatOrder[0] ?? null;
-    const lastGlobalId = flatOrder[flatOrder.length - 1] ?? null;
+    const lastGroupIdx = sidebarConfig.groupOrder.length - 1;
     const isDefault = isDefaultSidebarConfig(sidebarConfig);
 
     return Dialog(h, {
@@ -210,12 +272,22 @@ export const CustomizeSidebarDialog = Html.component({
                 ...sidebarConfig.groupOrder.map((groupId, groupIdx) => {
                   const items = sidebarConfig[groupId];
                   const heading = groupLabel(groupId);
-                  const isGroupDragOver = model.dragOverGroup === groupId;
+                  const isGroupDragOver =
+                    model.dragOverGroup === groupId && model.draggingGroup !== groupId;
 
                   return h.section
                     .key(`customize-group-${groupId}`)
                     .attr("aria-label", heading)
                     .class("flex flex-col gap-2")
+                    .dropTarget({ accepts: [GROUP_DRAG_MIME], dropEffect: "move" })
+                    .on("dragenter", CustomizeMsg.EnteredDragOverGroup({ group: groupId }))
+                    .on("dragleave", CustomizeMsg.LeftDragOverGroup({ group: groupId }))
+                    .on("drop", ({ data }) => {
+                      const draggedGroup = decodeGroupId(data[GROUP_DRAG_MIME]);
+                      return draggedGroup !== null && draggedGroup !== groupId
+                        ? CustomizeMsg.SwappedGroups()
+                        : CustomizeMsg.EndedDrag();
+                    })
                     .children(
                       // Section heading + drag/reorder control for Personal <-> Workspace order
                       h.div
@@ -226,26 +298,20 @@ export const CustomizeSidebarDialog = Html.component({
                           ),
                         )
                         .draggable({ [GROUP_DRAG_MIME]: groupId }, { effectAllowed: "move" })
-                        .dropTarget({
-                          accepts: [GROUP_DRAG_MIME, ITEM_DRAG_MIME],
-                          dropEffect: "move",
-                        })
-                        .on("dragenter", CustomizeMsg.SetDragOver({ item: null, group: groupId }))
-                        .on("dragleave", CustomizeMsg.SetDragOver({ item: null, group: null }))
-                        .on("dragend", CustomizeMsg.SetDragOver({ item: null, group: null }))
+                        .on("dragstart", CustomizeMsg.StartedDragGroup({ group: groupId }))
+                        .on("dragend", CustomizeMsg.EndedDrag())
+                        .dropTarget({ accepts: [ITEM_DRAG_MIME], dropEffect: "move" })
+                        .on("dragenter", CustomizeMsg.EnteredDragOverGroup({ group: groupId }))
+                        .on("dragleave", CustomizeMsg.LeftDragOverGroup({ group: groupId }))
                         .on("drop", ({ data }) => {
-                          const draggedGroup = decodeGroupId(data[GROUP_DRAG_MIME]);
-                          if (draggedGroup !== null && draggedGroup !== groupId) {
-                            return CustomizeMsg.SwappedGroups();
-                          }
                           const draggedItem = decodeSectionId(data[ITEM_DRAG_MIME]);
-                          if (draggedItem !== null) {
-                            return CustomizeMsg.DroppedItemOnGroup({
-                              item: draggedItem,
-                              targetGroup: groupId,
-                            });
-                          }
-                          return CustomizeMsg.SetDragOver({ item: null, group: null });
+                          return draggedItem !== null
+                            ? CustomizeMsg.DroppedItemOnGroup({
+                                item: draggedItem,
+                                targetGroup: groupId,
+                                targetIndex: 0,
+                              })
+                            : CustomizeMsg.EndedDrag();
                         })
                         .children(
                           h.div.class("flex items-center gap-1.5").children(
@@ -290,19 +356,20 @@ export const CustomizeSidebarDialog = Html.component({
                                   .dropTarget({ accepts: [ITEM_DRAG_MIME], dropEffect: "move" })
                                   .on(
                                     "dragenter",
-                                    CustomizeMsg.SetDragOver({ item: null, group: groupId }),
+                                    CustomizeMsg.EnteredDragOverGroup({ group: groupId }),
                                   )
                                   .on(
                                     "dragleave",
-                                    CustomizeMsg.SetDragOver({ item: null, group: null }),
+                                    CustomizeMsg.LeftDragOverGroup({ group: groupId }),
                                   )
                                   .on("drop", ({ data }) => {
                                     const draggedItem = decodeSectionId(data[ITEM_DRAG_MIME]);
                                     return draggedItem === null
-                                      ? CustomizeMsg.SetDragOver({ item: null, group: null })
+                                      ? CustomizeMsg.EndedDrag()
                                       : CustomizeMsg.DroppedItemOnGroup({
                                           item: draggedItem,
                                           targetGroup: groupId,
+                                          targetIndex: 0,
                                         });
                                   })
                                   .children(t("nav.emptySectionDrop")),
@@ -312,9 +379,11 @@ export const CustomizeSidebarDialog = Html.component({
                                 const label = t(spec.labelKey);
                                 const isVisible = !hiddenSet.has(itemId);
                                 const cannotHide = isVisible && totalVisible <= 1;
-                                const isRowDragOver = model.dragOverItem === itemId;
-                                const isFirstGlobal = itemId === firstGlobalId;
-                                const isLastGlobal = itemId === lastGlobalId;
+                                const isRowDragOver =
+                                  model.dragOverItem === itemId && model.draggingItem !== itemId;
+                                const cannotMoveUp = groupIdx === 0 && itemIdx === 0;
+                                const cannotMoveDown =
+                                  groupIdx === lastGroupIdx && itemIdx === items.length - 1;
 
                                 return h.div
                                   .key(`customize-item-${itemId}`)
@@ -323,30 +392,24 @@ export const CustomizeSidebarDialog = Html.component({
                                       "flex h-10 items-center justify-between gap-2 px-3 " +
                                         "transition-[background-color,border-color] duration-120 select-none",
                                       isRowDragOver && "bg-brand-soft/60",
-                                      !isVisible && "opacity-65",
                                     ),
                                   )
                                   .draggable(
                                     { [ITEM_DRAG_MIME]: itemId },
                                     { effectAllowed: "move" },
                                   )
+                                  .on("dragstart", CustomizeMsg.StartedDragItem({ item: itemId }))
+                                  .on("dragend", CustomizeMsg.EndedDrag())
                                   .dropTarget({ accepts: [ITEM_DRAG_MIME], dropEffect: "move" })
                                   .on(
                                     "dragenter",
-                                    CustomizeMsg.SetDragOver({ item: itemId, group: null }),
+                                    CustomizeMsg.EnteredDragOverItem({ item: itemId }),
                                   )
-                                  .on(
-                                    "dragleave",
-                                    CustomizeMsg.SetDragOver({ item: null, group: null }),
-                                  )
-                                  .on(
-                                    "dragend",
-                                    CustomizeMsg.SetDragOver({ item: null, group: null }),
-                                  )
+                                  .on("dragleave", CustomizeMsg.LeftDragOverItem({ item: itemId }))
                                   .on("drop", ({ data }) => {
                                     const draggedItem = decodeSectionId(data[ITEM_DRAG_MIME]);
                                     if (draggedItem === null || draggedItem === itemId) {
-                                      return CustomizeMsg.SetDragOver({ item: null, group: null });
+                                      return CustomizeMsg.EndedDrag();
                                     }
                                     return CustomizeMsg.DroppedItemOnItem({
                                       item: draggedItem,
@@ -364,14 +427,19 @@ export const CustomizeSidebarDialog = Html.component({
                                         class: "size-3.5 shrink-0 text-ink-tertiary",
                                       }),
                                       h.span
-                                        .class("truncate text-[13px] font-[450] text-ink-primary")
+                                        .class(
+                                          cn(
+                                            "truncate text-[13px] font-[450]",
+                                            isVisible ? "text-ink-primary" : "text-ink-tertiary",
+                                          ),
+                                        )
                                         .children(label),
                                     ),
                                     h.div.class("flex shrink-0 items-center gap-1").children(
                                       Button(h, {
                                         variant: "pill-ghost",
                                         size: "icon-xs",
-                                        props: { disabled: isFirstGlobal },
+                                        props: { disabled: cannotMoveUp },
                                         onPress: CustomizeMsg.SteppedItem({
                                           item: itemId,
                                           delta: -1,
@@ -382,7 +450,7 @@ export const CustomizeSidebarDialog = Html.component({
                                       Button(h, {
                                         variant: "pill-ghost",
                                         size: "icon-xs",
-                                        props: { disabled: isLastGlobal },
+                                        props: { disabled: cannotMoveDown },
                                         onPress: CustomizeMsg.SteppedItem({
                                           item: itemId,
                                           delta: 1,
@@ -395,6 +463,7 @@ export const CustomizeSidebarDialog = Html.component({
                                         props: {
                                           open: model.openSelectItem === itemId,
                                           modal: false,
+                                          alignItemWithTrigger: false,
                                           value: isVisible ? "show" : "hide",
                                           disabled: cannotHide,
                                           side: "bottom",
@@ -408,9 +477,15 @@ export const CustomizeSidebarDialog = Html.component({
                                         onEmit: (event) => {
                                           switch (event._tag) {
                                             case "RequestedOpen":
-                                              return CustomizeMsg.SetOpenSelect({ item: itemId });
+                                              return CustomizeMsg.SetOpenSelect({
+                                                item: itemId,
+                                                open: true,
+                                              });
                                             case "RequestedClose":
-                                              return CustomizeMsg.SetOpenSelect({ item: null });
+                                              return CustomizeMsg.SetOpenSelect({
+                                                item: itemId,
+                                                open: false,
+                                              });
                                             case "Picked":
                                               return CustomizeMsg.SetItemVisibility({
                                                 item: itemId,
@@ -463,8 +538,9 @@ export const CustomizeSidebarDialog = Html.component({
                   onPress: CustomizeMsg.ResetDefaults(),
                 }).children(icon(h, RotateCcw, { class: "size-3" }), t("nav.resetSidebarDefaults")),
                 Button(h, {
-                  variant: "pill-active",
+                  variant: "pill",
                   size: "pill",
+                  class: "text-ink-primary",
                   onPress: CustomizeMsg.Closed(),
                 }).children(t("common.done")),
               ),
