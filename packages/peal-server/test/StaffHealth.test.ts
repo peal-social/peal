@@ -129,7 +129,7 @@ describe("the server's health, for staff", () => {
         );
 
         // A workspace's own limit, set with a reason; then the server's again.
-        const put = (body: unknown, headers: Record<string, string>) =>
+        const put = <T>(body: T, headers: Record<string, string>) =>
           call(
             HttpClientRequest.put("/staff/rate-limits/ws-synthetic-busy").pipe(
               HttpClientRequest.bodyJsonUnsafe(body),

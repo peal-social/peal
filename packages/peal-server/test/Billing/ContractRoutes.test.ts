@@ -45,7 +45,7 @@ const served = (settings: Record<string, string>) => {
 
 const Answer = Schema.Struct({ status: Schema.Finite, body: Schema.Unknown });
 
-const call = (method: "GET" | "POST", path: string, body?: unknown) =>
+const call = <T = undefined>(method: "GET" | "POST", path: string, body?: T) =>
   Effect.gen(function* () {
     const base = HttpClientRequest.make(method)(path).pipe(
       HttpClientRequest.setHeaders({ "x-forwarded-for": "192.0.2.10" }),

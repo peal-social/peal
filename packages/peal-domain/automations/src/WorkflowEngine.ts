@@ -33,7 +33,7 @@ const maxNodeTransitions = 50;
 const referralDedupeMs = 60_000;
 const window24hMs = 24 * 60 * 60_000;
 
-const asString = (value: unknown, fallback: string): string => {
+const asString = <T>(value: T, fallback: string): string => {
   if (typeof value === "string") return value;
   if (typeof value === "number" || typeof value === "boolean") return String(value);
   return fallback;

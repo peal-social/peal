@@ -11,7 +11,7 @@ import { sharedDrizzle } from "../SharedDrizzle.ts";
 import { KeyRows } from "./ProviderKeys.ts";
 import { keys } from "./schema.ts";
 
-const decodeProvider = (value: unknown) =>
+const decodeProvider = (value: string) =>
   Schema.decodeUnknownEffect(ProviderId)(value).pipe(Effect.orDie);
 
 /** The {@link KeyRows} on Postgres (`assistant.keys`). A failed query is a defect. */

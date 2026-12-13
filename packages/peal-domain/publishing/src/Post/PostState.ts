@@ -683,8 +683,16 @@ export const applyAll = (
 export const targetsOf = (s: PostState): ReadonlyArray<Target> =>
   s._tag === "Created" ? s.targets : [];
 
-const canonicalJson = (value: unknown): string =>
-  JSON.stringify(value, (_, inner: unknown) => {
+interface DigestPayload {
+  readonly content: Written["content"];
+  readonly targets: Written["targets"];
+  readonly status: Written["status"];
+  readonly revision: Written["revision"];
+  readonly shortenLinks?: Written["shortenLinks"];
+}
+
+const canonicalJson = (value: DigestPayload): string =>
+  JSON.stringify(value, (_, inner) => {
     if (DateTime.isDateTime(inner)) return DateTime.formatIso(inner);
     if (inner !== null && typeof inner === "object" && !Array.isArray(inner)) {
       return Object.fromEntries(

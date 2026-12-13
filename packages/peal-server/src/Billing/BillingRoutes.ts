@@ -23,7 +23,7 @@ import { type StripeSettings, stripeSettings } from "./StripeSettings.ts";
 /** The most a delivery's body may hold: a subscription with its items is well within it. */
 const deliveryLimit = 512 * 1024;
 
-const json = (status: number, body: unknown) => HttpServerResponse.jsonUnsafe(body, { status });
+const json = <T>(status: number, body: T) => HttpServerResponse.jsonUnsafe(body, { status });
 
 /** The status each refusal is answered with; anything else from the provider is 503, so the web app may try again. */
 const statusOf = new Map<string, number>([
@@ -39,10 +39,10 @@ const statusOf = new Map<string, number>([
   ["NoProviderCustomer", 409],
 ]);
 
-const refused = (error: unknown) => {
+const refused = (cause: unknown) => {
   const tag =
-    typeof error === "object" && error !== null && "_tag" in error && typeof error._tag === "string"
-      ? error._tag
+    typeof cause === "object" && cause !== null && "_tag" in cause && typeof cause._tag === "string"
+      ? cause._tag
       : "Unknown";
   const status = statusOf.get(tag);
   return json(status ?? 503, {

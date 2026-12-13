@@ -125,8 +125,8 @@ export const fakeTelegram = () => {
     ["@someone", { id: 42, type: "private" }],
     ["@peal_muted", { id: -1009999, type: "channel", title: "Muted" }],
   ]);
-  const ok = (result: unknown): Reply => ({ status: 200, body: { ok: true, result } });
-  const refused = (status: number, parameters?: unknown): Reply => ({
+  const ok = <T>(result: T): Reply => ({ status: 200, body: { ok: true, result } });
+  const refused = <T = undefined>(status: number, parameters?: T): Reply => ({
     status,
     body: {
       ok: false,

@@ -58,11 +58,11 @@ interface Answer {
   readonly body: any;
 }
 
-const call = (
+const call = <T = undefined>(
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
   path: string,
   headers: Record<string, string>,
-  body?: unknown,
+  body?: T,
 ) =>
   Effect.gen(function* () {
     const base = HttpClientRequest.make(method)(path).pipe(HttpClientRequest.setHeaders(headers));
@@ -356,7 +356,7 @@ describe("pre-flight validation, copy and defaults", () => {
     Effect.gen(function* () {
       const { workspaceId, key } = yield* opened("target-options");
       const mastoId = yield* connected("masto3", workspaceId, key, "mastodon");
-      const draftWith = (options: unknown) =>
+      const draftWith = <T>(options: T) =>
         call("POST", "/api/v1/posts", key, {
           content: { parts: [{ text: "Synthetic draft" }] },
           targets: [{ socialAccountId: "synthetic-account", options }],

@@ -64,29 +64,30 @@ interface TokenUsage {
   readonly outputTokens: number;
 }
 
-const extractUsage = (value: unknown): TokenUsage => {
-  if (typeof value !== "object" || value === null || !("usage" in value)) {
-    return { inputTokens: 0, outputTokens: 0 };
-  }
-  const usage = (value as { readonly usage?: unknown }).usage;
+interface TokenCount {
+  readonly total?: number | undefined;
+}
+
+interface UsagePayload {
+  readonly inputTokens?: number | TokenCount | undefined;
+  readonly outputTokens?: number | TokenCount | undefined;
+}
+
+const extractUsage = (usage: UsagePayload | undefined): TokenUsage => {
   if (typeof usage !== "object" || usage === null) {
     return { inputTokens: 0, outputTokens: 0 };
   }
-  const record = usage as {
-    readonly inputTokens?: number | { readonly total?: number };
-    readonly outputTokens?: number | { readonly total?: number };
-  };
   const input =
-    typeof record.inputTokens === "number"
-      ? record.inputTokens
-      : typeof record.inputTokens?.total === "number"
-        ? record.inputTokens.total
+    typeof usage.inputTokens === "number"
+      ? usage.inputTokens
+      : typeof usage.inputTokens?.total === "number"
+        ? usage.inputTokens.total
         : 0;
   const output =
-    typeof record.outputTokens === "number"
-      ? record.outputTokens
-      : typeof record.outputTokens?.total === "number"
-        ? record.outputTokens.total
+    typeof usage.outputTokens === "number"
+      ? usage.outputTokens
+      : typeof usage.outputTokens?.total === "number"
+        ? usage.outputTokens.total
         : 0;
   return {
     inputTokens: Number.isFinite(input) && input > 0 ? input : 0,
@@ -153,7 +154,7 @@ export const instrumentLanguageModel = (
   model: LanguageModel.LanguageModel,
   info: { readonly system: string; readonly model: string },
 ): LanguageModel.LanguageModel => {
-  const observeEffect = <A, E, R>(
+  const observeEffect = <A extends { readonly usage?: UsagePayload | undefined }, E, R>(
     operation: "generate_text" | "generate_object",
     effect: Effect.Effect<A, E, R>,
   ): Effect.Effect<A, E, R> =>
@@ -164,7 +165,11 @@ export const instrumentLanguageModel = (
       const ended = yield* Clock.currentTimeMillis;
       const durationMs = Math.max(0, ended - started);
       if (Exit.isSuccess(exit)) {
-        const usage = extractUsage(exit.value);
+        const usage = extractUsage(
+          typeof exit.value === "object" && exit.value !== null && "usage" in exit.value
+            ? exit.value.usage
+            : undefined,
+        );
         yield* Effect.annotateCurrentSpan({
           "gen_ai.system": info.system,
           "gen_ai.request.model": boundModel(info.model),
@@ -222,7 +227,9 @@ export const instrumentLanguageModel = (
         });
         return model.streamText(options).pipe(
           Stream.tap((part) => {
-            const usage = extractUsage(part);
+            const usage = extractUsage(
+              typeof part === "object" && part !== null && "usage" in part ? part.usage : undefined,
+            );
             if (usage.inputTokens > 0) inputTokens = usage.inputTokens;
             if (usage.outputTokens > 0) outputTokens = usage.outputTokens;
             return Effect.void;

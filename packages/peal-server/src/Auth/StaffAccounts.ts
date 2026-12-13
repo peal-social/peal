@@ -36,7 +36,7 @@ class NotActing extends Schema.TaggedError<NotActing, { readonly brand: unique s
   {},
 ) {}
 
-const answer = (status: number, body: unknown) =>
+const answer = <T>(status: number, body: T) =>
   HttpServerResponse.jsonUnsafe(body, { status, headers: { "cache-control": "no-store" } });
 
 const inAuth = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
@@ -131,7 +131,7 @@ const headersOf = (request: HttpServerRequest) =>
   new globalThis.Headers(Object.entries(request.headers));
 
 /** A reply that carries the cookies Better Auth set (an impersonation's start or end). */
-const withCookies = (status: number, body: unknown, headers: globalThis.Headers) =>
+const withCookies = <T>(status: number, body: T, headers: globalThis.Headers) =>
   HttpServerResponse.jsonUnsafe(body, {
     status,
     headers: { "cache-control": "no-store" },

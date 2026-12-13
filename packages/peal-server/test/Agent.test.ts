@@ -114,7 +114,7 @@ const ScriptedWriter = Layer.effect(
               { type: "text-end", id },
               { ...finish, reason: "stop" },
             ];
-            const call = (name: string, input: unknown) => [
+            const call = <T>(name: string, input: T) => [
               { type: "tool-call", id, name, params: { input } },
               finish,
             ];
@@ -451,7 +451,7 @@ describe("the agent", () => {
       Effect.gen(function* () {
         const { workspaceId, owner } = yield* opened("agent-routes");
         const headers = { ...browser(owner, workspaceId), "content-type": "application/json" };
-        const post = (path: string, body: unknown, as: Record<string, string> = headers) =>
+        const post = <T>(path: string, body: T, as: Record<string, string> = headers) =>
           HttpClient.execute(
             HttpClientRequest.post(path).pipe(
               HttpClientRequest.setHeaders(as),

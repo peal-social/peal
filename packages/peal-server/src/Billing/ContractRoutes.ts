@@ -41,7 +41,7 @@ export const linksPerHour = 30;
 
 const hour = 3_600_000;
 
-const answer = (status: number, body: unknown) =>
+const answer = <T>(status: number, body: T) =>
   HttpServerResponse.jsonUnsafe(body, { status, headers: { "cache-control": "no-store" } });
 
 const refused = (status: number, tag: string) => answer(status, { _tag: tag });

@@ -141,17 +141,17 @@ export const fakeHttp = (servers: Readonly<Record<string, Handler>>) => {
   };
 };
 
-const base64url = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
+const base64url = <T>(value: T) => Buffer.from(JSON.stringify(value)).toString("base64url");
 
 /** A made-up JWT that says when it expires; no signature anyone checks. */
 export const syntheticJwt = (subject: string, expiresInSeconds: number, nonce: number) =>
   `${base64url({ alg: "none" })}.${base64url({ sub: subject, exp: Math.floor(Date.now() / 1000) + expiresInSeconds, n: nonce })}.synthetic`;
 
 /** A post as the AppView shows it (`app.bsky.feed.defs#postView`). */
-const postView = (
+const postView = <T>(
   uri: string,
   author: { readonly did: string; readonly handle: string },
-  record: unknown,
+  record: T,
 ) => ({
   $type: "app.bsky.feed.defs#postView",
   uri,

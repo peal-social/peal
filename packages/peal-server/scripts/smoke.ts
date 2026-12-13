@@ -73,7 +73,7 @@ const givenKey = process.env["PEAL_SMOKE_KEY"];
 const password = "synthetic-password-for-scripts";
 
 let failures = 0;
-const check = (name: string, ok: boolean, detail?: unknown) =>
+const check = <T>(name: string, ok: boolean, detail?: T) =>
   Effect.suspend(() => {
     if (!ok) failures += 1;
     return Console.log(
@@ -116,7 +116,7 @@ const smoke = Effect.gen(function* () {
   );
   const get = (address: string, headers: Record<string, string> = {}) =>
     HttpClient.execute(HttpClientRequest.get(address, { headers }));
-  const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
+  const post = <T>(path: string, body: T, headers: Record<string, string> = {}) =>
     HttpClient.execute(
       HttpClientRequest.post(`${url}${path}`, {
         headers: { origin, "content-type": "application/json", ...headers },

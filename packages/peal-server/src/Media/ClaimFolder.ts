@@ -35,9 +35,9 @@ export const folderClaim = Effect.gen(function* () {
  *     bun src/Media/ClaimFolder.ts          # what it would do
  *     bun src/Media/ClaimFolder.ts --yes    # do it
  */
-const show = (value: unknown) =>
+const show = <T>(value: T) =>
   Schema.encodeUnknownEffect(Schema.fromJsonString(Schema.Json))(value).pipe(Effect.orDie);
-const showIndented = (value: unknown) =>
+const showIndented = <T>(value: T) =>
   Schema.encodeUnknownEffect(Schema.fromJsonString(Schema.Json, { space: 2 }))(value).pipe(
     Effect.orDie,
   );

@@ -7,6 +7,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { Week } from "peal-domain-notifications/Digest/Week";
+import type { Kind } from "peal-domain-notifications/Notice/Kind";
 import type { NoticeId } from "peal-domain-notifications/Notice/Notice.id";
 import { Deferred } from "peal-domain-notifications/Systems/Deferred.rejection";
 import { Mailer as NotificationsMailer } from "peal-domain-notifications/Systems/Mailer.external";
@@ -88,7 +89,7 @@ export const AccountNamesLive = Layer.effect(
 const decodeNamed = Schema.decodeUnknownOption(Schema.Struct({ socialAccountId: SocialAccountId }));
 
 /** The social account a notice names, if any. */
-const accountsOf = (kind: unknown): ReadonlyArray<SocialAccountId> =>
+const accountsOf = (kind: Kind): ReadonlyArray<SocialAccountId> =>
   Option.match(decodeNamed(kind), { onNone: () => [], onSome: (named) => [named.socialAccountId] });
 
 /** A transport's failure, as the model's mailer answers it. */

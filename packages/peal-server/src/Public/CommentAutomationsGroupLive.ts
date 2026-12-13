@@ -193,20 +193,18 @@ const automationIdFromKey = (
         AutomationId.make(`auto_${hex.slice(0, 20)}`),
       );
 
-const commandOptionsOf = Effect.fn("commandOptionsOf")(function* (
+const commandOptionsOf = <T>(
   workspaceId: string,
   operation: string,
   key: string | undefined,
   requestHeaders: Headers.Headers,
-  body: unknown,
-) {
-  const { commandId } = yield* idempotency(workspaceId, operation, key, body);
-  return {
+  body: T,
+) =>
+  Effect.map(idempotency(workspaceId, operation, key, body), ({ commandId }) => ({
     headers: atSurface("api", requestHeaders),
     consistency: "strong" as const,
     ...(commandId === undefined ? {} : { commandId }),
-  };
-});
+  })).pipe(Effect.withSpan("commandOptionsOf"));
 
 const positionsOf = (receipt: {
   readonly commits: ReadonlyArray<{ readonly stream: string; readonly version: number }>;

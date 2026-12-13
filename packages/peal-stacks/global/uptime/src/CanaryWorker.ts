@@ -131,8 +131,13 @@ export const runCanary = async (
   return results;
 };
 
+export interface ScheduledController {
+  readonly scheduledTime?: number;
+  readonly cron?: string;
+}
+
 export default {
-  async scheduled(_controller: unknown, env: CanaryEnv): Promise<void> {
+  async scheduled(_controller: ScheduledController, env: CanaryEnv): Promise<void> {
     await runCanary(env);
   },
   fetch(): Response {

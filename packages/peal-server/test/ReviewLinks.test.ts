@@ -61,7 +61,7 @@ const served = () => {
   );
 };
 
-const ask = (headers: Record<string, string>, body: unknown) =>
+const ask = <T>(headers: Record<string, string>, body: T) =>
   Effect.gen(function* () {
     const response = yield* HttpClient.execute(
       HttpClientRequest.post(reviewLinkPath).pipe(

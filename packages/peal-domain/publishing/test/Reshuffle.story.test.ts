@@ -14,7 +14,7 @@ import { ApprovalRequested, PostScheduled } from "../src/Post/SchedulePost.comma
 import { PostUnscheduled, UnschedulePost } from "../src/Post/UnschedulePost.command.ts";
 import { QueueCreated } from "../src/Queue/CreateQueue.command.ts";
 import { SlotFreed } from "../src/Queue/FreeSlot.command.ts";
-import { Queue, reshufflePlan } from "../src/Queue/Queue.aggregate.ts";
+import { Queue, type QueueState, reshufflePlan } from "../src/Queue/Queue.aggregate.ts";
 import { QueueHasNoRoom } from "../src/Queue/QueueHasNoRoom.rejection.ts";
 import { QueueNotFound } from "../src/Queue/QueueNotFound.rejection.ts";
 import { PutBack, QueueReshuffled, ReshuffleQueue } from "../src/Queue/ReshuffleQueue.command.ts";
@@ -404,14 +404,11 @@ describe("reshuffling a queue", () => {
       ),
   );
 
-  const holds = (state: unknown, postId: PostId, iso: string) =>
-    typeof state === "object" &&
+  const holds = (state: QueueState | null, postId: PostId, iso: string) =>
     state !== null &&
-    "held" in state &&
-    Array.isArray(state.held) &&
+    state._tag === "Kept" &&
     state.held.some(
-      (held: { postId: PostId; at: { epochMilliseconds: number } }) =>
-        held.postId === postId && held.at.epochMilliseconds === at(iso).epochMilliseconds,
+      (held) => held.postId === postId && held.at.epochMilliseconds === at(iso).epochMilliseconds,
     );
 
   it.effect(

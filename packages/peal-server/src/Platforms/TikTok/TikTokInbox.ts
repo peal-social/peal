@@ -191,13 +191,13 @@ const serverErrorCodes: ReadonlySet<number> = new Set([50000, 50002, 51305, 6000
 const isGoneCode = (code: number): boolean => code === 40400 || code === 40404 || code === 40007;
 
 /** Classifies a `@distilled.cloud/tiktok-business` error without retaining raw messages. */
-const classifyError = (error: unknown): SdkFailure => {
-  const noAnswer = noAnswerOf(error);
+const classifyError = (cause: unknown): SdkFailure => {
+  const noAnswer = noAnswerOf(cause);
   if (noAnswer !== undefined) return { _tag: "NoAnswer", noAnswer };
-  if (typeof error !== "object" || error === null || !("_tag" in error)) {
+  if (typeof cause !== "object" || cause === null || !("_tag" in cause)) {
     return { _tag: "Unreadable" };
   }
-  const tag = String((error as { readonly _tag: unknown })._tag);
+  const tag = String((cause as { readonly _tag: unknown })._tag);
   switch (tag) {
     case "Unauthorized":
       return { _tag: "Unauthorized" };
@@ -217,8 +217,8 @@ const classifyError = (error: unknown): SdkFailure => {
       return { _tag: "Unreadable" };
     case "TiktokBusinessError": {
       const code =
-        "code" in error && typeof (error as { readonly code: unknown }).code === "number"
-          ? (error as { readonly code: number }).code
+        "code" in cause && typeof (cause as { readonly code: unknown }).code === "number"
+          ? (cause as { readonly code: number }).code
           : 0;
       return { _tag: "BusinessError", code };
     }
@@ -647,10 +647,10 @@ export const tiktokInbox = (settings: TikTokInboxSettings) =>
         .pipe(Effect.mapError((noAnswer): SdkFailure => ({ _tag: "NoAnswer", noAnswer })));
     };
 
-    const tiktokPost = (
+    const tiktokPost = <T>(
       secret: Secret,
       path: string,
-      payload: unknown,
+      payload: T,
     ): Effect.Effect<PlatformAnswer, SdkFailure> => {
       const sent = json(payload);
       return http

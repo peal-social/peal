@@ -41,7 +41,7 @@ const served = (testRoutes: "on" | "off") => {
   );
 };
 
-const post = (path: string, body: unknown) =>
+const post = <T>(path: string, body: T) =>
   HttpClient.execute(
     HttpClientRequest.post(path).pipe(HttpClientRequest.bodyJsonUnsafe(body)),
   ).pipe(Effect.orDie);

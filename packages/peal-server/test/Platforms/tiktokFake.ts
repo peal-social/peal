@@ -20,7 +20,7 @@ const failed = (status: number, code: string): Reply => ({
   status,
   body: { error: { code, message: "synthetic message, never read", log_id: "synthetic-log" } },
 });
-const answered = (data: unknown): Reply => ({ status: 200, body: { data, error: ok } });
+const answered = <T>(data: T): Reply => ({ status: 200, body: { data, error: ok } });
 
 /** A FILE_UPLOAD or PULL_FROM_URL post the fake holds. */
 export interface TikTokPost {

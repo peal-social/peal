@@ -350,7 +350,7 @@ for (const [name, auth, available] of auths) {
             yield* updateUser(desk.userId, { role: "admin" });
             const actingAsOwner = yield* impersonate(desk, owner.userId);
             const headers = { cookie: actingAsOwner, origin };
-            const post = (path: string, body: unknown) =>
+            const post = <T>(path: string, body: T) =>
               call(
                 HttpClientRequest.post(path).pipe(HttpClientRequest.bodyJsonUnsafe(body)),
                 headers,

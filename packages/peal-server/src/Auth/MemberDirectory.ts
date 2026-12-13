@@ -7,14 +7,14 @@ import * as Option from "effect/Option";
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
 import { workspaceHeader } from "peal-domain-shared/Session.middleware";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { personOf } from "../Notifications/People.ts";
+import { type BetterAuthUserRow, personOf } from "../Notifications/People.ts";
 import { atSurface } from "../Public/Domain.ts";
 import { Auth } from "./Auth.ts";
 
 /** Where the web app reads a workspace's members with their names and addresses. */
 export const memberDirectoryPath = "/api/workspace/members";
 
-const answer = (status: number, body: unknown) => HttpServerResponse.jsonUnsafe(body, { status });
+const answer = <T>(status: number, body: T) => HttpServerResponse.jsonUnsafe(body, { status });
 
 /**
  * One member as the directory shows them: their role from the access
@@ -73,13 +73,13 @@ export const MemberDirectoryRoutes = HttpRouter.add(
                 userIds.length === 0
                   ? []
                   : yield* Effect.promise(() =>
-                      context.adapter.findMany<Record<string, unknown>>({
+                      context.adapter.findMany<BetterAuthUserRow & { readonly id?: string }>({
                         model: "user",
                         where: [{ field: "id", operator: "in", value: userIds }],
                         limit: userIds.length,
                       }),
                     );
-              const byId = new Map(userRows.map((row) => [String(row["id"]), row]));
+              const byId = new Map(userRows.map((row) => [String(row.id), row]));
               const items: ReadonlyArray<Listed> = members.map(([userId, role]) => {
                 const row = byId.get(userId);
                 const person = row === undefined ? Option.none() : personOf(row);

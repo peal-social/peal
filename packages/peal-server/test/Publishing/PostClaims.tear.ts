@@ -106,7 +106,10 @@ const makePostClaimsApp = (bug: string | undefined): PostClaimsApp => {
     Payer: {
       get: () => Effect.succeed({ customerId: WORKSPACE_ID }),
     },
-    ClaimUsage: (_input: unknown, options?: { readonly commandId?: string }) =>
+    ClaimUsage: (
+      _input: Parameters<(typeof BillingInternalApi.Client.Service)["ClaimUsage"]>[0],
+      options?: { readonly commandId?: string },
+    ) =>
       Effect.gen(function* () {
         // Yield to model async RPC latency between Billing and the ClaimLedger.
         yield* Effect.yieldNow;
@@ -121,7 +124,10 @@ const makePostClaimsApp = (bug: string | undefined): PostClaimsApp => {
         billingUsed += 1;
         return { reply: { metered: true, used: billingUsed } };
       }),
-    ReturnUsage: (_input: unknown, options?: { readonly commandId?: string }) =>
+    ReturnUsage: (
+      _input: Parameters<(typeof BillingInternalApi.Client.Service)["ReturnUsage"]>[0],
+      options?: { readonly commandId?: string },
+    ) =>
       Effect.gen(function* () {
         yield* Effect.yieldNow;
         const key = options?.commandId ?? "anon-return";

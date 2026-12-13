@@ -39,25 +39,32 @@ import { shelfOf } from "./Shelf.ts";
 
 type PublishingClient = Domain.Api.ClientOf<typeof PublishingApi>;
 
-const prepare = Effect.fn(function* (
+const prepare = <T>(
   requestHeaders: Headers.Headers,
   headers: { readonly "peal-workspace"?: string; readonly "idempotency-key"?: string },
   operation: string,
-  body: unknown,
+  body: T,
   within?: string,
-) {
-  const workspaceId: WorkspaceId = yield* workspaceOf(requestHeaders, headers["peal-workspace"]);
-  const keys = yield* idempotency(workspaceId, operation, headers["idempotency-key"], body, within);
-  return {
-    workspaceId,
-    idOf: keys.idOf,
-    options: {
-      headers: atSurface("api", requestHeaders),
-      consistency: "strong" as const,
-      ...(keys.commandId === undefined ? {} : { commandId: keys.commandId }),
-    },
-  };
-});
+) =>
+  Effect.gen(function* () {
+    const workspaceId: WorkspaceId = yield* workspaceOf(requestHeaders, headers["peal-workspace"]);
+    const keys = yield* idempotency(
+      workspaceId,
+      operation,
+      headers["idempotency-key"],
+      body,
+      within,
+    );
+    return {
+      workspaceId,
+      idOf: keys.idOf,
+      options: {
+        headers: atSurface("api", requestHeaders),
+        consistency: "strong" as const,
+        ...(keys.commandId === undefined ? {} : { commandId: keys.commandId }),
+      },
+    };
+  });
 
 const parseLocalDate = (raw: string, path: ReadonlyArray<string | number>) => {
   const [year, month, day] = raw.split("-").map(Number);

@@ -102,7 +102,7 @@ export const answer =
           );
           return Effect.fail(new mapping(props) as Produced<Map[keyof Map]>);
         }
-        return Effect.fail((mapping as (rejection: unknown) => Produced<Map[keyof Map]>)(error));
+        return Effect.fail((mapping as (rejection: E) => Produced<Map[keyof Map]>)(error));
       }
       return common(tagged as { readonly _tag: string }) ?? Effect.die(error);
     });
@@ -159,8 +159,8 @@ const digest = (...parts: ReadonlyArray<string>): Effect.Effect<string> =>
   Hashes.sha256Hex(parts.join("\u0000"));
 
 /** A JSON text of a value with its keys sorted, so two equal requests read the same. */
-export const canonical = (value: unknown): string =>
-  JSON.stringify(value, (_, inner: unknown) =>
+export const canonical = <T>(value: T): string =>
+  JSON.stringify(value, (_, inner) =>
     inner !== null && typeof inner === "object" && !Array.isArray(inner)
       ? Object.fromEntries(Object.entries(inner).toSorted(([a], [b]) => a.localeCompare(b)))
       : inner,
@@ -186,11 +186,11 @@ export const canonical = (value: unknown): string =>
  * whose run of `SendTarget`, keyed by its id, would go once for one of
  * them only.
  */
-export const idempotency = (
+export const idempotency = <T>(
   workspaceId: string,
   operation: string,
   key: string | undefined,
-  _request: unknown,
+  _request: T,
   within?: string,
 ): Effect.Effect<{
   readonly commandId: string | undefined;
@@ -229,7 +229,7 @@ const uuidOf = (hex: string): string =>
  */
 export const decodeWith =
   <S extends Schema.Top>(schema: S, path: ReadonlyArray<string | number> = ["body"]) =>
-  (value: unknown): Effect.Effect<S["Type"], InvalidRequest, S["DecodingServices"]> =>
+  <T>(value: T): Effect.Effect<S["Type"], InvalidRequest, S["DecodingServices"]> =>
     Schema.decodeUnknownEffect(schema)(value).pipe(
       Effect.mapError((error) => {
         const issues = issuesOf(error, path);

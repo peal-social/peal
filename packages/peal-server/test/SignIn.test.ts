@@ -72,7 +72,7 @@ const call = (request: HttpClientRequest.HttpClientRequest, headers: Record<stri
     ),
   );
 
-const postJson = (path: string, body: unknown, headers: Record<string, string> = {}) =>
+const postJson = <T>(path: string, body: T, headers: Record<string, string> = {}) =>
   call(HttpClientRequest.post(path).pipe(HttpClientRequest.bodyJsonUnsafe(body)), {
     origin,
     ...headers,

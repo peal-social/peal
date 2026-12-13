@@ -168,7 +168,13 @@ describe("a member answers a comment's author in private", () => {
 describe("a private reply is refused before anything is written", () => {
   const refused = (
     value: Parameters<typeof known>[0],
-    rejection: unknown,
+    rejection:
+      | MissingPermission
+      | CommentNotFound
+      | PrivateReplyNotPossible
+      | MessagesOff
+      | PrivateReplyUnavailable
+      | ReplyTooLong,
     text = "Hi",
     permissions = sender,
     when = noon,
@@ -178,7 +184,7 @@ describe("a private reply is refused before anything is written", () => {
       as(permissions),
       onInstagram(value),
       Story.when(ReplyPrivately.make({ commentId: c1, text })),
-      Story.rejected(rejection as never),
+      Story.rejected(rejection),
     );
 
   it.effect("without messages:send", () =>

@@ -32,12 +32,10 @@ export const providerRefusals = {
  * says: a Gmail address, or one of the domain Google Workspace manages it
  * for (`hd`). For any other, the mailbox may have changed hands since.
  */
-export const googleVouchesFor = (email: string, hd: unknown) => {
+export const googleVouchesFor = (email: string, hd: string | undefined) => {
   const address = email.trim().toLowerCase();
   const domain = address.slice(address.lastIndexOf("@") + 1);
-  return (
-    address.endsWith("@gmail.com") || (typeof hd === "string" && hd.trim().toLowerCase() === domain)
-  );
+  return address.endsWith("@gmail.com") || (hd !== undefined && hd.trim().toLowerCase() === domain);
 };
 
 const isAddress = (email: string) =>
@@ -64,9 +62,10 @@ export const admitProviderUser =
     if (user.emailVerified !== true) return refusal(providerRefusals.unverified);
     const email = typeof user.email === "string" ? user.email : undefined;
     if (email === undefined || !isAddress(email)) return refusal(providerRefusals.invalid);
+    const rawHd = source.oauth?.profile?.["hd"];
     if (
       source.oauth?.providerId === "google" &&
-      !googleVouchesFor(email, source.oauth.profile?.["hd"])
+      !googleVouchesFor(email, typeof rawHd === "string" ? rawHd : undefined)
     ) {
       return refusal(providerRefusals.notAuthoritative);
     }

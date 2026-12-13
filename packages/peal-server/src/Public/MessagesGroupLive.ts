@@ -197,20 +197,18 @@ export const MessagesGroupLive = HttpApiBuilder.group(PublicApi, "messages", (ha
       onSome: (settings) => settings.humanAgent === true,
     });
 
-    const commandOptions = Effect.fn("commandOptions")(function* (
+    const commandOptions = <T>(
       workspaceId: string,
       operation: string,
       key: string | undefined,
       requestHeaders: Headers.Headers,
-      body: unknown,
-    ) {
-      const { commandId } = yield* idempotency(workspaceId, operation, key, body);
-      return {
+      body: T,
+    ) =>
+      Effect.map(idempotency(workspaceId, operation, key, body), ({ commandId }) => ({
         headers: atSurface("api", requestHeaders),
         consistency: "strong" as const,
         ...(commandId === undefined ? {} : { commandId }),
-      };
-    });
+      })).pipe(Effect.withSpan("commandOptions"));
 
     const partialFailuresOf = Effect.fn(function* (
       workspaceId: WorkspaceId,

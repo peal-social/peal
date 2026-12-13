@@ -28,6 +28,8 @@ import {
   strOf,
   toSdkReadError,
   toSdkWriteError,
+  type WireRecord,
+  type WireValue,
 } from "../../Ads/AdapterHelpers.ts";
 import type { HashedAudienceUser, HashedConversionEvent } from "../../Ads/AudienceHashing.ts";
 import type {
@@ -72,7 +74,7 @@ export const redditAdsSettings: Effect.Effect<RedditAdsSettings | null> = Effect
 const toRedditStatus = (status: AdWritableStatus): "ACTIVE" | "PAUSED" =>
   status === "active" ? "ACTIVE" : "PAUSED";
 
-const fromRedditStatus = (status: unknown): AdEntityStatus => {
+const fromRedditStatus = (status: WireValue): AdEntityStatus => {
   const upper = strOf(status, "PAUSED").toUpperCase();
   if (upper === "ACTIVE") return "active";
   if (upper === "DELETED" || upper === "ARCHIVED") return "deleted";
@@ -111,8 +113,8 @@ const mapBreakdown = (dim: string): string => {
   }
 };
 
-const toReadError = (error: unknown): ManagementReads => toSdkReadError(error);
-const toWriteError = (error: unknown): ManagementWrites => toSdkWriteError(error);
+const toReadError = (cause: unknown): ManagementReads => toSdkReadError(cause);
+const toWriteError = (cause: unknown): ManagementWrites => toSdkWriteError(cause);
 
 const redditSdk = {
   credentials: RedditCredentials.Credentials,
@@ -149,7 +151,7 @@ const runSdkWrite = <A, E>(
     Effect.mapError(toWriteError),
   );
 
-const toManagedCampaign = (row: Record<string, unknown>, fallbackId = ""): ManagedCampaign => ({
+const toManagedCampaign = (row: WireRecord, fallbackId = ""): ManagedCampaign => ({
   id: strOf(row["id"], fallbackId),
   name: strOf(row["name"], "Reddit Campaign"),
   status: fromRedditStatus(row["configured_status"] ?? row["effective_status"]),
@@ -171,7 +173,7 @@ const toManagedCampaign = (row: Record<string, unknown>, fallbackId = ""): Manag
   updatedAt: parseIso(row["modified_at"]),
 });
 
-const toManagedAdSet = (row: Record<string, unknown>, fallbackId = ""): ManagedAdSet => ({
+const toManagedAdSet = (row: WireRecord, fallbackId = ""): ManagedAdSet => ({
   id: strOf(row["id"], fallbackId),
   campaignId: strOf(row["campaign_id"]),
   name: strOf(row["name"], "Reddit Ad Group"),
@@ -196,7 +198,7 @@ const toManagedAdSet = (row: Record<string, unknown>, fallbackId = ""): ManagedA
   targeting: null,
 });
 
-const toManagedAd = (row: Record<string, unknown>, fallbackId = ""): ManagedAd => ({
+const toManagedAd = (row: WireRecord, fallbackId = ""): ManagedAd => ({
   id: strOf(row["id"], fallbackId),
   campaignId: strOf(row["campaign_id"]) || null,
   adSetId: strOf(row["ad_group_id"]),

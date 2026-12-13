@@ -108,7 +108,7 @@ const exportOrphanSpans = Layer.effectDiscard(
 const answeredLine = "Sent HTTP response";
 
 /** Whether a root line is the gateway's answer to a call: one per command, which its span and the Api's `answered` line carry. */
-const isGatewayAnswer = (message: unknown): boolean =>
+const isGatewayAnswer = <T>(message: T): boolean =>
   (Array.isArray(message) && message.length === 1 ? message[0] : message) === answeredLine;
 
 /**

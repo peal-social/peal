@@ -40,7 +40,7 @@ const crawler = {
 };
 
 let failures = 0;
-const check = (name: string, ok: boolean, detail?: unknown) =>
+const check = <T>(name: string, ok: boolean, detail?: T) =>
   Effect.suspend(() => {
     if (!ok) failures += 1;
     return Console.log(
@@ -50,11 +50,11 @@ const check = (name: string, ok: boolean, detail?: unknown) =>
 
 const JsonText = Schema.fromJsonString(Schema.Json);
 
-const call = (
+const call = <T>(
   method: "GET" | "POST" | "PUT",
   path: string,
   headers: Record<string, string> = {},
-  body?: unknown,
+  body?: T,
 ) =>
   Effect.gen(function* () {
     const request = HttpClientRequest.make(method)(`${url}${path}`, { headers });

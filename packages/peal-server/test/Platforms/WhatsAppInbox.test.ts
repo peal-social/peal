@@ -25,7 +25,7 @@ import { connectedAccess, mockSocialAccountsClient, stubView } from "../stubs.ts
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
-const jsonResponse = (status: number, body: unknown) => ({
+const jsonResponse = <T>(status: number, body: T) => ({
   status,
   headers: { "content-type": "application/json" },
   body: encoder.encode(JSON.stringify(body)),

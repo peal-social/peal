@@ -393,7 +393,7 @@ export const fakeHashnode = (cdn: string) => {
     [];
   let next = 1;
   let noPlan = false;
-  const data = (value: unknown): Reply => ({ status: 200, body: { data: value } });
+  const data = <T>(value: T): Reply => ({ status: 200, body: { data: value } });
   const refused = (code: string, message = "a synthetic refusal"): Reply => ({
     status: 200,
     body: { data: null, errors: [{ message, extensions: { code } }] },

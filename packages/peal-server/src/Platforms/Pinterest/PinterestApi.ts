@@ -43,34 +43,34 @@ export type Failed =
   | { readonly _tag: "Unreadable" };
 
 const PinterestError = Schema.Struct({ code: Schema.Finite });
-const codeIn = (body: unknown): number | null =>
-  Option.getOrNull(
-    Option.map(Schema.decodeUnknownOption(PinterestError)(body), ({ code }) => code),
-  );
+const decodePinterestError = Schema.decodeUnknownOption(PinterestError);
 
 // The headers of the answer, which the SDK's errors keep.
 const Headers = Schema.Struct({
   headers: Schema.optional(Schema.Record(Schema.String, Schema.String)),
 });
+const decodeHeaders = Schema.decodeUnknownOption(Headers);
 
 /** How long a 429 asked to wait: `x-ratelimit-reset` (seconds to wait), which the SDK does not read, else `Retry-After`. */
-const waitOf = (error: unknown, retryAfterMillis: number | null): number | null => {
-  const headers = Option.getOrUndefined(Schema.decodeUnknownOption(Headers)(error))?.headers ?? {};
+const waitOf = (
+  headers: Readonly<Record<string, string>>,
+  retryAfterMillis: number | null,
+): number | null => {
   const reset = Number(headers["x-ratelimit-reset"] ?? Number.NaN);
   return Number.isFinite(reset) && reset >= 0 ? Math.round(reset * 1000) : retryAfterMillis;
 };
 
 /** Reads what an SDK call failed with. */
-export const failedOf = (error: unknown): Failed => {
-  const failure = sdkFailureOf(error);
-  return failure._tag === "Answered"
-    ? {
-        _tag: "Answered",
-        status: failure.status,
-        code: codeIn(failure.body),
-        retryAfterMillis: waitOf(error, failure.retryAfterMillis),
-      }
-    : failure;
+export const failedOf = (cause: unknown): Failed => {
+  const failure = sdkFailureOf(cause);
+  if (failure._tag !== "Answered") return failure;
+  const headers = Option.getOrUndefined(decodeHeaders(cause))?.headers ?? {};
+  return {
+    _tag: "Answered",
+    status: failure.status,
+    code: Option.getOrNull(Option.map(decodePinterestError(failure.body), ({ code }) => code)),
+    retryAfterMillis: waitOf(headers, failure.retryAfterMillis),
+  };
 };
 
 /** An answer to a call written by hand (the token endpoint, a delete) read as a failed SDK call is. */
@@ -81,7 +81,7 @@ export const failedOfAnswer = (answer: PlatformAnswer): Failed => {
     status: answer.status,
     code: Option.getOrNull(Option.map(bodyAs(PinterestError)(answer), ({ code }) => code)),
     retryAfterMillis: waitOf(
-      { headers: answer.headers },
+      answer.headers,
       Number.isFinite(after) && after >= 0 ? Math.round(after * 1000) : null,
     ),
   };

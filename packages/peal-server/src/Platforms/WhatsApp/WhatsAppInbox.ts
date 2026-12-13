@@ -37,9 +37,9 @@ import { defaultWhatsAppApiBaseUrl, whatsappSettings } from "./WhatsAppSettings.
 /** Normalizes a WhatsApp recipient identifier (digits only, stripping `+` and separators). */
 export const normalizeWhatsAppRecipient = (raw: string): string => raw.replace(/[^0-9]/gu, "");
 
-const whatsappErrorCodeOf = (error: unknown): number | null => {
-  if (typeof error !== "object" || error === null) return null;
-  const record = error as Record<string, unknown>;
+const whatsappErrorCodeOf = (cause: unknown): number | null => {
+  if (typeof cause !== "object" || cause === null) return null;
+  const record = cause as Record<string, unknown>;
   if (typeof record["code"] === "number") return record["code"];
   const inner = record["error"];
   if (
@@ -52,22 +52,22 @@ const whatsappErrorCodeOf = (error: unknown): number | null => {
   return null;
 };
 
-const mapWhatsAppSendError = (error: unknown): Effect.Effect<Sending, InboxRefused> => {
-  const noAnswer = noAnswerOf(error);
+const mapWhatsAppSendError = (cause: unknown): Effect.Effect<Sending, InboxRefused> => {
+  const noAnswer = noAnswerOf(cause);
   if (noAnswer !== undefined) {
     return noAnswer.sent === "unsent"
       ? Effect.fail(InboxRefused.make({ reason: "platformUnavailable" }))
       : Effect.succeed<Sending>({ _tag: "Unconfirmed", reason: "noResponse" });
   }
-  const code = whatsappErrorCodeOf(error);
+  const code = whatsappErrorCodeOf(cause);
   if (code === 131_047) return Effect.fail(InboxRefused.make({ reason: "windowClosed" }));
   if (code === 190) return Effect.fail(InboxRefused.make({ reason: "reconnectNeeded" }));
   if (code === 130_429 || code === 131_048 || code === 131_056 || code === 80_007) {
     return Effect.fail(InboxRefused.make({ reason: "rateLimited" }));
   }
   const tag =
-    typeof error === "object" && error !== null && "_tag" in error
-      ? String((error as { readonly _tag: unknown })._tag)
+    typeof cause === "object" && cause !== null && "_tag" in cause
+      ? String((cause as { readonly _tag: unknown })._tag)
       : "";
   if (tag === "AuthenticationError" || tag === "UnauthorizedError") {
     return Effect.fail(InboxRefused.make({ reason: "reconnectNeeded" }));
@@ -81,8 +81,8 @@ const mapWhatsAppSendError = (error: unknown): Effect.Effect<Sending, InboxRefus
   return Effect.fail(InboxRefused.make({ reason: "refused" }));
 };
 
-const mapWhatsAppActionError = (error: unknown): InboxRefused => {
-  const code = whatsappErrorCodeOf(error);
+const mapWhatsAppActionError = (cause: unknown): InboxRefused => {
+  const code = whatsappErrorCodeOf(cause);
   if (code === 131_047) return InboxRefused.make({ reason: "windowClosed" });
   if (code === 190) return InboxRefused.make({ reason: "reconnectNeeded" });
   if (code === 130_429 || code === 131_048 || code === 131_056 || code === 80_007) {

@@ -3,7 +3,7 @@ import {
   oauthDeviceAuthorization,
   oauthProvider,
 } from "@better-auth/oauth-provider";
-import type { BetterAuthOptions, GenericEndpointContext } from "better-auth";
+import type { BetterAuthOptions, GenericEndpointContext, User } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { lastLoginMethod } from "better-auth/plugins";
 import { admin } from "better-auth/plugins/admin";
@@ -15,6 +15,7 @@ import { twoFactor } from "better-auth/plugins/two-factor";
 import * as Encoding from "effect/encoding/Base64Url";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 import type { AuthMessage, Locale } from "./AuthMail.ts";
 import type { AuthSettings, OidcClient, ProviderClient } from "./AuthSettings.ts";
 import { trustedOriginsOf } from "./AuthSettings.ts";
@@ -140,11 +141,13 @@ export const disabledPaths = [
   "/token",
 ];
 
+export interface LocalizedUser {
+  readonly locale?: string | null | undefined;
+}
+
 /** The language a user's emails are in: theirs, else English. */
-export const localeOf = (user: unknown): Locale =>
-  typeof user === "object" && user !== null && "locale" in user && user.locale === "fr"
-    ? "fr"
-    : "en";
+export const localeOf = (user: User | LocalizedUser): Locale =>
+  "locale" in user && user.locale === "fr" ? "fr" : "en";
 
 /** The web app's page a link in an email opens, with its token. */
 const pageLink = (publicUrl: string, locale: Locale, page: string, token: string) =>
@@ -156,28 +159,18 @@ const pickedWorkspace = (session: Record<string, unknown>): string | undefined =
     ? session["activeWorkspaceId"]
     : undefined;
 
-const decodeEmail = (body: unknown): string | undefined =>
-  typeof body === "object" &&
-  body !== null &&
-  typeof (body as { email?: unknown }).email === "string"
-    ? (body as { email: string }).email
-    : undefined;
+const decodeEmail = Schema.decodeUnknownOption(Schema.Struct({ email: Schema.String }));
 
-const decodeRefreshGrantToken = (body: unknown): string | undefined =>
-  typeof body === "object" &&
-  body !== null &&
-  (body as { grant_type?: unknown }).grant_type === "refresh_token" &&
-  typeof (body as { refresh_token?: unknown }).refresh_token === "string"
-    ? (body as { refresh_token: string }).refresh_token
-    : undefined;
+const decodeRefreshGrantToken = Schema.decodeUnknownOption(
+  Schema.Struct({
+    grant_type: Schema.Literal("refresh_token"),
+    refresh_token: Schema.String,
+  }),
+);
 
-const decodeReturnedRefreshToken = (returned: unknown): string | undefined =>
-  typeof returned === "object" &&
-  returned !== null &&
-  !(returned instanceof Error) &&
-  typeof (returned as { refresh_token?: unknown }).refresh_token === "string"
-    ? (returned as { refresh_token: string }).refresh_token
-    : undefined;
+const decodeReturnedRefreshToken = Schema.decodeUnknownOption(
+  Schema.Struct({ refresh_token: Schema.String }),
+);
 
 const hashOAuthToken = async (token: string): Promise<string> => {
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
@@ -230,10 +223,10 @@ const grantRevokedError = () =>
 const refuseRevokedRefreshToken = async (ctx: GenericEndpointContext): Promise<void> => {
   if (ctx.path !== "/oauth2/token") return;
   const presented = decodeRefreshGrantToken(ctx.body);
-  if (presented === undefined) return;
+  if (Option.isNone(presented)) return;
   const row = await ctx.context.adapter.findOne<Record<string, unknown>>({
     model: "oauthRefreshToken",
-    where: [{ field: "token", value: await hashOAuthToken(presented) }],
+    where: [{ field: "token", value: await hashOAuthToken(presented.value.refresh_token) }],
   });
   if (row === null) return;
   const clientId = typeof row["clientId"] === "string" ? row["clientId"] : "";
@@ -252,13 +245,13 @@ const refuseRevokedRefreshToken = async (ctx: GenericEndpointContext): Promise<v
  */
 const enforceConsentAfterRefresh = async (ctx: GenericEndpointContext): Promise<void> => {
   if (ctx.path !== "/oauth2/token") return;
-  if (decodeRefreshGrantToken(ctx.body) === undefined) return;
+  if (Option.isNone(decodeRefreshGrantToken(ctx.body))) return;
   const returned = "returned" in ctx.context ? ctx.context.returned : undefined;
-  const minted = decodeReturnedRefreshToken(returned);
-  if (minted === undefined) return;
+  const minted = returned instanceof Error ? Option.none() : decodeReturnedRefreshToken(returned);
+  if (Option.isNone(minted)) return;
   const row = await ctx.context.adapter.findOne<Record<string, unknown>>({
     model: "oauthRefreshToken",
-    where: [{ field: "token", value: await hashOAuthToken(minted) }],
+    where: [{ field: "token", value: await hashOAuthToken(minted.value.refresh_token) }],
   });
   if (row === null) throw grantRevokedError();
   const clientId = typeof row["clientId"] === "string" ? row["clientId"] : "";
@@ -281,10 +274,10 @@ const refuseUnadmittedSignUps = async (
   hooks: AuthHooks,
 ) => {
   if (ctx.path !== "/sign-up/email") return;
-  const email = decodeEmail(ctx.body);
-  if (email === undefined) return;
+  const body = decodeEmail(ctx.body);
+  if (Option.isNone(body)) return;
   const invitationId = ctx.headers?.get(signUpInvitationHeader) ?? undefined;
-  if (await admitsSignUp(ctx, settings.signUp, hooks, email, invitationId)) return;
+  if (await admitsSignUp(ctx, settings.signUp, hooks, body.value.email, invitationId)) return;
   throw APIError.from("FORBIDDEN", {
     code: signUpByInvitationCode,
     message:

@@ -72,7 +72,7 @@ const served = () => {
 const eventually = <A, E, R>(read: Effect.Effect<A, E, R>, done: (a: A) => boolean) =>
   read.pipe(Effect.repeat({ schedule: Schedule.spaced("20 millis"), until: done, times: 500 }));
 
-const post = (path: string, body: unknown, headers: Record<string, string>) =>
+const post = <T>(path: string, body: T, headers: Record<string, string>) =>
   HttpClient.execute(
     HttpClientRequest.post(path).pipe(
       HttpClientRequest.setHeaders({ ...headers, "content-type": "application/json" }),

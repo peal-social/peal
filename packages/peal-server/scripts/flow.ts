@@ -70,7 +70,7 @@ declare const process: {
 const url = process.argv[2] ?? process.env["PEAL_URL"] ?? "http://localhost:8787";
 
 let failures = 0;
-const check = (name: string, ok: boolean, detail?: unknown) =>
+const check = <T>(name: string, ok: boolean, detail?: T) =>
   Effect.suspend(() => {
     if (!ok) failures += 1;
     return Console.log(
@@ -88,12 +88,7 @@ const png = Uint8Array.from(
 
 const JsonText = Schema.fromJsonString(Schema.Json);
 
-const json = (
-  method: "GET" | "POST",
-  path: string,
-  headers: Record<string, string>,
-  body?: unknown,
-) =>
+const json = <T>(method: "GET" | "POST", path: string, headers: Record<string, string>, body?: T) =>
   Effect.gen(function* () {
     const request = HttpClientRequest.make(method)(`${url}${path}`, {
       headers: { ...headers, "content-type": "application/json" },
@@ -118,7 +113,7 @@ const clients = Layer.mergeAll(
 const waitFor = <A, E, R>(read: Effect.Effect<A, E, R>, done: (a: A) => boolean) =>
   read.pipe(Effect.repeat({ schedule: Schedule.spaced("100 millis"), until: done, times: 150 }));
 
-const flow = (name: string, mode: unknown) =>
+const flow = (name: string, mode: { readonly _tag: "answer" | "lose" }) =>
   Effect.gen(function* () {
     const run = `flow-${name}-${yield* Clock.currentTimeMillis}`;
     const workspaceId = WorkspaceId.make(`ws-${run}`);
@@ -265,8 +260,12 @@ const byKind = json("GET", "/test/platform", {}).pipe(
   Effect.map((read) => (read.body as { byKind: Counts }).byKind),
 );
 
-const resultOf = (state: unknown) =>
-  (state as { status?: { result?: string } } | null)?.status?.result;
+type PostDetails = Effect.Success<
+  ReturnType<Effect.Success<typeof PublishingApi.Client>["Details"]["get"]>
+>;
+
+const resultOf = (state: PostDetails) =>
+  state?._tag === "Created" && state.status._tag === "Finished" ? state.status.result : undefined;
 
 // What the third wave hosted: a published post told to a webhook once, signed;
 // followed by the inbox, whose comment is answered once; tracked by analytics;

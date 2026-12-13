@@ -103,11 +103,7 @@ const retryAfterOf = (error: {
     : null;
 
 /** What Google said in a failed answer's body: its names, never its words. */
-export const answered = (
-  status: number,
-  body: unknown,
-  retryAfterMillis: number | null,
-): Failed => {
+export const answered = <T>(status: number, body: T, retryAfterMillis: number | null): Failed => {
   const envelope = envelopeOf(body);
   const error = Option.getOrUndefined(envelope)?.error;
   const details = error?.details ?? [];

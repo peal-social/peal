@@ -206,20 +206,18 @@ const nestComments = (built: ReadonlyArray<PublicReply>): ReadonlyArray<PublicCo
   }));
 };
 
-const commandOptionsOf = Effect.fn("commandOptionsOf")(function* (
+const commandOptionsOf = <T>(
   workspaceId: string,
   operation: string,
   key: string | undefined,
   requestHeaders: Headers.Headers,
-  body: unknown,
-) {
-  const { commandId } = yield* idempotency(workspaceId, operation, key, body);
-  return {
+  body: T,
+) =>
+  Effect.map(idempotency(workspaceId, operation, key, body), ({ commandId }) => ({
     headers: atSurface("api", requestHeaders),
     consistency: "strong" as const,
     ...(commandId === undefined ? {} : { commandId }),
-  };
-});
+  })).pipe(Effect.withSpan("commandOptionsOf"));
 
 type InboxClient = Effect.Success<typeof InboxApi.Client>;
 
@@ -305,20 +303,18 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
     const inbox = yield* InboxApi.Client;
     const socialAccountsInternal = yield* SocialAccountsInternalApi.Client;
 
-    const commandOptions = Effect.fn("commandOptions")(function* (
+    const commandOptions = <T>(
       workspaceId: string,
       operation: string,
       key: string | undefined,
       requestHeaders: Headers.Headers,
-      body: unknown,
-    ) {
-      const { commandId } = yield* idempotency(workspaceId, operation, key, body);
-      return {
+      body: T,
+    ) =>
+      Effect.map(idempotency(workspaceId, operation, key, body), ({ commandId }) => ({
         headers: atSurface("api", requestHeaders),
         consistency: "strong" as const,
         ...(commandId === undefined ? {} : { commandId }),
-      };
-    });
+      })).pipe(Effect.withSpan("commandOptions"));
 
     const resolveThread = Effect.fn(function* (
       workspaceId: WorkspaceId,

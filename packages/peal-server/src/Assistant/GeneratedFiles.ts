@@ -62,10 +62,8 @@ export class GeneratedFiles extends Context.Service<
 const workspaceOf = (actor: Actor): WorkspaceId | undefined =>
   actor._tag === "Member" ? actor.workspaceId : undefined;
 
-const tagOf = (rejection: unknown): string | undefined =>
-  typeof rejection === "object" && rejection !== null && "_tag" in rejection
-    ? String(rejection._tag)
-    : undefined;
+const tagOf = (cause: unknown): string | undefined =>
+  typeof cause === "object" && cause !== null && "_tag" in cause ? String(cause._tag) : undefined;
 
 /** The files over media's member client (in process, its actor named per call) and the bucket's {@link StoredFiles}. */
 export const GeneratedFilesLive = Layer.effect(

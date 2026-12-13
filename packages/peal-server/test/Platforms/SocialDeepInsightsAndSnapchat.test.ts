@@ -39,7 +39,7 @@ import { browser, keyOf, openWorkspace } from "../accounts.ts";
 import { ports } from "../support.ts";
 import { socialAccountId } from "./support.ts";
 
-const okJson = (body: unknown, status = 200): PlatformAnswer => ({
+const okJson = <T>(body: T, status = 200): PlatformAnswer => ({
   status,
   headers: { "content-type": "application/json" },
   body: new TextEncoder().encode(JSON.stringify(body)),

@@ -1,5 +1,5 @@
 import { errorCodeOf, generalErrors } from "./ErrorCodes.ts";
-import { isRecord } from "./IsRecord.ts";
+import { isOpenApiNode, type OpenApiNode, type OpenApiValue } from "./OpenApiShape.ts";
 
 // The errors of the OpenAPI document, as the server sends them. Effect names
 // an error's encoded schema `<Tag>Encoded` and keeps the envelope optional,
@@ -8,8 +8,6 @@ import { isRecord } from "./IsRecord.ts";
 // `code`, `message` and `requestId` (`Answers.ts` in peal-server), so the
 // document names each error after its tag, requires the three fields, and
 // gives `code` as the literal the server sends.
-
-type JsonObject = Record<string, unknown>;
 
 const httpMethods = ["get", "put", "post", "patch", "delete"] as const;
 const envelope = ["code", "message", "requestId"] as const;
@@ -31,32 +29,33 @@ const unenvelopedNote =
   " It may also come from the edge or from a restart with no JSON body, so none of these fields is certain.";
 
 /** An error schema's tag: its `_tag`'s single value, when it carries the envelope. */
-const errorTagOf = (schema: unknown): string | undefined => {
-  if (!isRecord(schema) || !isRecord(schema["properties"])) return undefined;
+const errorTagOf = (schema: OpenApiValue): string | undefined => {
+  if (!isOpenApiNode(schema) || !isOpenApiNode(schema["properties"])) return undefined;
   const properties = schema["properties"];
   const tag = properties["_tag"];
-  const values = isRecord(tag) ? tag["enum"] : undefined;
+  const values = isOpenApiNode(tag) ? tag["enum"] : undefined;
   if (!Array.isArray(values) || values.length !== 1 || typeof values[0] !== "string") {
     return undefined;
   }
-  return envelope.every((field) => isRecord(properties[field])) ? values[0] : undefined;
+  return envelope.every((field) => isOpenApiNode(properties[field])) ? values[0] : undefined;
 };
 
 /** Requires the envelope and states `code` as the literal of `tag`. */
-const requireEnvelope = (schema: JsonObject, tag: string): void => {
-  const properties = schema["properties"] as JsonObject;
+const requireEnvelope = (schema: OpenApiNode, tag: string): void => {
+  const properties = schema["properties"];
+  if (!isOpenApiNode(properties)) return;
   properties["code"] = { type: "string", enum: [errorCodeOf(tag)] };
-  const required = Array.isArray(schema["required"]) ? (schema["required"] as Array<unknown>) : [];
+  const required = Array.isArray(schema["required"]) ? schema["required"] : [];
   schema["required"] = [...new Set(["_tag", ...envelope, ...required])];
 };
 
 /** Replaces every `$ref` found in `renames`, at any depth. */
-const renameReferences = (value: unknown, renames: ReadonlyMap<string, string>): void => {
+const renameReferences = (value: OpenApiValue, renames: ReadonlyMap<string, string>): void => {
   if (Array.isArray(value)) {
     for (const item of value) renameReferences(item, renames);
     return;
   }
-  if (!isRecord(value)) return;
+  if (!isOpenApiNode(value)) return;
   for (const [key, child] of Object.entries(value)) {
     const renamed = key === "$ref" && typeof child === "string" ? renames.get(child) : undefined;
     if (renamed === undefined) renameReferences(child, renames);
@@ -90,8 +89,8 @@ const generalErrorSchema = ({ message, tag }: GeneralError) => {
 };
 
 /** Adds the general errors to an operation's answers, beside any of the same status. */
-const answerGeneralErrors = (operation: unknown): void => {
-  if (!isRecord(operation) || !isRecord(operation["responses"])) return;
+const answerGeneralErrors = (operation: OpenApiValue): void => {
+  if (!isOpenApiNode(operation) || !isOpenApiNode(operation["responses"])) return;
   const responses = operation["responses"];
   const general =
     operation["requestBody"] === undefined
@@ -100,9 +99,9 @@ const answerGeneralErrors = (operation: unknown): void => {
   for (const { message, status, tag } of general) {
     const ref = { $ref: schemaRef(tag) };
     const existing = responses[String(status)];
-    const content = isRecord(existing) ? existing["content"] : undefined;
-    const json = isRecord(content) ? content["application/json"] : undefined;
-    if (!isRecord(existing) || !isRecord(json) || !isRecord(json["schema"])) {
+    const content = isOpenApiNode(existing) ? existing["content"] : undefined;
+    const json = isOpenApiNode(content) ? content["application/json"] : undefined;
+    if (!isOpenApiNode(existing) || !isOpenApiNode(json) || !isOpenApiNode(json["schema"])) {
       responses[String(status)] = {
         description: message,
         content: { "application/json": { schema: ref } },
@@ -110,7 +109,7 @@ const answerGeneralErrors = (operation: unknown): void => {
       continue;
     }
     const schema = json["schema"];
-    const members = Array.isArray(schema["anyOf"]) ? (schema["anyOf"] as Array<unknown>) : [schema];
+    const members = Array.isArray(schema["anyOf"]) ? schema["anyOf"] : [schema];
     json["schema"] = { anyOf: [...members, ref] };
     // Effect's own joiner for the descriptions of several errors of one status.
     existing["description"] =
@@ -130,16 +129,16 @@ const answerGeneralErrors = (operation: unknown): void => {
  * without a body. A tag that would collide with another schema keeps its
  * name, and the contract's test fails.
  */
-export const applyErrorEnvelope = <S extends Record<string, unknown>>(spec: S): S => {
+export const applyErrorEnvelope = <S extends OpenApiNode>(spec: S): S => {
   const components = spec["components"];
-  const schemas = isRecord(components) ? components["schemas"] : undefined;
-  if (!isRecord(components) || !isRecord(schemas)) return spec;
+  const schemas = isOpenApiNode(components) ? components["schemas"] : undefined;
+  if (!isOpenApiNode(components) || !isOpenApiNode(schemas)) return spec;
 
   const renames = new Map<string, string>();
-  const rebuilt: JsonObject = {};
+  const rebuilt: OpenApiNode = {};
   for (const [name, schema] of Object.entries(schemas)) {
     const tag = errorTagOf(schema);
-    if (tag === undefined || !isRecord(schema)) {
+    if (tag === undefined || !isOpenApiNode(schema)) {
       rebuilt[name] = schema;
       continue;
     }
@@ -157,9 +156,9 @@ export const applyErrorEnvelope = <S extends Record<string, unknown>>(spec: S): 
   renameReferences(rebuilt, renames);
 
   const paths = spec["paths"];
-  if (isRecord(paths)) {
+  if (isOpenApiNode(paths)) {
     for (const pathItem of Object.values(paths)) {
-      if (!isRecord(pathItem)) continue;
+      if (!isOpenApiNode(pathItem)) continue;
       for (const method of httpMethods) answerGeneralErrors(pathItem[method]);
     }
   }

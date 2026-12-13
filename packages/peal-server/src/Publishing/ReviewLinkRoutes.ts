@@ -39,7 +39,7 @@ const LinkBody = Schema.Struct({
 });
 const decodeBody = Schema.decodeUnknownOption(Schema.fromJsonString(LinkBody));
 
-const answer = (status: number, body: unknown) =>
+const answer = <T>(status: number, body: T) =>
   HttpServerResponse.jsonUnsafe(body, { status, headers: { "cache-control": "no-store" } });
 
 // The refusals of the session and of `MakeLink`, by their status; any other is the model's own (409).

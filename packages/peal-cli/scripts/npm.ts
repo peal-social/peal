@@ -138,7 +138,7 @@ export const writePackage = (out: string, version: string) =>
       return yield* ScriptFailed.make({ message: `bun build exited with ${built}` });
     }
     yield* fs.chmod(bin, 0o755);
-    const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
+    const json = (value: ReturnType<typeof mainManifest>) => `${JSON.stringify(value, null, 2)}\n`;
     yield* fs.writeFileString(path.join(folder, "package.json"), json(mainManifest(version)));
     yield* fs.writeFileString(path.join(folder, "README.md"), readme(version));
     yield* fs.copyFile(path.join(root, "..", "..", "LICENSE.md"), path.join(folder, "LICENSE.md"));

@@ -61,11 +61,11 @@ interface Answer {
 }
 
 /** Sends a request to the served server and reads its JSON answer, if any. */
-const call = (
+const call = <T = undefined>(
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
   path: string,
   headers: Record<string, string>,
-  body?: unknown,
+  body?: T,
 ) =>
   Effect.gen(function* () {
     const base = HttpClientRequest.make(method)(path).pipe(HttpClientRequest.setHeaders(headers));

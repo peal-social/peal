@@ -643,7 +643,14 @@ describe("Meta's Human Agent tag", () => {
 describe("a message is refused before anything is written", () => {
   const refused = (
     facts: ConversationFactsValue,
-    rejection: unknown,
+    rejection:
+      | MissingPermission
+      | ConversationNotFound
+      | MessagesOff
+      | MessagesUnavailable
+      | WindowClosed
+      | ReplyEmpty
+      | ReplyTooLong,
     text = "Hi",
     permissions = sender,
   ) =>
@@ -652,7 +659,7 @@ describe("a message is refused before anything is written", () => {
       as(permissions),
       conversationFacts(facts),
       Story.when(SendMessage.make({ conversationId, text })),
-      Story.rejected(rejection as never),
+      Story.rejected(rejection),
     );
 
   it.effect("without messages:send", () =>

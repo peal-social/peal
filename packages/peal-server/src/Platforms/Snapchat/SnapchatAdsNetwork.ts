@@ -34,6 +34,8 @@ import {
   strOf,
   toSdkReadError,
   toSdkWriteError,
+  type WireRecord,
+  type WireValue,
 } from "../../Ads/AdapterHelpers.ts";
 import type { HashedAudienceUser, HashedConversionEvent } from "../../Ads/AudienceHashing.ts";
 import type {
@@ -80,7 +82,7 @@ export const snapchatAdsSettings: Effect.Effect<SnapchatAdsSettings | null> = Ef
 const toSnapStatus = (status: AdWritableStatus): "ACTIVE" | "PAUSED" =>
   status === "active" ? "ACTIVE" : "PAUSED";
 
-const fromSnapStatus = (status: unknown): AdEntityStatus => {
+const fromSnapStatus = (status: WireValue): AdEntityStatus => {
   const upper = strOf(status, "PAUSED").toUpperCase();
   if (upper === "ACTIVE") return "active";
   if (upper === "DELETED") return "deleted";
@@ -104,8 +106,8 @@ const toSnapObjective = (objective: AdObjective | undefined): string => {
   }
 };
 
-const toReadError = (error: unknown): ManagementReads => toSdkReadError(error);
-const toWriteError = (error: unknown): ManagementWrites => toSdkWriteError(error);
+const toReadError = (cause: unknown): ManagementReads => toSdkReadError(cause);
+const toWriteError = (cause: unknown): ManagementWrites => toSdkWriteError(cause);
 
 const snapSdk = {
   credentials: SnapchatCredentials.Credentials,
@@ -142,14 +144,10 @@ const runSdkWrite = <A, E>(
     Effect.mapError(toWriteError),
   );
 
-const unwrapSnapItems = (
-  res: unknown,
-  listKey: string,
-  itemKey: string,
-): ReadonlyArray<Record<string, unknown>> =>
+const unwrapSnapItems = <T>(res: T, listKey: string, itemKey: string): ReadonlyArray<WireRecord> =>
   asArray(asRecord(res)[listKey]).map((entry) => asRecord(entry[itemKey] ?? entry));
 
-const toManagedCampaign = (row: Record<string, unknown>, fallbackId = ""): ManagedCampaign => ({
+const toManagedCampaign = (row: WireRecord, fallbackId = ""): ManagedCampaign => ({
   id: strOf(row["id"], fallbackId),
   name: strOf(row["name"], "Snapchat Campaign"),
   status: fromSnapStatus(row["status"]),
@@ -171,7 +169,7 @@ const toManagedCampaign = (row: Record<string, unknown>, fallbackId = ""): Manag
   updatedAt: parseIso(row["updated_at"]),
 });
 
-const toManagedAdSet = (row: Record<string, unknown>, fallbackId = ""): ManagedAdSet => ({
+const toManagedAdSet = (row: WireRecord, fallbackId = ""): ManagedAdSet => ({
   id: strOf(row["id"], fallbackId),
   campaignId: strOf(row["campaign_id"]),
   name: strOf(row["name"], "Snapchat Ad Squad"),
@@ -196,7 +194,7 @@ const toManagedAdSet = (row: Record<string, unknown>, fallbackId = ""): ManagedA
   targeting: null,
 });
 
-const toManagedAd = (row: Record<string, unknown>, fallbackId = ""): ManagedAd => ({
+const toManagedAd = (row: WireRecord, fallbackId = ""): ManagedAd => ({
   id: strOf(row["id"], fallbackId),
   campaignId: null,
   adSetId: strOf(row["ad_squad_id"]),
@@ -721,7 +719,12 @@ export const makeSnapchatAdsAdapter = (
       const startTime = `${since}T00:00:00Z`;
       const endTime = `${until}T23:59:59Z`;
       const fields = "impressions,swipes,spend,conversion_purchases";
-      const mapStats = (res: unknown): ReadonlyArray<AdInsightRow> => {
+      const mapStats = (
+        res:
+          | SnapchatAds.GetCampaignStatsResponse
+          | SnapchatAds.GetAdStatsResponse
+          | SnapchatAds.GetAdAccountStatsResponse,
+      ): ReadonlyArray<AdInsightRow> => {
         const statsList = unwrapSnapItems(res, "timeseries_stats", "timeseries_stat");
         const rows: Array<AdInsightRow> = [];
         for (const stat of statsList) {

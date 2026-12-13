@@ -121,8 +121,8 @@ export class PostIndexWriteFailed extends Schema.TaggedError<
  * Postgres' code of a failed statement (`22021`…), found down its causes:
  * Drizzle's error, its `Cause`, the `SqlError`, then the driver's error.
  */
-const codeOf = (defect: unknown): string | null => {
-  let at: unknown = defect;
+const codeOf = (cause: unknown): string | null => {
+  let at: unknown = cause;
   for (let depth = 0; depth < 8 && typeof at === "object" && at !== null; depth += 1) {
     if (Cause.isCause(at)) at = Cause.squash(at);
     if (typeof at !== "object" || at === null) return null;

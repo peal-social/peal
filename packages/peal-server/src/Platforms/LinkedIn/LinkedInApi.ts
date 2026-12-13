@@ -74,8 +74,7 @@ const LinkedInError = Schema.Struct({
   ),
 });
 type LinkedInError = typeof LinkedInError.Type;
-const errorIn = (body: unknown): LinkedInError =>
-  Option.getOrElse(Schema.decodeUnknownOption(LinkedInError)(body), (): LinkedInError => ({}));
+const decodeLinkedInError = Schema.decodeUnknownOption(LinkedInError);
 
 /** How a LinkedIn call failed, as the adapters decide on it. */
 export type Failed =
@@ -99,29 +98,26 @@ export type Failed =
 
 type Answered = Extract<Failed, { readonly _tag: "Answered" }>;
 
-const answered = (status: number, body: unknown, retryAfter: number | null): Answered => {
-  const error = errorIn(body);
-  return {
-    _tag: "Answered",
-    status,
-    error,
-    own: error.status === status,
-    retryAfterMillis: retryAfter,
-  };
-};
+const answered = (status: number, error: LinkedInError, retryAfter: number | null): Answered => ({
+  _tag: "Answered",
+  status,
+  error,
+  own: error.status === status,
+  retryAfterMillis: retryAfter,
+});
 
 /** Reads what an SDK call failed with. */
-export const failedOf = (error: unknown): Failed => {
-  const failure = sdkFailureOf(error);
-  return failure._tag === "Answered"
-    ? answered(failure.status, failure.body, failure.retryAfterMillis)
-    : failure;
+export const failedOf = (cause: unknown): Failed => {
+  const failure = sdkFailureOf(cause);
+  if (failure._tag !== "Answered") return failure;
+  const error = Option.getOrElse(decodeLinkedInError(failure.body), (): LinkedInError => ({}));
+  return answered(failure.status, error, failure.retryAfterMillis);
 };
 
 /** Reads a failed answer to a call written by hand as a failed SDK call is. */
 export const failedOfAnswer = (answer: PlatformAnswer, now: number): Answered => {
-  const body = Option.getOrUndefined(bodyAs(Schema.Unknown)(answer));
-  return answered(answer.status, body, retryAfterMillis(answer, now));
+  const error = Option.getOrElse(bodyAs(LinkedInError)(answer), (): LinkedInError => ({}));
+  return answered(answer.status, error, retryAfterMillis(answer, now));
 };
 
 /** What every read may bring back: comment lists and statistics run past the default megabyte. */

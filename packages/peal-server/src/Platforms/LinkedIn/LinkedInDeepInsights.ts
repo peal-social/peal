@@ -22,12 +22,12 @@ import type { LinkedInSettings } from "./LinkedInSettings.ts";
 
 const statisticsScope = "rw_organization_admin";
 
-const countOf = (value: unknown): number | null =>
+const countOf = (value: number | null | undefined): number | null =>
   typeof value === "number" && Number.isFinite(value) && value >= 0
     ? Math.min(Math.round(value), maxCount)
     : null;
 
-const numOf = (value: unknown): number | null =>
+const numOf = (value: number | null | undefined): number | null =>
   typeof value === "number" && Number.isFinite(value) ? Math.round(value * 10_000) / 10_000 : null;
 
 const mapLinkedinFailure = (failed: Failed): LiveReadError => {

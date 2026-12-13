@@ -22,11 +22,11 @@ const served = () => {
   );
 };
 
-const call = (
+const call = <T>(
   method: "POST" | "PATCH",
   path: string,
   headers: Record<string, string>,
-  body: unknown,
+  body: T,
 ) =>
   HttpClientRequest.make(method)(path).pipe(
     HttpClientRequest.setHeaders(headers),

@@ -14,7 +14,7 @@ import { Authenticator } from "./Authenticator.ts";
 // these are routes of the server's own, beside each model's staff Api,
 // and read only: no action on an account is offered here.
 
-const answer = (status: number, body: unknown) =>
+const answer = <T>(status: number, body: T) =>
   HttpServerResponse.jsonUnsafe(body, { status, headers: { "cache-control": "no-store" } });
 
 const inAuth = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
@@ -44,18 +44,31 @@ const staffOnly = <E, R>(read: Effect.Effect<HttpServerResponse.HttpServerRespon
     return yield* read;
   });
 
-const isoOf = (value: unknown): string | null =>
+interface StaffUserRow {
+  readonly id?: string | null | undefined;
+  readonly name?: string | null | undefined;
+  readonly email?: string | null | undefined;
+  readonly emailVerified?: boolean | null | undefined;
+  readonly role?: string | null | undefined;
+  readonly banned?: boolean | null | undefined;
+  readonly twoFactorEnabled?: boolean | null | undefined;
+  readonly banReason?: string | null | undefined;
+  readonly createdAt?: Date | string | null | undefined;
+  readonly banExpires?: Date | string | null | undefined;
+}
+
+const isoOf = (value: Date | string | null | undefined): string | null =>
   value instanceof Date ? value.toISOString() : typeof value === "string" ? value : null;
 
 /** One account as the search lists it. */
-const summaryOf = (row: Record<string, unknown>) => ({
-  userId: String(row["id"]),
-  name: typeof row["name"] === "string" ? row["name"] : null,
-  email: typeof row["email"] === "string" ? row["email"] : null,
-  emailVerified: row["emailVerified"] === true,
-  role: typeof row["role"] === "string" ? row["role"] : null,
-  banned: row["banned"] === true,
-  createdAt: isoOf(row["createdAt"]),
+const summaryOf = (row: StaffUserRow) => ({
+  userId: String(row.id),
+  name: typeof row.name === "string" ? row.name : null,
+  email: typeof row.email === "string" ? row.email : null,
+  emailVerified: row.emailVerified === true,
+  role: typeof row.role === "string" ? row.role : null,
+  banned: row.banned === true,
+  createdAt: isoOf(row.createdAt),
 });
 
 /**
@@ -75,7 +88,7 @@ const users = staffOnly(
     const rows =
       query === ""
         ? yield* Effect.promise(() =>
-            adapter.findMany<Record<string, unknown>>({
+            adapter.findMany<StaffUserRow>({
               model: "user",
               where: [],
               sortBy: { field: "createdAt", direction: "desc" },
@@ -86,7 +99,7 @@ const users = staffOnly(
             ["email", "name"] as const,
             (field) =>
               Effect.promise(() =>
-                adapter.findMany<Record<string, unknown>>({
+                adapter.findMany<StaffUserRow>({
                   model: "user",
                   where: [
                     {
@@ -129,7 +142,7 @@ const user = staffOnly(
     const instance = yield* inAuth(auth.auth);
     const context = yield* Effect.promise(() => instance.$context);
     const row = yield* Effect.promise(() =>
-      context.adapter.findOne<Record<string, unknown>>({
+      context.adapter.findOne<StaffUserRow>({
         model: "user",
         where: [{ field: "id", value: userId }],
       }),

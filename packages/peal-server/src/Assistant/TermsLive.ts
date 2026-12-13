@@ -27,11 +27,11 @@ const Asked = Schema.Struct({
 });
 const askedOf = Schema.decodeUnknownOption(Asked);
 
-const isConsistencyTimeout = (error: unknown): boolean =>
-  typeof error === "object" &&
-  error !== null &&
-  "_tag" in error &&
-  error._tag === "ConsistencyTimeout";
+const isConsistencyTimeout = (cause: unknown): boolean =>
+  typeof cause === "object" &&
+  cause !== null &&
+  "_tag" in cause &&
+  cause._tag === "ConsistencyTimeout";
 
 /** The meter a use spends on billing's book: images apart, every other request one of text. */
 const meterOf = (use: Use) =>

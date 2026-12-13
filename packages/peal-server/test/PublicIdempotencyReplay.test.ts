@@ -27,10 +27,10 @@ const apiKey = { _tag: "ApiKey", keyId: "key-synthetic-replay" } as const;
 const author = member("ws-synthetic-replay", ["post:create"], "user-synthetic-replay", apiKey);
 
 /** A request to `path`, under `key`, with a JSON body. */
-const requestOf = (
+const requestOf = <T>(
   method: "POST" | "PUT" | "PATCH" | "DELETE" | "GET",
   path: string,
-  body: unknown,
+  body: T,
   headers: Record<string, string> = {},
 ) =>
   HttpServerRequest.fromWeb(

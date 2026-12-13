@@ -13,6 +13,7 @@ import * as Schedule from "effect/Schedule";
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
 import { Slug } from "peal-domain-access/Workspace/Slug.id";
 import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
+import type { PostState, Written } from "peal-domain-publishing/Post/PostState";
 import type { TargetOptions } from "peal-domain-publishing/Rules/TargetOptions";
 import { TimeZone } from "peal-domain-publishing/Schedule/TimeZone";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
@@ -285,7 +286,7 @@ export const served = (options: { readonly accessSeconds?: number } = {}) => {
   };
 };
 
-export const post = (path: string, headers: Record<string, string>, body: unknown) =>
+export const post = <T>(path: string, headers: Record<string, string>, body: T) =>
   HttpClient.execute(
     HttpClientRequest.post(path).pipe(
       HttpClientRequest.setHeaders(headers),
@@ -381,9 +382,7 @@ export const publishTo = (
     SocialAccountId | { readonly socialAccountId: SocialAccountId; readonly options: TargetOptions }
   >,
   media: ReadonlyArray<MediaAssetId>,
-  until: (state: unknown) => boolean = (state) =>
-    (state as { readonly _tag: string; readonly status: { readonly _tag: string } } | null)?.status
-      ._tag === "Finished",
+  until: (state: Written) => boolean = (state) => state.status._tag === "Finished",
 ) =>
   Effect.gen(function* () {
     const publishing = yield* PublishingApi.Client;
@@ -415,14 +414,7 @@ export const publishTo = (
   });
 
 /** The post's first call ended, one way or another. */
-export const firstCallEnded = (state: unknown) =>
-  (
-    state as {
-      readonly targets: ReadonlyArray<{
-        readonly calls: ReadonlyArray<{ readonly outcome: unknown }>;
-      }>;
-    }
-  ).targets[0]?.calls[0]?.outcome != null;
+export const firstCallEnded = (state: Written) => state.targets[0]?.calls[0]?.outcome != null;
 
-export const resultOf = (state: unknown) =>
-  (state as { readonly status: { readonly result: string } }).status.result;
+export const resultOf = (state: PostState | null) =>
+  state?._tag === "Created" && state.status._tag === "Finished" ? state.status.result : undefined;

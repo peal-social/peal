@@ -73,7 +73,7 @@ const decodeString = Schema.decodeUnknownOption(Schema.String);
 const decodeNumber = Schema.decodeUnknownOption(Schema.Finite);
 
 /** The value as a JSON object, when it is one. */
-export const jsonObjectOf = (value: unknown): Schema.JsonObject | undefined =>
+export const jsonObjectOf = <T>(value: T): Schema.JsonObject | undefined =>
   Option.getOrUndefined(decodeObject(value));
 
 const objectAt = (value: Schema.JsonObject, key: string) => jsonObjectOf(value[key]);
@@ -379,8 +379,8 @@ export const editAspectOf = (edit: Schema.JsonObject): EditVideo["aspect"] => {
  * long; and the files the brief lists must be the ones it names, in order,
  * and its aspect the edit's.
  */
-export const editProblemOf = (
-  edit: unknown,
+export const editProblemOf = <T>(
+  edit: T,
   assetIds: ReadonlyArray<string>,
   aspect: string,
 ): EditProblem | "slides" | undefined => {

@@ -74,7 +74,7 @@ export class PlatformCalls extends Context.Service<
   }
 >()("Peal/Platforms/PlatformCalls") {}
 
-const isTokenRefused = (error: unknown): boolean => Schema.is(TokenRefused)(error);
+const isTokenRefused = Schema.is(TokenRefused);
 
 export const PlatformCallsLive = Layer.effect(
   PlatformCalls,

@@ -67,7 +67,7 @@ const getJson = (path: string, headers: Record<string, string>) =>
     ),
   );
 
-const postJson = (path: string, headers: Record<string, string>, payload: unknown) =>
+const postJson = <T>(path: string, headers: Record<string, string>, payload: T) =>
   HttpClientRequest.post(path).pipe(
     HttpClientRequest.setHeaders(headers),
     HttpClientRequest.bodyJsonUnsafe(payload),

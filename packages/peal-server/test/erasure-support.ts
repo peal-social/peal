@@ -47,7 +47,7 @@ export const served = Layer.suspend(() => {
   );
 });
 
-export const post = (path: string, headers: Record<string, string>, body: unknown) =>
+export const post = <T>(path: string, headers: Record<string, string>, body: T) =>
   HttpClient.execute(
     HttpClientRequest.post(path).pipe(
       HttpClientRequest.setHeaders(headers),

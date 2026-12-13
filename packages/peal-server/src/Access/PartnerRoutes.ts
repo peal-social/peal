@@ -27,7 +27,7 @@ import { drawPartnerKeyId, drawPartnerSecret, partnerStartOf } from "./PartnerSe
 // Apis (the session reads it, `Authenticator`); these routes are its
 // partner's own. Every answer is JSON; a refusal names its kind.
 
-const answer = (status: number, body: unknown) => HttpServerResponse.jsonUnsafe(body, { status });
+const answer = <T>(status: number, body: T) => HttpServerResponse.jsonUnsafe(body, { status });
 
 const statusOf = (tag: string): number => {
   switch (tag) {

@@ -161,11 +161,11 @@ export const enveloped = (
 };
 
 /** The router's failure for an address no route answers. */
-const isRouteNotFound = (error: unknown): boolean =>
-  typeof error === "object" &&
-  error !== null &&
-  (error as { readonly _tag?: unknown })._tag === "HttpServerError" &&
-  (error as { readonly reason?: { readonly _tag?: unknown } }).reason?._tag === "RouteNotFound";
+const isRouteNotFound = (cause: unknown): boolean =>
+  typeof cause === "object" &&
+  cause !== null &&
+  (cause as { readonly _tag?: unknown })._tag === "HttpServerError" &&
+  (cause as { readonly reason?: { readonly _tag?: unknown } }).reason?._tag === "RouteNotFound";
 
 /** What the answers read of the contract, worked out on the first request. */
 let read:

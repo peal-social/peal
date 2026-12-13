@@ -26,6 +26,8 @@ import {
   numOf,
   rawAccountId,
   strOf,
+  type WireRecord,
+  type WireValue,
 } from "../../Ads/AdapterHelpers.ts";
 import type { HashedAudienceUser, HashedConversionEvent } from "../../Ads/AudienceHashing.ts";
 import type {
@@ -77,14 +79,14 @@ const decimalFromMinor = (minor: number): number => Math.max(0.01, minor / 100);
 const toMsStatus = (status: AdWritableStatus): "Active" | "Paused" =>
   status === "active" ? "Active" : "Paused";
 
-const fromMsStatus = (status: unknown): AdEntityStatus => {
+const fromMsStatus = (status: WireValue): AdEntityStatus => {
   const upper = strOf(status, "Paused").toUpperCase();
   if (upper === "ACTIVE") return "active";
   if (upper === "DELETED") return "deleted";
   return "paused";
 };
 
-const toManagedCampaign = (row: Record<string, unknown>, fallbackId = ""): ManagedCampaign => ({
+const toManagedCampaign = (row: WireRecord, fallbackId = ""): ManagedCampaign => ({
   id: strOf(row["Id"], fallbackId),
   name: strOf(row["Name"], "Microsoft Campaign"),
   status: fromMsStatus(row["Status"]),
@@ -97,7 +99,7 @@ const toManagedCampaign = (row: Record<string, unknown>, fallbackId = ""): Manag
   updatedAt: null,
 });
 
-const toManagedAdSet = (row: Record<string, unknown>, fallbackId = ""): ManagedAdSet => ({
+const toManagedAdSet = (row: WireRecord, fallbackId = ""): ManagedAdSet => ({
   id: strOf(row["Id"], fallbackId),
   campaignId: strOf(row["CampaignId"]),
   name: strOf(row["Name"], "Microsoft Ad Group"),
@@ -116,7 +118,7 @@ const toManagedAdSet = (row: Record<string, unknown>, fallbackId = ""): ManagedA
   targeting: null,
 });
 
-const toManagedAd = (row: Record<string, unknown>, fallbackId = ""): ManagedAd => ({
+const toManagedAd = (row: WireRecord, fallbackId = ""): ManagedAd => ({
   id: strOf(row["Id"], fallbackId),
   campaignId: null,
   adSetId: strOf(row["AdGroupId"]),
@@ -139,8 +141,8 @@ export const makeMicrosoftAdsAdapter = (
     token: Redacted.Redacted<string>,
     onLost: () => E,
     accountId?: string,
-    body?: Record<string, unknown>,
-  ): Effect.Effect<Record<string, unknown>, ManagementReads | E> =>
+    body?: WireRecord,
+  ): Effect.Effect<WireRecord, ManagementReads | E> =>
     Effect.gen(function* () {
       const encoded = body !== undefined ? json(body) : null;
       const headers: Record<string, string> = {};
@@ -197,7 +199,7 @@ export const makeMicrosoftAdsAdapter = (
     path: string,
     token: Redacted.Redacted<string>,
     accountId?: string,
-    body?: Record<string, unknown>,
+    body?: WireRecord,
   ) =>
     sendMs(
       base,
@@ -215,8 +217,8 @@ export const makeMicrosoftAdsAdapter = (
     method: "POST" | "PUT" | "DELETE",
     token: Redacted.Redacted<string>,
     accountId: string,
-    body?: Record<string, unknown>,
-  ): Effect.Effect<Record<string, unknown>, ManagementWrites> =>
+    body?: WireRecord,
+  ): Effect.Effect<WireRecord, ManagementWrites> =>
     sendMs(base, path, method, token, () => OutcomeUnknown.make({}), accountId, body);
 
   const signIn: NetworkSignIn = {

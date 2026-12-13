@@ -1,4 +1,5 @@
 import type * as Domain from "@alchemy.run/domain";
+import type * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
@@ -11,7 +12,9 @@ import {
   Announcements,
   type Fact,
   type OnSocialAccount,
+  type Party,
 } from "peal-domain-publishing/Announcements";
+import type { PostId } from "peal-domain-shared/Post.id";
 import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
 import { untrackRemoved } from "../Analytics/Reactions.ts";
@@ -36,6 +39,33 @@ const withPlatform = (target: OnSocialAccount) =>
     platform,
     targetId: target.targetId,
   }));
+
+type PublishingNoticeInput =
+  | {
+      readonly _tag: "PostApprovalRequested";
+      readonly postId: PostId;
+      readonly scheduledAt: DateTime.Utc;
+    }
+  | {
+      readonly _tag: "PostApproved";
+      readonly postId: PostId;
+      readonly by: Party;
+      readonly late: boolean;
+    }
+  | { readonly _tag: "PostRejected" | "PostCommented"; readonly postId: PostId; readonly by: Party }
+  | {
+      readonly _tag: "PostPublished" | "PostUnconfirmed";
+      readonly postId: PostId;
+      readonly socialAccountId: SocialAccountId;
+    }
+  | {
+      readonly _tag: "RecyclingEnded";
+      readonly ruleId: string;
+      readonly sourcePostId: PostId;
+      readonly reason: string;
+    }
+  | { readonly _tag: "FeedStopped"; readonly feedId: string; readonly reason: string }
+  | { readonly _tag: "FollowUpRuleStopped"; readonly ruleId: string; readonly reason: string };
 
 const decodeKind = Schema.decodeUnknownEffect(Kind);
 
@@ -95,7 +125,12 @@ export const AnnouncementsLive = Layer.effect(
         data,
       });
 
-    const notice = (fact: Fact, name: string, kind: unknown, who: Partial<Audience> = {}) =>
+    const notice = (
+      fact: Fact,
+      name: string,
+      kind: PublishingNoticeInput,
+      who: Partial<Audience> = {},
+    ) =>
       Effect.flatMap(decodeKind(kind).pipe(Effect.orDie), (decoded) =>
         issueNotice({
           noticeId: `publishing:${name}:${fact.eventId}`,

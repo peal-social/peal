@@ -117,7 +117,7 @@ const MetaEvents = Schema.Struct({
     Schema.Struct({
       id: MetaId,
       // When Meta sent it: milliseconds since the epoch, or seconds when too small to be milliseconds.
-      time: Schema.optionalKey(Schema.Unknown),
+      time: Schema.optionalKey(Schema.Json),
       messaging: MetaMessagingEvent.pipe(Schema.Array, Schema.optionalKey),
       changes: MetaChangeEvent.pipe(Schema.Array, Schema.optionalKey),
     }),
@@ -130,7 +130,7 @@ const decodeEvents = Schema.decodeUnknownOption(
 /** Meta retries a delivery for an hour at most: an entry sent more than a day ago was kept and sent again, and causes nothing. */
 const maxEventAge = 24 * 60 * 60 * 1000;
 
-const parseEventTime = (time: unknown): DateTime.Utc | null => {
+const parseEventTime = (time: Schema.Json | undefined): DateTime.Utc | null => {
   if (typeof time === "number" && Number.isFinite(time)) {
     return DateTime.makeUnsafe(time < 100_000_000_000 ? time * 1000 : time);
   }
@@ -145,7 +145,7 @@ const parseEventTime = (time: unknown): DateTime.Utc | null => {
 };
 
 /** Whether an entry was sent more than `maxEventAge` before `now`; an unreadable time is no time. */
-const isStale = (time: unknown, now: DateTime.Utc): boolean => {
+const isStale = (time: Schema.Json | undefined, now: DateTime.Utc): boolean => {
   const value =
     typeof time === "number" ? time : typeof time === "string" ? Number(time) : Number.NaN;
   if (!Number.isFinite(value)) return false;
@@ -229,7 +229,7 @@ const TikTokWebhookEvent = Schema.Struct({
   event: Schema.String,
   user_openid: Schema.optionalKey(Schema.String),
   business_id: Schema.optionalKey(MetaId),
-  create_time: Schema.optionalKey(Schema.Unknown),
+  create_time: Schema.optionalKey(Schema.Json),
   video_id: Schema.optionalKey(MetaId),
   item_id: Schema.optionalKey(MetaId),
   conversation_id: Schema.optionalKey(Schema.String),

@@ -35,7 +35,7 @@ import {
 
 const BreakdownResult = Schema.Struct({
   dimension_values: Schema.String.pipe(Schema.Array, Schema.optional),
-  value: Schema.optional(Schema.Unknown),
+  value: Schema.optional(Schema.Json),
 });
 
 const Breakdown = Schema.Struct({
@@ -48,12 +48,12 @@ const DeepInsights = Schema.Struct({
     Schema.Struct({
       name: Schema.String,
       values: Schema.Struct({
-        value: Schema.optional(Schema.Unknown),
+        value: Schema.optional(Schema.Json),
         end_time: Schema.optional(Schema.String),
       }).pipe(Schema.Array, Schema.optional),
       total_value: Schema.optional(
         Schema.Struct({
-          value: Schema.optional(Schema.Unknown),
+          value: Schema.optional(Schema.Json),
           breakdowns: Breakdown.pipe(Schema.Array, Schema.optional),
         }),
       ),
@@ -73,7 +73,7 @@ const FacebookPage = Schema.Struct({
   fan_count: Schema.optional(Schema.Finite),
 });
 
-const countOf = (value: unknown): number | null =>
+const countOf = (value: Schema.Json | undefined): number | null =>
   typeof value === "number" && Number.isFinite(value) && value >= 0
     ? Math.min(Math.round(value), maxCount)
     : null;
@@ -83,7 +83,7 @@ const sumGiven = (values: ReadonlyArray<number | null>): number | null =>
     ? values.reduce<number>((sum, each) => sum + (each ?? 0), 0)
     : null;
 
-const recordOf = (value: unknown) => {
+const recordOf = (value: Schema.Json | undefined) => {
   const result: Record<string, number> = {};
   if (typeof value !== "object" || value === null || Array.isArray(value)) return result;
   for (const [key, raw] of Object.entries(value)) {

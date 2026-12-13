@@ -75,8 +75,7 @@ const Fields = Schema.Struct({
   headers: Schema.optional(Schema.Record(Schema.String, Schema.String)),
 });
 
-const problemIn = (body: unknown): XProblem =>
-  Option.getOrElse(Schema.decodeUnknownOption(XProblem)(body), () => ({}));
+const decodeProblem = Schema.decodeUnknownOption(XProblem);
 
 /** Reads what an SDK call failed with. */
 export const failedOf = (error: { readonly _tag: string }): Failed => {
@@ -114,7 +113,8 @@ export const failedOf = (error: { readonly _tag: string }): Failed => {
   ) {
     headers["retry-after"] = String(Math.ceil(Duration.toMillis(error.retryAfter) / 1000));
   }
-  return { _tag: "Answered", status, problem: problemIn(fields.body), headers };
+  const problem = Option.getOrElse(decodeProblem(fields.body), (): XProblem => ({}));
+  return { _tag: "Answered", status, problem, headers };
 };
 
 /** The last part of the problem's type (`usage-capped`, `resource-not-found`), or none. */

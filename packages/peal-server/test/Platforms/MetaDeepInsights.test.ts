@@ -31,7 +31,7 @@ import { hosts } from "./metaFake.ts";
 import { app } from "./metaSupport.ts";
 import { socialAccountId } from "./support.ts";
 
-const okJson = (body: unknown): PlatformAnswer => ({
+const okJson = <T>(body: T): PlatformAnswer => ({
   status: 200,
   headers: { "content-type": "application/json" },
   body: new TextEncoder().encode(JSON.stringify(body)),

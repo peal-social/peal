@@ -96,11 +96,11 @@ const served = () => {
   );
 };
 
-const call = (
+const call = <T = undefined>(
   method: "GET" | "POST",
   path: string,
   headers: Record<string, string>,
-  body?: unknown,
+  body?: T,
 ) =>
   Effect.gen(function* () {
     const base = HttpClientRequest.make(method)(path).pipe(HttpClientRequest.setHeaders(headers));

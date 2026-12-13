@@ -476,7 +476,7 @@ const receive = <A, E, R>(
   secret: Option.Option<Redacted.Redacted<string>>,
   payload: string,
   signature: string | undefined,
-  decode: (event: unknown) => Option.Option<A>,
+  schema: Schema.Decoder<A>,
   handle: (event: A) => Effect.Effect<Delivery, E, R>,
 ) =>
   Effect.gen(function* () {
@@ -487,7 +487,7 @@ const receive = <A, E, R>(
       secret: Redacted.value(secret.value),
     }).pipe(Effect.option);
     if (Option.isNone(verified)) return { status: 400, outcome: "badSignature" } satisfies Delivery;
-    const event = decode(verified.value);
+    const event = Schema.decodeOption(schema)(verified.value);
     if (Option.isNone(event)) return handled("unreadable");
     return yield* handle(event.value).pipe(
       Effect.catchCause((cause) =>
@@ -513,7 +513,7 @@ export const receiveEvent = (
     settings.webhookSecret,
     payload,
     signature,
-    Schema.decodeUnknownOption(SnapshotEvent),
+    SnapshotEvent,
     (event) => dispatch(settings, event),
   );
 
@@ -528,7 +528,7 @@ export const receiveThinEvent = (
     settings.meterWebhookSecret,
     payload,
     signature,
-    Schema.decodeUnknownOption(ThinNotification),
+    ThinNotification,
     (notification) =>
       (thinEvents as ReadonlyArray<string>).includes(notification.type)
         ? dispatchThin(settings, notification)

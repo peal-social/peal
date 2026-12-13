@@ -460,7 +460,7 @@ describe("End-to-end correlated observability proof", () => {
         }
         assert.strictEqual(uniquePaid.size, 1);
         const [dedupedPaid] = [...uniquePaid.values()];
-        const asStr = (v: unknown) => (typeof v === "string" ? v : "");
+        const asStr = <T>(v: T) => (typeof v === "string" ? v : "");
         const recon = reconcileBillingRevenue({
           stripeCustomers: [{ stripeCustomerId, pealCustomerId: workspaceId }],
           posthogBillingAccountIds: [workspaceId],

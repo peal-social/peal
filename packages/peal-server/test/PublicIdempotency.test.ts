@@ -58,11 +58,11 @@ interface Answer {
   readonly headers: Readonly<Record<string, string>>;
 }
 
-const call = (
+const call = <T = undefined>(
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
   path: string,
   headers: Record<string, string>,
-  body?: unknown,
+  body?: T,
 ) =>
   Effect.gen(function* () {
     const base = HttpClientRequest.make(method)(path).pipe(HttpClientRequest.setHeaders(headers));
@@ -234,7 +234,7 @@ describe("public API Idempotency-Key conflict detection", () => {
           params: {},
           rule: undefined,
         } as const;
-        const makeReq = (body: unknown) =>
+        const makeReq = <T>(body: T) =>
           HttpServerRequest.fromWeb(
             new Request("http://localhost/api/v1/posts", {
               method: "POST",

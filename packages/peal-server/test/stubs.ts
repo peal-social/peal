@@ -41,8 +41,8 @@ export const stubReceipt = <Reply = void>(stream: string, reply: Reply, version 
 const stubRpc = Rpc.make("Stub");
 
 /** Builds a valid Effect RpcMiddleware options argument for middleware unit tests. */
-export const rpcMiddlewareOptions = (
-  payload: unknown,
+export const rpcMiddlewareOptions = <T = undefined>(
+  payload: T,
   headers: Headers.Headers = Headers.empty,
 ) => ({
   client: new Rpc.ServerClient(0),

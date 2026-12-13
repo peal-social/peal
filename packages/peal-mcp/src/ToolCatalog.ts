@@ -7,6 +7,7 @@ import type * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import type * as Headers from "effect/http/Headers";
+import type * as JsonSchema from "effect/JsonSchema";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -543,7 +544,9 @@ export interface JsonSchemaObject {
 const isRecord = (value: unknown): value is JsonSchemaObject =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-const isSpecialNumberUnionMember = (node: unknown): boolean => {
+const isSpecialNumberUnionMember = (
+  node: unknown,
+): node is { readonly type: "string"; readonly enum: ReadonlyArray<string> } => {
   if (!isRecord(node) || node["type"] !== "string" || !Array.isArray(node["enum"])) {
     return false;
   }
@@ -554,7 +557,8 @@ const isSpecialNumberUnionMember = (node: unknown): boolean => {
   );
 };
 
-const isEmptySchema = (node: unknown): boolean => isRecord(node) && Object.keys(node).length === 0;
+const isEmptySchema = (node: unknown): node is Record<string, never> =>
+  isRecord(node) && Object.keys(node).length === 0;
 
 const sanitizeSchemaObject = (node: JsonSchemaObject, depth: number): JsonSchemaObject => {
   // Replace externalized `$ref`s (TargetOptions / Suspend_ rich-text AST) with compact open objects
@@ -633,11 +637,14 @@ const sanitizeSchemaObject = (node: JsonSchemaObject, depth: number): JsonSchema
  * MCP schema validators: `$ref`/`$defs`, `not`, empty `{}` schemas, and Effect's `Infinity`/`NaN`
  * number unions.
  */
-const sanitizeSchemaNode = (node: unknown, depth: number): unknown => {
+const isSchemaObject = <T>(value: T): value is T & JsonSchemaObject =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const sanitizeSchemaNode = <T>(node: T, depth: number): unknown => {
   if (Array.isArray(node)) {
     return node.map((item) => sanitizeSchemaNode(item, depth + 1));
   }
-  if (!isRecord(node)) return node;
+  if (!isSchemaObject(node)) return node;
   return sanitizeSchemaObject(node, depth);
 };
 
@@ -649,7 +656,10 @@ const internalRpcFields: ReadonlySet<string> = new Set(["atLeast", "where", "con
  * - Strips `not`, empty `{}`, and `Infinity`/`-Infinity`/`NaN` unions
  * - Makes `key` or `input.workspaceId` optional when auto-bound from the signed-in caller
  */
-export const sanitizeInputSchema = (raw: unknown, meta: ToolMeta): JsonSchemaObject => {
+export const sanitizeInputSchema = (
+  raw: JsonSchema.JsonSchema,
+  meta: ToolMeta,
+): JsonSchemaObject => {
   const sanitized = sanitizeSchemaNode(raw, 0);
   if (!isRecord(sanitized)) {
     return { type: "object", properties: {}, additionalProperties: false };
@@ -729,16 +739,27 @@ export const cleanDescription = (raw: string | undefined, meta: ToolMeta): strin
 /** Compact JSON object schema that preserves `structuredContent` without 300 KB of outputSchema bloat. */
 export const CompactResultSchema = Schema.Record(Schema.String, Schema.Unknown);
 
+const isJsonObject = (
+  value: Schema.Json | undefined,
+): value is Readonly<Record<string, Schema.Json>> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
 /** Injects the signed-in caller's bound `workspaceId` when omitted on workspace-scoped tools. */
-const injectWorkspaceId = (payload: unknown, meta: ToolMeta, workspaceId: string | undefined) => {
+const injectWorkspaceId = (
+  payload: Schema.Json | undefined,
+  meta: ToolMeta,
+  workspaceId: string | undefined,
+): Schema.Json | undefined => {
   if (workspaceId === undefined || meta.workspaceBinding === "none") return payload;
-  const record = isRecord(payload) ? payload : {};
+  const record: Readonly<Record<string, Schema.Json>> = isJsonObject(payload) ? payload : {};
   if (meta.workspaceBinding === "key") {
     const existing = record["key"];
     if (typeof existing === "string" && existing !== "") return record;
     return { ...record, key: workspaceId };
   }
-  const input = isRecord(record["input"]) ? record["input"] : {};
+  const input: Readonly<Record<string, Schema.Json>> = isJsonObject(record["input"])
+    ? record["input"]
+    : {};
   const existing = input["workspaceId"];
   if (typeof existing === "string" && existing !== "") return record;
   return { ...record, input: { ...input, workspaceId } };
@@ -772,9 +793,9 @@ interface BaseToolOutcome {
 }
 
 const parameterErrorMessage = (outcome: BaseToolOutcome): string => {
-  const fromReason = (value: unknown): string | undefined => {
-    if (!isRecord(value)) return undefined;
-    const reason = value["reason"];
+  const fromReason = (cause: unknown): string | undefined => {
+    if (!isRecord(cause)) return undefined;
+    const reason = cause["reason"];
     if (isRecord(reason)) {
       if (typeof reason["description"] === "string" && reason["description"] !== "") {
         return reason["description"];
@@ -783,8 +804,8 @@ const parameterErrorMessage = (outcome: BaseToolOutcome): string => {
         return reason["message"];
       }
     }
-    if (typeof value["message"] === "string" && value["message"] !== "") {
-      return value["message"];
+    if (typeof cause["message"] === "string" && cause["message"] !== "") {
+      return cause["message"];
     }
     return undefined;
   };
@@ -796,14 +817,14 @@ const parameterErrorMessage = (outcome: BaseToolOutcome): string => {
 interface BaseHandle {
   readonly handle: (
     name: string,
-    params: unknown,
+    params: Schema.Json | undefined,
   ) => Effect.Effect<Stream.Stream<BaseToolOutcome, AiError.AiError>, AiError.AiError>;
 }
 
 const invokeBase = (
   built: BaseHandle,
   name: string,
-  payload: unknown,
+  payload: Schema.Json | undefined,
 ): Effect.Effect<BaseToolOutcome, AiError.AiError | Cause.NoSuchElementError> =>
   built
     .handle(name, payload)
@@ -838,7 +859,7 @@ export const curateApiToolkit = <A extends DomainAi.Toolable, R = never>(
       entries.map(({ rawTool, meta }) => [
         rawTool.name,
         (
-          payload: unknown,
+          payload: Schema.Json | undefined,
         ): Effect.Effect<
           Record<string, unknown>,
           McpSchema.InvalidParams | Record<string, unknown>,

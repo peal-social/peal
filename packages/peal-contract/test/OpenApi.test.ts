@@ -1,11 +1,17 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "@effect/vitest";
 import * as OpenApi from "effect/http-api/OpenApi";
+import type * as JsonSchema from "effect/JsonSchema";
 import * as Schema from "effect/Schema";
 import type { SubscribableType } from "peal-domain-shared/WebhookEvents";
 import { errorCatalogue, generalErrorOf } from "../src/ErrorCatalogue.ts";
 import { errorCodeOf, generalErrors } from "../src/ErrorCodes.ts";
-import { foldAnnotationMembers, plainNonEmptyArrays } from "../src/OpenApiShape.ts";
+import {
+  foldAnnotationMembers,
+  type OpenApiNode,
+  type OpenApiValue,
+  plainNonEmptyArrays,
+} from "../src/OpenApiShape.ts";
 import { isRefusedPath } from "../src/PathSpelling.ts";
 import { PublicApi } from "../src/PublicApi.ts";
 import { replayExtension, resendExtension } from "../src/Replay.ts";
@@ -118,8 +124,8 @@ describe("the OpenAPI document", () => {
 });
 
 /** A schema of the document, read as plain JSON. */
-type Json = Readonly<Record<string, unknown>>;
-const isJson = (value: unknown): value is Json =>
+type Json = Readonly<OpenApiNode>;
+const isJson = (value: OpenApiValue | JsonSchema.JsonSchema | OpenApi.OpenAPISpec): value is Json =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 const schemas: Readonly<Record<string, Json>> = Object.fromEntries(
   Object.entries(document.components.schemas).flatMap(([name, schema]) =>
@@ -140,11 +146,9 @@ const tagOf = (schema: Json): string | undefined => {
 };
 /** The schemas an answer of a status may carry, by name. */
 const answeredWith = (operation: Operation, status: string): ReadonlyArray<string> => {
-  const response: unknown = (operation.responses as Record<string, unknown>)[status];
-  const content = isJson(response) ? response["content"] : undefined;
-  const json = isJson(content) ? content["application/json"] : undefined;
-  const schema = isJson(json) ? json["schema"] : undefined;
-  const members: ReadonlyArray<unknown> =
+  const response = operation.responses?.[Number(status)];
+  const schema = response?.content?.["application/json"]?.schema;
+  const members: ReadonlyArray<OpenApiValue | JsonSchema.JsonSchema> =
     isJson(schema) && Array.isArray(schema["anyOf"]) ? schema["anyOf"] : [schema];
   return members.flatMap((member) =>
     isJson(member) && typeof member["$ref"] === "string"
@@ -161,25 +165,30 @@ const unenveloped = new Set(["ServiceUnavailable"]);
 
 /** Every property name a schema holds, through references, unions and arrays. */
 const propertyNames = (
-  schema: unknown,
-  seen = new Set<unknown>(),
+  schema: JsonSchema.JsonSchema | OpenApiValue,
+  seen = new Set<JsonSchema.JsonSchema | OpenApiValue>(),
   found = new Set<string>(),
 ): Set<string> => {
-  if (schema === null || typeof schema !== "object" || seen.has(schema)) return found;
+  if (!isJson(schema) || seen.has(schema)) return found;
   seen.add(schema);
-  const node = schema as Record<string, unknown>;
-  if (typeof node["$ref"] === "string") {
-    const name = node["$ref"].split("/").at(-1) ?? "";
+  if (typeof schema["$ref"] === "string") {
+    const name = schema["$ref"].split("/").at(-1) ?? "";
     return propertyNames(document.components.schemas[name], seen, found);
   }
-  for (const [name, property] of Object.entries((node["properties"] ?? {}) as object)) {
-    found.add(name);
-    propertyNames(property, seen, found);
+  const properties = schema["properties"];
+  if (isJson(properties)) {
+    for (const [name, property] of Object.entries(properties)) {
+      found.add(name);
+      propertyNames(property, seen, found);
+    }
   }
-  for (const key of ["items", "additionalProperties"]) propertyNames(node[key], seen, found);
+  for (const key of ["items", "additionalProperties"]) propertyNames(schema[key], seen, found);
   for (const key of ["anyOf", "oneOf", "allOf", "prefixItems"]) {
-    for (const member of (node[key] ?? []) as ReadonlyArray<unknown>) {
-      propertyNames(member, seen, found);
+    const members = schema[key];
+    if (Array.isArray(members)) {
+      for (const member of members) {
+        propertyNames(member, seen, found);
+      }
     }
   }
   return found;
@@ -195,8 +204,8 @@ describe("the document's idempotent replays", () => {
       const held = Object.entries(operation.responses ?? {})
         .filter(([status]) => status.startsWith("2"))
         .flatMap(([, response]) =>
-          Object.values((response as { content?: object }).content ?? {}).flatMap((content) => [
-            ...propertyNames((content as { schema?: unknown }).schema),
+          Object.values(response.content ?? {}).flatMap((content) => [
+            ...propertyNames(content.schema),
           ]),
         )
         .filter(secretLike);
@@ -402,7 +411,10 @@ describe("the document's errors", () => {
 });
 
 /** Every object of the document, at any depth, with where it is. */
-const objectsOf = (value: unknown, at: string): ReadonlyArray<{ at: string; node: Json }> =>
+const objectsOf = (
+  value: OpenApiValue | OpenApi.OpenAPISpec,
+  at: string,
+): ReadonlyArray<{ at: string; node: Json }> =>
   Array.isArray(value)
     ? value.flatMap((item, index) => objectsOf(item, `${at}/${String(index)}`))
     : isJson(value)

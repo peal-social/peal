@@ -290,11 +290,11 @@ const NoAnswerSchema = Schema.TaggedStruct("NoAnswer", {
 const noAnswerIn = Schema.decodeUnknownOption(NoAnswerSchema);
 
 /** The redirect an SDK call failed on, if that is how it failed. */
-export const redirectOf = (error: unknown): Redirected | undefined =>
-  error instanceof HttpClientError.HttpClientError &&
-  error.reason._tag === "TransportError" &&
-  Schema.is(Redirected)(error.reason.cause)
-    ? error.reason.cause
+export const redirectOf = (cause: unknown): Redirected | undefined =>
+  cause instanceof HttpClientError.HttpClientError &&
+  cause.reason._tag === "TransportError" &&
+  Schema.is(Redirected)(cause.reason.cause)
+    ? cause.reason.cause
     : undefined;
 
 /**
@@ -302,10 +302,10 @@ export const redirectOf = (error: unknown): Redirected | undefined =>
  * `NoAnswer` in the transport error's cause. Undefined for anything else
  * (an answer the SDK refused, a request it could not make).
  */
-export const noAnswerOf = (error: unknown): NoAnswer | undefined => {
-  if (!(error instanceof HttpClientError.HttpClientError) || error.reason._tag !== "TransportError")
+export const noAnswerOf = (cause: unknown): NoAnswer | undefined => {
+  if (!(cause instanceof HttpClientError.HttpClientError) || cause.reason._tag !== "TransportError")
     return undefined;
-  return Option.getOrUndefined(noAnswerIn(error.reason.cause));
+  return Option.getOrUndefined(noAnswerIn(cause.reason.cause));
 };
 
 /** The two services of one SDK that a call is made with: its credentials and its retry policy. */

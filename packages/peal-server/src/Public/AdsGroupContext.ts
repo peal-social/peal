@@ -323,25 +323,21 @@ export const makeAdsGroupContext = Effect.gen(function* () {
       ),
     );
 
-  const commandOptions = Effect.fn("commandOptions")(function* (
+  const commandOptions = <T>(
     workspaceId: string,
     operation: string,
     headers: { readonly "idempotency-key"?: string },
     requestHeaders: Parameters<typeof atSurface>[1],
-    body: unknown,
-  ) {
-    const { commandId } = yield* idempotency(
-      workspaceId,
-      operation,
-      headers["idempotency-key"],
-      body,
-    );
-    return {
-      headers: atSurface("api", requestHeaders),
-      consistency: "strong" as const,
-      ...(commandId === undefined ? {} : { commandId }),
-    };
-  });
+    body: T,
+  ) =>
+    Effect.map(
+      idempotency(workspaceId, operation, headers["idempotency-key"], body),
+      ({ commandId }) => ({
+        headers: atSurface("api", requestHeaders),
+        consistency: "strong" as const,
+        ...(commandId === undefined ? {} : { commandId }),
+      }),
+    ).pipe(Effect.withSpan("commandOptions"));
 
   return {
     ads,

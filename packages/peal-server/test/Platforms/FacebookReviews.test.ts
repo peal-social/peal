@@ -7,7 +7,7 @@ import { facebookInbox } from "../../src/Platforms/Facebook/FacebookInbox.ts";
 import type { Secret } from "../../src/SocialAccounts/TokenVault.ts";
 import { fakeHttp } from "./fakeServers.ts";
 
-const json = (body: unknown, status = 200) => ({ status, body });
+const json = <T>(body: T, status = 200) => ({ status, body });
 
 const graphOrigin = "https://graph.facebook.test";
 const pageId = "fb-page-100";

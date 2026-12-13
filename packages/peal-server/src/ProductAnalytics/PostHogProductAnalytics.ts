@@ -262,19 +262,15 @@ export const PostHogProductAnalytics = (
         }),
       );
 
-      const capture = (input: unknown) =>
+      const capture = (input: ProductEvent) =>
         Effect.gen(function* () {
           const decoded = decodeEvent(input);
           if (Option.isNone(decoded)) {
             // By the event's name alone, when it has one: never a value.
-            const name =
-              typeof input === "object" && input !== null
-                ? (input as { name?: unknown }).name
-                : undefined;
+            const name = typeof input.name === "string" ? input.name : undefined;
             yield* count("invalid");
             return yield* warn("Left out a product analytics event that may not leave", {
-              "peal.product_analytics.event":
-                typeof name === "string" ? name.slice(0, 64) : "unknown",
+              "peal.product_analytics.event": name !== undefined ? name.slice(0, 64) : "unknown",
             });
           }
           const event = decoded.value;
@@ -378,7 +374,7 @@ export const PostHogProductAnalytics = (
           yield* count(outcome);
         }).pipe(Effect.catchCause((cause) => Effect.logWarning("Product analytics failed", cause)));
 
-      const identifyGroup = (input: unknown) =>
+      const identifyGroup = (input: GroupIdentifyEvent) =>
         Effect.gen(function* () {
           const decoded = decodeGroupIdentify(input);
           if (Option.isNone(decoded)) {

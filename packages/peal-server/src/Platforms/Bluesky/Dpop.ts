@@ -91,7 +91,7 @@ export const keyFromBase64 = (encoded: string): Option.Option<SigningKey> => {
   }
 };
 
-const segment = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
+const segment = <T>(value: T) => Buffer.from(JSON.stringify(value)).toString("base64url");
 
 /** A JWT signed with `key` (ES256, the signature as `r || s`). */
 export const signedJwt = (

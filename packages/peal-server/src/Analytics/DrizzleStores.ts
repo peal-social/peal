@@ -40,15 +40,15 @@ import { days, erasedWorkspaces, posts, reads, snapshots, socialAccounts } from 
 const decodePost = Schema.decodeUnknownEffect(PostRow);
 const decodeDay = Schema.decodeUnknownEffect(DayRow);
 const decodeDayRow = Schema.decodeUnknownEffect(SocialAccountDayRow);
-const decodeAccountId = (value: unknown) =>
-  Schema.decodeUnknownEffect(SocialAccountId)(value).pipe(Effect.orDie);
-const decodeWorkspaceId = (value: unknown) =>
-  Schema.decodeUnknownEffect(WorkspaceId)(value).pipe(Effect.orDie);
-const decodeTargetId = (value: unknown) =>
-  Schema.decodeUnknownEffect(PostTargetId)(value).pipe(Effect.orDie);
-const decodePlatform = (value: unknown) =>
+const decodeAccountId = (value: string) =>
+  Schema.decodeEffect(SocialAccountId)(value).pipe(Effect.orDie);
+const decodeWorkspaceId = (value: string) =>
+  Schema.decodeEffect(WorkspaceId)(value).pipe(Effect.orDie);
+const decodeTargetId = (value: string) =>
+  Schema.decodeEffect(PostTargetId)(value).pipe(Effect.orDie);
+const decodePlatform = (value: string) =>
   Schema.decodeUnknownEffect(Platform)(value).pipe(Effect.orDie);
-const decodeSource = (value: unknown) =>
+const decodeSource = (value: string) =>
   Schema.decodeUnknownEffect(PostSource)(value).pipe(Effect.orDie);
 
 const dayMillis = 24 * 60 * 60_000;

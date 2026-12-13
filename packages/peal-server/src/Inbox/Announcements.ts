@@ -3,8 +3,20 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import { Announcements, type Fact } from "peal-domain-inbox/Announcements";
 import { Kind } from "peal-domain-notifications/Notice/Kind";
+import type { PostId } from "peal-domain-shared/Post.id";
+import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { type Issuing, issueNotice } from "../Notifications/Issue.ts";
 import { publishEvent, type Publishing } from "../Webhooks/Publish.ts";
+
+type InboxNoticeInput =
+  | {
+      readonly _tag: "CommentsReceived";
+      readonly postId: PostId | null;
+      readonly threadId: string;
+      readonly count: number;
+    }
+  | { readonly _tag: "MessagesTurnedOff"; readonly socialAccountId: SocialAccountId }
+  | { readonly _tag: "CommentRuleStopped"; readonly ruleId: string; readonly reason: string };
 
 const decodeKind = Schema.decodeUnknownEffect(Kind);
 
@@ -25,7 +37,7 @@ export const AnnouncementsLive = Layer.effect(
   Announcements,
   Effect.gen(function* () {
     const context = yield* Effect.context<Publishing | Issuing>();
-    const notice = (fact: Fact, name: string, kind: unknown) =>
+    const notice = (fact: Fact, name: string, kind: InboxNoticeInput) =>
       Effect.flatMap(decodeKind(kind).pipe(Effect.orDie), (decoded) =>
         issueNotice({
           noticeId: `inbox:${name}:${fact.eventId}`,

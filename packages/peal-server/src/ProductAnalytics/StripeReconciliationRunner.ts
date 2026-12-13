@@ -108,11 +108,13 @@ export const posthogStripeBillingAccountsQuery = (sinceSql: string, untilSql: st
     "LIMIT 10000",
   ].join("\n");
 
+const decodeHogqlRow = Schema.decodeUnknownOption(Schema.Array(Schema.Json));
+
 const hogqlRows = (
   projectId: string,
   sql: string,
 ): Effect.Effect<
-  ReadonlyArray<ReadonlyArray<unknown>>,
+  ReadonlyArray<ReadonlyArray<Schema.Json>>,
   ReconciliationCollectionError,
   Effect.Services<ReturnType<typeof PosthogQuery.createQuery>>
 > =>
@@ -129,20 +131,20 @@ const hogqlRows = (
       onFailure: (cause) => new ReconciliationCollectionError({ source: "posthog", cause }),
       onSuccess: (response) => {
         if (typeof response !== "object" || response === null || !("results" in response)) {
-          return [] as ReadonlyArray<ReadonlyArray<unknown>>;
+          return [] as ReadonlyArray<ReadonlyArray<Schema.Json>>;
         }
         const results = (response as { readonly results?: unknown }).results;
         return Array.isArray(results)
-          ? results.filter((row): row is ReadonlyArray<unknown> => Array.isArray(row))
+          ? results.flatMap((row) => Option.toArray(decodeHogqlRow(row)))
           : [];
       },
     }),
   );
 
-const asString = (value: unknown): string | null =>
+const asString = (value: Schema.Json | undefined): string | null =>
   typeof value === "string" && value.trim() !== "" ? value.trim() : null;
 
-const asNumber = (value: unknown): number => {
+const asNumber = (value: Schema.Json | undefined): number => {
   if (typeof value === "number" && Number.isFinite(value)) return value;
   if (typeof value === "string") {
     const parsed = Number(value);

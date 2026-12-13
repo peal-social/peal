@@ -28,7 +28,7 @@ const decoder = new TextDecoder();
 interface Jwt {
   readonly header: Record<string, unknown>;
   readonly claims: Record<string, unknown>;
-  readonly valid: (jwk: unknown) => boolean;
+  readonly valid: <T>(jwk: T) => boolean;
 }
 
 const jwtOf = (token: string): Jwt | null => {
@@ -250,12 +250,25 @@ export const fakeOAuthWorld = (
     return { status: 404, body: { error: "not_found" } };
   };
 
-  const postView = (
+  interface PostView {
+    readonly $type: "app.bsky.feed.defs#postView";
+    readonly uri: string;
+    readonly cid: string;
+    readonly author: {
+      readonly $type: "app.bsky.actor.defs#profileViewBasic";
+      readonly did: string;
+      readonly handle: string;
+    };
+    readonly record: unknown;
+    readonly indexedAt: string;
+  }
+
+  const postView = <T>(
     uri: string,
     author: { readonly did: string; readonly handle: string },
-    record: unknown,
+    record: T,
     cid: string,
-  ) => ({
+  ): PostView => ({
     $type: "app.bsky.feed.defs#postView",
     uri,
     cid,
@@ -494,10 +507,10 @@ export const fakeOAuthWorld = (
           readonly replies: ReadonlyArray<ThreadViewPost>;
         }
         const uri = request.query.get("uri") ?? "";
-        const node = (
+        const node = <T>(
           at: string,
           author: { readonly did: string; readonly handle: string },
-          record: unknown,
+          record: T,
           cid: string,
         ): ThreadViewPost => ({
           $type: "app.bsky.feed.defs#threadViewPost",

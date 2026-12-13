@@ -38,6 +38,8 @@ import {
   strOf,
   toSdkReadError,
   toSdkWriteError,
+  type WireRecord,
+  type WireValue,
 } from "../../Ads/AdapterHelpers.ts";
 import type { HashedAudienceUser, HashedConversionEvent } from "../../Ads/AudienceHashing.ts";
 import type {
@@ -110,7 +112,7 @@ const rawAdvertiserId = rawAccountId;
 const toTikTokStatus = (status: AdWritableStatus): string =>
   status === "active" ? "ENABLE" : "DISABLE";
 
-const fromTikTokStatus = (status: unknown): AdEntityStatus => {
+const fromTikTokStatus = (status: WireValue): AdEntityStatus => {
   const upper = strOf(status, "DISABLE").toUpperCase();
   if (upper === "ENABLE" || upper === "STATUS_ENABLE" || upper === "ACTIVE") return "active";
   if (upper === "DELETE" || upper === "STATUS_DELETE" || upper === "DELETED") return "deleted";
@@ -153,11 +155,19 @@ const mapBreakdownDimension = (dim: string): string => {
   }
 };
 
-const onTikTokTag = (tag: string, error: unknown): ManagementReads | undefined => {
+const TikTokErrorCode = Schema.Struct({
+  code: Schema.optional(Schema.Union([Schema.Finite, Schema.String])),
+});
+const decodeTikTokErrorCode = Schema.decodeUnknownOption(TikTokErrorCode);
+
+const onTikTokTag = (tag: string, cause: unknown): ManagementReads | undefined => {
   if (tag === "Forbidden") return TokenRejected.make({});
   if (tag === "NotFound") return NetworkRefused.make({ code: "notfound", kind: "other" });
   if (tag === "TiktokBusinessError") {
-    const code = numOf((error as { readonly code?: unknown }).code, 0);
+    const code = Option.match(decodeTikTokErrorCode(cause), {
+      onNone: () => 0,
+      onSome: (parsed) => numOf(parsed.code, 0),
+    });
     if (code === 40102 || code === 40104 || code === 40105) return TokenRejected.make({});
     if (code === 40016 || code === 40100 || code === 40132 || code === 40133) {
       return NetworkUnavailable.make({ code: `tiktok_${code}`, retryAfterMillis: null });
@@ -170,8 +180,8 @@ const onTikTokTag = (tag: string, error: unknown): ManagementReads | undefined =
   return undefined;
 };
 
-const toReadError = (error: unknown): ManagementReads => toSdkReadError(error, onTikTokTag);
-const toWriteError = (error: unknown): ManagementWrites => toSdkWriteError(error, onTikTokTag);
+const toReadError = (cause: unknown): ManagementReads => toSdkReadError(cause, onTikTokTag);
+const toWriteError = (cause: unknown): ManagementWrites => toSdkWriteError(cause, onTikTokTag);
 
 const tikTokSdk = {
   credentials: TikTokCredentials.Credentials,
@@ -211,14 +221,14 @@ const md5Hex = (data: Uint8Array): Effect.Effect<string> =>
 const nextRequestId = (prefix: string): Effect.Effect<string> =>
   Effect.map(randomUuid, (id) => `${prefix}_${id}`);
 
-const parseUtc = (value: unknown): DateTime.Utc | null => {
+const parseUtc = (value: WireValue): DateTime.Utc | null => {
   const s = strOf(value);
   if (!s) return null;
   const normalized = s.includes("T") ? s : `${s.replace(" ", "T")}Z`;
   return Option.getOrNull(DateTime.make(normalized));
 };
 
-const toManagedCampaign = (row: Record<string, unknown>, fallbackId = ""): ManagedCampaign => ({
+const toManagedCampaign = (row: WireRecord, fallbackId = ""): ManagedCampaign => ({
   id: strOf(row["campaign_id"], fallbackId),
   name: strOf(row["campaign_name"], "TikTok Campaign"),
   status: fromTikTokStatus(row["operation_status"] ?? row["secondary_status"]),
@@ -237,7 +247,7 @@ const toManagedCampaign = (row: Record<string, unknown>, fallbackId = ""): Manag
   updatedAt: parseUtc(row["modify_time"]),
 });
 
-const toManagedAdSet = (row: Record<string, unknown>, fallbackId = ""): ManagedAdSet => ({
+const toManagedAdSet = (row: WireRecord, fallbackId = ""): ManagedAdSet => ({
   id: strOf(row["adgroup_id"], fallbackId),
   campaignId: strOf(row["campaign_id"]),
   name: strOf(row["adgroup_name"], "TikTok Ad Group"),
@@ -259,7 +269,7 @@ const toManagedAdSet = (row: Record<string, unknown>, fallbackId = ""): ManagedA
   targeting: null,
 });
 
-const toManagedAd = (row: Record<string, unknown>, fallbackId = ""): ManagedAd => ({
+const toManagedAd = (row: WireRecord, fallbackId = ""): ManagedAd => ({
   id: strOf(row["smart_plus_ad_id"] ?? row["ad_id"], fallbackId),
   campaignId: strOf(row["campaign_id"]) || null,
   adSetId: strOf(row["adgroup_id"]),
@@ -290,10 +300,7 @@ const toTargetingSpecPayload = (targeting: AdTargetingSpec): TikTokTargetingSpec
   return payload;
 };
 
-const toInsightRow = (
-  row: Record<string, unknown>,
-  objectIdFallback: string | null,
-): AdInsightRow => {
+const toInsightRow = (row: WireRecord, objectIdFallback: string | null): AdInsightRow => {
   const dims = asRecord(row["dimensions"]);
   const metrics = asRecord(row["metrics"]);
   const spend = minorFromDecimal(metrics["spend"]);
@@ -343,8 +350,8 @@ export const makeTikTokAdsAdapter = (
     method: "GET" | "POST",
     path: string,
     token: Redacted.Redacted<string> | null,
-    body?: Record<string, unknown>,
-  ): Effect.Effect<Record<string, unknown>, ManagementReads> =>
+    body?: WireRecord,
+  ): Effect.Effect<WireRecord, ManagementReads> =>
     Effect.gen(function* () {
       const encoded = body !== undefined ? json(body) : null;
       const headers: Record<string, string> = encoded !== null ? { ...encoded.headers } : {};

@@ -124,20 +124,18 @@ export const ReviewsGroupLive = HttpApiBuilder.group(PublicApi, "reviews", (hand
   Effect.gen(function* () {
     const inbox = yield* InboxApi.Client;
 
-    const commandOptions = Effect.fn("commandOptions")(function* (
+    const commandOptions = <T>(
       workspaceId: string,
       operation: string,
       key: string | undefined,
       requestHeaders: Headers.Headers,
-      body: unknown,
-    ) {
-      const { commandId } = yield* idempotency(workspaceId, operation, key, body);
-      return {
+      body: T,
+    ) =>
+      Effect.map(idempotency(workspaceId, operation, key, body), ({ commandId }) => ({
         headers: atSurface("api", requestHeaders),
         consistency: "strong" as const,
         ...(commandId === undefined ? {} : { commandId }),
-      };
-    });
+      })).pipe(Effect.withSpan("commandOptions"));
 
     const loadReview = Effect.fn(function* (reviewId: ReviewId, apiHeaders: Headers.Headers) {
       const page = yield* inbox

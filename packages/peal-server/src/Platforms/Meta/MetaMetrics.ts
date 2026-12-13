@@ -67,10 +67,10 @@ const Insights = Schema.Struct({
     Schema.Struct({
       name: Schema.String,
       values: Schema.Struct({
-        value: Schema.optional(Schema.Unknown),
+        value: Schema.optional(Schema.Json),
         end_time: Schema.optional(Schema.String),
       }).pipe(Schema.Array, Schema.optional),
-      total_value: Schema.optional(Schema.Struct({ value: Schema.optional(Schema.Unknown) })),
+      total_value: Schema.optional(Schema.Struct({ value: Schema.optional(Schema.Json) })),
     }),
   ),
 });
@@ -139,7 +139,7 @@ const metaInstant = (raw: string | undefined): DateTime.Utc | null => {
 };
 
 /** A count Meta gave, bounded; null where it gave none. */
-const countOf = (value: unknown): number | null =>
+const countOf = (value: Schema.Json | undefined): number | null =>
   typeof value === "number" && Number.isFinite(value) && value >= 0
     ? Math.min(Math.round(value), maxCount)
     : null;

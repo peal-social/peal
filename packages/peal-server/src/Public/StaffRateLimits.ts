@@ -23,7 +23,7 @@ import { maxWorkspacePerMinute, WorkspaceLimits } from "./WorkspaceLimits.ts";
 // in a minute over the last ten (what `api.rate_windows` keeps), each named
 // by its key's id or its application's client id and person, never a secret.
 
-const answer = (status: number, body: unknown) =>
+const answer = <T>(status: number, body: T) =>
   HttpServerResponse.jsonUnsafe(body, { status, headers: { "cache-control": "no-store" } });
 
 /** How many minutes back the page reads: what the windows keep. */

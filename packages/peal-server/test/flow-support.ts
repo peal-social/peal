@@ -31,6 +31,7 @@ import { ThreadId } from "peal-domain-inbox/Thread/Thread.id";
 import { keyOf as keyOfFile } from "peal-domain-media/Asset/Key";
 import { MemberApi as MediaApi } from "peal-domain-media/MemberApi.api";
 import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
+import type { PostState } from "peal-domain-publishing/Post/PostState";
 import { monthOf } from "peal-domain-publishing/Schedule/Schedule";
 import { TimeZone } from "peal-domain-publishing/Schedule/TimeZone";
 import { calendarDayOf } from "peal-domain-shared/CalendarDay";
@@ -101,7 +102,7 @@ export const served = (where: keyof typeof stores, billing = true) => {
 const Connected = Schema.Struct({ socialAccountId: SocialAccountId });
 
 /** Calls a test route with the headers given, and reads its JSON answer. */
-export const post = (path: string, headers: Record<string, string>, body: unknown) =>
+export const post = <T>(path: string, headers: Record<string, string>, body: T) =>
   HttpClient.execute(
     HttpClientRequest.post(path).pipe(
       HttpClientRequest.setHeaders(headers),
@@ -263,8 +264,8 @@ export const waitFor = <A, E, R>(read: Effect.Effect<A, E, R>, done: (a: A) => b
     Effect.orDie,
   );
 
-const statusOf = (state: unknown) =>
-  (state as { readonly status?: { readonly _tag: string; readonly result?: string } }).status;
+const statusOf = (state: PostState | null) =>
+  state?._tag === "Created" && state.status._tag === "Finished" ? state.status : undefined;
 
 export const registerOneFlowTests = (where: keyof typeof stores) => {
   const available = where === "memory" || databaseUrl !== "";

@@ -32,7 +32,7 @@ import { atSurface } from "../Public/Domain.ts";
 // conversation's session. Nothing of a draft, a key or an answer reaches a
 // log or a span.
 
-const answer = (status: number, body: unknown) => HttpServerResponse.jsonUnsafe(body, { status });
+const answer = <T>(status: number, body: T) => HttpServerResponse.jsonUnsafe(body, { status });
 
 /** A request id of the caller's: one suggestion per id, so a retry is answered once. */
 const RequestId = Schema.String.check(Schema.isPattern(/^[\w.:-]{8,128}$/u));

@@ -102,12 +102,12 @@ const declaredOf = (schema: Schema.Top) =>
  * else.
  */
 export const refusalOf = (
-  error: unknown,
+  cause: unknown,
 ): Option.Option<{
   readonly status: number;
   readonly body: { readonly _tag: string; readonly [field: string]: unknown };
 }> =>
-  Option.flatMap(encodeRejection(error), (encoded) => {
+  Option.flatMap(encodeRejection(cause), (encoded) => {
     const schema = rejections.find((rejection) => rejection.tag === encoded._tag);
     return schema === undefined
       ? Option.none()
@@ -167,9 +167,9 @@ const refusal = <E>(error: E) =>
   });
 
 /** A body that is no JSON, or not what the route takes: `InvalidRequest`, each problem with its place. */
-const invalidBody = (error: unknown) => {
-  const issues = Schema.isSchemaError(error)
-    ? issuesOf(error, ["body"])
+const invalidBody = (cause: unknown) => {
+  const issues = Schema.isSchemaError(cause)
+    ? issuesOf(cause, ["body"])
     : [{ message: "The body is not JSON.", path: ["body"] }];
   const first = issues[0];
   return InvalidRequest.make({

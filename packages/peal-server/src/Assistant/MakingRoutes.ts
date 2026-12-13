@@ -19,7 +19,7 @@ import { Making, type MakingRefused } from "./Making.ts";
 // voice-over, a transcript. Nothing of a prompt, a text, a transcript or
 // a key reaches a log or a span.
 
-const answer = (status: number, body: unknown) => HttpServerResponse.jsonUnsafe(body, { status });
+const answer = <T>(status: number, body: T) => HttpServerResponse.jsonUnsafe(body, { status });
 
 /** A request id of the caller's: one file per id, so a retry is counted once. */
 const RequestId = Schema.String.check(Schema.isPattern(/^[\w.:-]{8,128}$/u));

@@ -14,6 +14,7 @@ import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import { flow } from "effect/Function";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientError from "effect/http/HttpClientError";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
@@ -22,7 +23,7 @@ import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import type { Outcome } from "../Adapter.ts";
-import { form, retryAfterMillis, unanswered } from "../Exchange.ts";
+import { bodyAs, form, retryAfterMillis, unanswered } from "../Exchange.ts";
 import { hmacSha256Hex } from "../PlatformCrypto.ts";
 import { type NoAnswer, type PlatformAnswer, PlatformHttp } from "../PlatformHttp.ts";
 import { ContentRefused } from "../Refusal/ContentRefused.ts";
@@ -149,9 +150,11 @@ const ErrorBody = Schema.Union([
 ]);
 const decodeErrorBody = Schema.decodeUnknownOption(ErrorBody);
 
-const errorOf = (body: unknown) =>
-  Option.match(decodeErrorBody(body), {
-    onNone: () => ({ code: null, subcode: null, transient: false }),
+const noMetaError = { code: null, subcode: null, transient: false } as const;
+
+const errorOf = (parsed: Option.Option<typeof ErrorBody.Type>) =>
+  Option.match(parsed, {
+    onNone: () => noMetaError,
     onSome: (decoded) =>
       "error" in decoded
         ? {
@@ -200,7 +203,7 @@ export const failedOf = (error: { readonly _tag: string }): Failed => {
       return {
         _tag: "Answered",
         status: redirect.status,
-        ...errorOf(undefined),
+        ...noMetaError,
         retryAfterMillis: null,
       };
     const noAnswer: NoAnswer = noAnswerOf(error) ?? {
@@ -224,26 +227,18 @@ export const failedOf = (error: { readonly _tag: string }): Failed => {
   return {
     _tag: "Answered",
     status,
-    ...errorOf(fields.body),
+    ...errorOf(decodeErrorBody(fields.body)),
     retryAfterMillis: retryAfterOf(error),
   };
 };
 
 /** Reads a hand-written call's answer that is not a success. */
-export const failedAnswer = (answer: PlatformAnswer, now: number): Failed => {
-  let body: unknown;
-  try {
-    body = JSON.parse(new TextDecoder().decode(answer.body));
-  } catch {
-    body = undefined;
-  }
-  return {
-    _tag: "Answered",
-    status: answer.status,
-    ...errorOf(body),
-    retryAfterMillis: retryAfterMillis(answer, now),
-  };
-};
+export const failedAnswer = (answer: PlatformAnswer, now: number): Failed => ({
+  _tag: "Answered",
+  status: answer.status,
+  ...errorOf(bodyAs(ErrorBody)(answer)),
+  retryAfterMillis: retryAfterMillis(answer, now),
+});
 
 /**
  * Why Meta refused a call, sorted for the code that acts on it, from the
@@ -657,13 +652,14 @@ export const nextCursor = (paging: typeof Paging.Type): string | null =>
     : paging.cursors.after;
 
 /** An open answer read as `schema`, or `Unreadable`. */
-export const decoded =
-  <A>(schema: Schema.Codec<A, unknown>) =>
-  (value: unknown): Effect.Effect<A, Failed> =>
-    Option.match(Schema.decodeUnknownOption(schema)(value), {
-      onNone: () => Effect.fail<Failed>({ _tag: "Unreadable" }),
-      onSome: (found) => Effect.succeed(found),
-    });
+export const decoded = <A>(schema: Schema.Codec<A, unknown>) =>
+  flow(
+    Schema.decodeUnknownOption(schema),
+    Option.match({
+      onNone: (): Effect.Effect<A, Failed> => Effect.fail({ _tag: "Unreadable" }),
+      onSome: (found): Effect.Effect<A, Failed> => Effect.succeed(found),
+    }),
+  );
 
 /** Meta's ids, which its pages write as text or as numbers. */
 export const IdText = Schema.Union([Schema.String, Schema.Finite]);

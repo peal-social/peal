@@ -18,7 +18,7 @@ import { jobs } from "./Jobs.ts";
 // the crons, and the social accounts their workspaces must connect again.
 // Ids, counts and times only.
 
-const answer = (status: number, body: unknown) =>
+const answer = <T>(status: number, body: T) =>
   HttpServerResponse.jsonUnsafe(body, { status, headers: { "cache-control": "no-store" } });
 
 /** The release the server runs: `OTEL_SERVICE_VERSION`, which a stage sets to its release; null when unset. */

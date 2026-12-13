@@ -59,8 +59,10 @@ const Fields = Schema.Struct({
   body: Schema.optional(Schema.Unknown),
 });
 
-const nameInBody = (body: unknown): string | null =>
-  Option.getOrNull(Option.map(Schema.decodeUnknownOption(XrpcBody)(body), ({ error }) => error));
+const decodeXrpcBody = Schema.decodeUnknownOption(XrpcBody);
+
+const nameInBody = (fields: typeof Fields.Type): string | null =>
+  Option.getOrNull(Option.map(decodeXrpcBody(fields.body), ({ error }) => error));
 
 const retryAfterOf = (error: {
   readonly _tag: unknown;
@@ -93,7 +95,7 @@ export const failedOf = (error: { readonly _tag: string }): Failed => {
     return {
       _tag: "Answered",
       status: classStatus,
-      name: nameInBody(fields.body),
+      name: nameInBody(fields),
       retryAfterMillis: retryAfterOf(error),
     };
   }
@@ -101,7 +103,7 @@ export const failedOf = (error: { readonly _tag: string }): Failed => {
     return {
       _tag: "Answered",
       status: fields.status ?? 0,
-      name: typeof fields.code === "string" ? fields.code : nameInBody(fields.body),
+      name: typeof fields.code === "string" ? fields.code : nameInBody(fields),
       retryAfterMillis: null,
     };
   }

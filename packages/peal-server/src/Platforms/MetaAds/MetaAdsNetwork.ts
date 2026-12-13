@@ -434,7 +434,7 @@ export const metaAdsNetwork = (settings: MetaAdsSettings) =>
         };
       });
 
-    const made = (answer: unknown) =>
+    const made = <T>(answer: T) =>
       decoded(Made)(answer).pipe(Effect.map(({ id }) => ({ objectId: idOf(id) })));
 
     const create: NetworkAdapter["create"] = (reach) =>

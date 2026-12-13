@@ -134,7 +134,7 @@ export const DrizzleSignInStore = <E, R>(url: Effect.Effect<Redacted.Redacted<st
     }),
   );
 
-const decodeApp = (value: unknown) => Schema.decodeUnknownEffect(MetaApp)(value).pipe(Effect.orDie);
+const decodeApp = (value: string) => Schema.decodeUnknownEffect(MetaApp)(value).pipe(Effect.orDie);
 
 /** The data deletion requests on Postgres (`social_accounts.data_deletions`). */
 export const DrizzleDataDeletions = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
@@ -240,7 +240,7 @@ export const DrizzleMastodonApps = <E, R>(url: Effect.Effect<Redacted.Redacted<s
     }),
   );
 
-const decodePlatform = (value: unknown) =>
+const decodePlatform = (value: string) =>
   Schema.decodeUnknownEffect(Platform)(value).pipe(Effect.orDie);
 const source = (value: string): TokenSource => (value === "renewal" ? "renewal" : "signIn");
 

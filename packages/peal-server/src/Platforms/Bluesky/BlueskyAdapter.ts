@@ -125,10 +125,15 @@ const expiryOf = (jwt: string): DateTime.Utc | null => {
   );
 };
 
+const decodePostValue = Schema.decodeUnknownOption(PostValue);
+
 /** The PDS a session's DID document names, else where it signed in. */
-const pdsOf = (didDoc: unknown, entryway: URL): string =>
+const pdsOf = (
+  session: Server.CreateSessionResponse | Server.RefreshSessionResponse,
+  entryway: URL,
+): string =>
   Option.getOrElse(
-    Option.flatMap(Schema.decodeUnknownOption(DidDocument)(didDoc), (document) =>
+    Option.flatMap(Schema.decodeUnknownOption(DidDocument)(session.didDoc), (document) =>
       Option.fromNullishOr(
         document.service.find((service) => service.id === "#atproto_pds")?.serviceEndpoint,
       ),
@@ -144,8 +149,10 @@ export const permalinkOf = (did: string, recordKey: string) =>
 export const keyOf = (uri: string) => uri.slice(uri.lastIndexOf("/") + 1);
 
 /** A post record's fields, or none. */
-export const postValueOf = (value: unknown): typeof PostValue.Type =>
-  Option.getOrElse(Schema.decodeUnknownOption(PostValue)(value), () => ({}));
+export const postValueOf = (
+  source: Repo.GetRecordResponse | Feed.PostView,
+): typeof PostValue.Type =>
+  Option.getOrElse(decodePostValue("record" in source ? source.record : source.value), () => ({}));
 
 type ThreadNode = Feed.GetPostThreadResponseThread;
 
@@ -341,7 +348,7 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
     ): Secret => ({
       accessToken: reveal(issued.accessJwt),
       refreshToken: reveal(issued.refreshJwt),
-      account: { id: issued.did, server: pdsOf(issued.didDoc, settings.entryway) },
+      account: { id: issued.did, server: pdsOf(issued, settings.entryway) },
     });
 
     /** The account's public profile, as anyone sees it: its name and picture, when the AppView answers. */
@@ -461,7 +468,7 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
             ...secretSet,
             account: grant.secret.account ?? {
               id: session.did,
-              server: pdsOf(session.didDoc, settings.entryway),
+              server: pdsOf(session, settings.entryway),
             },
           },
           lifetime: lifetimeOf(
@@ -703,7 +710,12 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
     // --- Publishing -------------------------------------------------------
 
     /** Creates a record under a key chosen before the call: a second create with it is refused, never doubled. */
-    const create = (secret: Secret, collection: string, rkey: string, record: unknown) =>
+    const create = <T extends { readonly $type: string }>(
+      secret: Secret,
+      collection: string,
+      rkey: string,
+      record: T,
+    ) =>
       Effect.gen(function* () {
         const { did } = yield* accountOf(secret);
         return yield* call(secret, Repo.createRecord({ repo: did, collection, rkey, record })).pipe(
@@ -819,7 +831,7 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
         const found = yield* getRecord(publishCall.grant.secret, postCollection, rkey);
         if (found._tag === "Absent") return yield* publish(publishCall);
         if (found._tag === "Found") {
-          const value = postValueOf(found.stored.value);
+          const value = postValueOf(found.stored);
           if (
             value.createdAt === DateTime.formatIso(publishCall.startedAt) &&
             value.text === publishCall.text
@@ -1006,7 +1018,7 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
         if (found._tag === "Absent") return yield* reply(replyCall);
         if (
           found._tag === "Found" &&
-          postValueOf(found.stored.value).createdAt === DateTime.formatIso(replyCall.startedAt)
+          postValueOf(found.stored).createdAt === DateTime.formatIso(replyCall.startedAt)
         ) {
           const { did } = yield* accountOf(replyCall.grant.secret);
           const outcome: Outcome = {
@@ -1081,7 +1093,7 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
         );
         return answer.feed.flatMap((entry): ReadonlyArray<RecentPost> => {
           if (entry.reason !== undefined || entry.post.author.did !== did) return [];
-          const created = postValueOf(entry.post.record).createdAt ?? entry.post.indexedAt;
+          const created = postValueOf(entry.post).createdAt ?? entry.post.indexedAt;
           const publishedAt = DateTime.make(created);
           if (Option.isNone(publishedAt)) return [];
           return [
@@ -1129,7 +1141,7 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
           for (const child of node.replies ?? []) {
             if (!isPost(child)) continue;
             const { post } = child;
-            const value = postValueOf(post.record);
+            const value = postValueOf(post);
             const own = post.author.did === did;
             // The account's own reply under a part of the post is the post's next part: what answers it answers the post.
             if (partOfPost && own) {
@@ -1211,7 +1223,7 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
         if (found._tag === "Absent") return yield* answer(answerCall);
         if (
           found._tag === "Found" &&
-          postValueOf(found.stored.value).createdAt === DateTime.formatIso(answerCall.startedAt)
+          postValueOf(found.stored).createdAt === DateTime.formatIso(answerCall.startedAt)
         ) {
           const { did } = yield* accountOf(answerCall.secret);
           const outcome: Outcome = {
@@ -1300,7 +1312,7 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
           }),
         );
         const items: ReadonlyArray<ExternalPost> = answer.feed.map(({ post }) => {
-          const record = postValueOf(post.record);
+          const record = postValueOf(post);
           const rkey = keyOf(post.uri);
           return {
             platformPostId: post.uri,

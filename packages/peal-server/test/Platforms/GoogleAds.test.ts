@@ -3,6 +3,7 @@ import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 import { AdAccountId } from "peal-domain-ads/AdAccount/AdAccount.id";
 import { BoostId } from "peal-domain-ads/Boost/Boost.id";
 import { NetworkAccountId } from "peal-domain-ads/Network";
@@ -28,7 +29,7 @@ const client = {
 const redirectUri = "https://app.peal.test/connect/ads/google/callback";
 const verifier = "synthetic-verifier-for-a-google-ads-sign-in";
 const challenge = createHash("sha256").update(verifier).digest("base64url");
-const plain = (value: unknown): unknown => JSON.parse(JSON.stringify(value));
+const plain = <T>(value: T): Schema.Json => JSON.parse(JSON.stringify(value));
 const adAccountId = AdAccountId.make("google:1234567890@ws-platforms");
 
 const setUp = (developerToken: string | null = "synthetic-developer-token") =>

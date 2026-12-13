@@ -1,4 +1,4 @@
-import { sql } from "drizzle-orm";
+import { sql, type SQLWrapper } from "drizzle-orm";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -13,7 +13,7 @@ export const utcOrNull = (date: Date | null) => (date === null ? null : utcOf(da
 export const dateOrNull = (at: DateTime.Utc | null) => (at === null ? null : dateOf(at));
 
 /** The rows after a page's end, newest first: `(time, id) < (end)`. */
-export const afterPage = (time: unknown, id: unknown, after: Option.Option<PageEnd>) =>
+export const afterPage = (time: SQLWrapper, id: SQLWrapper, after: Option.Option<PageEnd>) =>
   Option.match(after, {
     onNone: () => [],
     onSome: (end) => [

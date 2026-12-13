@@ -59,25 +59,26 @@ type Prepared = {
   };
 };
 
-const prepare = Effect.fn(function* (
+const prepare = <T>(
   requestHeaders: Headers.Headers,
   headers: { readonly "peal-workspace"?: string; readonly "idempotency-key"?: string },
   operation: string,
-  body: unknown,
-) {
-  const workspaceId = yield* workspaceOf(requestHeaders, headers["peal-workspace"]);
-  const keys = yield* idempotency(workspaceId, operation, headers["idempotency-key"], body);
-  const prepared: Prepared = {
-    workspaceId,
-    idOf: keys.idOf,
-    options: {
-      headers: atSurface("api", requestHeaders),
-      consistency: "strong",
-      ...(keys.commandId === undefined ? {} : { commandId: keys.commandId }),
-    },
-  };
-  return prepared;
-});
+  body: T,
+) =>
+  Effect.gen(function* () {
+    const workspaceId = yield* workspaceOf(requestHeaders, headers["peal-workspace"]);
+    const keys = yield* idempotency(workspaceId, operation, headers["idempotency-key"], body);
+    const prepared: Prepared = {
+      workspaceId,
+      idOf: keys.idOf,
+      options: {
+        headers: atSurface("api", requestHeaders),
+        consistency: "strong",
+        ...(keys.commandId === undefined ? {} : { commandId: keys.commandId }),
+      },
+    };
+    return prepared;
+  });
 
 const saving = {
   NameInUse,

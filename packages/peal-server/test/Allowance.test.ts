@@ -33,6 +33,7 @@ import { rpcMiddlewareOptions } from "./stubs.ts";
 // a claim. Synthetic ids only.
 
 const now = DateTime.makeUnsafe("2026-12-01T00:00:20Z");
+type BillingClient = typeof BillingInternalApi.Client.Service;
 const postId = "post-synthetic";
 const workspaceId = WorkspaceId.make("ws-synthetic");
 
@@ -185,7 +186,10 @@ describe("the monthly allowance", () => {
           Payer: {
             get: () => Effect.succeed({ customerId: workspaceId }),
           },
-          ClaimUsage: (_input: unknown, options?: { readonly commandId?: string }) =>
+          ClaimUsage: (
+            _input: Parameters<BillingClient["ClaimUsage"]>[0],
+            options?: { readonly commandId?: string },
+          ) =>
             Effect.gen(function* () {
               claimCalls += 1;
               if (claimCalls === 1) {
@@ -199,7 +203,10 @@ describe("the monthly allowance", () => {
               }
               return { reply: { metered: true, used: billingUsed } };
             }),
-          ReturnUsage: (_input: unknown, options?: { readonly commandId?: string }) =>
+          ReturnUsage: (
+            _input: Parameters<BillingClient["ReturnUsage"]>[0],
+            options?: { readonly commandId?: string },
+          ) =>
             Effect.sync(() => {
               const key = options?.commandId ?? "ret";
               if (!receipts.has(key)) {
@@ -282,7 +289,10 @@ describe("the monthly allowance", () => {
 
         const billing = Layer.succeed(BillingInternalApi.Client, {
           Payer: { get: () => Effect.succeed({ customerId: workspaceId }) },
-          ClaimUsage: (_input: unknown, options?: { readonly commandId?: string }) =>
+          ClaimUsage: (
+            _input: Parameters<BillingClient["ClaimUsage"]>[0],
+            options?: { readonly commandId?: string },
+          ) =>
             Effect.sync(() => {
               const key = options?.commandId ?? "claim";
               if (!receipts.has(key)) {
@@ -291,7 +301,10 @@ describe("the monthly allowance", () => {
               }
               return { reply: { metered: true, used: billingUsed } };
             }),
-          ReturnUsage: (_input: unknown, options?: { readonly commandId?: string }) =>
+          ReturnUsage: (
+            _input: Parameters<BillingClient["ReturnUsage"]>[0],
+            options?: { readonly commandId?: string },
+          ) =>
             Effect.sync(() => {
               const key = options?.commandId ?? "ret";
               if (!receipts.has(key)) {
@@ -518,7 +531,10 @@ describe("the monthly allowance", () => {
         const receipts = new Set<string>();
         const billing = Layer.succeed(BillingInternalApi.Client, {
           Payer: { get: () => Effect.succeed({ customerId: workspaceId }) },
-          ClaimUsage: (_input: unknown, options?: { readonly commandId?: string }) =>
+          ClaimUsage: (
+            _input: Parameters<BillingClient["ClaimUsage"]>[0],
+            options?: { readonly commandId?: string },
+          ) =>
             Effect.sync(() => {
               const key = options?.commandId ?? "claim";
               if (!receipts.has(key)) {
@@ -527,7 +543,10 @@ describe("the monthly allowance", () => {
               }
               return { reply: { metered: true, used: billingUsed } };
             }),
-          ReturnUsage: (_input: unknown, options?: { readonly commandId?: string }) =>
+          ReturnUsage: (
+            _input: Parameters<BillingClient["ReturnUsage"]>[0],
+            options?: { readonly commandId?: string },
+          ) =>
             Effect.sync(() => {
               const key = options?.commandId ?? "ret";
               if (!receipts.has(key)) {

@@ -62,10 +62,10 @@ const unsent: SdkFailure = {
 };
 
 /** Reads what an SDK call failed with. Anything the SDK raised before a request left is `unsent`. */
-export const sdkFailureOf = (error: unknown): SdkFailure => {
-  if (error instanceof HttpClientError.HttpClientError) {
+export const sdkFailureOf = (cause: unknown): SdkFailure => {
+  if (cause instanceof HttpClientError.HttpClientError) {
     // A redirect, never followed: answered with its status.
-    const redirect = redirectOf(error);
+    const redirect = redirectOf(cause);
     if (redirect !== undefined)
       return {
         _tag: "Answered",
@@ -75,14 +75,14 @@ export const sdkFailureOf = (error: unknown): SdkFailure => {
         retryAfterMillis: null,
       };
     // Anything but the transport's own `NoAnswer` failed before a request was made: nothing left.
-    const noAnswer = noAnswerOf(error);
+    const noAnswer = noAnswerOf(cause);
     return noAnswer === undefined ? unsent : { _tag: "NoAnswer", noAnswer };
   }
-  if (!Predicate.hasProperty(error, "_tag") || typeof error._tag !== "string") return unsent;
-  const tag = error._tag;
+  if (!Predicate.hasProperty(cause, "_tag") || typeof cause._tag !== "string") return unsent;
+  const tag = cause._tag;
   if (tag.endsWith("ParseError")) return { _tag: "Unreadable" };
   const fields = Option.getOrElse(
-    Schema.decodeUnknownOption(Fields)(error),
+    Schema.decodeUnknownOption(Fields)(cause),
     (): typeof Fields.Type => ({}),
   );
   const classStatus = statusOfClass.get(tag);
@@ -93,7 +93,7 @@ export const sdkFailureOf = (error: unknown): SdkFailure => {
       status: classStatus,
       code,
       body: fields.body,
-      retryAfterMillis: retryAfterOf(error),
+      retryAfterMillis: retryAfterOf(cause),
     };
   }
   if (fields.status !== undefined) {
@@ -102,7 +102,7 @@ export const sdkFailureOf = (error: unknown): SdkFailure => {
       status: fields.status,
       code,
       body: fields.body,
-      retryAfterMillis: retryAfterOf(error),
+      retryAfterMillis: retryAfterOf(cause),
     };
   }
   // The SDK's own typed error with a code but no status (Slack's `SlackError`): an answer of 200.
@@ -112,7 +112,7 @@ export const sdkFailureOf = (error: unknown): SdkFailure => {
       status: 200,
       code,
       body: fields.body,
-      retryAfterMillis: retryAfterOf(error),
+      retryAfterMillis: retryAfterOf(cause),
     };
   return unsent;
 };

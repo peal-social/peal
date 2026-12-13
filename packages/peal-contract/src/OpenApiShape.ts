@@ -5,11 +5,21 @@
 // schema. The SDK generator types such a property `unknown`, so the document
 // folds those members into the schema they annotate.
 
-import { isRecord } from "./IsRecord.ts";
+export type OpenApiValue =
+  | string
+  | number
+  | boolean
+  | null
+  | undefined
+  | ReadonlyArray<OpenApiValue>
+  | OpenApiNode;
 
 export interface OpenApiNode {
-  [key: string]: unknown;
+  [key: string]: OpenApiValue;
 }
+
+export const isOpenApiNode = (value: OpenApiValue): value is OpenApiNode =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** The keywords that say something about a schema without constraining a value. */
 const annotationKeywords = new Set([
@@ -25,13 +35,13 @@ const annotationKeywords = new Set([
 /** The keywords whose values are data, not schemas: never folded. */
 const dataKeywords = new Set(["default", "examples", "example", "enum", "const"]);
 
-const annotatesOnly = (member: unknown): member is OpenApiNode =>
-  isRecord(member) &&
+const annotatesOnly = (member: OpenApiValue): member is OpenApiNode =>
+  isOpenApiNode(member) &&
   Object.keys(member).length > 0 &&
   Object.keys(member).every((key) => annotationKeywords.has(key));
 
-const isReferenceOnly = (member: unknown): member is { readonly $ref: string } =>
-  isRecord(member) && typeof member["$ref"] === "string" && Object.keys(member).length === 1;
+const isReferenceOnly = (member: OpenApiValue): member is { readonly $ref: string } =>
+  isOpenApiNode(member) && typeof member["$ref"] === "string" && Object.keys(member).length === 1;
 
 const foldRecord = (node: OpenApiNode): OpenApiNode => {
   const folded: OpenApiNode = {};
@@ -60,9 +70,9 @@ const foldRecord = (node: OpenApiNode): OpenApiNode => {
   return { ...merged, allOf: rest };
 };
 
-const fold = (node: unknown): unknown => {
+const fold = (node: OpenApiValue): OpenApiValue => {
   if (Array.isArray(node)) return node.map(fold);
-  if (!isRecord(node)) return node;
+  if (!isOpenApiNode(node)) return node;
   return foldRecord(node);
 };
 
@@ -77,7 +87,7 @@ export const foldAnnotationMembers = (spec: OpenApiNode): OpenApiNode => {
   return folded;
 };
 
-const sameJson = (left: unknown, right: unknown): boolean => {
+const sameJson = (left: OpenApiValue, right: OpenApiValue): boolean => {
   if (Array.isArray(left) || Array.isArray(right)) {
     return (
       Array.isArray(left) &&
@@ -86,7 +96,7 @@ const sameJson = (left: unknown, right: unknown): boolean => {
       left.every((item, index) => sameJson(item, right[index]))
     );
   }
-  if (!isRecord(left) || !isRecord(right)) return left === right;
+  if (!isOpenApiNode(left) || !isOpenApiNode(right)) return left === right;
   const keys = Object.keys(left);
   return (
     keys.length === Object.keys(right).length &&
@@ -94,9 +104,9 @@ const sameJson = (left: unknown, right: unknown): boolean => {
   );
 };
 
-const plain = (node: unknown): unknown => {
+const plain = (node: OpenApiValue): OpenApiValue => {
   if (Array.isArray(node)) return node.map(plain);
-  if (!isRecord(node)) return node;
+  if (!isOpenApiNode(node)) return node;
   const rebuilt: OpenApiNode = {};
   for (const [key, child] of Object.entries(node)) {
     rebuilt[key] = dataKeywords.has(key) ? child : plain(child);

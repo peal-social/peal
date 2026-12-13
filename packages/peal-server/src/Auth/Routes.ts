@@ -42,7 +42,7 @@ import {
   workspaceScopes,
 } from "./OAuth.ts";
 
-const answer = (status: number, body: unknown) => HttpServerResponse.jsonUnsafe(body, { status });
+const answer = <T>(status: number, body: T) => HttpServerResponse.jsonUnsafe(body, { status });
 
 const inAuth = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   effect.pipe(Effect.provide(RuntimeContext.phantom), Effect.scoped);

@@ -16,7 +16,7 @@ const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
 /** A JSON body, with its content type. */
-export const json = (value: unknown) => ({
+export const json = <T>(value: T) => ({
   body: encoder.encode(JSON.stringify(value)),
   headers: { "content-type": "application/json", accept: "application/json" },
 });

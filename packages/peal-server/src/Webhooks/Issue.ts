@@ -96,9 +96,9 @@ const refusedBeforeDeciding = [
 ];
 
 /** Whether the model refused the command, which then committed nothing: one of its declared rejections. */
-const refusedBy = (
+const refusedBy = <E>(
   command: { readonly rejects: ReadonlyArray<Domain.Rejection.Any> },
-  error: unknown,
+  error: E,
 ): boolean =>
   [...command.rejects, ...refusedBeforeDeciding].some((rejection) => Schema.is(rejection)(error));
 

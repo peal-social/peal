@@ -186,6 +186,7 @@ export default defineConfig({
     "anti-slop/no-array-filter-map": "error",
     "anti-slop/no-chained-type-assertions": "error",
     "anti-slop/no-known-value-widening": "error",
+    "anti-slop/no-unknown-parameters": "error",
     "anti-slop/no-module-mocking": "error",
     "anti-slop/no-object-parameters": "error",
     "anti-slop/no-reduce-accumulator-copy": "error",
@@ -704,6 +705,7 @@ export default defineConfig({
         "anti-slop/no-array-filter-map": "off",
         "anti-slop/no-chained-type-assertions": "off",
         "anti-slop/no-known-value-widening": "off",
+        "anti-slop/no-unknown-parameters": "off",
       },
     },
     {

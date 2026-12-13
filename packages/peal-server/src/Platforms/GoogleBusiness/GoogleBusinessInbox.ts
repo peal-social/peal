@@ -59,27 +59,25 @@ const ReviewJson = Schema.Struct({
 const decodeReview = Schema.decodeUnknownOption(ReviewJson);
 
 /** A review as the inbox keeps it, when it is the location's and has a rating and a time Peal reads. */
-const readingOf = (location: string, raw: unknown): Option.Option<ReadReview> =>
-  Option.flatMap(decodeReview(raw), (review) => {
-    const stars = ratings.get(review.starRating ?? "");
-    const updatedAt = DateTime.make(review.updateTime);
-    if (
-      !review.name.startsWith(`${location}/reviews/`) ||
-      stars === undefined ||
-      Option.isNone(updatedAt)
-    )
-      return Option.none();
-    return Option.some({
-      platformReviewId: review.name,
-      reviewer:
-        review.reviewer?.isAnonymous === true ? null : (review.reviewer?.displayName ?? null),
-      stars,
-      text: review.comment ?? "",
-      photos: review.reviewMediaItems?.length ?? 0,
-      updatedAt: DateTime.toUtc(updatedAt.value),
-      locationReply: review.reviewReply?.comment ?? null,
-    });
+const readingOf = (location: string, review: typeof ReviewJson.Type): Option.Option<ReadReview> => {
+  const stars = ratings.get(review.starRating ?? "");
+  const updatedAt = DateTime.make(review.updateTime);
+  if (
+    !review.name.startsWith(`${location}/reviews/`) ||
+    stars === undefined ||
+    Option.isNone(updatedAt)
+  )
+    return Option.none();
+  return Option.some({
+    platformReviewId: review.name,
+    reviewer: review.reviewer?.isAnonymous === true ? null : (review.reviewer?.displayName ?? null),
+    stars,
+    text: review.comment ?? "",
+    photos: review.reviewMediaItems?.length ?? 0,
+    updatedAt: DateTime.toUtc(updatedAt.value),
+    locationReply: review.reviewReply?.comment ?? null,
   });
+};
 
 /** Google's refusal, by status and its envelope's name: the token, a rate, the review or location gone, or another. */
 const kindOf = (failed: Extract<Failed, { readonly _tag: "Answered" }>) => {
@@ -135,7 +133,7 @@ export const googleBusinessInbox = Effect.gen(function* () {
         if (page === 0) counted = listed.success.totalReviewCount;
         for (const raw of listed.success.reviews ?? []) {
           listedAny = true;
-          const review = readingOf(location, raw);
+          const review = Option.flatMap(decodeReview(raw), (parsed) => readingOf(location, parsed));
           if (Option.isSome(review)) reviews.push(review.value);
           else passedOver = true;
         }

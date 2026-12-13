@@ -46,7 +46,7 @@ const served = () => {
   );
 };
 
-const post = (path: string, body: unknown, headers: Record<string, string>) =>
+const post = <T>(path: string, body: T, headers: Record<string, string>) =>
   HttpClient.execute(
     HttpClientRequest.post(path).pipe(
       HttpClientRequest.setHeaders({ ...headers, "content-type": "application/json" }),

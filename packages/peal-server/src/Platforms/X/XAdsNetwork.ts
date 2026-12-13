@@ -27,6 +27,8 @@ import {
   parseIso,
   rawAccountId,
   strOf,
+  type WireRecord,
+  type WireValue,
 } from "../../Ads/AdapterHelpers.ts";
 import type { HashedAudienceUser, HashedConversionEvent } from "../../Ads/AudienceHashing.ts";
 import type {
@@ -69,7 +71,7 @@ export const xAdsSettings: Effect.Effect<XAdsSettings | null> = Effect.gen(funct
 const toXStatus = (status: AdWritableStatus): "ACTIVE" | "PAUSED" =>
   status === "active" ? "ACTIVE" : "PAUSED";
 
-const fromXStatus = (status: unknown): AdEntityStatus => {
+const fromXStatus = (status: WireValue): AdEntityStatus => {
   const upper = strOf(status, "PAUSED").toUpperCase();
   if (upper === "ACTIVE") return "active";
   if (upper === "DELETED") return "deleted";
@@ -91,7 +93,7 @@ const toXObjective = (objective: AdObjective | undefined): string => {
   }
 };
 
-const toManagedCampaign = (row: Record<string, unknown>, fallbackId = ""): ManagedCampaign => ({
+const toManagedCampaign = (row: WireRecord, fallbackId = ""): ManagedCampaign => ({
   id: strOf(row["id"], fallbackId),
   name: strOf(row["name"], "X Campaign"),
   status: fromXStatus(row["entity_status"]),
@@ -112,7 +114,7 @@ const toManagedCampaign = (row: Record<string, unknown>, fallbackId = ""): Manag
   updatedAt: parseIso(row["updated_at"]),
 });
 
-const toManagedAdSet = (row: Record<string, unknown>, fallbackId = ""): ManagedAdSet => ({
+const toManagedAdSet = (row: WireRecord, fallbackId = ""): ManagedAdSet => ({
   id: strOf(row["id"], fallbackId),
   campaignId: strOf(row["campaign_id"]),
   name: strOf(row["name"], "X Line Item"),
@@ -135,7 +137,7 @@ const toManagedAdSet = (row: Record<string, unknown>, fallbackId = ""): ManagedA
   targeting: null,
 });
 
-const toManagedAd = (row: Record<string, unknown>, fallbackId = ""): ManagedAd => ({
+const toManagedAd = (row: WireRecord, fallbackId = ""): ManagedAd => ({
   id: strOf(row["id"], fallbackId),
   campaignId: null,
   adSetId: strOf(row["line_item_id"]),
@@ -156,8 +158,8 @@ export const makeXAdsAdapter = (
     path: string,
     token: Redacted.Redacted<string>,
     onLost: () => E,
-    body?: Record<string, unknown>,
-  ): Effect.Effect<Record<string, unknown>, ManagementReads | E> =>
+    body?: WireRecord,
+  ): Effect.Effect<WireRecord, ManagementReads | E> =>
     Effect.gen(function* () {
       const encoded = body !== undefined ? json(body) : null;
       const headers: Record<string, string> = {};
@@ -216,8 +218,8 @@ export const makeXAdsAdapter = (
     method: "POST" | "PUT" | "DELETE",
     path: string,
     token: Redacted.Redacted<string>,
-    body?: Record<string, unknown>,
-  ): Effect.Effect<Record<string, unknown>, ManagementWrites> =>
+    body?: WireRecord,
+  ): Effect.Effect<WireRecord, ManagementWrites> =>
     sendX(method, path, token, () => OutcomeUnknown.make({}), body);
 
   const signIn: NetworkSignIn = {
@@ -571,8 +573,8 @@ export const makeXAdsAdapter = (
             const metrics = asRecord(firstSeg["metrics"]);
             const billing = asRecord(metrics["billing"]);
             const engagement = asRecord(metrics["engagement"]);
-            const sumArr = (val: unknown): number =>
-              Array.isArray(val) ? val.reduce((acc, v) => acc + numOf(v), 0) : numOf(val);
+            const sumArr = (val: WireValue): number =>
+              Array.isArray(val) ? val.reduce<number>((acc, v) => acc + numOf(v), 0) : numOf(val);
             const spend = minorFromMicros(sumArr(billing["billed_charge_local_micro"]));
             const impressions = Math.round(sumArr(engagement["impressions"]));
             const clicks = Math.round(sumArr(engagement["url_clicks"] ?? engagement["clicks"]));

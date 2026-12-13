@@ -448,31 +448,32 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
       );
 
     /** The workspace the request acts in, and what its idempotency key gives. */
-    const prepare = Effect.fn(function* (
+    const prepare = <T>(
       request: { readonly headers: Parameters<typeof atSurface>[1] },
       headers: { readonly "peal-workspace"?: string; readonly "idempotency-key"?: string },
       operation: string,
-      body: unknown,
+      body: T,
       within?: string,
-    ) {
-      const workspaceId: WorkspaceId = yield* workspaceOf(
-        request.headers,
-        headers["peal-workspace"],
-      );
-      const keys = yield* idempotency(
-        workspaceId,
-        operation,
-        headers["idempotency-key"],
-        body,
-        within,
-      );
-      const options = {
-        headers: atSurface("api", request.headers),
-        consistency: "strong" as const,
-        ...(keys.commandId === undefined ? {} : { commandId: keys.commandId }),
-      };
-      return { workspaceId, keys, options };
-    });
+    ) =>
+      Effect.gen(function* () {
+        const workspaceId: WorkspaceId = yield* workspaceOf(
+          request.headers,
+          headers["peal-workspace"],
+        );
+        const keys = yield* idempotency(
+          workspaceId,
+          operation,
+          headers["idempotency-key"],
+          body,
+          within,
+        );
+        const options = {
+          headers: atSurface("api", request.headers),
+          consistency: "strong" as const,
+          ...(keys.commandId === undefined ? {} : { commandId: keys.commandId }),
+        };
+        return { workspaceId, keys, options };
+      });
 
     return handlers
       .handle(

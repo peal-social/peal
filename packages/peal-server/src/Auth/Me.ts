@@ -21,7 +21,7 @@ const cookieOf = (request: HttpServerRequest) => request.headers["cookie"] ?? ""
 // reads of their account that the session does not carry, their choice about
 // its measurement, an application they stop, and a copy of their data.
 
-const answer = (status: number, body: unknown) =>
+const answer = <T>(status: number, body: T) =>
   HttpServerResponse.jsonUnsafe(body, { status, headers: { "cache-control": "no-store" } });
 
 const inAuth = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
@@ -82,8 +82,20 @@ const ChoiceRow = Schema.Struct({
   ),
 });
 
+interface MeUserRow {
+  readonly name?: string | null | undefined;
+  readonly email?: string | null | undefined;
+  readonly emailVerified?: boolean | null | undefined;
+  readonly image?: string | null | undefined;
+  readonly locale?: string | null | undefined;
+  readonly twoFactorEnabled?: boolean | null | undefined;
+  readonly createdAt?: Date | string | null | undefined;
+  readonly measurement?: string | null | undefined;
+  readonly measurementAt?: Date | string | null | undefined;
+}
+
 /** The choice that still stands at `now`: none once it is older than {@link choiceStandsFor}. */
-export const standingChoice = (row: unknown, now: DateTime.Utc) => {
+export const standingChoice = (row: MeUserRow | null | undefined, now: DateTime.Utc) => {
   const decoded = Schema.decodeUnknownOption(ChoiceRow)(row);
   if (Option.isNone(decoded)) return null;
   const { measurement, measurementAt } = decoded.value;
@@ -96,7 +108,7 @@ export const standingChoice = (row: unknown, now: DateTime.Utc) => {
 const userRow = (userId: string) =>
   Effect.flatMap(authContext, (context) =>
     Effect.promise(() =>
-      context.adapter.findOne<Record<string, unknown>>({
+      context.adapter.findOne<MeUserRow>({
         model: "user",
         where: [{ field: "id", value: userId }],
       }),
@@ -168,7 +180,7 @@ const ConsentRow = Schema.Struct({
   userId: Schema.String.pipe(Schema.NullOr, Schema.optional),
   referenceId: Schema.String.pipe(Schema.NullOr, Schema.optional),
   scopes: Schema.optional(Schema.Unknown),
-  createdAt: Schema.optional(Schema.Unknown),
+  createdAt: Schema.Union([Schema.Date, Schema.String]).pipe(Schema.NullOr, Schema.optional),
 });
 
 const consentsOf = (userId: string) =>
@@ -225,7 +237,7 @@ const revokeApplication = Effect.gen(function* () {
   return HttpServerResponse.empty({ status: 204 });
 });
 
-const isoOf = (value: unknown): string | null =>
+const isoOf = (value: Date | string | null | undefined): string | null =>
   value instanceof Date ? value.toISOString() : typeof value === "string" ? value : null;
 
 /**
@@ -252,7 +264,7 @@ const exportData = Effect.gen(function* () {
   if (Option.isNone(person)) return answer(401, { _tag: "Unauthorized" });
   const userId = person.value.user.id;
   const context = yield* authContext;
-  const row = (yield* userRow(userId)) ?? {};
+  const row: MeUserRow = (yield* userRow(userId)) ?? {};
   const now = yield* DateTime.now;
   const sessions = yield* Effect.promise(() => context.internalAdapter.listSessions(userId));
   const access = yield* AccessInternalApi.Client;

@@ -105,10 +105,13 @@ const urnIdOf = (urn: string | number | undefined): string => {
   return idx === -1 ? s : s.slice(idx + 1);
 };
 
-const createdIdOf = (res: unknown): string => {
-  if (typeof res !== "object" || res === null) return "";
-  const rec = res as Record<string, unknown>;
-  const raw = rec["xRestliId"] ?? rec["id"];
+interface CreatedEntityResponse {
+  readonly xRestliId?: string | number | undefined;
+  readonly id?: string | number | undefined;
+}
+
+const createdIdOf = (res: CreatedEntityResponse): string => {
+  const raw = res.xRestliId ?? res.id;
   if (typeof raw === "string") return urnIdOf(raw);
   if (typeof raw === "number") return String(raw);
   return "";

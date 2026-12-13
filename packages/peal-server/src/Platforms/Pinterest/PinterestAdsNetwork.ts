@@ -33,6 +33,8 @@ import {
   numOf,
   rawAccountId,
   strOf,
+  type WireRecord,
+  type WireValue,
 } from "../../Ads/AdapterHelpers.ts";
 import { modesConfig } from "../../Ads/AdsSettings.ts";
 import type { HashedAudienceUser, HashedConversionEvent } from "../../Ads/AudienceHashing.ts";
@@ -98,7 +100,7 @@ export const pinterestAdsSettings: Effect.Effect<PinterestAdsSettings | null> = 
   },
 ).pipe(Effect.orElseSucceed(() => null));
 
-const parseUnixSeconds = (value: unknown): DateTime.Utc | null => {
+const parseUnixSeconds = (value: WireValue): DateTime.Utc | null => {
   const n = numOf(value, 0);
   if (n <= 0) return null;
   return Option.getOrNull(DateTime.make(n > 1e12 ? n : n * 1000));
@@ -107,7 +109,7 @@ const parseUnixSeconds = (value: unknown): DateTime.Utc | null => {
 const toPinterestStatus = (status: AdWritableStatus): "ACTIVE" | "PAUSED" =>
   status === "active" ? "ACTIVE" : "PAUSED";
 
-const fromPinterestStatus = (status: unknown): AdEntityStatus => {
+const fromPinterestStatus = (status: WireValue): AdEntityStatus => {
   const upper = strOf(status, "PAUSED").toUpperCase();
   if (upper === "ACTIVE" || upper === "RUNNING") return "active";
   if (upper === "ARCHIVED" || upper === "DELETED") return "deleted";
@@ -162,7 +164,7 @@ const writeFailure = (failed: Failed): ManagementWrites => {
   return readFailure(failed);
 };
 
-const toManagedCampaign = (row: Record<string, unknown>, fallbackId = ""): ManagedCampaign => ({
+const toManagedCampaign = (row: WireRecord, fallbackId = ""): ManagedCampaign => ({
   id: strOf(row["id"], fallbackId),
   name: strOf(row["name"], "Pinterest Campaign"),
   status: fromPinterestStatus(row["status"] ?? row["summary_status"]),
@@ -181,7 +183,7 @@ const toManagedCampaign = (row: Record<string, unknown>, fallbackId = ""): Manag
   updatedAt: parseUnixSeconds(row["updated_time"]),
 });
 
-const toManagedAdSet = (row: Record<string, unknown>, fallbackId = ""): ManagedAdSet => ({
+const toManagedAdSet = (row: WireRecord, fallbackId = ""): ManagedAdSet => ({
   id: strOf(row["id"], fallbackId),
   campaignId: strOf(row["campaign_id"]),
   name: strOf(row["name"], "Pinterest Ad Group"),
@@ -206,7 +208,7 @@ const toManagedAdSet = (row: Record<string, unknown>, fallbackId = ""): ManagedA
   targeting: null,
 });
 
-const toManagedAd = (row: Record<string, unknown>, fallbackId = ""): ManagedAd => ({
+const toManagedAd = (row: WireRecord, fallbackId = ""): ManagedAd => ({
   id: strOf(row["id"], fallbackId),
   campaignId: strOf(row["campaign_id"]) || null,
   adSetId: strOf(row["ad_group_id"]),
@@ -217,10 +219,7 @@ const toManagedAd = (row: Record<string, unknown>, fallbackId = ""): ManagedAd =
   createdAt: parseUnixSeconds(row["created_time"]),
 });
 
-const toInsightRow = (
-  row: Record<string, unknown>,
-  objectIdFallback: string | null,
-): AdInsightRow => {
+const toInsightRow = (row: WireRecord, objectIdFallback: string | null): AdInsightRow => {
   const spend = minorFromDecimal(row["SPEND_IN_DOLLAR"]);
   const impressions = Math.round(numOf(row["IMPRESSION_1"]) + numOf(row["IMPRESSION_2"]));
   const clicks = Math.round(numOf(row["CLICKTHROUGH_1"]) + numOf(row["CLICKTHROUGH_2"]));
@@ -863,10 +862,8 @@ export const makePinterestAdsAdapter = (
         }),
       ).pipe(
         Effect.map((res): ManagedBidPricing => {
-          const floors = Array.isArray(asRecord(res)["bid_floors"])
-            ? (asRecord(res)["bid_floors"] as ReadonlyArray<number>)
-            : [];
-          const first = floors[0];
+          const rawFloors = asRecord(res)["bid_floors"];
+          const first = Array.isArray(rawFloors) ? rawFloors[0] : undefined;
           const minor = typeof first === "number" ? minorFromMicros(first) : null;
           return {
             estimateReady: minor !== null,
@@ -1159,19 +1156,19 @@ export const makePinterestAdsAdapter = (
         }),
       ).pipe(
         Effect.map((res) =>
-          asArray(asRecord(res)["items"]).map((row): ManagedTrackingTag => ({
-            id: strOf(row["id"]),
-            name: strOf(row["name"], "Pinterest Tag"),
-            platform: "pinterest",
-            status: strOf(row["status"]) || null,
-            snippet: strOf(row["code_snippet"]) || null,
-            automaticMatchingEnabled:
-              typeof asRecord(row["configs"])["aem_enabled"] === "boolean"
-                ? (asRecord(row["configs"])["aem_enabled"] as boolean)
-                : null,
-            lastFiredAt: parseUnixSeconds(row["last_fired_time_ms"]),
-            createdAt: null,
-          })),
+          asArray(asRecord(res)["items"]).map((row): ManagedTrackingTag => {
+            const aemEnabled = asRecord(row["configs"])["aem_enabled"];
+            return {
+              id: strOf(row["id"]),
+              name: strOf(row["name"], "Pinterest Tag"),
+              platform: "pinterest",
+              status: strOf(row["status"]) || null,
+              snippet: strOf(row["code_snippet"]) || null,
+              automaticMatchingEnabled: typeof aemEnabled === "boolean" ? aemEnabled : null,
+              lastFiredAt: parseUnixSeconds(row["last_fired_time_ms"]),
+              createdAt: null,
+            };
+          }),
         ),
       ),
 
