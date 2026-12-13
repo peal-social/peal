@@ -10,6 +10,7 @@ import {
   Keyboard,
   LogOut,
   Moon,
+  PanelLeft,
   Search,
   SquarePen,
   Sun,
@@ -48,6 +49,7 @@ interface PaletteAction {
       }
     | { readonly _tag: "SwitchWorkspace"; readonly slug: string }
     | { readonly _tag: "Compose" }
+    | { readonly _tag: "ToggleSidebar" }
     | { readonly _tag: "ToggleTheme" }
     | { readonly _tag: "OpenShortcuts" }
     | { readonly _tag: "SignOut" };
@@ -112,6 +114,15 @@ const buildActions = (isDark: boolean, isSignedIn: boolean): ReadonlyArray<Palet
     shortcut: ["G", "D"],
     iconNode: FileEdit,
     kind: { _tag: "OpenPostsView", view: "drafts" },
+  },
+  {
+    id: "action:toggle-sidebar",
+    label: t("nav.toggleSidebar"),
+    keywords: "sidebar navigation collapse expand hide show panel left",
+    group: t("palette.group.actions"),
+    shortcut: ["["],
+    iconNode: PanelLeft,
+    kind: { _tag: "ToggleSidebar" },
   },
   {
     id: "action:shortcuts",
@@ -214,6 +225,7 @@ const PaletteBodyEvents = UiSchema.TaggedEnum({
   },
   RequestedSwitchWorkspace: { slug: Schema.String },
   RequestedCompose: {},
+  RequestedToggleSidebar: {},
   RequestedToggleTheme: {},
   RequestedShortcuts: {},
   RequestedSignOut: {},
@@ -250,6 +262,8 @@ const PaletteBody = Html.component({
       switch (found.kind._tag) {
         case "Compose":
           return $.emit(PaletteBodyEvents.RequestedCompose());
+        case "ToggleSidebar":
+          return $.emit(PaletteBodyEvents.RequestedToggleSidebar());
         case "SwitchWorkspace":
           return $.emit(PaletteBodyEvents.RequestedSwitchWorkspace({ slug: found.kind.slug }));
         case "ToggleTheme":
@@ -433,6 +447,7 @@ const IslandMessage = UiSchema.TaggedEnum({
   ToggledPalette: {},
   ClosedPalette: {},
   ComposedFromPalette: {},
+  ToggledSidebarFromPalette: {},
   SwitchedWorkspaceFromPalette: { slug: Schema.String },
   ToggledThemeFromPalette: {},
   OpenedShortcutsFromPalette: {},
@@ -500,6 +515,11 @@ export const CommandPaletteIsland = Html.component({
             Router.push(AppRoute, sectionRoute($.props.workspace, "posts")).pipe(Command.asNoop),
           );
     },
+    ToggledSidebarFromPalette: ($) =>
+      $.send(ShellUiProvider, ShellUiMessage.ClosePalette()).send(
+        ShellUiProvider,
+        ShellUiMessage.ToggleDesktopSidebar(),
+      ),
     SwitchedWorkspaceFromPalette: ($, { slug }) =>
       $.send(ShellUiProvider, ShellUiMessage.ClosePalette()).run(
         Router.push(AppRoute, sectionRoute(slug, "posts")).pipe(Command.asNoop),
@@ -585,6 +605,7 @@ export const CommandPaletteIsland = Html.component({
                   RequestedSwitchWorkspace: ({ slug }) =>
                     IslandMessage.SwitchedWorkspaceFromPalette({ slug }),
                   RequestedCompose: () => IslandMessage.ComposedFromPalette(),
+                  RequestedToggleSidebar: () => IslandMessage.ToggledSidebarFromPalette(),
                   RequestedToggleTheme: () => IslandMessage.ToggledThemeFromPalette(),
                   RequestedShortcuts: () => IslandMessage.OpenedShortcutsFromPalette(),
                   RequestedSignOut: () => IslandMessage.SignedOutFromPalette(),

@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from "@effect/vitest";
 import { Window } from "happy-dom";
-import { ensureResizeHandleRegistered, RESIZE_HANDLE_TAG } from "../src/ui/resize-handle.ts";
+import {
+  ensureResizeHandleRegistered,
+  RESIZE_HANDLE_TAG,
+  resetResizeHandle,
+} from "../src/ui/resize-handle.ts";
 
 type ResizeHandleEl = InstanceType<Window["HTMLElement"]> & {
   cssVar: string;
@@ -241,5 +245,14 @@ describe("peal-web <peal-resize-handle> behavioral contract", () => {
 
     handle.dispatchEvent(new win.MouseEvent("dblclick"));
     expect(doc.documentElement.style.getPropertyValue("--peal-sidebar-width")).toBe("248px");
+
+    // resetResizeHandle syncs CSS var, aria-valuenow, and internal drag baseline cleanly
+    handle.dispatchEvent(new win.KeyboardEvent("keydown", { key: "End" }));
+    expect(doc.documentElement.style.getPropertyValue("--peal-sidebar-width")).toBe("420px");
+    resetResizeHandle("--peal-sidebar-width", "peal.sidebarWidth", 248);
+    expect(doc.documentElement.style.getPropertyValue("--peal-sidebar-width")).toBe("248px");
+    expect(handle.getAttribute("aria-valuenow")).toBe("248");
+    handle.dispatchEvent(new win.KeyboardEvent("keydown", { key: "ArrowRight" }));
+    expect(doc.documentElement.style.getPropertyValue("--peal-sidebar-width")).toBe("264px");
   });
 });

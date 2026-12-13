@@ -9,6 +9,7 @@ import { icon } from "#lib/icons";
 import { SidebarDrawerTrigger } from "#shell/Navigation";
 import { Button } from "#ui/button";
 import { MenuItem, MenuPopup, MenuPositioner } from "#ui/menu";
+import { TooltipButton } from "#ui/tooltip";
 
 const ViewTabItemSchema = Schema.Struct({
   id: Schema.String,
@@ -105,6 +106,7 @@ const MobileViewSelect = Html.component({
 export interface CollectionHeaderOptions<Msg> {
   readonly title: string;
   readonly count?: number | undefined;
+  readonly desktopSidebarToggle?: boolean | undefined;
   readonly favorite?: boolean | undefined;
   readonly onToggleFavorite?: Msg | undefined;
   readonly onNotifications?: Msg | undefined;
@@ -134,9 +136,15 @@ export const CollectionHeader = <Msg>(h: Html.H<Msg>, options: CollectionHeaderO
       )
       .children(
         h.div.class("flex min-w-0 items-center gap-1.5").children(
-          SidebarDrawerTrigger(h, { key: "sidebar-trigger" }),
+          SidebarDrawerTrigger(h, {
+            key: "sidebar-trigger",
+            props:
+              options.desktopSidebarToggle === undefined
+                ? {}
+                : { desktopCollapsible: options.desktopSidebarToggle },
+          }),
           h.h1
-            .class("m-0 truncate pl-1 text-[13px] font-medium text-ink-primary")
+            .class("m-0 truncate pl-1.5 text-[13px] font-medium text-ink-primary")
             .children(options.title),
           options.count === undefined
             ? undefined
@@ -145,34 +153,40 @@ export const CollectionHeader = <Msg>(h: Html.H<Msg>, options: CollectionHeaderO
                 .children(String(options.count)),
           options.onToggleFavorite === undefined
             ? undefined
-            : Button(h, {
-                variant: "pill-ghost",
-                size: "icon-xs",
-                onPress: options.onToggleFavorite,
-              })
-                .attrs({
-                  "aria-label": t("collection.favorite"),
-                  "aria-pressed": options.favorite === true ? "true" : "false",
-                })
-                .children(
-                  icon(h, Star, {
+            : TooltipButton(h, {
+                key: "header-favorite-btn",
+                props: {
+                  label: t("collection.favorite"),
+                  side: "bottom",
+                  variant: "pill-ghost",
+                  size: "icon-xs",
+                  pressed: options.favorite === true,
+                },
+                onEmit: { Pressed: () => options.onToggleFavorite },
+                slots: {
+                  icon: icon(h, Star, {
                     class: cn(
-                      "size-3.5",
+                      "size-3.5 transition-colors duration-150",
                       options.favorite === true ? "fill-warning text-warning" : "text-ink-tertiary",
                     ),
                   }),
-                ),
+                },
+              }),
         ),
         h.div.class("flex shrink-0 items-center gap-1").children(
           options.onNotifications === undefined
             ? undefined
-            : Button(h, {
-                variant: "pill-ghost",
-                size: "icon-pill",
-                onPress: options.onNotifications,
-              })
-                .attr("aria-label", t("nav.notifications"))
-                .children(icon(h, Bell)),
+            : TooltipButton(h, {
+                key: "header-notifications-btn",
+                props: {
+                  label: t("nav.notifications"),
+                  side: "bottom",
+                  variant: "pill-ghost",
+                  size: "icon-pill",
+                },
+                onEmit: { Pressed: () => options.onNotifications },
+                slots: { icon: icon(h, Bell) },
+              }),
           options.primaryAction === undefined
             ? undefined
             : Button(h, {
@@ -187,7 +201,7 @@ export const CollectionHeader = <Msg>(h: Html.H<Msg>, options: CollectionHeaderO
       ),
     // Row 2: 43.5px view tabs (left) + circular Filter / Display / Inspector pills (right)
     h.div.class("flex h-[43.5px] items-center justify-between gap-2 px-2").children(
-      h.div.class("flex min-w-0 items-center gap-1").children(
+      h.div.class("flex min-w-0 items-center gap-2").children(
         collapseTabsOnMobile && options.activeTab !== undefined && options.onSelectTab !== undefined
           ? MobileViewSelect(h, {
               key: "mobile-view-select",
@@ -198,13 +212,14 @@ export const CollectionHeader = <Msg>(h: Html.H<Msg>, options: CollectionHeaderO
             })
           : undefined,
         h.div
-          .class(cn("items-center gap-1", collapseTabsOnMobile ? "hidden tablet:flex" : "flex"))
+          .class(cn("items-center gap-2", collapseTabsOnMobile ? "hidden tablet:flex" : "flex"))
           .children(
             ...tabs.map((tab) => {
               const active = options.activeTab === tab.id;
               return Button(h, {
                 variant: active ? "pill-active" : "pill",
                 size: "pill",
+                class: active ? undefined : "text-ink-tertiary hover:text-ink-secondary",
                 onPress: options.onSelectTab?.(tab.id),
               })
                 .attr("aria-pressed", active ? "true" : "false")
@@ -217,16 +232,23 @@ export const CollectionHeader = <Msg>(h: Html.H<Msg>, options: CollectionHeaderO
         options.displayControl,
         options.onToggleInspector === undefined
           ? undefined
-          : Button(h, {
-              variant: options.inspectorOpen === true ? "pill-active" : "pill",
-              size: "icon-pill",
-              onPress: options.onToggleInspector,
-            })
-              .attrs({
-                "aria-label": t("common.inspector"),
-                "aria-pressed": options.inspectorOpen === true ? "true" : "false",
-              })
-              .children(icon(h, PanelRight)),
+          : TooltipButton(h, {
+              key: "header-inspector-btn",
+              props: {
+                label: t("common.inspector"),
+                tooltipLabel:
+                  options.inspectorOpen === true
+                    ? t("common.closeInspector")
+                    : t("common.inspector"),
+                keys: ["⌘", "I"],
+                side: "bottom",
+                variant: options.inspectorOpen === true ? "pill-active" : "pill",
+                size: "icon-pill",
+                pressed: options.inspectorOpen === true,
+              },
+              onEmit: { Pressed: () => options.onToggleInspector },
+              slots: { icon: icon(h, PanelRight) },
+            }),
       ),
     ),
   );

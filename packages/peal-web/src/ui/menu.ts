@@ -15,8 +15,10 @@ const popupClass =
   "max-h-[var(--available-height)] max-w-[min(320px,var(--available-width))] min-w-[192px] " +
   "origin-[var(--transform-origin)] overflow-y-auto rounded-canvas border-[0.5px] border-overlay " +
   "bg-surface-overlay p-1 text-[13px] leading-snug text-ink-secondary shadow-popover outline-none " +
-  "transition-[opacity,transform] duration-120 ease-out data-[nested]:min-w-[168px] " +
+  "transition-[opacity,transform] duration-150 ease-[var(--peal-ease-out)] data-[nested]:min-w-[168px] " +
   "data-[starting-style]:scale-[0.97] data-[starting-style]:opacity-0 " +
+  "data-[side=bottom]:data-[starting-style]:-translate-y-1 data-[side=top]:data-[starting-style]:translate-y-1 " +
+  "data-[side=right]:data-[starting-style]:-translate-x-1 data-[side=left]:data-[starting-style]:translate-x-1 " +
   "data-[ending-style]:scale-[0.97] data-[ending-style]:opacity-0 data-[ending-style]:duration-100 " +
   "data-[instant]:transition-none";
 

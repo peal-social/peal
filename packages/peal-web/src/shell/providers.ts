@@ -1,6 +1,43 @@
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Command, Component, UiSchema } from "effect/ui";
 import { PersistTheme, readDocumentTheme, ThemeModeSchema } from "#lib/theme";
+
+const SIDEBAR_COLLAPSED_STORAGE_KEY = "peal.sidebarCollapsed";
+
+const readSidebarCollapsed = (): boolean => {
+  if (typeof globalThis.localStorage === "undefined") {
+    return false;
+  }
+  try {
+    return globalThis.localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY) === "true";
+  } catch {
+    return false;
+  }
+};
+
+const PersistSidebarCollapsed = Command.make(
+  "peal/shell/PersistSidebarCollapsed",
+  { args: { collapsed: Schema.Boolean } },
+  ({ collapsed }) =>
+    Effect.sync(() => {
+      if (typeof globalThis.localStorage === "undefined") {
+        return;
+      }
+      try {
+        globalThis.localStorage.setItem(
+          SIDEBAR_COLLAPSED_STORAGE_KEY,
+          collapsed ? "true" : "false",
+        );
+      } catch {
+        // Ignore private-mode / quota rejections.
+      }
+    }),
+);
+
+const DelayPeekHideCommand = Command.make("peal/shell/DelayPeekHide", { mode: "switch" }, () =>
+  Effect.sleep("180 millis"),
+);
 
 export const WorkspaceSummarySchema = Schema.Struct({
   slug: Schema.String,
@@ -39,6 +76,12 @@ export const ThemeProvider = Component.define({
 export const ShellUiMessage = UiSchema.TaggedEnum({
   SetMobileDrawerOpen: { open: Schema.Boolean },
   ToggleMobileDrawer: {},
+  ToggleDesktopSidebar: {},
+  SetDesktopSidebarCollapsed: { collapsed: Schema.Boolean },
+  PeekSidebarEntered: {},
+  PeekSidebarLeft: {},
+  PeekSidebarDismissed: {},
+  PeekSidebarHideElapsed: {},
   OpenPalette: {},
   ClosePalette: {},
   TogglePalette: {},
@@ -50,6 +93,8 @@ export const ShellUiMessage = UiSchema.TaggedEnum({
 
 const ShellUiModel = Schema.Struct({
   mobileDrawerOpen: Schema.Boolean,
+  desktopSidebarCollapsed: Schema.Boolean,
+  desktopSidebarPeeking: Schema.Boolean,
   paletteOpen: Schema.Boolean,
   paletteOpenSeq: Schema.Finite,
   shortcutsOpen: Schema.Boolean,
@@ -58,9 +103,10 @@ const ShellUiModel = Schema.Struct({
 
 /**
  * Hosted root provider owning ephemeral shell chrome (Command Palette open state
- * & sequence counter, keyboard shortcuts modal, mobile/tablet sidebar drawer, and
- * collapsible sidebar groups). Kept strictly separate from `<main>` route content
- * so opening `⌘K` or toggling navigation drawers causes zero re-renders of active screens.
+ * & sequence counter, keyboard shortcuts modal, desktop sidebar collapse/peek state,
+ * mobile/tablet sidebar drawer, and collapsible sidebar groups). Kept strictly
+ * separate from `<main>` route content so opening `⌘K`, collapsing/peeking the
+ * sidebar, or toggling navigation drawers causes zero re-renders of active screens.
  */
 export const ShellUiProvider = Component.define({
   name: "ShellUiProvider",
@@ -71,6 +117,11 @@ export const ShellUiProvider = Component.define({
     receives: [
       "SetMobileDrawerOpen",
       "ToggleMobileDrawer",
+      "ToggleDesktopSidebar",
+      "SetDesktopSidebarCollapsed",
+      "PeekSidebarEntered",
+      "PeekSidebarLeft",
+      "PeekSidebarDismissed",
       "OpenPalette",
       "ClosePalette",
       "TogglePalette",
@@ -83,6 +134,8 @@ export const ShellUiProvider = Component.define({
 }).make({
   init: () => ({
     mobileDrawerOpen: false,
+    desktopSidebarCollapsed: readSidebarCollapsed(),
+    desktopSidebarPeeking: false,
     paletteOpen: false,
     paletteOpenSeq: 0,
     shortcutsOpen: false,
@@ -92,21 +145,73 @@ export const ShellUiProvider = Component.define({
     SetMobileDrawerOpen: ($, { open }) =>
       $.evolve({
         mobileDrawerOpen: open,
-        ...(open ? { paletteOpen: false, shortcutsOpen: false } : {}),
+        ...(open ? { paletteOpen: false, shortcutsOpen: false, desktopSidebarPeeking: false } : {}),
       }),
     ToggleMobileDrawer: ($) =>
       $.evolve({
         mobileDrawerOpen: (open) => !open,
         paletteOpen: false,
         shortcutsOpen: false,
+        desktopSidebarPeeking: false,
       }),
+    ToggleDesktopSidebar: ($) => {
+      const next = !$.model.desktopSidebarCollapsed;
+      return $.evolve({
+        desktopSidebarCollapsed: next,
+        desktopSidebarPeeking: false,
+      }).run(
+        Command.interrupt(DelayPeekHideCommand),
+        PersistSidebarCollapsed.make({ collapsed: next }).pipe(Command.asNoop),
+      );
+    },
+    SetDesktopSidebarCollapsed: ($, { collapsed }) => {
+      if ($.model.desktopSidebarCollapsed === collapsed && !$.model.desktopSidebarPeeking) {
+        return $.model;
+      }
+      return $.evolve({
+        desktopSidebarCollapsed: collapsed,
+        desktopSidebarPeeking: false,
+      }).run(
+        Command.interrupt(DelayPeekHideCommand),
+        PersistSidebarCollapsed.make({ collapsed }).pipe(Command.asNoop),
+      );
+    },
+    PeekSidebarEntered: ($) => {
+      if (!$.model.desktopSidebarCollapsed) {
+        return $.model;
+      }
+      return $.model.desktopSidebarPeeking
+        ? $.run(Command.interrupt(DelayPeekHideCommand))
+        : $.evolve({ desktopSidebarPeeking: true }).run(Command.interrupt(DelayPeekHideCommand));
+    },
+    PeekSidebarLeft: ($) => {
+      if (!$.model.desktopSidebarCollapsed || !$.model.desktopSidebarPeeking) {
+        return $.model;
+      }
+      return $.run(
+        DelayPeekHideCommand.make().pipe(
+          Command.map(() => ShellUiMessage.PeekSidebarHideElapsed()),
+        ),
+      );
+    },
+    PeekSidebarDismissed: ($) => {
+      if (!$.model.desktopSidebarPeeking) {
+        return $.run(Command.interrupt(DelayPeekHideCommand));
+      }
+      return $.evolve({ desktopSidebarPeeking: false }).run(
+        Command.interrupt(DelayPeekHideCommand),
+      );
+    },
+    PeekSidebarHideElapsed: ($) =>
+      $.model.desktopSidebarPeeking ? $.evolve({ desktopSidebarPeeking: false }) : $.model,
     OpenPalette: ($) =>
       $.evolve({
         paletteOpen: true,
         paletteOpenSeq: (seq) => seq + 1,
         mobileDrawerOpen: false,
         shortcutsOpen: false,
-      }),
+        desktopSidebarPeeking: false,
+      }).run(Command.interrupt(DelayPeekHideCommand)),
     ClosePalette: ($) => $.evolve({ paletteOpen: false }),
     TogglePalette: ($) =>
       $.model.paletteOpen
@@ -116,13 +221,15 @@ export const ShellUiProvider = Component.define({
             paletteOpenSeq: (seq) => seq + 1,
             mobileDrawerOpen: false,
             shortcutsOpen: false,
-          }),
+            desktopSidebarPeeking: false,
+          }).run(Command.interrupt(DelayPeekHideCommand)),
     OpenShortcuts: ($) =>
       $.evolve({
         shortcutsOpen: true,
         paletteOpen: false,
         mobileDrawerOpen: false,
-      }),
+        desktopSidebarPeeking: false,
+      }).run(Command.interrupt(DelayPeekHideCommand)),
     CloseShortcuts: ($) => $.evolve({ shortcutsOpen: false }),
     ToggleShortcuts: ($) =>
       $.model.shortcutsOpen
@@ -131,7 +238,8 @@ export const ShellUiProvider = Component.define({
             shortcutsOpen: true,
             paletteOpen: false,
             mobileDrawerOpen: false,
-          }),
+            desktopSidebarPeeking: false,
+          }).run(Command.interrupt(DelayPeekHideCommand)),
     ToggleSection: ($, { section }) =>
       $.evolve({
         collapsedSections: (current) =>

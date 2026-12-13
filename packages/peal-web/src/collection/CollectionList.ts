@@ -2,7 +2,7 @@ import * as Schema from "effect/Schema";
 import { UiSchema, type View } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Checkbox, ContextMenu, VirtualList } from "effect/ui/kit";
-import { ChevronDown, ChevronRight, Plus, X } from "lucide";
+import { ChevronDown, Plus, X } from "lucide";
 import type { ItemGroup } from "#collection/model";
 import { cn } from "#lib/cn";
 import { t } from "#lib/i18n";
@@ -11,7 +11,8 @@ import { Button } from "#ui/button";
 import { CheckboxRoot } from "#ui/checkbox";
 import { MenuItem, MenuPopup, MenuPositioner, MenuSeparator } from "#ui/menu";
 
-export const GROUP_HEADER_HEIGHT = 40;
+export const FIRST_GROUP_HEADER_HEIGHT = 36;
+export const GROUP_HEADER_HEIGHT = 44;
 export const ITEM_ROW_HEIGHT = 44;
 
 export type FlatCollectionRow<T> =
@@ -54,9 +55,10 @@ export const flattenGroupedRows = <T>(
     const showHeader = group.id !== "__all__";
     const collapsed = showHeader && collapsedSet.has(group.id);
     if (showHeader) {
+      const isFirstRow = rows.length === 0;
       rows.push({ _tag: "GroupHeader", group, collapsed });
       keys.push(`group:${group.id}`);
-      sizes.push(GROUP_HEADER_HEIGHT);
+      sizes.push(isFirstRow ? FIRST_GROUP_HEADER_HEIGHT : GROUP_HEADER_HEIGHT);
     }
     if (!collapsed) {
       for (const item of group.items) {
@@ -236,7 +238,7 @@ export const CollectionList = <T, Msg>(h: Html.H<Msg>, options: CollectionListOp
       vl
         .viewport(
           h.div.class(
-            "relative min-h-0 flex-1 overflow-y-auto pt-1 pb-[calc(5.5rem+env(safe-area-inset-bottom))] outline-none tablet:pb-16",
+            "relative min-h-0 flex-1 overflow-y-auto pt-0 pb-[calc(5.5rem+env(safe-area-inset-bottom))] outline-none tablet:pb-16",
           ),
         )
         .children(
@@ -252,12 +254,14 @@ export const CollectionList = <T, Msg>(h: Html.H<Msg>, options: CollectionListOp
                 return vl
                   .item({
                     index,
-                    element: h.div.key(`group:${group.id}`).class("flex items-end px-2 pt-1"),
+                    element: h.div
+                      .key(`group:${group.id}`)
+                      .class(index === 0 ? "flex items-start px-2" : "flex items-end px-2 pt-2"),
                   })
                   .children(
                     h.div
                       .class(
-                        "flex h-9 w-full items-center justify-between gap-2 rounded-control " +
+                        "group/group-hdr flex h-9 w-full items-center justify-between gap-2 rounded-control " +
                           "bg-surface-subtle px-2.5 select-none",
                       )
                       .children(
@@ -273,8 +277,11 @@ export const CollectionList = <T, Msg>(h: Html.H<Msg>, options: CollectionListOp
                           )
                           .on("click", options.onToggleGroup(group.id))
                           .children(
-                            icon(h, collapsed ? ChevronRight : ChevronDown, {
-                              class: "size-3.5 shrink-0 text-ink-tertiary",
+                            icon(h, ChevronDown, {
+                              class: cn(
+                                "size-3.5 shrink-0 text-ink-tertiary transition-transform duration-150 ease-[var(--peal-ease-out)]",
+                                collapsed && "-rotate-90",
+                              ),
                             }),
                             group.color === undefined
                               ? undefined
@@ -297,6 +304,9 @@ export const CollectionList = <T, Msg>(h: Html.H<Msg>, options: CollectionListOp
                           : Button(h, {
                               variant: "pill-ghost",
                               size: "icon-xs",
+                              class:
+                                "opacity-60 transition-opacity duration-150 group-hover/group-hdr:opacity-100 " +
+                                "hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100",
                               onPress: options.onQuickAddInGroup(group.id),
                             })
                               .attr(
@@ -430,7 +440,8 @@ export const SelectionBar = <Msg>(
       h.div
         .class(
           "pointer-events-auto flex h-10 items-center gap-1.5 rounded-full border-[0.5px] " +
-            "border-overlay bg-surface-overlay px-2.5 shadow-popover select-none",
+            "border-overlay bg-surface-overlay px-2.5 shadow-popover select-none " +
+            "animate-[peal-pop-up_160ms_var(--peal-ease-out)]",
         )
         .children(
           h.span

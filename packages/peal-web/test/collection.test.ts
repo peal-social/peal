@@ -5,7 +5,13 @@ import { Router } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { HtmlLocator, HtmlPlay, TestMediaQueries } from "effect/ui/html/testing";
 import { TestHost } from "effect/ui/testing";
-import { flattenGroupedRows, stepActiveItemId } from "../src/collection/CollectionList.ts";
+import {
+  FIRST_GROUP_HEADER_HEIGHT,
+  flattenGroupedRows,
+  GROUP_HEADER_HEIGHT,
+  ITEM_ROW_HEIGHT,
+  stepActiveItemId,
+} from "../src/collection/CollectionList.ts";
 import {
   applyFilters,
   countFacetOptions,
@@ -199,6 +205,16 @@ describe("peal-web collection engine model", () => {
 
     const flat = flattenGroupedRows(groupsHiddenEmpty, ["approval"], (p) => p.id);
     expect(flat.visibleItemIds).toEqual(["post-4", "post-3", "post-8", "post-7"]);
+    // First group header sits flush with SplitInspector (36px); subsequent group headers keep 8px top gap (44px)
+    expect(flat.sizes).toEqual([
+      FIRST_GROUP_HEADER_HEIGHT,
+      GROUP_HEADER_HEIGHT,
+      ITEM_ROW_HEIGHT,
+      ITEM_ROW_HEIGHT,
+      GROUP_HEADER_HEIGHT,
+      ITEM_ROW_HEIGHT,
+      ITEM_ROW_HEIGHT,
+    ]);
     expect(pruneSelection(["post-1", "post-4", "post-7"], flat.visibleItemIds)).toEqual([
       "post-4",
       "post-7",
