@@ -156,7 +156,7 @@ const buildActions = (
     label: t("help.shortcuts"),
     keywords: "keyboard shortcuts hotkeys keybindings help",
     group: t("palette.group.actions"),
-    shortcut: ["?"],
+    shortcut: ["⌘", "/"],
     iconNode: Keyboard,
     kind: { _tag: "OpenShortcuts" },
   },
@@ -527,6 +527,7 @@ export const CommandPaletteIsland = Html.component({
         IslandMessage.SyncedShellModal({
           open:
             shell.paletteOpen ||
+            shell.helpMenuOpen ||
             shell.mobileDrawerOpen ||
             shell.shortcutsOpen ||
             shell.customizeSidebarOpen ||
@@ -582,7 +583,8 @@ export const CommandPaletteIsland = Html.component({
         ShellUiMessage.ClosePalette(),
       ),
 
-    OpenedPreferencesFromPalette: ($) => $.send(ShellUiProvider, ShellUiMessage.OpenPreferences()),
+    OpenedPreferencesFromPalette: ($) =>
+      $.send(ShellUiProvider, ShellUiMessage.OpenPreferences({})),
 
     OpenedShortcutsFromPalette: ($) => $.send(ShellUiProvider, ShellUiMessage.OpenShortcuts()),
 

@@ -5,7 +5,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Plus, Trash2 } from "lucide";
+import { Plus, Trash2, X } from "lucide";
 import { Approvals as ApprovalsChoice } from "peal-domain-publishing/Approval/ChooseApprovals.command";
 import { QueueId } from "peal-domain-publishing/Queue/Slot.id";
 import { SocialAccountSetId } from "peal-domain-publishing/Set/SocialAccountSet.id";
@@ -24,6 +24,8 @@ import {
   queryDenialMsg,
   SettledFields,
   settingsCard,
+  settingsResourceSection,
+  settingsRow,
   settingsSection,
   SettingsTabEvents,
 } from "#screens/settings/shared";
@@ -31,6 +33,16 @@ import { PublishingUI, SocialAccountsUI } from "#sync/domain";
 import { DenialTagSchema } from "#sync/refusals";
 import { Badge } from "#ui/badge";
 import { Button } from "#ui/button";
+import {
+  Dialog,
+  DialogBackdrop,
+  DialogDescription,
+  DialogFooter,
+  DialogPopup,
+  DialogPortal,
+  DialogTitle,
+  DialogViewport,
+} from "#ui/dialog";
 import { Input } from "#ui/input";
 import { Select, SelectItem, SelectPopup, SelectPositioner, SelectTrigger } from "#ui/select";
 import { ToastProvider, toastError } from "#ui/toast";
@@ -314,11 +326,16 @@ const SetRow = Html.component({
 });
 
 // ---------------------------------------------------------------------------
-// Main Settings > Publishing tab
+// Main Settings > Publishing tab (calm cards + modal creation dialogs)
 // ---------------------------------------------------------------------------
+
+const PublishingDialogKindSchema = Schema.Literals(["none", "tag", "queue", "signature", "set"]);
+type PublishingDialogKind = typeof PublishingDialogKindSchema.Type;
 
 const PublishingTabMsg = UiSchema.TaggedEnum({
   SetSelectOpen: { key: Schema.String, open: Schema.Boolean },
+  OpenedDialog: { dialog: PublishingDialogKindSchema },
+  ClosedDialog: {},
   ChosenApprovals: { approvals: ApprovalsChoice },
   TagNameChanged: { value: Schema.String },
   TagColourChanged: { colour: TagColour },
@@ -356,6 +373,7 @@ export const PublishingSettingsTab = Html.component({
   props: Schema.Struct({ workspaceId: WorkspaceId }),
   model: Schema.Struct({
     openSelect: Schema.NullOr(Schema.String),
+    activeDialog: PublishingDialogKindSchema,
     busy: Schema.Boolean,
     tagName: Schema.String,
     tagColour: TagColour,
@@ -393,6 +411,7 @@ export const PublishingSettingsTab = Html.component({
 }).make({
   init: () => ({
     openSelect: null,
+    activeDialog: "none",
     busy: false,
     tagName: "",
     tagColour: "blue",
@@ -409,6 +428,22 @@ export const PublishingSettingsTab = Html.component({
       }
       return $.model.openSelect === key ? $.evolve({ openSelect: null }) : $.model;
     },
+
+    OpenedDialog: ($, { dialog }) =>
+      $.evolve({
+        activeDialog: dialog,
+        openSelect: null,
+        tagName: "",
+        tagColour: "blue",
+        queueName: "",
+        signatureName: "",
+        signatureText: "",
+        setName: "",
+        setAccountIds: [],
+      }),
+
+    ClosedDialog: ($) =>
+      $.model.busy ? $.model : $.evolve({ activeDialog: "none", openSelect: null }),
 
     ChosenApprovals: ($, { approvals }) =>
       $.model.busy
@@ -615,8 +650,11 @@ export const PublishingSettingsTab = Html.component({
           ),
 
     MutationSettled: ($, { kind, ok, status, error, denial }) => {
+      const closedDialog =
+        ok && $.model.activeDialog === kind ? ("none" as const) : $.model.activeDialog;
       const base = $.evolve({
         busy: false,
+        activeDialog: closedDialog,
         tagName: kind === "tag" && ok ? "" : $.model.tagName,
         queueName: kind === "queue" && ok ? "" : $.model.queueName,
         signatureName: kind === "signature" && ok ? "" : $.model.signatureName,
@@ -657,7 +695,239 @@ export const PublishingSettingsTab = Html.component({
       ([, entry]) => entry.status === "active" || entry.status === "reconnectNeeded",
     );
 
-    return h.div.class("flex flex-col gap-6").children(
+    const dialogMeta: Readonly<
+      Record<
+        Exclude<PublishingDialogKind, "none">,
+        { readonly title: MessageKey; readonly description: MessageKey }
+      >
+    > = {
+      tag: {
+        title: "settings.publishing.newLabelTitle",
+        description: "settings.publishing.newLabelDescription",
+      },
+      queue: {
+        title: "settings.publishing.newQueueTitle",
+        description: "settings.publishing.newQueueDescription",
+      },
+      signature: {
+        title: "settings.publishing.newSignatureTitle",
+        description: "settings.publishing.newSignatureDescription",
+      },
+      set: {
+        title: "settings.publishing.newSetTitle",
+        description: "settings.publishing.newSetDescription",
+      },
+    };
+
+    const renderDialogBody = (kind: Exclude<PublishingDialogKind, "none">) => {
+      if (kind === "tag") {
+        return h.form
+          .attrs({ novalidate: "" })
+          .class("flex flex-col gap-4 px-5 py-4")
+          .on("submit", PublishingTabMsg.SubmittedTag(), { preventDefault: true })
+          .children(
+            Input(h, {
+              element: h.input.attrs({
+                type: "text",
+                placeholder: t("settings.publishing.tagNamePlaceholder"),
+                "aria-label": t("settings.publishing.tagNamePlaceholder"),
+                autofocus: "",
+              }),
+              props: { value: model.tagName, disabled: model.busy },
+              onUpdate: ({ value }) => PublishingTabMsg.TagNameChanged({ value }),
+            }),
+            Select(h, {
+              key: "settings-tag-colour",
+              props: {
+                open: model.openSelect === "tag-colour",
+                value: model.tagColour,
+                disabled: model.busy,
+                side: "bottom",
+                align: "start",
+                sideOffset: 4,
+                items: TAG_COLOURS.map((colour) => ({ value: colour, label: colour })),
+              },
+              onEmit: {
+                RequestedOpen: () =>
+                  PublishingTabMsg.SetSelectOpen({ key: "tag-colour", open: true }),
+                RequestedClose: () =>
+                  PublishingTabMsg.SetSelectOpen({ key: "tag-colour", open: false }),
+                Picked: ({ value }) => {
+                  const decoded = Schema.decodeUnknownOption(TagColour)(value);
+                  return Option.isSome(decoded)
+                    ? PublishingTabMsg.TagColourChanged({ colour: decoded.value })
+                    : undefined;
+                },
+                Settled: () => undefined,
+              },
+              view: (select) =>
+                h.div.class("inline-flex").children(
+                  SelectTrigger(h, select, {
+                    label: t("settings.publishing.tagsHeading"),
+                    class: "w-full capitalize",
+                  }),
+                  select.mounted &&
+                    SelectPositioner(h, select).children(
+                      SelectPopup(h, select, {
+                        label: t("settings.publishing.tagsHeading"),
+                      }).children(
+                        ...TAG_COLOURS.map((colour) =>
+                          SelectItem(h, select, { value: colour, label: colour }),
+                        ),
+                      ),
+                    ),
+                ),
+            }),
+            DialogFooter(h, { class: "mt-1" }).children(
+              Button(h, {
+                variant: "ghost",
+                size: "default",
+                props: { disabled: model.busy },
+                onPress: PublishingTabMsg.ClosedDialog(),
+              }).children(t("common.cancel")),
+              Button(h, {
+                variant: "default",
+                size: "default",
+                loading: model.busy,
+                props: { type: "submit" },
+              }).children(icon(h, Plus, { class: "size-3.5" }), t("settings.publishing.tagAdd")),
+            ),
+          );
+      }
+
+      if (kind === "queue") {
+        return h.form
+          .attrs({ novalidate: "" })
+          .class("flex flex-col gap-4 px-5 py-4")
+          .on("submit", PublishingTabMsg.SubmittedQueue(), { preventDefault: true })
+          .children(
+            Input(h, {
+              element: h.input.attrs({
+                type: "text",
+                placeholder: t("settings.publishing.queueNamePlaceholder"),
+                "aria-label": t("settings.publishing.queueNamePlaceholder"),
+                autofocus: "",
+              }),
+              props: { value: model.queueName, disabled: model.busy },
+              onUpdate: ({ value }) => PublishingTabMsg.QueueNameChanged({ value }),
+            }),
+            DialogFooter(h, { class: "mt-1" }).children(
+              Button(h, {
+                variant: "ghost",
+                size: "default",
+                props: { disabled: model.busy },
+                onPress: PublishingTabMsg.ClosedDialog(),
+              }).children(t("common.cancel")),
+              Button(h, {
+                variant: "default",
+                size: "default",
+                loading: model.busy,
+                props: { type: "submit" },
+              }).children(icon(h, Plus, { class: "size-3.5" }), t("settings.publishing.queueAdd")),
+            ),
+          );
+      }
+
+      if (kind === "signature") {
+        return h.form
+          .attrs({ novalidate: "" })
+          .class("flex flex-col gap-3.5 px-5 py-4")
+          .on("submit", PublishingTabMsg.SubmittedSignature(), { preventDefault: true })
+          .children(
+            Input(h, {
+              element: h.input.attrs({
+                type: "text",
+                placeholder: t("settings.publishing.signatureNamePlaceholder"),
+                "aria-label": t("settings.publishing.signatureNamePlaceholder"),
+                autofocus: "",
+              }),
+              props: { value: model.signatureName, disabled: model.busy },
+              onUpdate: ({ value }) => PublishingTabMsg.SignatureNameChanged({ value }),
+            }),
+            Input(h, {
+              element: h.input.attrs({
+                type: "text",
+                placeholder: t("settings.publishing.signatureBodyPlaceholder"),
+                "aria-label": t("settings.publishing.signatureBodyPlaceholder"),
+              }),
+              props: { value: model.signatureText, disabled: model.busy },
+              onUpdate: ({ value }) => PublishingTabMsg.SignatureTextChanged({ value }),
+            }),
+            DialogFooter(h, { class: "mt-1" }).children(
+              Button(h, {
+                variant: "ghost",
+                size: "default",
+                props: { disabled: model.busy },
+                onPress: PublishingTabMsg.ClosedDialog(),
+              }).children(t("common.cancel")),
+              Button(h, {
+                variant: "default",
+                size: "default",
+                loading: model.busy,
+                props: { type: "submit" },
+              }).children(
+                icon(h, Plus, { class: "size-3.5" }),
+                t("settings.publishing.signatureAdd"),
+              ),
+            ),
+          );
+      }
+
+      return h.form
+        .attrs({ novalidate: "" })
+        .class("flex flex-col gap-4 px-5 py-4")
+        .on("submit", PublishingTabMsg.SubmittedSet(), { preventDefault: true })
+        .children(
+          Input(h, {
+            element: h.input.attrs({
+              type: "text",
+              placeholder: t("settings.publishing.setNamePlaceholder"),
+              "aria-label": t("settings.publishing.setNamePlaceholder"),
+              autofocus: "",
+            }),
+            props: { value: model.setName, disabled: model.busy },
+            onUpdate: ({ value }) => PublishingTabMsg.SetNameChanged({ value }),
+          }),
+          activeAccounts.length === 0
+            ? h.p
+                .class("m-0 text-xs text-ink-tertiary")
+                .children(t("settings.publishing.setNoConnections"))
+            : h.div.class("flex flex-wrap items-center gap-1.5").children(
+                ...activeAccounts.map(([accountId, entry]) => {
+                  const selected = model.setAccountIds.includes(accountId);
+                  const accountLabel =
+                    entry.status === "pending"
+                      ? entry.platform
+                      : (entry.handle ?? entry.displayName ?? entry.platform);
+                  return Button(h, {
+                    variant: selected ? "pill-active" : "pill",
+                    size: "pill-compact",
+                    props: { disabled: model.busy },
+                    onPress: PublishingTabMsg.ToggledSetAccount({ accountId }),
+                  })
+                    .key(`set-acct-${accountId}`)
+                    .attr("aria-pressed", selected ? "true" : "false")
+                    .children(accountLabel);
+                }),
+              ),
+          DialogFooter(h, { class: "mt-1" }).children(
+            Button(h, {
+              variant: "ghost",
+              size: "default",
+              props: { disabled: model.busy },
+              onPress: PublishingTabMsg.ClosedDialog(),
+            }).children(t("common.cancel")),
+            Button(h, {
+              variant: "default",
+              size: "default",
+              loading: model.busy,
+              props: { type: "submit", disabled: model.busy || activeAccounts.length === 0 },
+            }).children(icon(h, Plus, { class: "size-3.5" }), t("settings.publishing.setAdd")),
+          ),
+        );
+    };
+
+    return h.div.class("flex flex-col gap-7").children(
       // 1. Approvals
       settingsSection(
         h,
@@ -665,353 +935,190 @@ export const PublishingSettingsTab = Html.component({
         undefined,
         settingsCard(
           h,
-          h.div
-            .class(
-              "flex flex-col gap-2.5 px-4 py-3.5 tablet:flex-row tablet:items-center tablet:justify-between tablet:gap-4",
-            )
-            .children(
-              h.div
-                .class("flex min-w-0 flex-col gap-0.5")
-                .children(
-                  h.span
-                    .class("text-[13px] font-medium text-ink-primary")
-                    .children(t("settings.publishing.approvalsLabel")),
-                  h.span
-                    .class("text-xs text-ink-tertiary")
-                    .children(t("settings.publishing.approvalsHint")),
+          settingsRow(h, {
+            label: t("settings.publishing.approvalsLabel"),
+            hint: t("settings.publishing.approvalsHint"),
+            control: Select(h, {
+              key: "settings-approvals-select",
+              props: {
+                open: model.openSelect === "approvals",
+                value: currentApprovals,
+                disabled: model.busy,
+                side: "bottom",
+                align: "end",
+                sideOffset: 4,
+                items: (["never", "contributorsAndApplications", "always"] as const).map(
+                  (value) => ({ value, label: t(approvalLabelKey[value]) }),
                 ),
-              Select(h, {
-                key: "settings-approvals-select",
-                props: {
-                  open: model.openSelect === "approvals",
-                  value: currentApprovals,
-                  disabled: model.busy,
-                  side: "bottom",
-                  align: "end",
-                  sideOffset: 4,
-                  items: (["never", "contributorsAndApplications", "always"] as const).map(
-                    (value) => ({ value, label: t(approvalLabelKey[value]) }),
-                  ),
+              },
+              onEmit: {
+                RequestedOpen: () =>
+                  PublishingTabMsg.SetSelectOpen({ key: "approvals", open: true }),
+                RequestedClose: () =>
+                  PublishingTabMsg.SetSelectOpen({ key: "approvals", open: false }),
+                Picked: ({ value }) => {
+                  const decoded = Schema.decodeUnknownOption(ApprovalsChoice)(value);
+                  return Option.isSome(decoded)
+                    ? PublishingTabMsg.ChosenApprovals({ approvals: decoded.value })
+                    : undefined;
                 },
-                onEmit: {
-                  RequestedOpen: () =>
-                    PublishingTabMsg.SetSelectOpen({ key: "approvals", open: true }),
-                  RequestedClose: () =>
-                    PublishingTabMsg.SetSelectOpen({ key: "approvals", open: false }),
-                  Picked: ({ value }) => {
-                    const decoded = Schema.decodeUnknownOption(ApprovalsChoice)(value);
-                    return Option.isSome(decoded)
-                      ? PublishingTabMsg.ChosenApprovals({ approvals: decoded.value })
-                      : undefined;
-                  },
-                  Settled: () => undefined,
-                },
-                view: (select) =>
-                  h.div.class("inline-flex shrink-0").children(
-                    SelectTrigger(h, select, {
-                      label: t("settings.publishing.approvalsLabel"),
-                      class: "min-w-[210px]",
-                    }),
-                    select.mounted &&
-                      SelectPositioner(h, select).children(
-                        SelectPopup(h, select, {
-                          label: t("settings.publishing.approvalsLabel"),
-                        }).children(
-                          ...(["never", "contributorsAndApplications", "always"] as const).map(
-                            (value) =>
-                              SelectItem(h, select, {
-                                value,
-                                label: t(approvalLabelKey[value]),
-                              }),
-                          ),
+                Settled: () => undefined,
+              },
+              view: (select) =>
+                h.div.class("inline-flex shrink-0").children(
+                  SelectTrigger(h, select, {
+                    label: t("settings.publishing.approvalsLabel"),
+                    class: "min-w-[210px]",
+                  }),
+                  select.mounted &&
+                    SelectPositioner(h, select).children(
+                      SelectPopup(h, select, {
+                        label: t("settings.publishing.approvalsLabel"),
+                      }).children(
+                        ...(["never", "contributorsAndApplications", "always"] as const).map(
+                          (value) =>
+                            SelectItem(h, select, {
+                              value,
+                              label: t(approvalLabelKey[value]),
+                            }),
                         ),
                       ),
-                  ),
-              }),
-            ),
+                    ),
+                ),
+            }),
+          }),
         ),
       ),
 
-      // 2. Labels (Tags)
-      settingsSection(
-        h,
-        t("settings.publishing.tagsHeading"),
-        undefined,
-        settingsCard(
-          h,
-          h.form
-            .attrs({ novalidate: "" })
-            .class("flex flex-wrap items-center gap-2 px-4 py-3")
-            .on("submit", PublishingTabMsg.SubmittedTag(), { preventDefault: true })
-            .children(
-              h.div.class("min-w-[160px] flex-1").children(
-                Input(h, {
-                  element: h.input.attrs({
-                    type: "text",
-                    placeholder: t("settings.publishing.tagNamePlaceholder"),
-                    "aria-label": t("settings.publishing.tagNamePlaceholder"),
-                  }),
-                  props: { value: model.tagName, disabled: model.busy },
-                  onUpdate: ({ value }) => PublishingTabMsg.TagNameChanged({ value }),
-                }),
-              ),
-              Select(h, {
-                key: "settings-tag-colour",
-                props: {
-                  open: model.openSelect === "tag-colour",
-                  value: model.tagColour,
-                  disabled: model.busy,
-                  side: "bottom",
-                  align: "end",
-                  sideOffset: 4,
-                  items: TAG_COLOURS.map((colour) => ({ value: colour, label: colour })),
-                },
-                onEmit: {
-                  RequestedOpen: () =>
-                    PublishingTabMsg.SetSelectOpen({ key: "tag-colour", open: true }),
-                  RequestedClose: () =>
-                    PublishingTabMsg.SetSelectOpen({ key: "tag-colour", open: false }),
-                  Picked: ({ value }) => {
-                    const decoded = Schema.decodeUnknownOption(TagColour)(value);
-                    return Option.isSome(decoded)
-                      ? PublishingTabMsg.TagColourChanged({ colour: decoded.value })
-                      : undefined;
-                  },
-                  Settled: () => undefined,
-                },
-                view: (select) =>
-                  h.div.class("inline-flex shrink-0").children(
-                    SelectTrigger(h, select, {
-                      label: "Label colour",
-                      class: "min-w-[96px] capitalize",
-                    }),
-                    select.mounted &&
-                      SelectPositioner(h, select).children(
-                        SelectPopup(h, select, { label: "Label colour" }).children(
-                          ...TAG_COLOURS.map((colour) =>
-                            SelectItem(h, select, { value: colour, label: colour }),
-                          ),
-                        ),
-                      ),
-                  ),
-              }),
-              Button(h, {
-                variant: "default",
-                size: "default",
-                props: { type: "submit", disabled: model.busy },
-              }).children(icon(h, Plus, { class: "size-3.5" }), t("settings.publishing.tagAdd")),
-            ),
-          ...(tagIds.length === 0
-            ? [
-                h.p
-                  .class("m-0 px-4 py-3 text-xs text-ink-tertiary")
-                  .children(t("settings.publishing.tagsEmpty")),
-              ]
-            : tagIds.map((id) =>
-                TagRow(h, {
-                  key: `settings-tag-${id}`,
-                  props: { tagId: TagId.make(id), busy: model.busy },
-                  onEmit: {
-                    Removed: ({ id: removedId }) => PublishingTabMsg.RemovedTag({ id: removedId }),
-                  },
-                }),
-              )),
+      // 2. Labels
+      settingsResourceSection(h, {
+        heading: t("settings.publishing.tagsHeading"),
+        actionLabel: t("settings.publishing.newLabelButton"),
+        onAction: PublishingTabMsg.OpenedDialog({ dialog: "tag" }),
+        actionDisabled: model.busy,
+        emptyText: t("settings.publishing.tagsEmpty"),
+        isEmpty: tagIds.length === 0,
+        children: tagIds.map((id) =>
+          TagRow(h, {
+            key: `settings-tag-${id}`,
+            props: { tagId: TagId.make(id), busy: model.busy },
+            onEmit: {
+              Removed: ({ id: removedId }) => PublishingTabMsg.RemovedTag({ id: removedId }),
+            },
+          }),
         ),
-      ),
+      }),
 
       // 3. Publishing queues
-      settingsSection(
-        h,
-        t("settings.publishing.queuesHeading"),
-        undefined,
-        settingsCard(
-          h,
-          h.form
-            .attrs({ novalidate: "" })
-            .class("flex flex-wrap items-center gap-2 px-4 py-3")
-            .on("submit", PublishingTabMsg.SubmittedQueue(), { preventDefault: true })
-            .children(
-              h.div.class("min-w-[180px] flex-1").children(
-                Input(h, {
-                  element: h.input.attrs({
-                    type: "text",
-                    placeholder: t("settings.publishing.queueNamePlaceholder"),
-                    "aria-label": t("settings.publishing.queueNamePlaceholder"),
-                  }),
-                  props: { value: model.queueName, disabled: model.busy },
-                  onUpdate: ({ value }) => PublishingTabMsg.QueueNameChanged({ value }),
-                }),
-              ),
-              Button(h, {
-                variant: "default",
-                size: "default",
-                props: { type: "submit", disabled: model.busy },
-              }).children(icon(h, Plus, { class: "size-3.5" }), t("settings.publishing.queueAdd")),
-            ),
-          ...(queueIds.length === 0
-            ? [
-                h.p
-                  .class("m-0 px-4 py-3 text-xs text-ink-tertiary")
-                  .children(t("settings.publishing.queuesEmpty")),
-              ]
-            : queueIds.map((id) =>
-                QueueRow(h, {
-                  key: `settings-queue-${id}`,
-                  props: {
-                    queueId: QueueId.make(id),
-                    isDefault: defaultQueueId === id,
-                    busy: model.busy,
-                  },
-                  onEmit: {
-                    Removed: ({ id: removedId }) =>
-                      PublishingTabMsg.RemovedQueue({ id: removedId }),
-                  },
-                }),
-              )),
+      settingsResourceSection(h, {
+        heading: t("settings.publishing.queuesHeading"),
+        actionLabel: t("settings.publishing.newQueueButton"),
+        onAction: PublishingTabMsg.OpenedDialog({ dialog: "queue" }),
+        actionDisabled: model.busy,
+        emptyText: t("settings.publishing.queuesEmpty"),
+        isEmpty: queueIds.length === 0,
+        children: queueIds.map((id) =>
+          QueueRow(h, {
+            key: `settings-queue-${id}`,
+            props: {
+              queueId: QueueId.make(id),
+              isDefault: defaultQueueId === id,
+              busy: model.busy,
+            },
+            onEmit: {
+              Removed: ({ id: removedId }) => PublishingTabMsg.RemovedQueue({ id: removedId }),
+            },
+          }),
         ),
-      ),
+      }),
 
       // 4. Signatures
-      settingsSection(
-        h,
-        t("settings.publishing.signaturesHeading"),
-        undefined,
-        settingsCard(
-          h,
-          h.form
-            .attrs({ novalidate: "" })
-            .class("flex flex-col gap-2 px-4 py-3")
-            .on("submit", PublishingTabMsg.SubmittedSignature(), { preventDefault: true })
-            .children(
-              h.div.class("flex flex-wrap items-center gap-2").children(
-                h.div.class("min-w-[160px] flex-1").children(
-                  Input(h, {
-                    element: h.input.attrs({
-                      type: "text",
-                      placeholder: t("settings.publishing.signatureNamePlaceholder"),
-                      "aria-label": t("settings.publishing.signatureNamePlaceholder"),
-                    }),
-                    props: { value: model.signatureName, disabled: model.busy },
-                    onUpdate: ({ value }) => PublishingTabMsg.SignatureNameChanged({ value }),
-                  }),
-                ),
-                h.div.class("min-w-[200px] flex-[2]").children(
-                  Input(h, {
-                    element: h.input.attrs({
-                      type: "text",
-                      placeholder: t("settings.publishing.signatureBodyPlaceholder"),
-                      "aria-label": t("settings.publishing.signatureBodyPlaceholder"),
-                    }),
-                    props: { value: model.signatureText, disabled: model.busy },
-                    onUpdate: ({ value }) => PublishingTabMsg.SignatureTextChanged({ value }),
-                  }),
-                ),
-                Button(h, {
-                  variant: "default",
-                  size: "default",
-                  props: { type: "submit", disabled: model.busy },
-                }).children(
-                  icon(h, Plus, { class: "size-3.5" }),
-                  t("settings.publishing.signatureAdd"),
-                ),
-              ),
-            ),
-          ...(signatureIds.length === 0
-            ? [
-                h.p
-                  .class("m-0 px-4 py-3 text-xs text-ink-tertiary")
-                  .children(t("settings.publishing.signaturesEmpty")),
-              ]
-            : signatureIds.map((id) =>
-                SignatureRow(h, {
-                  key: `settings-signature-${id}`,
-                  props: {
-                    signatureId: SignatureId.make(id),
-                    isDefault: defaultSigSet.has(id),
-                    busy: model.busy,
-                  },
-                  onEmit: {
-                    Removed: ({ id: removedId }) =>
-                      PublishingTabMsg.RemovedSignature({ id: removedId }),
-                  },
-                }),
-              )),
+      settingsResourceSection(h, {
+        heading: t("settings.publishing.signaturesHeading"),
+        actionLabel: t("settings.publishing.newSignatureButton"),
+        onAction: PublishingTabMsg.OpenedDialog({ dialog: "signature" }),
+        actionDisabled: model.busy,
+        emptyText: t("settings.publishing.signaturesEmpty"),
+        isEmpty: signatureIds.length === 0,
+        children: signatureIds.map((id) =>
+          SignatureRow(h, {
+            key: `settings-signature-${id}`,
+            props: {
+              signatureId: SignatureId.make(id),
+              isDefault: defaultSigSet.has(id),
+              busy: model.busy,
+            },
+            onEmit: {
+              Removed: ({ id: removedId }) => PublishingTabMsg.RemovedSignature({ id: removedId }),
+            },
+          }),
         ),
-      ),
+      }),
 
       // 5. Connection sets
-      settingsSection(
-        h,
-        t("settings.publishing.setsHeading"),
-        undefined,
-        settingsCard(
-          h,
-          h.form
-            .attrs({ novalidate: "" })
-            .class("flex flex-col gap-2.5 px-4 py-3")
-            .on("submit", PublishingTabMsg.SubmittedSet(), { preventDefault: true })
-            .children(
-              h.div.class("flex flex-wrap items-center gap-2").children(
-                h.div.class("min-w-[180px] flex-1").children(
-                  Input(h, {
-                    element: h.input.attrs({
-                      type: "text",
-                      placeholder: t("settings.publishing.setNamePlaceholder"),
-                      "aria-label": t("settings.publishing.setNamePlaceholder"),
-                    }),
-                    props: { value: model.setName, disabled: model.busy },
-                    onUpdate: ({ value }) => PublishingTabMsg.SetNameChanged({ value }),
-                  }),
-                ),
-                Button(h, {
-                  variant: "default",
-                  size: "default",
-                  props: {
-                    type: "submit",
-                    disabled: model.busy || activeAccounts.length === 0,
-                  },
-                }).children(icon(h, Plus, { class: "size-3.5" }), t("settings.publishing.setAdd")),
-              ),
-              activeAccounts.length === 0
-                ? h.p
-                    .class("m-0 text-xs text-ink-tertiary")
-                    .children(t("settings.publishing.setNoConnections"))
-                : h.div.class("flex flex-wrap items-center gap-1.5").children(
-                    ...activeAccounts.map(([accountId, entry]) => {
-                      const selected = model.setAccountIds.includes(accountId);
-                      const accountLabel =
-                        entry.status === "pending"
-                          ? entry.platform
-                          : (entry.handle ?? entry.displayName ?? entry.platform);
-                      return Button(h, {
-                        variant: selected ? "pill-active" : "pill",
-                        size: "pill-compact",
-                        props: { disabled: model.busy },
-                        onPress: PublishingTabMsg.ToggledSetAccount({ accountId }),
-                      })
-                        .key(`set-acct-${accountId}`)
-                        .attr("aria-pressed", selected ? "true" : "false")
-                        .children(accountLabel);
-                    }),
-                  ),
-            ),
-          ...(setIds.length === 0
-            ? [
-                h.p
-                  .class("m-0 px-4 py-3 text-xs text-ink-tertiary")
-                  .children(t("settings.publishing.setsEmpty")),
-              ]
-            : setIds.map((id) =>
-                SetRow(h, {
-                  key: `settings-set-${id}`,
-                  props: { setId: SocialAccountSetId.make(id), busy: model.busy },
-                  onEmit: {
-                    Removed: ({ id: removedId }) => PublishingTabMsg.RemovedSet({ id: removedId }),
-                  },
-                }),
-              )),
+      settingsResourceSection(h, {
+        heading: t("settings.publishing.setsHeading"),
+        actionLabel: t("settings.publishing.newSetButton"),
+        onAction: PublishingTabMsg.OpenedDialog({ dialog: "set" }),
+        actionDisabled: model.busy,
+        emptyText: t("settings.publishing.setsEmpty"),
+        isEmpty: setIds.length === 0,
+        children: setIds.map((id) =>
+          SetRow(h, {
+            key: `settings-set-${id}`,
+            props: { setId: SocialAccountSetId.make(id), busy: model.busy },
+            onEmit: {
+              Removed: ({ id: removedId }) => PublishingTabMsg.RemovedSet({ id: removedId }),
+            },
+          }),
         ),
-      ),
+      }),
+
+      // Single shared creation Dialog
+      Dialog(h, {
+        key: "publishing-create-dialog",
+        props: { open: model.activeDialog !== "none" },
+        onEmit: {
+          RequestedOpen: () => undefined,
+          RequestedClose: () => PublishingTabMsg.ClosedDialog(),
+          Settled: () => undefined,
+        },
+        view: (dialog) => {
+          const kind = model.activeDialog;
+          if (kind === "none") {
+            return h.span.attr("aria-hidden", "true").class("hidden");
+          }
+          const meta = dialogMeta[kind];
+          return (
+            DialogPortal(h, dialog)?.children(
+              DialogBackdrop(h, dialog),
+              DialogViewport(h, dialog).children(
+                DialogPopup(h, dialog, { class: "max-w-[440px] p-0" }).children(
+                  h.div
+                    .class(
+                      "flex items-center justify-between gap-2 border-b-[0.5px] border-hairline px-5 py-3.5",
+                    )
+                    .children(
+                      h.div
+                        .class("min-w-0")
+                        .children(
+                          DialogTitle(h, dialog).children(t(meta.title)),
+                          DialogDescription(h, dialog, { class: "mt-0.5 text-xs" }).children(
+                            t(meta.description),
+                          ),
+                        ),
+                      dialog
+                        .close(Button(h, { variant: "pill-ghost", size: "icon-xs" }))
+                        .attr("aria-label", t("common.close"))
+                        .children(icon(h, X, { class: "size-3.5" })),
+                    ),
+                  renderDialogBody(kind),
+                ),
+              ),
+            ) ?? h.span.attr("aria-hidden", "true").class("hidden")
+          );
+        },
+      }),
     );
   },
 });

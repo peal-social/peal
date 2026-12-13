@@ -486,13 +486,20 @@ describe("SettingsScreen live tabs (General, Members, API keys, Webhooks, Notifi
           yield* play.expect(searchInput).toHaveValue("");
           expect(directoryRequests).toBe(0);
 
-          // 2. Members tab: directory loads lazily, custom #ui/select updates invite & member roles, Invite sends inv_-prefixed id, 2-step member removal works
+          // 2. Members tab: directory loads lazily, search filters members, Invite modal sends inv_-prefixed id, 2-step member removal works
           yield* play.click(HtmlLocator.role("tab", { name: "Members" }));
           expect(directoryRequests).toBe(1);
           expect(keysReads).toBe(0);
           yield* play.expect(Locator.text("Alex Owner")).toHaveCount(1);
           yield* play.expect(Locator.text("2FA on")).toHaveCount(1);
-          yield* play.click(HtmlLocator.role("combobox", { name: "Role" }));
+          yield* play.click(HtmlLocator.role("button", { name: "Invite" }));
+          yield* play
+            .expect(HtmlLocator.role("dialog", { name: "Invite a teammate" }))
+            .toHaveCount(1);
+          const inviteDialog = HtmlLocator.role("dialog", { name: "Invite a teammate" });
+          yield* play.click(
+            Locator.inside(inviteDialog, HtmlLocator.role("combobox", { name: "Role" })),
+          );
           yield* play.click(HtmlLocator.role("option", { name: "Admin" }));
           yield* play.type(HtmlLocator.label("Email address"), "teammate@example.com");
           yield* play.click(HtmlLocator.role("button", { name: "Send invite" }));
@@ -514,8 +521,9 @@ describe("SettingsScreen live tabs (General, Members, API keys, Webhooks, Notifi
           yield* play.click(HtmlLocator.role("button", { name: "Confirm remove" }));
           expect(removedUserId).toBe(teammateId);
 
-          // 3. API keys tab: creates key with valid domain permission constants, reveals once, revokes cleanly
-          yield* play.click(HtmlLocator.role("tab", { name: "API keys" }));
+          // 3. Unified API tab: creates API key via modal, reveals once, revokes cleanly, then validates/creates/tests/deletes webhook via modal
+          yield* play.click(HtmlLocator.role("tab", { name: "API" }));
+          yield* play.click(HtmlLocator.role("button", { name: "New API key" }));
           yield* play.type(HtmlLocator.label("Key name"), "CI Runner");
           yield* play.click(HtmlLocator.role("button", { name: "Create key" }));
           expect(createdKeyRequests).toEqual([wsId]);
@@ -526,9 +534,7 @@ describe("SettingsScreen live tabs (General, Members, API keys, Webhooks, Notifi
           yield* play.click(HtmlLocator.role("button", { name: "Confirm revoke" }));
           expect(revokedKeyId).toBe("key_synthetic01");
 
-          // 4. Webhooks tab: rejects bare "https://", sends test, creates endpoint, and deletes endpoint
-          yield* play.click(HtmlLocator.role("tab", { name: "Webhooks" }));
-          yield* play.expect(Locator.text("peal_live_abc_synthetic_secret_once")).toHaveCount(0);
+          yield* play.click(HtmlLocator.role("button", { name: "New webhook" }));
           yield* play.type(HtmlLocator.label("Endpoint URL"), "https://");
           yield* play.click(HtmlLocator.role("button", { name: "Create endpoint" }));
           yield* play
@@ -541,31 +547,24 @@ describe("SettingsScreen live tabs (General, Members, API keys, Webhooks, Notifi
             .toHaveCount(1);
           expect(createdWebhookRequests).toEqual([]);
 
-          yield* play.click(HtmlLocator.role("button", { name: "Send test" }));
-          expect(sentTestEndpoint).toBe(epId);
           yield* play.type(HtmlLocator.label("Endpoint URL"), "https://hooks.example.com/new");
           yield* play.click(HtmlLocator.role("button", { name: "Create endpoint" }));
           expect(createdWebhookRequests).toEqual([wsId]);
           yield* play.expect(Locator.text("whsec_synthetic_once_secret")).toHaveCount(1);
 
+          yield* play.click(HtmlLocator.role("button", { name: "Send test" }));
+          expect(sentTestEndpoint).toBe(epId);
+
           yield* play.click(HtmlLocator.role("button", { name: "Delete" }));
           yield* play.click(HtmlLocator.role("button", { name: "Confirm delete" }));
           expect(deletedWebhookId).toBe(epId);
 
-          // 5. Notifications tab: toggles everyPost preference
-          yield* play.click(HtmlLocator.role("tab", { name: "Notifications" }));
-          yield* play.click(
-            HtmlLocator.role("switch", {
-              name: "Receive notices for every workspace post (not only your own)",
-            }),
-          );
-          expect(prefEveryPost).toBe(true);
-
-          // 6. Billing tab: shows localized plan & standing labels (not raw internal enum strings)
+          // 4. Billing tab: shows localized plan & standing labels (not raw internal enum strings)
           yield* play.click(HtmlLocator.role("tab", { name: "Billing" }));
           yield* play.expect(Locator.text("Pro")).toHaveCount(1);
           yield* play.expect(Locator.text("Pay as you go")).toHaveCount(1);
           yield* play.expect(Locator.text("5")).toHaveCount(1);
+          expect(prefEveryPost).toBe(false);
         }).pipe(
           Effect.provide([
             TestHost.layer(),
@@ -620,15 +619,15 @@ describe("SettingsScreen live tabs (General, Members, API keys, Webhooks, Notifi
           const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
           yield* play.expect(HtmlLocator.role("heading", { name: "General" })).toHaveCount(1);
 
-          // Keys tab renders clear permission notice and hides creation form
-          yield* play.click(HtmlLocator.role("tab", { name: "API keys" }));
+          // Unified API tab renders clear permission notice for forbidden Keys section and hides New API key button
+          yield* play.click(HtmlLocator.role("tab", { name: "API" }));
           yield* play
             .expect(Locator.text("You don't have permission to change this setting."))
             .toHaveCount(1);
-          yield* play.expect(HtmlLocator.role("button", { name: "Create key" })).toHaveCount(0);
+          yield* play.expect(HtmlLocator.role("button", { name: "New API key" })).toHaveCount(0);
 
-          // Webhooks tab translates Forbidden + reason:"secondStepRequired" into a high-priority 2FA toast (not generic permission error)
-          yield* play.click(HtmlLocator.role("tab", { name: "Webhooks" }));
+          // Webhooks dialog translates Forbidden + reason:"secondStepRequired" into a high-priority 2FA toast
+          yield* play.click(HtmlLocator.role("button", { name: "New webhook" }));
           yield* play.type(HtmlLocator.label("Endpoint URL"), "https://hooks.example.com/2fa");
           yield* play.click(HtmlLocator.role("button", { name: "Create endpoint" }));
           yield* play
@@ -821,19 +820,21 @@ describe("SettingsScreen live tabs (General, Members, API keys, Webhooks, Notifi
           yield* play.expect(HtmlLocator.role("heading", { name: "General" })).toHaveCount(1);
           yield* play.expect(HtmlLocator.role("main")).toBeFocused();
 
-          // 8. External URL navigation via Router syncs activeTab and resets stale search query
-          yield* play.type(searchInput, "webhooks");
+          // 8. External URL navigation via Router syncs activeTab (including legacy ?view=webhooks -> API) and resets stale search query
+          yield* play.type(searchInput, "billing");
           const router = yield* Router.Router;
           yield* router.push(
             AppRoute.WorkspaceSettings({
               params: { workspace: "studio" },
-              search: { view: "notifications" },
+              search: { view: "webhooks" },
             }),
           );
           yield* TestHost.settle;
-          yield* play.expect(HtmlLocator.role("heading", { name: "Notifications" })).toHaveCount(1);
+          yield* play.expect(HtmlLocator.role("heading", { name: "API" })).toHaveCount(1);
           yield* play.expect(searchInput).toHaveValue("");
-          expect(notificationsReads).toBe(1);
+          expect(keysReads).toBe(1);
+          expect(webhooksReads).toBe(1);
+          expect(notificationsReads).toBe(0);
         }).pipe(
           Effect.provide([
             TestHost.layer(),
@@ -902,6 +903,9 @@ describe("SettingsScreen live tabs (General, Members, API keys, Webhooks, Notifi
 
         yield* Effect.gen(function* () {
           const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
+          // Open personal Notifications inside the two-pane Preferences modal via the Account menu
+          yield* play.click(HtmlLocator.role("button", { name: "Account menu" }));
+          yield* play.click(HtmlLocator.role("menuitem", { name: "Notifications" }));
           const everyPostSwitch = HtmlLocator.role("switch", {
             name: "Receive notices for every workspace post (not only your own)",
           });
@@ -945,7 +949,7 @@ describe("SettingsScreen live tabs (General, Members, API keys, Webhooks, Notifi
         }).pipe(
           Effect.provide([
             TestHost.layer(),
-            Router.memory({ routes: AppRoute, url: "/studio/settings?view=notifications" }),
+            Router.memory({ routes: AppRoute, url: "/studio/posts" }),
             makeSignedInAuthLayer(),
             domains,
           ]),
@@ -1156,6 +1160,7 @@ describe("SettingsScreen live tabs (General, Members, API keys, Webhooks, Notifi
           yield* play.click(HtmlLocator.role("option", { name: "Everyone" }));
           expect(approvals).toBe("always");
 
+          yield* play.click(HtmlLocator.role("button", { name: "New label" }));
           yield* play.type(HtmlLocator.role("textbox", { name: "Launch campaign" }), "Spring");
           yield* play.click(HtmlLocator.role("button", { name: "Add label" }));
           yield* play.expect(Locator.text("Spring")).toHaveCount(1);

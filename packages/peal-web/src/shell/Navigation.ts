@@ -236,17 +236,12 @@ export const DesktopRail = Html.component({
     PickedAccountMenu: ($, { value }) => {
       const closed = $.evolve({ openMenu: "none" });
       if (value === "preferences") {
-        return closed.send(ShellUiProvider, ShellUiMessage.OpenPreferences());
+        return closed.send(ShellUiProvider, ShellUiMessage.OpenPreferences({ tab: "appearance" }));
       }
       if (value === "notifications") {
-        return closed.run(
-          Router.push(
-            AppRoute,
-            AppRoute.WorkspaceSettings({
-              params: { workspace: $.props.workspace },
-              search: { view: "notifications" },
-            }),
-          ).pipe(Command.asNoop),
+        return closed.send(
+          ShellUiProvider,
+          ShellUiMessage.OpenPreferences({ tab: "notifications" }),
         );
       }
       if (value === "sign-out") {
@@ -394,7 +389,7 @@ export const DesktopRail = Html.component({
                     .attr("aria-label", t("nav.workspaceMenu"))
                     .class(
                       cn(
-                        "rounded-control inline-flex h-8 cursor-pointer items-center justify-center gap-0.5 px-1 " +
+                        "group rounded-control relative inline-flex h-8 w-10 cursor-pointer items-center justify-center " +
                           "transition-[background-color,scale] duration-150 ease-[var(--peal-ease-out)] active:scale-[0.96]",
                         model.openMenu === "workspace"
                           ? "bg-surface-active"
@@ -410,7 +405,14 @@ export const DesktopRail = Html.component({
                         "bg-brand text-[10px] font-semibold tracking-tight text-brand-foreground shadow-xs",
                     )
                     .children(workspaceMonogram),
-                  icon(h, ChevronDown, { class: "size-2.5 shrink-0 text-ink-tertiary" }),
+                  icon(h, ChevronDown, {
+                    class: cn(
+                      "text-ink-tertiary absolute right-0.5 size-2.5 shrink-0 transition-opacity duration-150",
+                      model.openMenu === "workspace"
+                        ? "opacity-100"
+                        : "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100",
+                    ),
+                  }),
                 ),
               menu.mounted &&
                 MenuPositioner(h, menu).children(
@@ -888,9 +890,6 @@ const renderSidebarList = <Msg>(
     h.div
       .class("flex min-h-0 flex-1 flex-col overflow-y-auto")
       .children(...visibleGroups.map(renderGroup)),
-    h.div
-      .class("mt-2 shrink-0 border-t-[0.5px] border-hairline pt-2")
-      .children(navRow(sectionSpecById.settings)),
   );
 };
 

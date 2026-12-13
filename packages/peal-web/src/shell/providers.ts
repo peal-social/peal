@@ -137,6 +137,10 @@ export const ThemeProvider = Component.define({
   },
 });
 
+export const PreferencesTabSchema = Schema.Literals(["appearance", "notifications", "interface"]);
+
+export type PreferencesTab = typeof PreferencesTabSchema.Type;
+
 export const ShellUiMessage = UiSchema.TaggedEnum({
   SetMobileDrawerOpen: { open: Schema.Boolean },
   ToggleMobileDrawer: {},
@@ -152,12 +156,16 @@ export const ShellUiMessage = UiSchema.TaggedEnum({
   OpenPalette: {},
   ClosePalette: {},
   TogglePalette: {},
+  OpenHelpMenu: {},
+  CloseHelpMenu: {},
+  ToggleHelpMenu: {},
   OpenShortcuts: {},
   CloseShortcuts: {},
   ToggleShortcuts: {},
   OpenCustomizeSidebar: {},
   CloseCustomizeSidebar: {},
-  OpenPreferences: {},
+  OpenPreferences: { tab: Schema.optionalKey(PreferencesTabSchema) },
+  SetPreferencesTab: { tab: PreferencesTabSchema },
   ClosePreferences: {},
   UpdateSidebarConfig: { config: SidebarConfigSchema },
   ResetSidebarConfig: {},
@@ -172,9 +180,11 @@ const ShellUiModel = Schema.Struct({
   railExpanded: Schema.Boolean,
   paletteOpen: Schema.Boolean,
   paletteOpenSeq: Schema.Finite,
+  helpMenuOpen: Schema.Boolean,
   shortcutsOpen: Schema.Boolean,
   customizeSidebarOpen: Schema.Boolean,
   preferencesOpen: Schema.Boolean,
+  preferencesTab: PreferencesTabSchema,
   sidebarConfig: SidebarConfigSchema,
   collapsedSections: Schema.Array(Schema.String),
 });
@@ -207,12 +217,16 @@ export const ShellUiProvider = Component.define({
       "OpenPalette",
       "ClosePalette",
       "TogglePalette",
+      "OpenHelpMenu",
+      "CloseHelpMenu",
+      "ToggleHelpMenu",
       "OpenShortcuts",
       "CloseShortcuts",
       "ToggleShortcuts",
       "OpenCustomizeSidebar",
       "CloseCustomizeSidebar",
       "OpenPreferences",
+      "SetPreferencesTab",
       "ClosePreferences",
       "UpdateSidebarConfig",
       "ResetSidebarConfig",
@@ -228,9 +242,11 @@ export const ShellUiProvider = Component.define({
     railExpanded: readBooleanStorage(RAIL_EXPANDED_STORAGE_KEY),
     paletteOpen: false,
     paletteOpenSeq: 0,
+    helpMenuOpen: false,
     shortcutsOpen: false,
     customizeSidebarOpen: false,
     preferencesOpen: false,
+    preferencesTab: "appearance",
     sidebarConfig: readSidebarConfig(),
     collapsedSections: [],
   }),
@@ -244,6 +260,7 @@ export const ShellUiProvider = Component.define({
         ...(open
           ? {
               paletteOpen: false,
+              helpMenuOpen: false,
               shortcutsOpen: false,
               customizeSidebarOpen: false,
               preferencesOpen: false,
@@ -264,6 +281,7 @@ export const ShellUiProvider = Component.define({
       $.evolve({
         mobileDrawerOpen: (open) => !open,
         paletteOpen: false,
+        helpMenuOpen: false,
         shortcutsOpen: false,
         customizeSidebarOpen: false,
         preferencesOpen: false,
@@ -381,6 +399,7 @@ export const ShellUiProvider = Component.define({
         paletteOpen: true,
         paletteOpenSeq: (seq) => seq + 1,
         mobileDrawerOpen: false,
+        helpMenuOpen: false,
         shortcutsOpen: false,
         customizeSidebarOpen: false,
         preferencesOpen: false,
@@ -400,6 +419,41 @@ export const ShellUiProvider = Component.define({
             paletteOpen: true,
             paletteOpenSeq: (seq) => seq + 1,
             mobileDrawerOpen: false,
+            helpMenuOpen: false,
+            shortcutsOpen: false,
+            customizeSidebarOpen: false,
+            preferencesOpen: false,
+            desktopSidebarPeeking: false,
+            peekSuppressed: false,
+          }).run(
+            Command.interrupt(DelayPeekHideCommand),
+            Command.interrupt(DelayPeekSuppressionReleaseCommand),
+          ),
+
+    OpenHelpMenu: ($) =>
+      $.evolve({
+        helpMenuOpen: true,
+        paletteOpen: false,
+        mobileDrawerOpen: false,
+        shortcutsOpen: false,
+        customizeSidebarOpen: false,
+        preferencesOpen: false,
+        desktopSidebarPeeking: false,
+        peekSuppressed: false,
+      }).run(
+        Command.interrupt(DelayPeekHideCommand),
+        Command.interrupt(DelayPeekSuppressionReleaseCommand),
+      ),
+
+    CloseHelpMenu: ($) => $.evolve({ helpMenuOpen: false }),
+
+    ToggleHelpMenu: ($) =>
+      $.model.helpMenuOpen
+        ? $.evolve({ helpMenuOpen: false })
+        : $.evolve({
+            helpMenuOpen: true,
+            paletteOpen: false,
+            mobileDrawerOpen: false,
             shortcutsOpen: false,
             customizeSidebarOpen: false,
             preferencesOpen: false,
@@ -414,6 +468,7 @@ export const ShellUiProvider = Component.define({
       $.evolve({
         shortcutsOpen: true,
         paletteOpen: false,
+        helpMenuOpen: false,
         mobileDrawerOpen: false,
         customizeSidebarOpen: false,
         preferencesOpen: false,
@@ -432,6 +487,7 @@ export const ShellUiProvider = Component.define({
         : $.evolve({
             shortcutsOpen: true,
             paletteOpen: false,
+            helpMenuOpen: false,
             mobileDrawerOpen: false,
             customizeSidebarOpen: false,
             preferencesOpen: false,
@@ -446,6 +502,7 @@ export const ShellUiProvider = Component.define({
       $.evolve({
         customizeSidebarOpen: true,
         paletteOpen: false,
+        helpMenuOpen: false,
         shortcutsOpen: false,
         preferencesOpen: false,
         mobileDrawerOpen: false,
@@ -458,10 +515,12 @@ export const ShellUiProvider = Component.define({
 
     CloseCustomizeSidebar: ($) => $.evolve({ customizeSidebarOpen: false }),
 
-    OpenPreferences: ($) =>
+    OpenPreferences: ($, { tab }) =>
       $.evolve({
         preferencesOpen: true,
+        preferencesTab: tab ?? $.model.preferencesTab,
         paletteOpen: false,
+        helpMenuOpen: false,
         shortcutsOpen: false,
         customizeSidebarOpen: false,
         mobileDrawerOpen: false,
@@ -471,6 +530,9 @@ export const ShellUiProvider = Component.define({
         Command.interrupt(DelayPeekHideCommand),
         Command.interrupt(DelayPeekSuppressionReleaseCommand),
       ),
+
+    SetPreferencesTab: ($, { tab }) =>
+      $.model.preferencesTab === tab ? $.model : $.evolve({ preferencesTab: tab }),
 
     ClosePreferences: ($) => $.evolve({ preferencesOpen: false }),
 

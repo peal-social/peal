@@ -3,7 +3,7 @@ import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import { Command, Router, UiSchema } from "effect/ui";
+import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Bell, CheckCheck, Settings } from "lucide";
 import type { Kind } from "peal-domain-notifications/Notice/Kind";
@@ -14,7 +14,7 @@ import { cn } from "#lib/cn";
 import { t } from "#lib/i18n";
 import { icon } from "#lib/icons";
 import { formatDateTime } from "#lib/intl-cache";
-import { AppRoute } from "#routes";
+import { ShellUiMessage, ShellUiProvider } from "#shell/providers";
 import { NotificationsUI } from "#sync/domain";
 import { Button, buttonVariants } from "#ui/button";
 import { Popover, PopoverPopup, PopoverPortal, PopoverPositioner } from "#ui/popover";
@@ -79,7 +79,6 @@ const formatNoticeTime = (utc: DateTime.Utc): string => formatDateTime(DateTime.
 
 const FeedProps = Schema.Struct({
   userId: UserId,
-  workspace: Schema.String,
 });
 
 const FeedMsg = UiSchema.TaggedEnum({
@@ -145,14 +144,9 @@ const NotificationsFeed = Html.component({
     Settled: ($) => $.evolve({ busy: false }),
 
     OpenedSettings: ($) =>
-      $.emit(FeedEvents.Closed()).run(
-        Router.push(
-          AppRoute,
-          AppRoute.WorkspaceSettings({
-            params: { workspace: $.props.workspace },
-            search: { view: "notifications" },
-          }),
-        ).pipe(Command.asNoop),
+      $.emit(FeedEvents.Closed()).send(
+        ShellUiProvider,
+        ShellUiMessage.OpenPreferences({ tab: "notifications" }),
       ),
   },
   view: (h, model) => {
@@ -366,7 +360,6 @@ const SignedInNotificationsPopover = Html.component({
                       key: "notifications-feed",
                       props: {
                         userId: h.props.userId,
-                        workspace: h.props.workspace,
                       },
                       onEmit: {
                         Closed: () => PopoverMsg.SetOpen({ open: false }),

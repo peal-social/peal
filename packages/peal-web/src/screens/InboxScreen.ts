@@ -73,6 +73,7 @@ import {
   type GroupSpec,
   type SortSpec,
 } from "#collection/model";
+import { collectionShortcuts } from "#collection/selection";
 import { SplitInspector } from "#collection/SplitInspector";
 import { cn } from "#lib/cn";
 import { t, type MessageKey } from "#lib/i18n";
@@ -2691,23 +2692,17 @@ export const InboxScreen = Html.component({
     },
   },
   subscriptions: ({ model }) => [
-    HtmlSubscription.keySequences(
-      [
-        { key: "j", message: InboxScreenMsg.SteppedRow({ delta: 1 }) },
-        { key: "k", message: InboxScreenMsg.SteppedRow({ delta: -1 }) },
-        { key: "o", message: InboxScreenMsg.OpenedActiveRowInspector() },
-        { key: "f", message: InboxScreenMsg.SetFilterOpen({ open: true }) },
-        {
-          key: "i",
-          mod: true,
-          whileModal: model.inspectorOpen && !model.filterOpen && !model.displayOpen,
-          whileTyping: true,
-          message: InboxScreenMsg.ToggledInspector(),
-        },
+    HtmlSubscription.shortcuts(
+      collectionShortcuts<typeof InboxScreenMsg.Type>({
+        onStep: (delta) => InboxScreenMsg.SteppedRow({ delta }),
+        onOpenDetails: InboxScreenMsg.OpenedActiveRowInspector(),
+        onFilter: InboxScreenMsg.SetFilterOpen({ open: true }),
+        onToggleInspector: InboxScreenMsg.ToggledInspector(),
+        inspectorWhileModal: model.inspectorOpen && !model.filterOpen && !model.displayOpen,
         ...(model.inspectorOpen && !model.filterOpen && !model.displayOpen
-          ? [{ key: "Escape", message: InboxScreenMsg.PressedEscape() }]
-          : []),
-      ],
+          ? { onEscape: InboxScreenMsg.PressedEscape() }
+          : {}),
+      }),
       { preventDefault: true },
     ),
   ],

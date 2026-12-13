@@ -4,8 +4,9 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
-import { Router, UiSchema } from "effect/ui";
+import { Query, Router, UiSchema } from "effect/ui";
 import { Html, HtmlSubscription } from "effect/ui/html";
 import {
   HtmlLocator,
@@ -15,6 +16,7 @@ import {
   TestMediaQueries,
 } from "effect/ui/html/testing";
 import { Locator, TestHost } from "effect/ui/testing";
+import { MemberApi as NotificationsApi } from "peal-domain-notifications/MemberApi.api";
 import { NoticeId } from "peal-domain-notifications/Notice/Notice.id";
 import { PostId } from "peal-domain-shared/Post.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
@@ -27,14 +29,13 @@ import { DESKTOP_SIDEBAR_QUERY, SidebarDrawerTrigger } from "../src/shell/Naviga
 import { ShellUiProvider, ThemeProvider } from "../src/shell/providers.ts";
 import {
   DEFAULT_SIDEBAR_CONFIG,
-  moveSidebarGroupTo,
-  moveSidebarItemTo,
+  moveSidebarItemInGroup,
   normalizeSidebarConfig,
   setSidebarItemVisible,
-  stepSidebarGroup,
-  stepSidebarItem,
+  stepSidebarItemInGroup,
 } from "../src/shell/sections.ts";
 import { OfflineConnectCommandsLayer } from "../src/sync/connect.ts";
+import { NotificationsUI } from "../src/sync/domain.ts";
 import {
   DefaultTestWorkspaceDomainsLayer,
   makeTestWorkspaceDomainsLayer,
@@ -47,10 +48,30 @@ import {
   DialogViewport,
 } from "../src/ui/dialog.ts";
 import { ResizeHandleSurface } from "../src/ui/resize-handle.ts";
+import { PealToastViewport, ToastProvider } from "../src/ui/toast.ts";
 
 const DefaultTestDomainsAndConnectLayer = Layer.merge(
   DefaultTestWorkspaceDomainsLayer,
   OfflineConnectCommandsLayer,
+);
+
+const StubNotificationsUiLayer = Layer.merge(
+  Query.layer(),
+  NotificationsUI.layer.pipe(
+    Layer.provide(
+      Layer.succeed(NotificationsApi.Client, {
+        Choices: {
+          snapshot: () => Effect.succeed({ state: null, cursor: 0 }),
+          watch: () => Stream.never,
+        },
+        ChoosePreferences: () => Effect.die("unused in shell test"),
+        List: () => Effect.succeed({ entries: [], more: false, cursor: null }),
+        Unread: () => Effect.succeed({ count: 0 }),
+        MarkRead: () => Effect.undefined,
+        MarkAllRead: () => Effect.undefined,
+      } as never),
+    ),
+  ),
 );
 
 const SignedInTestAuthLayer = Layer.merge(
@@ -311,7 +332,7 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
         yield* play.expect(HtmlLocator.role("menuitem", { name: "Notifications" })).toHaveCount(1);
         yield* play.expect(HtmlLocator.role("menuitem", { name: "Sign out" })).toHaveCount(1);
 
-        // Clicking Preferences opens the compact Preferences dialog (Appearance + Sidebar + Shortcuts)
+        // Clicking Preferences opens the two-pane Preferences modal (Appearance, Notifications, Interface)
         yield* play.click(HtmlLocator.role("menuitem", { name: "Preferences" }));
         yield* play.expect(HtmlLocator.role("dialog", { name: "Preferences" })).toHaveCount(1);
         const lightPrefBtn = HtmlLocator.role("button", { name: "Light" });
@@ -320,7 +341,7 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
         yield* play.expect(lightPrefBtn).toHaveAttribute("aria-pressed", "true");
         yield* play.click(darkPrefBtn);
         yield* play.expect(darkPrefBtn).toHaveAttribute("aria-pressed", "true");
-        yield* play.click(HtmlLocator.role("button", { name: "Done" }));
+        yield* play.click(HtmlLocator.role("button", { name: "Close" }));
         yield* play.expect(HtmlLocator.role("dialog", { name: "Preferences" })).toHaveCount(0);
 
         // Bottom Peal logo opens Help & resources (Docs, Support, Keyboard shortcuts, Status, Discord, Changelog) with no Sign out
@@ -348,19 +369,49 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
         yield* play
           .expect(HtmlLocator.role("dialog", { name: "Keyboard shortcuts" }))
           .toHaveCount(1);
+        // Live search inside the floating right-hand Keyboard shortcuts sheet filters rows cleanly
+        yield* play.type(HtmlLocator.role("searchbox", { name: "Search shortcuts" }), "Select all");
+        yield* play.expect(Locator.text("Select all")).toHaveCount(1);
+        yield* play.expect(Locator.text("Month view")).toHaveCount(0);
         yield* play.click(HtmlLocator.role("button", { name: "Close" }));
         yield* play
           .expect(HtmlLocator.role("dialog", { name: "Keyboard shortcuts" }))
           .toHaveCount(0);
 
-        // Account menu -> Notifications deep-links directly into Settings Notifications tab
+        // `?` opens the Help & resources dialog (not Shortcuts directly), and its Keyboard shortcuts button opens the floating sheet
+        yield* play.press("?");
+        yield* play.expect(HtmlLocator.role("dialog", { name: "Help & resources" })).toHaveCount(1);
+        yield* play.click(HtmlLocator.role("button", { name: /Keyboard shortcuts/u }));
+        yield* play.expect(HtmlLocator.role("dialog", { name: "Help & resources" })).toHaveCount(0);
+        yield* play
+          .expect(HtmlLocator.role("dialog", { name: "Keyboard shortcuts" }))
+          .toHaveCount(1);
+        yield* play.click(HtmlLocator.role("button", { name: "Close" }));
+
+        // Account menu -> Notifications opens Preferences modal directly on the Notifications pane
         yield* play.click(accountButton);
         yield* play.click(HtmlLocator.role("menuitem", { name: "Notifications" }));
+        yield* play.expect(HtmlLocator.role("dialog", { name: "Preferences" })).toHaveCount(1);
         yield* play
-          .expect(HtmlLocator.role("heading", { name: "Notifications" }))
-          .toHaveText("Notifications");
-        yield* play.click(HtmlLocator.role("link", { name: "Back to app" }));
-        yield* play.expect(HtmlLocator.role("heading", { name: "Posts" })).toHaveText("Posts");
+          .expect(
+            Locator.inside(
+              HtmlLocator.role("dialog", { name: "Preferences" }),
+              HtmlLocator.role("heading", { name: "Notifications" }),
+            ),
+          )
+          .toHaveCount(1);
+        yield* play.click(HtmlLocator.role("button", { name: "Close" }));
+        yield* play.expect(HtmlLocator.role("dialog", { name: "Preferences" })).toHaveCount(0);
+
+        // Sidebar omits the old bottom pinned Settings link (Workspace settings lives in the top workspace menu)
+        yield* play
+          .expect(
+            Locator.inside(
+              HtmlLocator.role("navigation", { name: "Workspace navigation" }),
+              HtmlLocator.role("link", { name: "Settings" }),
+            ),
+          )
+          .toHaveCount(0);
 
         // Workspace switcher menu keeps only Workspace settings & Switch workspace
         yield* play.click(HtmlLocator.role("button", { name: "Workspace menu" }));
@@ -472,22 +523,30 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
           init: () => null,
           update: ($) => $.model,
           view: (h) =>
-            ThemeProvider(h, {
-              key: "theme",
-              view: () =>
-                ShellUiProvider(h, {
-                  key: "shell-ui",
+            ToastProvider(h, {
+              key: "toast",
+              props: { timeout: 4000, limit: 3 },
+              view: (tp) =>
+                ThemeProvider(h, {
+                  key: "theme",
                   view: () =>
-                    AppShell(h, {
-                      key: "shell",
-                      props: {
-                        workspace: "studio",
-                        activeSection: "posts",
-                        unreadInbox: false,
-                      },
-                      slots: {
-                        main: ModalCanvas(h, { key: "canvas" }),
-                      },
+                    ShellUiProvider(h, {
+                      key: "shell-ui",
+                      view: () =>
+                        h.div.children(
+                          AppShell(h, {
+                            key: "shell",
+                            props: {
+                              workspace: "studio",
+                              activeSection: "posts",
+                              unreadInbox: false,
+                            },
+                            slots: {
+                              main: ModalCanvas(h, { key: "canvas" }),
+                            },
+                          }),
+                          PealToastViewport(h, tp),
+                        ),
                     }),
                 }),
             }),
@@ -531,6 +590,7 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
         Effect.provide([
           TestHost.layer(),
           Router.memory({ routes: AppRoute, url: "/studio/posts" }),
+          StubNotificationsUiLayer,
         ]),
       ),
   );
@@ -565,25 +625,33 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
           init: () => null,
           update: ($) => $.model,
           view: (h) =>
-            ThemeProvider(h, {
-              key: "theme",
-              view: () =>
-                AuthProvider(h, {
-                  key: "auth",
+            ToastProvider(h, {
+              key: "toast",
+              props: { timeout: 4000, limit: 3 },
+              view: (tp) =>
+                ThemeProvider(h, {
+                  key: "theme",
                   view: () =>
-                    ShellUiProvider(h, {
-                      key: "shell-ui",
+                    AuthProvider(h, {
+                      key: "auth",
                       view: () =>
-                        AppShell(h, {
-                          key: "shell",
-                          props: {
-                            workspace: "studio",
-                            activeSection: "posts",
-                            unreadInbox: false,
-                          },
-                          slots: {
-                            main: SpyCanvas(h, { key: "spy" }),
-                          },
+                        ShellUiProvider(h, {
+                          key: "shell-ui",
+                          view: () =>
+                            h.div.children(
+                              AppShell(h, {
+                                key: "shell",
+                                props: {
+                                  workspace: "studio",
+                                  activeSection: "posts",
+                                  unreadInbox: false,
+                                },
+                                slots: {
+                                  main: SpyCanvas(h, { key: "spy" }),
+                                },
+                              }),
+                              PealToastViewport(h, tp),
+                            ),
                         }),
                     }),
                 }),
@@ -599,20 +667,14 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
         yield* play.type(input, "inbox");
         yield* play.press("k", { meta: true });
 
-        // `?` while typing is ignored; `?` and `Cmd+/` open/close Keyboard Shortcuts cleanly
+        // `?` while typing is ignored; `?` toggles Help & resources and `Cmd+/` toggles floating Keyboard shortcuts
         yield* play.press("?", { editable: true });
         yield* play.expectIgnored();
-        yield* play
-          .expect(HtmlLocator.role("dialog", { name: "Keyboard shortcuts" }))
-          .toHaveCount(0);
+        yield* play.expect(HtmlLocator.role("dialog", { name: "Help & resources" })).toHaveCount(0);
         yield* play.press("?");
-        yield* play
-          .expect(HtmlLocator.role("dialog", { name: "Keyboard shortcuts" }))
-          .toHaveCount(1);
+        yield* play.expect(HtmlLocator.role("dialog", { name: "Help & resources" })).toHaveCount(1);
         yield* play.press("?", { modal: true });
-        yield* play
-          .expect(HtmlLocator.role("dialog", { name: "Keyboard shortcuts" }))
-          .toHaveCount(0);
+        yield* play.expect(HtmlLocator.role("dialog", { name: "Help & resources" })).toHaveCount(0);
         yield* play.press("/", { meta: true });
         yield* play
           .expect(HtmlLocator.role("dialog", { name: "Keyboard shortcuts" }))
@@ -676,26 +738,15 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
           .expect(HtmlLocator.role("dialog", { name: "Customize sidebar" }))
           .toHaveCount(1);
 
-        // Step Home down into Content (emptying Overview), then step it right back up into empty Overview
-        yield* play.click(HtmlLocator.role("button", { name: "Move Home down" }));
-        yield* play.expect(Locator.text("Drag an item here")).toHaveCount(1);
-        yield* play.click(HtmlLocator.role("button", { name: "Move Home up" }));
-        yield* play.expect(Locator.text("Drag an item here")).toHaveCount(0);
-
-        // Move Overview section down -> Overview collapsible section header renders in sidebar
-        yield* play.click(HtmlLocator.role("button", { name: "Move Overview section down" }));
+        // Customize sidebar removes all up/down arrow buttons and uses "Don't show"
+        yield* play.expect(HtmlLocator.role("button", { name: "Move Home down" })).toHaveCount(0);
         yield* play
-          .expect(
-            Locator.inside(
-              HtmlLocator.role("navigation", { name: "Workspace navigation" }),
-              HtmlLocator.role("button", { name: "Overview" }),
-            ),
-          )
-          .toHaveCount(1);
+          .expect(HtmlLocator.role("button", { name: "Move Overview section down" }))
+          .toHaveCount(0);
 
-        // Toggle visibility via Select -> hides Analytics from sidebar; hiding 7 items guards last visible item
+        // Toggle visibility via Select -> "Don't show" hides Analytics from sidebar; hiding 7 items guards last visible item
         yield* play.click(HtmlLocator.role("combobox", { name: "Visibility for Analytics" }));
-        yield* play.click(HtmlLocator.role("option", { name: "Hide" }));
+        yield* play.click(HtmlLocator.role("option", { name: "Don't show" }));
         yield* play
           .expect(
             Locator.inside(
@@ -706,7 +757,7 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
           .toHaveCount(0);
         for (const name of ["Home", "Blogs", "Media", "Connections", "Ads", "Automations"]) {
           yield* play.click(HtmlLocator.role("combobox", { name: `Visibility for ${name}` }));
-          yield* play.click(HtmlLocator.role("option", { name: "Hide" }));
+          yield* play.click(HtmlLocator.role("option", { name: "Don't show" }));
         }
         yield* play
           .expect(HtmlLocator.role("combobox", { name: "Visibility for Posts" }))
@@ -775,6 +826,7 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
           TestHost.layer(),
           Router.memory({ routes: AppRoute, url: "/studio/posts" }),
           OfflineAuthCommandsLayer,
+          StubNotificationsUiLayer,
         ]),
       ),
   );
@@ -816,23 +868,31 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
           init: () => null,
           update: ($) => $.model,
           view: (h) =>
-            ThemeProvider(h, {
-              key: "theme",
-              view: () =>
-                AuthProvider(h, {
-                  key: "auth",
+            ToastProvider(h, {
+              key: "toast",
+              props: { timeout: 4000, limit: 3 },
+              view: (tp) =>
+                ThemeProvider(h, {
+                  key: "theme",
                   view: () =>
-                    ShellUiProvider(h, {
-                      key: "shell-ui",
+                    AuthProvider(h, {
+                      key: "auth",
                       view: () =>
-                        AppShell(h, {
-                          key: "shell",
-                          props: {
-                            workspace: "studio",
-                            activeSection: "posts",
-                            unreadInbox: false,
-                          },
-                          slots: { main: EscapeCanvas(h, { key: "esc-canvas" }) },
+                        ShellUiProvider(h, {
+                          key: "shell-ui",
+                          view: () =>
+                            h.div.children(
+                              AppShell(h, {
+                                key: "shell",
+                                props: {
+                                  workspace: "studio",
+                                  activeSection: "posts",
+                                  unreadInbox: false,
+                                },
+                                slots: { main: EscapeCanvas(h, { key: "esc-canvas" }) },
+                              }),
+                              PealToastViewport(h, tp),
+                            ),
                         }),
                     }),
                 }),
@@ -932,6 +992,7 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
           TestGlobalEvents.layer,
           Router.memory({ routes: AppRoute, url: "/studio/posts" }),
           OfflineAuthCommandsLayer,
+          StubNotificationsUiLayer,
         ]),
       ),
   );
@@ -1153,28 +1214,32 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
         hidden: ["ads"],
       }),
     ).toEqual({
-      groupOrder: ["growth", "content", "overview"],
+      groupOrder: ["overview", "content", "growth"],
       overview: ["home"],
-      content: ["media", "blogs"],
-      growth: ["posts", "channels", "analytics", "ads", "automations"],
+      content: ["media", "posts", "blogs"],
+      growth: ["channels", "analytics", "ads", "automations"],
       hidden: ["ads"],
     });
 
-    // Stepping & moving groups reorders across Overview / Content / Growth & Ops
-    const steppedGroup = stepSidebarGroup(DEFAULT_SIDEBAR_CONFIG, "overview", 1);
-    expect(steppedGroup.groupOrder).toEqual(["content", "overview", "growth"]);
-    const movedGroup = moveSidebarGroupTo(DEFAULT_SIDEBAR_CONFIG, "growth", "overview");
-    expect(movedGroup.groupOrder).toEqual(["growth", "overview", "content"]);
+    // Stepping & dragging reorders strictly within an item's own category (never crossing categories)
+    const steppedInContent = stepSidebarItemInGroup(DEFAULT_SIDEBAR_CONFIG, "posts", 1);
+    expect(steppedInContent.content).toEqual(["blogs", "posts", "media"]);
+    expect(stepSidebarItemInGroup(DEFAULT_SIDEBAR_CONFIG, "home", 1)).toEqual(
+      DEFAULT_SIDEBAR_CONFIG,
+    );
 
-    // Stepping crosses group boundary seamlessly
-    const crossed = stepSidebarItem(DEFAULT_SIDEBAR_CONFIG, "home", 1);
-    expect(crossed.overview).toEqual([]);
-    expect(crossed.content).toEqual(["home", "posts", "blogs", "media"]);
-
-    // Direct drag-drop moves an item across groups at exact index
-    const moved = moveSidebarItemTo(DEFAULT_SIDEBAR_CONFIG, "analytics", "overview", 0);
-    expect(moved.overview).toEqual(["analytics", "home"]);
-    expect(moved.growth).toEqual(["channels", "ads", "automations"]);
+    const movedInGrowth = moveSidebarItemInGroup(
+      DEFAULT_SIDEBAR_CONFIG,
+      "automations",
+      "growth",
+      0,
+    );
+    expect(movedInGrowth.growth).toEqual(["automations", "channels", "analytics", "ads"]);
+    expect(movedInGrowth.content).toEqual(DEFAULT_SIDEBAR_CONFIG.content);
+    // Cross-category drop is strictly rejected
+    expect(moveSidebarItemInGroup(DEFAULT_SIDEBAR_CONFIG, "automations", "content", 0)).toEqual(
+      DEFAULT_SIDEBAR_CONFIG,
+    );
 
     // Guard prevents hiding the last visible destination
     let cfg = DEFAULT_SIDEBAR_CONFIG;

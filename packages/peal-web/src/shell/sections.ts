@@ -1,3 +1,4 @@
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import {
   BarChart3,
@@ -124,11 +125,11 @@ export const workspaceSections: ReadonlyArray<WorkspaceSectionSpec> = [
   {
     section: "settings",
     group: "footer",
-    inHomeSidebar: true,
+    inHomeSidebar: false,
     labelKey: "nav.settings",
     iconNode: Settings,
     shortcutKey: "s",
-    keywords: "settings workspace publishing billing members audit log",
+    keywords: "settings workspace publishing billing members api webhooks audit log",
   },
 ];
 
@@ -187,7 +188,6 @@ export const RawSidebarConfigSchema = Schema.Struct({
 });
 export type RawSidebarConfig = typeof RawSidebarConfigSchema.Type;
 
-const isSidebarGroupId = Schema.is(SidebarGroupIdSchema);
 const isSidebarSectionId = Schema.is(SidebarSectionIdSchema);
 const isJsonArray = Schema.is(Schema.Array(Schema.Json));
 
@@ -197,6 +197,17 @@ export const DEFAULT_SIDEBAR_CONFIG: SidebarConfig = {
   content: ["posts", "blogs", "media"],
   growth: ["channels", "analytics", "ads", "automations"],
   hidden: [],
+};
+
+const canonicalGroupOfItem: Readonly<Record<SidebarSectionId, SidebarGroupId>> = {
+  home: "overview",
+  posts: "content",
+  blogs: "content",
+  media: "content",
+  channels: "growth",
+  analytics: "growth",
+  ads: "growth",
+  automations: "growth",
 };
 
 const sidebarGroupLabelKeys: Readonly<Record<SidebarGroupId, MessageKey>> = {
@@ -209,11 +220,9 @@ export const sidebarGroupLabelKey = (group: SidebarGroupId): MessageKey =>
   sidebarGroupLabelKeys[group];
 
 /**
- * Self-healing normalization for persisted sidebar layouts: legacy pre-v2
- * `personal`/`workspace` layouts adopt the current 3-group default order
- * while preserving user-hidden destinations; current layouts guarantee all
- * three groups appear once, every Home destination appears once, and at least
- * one destination remains visible.
+ * Self-healing normalization for persisted sidebar layouts: keeps every item
+ * locked to its canonical category (`overview`, `content`, `growth`) while
+ * preserving user intra-category ordering and hidden visibility guards.
  */
 export const normalizeSidebarConfig = (raw: RawSidebarConfig | null | undefined): SidebarConfig => {
   if (raw === null || raw === undefined) {
@@ -228,79 +237,45 @@ export const normalizeSidebarConfig = (raw: RawSidebarConfig | null | undefined)
       }
     }
   }
-  // Keep at least one Home destination visible so the user can never lock out the sidebar.
   if (hidden.length >= SIDEBAR_SECTION_IDS.length) {
     hidden.pop();
   }
 
-  const hasCurrentGroups =
-    raw.overview !== undefined || raw.content !== undefined || raw.growth !== undefined;
-  if (!hasCurrentGroups) {
-    return {
-      ...DEFAULT_SIDEBAR_CONFIG,
-      hidden,
-    };
-  }
-
-  const rawOrder = isJsonArray(raw.groupOrder) ? raw.groupOrder : [];
-  const groupOrder: Array<SidebarGroupId> = [];
-  for (const entry of rawOrder) {
-    if (isSidebarGroupId(entry) && !groupOrder.includes(entry)) {
-      groupOrder.push(entry);
-    }
-  }
-  for (const fallback of DEFAULT_SIDEBAR_CONFIG.groupOrder) {
-    if (!groupOrder.includes(fallback)) {
-      groupOrder.push(fallback);
-    }
-  }
-
-  const seen = new Set<SidebarSectionId>();
-  const overview: Array<SidebarSectionId> = [];
-  const content: Array<SidebarSectionId> = [];
-  const growth: Array<SidebarSectionId> = [];
-
-  const collect = (source: Schema.Json | undefined, target: Array<SidebarSectionId>) => {
-    if (!isJsonArray(source)) {
-      return;
-    }
-    for (const entry of source) {
-      if (isSidebarSectionId(entry) && !seen.has(entry)) {
-        seen.add(entry);
-        target.push(entry);
+  const collectForGroup = (
+    group: SidebarGroupId,
+    source: Schema.Json | undefined,
+  ): Array<SidebarSectionId> => {
+    const out: Array<SidebarSectionId> = [];
+    if (isJsonArray(source)) {
+      for (const entry of source) {
+        const decoded = Schema.decodeUnknownOption(SidebarSectionIdSchema)(entry);
+        if (
+          Option.isSome(decoded) &&
+          canonicalGroupOfItem[decoded.value] === group &&
+          !out.includes(decoded.value)
+        ) {
+          out.push(decoded.value);
+        }
       }
     }
+    for (const id of DEFAULT_SIDEBAR_CONFIG[group]) {
+      if (!out.includes(id)) {
+        out.push(id);
+      }
+    }
+    return out;
   };
 
-  collect(raw.overview, overview);
-  collect(raw.content, content);
-  collect(raw.growth, growth);
-
-  for (const id of DEFAULT_SIDEBAR_CONFIG.overview) {
-    if (!seen.has(id)) {
-      seen.add(id);
-      overview.push(id);
-    }
-  }
-  for (const id of DEFAULT_SIDEBAR_CONFIG.content) {
-    if (!seen.has(id)) {
-      seen.add(id);
-      content.push(id);
-    }
-  }
-  for (const id of DEFAULT_SIDEBAR_CONFIG.growth) {
-    if (!seen.has(id)) {
-      seen.add(id);
-      growth.push(id);
-    }
-  }
-
-  return { groupOrder, overview, content, growth, hidden };
+  return {
+    groupOrder: [...DEFAULT_SIDEBAR_CONFIG.groupOrder],
+    overview: collectForGroup("overview", raw.overview),
+    content: collectForGroup("content", raw.content),
+    growth: collectForGroup("growth", raw.growth),
+    hidden,
+  };
 };
 
 export const isDefaultSidebarConfig = (config: SidebarConfig): boolean =>
-  config.groupOrder.length === DEFAULT_SIDEBAR_CONFIG.groupOrder.length &&
-  config.groupOrder.every((g, i) => g === DEFAULT_SIDEBAR_CONFIG.groupOrder[i]) &&
   config.overview.length === DEFAULT_SIDEBAR_CONFIG.overview.length &&
   config.overview.every((id, i) => id === DEFAULT_SIDEBAR_CONFIG.overview[i]) &&
   config.content.length === DEFAULT_SIDEBAR_CONFIG.content.length &&
@@ -309,105 +284,46 @@ export const isDefaultSidebarConfig = (config: SidebarConfig): boolean =>
   config.growth.every((id, i) => id === DEFAULT_SIDEBAR_CONFIG.growth[i]) &&
   config.hidden.length === 0;
 
-export const stepSidebarGroup = (
-  config: SidebarConfig,
-  group: SidebarGroupId,
-  delta: -1 | 1,
-): SidebarConfig => {
-  const index = config.groupOrder.indexOf(group);
-  if (index === -1) {
-    return config;
-  }
-  const targetIndex = index + delta;
-  if (targetIndex < 0 || targetIndex >= config.groupOrder.length) {
-    return config;
-  }
-  const nextOrder = [...config.groupOrder];
-  const [moved] = nextOrder.splice(index, 1);
-  if (moved === undefined) {
-    return config;
-  }
-  nextOrder.splice(targetIndex, 0, moved);
-  return { ...config, groupOrder: nextOrder };
-};
-
-export const moveSidebarGroupTo = (
-  config: SidebarConfig,
-  draggedGroup: SidebarGroupId,
-  targetGroup: SidebarGroupId,
-): SidebarConfig => {
-  if (draggedGroup === targetGroup) {
-    return config;
-  }
-  const nextOrder = config.groupOrder.filter((g) => g !== draggedGroup);
-  const targetIdx = nextOrder.indexOf(targetGroup);
-  if (targetIdx === -1) {
-    return config;
-  }
-  nextOrder.splice(targetIdx, 0, draggedGroup);
-  return { ...config, groupOrder: nextOrder };
-};
-
 /**
- * Moves a sidebar item to a specific group and index (supports both intra-group
- * reordering and dragging items across Overview, Content, and Growth & Ops).
+ * Reorders an item strictly within its own category (Overview, Content, or
+ * Growth & Ops). Cross-category moves are ignored so items never drift out of
+ * their semantic group.
  */
-export const moveSidebarItemTo = (
+export const moveSidebarItemInGroup = (
   config: SidebarConfig,
   itemId: SidebarSectionId,
   targetGroup: SidebarGroupId,
   targetIndex: number,
 ): SidebarConfig => {
-  const overview = config.overview.filter((id) => id !== itemId);
-  const content = config.content.filter((id) => id !== itemId);
-  const growth = config.growth.filter((id) => id !== itemId);
-  const groupLists: Readonly<Record<SidebarGroupId, Array<SidebarSectionId>>> = {
-    overview,
-    content,
-    growth,
-  };
-  const targetList = groupLists[targetGroup];
-  const clamped = Math.max(0, Math.min(targetList.length, targetIndex));
-  targetList.splice(clamped, 0, itemId);
-  return { ...config, overview, content, growth };
+  const ownGroup = canonicalGroupOfItem[itemId];
+  if (ownGroup !== targetGroup) {
+    return config;
+  }
+  const current = config[ownGroup].filter((id) => id !== itemId);
+  const clamped = Math.max(0, Math.min(current.length, targetIndex));
+  current.splice(clamped, 0, itemId);
+  return { ...config, [ownGroup]: current };
 };
 
 /**
- * Steps a sidebar item up (`-1`) or down (`1`) across the ordered sidebar
- * groups, seamlessly crossing group boundaries at edges.
+ * Steps a sidebar item up (`-1`) or down (`1`) within its own category only.
  */
-export const stepSidebarItem = (
+export const stepSidebarItemInGroup = (
   config: SidebarConfig,
   itemId: SidebarSectionId,
   delta: -1 | 1,
 ): SidebarConfig => {
-  const groups = config.groupOrder;
-  for (let groupIdx = 0; groupIdx < groups.length; groupIdx++) {
-    const groupId = groups[groupIdx];
-    if (groupId === undefined) {
-      continue;
-    }
-    const items = config[groupId];
-    const itemIdx = items.indexOf(itemId);
-    if (itemIdx === -1) {
-      continue;
-    }
-    const nextIdx = itemIdx + delta;
-    if (nextIdx >= 0 && nextIdx < items.length) {
-      return moveSidebarItemTo(config, itemId, groupId, nextIdx);
-    }
-    const neighborGroup = groups[groupIdx + delta];
-    if (neighborGroup === undefined) {
-      return config;
-    }
-    return moveSidebarItemTo(
-      config,
-      itemId,
-      neighborGroup,
-      delta === 1 ? 0 : config[neighborGroup].length,
-    );
+  const ownGroup = canonicalGroupOfItem[itemId];
+  const items = config[ownGroup];
+  const index = items.indexOf(itemId);
+  if (index === -1) {
+    return config;
   }
-  return config;
+  const nextIndex = index + delta;
+  if (nextIndex < 0 || nextIndex >= items.length) {
+    return config;
+  }
+  return moveSidebarItemInGroup(config, itemId, ownGroup, nextIndex);
 };
 
 export const setSidebarItemVisible = (

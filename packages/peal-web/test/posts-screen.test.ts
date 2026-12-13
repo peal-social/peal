@@ -424,6 +424,16 @@ describe("peal-web WorkspaceGate and live PostsScreen", () => {
             .expect(HtmlLocator.role("button", { name: /Page two architecture deep dive/u }))
             .toHaveCount(1);
 
+          // 2b. Unified Collection keyboard shortcuts: Cmd+A selects all visible rows, Esc clears, Shift+ArrowDown extends range
+          yield* play.press("a", { meta: true });
+          yield* play.expect(HtmlLocator.role("region", { name: "2 selected" })).toHaveCount(1);
+          yield* play.press("Escape");
+          yield* play.expect(HtmlLocator.role("region", { name: "2 selected" })).toHaveCount(0);
+          yield* play.press("ArrowDown", { shift: true });
+          yield* play.expect(HtmlLocator.role("region", { name: "2 selected" })).toHaveCount(1);
+          yield* play.press("Escape");
+          yield* play.expect(HtmlLocator.role("region", { name: "2 selected" })).toHaveCount(0);
+
           // 3. Clicking a row opens SplitInspector showing full PublishingUI.Details body + Approve action
           yield* play.click(
             HtmlLocator.role("button", { name: /Autumn product drop announcement/u }),

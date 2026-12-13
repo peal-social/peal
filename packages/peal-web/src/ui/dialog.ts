@@ -30,18 +30,20 @@ export const DialogBackdrop = <Msg>(
     ),
   );
 
+const viewportAlignClass = {
+  center: "items-center",
+  top: "items-start pt-[13vh]",
+  right: "items-stretch justify-end p-2",
+} as const;
+
 export const DialogViewport = <Msg>(
   h: Html.H<Msg>,
   dialog: DialogParts,
-  options: ClassOption & { readonly align?: "center" | "top" | undefined } = {},
+  options: ClassOption & { readonly align?: keyof typeof viewportAlignClass | undefined } = {},
 ) =>
   dialog.viewport(
     h.div.class(
-      cn(
-        dialogViewportClass,
-        options.align === "top" ? "items-start pt-[13vh]" : "items-center",
-        options.class,
-      ),
+      cn(dialogViewportClass, viewportAlignClass[options.align ?? "center"], options.class),
     ),
   );
 
@@ -50,6 +52,11 @@ const popupVariants = {
     "my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-[480px] overflow-y-auto overscroll-contain p-5 shadow-palette",
   /** Top-anchored floating Command Palette surface (720px wide, 450px max-h) */
   palette: "w-full max-w-[720px] max-h-[450px] overflow-hidden p-0 shadow-palette",
+  /** Right-hand floating sheet (360px wide, full height inset 8px) */
+  "sheet-right":
+    "flex h-full max-h-[calc(100dvh-1rem)] w-[360px] max-w-[calc(100vw-1rem)] flex-col overflow-hidden p-0 shadow-palette " +
+    "data-[starting-style]:translate-x-3 data-[ending-style]:translate-x-3 " +
+    "data-[starting-style]:scale-100 data-[ending-style]:scale-100",
 } as const;
 
 export type DialogPopupVariant = keyof typeof popupVariants;

@@ -5,6 +5,7 @@ import { t } from "#lib/i18n";
 import { WorkspaceSectionSchema } from "#routes";
 import { CommandPaletteIsland } from "#shell/CommandPalette";
 import { CustomizeSidebarDialog } from "#shell/CustomizeSidebarDialog";
+import { HelpDialog } from "#shell/HelpDialog";
 import {
   DesktopRail,
   DesktopSidebar,
@@ -94,6 +95,7 @@ export const AppShell = Html.component({
         },
       }),
       ShortcutSheet(h, { key: "shortcut-sheet" }),
+      HelpDialog(h, { key: "help-dialog", props: { workspace: h.props.workspace } }),
       CustomizeSidebarDialog(h, { key: "customize-sidebar-dialog" }),
       PreferencesDialog(h, { key: "preferences-dialog" }),
       isSettingsMode

@@ -216,6 +216,7 @@ export interface CollectionListOptions<T, Msg> {
   readonly onQuickAddInGroup?: ((groupId: string) => Msg) | undefined;
   readonly onActivateRow: (id: string) => Msg;
   readonly onToggleSelectRow?: ((id: string) => Msg) | undefined;
+  readonly onSelectRowRange?: ((id: string) => Msg) | undefined;
   readonly contextActions?: ReadonlyArray<ContextAction> | undefined;
   readonly onContextAction?: ((id: string, action: string) => Msg) | undefined;
   readonly footer?: View.Content<Msg> | undefined;
@@ -393,7 +394,11 @@ export const CollectionList = <T, Msg>(h: Html.H<Msg>, options: CollectionListOp
                       "flex h-full min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 " +
                         "rounded-control border-0 bg-transparent p-0 text-left text-[13px] text-ink-primary",
                     )
-                    .on("click", options.onActivateRow(id))
+                    .on("click", (ev) =>
+                      ev.shift && options.onSelectRowRange !== undefined
+                        ? options.onSelectRowRange(id)
+                        : options.onActivateRow(id),
+                    )
                     .children(options.renderRow(h, item, { id, active, selected })),
                 );
 

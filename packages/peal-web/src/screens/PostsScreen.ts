@@ -41,6 +41,13 @@ import {
   type GroupSpec,
   type SortSpec,
 } from "#collection/model";
+import {
+  collectionShortcuts,
+  extendSelectionStep,
+  selectAllVisibleIds,
+  selectRangeIds,
+  toggleSelectedId,
+} from "#collection/selection";
 import { SplitInspector } from "#collection/SplitInspector";
 import { formatIsoDate, parseIsoDate } from "#lib/calendar";
 import { cn } from "#lib/cn";
@@ -244,6 +251,9 @@ const PostsScreenMsg = UiSchema.TaggedEnum({
   ToggledGroup: { groupId: Schema.String },
   ActivatedRow: { id: Schema.String },
   ToggledSelectRow: { id: Schema.String },
+  SelectedRowRange: { id: Schema.String },
+  SelectedAllVisible: {},
+  ExtendedRowSelection: { delta: Schema.Literals([1, -1]) },
   ClearedSelection: {},
   SteppedRow: { delta: Schema.Literals([1, -1]) },
   ToggledActiveRowSelection: {},
@@ -879,8 +889,49 @@ export const PostsScreen = Html.component({
 
     ToggledSelectRow: ($, { id }) =>
       $.evolve({
-        selectedIds: (selected) => [...toggleArrayValue(selected, id)],
+        activeId: id,
+        selectedIds: (selected) => toggleSelectedId(selected, id),
       }),
+
+    SelectedRowRange: ($, { id }) => {
+      const { rows, roster } = extractRowsAndRoster($.queries);
+      const { flattened } = computePostsView($.model, rows, roster);
+      return $.evolve({
+        activeId: id,
+        selectedIds: (selected) =>
+          selectRangeIds(flattened.visibleItemIds, selected, $.model.activeId, id),
+      });
+    },
+
+    SelectedAllVisible: ($) => {
+      const { rows, roster } = extractRowsAndRoster($.queries);
+      const { flattened } = computePostsView($.model, rows, roster);
+      if (flattened.visibleItemIds.length === 0) {
+        return $.model;
+      }
+      return $.evolve({
+        selectedIds: selectAllVisibleIds(flattened.visibleItemIds),
+      });
+    },
+
+    ExtendedRowSelection: ($, { delta }) => {
+      const { rows, roster } = extractRowsAndRoster($.queries);
+      const { flattened } = computePostsView($.model, rows, roster);
+      const extended = extendSelectionStep(
+        flattened.visibleItemIds,
+        $.model.selectedIds,
+        $.model.activeId,
+        delta,
+      );
+      if (extended.activeId === null) {
+        return $.model;
+      }
+      return $.evolve({
+        activeId: extended.activeId,
+        selectedIds: extended.selectedIds,
+        scrollSeq: (seq) => seq + 1,
+      });
+    },
 
     ClearedSelection: ($) => $.evolve({ selectedIds: [] }),
 
@@ -1137,26 +1188,19 @@ export const PostsScreen = Html.component({
       }
     }
     return [
-      HtmlSubscription.keySequences(
-        [
-          ...(model.display.layout === "calendar"
-            ? []
-            : [
-                { key: "j", message: PostsScreenMsg.SteppedRow({ delta: 1 }) },
-                { key: "k", message: PostsScreenMsg.SteppedRow({ delta: -1 }) },
-                { key: "x", message: PostsScreenMsg.ToggledActiveRowSelection() },
-                { key: "o", message: PostsScreenMsg.OpenedActiveRowInspector() },
-              ]),
-          { key: "f", message: PostsScreenMsg.SetFilterOpen({ open: true }) },
-          { key: "c", message: PostsScreenMsg.OpenedComposer({}) },
-          {
-            key: "i",
-            mod: true,
-            whileTyping: true,
-            message: PostsScreenMsg.ToggledInspector(),
-          },
-          ...(escapeMessage === null ? [] : [{ key: "Escape", message: escapeMessage }]),
-        ],
+      HtmlSubscription.shortcuts(
+        collectionShortcuts<typeof PostsScreenMsg.Type>({
+          listEnabled: model.display.layout !== "calendar",
+          onStep: (delta) => PostsScreenMsg.SteppedRow({ delta }),
+          onExtendSelection: (delta) => PostsScreenMsg.ExtendedRowSelection({ delta }),
+          onSelectAll: PostsScreenMsg.SelectedAllVisible(),
+          onToggleSelect: PostsScreenMsg.ToggledActiveRowSelection(),
+          onOpenDetails: PostsScreenMsg.OpenedActiveRowInspector(),
+          onFilter: PostsScreenMsg.SetFilterOpen({ open: true }),
+          onCreate: PostsScreenMsg.OpenedComposer({}),
+          onToggleInspector: PostsScreenMsg.ToggledInspector(),
+          ...(escapeMessage === null ? {} : { onEscape: escapeMessage }),
+        }),
         { preventDefault: true },
       ),
     ];
@@ -1414,6 +1458,7 @@ export const PostsScreen = Html.component({
         onQuickAddInGroup: () => PostsScreenMsg.OpenedComposer({}),
         onActivateRow: (id) => PostsScreenMsg.ActivatedRow({ id }),
         onToggleSelectRow: (id) => PostsScreenMsg.ToggledSelectRow({ id }),
+        onSelectRowRange: (id) => PostsScreenMsg.SelectedRowRange({ id }),
         contextActions: rowContextActions,
         onContextAction: (id, action) => PostsScreenMsg.PickedContextAction({ id, action }),
         footer: renderListFooter(),
