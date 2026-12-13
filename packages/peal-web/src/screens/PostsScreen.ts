@@ -873,11 +873,11 @@ const InspectorActionSchema = Schema.Literals([
   "cancel",
   "delete",
 ]);
-type InspectorAction = typeof InspectorActionSchema.Type;
 
 const PendingPostActionSchema = Schema.Struct({
   postId: PostId,
   action: InspectorActionSchema,
+  seq: Schema.Finite,
 });
 
 const InspectorPanelProps = Schema.Struct({
@@ -1297,7 +1297,8 @@ const PostsScreenModel = Schema.Struct({
   activeId: Schema.NullOr(Schema.String),
   scrollSeq: Schema.Finite,
   selectedIds: Schema.Array(Schema.String),
-  pendingInspectorAction: Schema.NullOr(PendingPostActionSchema),
+  pendingInspectorActions: Schema.Array(PendingPostActionSchema),
+  pendingActionSeq: Schema.Finite,
   errorBanner: Schema.NullOr(Schema.String),
   handledDenial: Schema.NullOr(DenialTagSchema),
 });
@@ -1651,7 +1652,7 @@ const parsePostUrlFilters = (raw: string | undefined): ReadonlyArray<FilterRule>
 
 const matchPostMutation = <R, A, E>(
   cmd: Command.Unmatched<A, E, R, "Effect">,
-  pending: { readonly postId: PostId; readonly action: InspectorAction } | null = null,
+  pending: typeof PendingPostActionSchema.Type | null = null,
 ) =>
   Command.match(cmd, {
     onSuccess: () =>
@@ -1681,7 +1682,7 @@ export const PostsScreen = Html.component({
     filterOpen: false,
     displayOpen: false,
     composerOpen: false,
-    pendingInspectorAction: null,
+    pendingInspectorActions: [],
     errorBanner: null,
     handledDenial: null,
   }),
@@ -1747,7 +1748,8 @@ export const PostsScreen = Html.component({
     activeId: null,
     scrollSeq: 0,
     selectedIds: [],
-    pendingInspectorAction: null,
+    pendingInspectorActions: [],
+    pendingActionSeq: 0,
     errorBanner: null,
     handledDenial: null,
   }),
@@ -2043,8 +2045,16 @@ export const PostsScreen = Html.component({
     },
     LoadedMore: ($) => $.loadMore("list"),
     InspectorRequestedApprove: ($, { postId, requestId, subjectHash }) => {
-      const pending = { postId, action: "approve" as const };
-      return $.evolve({ pendingInspectorAction: pending, errorBanner: null }).run(
+      if ($.model.pendingInspectorActions.some((entry) => entry.postId === postId)) {
+        return $.model;
+      }
+      const seq = $.model.pendingActionSeq + 1;
+      const pending = { postId, action: "approve" as const, seq };
+      return $.evolve({
+        pendingActionSeq: seq,
+        pendingInspectorActions: [...$.model.pendingInspectorActions, pending],
+        errorBanner: null,
+      }).run(
         matchPostMutation(
           PublishingUI.ApprovePost.make({ input: { postId, requestId, subjectHash } }),
           pending,
@@ -2052,8 +2062,16 @@ export const PostsScreen = Html.component({
       );
     },
     InspectorRequestedReject: ($, { postId, requestId, subjectHash }) => {
-      const pending = { postId, action: "reject" as const };
-      return $.evolve({ pendingInspectorAction: pending, errorBanner: null }).run(
+      if ($.model.pendingInspectorActions.some((entry) => entry.postId === postId)) {
+        return $.model;
+      }
+      const seq = $.model.pendingActionSeq + 1;
+      const pending = { postId, action: "reject" as const, seq };
+      return $.evolve({
+        pendingActionSeq: seq,
+        pendingInspectorActions: [...$.model.pendingInspectorActions, pending],
+        errorBanner: null,
+      }).run(
         matchPostMutation(
           PublishingUI.RejectPost.make({ input: { postId, requestId, subjectHash } }),
           pending,
@@ -2061,21 +2079,38 @@ export const PostsScreen = Html.component({
       );
     },
     InspectorRequestedUnschedule: ($, { postId }) => {
-      const pending = { postId, action: "unschedule" as const };
-      return $.evolve({ pendingInspectorAction: pending, errorBanner: null }).run(
-        matchPostMutation(PublishingUI.UnschedulePost.make({ input: { postId } }), pending),
-      );
+      if ($.model.pendingInspectorActions.some((entry) => entry.postId === postId)) {
+        return $.model;
+      }
+      const seq = $.model.pendingActionSeq + 1;
+      const pending = { postId, action: "unschedule" as const, seq };
+      return $.evolve({
+        pendingActionSeq: seq,
+        pendingInspectorActions: [...$.model.pendingInspectorActions, pending],
+        errorBanner: null,
+      }).run(matchPostMutation(PublishingUI.UnschedulePost.make({ input: { postId } }), pending));
     },
     InspectorRequestedCancel: ($, { postId }) => {
-      const pending = { postId, action: "cancel" as const };
-      return $.evolve({ pendingInspectorAction: pending, errorBanner: null }).run(
-        matchPostMutation(PublishingUI.CancelPost.make({ input: { postId } }), pending),
-      );
+      if ($.model.pendingInspectorActions.some((entry) => entry.postId === postId)) {
+        return $.model;
+      }
+      const seq = $.model.pendingActionSeq + 1;
+      const pending = { postId, action: "cancel" as const, seq };
+      return $.evolve({
+        pendingActionSeq: seq,
+        pendingInspectorActions: [...$.model.pendingInspectorActions, pending],
+        errorBanner: null,
+      }).run(matchPostMutation(PublishingUI.CancelPost.make({ input: { postId } }), pending));
     },
     InspectorRequestedDelete: ($, { postId }) => {
-      const pending = { postId, action: "delete" as const };
+      if ($.model.pendingInspectorActions.some((entry) => entry.postId === postId)) {
+        return $.model;
+      }
+      const seq = $.model.pendingActionSeq + 1;
+      const pending = { postId, action: "delete" as const, seq };
       return $.evolve({
-        pendingInspectorAction: pending,
+        pendingActionSeq: seq,
+        pendingInspectorActions: [...$.model.pendingInspectorActions, pending],
         errorBanner: null,
         inspectorOpen: false,
         activeId: $.model.activeId === postId ? null : $.model.activeId,
@@ -2086,17 +2121,15 @@ export const PostsScreen = Html.component({
     },
     MutationSettled: ($, { ok, error, denial, pending }) => {
       const nextPending =
-        pending !== null &&
-        $.model.pendingInspectorAction?.postId === pending.postId &&
-        $.model.pendingInspectorAction?.action === pending.action
-          ? null
-          : $.model.pendingInspectorAction;
+        pending === null
+          ? $.model.pendingInspectorActions
+          : $.model.pendingInspectorActions.filter((entry) => entry.seq !== pending.seq);
       if (denial !== null) {
         if ($.model.handledDenial === denial) {
-          return $.evolve({ pendingInspectorAction: nextPending, errorBanner: error });
+          return $.evolve({ pendingInspectorActions: nextPending, errorBanner: error });
         }
         const marked = $.evolve({
-          pendingInspectorAction: nextPending,
+          pendingInspectorActions: nextPending,
           errorBanner: error,
           handledDenial: denial,
         });
@@ -2111,8 +2144,8 @@ export const PostsScreen = Html.component({
         return marked;
       }
       return ok
-        ? $.evolve({ pendingInspectorAction: nextPending, handledDenial: null })
-        : $.evolve({ pendingInspectorAction: nextPending, errorBanner: error });
+        ? $.evolve({ pendingInspectorActions: nextPending, handledDenial: null })
+        : $.evolve({ pendingInspectorActions: nextPending, errorBanner: error });
     },
     DismissedError: ($) => $.evolve({ errorBanner: null, handledDenial: null }),
     ListRecovered: ($) =>
@@ -2626,9 +2659,9 @@ export const PostsScreen = Html.component({
                       postId: inspectedPost.postId,
                       roster: rosterSummaries,
                       pendingAction:
-                        model.pendingInspectorAction?.postId === inspectedPost.postId
-                          ? model.pendingInspectorAction.action
-                          : null,
+                        model.pendingInspectorActions.find(
+                          (entry) => entry.postId === inspectedPost.postId,
+                        )?.action ?? null,
                     },
                     onEmit: {
                       RequestedApprove: ({ postId, requestId, subjectHash }) =>

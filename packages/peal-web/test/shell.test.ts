@@ -17,12 +17,12 @@ import { SidebarDrawerTrigger } from "../src/shell/Navigation.ts";
 import { ShellUiProvider, ThemeProvider } from "../src/shell/providers.ts";
 import { OfflineConnectCommandsLayer } from "../src/sync/connect.ts";
 import { DefaultTestWorkspaceDomainsLayer } from "../src/sync/workspace-layers.ts";
+import { DialogBackdrop, DialogPopup, DialogTitle, DialogViewport } from "../src/ui/dialog.ts";
 
 const DefaultTestDomainsAndConnectLayer = Layer.merge(
   DefaultTestWorkspaceDomainsLayer,
   OfflineConnectCommandsLayer,
 );
-import { DialogBackdrop, DialogPopup, DialogTitle, DialogViewport } from "../src/ui/dialog.ts";
 
 const SignedInTestAuthLayer = Layer.merge(
   OfflineAuthCommandsLayer,

@@ -1,18 +1,21 @@
+import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { Command, Router, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { AlertCircle, Check, CheckCircle2 } from "lucide";
+import { AlertCircle, CheckCircle2 } from "lucide";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Platform } from "peal-domain-social-accounts/Platform";
 import { AuthMessage, AuthProvider } from "#auth/AuthProvider";
 import { readSessionHint } from "#auth/session";
-import { cn } from "#lib/cn";
 import { t } from "#lib/i18n";
 import { icon, PealMark } from "#lib/icons";
 import { formatHandle, normalizeCallbackPlatform, platformMeta } from "#lib/platforms";
-import { AppRoute, DEFAULT_WORKSPACE, sectionHref, sectionRoute } from "#routes";
+import { AppRoute, DEFAULT_WORKSPACE, sectionRoute } from "#routes";
+import { renderChooseAccountsList } from "#screens/connect-choose";
 import {
   ChooseConnectAccountsCommand,
   CompleteOAuthCallbackCommand,
+  CompleteOAuthCallbackResultSchema,
   ConnectChoiceOptionSchema,
   ConnectEndResultSchema,
   ConnectedAccountSummarySchema,
@@ -31,7 +34,8 @@ const CallbackPhaseSchema = Schema.Union([
   Schema.TaggedStruct("Completing", { platform: Platform }),
   Schema.TaggedStruct("Choose", {
     platform: Platform,
-    selection: Schema.String,
+    workspaceId: WorkspaceId,
+    selection: Schema.Redacted(Schema.String),
     options: Schema.Array(ConnectChoiceOptionSchema),
     pickedIds: Schema.Array(Schema.String),
     submitting: Schema.Boolean,
@@ -53,7 +57,7 @@ const ConnectCallbackModel = Schema.Struct({
 });
 
 const ConnectCallbackMsg = UiSchema.TaggedEnum({
-  CallbackSettled: { result: ConnectEndResultSchema },
+  CallbackSettled: { result: CompleteOAuthCallbackResultSchema },
   ToggledOption: { platformAccountId: Schema.String },
   SubmittedChoice: {},
   ChoiceSettled: { result: ConnectEndResultSchema },
@@ -63,9 +67,9 @@ const ConnectCallbackMsg = UiSchema.TaggedEnum({
 
 /**
  * Handles the platform OAuth return route (`/connect/:platform/callback`),
- * posting `{ state, code?, error?, iss? }` once to the server, rendering a
- * multi-account picker when `Choose` is returned, and returning cleanly to
- * the workspace's Channels screen.
+ * posting `{ state, code?, error?, iss? }` once with the tab's pending
+ * `peal-workspace` header, rendering a multi-account picker when `Choose` is
+ * returned, and replacing back to the workspace's Channels screen.
  */
 export const ConnectCallbackScreen = Html.component({
   name: "ConnectCallbackScreen",
@@ -107,8 +111,8 @@ export const ConnectCallbackScreen = Html.component({
     }).run(
       CompleteOAuthCallbackCommand.make({
         platform,
-        state,
-        code: $.props.code ?? null,
+        state: Redacted.make(state),
+        code: $.props.code === undefined ? null : Redacted.make($.props.code),
         error: $.props.error ?? null,
         iss: $.props.iss ?? null,
       }).pipe(Command.map((result) => ConnectCallbackMsg.CallbackSettled({ result }))),
@@ -120,8 +124,10 @@ export const ConnectCallbackScreen = Html.component({
       if (currentPlatform === null) {
         return $.model;
       }
+      const nextSlug = result.workspaceSlug ?? $.model.workspaceSlug;
       if (result._tag === "Connected") {
         return $.evolve({
+          workspaceSlug: nextSlug,
           phase: {
             _tag: "Connected" as const,
             platform: currentPlatform,
@@ -131,9 +137,11 @@ export const ConnectCallbackScreen = Html.component({
       }
       if (result._tag === "Choose") {
         return $.evolve({
+          workspaceSlug: nextSlug,
           phase: {
             _tag: "Choose" as const,
             platform: currentPlatform,
+            workspaceId: result.workspaceId,
             selection: result.selection,
             options: [...result.options],
             pickedIds: result.options.map((opt) => opt.platformAccountId),
@@ -144,6 +152,7 @@ export const ConnectCallbackScreen = Html.component({
       }
       const unauthorized = result.denial === "Unauthorized";
       const next = $.evolve({
+        workspaceSlug: nextSlug,
         phase: {
           _tag: "Error" as const,
           message: result.message,
@@ -175,11 +184,12 @@ export const ConnectCallbackScreen = Html.component({
           phase: { ...$.model.phase, error: t("connect.dialog.chooseMissing") },
         });
       }
-      const { platform, selection, pickedIds } = $.model.phase;
+      const { platform, workspaceId, selection, pickedIds } = $.model.phase;
       return $.evolve({
         phase: { ...$.model.phase, submitting: true, error: null },
       }).run(
         ChooseConnectAccountsCommand.make({
+          workspaceId,
           platform,
           selection,
           picked: [...pickedIds],
@@ -202,16 +212,25 @@ export const ConnectCallbackScreen = Html.component({
       }
       if (result._tag === "Error") {
         const unauthorized = result.denial === "Unauthorized";
-        const next = $.evolve({
+        if (unauthorized) {
+          const next = $.evolve({
+            phase: {
+              _tag: "Error" as const,
+              message: result.message,
+              unauthorized: true,
+            },
+          });
+          return $.reads.auth !== undefined
+            ? next.send(AuthProvider, AuthMessage.SignOutRequested())
+            : next;
+        }
+        return $.evolve({
           phase: {
             ...$.model.phase,
             submitting: false,
             error: result.message,
           },
         });
-        return unauthorized && $.reads.auth !== undefined
-          ? next.send(AuthProvider, AuthMessage.SignOutRequested())
-          : next;
       }
       return $.evolve({
         phase: {
@@ -230,8 +249,7 @@ export const ConnectCallbackScreen = Html.component({
     WentToLogin: ($) => $.run(Router.replace(AppRoute, AppRoute.Login({})).pipe(Command.asNoop)),
   },
   view: (h, model) => {
-    const { phase, workspaceSlug } = model;
-    const channelsHref = sectionHref(workspaceSlug, "channels");
+    const { phase } = model;
 
     return h.main
       .id("main-content")
@@ -267,9 +285,11 @@ export const ConnectCallbackScreen = Html.component({
                           .children(t("connect.callback.connectedTitle")),
                       ),
                     h.p.class("m-0 text-[13px] leading-normal text-ink-tertiary").children(
-                      t("connect.callback.connectedDescription", {
-                        count: phase.accounts.length,
-                      }),
+                      phase.accounts.length === 1
+                        ? t("connect.callback.connectedSingular")
+                        : t("connect.callback.connectedPlural", {
+                            count: phase.accounts.length,
+                          }),
                     ),
                     phase.accounts.length > 0
                       ? h.ul
@@ -277,19 +297,27 @@ export const ConnectCallbackScreen = Html.component({
                             "m-0 flex list-none flex-col gap-1.5 rounded-control bg-surface-subtle p-2.5",
                           )
                           .children(
-                            ...phase.accounts.map((acc) =>
-                              h.li
+                            ...phase.accounts.map((acc) => {
+                              const handleText = formatHandle(acc.handle);
+                              const primaryLabel = acc.displayName ?? handleText;
+                              const showSecondaryHandle =
+                                acc.displayName !== null &&
+                                handleText !== "" &&
+                                handleText !== acc.displayName;
+                              return h.li
                                 .key(acc.socialAccountId)
                                 .class("flex items-center justify-between gap-2 text-xs")
                                 .children(
                                   h.span
                                     .class("min-w-0 truncate font-medium text-ink-primary")
-                                    .children(acc.displayName ?? formatHandle(acc.handle)),
-                                  h.span
-                                    .class("shrink-0 text-ink-tertiary")
-                                    .children(formatHandle(acc.handle)),
-                                ),
-                            ),
+                                    .children(primaryLabel),
+                                  showSecondaryHandle
+                                    ? h.span
+                                        .class("min-w-0 max-w-[50%] truncate text-ink-tertiary")
+                                        .children(handleText)
+                                    : undefined,
+                                );
+                            }),
                           )
                       : undefined,
                     h.div.class("mt-1 flex items-center gap-2").children(
@@ -314,67 +342,15 @@ export const ConnectCallbackScreen = Html.component({
                             .class("mt-1 text-[13px] leading-normal text-ink-tertiary")
                             .children(t("connect.dialog.chooseDescription")),
                         ),
-                        h.div
-                          .attrs({
-                            role: "group",
-                            "aria-label": t("connect.dialog.chooseHeading"),
-                          })
-                          .class("flex max-h-[40dvh] flex-col gap-1.5 overflow-y-auto")
-                          .children(
-                            ...phase.options.map((option) => {
-                              const picked = phase.pickedIds.includes(option.platformAccountId);
-                              const label = option.displayName ?? formatHandle(option.handle);
-                              return h.button
-                                .key(option.platformAccountId)
-                                .attrs({
-                                  type: "button",
-                                  role: "checkbox",
-                                  "aria-checked": picked ? "true" : "false",
-                                  disabled: phase.submitting ? "" : undefined,
-                                })
-                                .class(
-                                  cn(
-                                    "flex w-full cursor-pointer items-center justify-between gap-2.5 rounded-control " +
-                                      "border-[0.5px] px-3 py-2 text-left transition-[background-color,border-color] duration-120 " +
-                                      "disabled:cursor-not-allowed disabled:opacity-50",
-                                    picked
-                                      ? "border-brand bg-brand-soft/40 text-ink-primary"
-                                      : "border-hairline bg-surface-subtle text-ink-secondary hover:bg-surface-active/60",
-                                  ),
-                                )
-                                .on(
-                                  "click",
-                                  ConnectCallbackMsg.ToggledOption({
-                                    platformAccountId: option.platformAccountId,
-                                  }),
-                                )
-                                .children(
-                                  h.div
-                                    .class("flex min-w-0 flex-1 flex-col")
-                                    .children(
-                                      h.span
-                                        .class("truncate text-[13px] font-medium text-ink-primary")
-                                        .children(label),
-                                      h.span
-                                        .class("truncate text-xs text-ink-tertiary")
-                                        .children(formatHandle(option.handle)),
-                                    ),
-                                  h.span
-                                    .attr("aria-hidden", "true")
-                                    .class(
-                                      cn(
-                                        "flex size-4 shrink-0 items-center justify-center rounded-[4px] border",
-                                        picked
-                                          ? "border-brand bg-brand text-brand-foreground"
-                                          : "border-control bg-canvas",
-                                      ),
-                                    )
-                                    .children(
-                                      picked ? icon(h, Check, { class: "size-3" }) : undefined,
-                                    ),
-                                );
-                            }),
-                          ),
+                        renderChooseAccountsList(h, {
+                          options: phase.options,
+                          pickedIds: phase.pickedIds,
+                          disabled: phase.submitting,
+                          errorId: phase.error !== null ? "connect-callback-error" : undefined,
+                          maxHeightClass: "max-h-[40dvh]",
+                          onToggle: (platformAccountId) =>
+                            ConnectCallbackMsg.ToggledOption({ platformAccountId }),
+                        }),
                         h.div
                           .attrs({ "aria-live": "assertive", "aria-atomic": "true" })
                           .class(phase.error === null ? "sr-only" : undefined)
@@ -382,6 +358,7 @@ export const ConnectCallbackScreen = Html.component({
                             phase.error === null
                               ? undefined
                               : h.div
+                                  .id("connect-callback-error")
                                   .attrs({ role: "alert" })
                                   .class(
                                     "rounded-control bg-danger-soft px-3 py-2 text-xs break-words text-danger-text",
@@ -425,14 +402,11 @@ export const ConnectCallbackScreen = Html.component({
                               size: "sm",
                               onPress: ConnectCallbackMsg.WentToLogin(),
                             }).children(t("connect.callback.signInAgain"))
-                          : h.a
-                              .attrs({ href: channelsHref })
-                              .class(
-                                "inline-flex h-7 items-center rounded-full bg-surface-control px-3 " +
-                                  "text-xs font-medium text-ink-primary no-underline shadow-pill-ring " +
-                                  "hover:bg-surface-active",
-                              )
-                              .children(t("connect.callback.backToChannels")),
+                          : Button(h, {
+                              variant: "secondary",
+                              size: "sm",
+                              onPress: ConnectCallbackMsg.ReturnedToChannels(),
+                            }).children(t("connect.callback.backToChannels")),
                       ),
                     ),
           ),

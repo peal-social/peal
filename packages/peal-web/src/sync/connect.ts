@@ -1,6 +1,8 @@
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { Command } from "effect/ui";
 import { workspaceHeader } from "peal-domain-shared/Session.middleware";
@@ -9,6 +11,82 @@ import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Login, Platform } from "peal-domain-social-accounts/Platform";
 import { t } from "#lib/i18n";
 import { DenialTagSchema, type DenialTag } from "#sync/refusals";
+
+export const PENDING_OAUTH_STORAGE_KEY = "peal:connect:pending";
+export const PENDING_OAUTH_TTL_MS = 15 * 60 * 1000;
+
+export const PendingOAuthContextSchema = Schema.Struct({
+  workspaceId: WorkspaceId,
+  workspaceSlug: Schema.String,
+  platform: Platform,
+  savedAt: Schema.Finite,
+});
+export type PendingOAuthContext = typeof PendingOAuthContextSchema.Type;
+
+const PendingOAuthJsonCodec = Schema.fromJsonString(PendingOAuthContextSchema);
+
+export interface PendingOAuthStorage {
+  readonly read: () => PendingOAuthContext | null;
+  readonly write: (context: PendingOAuthContext) => void;
+  readonly clear: () => void;
+}
+
+export const makeBrowserPendingOAuthStorage = (): PendingOAuthStorage => ({
+  read: () => {
+    if (typeof window === "undefined") {
+      return null;
+    }
+    try {
+      const raw = window.sessionStorage.getItem(PENDING_OAUTH_STORAGE_KEY);
+      if (raw === null) {
+        return null;
+      }
+      const decoded = Schema.decodeOption(PendingOAuthJsonCodec)(raw);
+      return Option.isSome(decoded) ? decoded.value : null;
+    } catch {
+      return null;
+    }
+  },
+  write: (context) => {
+    if (typeof window === "undefined") {
+      return;
+    }
+    try {
+      const encoded = Schema.encodeOption(PendingOAuthJsonCodec)(context);
+      if (Option.isSome(encoded)) {
+        window.sessionStorage.setItem(PENDING_OAUTH_STORAGE_KEY, encoded.value);
+      }
+    } catch {
+      // Ignore storage failures in private browsing or locked-down sandboxes.
+    }
+  },
+  clear: () => {
+    if (typeof window === "undefined") {
+      return;
+    }
+    try {
+      window.sessionStorage.removeItem(PENDING_OAUTH_STORAGE_KEY);
+    } catch {
+      // Ignore storage cleanup errors.
+    }
+  },
+});
+
+export const makeMemoryPendingOAuthStorage = (
+  initial: PendingOAuthContext | null = null,
+): PendingOAuthStorage & { readonly current: () => PendingOAuthContext | null } => {
+  let value: PendingOAuthContext | null = initial;
+  return {
+    current: () => value,
+    read: () => value,
+    write: (context) => {
+      value = context;
+    },
+    clear: () => {
+      value = null;
+    },
+  };
+};
 
 export const ConnectablePlatformSchema = Schema.Struct({
   platform: Platform,
@@ -68,7 +146,7 @@ export const ConnectEndResultSchema = Schema.Union([
     accounts: Schema.Array(ConnectedAccountSummarySchema),
   }),
   Schema.TaggedStruct("Choose", {
-    selection: Schema.String,
+    selection: Schema.Redacted(Schema.String),
     options: Schema.Array(ConnectChoiceOptionSchema),
   }),
   Schema.TaggedStruct("Error", {
@@ -77,6 +155,25 @@ export const ConnectEndResultSchema = Schema.Union([
   }),
 ]);
 export type ConnectEndResult = typeof ConnectEndResultSchema.Type;
+
+export const CompleteOAuthCallbackResultSchema = Schema.Union([
+  Schema.TaggedStruct("Connected", {
+    socialAccountIds: Schema.Array(SocialAccountId),
+    accounts: Schema.Array(ConnectedAccountSummarySchema),
+    workspaceSlug: Schema.String,
+  }),
+  Schema.TaggedStruct("Choose", {
+    selection: Schema.Redacted(Schema.String),
+    options: Schema.Array(ConnectChoiceOptionSchema),
+    workspaceId: WorkspaceId,
+    workspaceSlug: Schema.String,
+  }),
+  Schema.TaggedStruct("Error", {
+    message: Schema.String,
+    denial: Schema.NullOr(DenialTagSchema),
+    workspaceSlug: Schema.NullOr(Schema.String),
+  }),
+]);
 
 const ConnectListPayloadSchema = Schema.Struct({
   platforms: Schema.Array(ConnectablePlatformSchema),
@@ -162,6 +259,9 @@ const formatConnectRefusal = (
   if (tag === "MissingPermission" || status === 403) {
     return { message: t("channels.error.permission"), denial: null };
   }
+  if (tag === "AccountNotFound") {
+    return { message: t("channels.inspector.disconnected"), denial: null };
+  }
   if (tag === "AlreadyConnected" || tag === "AccountIdTaken") {
     return { message: t("connect.error.alreadyConnected"), denial: null };
   }
@@ -209,7 +309,7 @@ const parseConnectEnd = (response: Response, body: unknown): ConnectEndResult =>
   if (Option.isSome(choose)) {
     return {
       _tag: "Choose",
-      selection: choose.value.selection,
+      selection: Redacted.make(choose.value.selection),
       options: choose.value.options,
     };
   }
@@ -229,6 +329,7 @@ export class StartOAuthConnectCommand extends Command.Service<StartOAuthConnectC
   {
     args: {
       workspaceId: WorkspaceId,
+      workspaceSlug: Schema.String,
       platform: Platform,
       server: Schema.NullOr(Schema.String),
       socialAccountId: Schema.NullOr(SocialAccountId),
@@ -246,7 +347,7 @@ export class ConnectSecretAccountCommand extends Command.Service<ConnectSecretAc
       platform: Platform,
       identifier: Schema.NullOr(Schema.String),
       server: Schema.NullOr(Schema.String),
-      secret: Schema.String,
+      secret: Schema.Redacted(Schema.String),
       socialAccountId: Schema.NullOr(SocialAccountId),
       login: Schema.NullOr(Login),
     },
@@ -259,12 +360,12 @@ export class CompleteOAuthCallbackCommand extends Command.Service<CompleteOAuthC
   {
     args: {
       platform: Platform,
-      state: Schema.String,
-      code: Schema.NullOr(Schema.String),
+      state: Schema.Redacted(Schema.String),
+      code: Schema.NullOr(Schema.Redacted(Schema.String)),
       error: Schema.NullOr(Schema.String),
       iss: Schema.NullOr(Schema.String),
     },
-    success: ConnectEndResultSchema,
+    success: CompleteOAuthCallbackResultSchema,
   },
 ) {}
 
@@ -272,8 +373,9 @@ export class ChooseConnectAccountsCommand extends Command.Service<ChooseConnectA
   "peal/connect/ChooseAccounts",
   {
     args: {
+      workspaceId: WorkspaceId,
       platform: Platform,
-      selection: Schema.String,
+      selection: Schema.Redacted(Schema.String),
       picked: Schema.Array(Schema.String),
     },
     success: ConnectEndResultSchema,
@@ -283,6 +385,7 @@ export class ChooseConnectAccountsCommand extends Command.Service<ChooseConnectA
 export interface ConnectCommandsOptions {
   readonly fetchImpl?: typeof fetch | undefined;
   readonly navigateToUrl?: ((url: string) => void) | undefined;
+  readonly pendingStorage?: PendingOAuthStorage | undefined;
 }
 
 const defaultNavigate = (url: string): void => {
@@ -293,12 +396,13 @@ const defaultNavigate = (url: string): void => {
 
 /**
  * Live browser layer for Peal's social-account connection HTTP endpoints
- * (`/api/v1/social-accounts/connect/*`) with injectable `fetchImpl` and
- * `navigateToUrl` for deterministic testing.
+ * (`/api/v1/social-accounts/connect/*`) with injectable `fetchImpl`,
+ * `navigateToUrl`, and `pendingStorage` for deterministic testing.
  */
 export const makeConnectCommandsLayer = (options?: ConnectCommandsOptions) => {
   const fetchFn = options?.fetchImpl ?? globalThis.fetch;
   const navigateFn = options?.navigateToUrl ?? defaultNavigate;
+  const storage = options?.pendingStorage ?? makeBrowserPendingOAuthStorage();
 
   return Layer.mergeAll(
     ListConnectablePlatformsCommand.toLayer(() =>
@@ -328,34 +432,39 @@ export const makeConnectCommandsLayer = (options?: ConnectCommandsOptions) => {
         })),
       ),
     ),
-    StartOAuthConnectCommand.toLayer(({ workspaceId, platform, server, socialAccountId, login }) =>
-      Effect.gen(function* () {
-        const response = yield* postJson(
-          fetchFn,
-          `/api/v1/social-accounts/connect/${encodeURIComponent(platform)}`,
-          {
-            workspaceId,
-            ...(server !== null && server.trim() !== "" ? { server: server.trim() } : {}),
-            ...(socialAccountId !== null ? { socialAccountId } : {}),
-            ...(login !== null ? { login } : {}),
-          },
-          { [workspaceHeader]: workspaceId },
-        );
-        if (response === null) {
-          return { _tag: "Error" as const, message: t("auth.networkError"), denial: null };
-        }
-        const body = yield* readJsonSafe(response);
-        if (!response.ok) {
-          const err = formatConnectRefusal(response.status, body);
-          return { _tag: "Error" as const, message: err.message, denial: err.denial };
-        }
-        const decoded = Schema.decodeUnknownOption(StartPayloadSchema)(body);
-        if (Option.isNone(decoded) || !isSafeRedirectUrl(decoded.value.url)) {
-          return { _tag: "Error" as const, message: t("connect.error.failed"), denial: null };
-        }
-        yield* Effect.sync(() => navigateFn(decoded.value.url));
-        return { _tag: "Redirected" as const, url: decoded.value.url };
-      }),
+    StartOAuthConnectCommand.toLayer(
+      ({ workspaceId, workspaceSlug, platform, server, socialAccountId, login }) =>
+        Effect.gen(function* () {
+          const response = yield* postJson(
+            fetchFn,
+            `/api/v1/social-accounts/connect/${encodeURIComponent(platform)}`,
+            {
+              workspaceId,
+              ...(server !== null && server.trim() !== "" ? { server: server.trim() } : {}),
+              ...(socialAccountId !== null ? { socialAccountId } : {}),
+              ...(login !== null ? { login } : {}),
+            },
+            { [workspaceHeader]: workspaceId },
+          );
+          if (response === null) {
+            return { _tag: "Error" as const, message: t("auth.networkError"), denial: null };
+          }
+          const body = yield* readJsonSafe(response);
+          if (!response.ok) {
+            const err = formatConnectRefusal(response.status, body);
+            return { _tag: "Error" as const, message: err.message, denial: err.denial };
+          }
+          const decoded = Schema.decodeUnknownOption(StartPayloadSchema)(body);
+          if (Option.isNone(decoded) || !isSafeRedirectUrl(decoded.value.url)) {
+            return { _tag: "Error" as const, message: t("connect.error.failed"), denial: null };
+          }
+          const now = yield* Clock.currentTimeMillis;
+          yield* Effect.sync(() => {
+            storage.write({ workspaceId, workspaceSlug, platform, savedAt: now });
+            navigateFn(decoded.value.url);
+          });
+          return { _tag: "Redirected" as const, url: decoded.value.url };
+        }),
     ),
     ConnectSecretAccountCommand.toLayer(
       ({ workspaceId, platform, identifier, server, secret, socialAccountId, login }) =>
@@ -365,7 +474,7 @@ export const makeConnectCommandsLayer = (options?: ConnectCommandsOptions) => {
             `/api/v1/social-accounts/connect/${encodeURIComponent(platform)}/secret`,
             {
               workspaceId,
-              secret,
+              secret: Redacted.value(secret),
               ...(identifier !== null && identifier.trim() !== ""
                 ? { identifier: identifier.trim() }
                 : {}),
@@ -384,35 +493,87 @@ export const makeConnectCommandsLayer = (options?: ConnectCommandsOptions) => {
     ),
     CompleteOAuthCallbackCommand.toLayer(({ platform, state, code, error, iss }) =>
       Effect.gen(function* () {
+        const pending = yield* Effect.sync(() => storage.read());
+        const now = yield* Clock.currentTimeMillis;
+        const fresh =
+          pending !== null &&
+          pending.platform === platform &&
+          now >= pending.savedAt &&
+          now - pending.savedAt <= PENDING_OAUTH_TTL_MS;
+        if (!fresh || pending === null) {
+          yield* Effect.sync(() => storage.clear());
+          return {
+            _tag: "Error" as const,
+            message: t("connect.error.invalidState"),
+            denial: null,
+            workspaceSlug: pending?.workspaceSlug ?? null,
+          };
+        }
+        const rawCode = code === null ? null : Redacted.value(code);
         const response = yield* postJson(
           fetchFn,
           `/api/v1/social-accounts/connect/${encodeURIComponent(platform)}/callback`,
           {
-            state,
-            ...(code !== null && code !== "" ? { code } : {}),
+            state: Redacted.value(state),
+            ...(rawCode !== null && rawCode !== "" ? { code: rawCode } : {}),
             ...(error !== null && error !== "" ? { error } : {}),
             ...(iss !== null && iss !== "" ? { iss } : {}),
           },
+          { [workspaceHeader]: pending.workspaceId },
         );
         if (response === null) {
-          return { _tag: "Error" as const, message: t("auth.networkError"), denial: null };
+          return {
+            _tag: "Error" as const,
+            message: t("auth.networkError"),
+            denial: null,
+            workspaceSlug: pending.workspaceSlug,
+          };
         }
         const body = yield* readJsonSafe(response);
-        return parseConnectEnd(response, body);
+        const ended = parseConnectEnd(response, body);
+        if (ended._tag === "Choose") {
+          return {
+            _tag: "Choose" as const,
+            selection: ended.selection,
+            options: ended.options,
+            workspaceId: pending.workspaceId,
+            workspaceSlug: pending.workspaceSlug,
+          };
+        }
+        yield* Effect.sync(() => storage.clear());
+        if (ended._tag === "Connected") {
+          return {
+            _tag: "Connected" as const,
+            socialAccountIds: ended.socialAccountIds,
+            accounts: ended.accounts,
+            workspaceSlug: pending.workspaceSlug,
+          };
+        }
+        return {
+          _tag: "Error" as const,
+          message: ended.message,
+          denial: ended.denial,
+          workspaceSlug: pending.workspaceSlug,
+        };
       }),
     ),
-    ChooseConnectAccountsCommand.toLayer(({ platform, selection, picked }) =>
+    ChooseConnectAccountsCommand.toLayer(({ workspaceId, platform, selection, picked }) =>
       Effect.gen(function* () {
         const response = yield* postJson(
           fetchFn,
           `/api/v1/social-accounts/connect/${encodeURIComponent(platform)}/accounts`,
-          { selection, picked },
+          { selection: Redacted.value(selection), picked },
+          { [workspaceHeader]: workspaceId },
         );
         if (response === null) {
           return { _tag: "Error" as const, message: t("auth.networkError"), denial: null };
         }
         const body = yield* readJsonSafe(response);
-        return parseConnectEnd(response, body);
+        const ended = parseConnectEnd(response, body);
+        if (ended._tag === "Connected" || ended._tag === "Error") {
+          yield* Effect.sync(() => storage.clear());
+        }
+        return ended;
       }),
     ),
   );
@@ -441,6 +602,7 @@ export const OfflineConnectCommandsLayer = Layer.mergeAll(
       _tag: "Error" as const,
       message: t("connect.error.unavailable"),
       denial: null,
+      workspaceSlug: null,
     }),
   ),
   ChooseConnectAccountsCommand.toLayer(() =>

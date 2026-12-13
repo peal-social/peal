@@ -2,6 +2,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { Entry as RosterEntry } from "peal-domain-social-accounts/Account/Roster.view";
 import { Login, Platform } from "peal-domain-social-accounts/Platform";
+import { t, type MessageKey } from "#lib/i18n";
 
 export interface PlatformMeta {
   readonly label: string;
@@ -37,13 +38,15 @@ export const platformMeta: Readonly<Record<Platform, PlatformMeta>> = {
 
 export const platformOrder: ReadonlyArray<Platform> = Platform.literals;
 
-export const loginDisplayLabel: Readonly<Record<Login, string>> = {
-  instagramLogin: "Instagram account",
-  facebookLogin: "Via Facebook Page",
-  unifiedLogin: "Meta Business",
-  linkedinProfile: "Personal profile",
-  linkedinPage: "Company Page",
+const loginDisplayKey: Readonly<Record<Login, MessageKey>> = {
+  instagramLogin: "connect.login.instagramLogin",
+  facebookLogin: "connect.login.facebookLogin",
+  unifiedLogin: "connect.login.unifiedLogin",
+  linkedinProfile: "connect.login.linkedinProfile",
+  linkedinPage: "connect.login.linkedinPage",
 };
+
+export const loginDisplayLabel = (login: Login): string => t(loginDisplayKey[login]);
 
 /** Compact uppercase identifier chip for post/account rows. */
 export const shortEntityCode = (id: string): string =>

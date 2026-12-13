@@ -1,4 +1,4 @@
-import * as Cause from "effect/Cause";
+import type * as Cause from "effect/Cause";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -28,6 +28,7 @@ import {
 } from "#shell/providers";
 import { sectionSpecById } from "#shell/sections";
 import { AccessUI, ChannelPreviewProvider, PostPreviewProvider } from "#sync/domain";
+import { extractQueryDenialTag, isRejectionQueryCause } from "#sync/refusals";
 import { WorkspaceDomains } from "#sync/workspace-layers";
 import { Button } from "#ui/button";
 import { Empty } from "#ui/empty";
@@ -61,25 +62,8 @@ const InvalidateWorkspacesCommand = Command.make("peal/workspace/InvalidateList"
   AccessUI.Workspaces.invalidate(),
 );
 
-const isUnauthorizedQueryCause = <E>(cause: Cause.Cause<E>): boolean => {
-  const err = Cause.findErrorOption(cause);
-  if (Option.isNone(err)) {
-    return false;
-  }
-  const value: unknown = err.value;
-  if (typeof value !== "object" || value === null || !("_tag" in value)) {
-    return false;
-  }
-  const tagged = value as {
-    readonly _tag: unknown;
-    readonly error?: { readonly _tag?: unknown } | undefined;
-    readonly rejection?: { readonly _tag?: unknown } | undefined;
-  };
-  return (
-    (tagged._tag === "Denied" && tagged.error?._tag === "Unauthorized") ||
-    (tagged._tag === "Rejected" && tagged.rejection?._tag === "NotSignedIn")
-  );
-};
+const isUnauthorizedQueryCause = <E>(cause: Cause.Cause<E>): boolean =>
+  extractQueryDenialTag(cause) === "Unauthorized" || isRejectionQueryCause(cause, "NotSignedIn");
 
 const renderLoadingView = <Msg>(h: Html.H<Msg>) =>
   h.main

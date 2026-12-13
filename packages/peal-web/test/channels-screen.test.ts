@@ -24,7 +24,11 @@ import {
   VerifySessionCommand,
 } from "../src/auth/commands.ts";
 import { AppRoute } from "../src/routes.ts";
-import { makeConnectCommandsLayer, OfflineConnectCommandsLayer } from "../src/sync/connect.ts";
+import {
+  makeConnectCommandsLayer,
+  makeMemoryPendingOAuthStorage,
+  OfflineConnectCommandsLayer,
+} from "../src/sync/connect.ts";
 import {
   makeMemoryIdbBackend,
   resetPurgeBarrierForTests,
@@ -123,6 +127,7 @@ describe("peal-web live ChannelsScreen and ConnectCallbackScreen", () => {
     "renders live SocialAccountsUI.Roster, filters/groups/boards channels, inspects Details (including AccountNotFound), renames, optimistically disables/rolls back, and two-step disconnects",
     () =>
       Effect.gen(function* () {
+        const accPending = Schema.decodeSync(SocialAccountId)("acc-pending");
         let roster: Record<string, RosterEntry> = {
           [accBsky]: {
             platform: "bluesky",
@@ -162,6 +167,19 @@ describe("peal-web live ChannelsScreen and ConnectCallbackScreen", () => {
             tokenExpiresAt: null,
             tokenRenews: true,
             connectedAt: DateTime.makeUnsafe("2026-11-10T10:00:00Z"),
+          },
+          [accPending]: {
+            platform: "x",
+            login: null,
+            handle: "northstudio_x",
+            displayName: "Pending X Account",
+            avatarUrl: null,
+            label: null,
+            status: "pending",
+            reconnectNeeded: false,
+            tokenExpiresAt: null,
+            tokenRenews: false,
+            connectedAt: null,
           },
         };
 
@@ -204,6 +222,26 @@ describe("peal-web live ChannelsScreen and ConnectCallbackScreen", () => {
               tokenExpiresAt: DateTime.makeUnsafe("2026-12-05T10:00:00Z"),
               tokenRenews: false,
               connectedAt: DateTime.makeUnsafe("2026-11-20T10:00:00Z"),
+            },
+          ],
+          [
+            accPending,
+            {
+              _tag: "Present",
+              workspaceId: wsId,
+              platform: "x",
+              login: null,
+              handle: "northstudio_x",
+              displayName: "Pending X Account",
+              avatarUrl: null,
+              label: null,
+              status: "pending",
+              reconnectNeeded: false,
+              reconnectReason: null,
+              scopes: [],
+              tokenExpiresAt: null,
+              tokenRenews: false,
+              connectedAt: null,
             },
           ],
         ]);
@@ -326,25 +364,45 @@ describe("peal-web live ChannelsScreen and ConnectCallbackScreen", () => {
           yield* play.click(HtmlLocator.role("button", { name: /Community Webhook/u }));
           yield* play.expect(Locator.text("This channel is no longer connected.")).toHaveCount(1);
 
+          // 3b. Inspecting a Pending channel hides member mutations (Rename, Reconnect, Disconnect)
+          yield* play.click(HtmlLocator.role("button", { name: /Pending X Account/u }));
+          yield* play.expect(HtmlLocator.role("button", { name: "Save label" })).toHaveCount(0);
+          yield* play.expect(HtmlLocator.role("button", { name: "Reconnect" })).toHaveCount(0);
+          yield* play.expect(HtmlLocator.role("button", { name: "Disconnect" })).toHaveCount(0);
+
           // 4. Inspecting Bluesky shows live Details scopes, supports inline RenameAccount, optimistic Disable rollback, and two-step Disconnect
           yield* play.click(HtmlLocator.role("button", { name: /Bluesky Main/u }));
           yield* play.expect(Locator.text("posts:write")).toHaveCount(1);
 
-          // Invalid >60-char label displays scoped alert without firing RenameAccount
+          // Invalid >60-char label displays scoped alert with ARIA binding without firing RenameAccount
           yield* play.type(HtmlLocator.label("Workspace label"), "x".repeat(65));
           yield* play.click(HtmlLocator.role("button", { name: "Save label" }));
           yield* play
             .expect(HtmlLocator.role("alert"))
             .toHaveText("Label must be 1–60 characters on a single line.");
+          yield* play.expect(HtmlLocator.label("Workspace label")).toHaveAttributes({
+            "aria-invalid": "true",
+            "aria-describedby": "channel-label-error",
+          });
           expect(renamedLabels.length).toBe(0);
 
-          // Valid rename updates optimistically & persists
+          // Valid rename updates optimistically & persists, and Clear resets to null
           yield* play.type(HtmlLocator.label("Workspace label"), "Bluesky Studio");
           yield* play.click(HtmlLocator.role("button", { name: "Save label" }));
           expect(renamedLabels).toEqual(["Bluesky Studio"]);
           yield* play
             .expect(HtmlLocator.role("button", { name: /Bluesky Studio/u }))
             .toHaveCount(1);
+          yield* play.click(
+            Locator.inside(
+              HtmlLocator.role("complementary"),
+              HtmlLocator.role("button", { name: "Clear" }),
+            ),
+          );
+          expect(renamedLabels).toEqual(["Bluesky Studio", null]);
+          yield* play.type(HtmlLocator.label("Workspace label"), "Bluesky Studio");
+          yield* play.click(HtmlLocator.role("button", { name: "Save label" }));
+          expect(renamedLabels).toEqual(["Bluesky Studio", null, "Bluesky Studio"]);
 
           // Optimistic Disable flips button to Enable immediately, then MissingPermission rolls back with visible alert
           yield* play.click(HtmlLocator.role("button", { name: "Disable" }));
@@ -443,13 +501,38 @@ describe("peal-web live ChannelsScreen and ConnectCallbackScreen", () => {
         let roster: Record<string, RosterEntry> = {};
         let workspaces: Array<Belonging> = [northWorkspace, southWorkspace];
         const redirectedUrls: Array<string> = [];
-        const sentRequests: Array<{ readonly url: string; readonly body: unknown }> = [];
+        const sentRequests: Array<{
+          readonly url: string;
+          readonly body: unknown;
+          readonly workspaceHeader: string | null;
+        }> = [];
         let secretCallCount = 0;
+        let resolveHeldSecret: (() => void) | null = null;
+        const pendingStorage = makeMemoryPendingOAuthStorage();
+
+        const readWorkspaceHeader = (headers: RequestInit["headers"]): string | null => {
+          if (headers === undefined) {
+            return null;
+          }
+          if (headers instanceof Headers) {
+            return headers.get("peal-workspace");
+          }
+          if (Array.isArray(headers)) {
+            const match = headers.find(([key]) => key.toLowerCase() === "peal-workspace");
+            return match?.[1] ?? null;
+          }
+          const rec = headers as Record<string, string | undefined>;
+          return rec["peal-workspace"] ?? null;
+        };
 
         const connectFetch: typeof fetch = async (input, init) => {
           const url = requestUrlOf(input);
           const body = typeof init?.body === "string" ? JSON.parse(init.body) : null;
-          sentRequests.push({ url, body });
+          sentRequests.push({
+            url,
+            body,
+            workspaceHeader: readWorkspaceHeader(init?.headers),
+          });
 
           if (url.endsWith("/api/v1/social-accounts/connect")) {
             return new Response(JSON.stringify({ platforms: sampleConnectPlatforms }), {
@@ -480,6 +563,10 @@ describe("peal-web live ChannelsScreen and ConnectCallbackScreen", () => {
                 { status: 200, headers: { "content-type": "application/json" } },
               );
             }
+            // Hold reconnect submit briefly so test verifies submitting close-guard, then return 409 AlreadyConnected
+            await new Promise<void>((resolve) => {
+              resolveHeldSecret = resolve;
+            });
             return new Response(JSON.stringify({ _tag: "AlreadyConnected" }), {
               status: 409,
               headers: { "content-type": "application/json" },
@@ -539,6 +626,34 @@ describe("peal-web live ChannelsScreen and ConnectCallbackScreen", () => {
               snapshot: () => Effect.succeed({ state: { accounts: roster }, cursor: 1 }),
               watch: () => Stream.never,
             },
+            Details: {
+              snapshot: (key: string) => {
+                const entry = roster[key];
+                return entry === undefined
+                  ? Effect.fail(AccountNotFound.make({ accountId: SocialAccountId.make(key) }))
+                  : Effect.succeed({
+                      state: {
+                        _tag: "Present" as const,
+                        workspaceId: wsId,
+                        platform: entry.platform,
+                        login: entry.login,
+                        handle: entry.handle,
+                        displayName: entry.displayName,
+                        avatarUrl: entry.avatarUrl,
+                        label: entry.label,
+                        status: entry.status,
+                        reconnectNeeded: entry.reconnectNeeded,
+                        reconnectReason: null,
+                        scopes: [],
+                        tokenExpiresAt: entry.tokenExpiresAt,
+                        tokenRenews: entry.tokenRenews,
+                        connectedAt: entry.connectedAt,
+                      },
+                      cursor: 1,
+                    });
+              },
+              watch: () => Stream.never,
+            },
             DisableAccount: () => {
               workspaces = [southWorkspace];
               return Effect.fail(new WorkspaceNotFound());
@@ -590,6 +705,50 @@ describe("peal-web live ChannelsScreen and ConnectCallbackScreen", () => {
             .expect(HtmlLocator.role("button", { name: /Studio Primary/u }))
             .toHaveCount(1);
 
+          // 2b. Reconnect mode from ChannelInspectorPanel pre-locks platform, hides "All platforms",
+          // sends socialAccountId, blocks Escape/close while submitting, and surfaces 409 AlreadyConnected
+          yield* play.click(HtmlLocator.role("button", { name: /Studio Primary/u }));
+          yield* play.click(HtmlLocator.role("button", { name: "Reconnect" }));
+          yield* play
+            .expect(HtmlLocator.role("heading", { name: "Reconnect Studio Primary" }))
+            .toHaveCount(1);
+          yield* play.expect(HtmlLocator.role("button", { name: "All platforms" })).toHaveCount(0);
+          yield* play.type(
+            HtmlLocator.label("App password or webhook secret"),
+            "synthetic-reconnect-secret",
+          );
+          yield* play.click(HtmlLocator.role("button", { name: "Connect Bluesky" }));
+          // Submitting disables Cancel/Close and blocks Escape dismissal
+          yield* play.expect(HtmlLocator.role("button", { name: "Cancel" })).toBeDisabled();
+          yield* play.press("Escape");
+          yield* play.expectIgnored();
+          yield* play
+            .expect(HtmlLocator.role("heading", { name: "Reconnect Studio Primary" }))
+            .toHaveCount(1);
+          resolveHeldSecret?.();
+          yield* play
+            .expect(Locator.inside(HtmlLocator.role("dialog"), HtmlLocator.role("alert")))
+            .toHaveText("That account is already connected to a workspace.");
+          yield* play.click(HtmlLocator.role("button", { name: "Cancel" }));
+          yield* play
+            .expect(HtmlLocator.role("heading", { name: "Reconnect Studio Primary" }))
+            .toHaveCount(0);
+          // Background shortcuts (`j`/`x`) stay isolated while ConnectChannelDialog is open
+          yield* play.press("c");
+          yield* play.press("x");
+          yield* play.expectIgnored();
+          yield* play.expect(Locator.text("1 selected")).toHaveCount(0);
+          yield* play.click(HtmlLocator.role("button", { name: "Close" }));
+          expect(
+            sentRequests.some(
+              (req) =>
+                req.url.endsWith("/api/v1/social-accounts/connect/bluesky/secret") &&
+                typeof req.body === "object" &&
+                req.body !== null &&
+                (req.body as { readonly socialAccountId?: unknown }).socialAccountId === accBsky,
+            ),
+          ).toBe(true);
+
           // 3. OAuth start with server host validation (Mastodon) calls navigateToUrl
           yield* play.click(
             Locator.inside(
@@ -605,14 +764,39 @@ describe("peal-web live ChannelsScreen and ConnectCallbackScreen", () => {
           yield* play.type(HtmlLocator.label("Server host"), "mastodon.social");
           yield* play.click(HtmlLocator.role("button", { name: "Continue to Mastodon" }));
           expect(redirectedUrls).toEqual(["https://mastodon.social/oauth/authorize?state=abc"]);
+          // Pending OAuth context is saved in tab storage and dialog remains dismissible (BFCache-safe)
+          expect(pendingStorage.current()).toMatchObject({
+            workspaceId: wsId,
+            workspaceSlug: "north-studio",
+            platform: "mastodon",
+          });
+          yield* play.click(HtmlLocator.role("button", { name: "Cancel" }));
+          yield* play
+            .expect(HtmlLocator.role("heading", { name: "Connect a channel" }))
+            .toHaveCount(0);
 
-          // 4. Close dialog (wait: submitting stayed true on Redirected; test revocation in clean run below)
+          // 4. Verify peal-workspace header was sent on /secret, /accounts, and OAuth /start
+          expect(
+            sentRequests.some(
+              (req) =>
+                req.url.endsWith("/api/v1/social-accounts/connect/bluesky/secret") &&
+                req.workspaceHeader === wsId,
+            ),
+          ).toBe(true);
           expect(
             sentRequests.some(
               (req) =>
                 req.url.endsWith("/api/v1/social-accounts/connect/bluesky/accounts") &&
+                req.workspaceHeader === wsId &&
                 JSON.stringify(req.body).includes("did:plc:1") &&
                 !JSON.stringify(req.body).includes("did:plc:2"),
+            ),
+          ).toBe(true);
+          expect(
+            sentRequests.some(
+              (req) =>
+                req.url.endsWith("/api/v1/social-accounts/connect/mastodon") &&
+                req.workspaceHeader === wsId,
             ),
           ).toBe(true);
         }).pipe(
@@ -622,6 +806,7 @@ describe("peal-web live ChannelsScreen and ConnectCallbackScreen", () => {
             makeSignedInAuth(backend),
             makeConnectCommandsLayer({
               fetchImpl: connectFetch,
+              pendingStorage,
               navigateToUrl: (url) => {
                 redirectedUrls.push(url);
               },
@@ -651,14 +836,39 @@ describe("peal-web live ChannelsScreen and ConnectCallbackScreen", () => {
   );
 
   it.effect(
-    "completes ConnectCallbackScreen for wordpress-com normalization, Choose multi-account selection, and OAuth refusal errors",
+    "completes ConnectCallbackScreen with peal-workspace header for wordpress-com normalization, Choose multi-account selection, Unauthorized Choose recovery, and OAuth refusal errors",
     () =>
       Effect.gen(function* () {
-        const callbackPosts: Array<{ readonly url: string; readonly body: unknown }> = [];
+        const callbackPosts: Array<{
+          readonly url: string;
+          readonly body: unknown;
+          readonly workspaceHeader: string | null;
+        }> = [];
+        let chooseUnauthorized = false;
+
+        const readWorkspaceHeader = (headers: RequestInit["headers"]): string | null => {
+          if (headers === undefined) {
+            return null;
+          }
+          if (headers instanceof Headers) {
+            return headers.get("peal-workspace");
+          }
+          if (Array.isArray(headers)) {
+            const match = headers.find(([key]) => key.toLowerCase() === "peal-workspace");
+            return match?.[1] ?? null;
+          }
+          const rec = headers as Record<string, string | undefined>;
+          return rec["peal-workspace"] ?? null;
+        };
+
         const callbackFetch: typeof fetch = async (input, init) => {
           const url = requestUrlOf(input);
           const body = typeof init?.body === "string" ? JSON.parse(init.body) : null;
-          callbackPosts.push({ url, body });
+          callbackPosts.push({
+            url,
+            body,
+            workspaceHeader: readWorkspaceHeader(init?.headers),
+          });
 
           if (url.endsWith("/api/v1/social-accounts/connect/wordpressCom/callback")) {
             return new Response(
@@ -699,6 +909,12 @@ describe("peal-web live ChannelsScreen and ConnectCallbackScreen", () => {
             );
           }
           if (url.endsWith("/api/v1/social-accounts/connect/instagram/accounts")) {
+            if (chooseUnauthorized) {
+              return new Response(JSON.stringify({ _tag: "Unauthorized" }), {
+                status: 401,
+                headers: { "content-type": "application/json" },
+              });
+            }
             return new Response(
               JSON.stringify({
                 _tag: "Connected",
@@ -724,13 +940,20 @@ describe("peal-web live ChannelsScreen and ConnectCallbackScreen", () => {
           },
         });
 
-        // 1. `/connect/wordpress-com/callback` normalizes to `wordpressCom` and completes cleanly
+        // 1. `/connect/wordpress-com/callback` normalizes to `wordpressCom`, sends peal-workspace, and clears pending context
+        const wpPending = makeMemoryPendingOAuthStorage({
+          workspaceId: wsId,
+          workspaceSlug: "north-studio",
+          platform: "wordpressCom",
+          savedAt: 0,
+        });
         yield* Effect.gen(function* () {
           const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
           yield* play
             .expect(HtmlLocator.role("heading", { name: "Channel connected" }))
             .toHaveText("Channel connected");
           yield* play.expect(Locator.text("North Studio Blog")).toHaveCount(1);
+          expect(wpPending.current()).toBeNull();
         }).pipe(
           Effect.provide([
             TestHost.layer(),
@@ -739,21 +962,40 @@ describe("peal-web live ChannelsScreen and ConnectCallbackScreen", () => {
               url: "/connect/wordpress-com/callback?state=st-wp&code=code-wp",
             }),
             makeSignedInAuth(),
-            makeConnectCommandsLayer({ fetchImpl: callbackFetch }),
+            makeConnectCommandsLayer({ fetchImpl: callbackFetch, pendingStorage: wpPending }),
             domainsLayer,
           ]),
         );
 
-        // 2. Multi-account Choose picker completes via POST /accounts
+        // 2. Multi-account Choose picker validates empty selection with aria-describedby before POST /accounts
+        const igPending = makeMemoryPendingOAuthStorage({
+          workspaceId: wsTwoId,
+          workspaceSlug: "south-brand",
+          platform: "instagram",
+          savedAt: 0,
+        });
         yield* Effect.gen(function* () {
           const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
           yield* play
             .expect(HtmlLocator.role("heading", { name: "Choose accounts to connect" }))
             .toHaveText("Choose accounts to connect");
+          // Uncheck the only option and attempt submit -> scoped alert with aria-describedby
+          yield* play.click(HtmlLocator.role("checkbox", { name: /North Studio IG/u }));
+          yield* play.click(HtmlLocator.role("button", { name: "Connect selected" }));
+          yield* play
+            .expect(HtmlLocator.role("alert"))
+            .toHaveText("Select at least one account to connect.");
+          yield* play
+            .expect(HtmlLocator.role("group", { name: "Choose accounts to connect" }))
+            .toHaveAttribute("aria-describedby", "connect-callback-error");
+          // Re-check and complete cleanly
+          yield* play.click(HtmlLocator.role("checkbox", { name: /North Studio IG/u }));
           yield* play.click(HtmlLocator.role("button", { name: "Connect selected" }));
           yield* play
             .expect(HtmlLocator.role("heading", { name: "Channel connected" }))
             .toHaveText("Channel connected");
+          yield* play.expect(Locator.text("Connected 1 channel to your workspace.")).toHaveCount(1);
+          expect(igPending.current()).toBeNull();
         }).pipe(
           Effect.provide([
             TestHost.layer(),
@@ -762,17 +1004,55 @@ describe("peal-web live ChannelsScreen and ConnectCallbackScreen", () => {
               url: "/connect/instagram/callback?state=st-ig&code=code-ig",
             }),
             makeSignedInAuth(),
-            makeConnectCommandsLayer({ fetchImpl: callbackFetch }),
+            makeConnectCommandsLayer({ fetchImpl: callbackFetch, pendingStorage: igPending }),
             domainsLayer,
           ]),
         );
 
-        // 3. Denied OAuth callback displays clear error alert without leaking raw platform text
+        // 3. Unauthorized during Choose submit transitions to Error view with "Sign in" button
+        chooseUnauthorized = true;
+        const igAuthPending = makeMemoryPendingOAuthStorage({
+          workspaceId: wsId,
+          workspaceSlug: "north-studio",
+          platform: "instagram",
+          savedAt: 0,
+        });
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
+          yield* play.click(HtmlLocator.role("button", { name: "Connect selected" }));
+          yield* play
+            .expect(HtmlLocator.role("heading", { name: "Connection could not be completed" }))
+            .toHaveText("Connection could not be completed");
+          yield* play.expect(HtmlLocator.role("button", { name: "Sign in" })).toHaveCount(1);
+        }).pipe(
+          Effect.provide([
+            TestHost.layer(),
+            Router.memory({
+              routes: AppRoute,
+              url: "/connect/instagram/callback?state=st-ig-auth&code=code-ig",
+            }),
+            makeSignedInAuth(),
+            makeConnectCommandsLayer({ fetchImpl: callbackFetch, pendingStorage: igAuthPending }),
+            domainsLayer,
+          ]),
+        );
+        chooseUnauthorized = false;
+
+        // 4. Denied OAuth callback displays clear error alert without leaking raw platform text
+        const deniedPending = makeMemoryPendingOAuthStorage({
+          workspaceId: wsId,
+          workspaceSlug: "north-studio",
+          platform: "instagram",
+          savedAt: 0,
+        });
         yield* Effect.gen(function* () {
           const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
           yield* play
             .expect(HtmlLocator.role("alert"))
             .toHaveText("Authorization was cancelled on the platform.");
+          yield* play
+            .expect(HtmlLocator.role("button", { name: "Back to Channels" }))
+            .toHaveCount(1);
         }).pipe(
           Effect.provide([
             TestHost.layer(),
@@ -781,14 +1061,49 @@ describe("peal-web live ChannelsScreen and ConnectCallbackScreen", () => {
               url: "/connect/instagram/callback?state=st-denied&error=access_denied",
             }),
             makeSignedInAuth(),
-            makeConnectCommandsLayer({ fetchImpl: callbackFetch }),
+            makeConnectCommandsLayer({ fetchImpl: callbackFetch, pendingStorage: deniedPending }),
             domainsLayer,
           ]),
         );
 
+        // 5. Missing pending tab context rejects cleanly with invalid-state message before hitting server
+        const postCountBeforeMissing = callbackPosts.length;
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
+          yield* play
+            .expect(HtmlLocator.role("alert"))
+            .toHaveText(
+              "This connection request expired or was already used. Start again from Channels.",
+            );
+        }).pipe(
+          Effect.provide([
+            TestHost.layer(),
+            Router.memory({
+              routes: AppRoute,
+              url: "/connect/instagram/callback?state=st-orphan&code=code-orphan",
+            }),
+            makeSignedInAuth(),
+            makeConnectCommandsLayer({
+              fetchImpl: callbackFetch,
+              pendingStorage: makeMemoryPendingOAuthStorage(null),
+            }),
+            domainsLayer,
+          ]),
+        );
+        expect(callbackPosts.length).toBe(postCountBeforeMissing);
+
         expect(
-          callbackPosts.some((p) =>
-            p.url.endsWith("/api/v1/social-accounts/connect/wordpressCom/callback"),
+          callbackPosts.some(
+            (p) =>
+              p.url.endsWith("/api/v1/social-accounts/connect/wordpressCom/callback") &&
+              p.workspaceHeader === wsId,
+          ),
+        ).toBe(true);
+        expect(
+          callbackPosts.some(
+            (p) =>
+              p.url.endsWith("/api/v1/social-accounts/connect/instagram/accounts") &&
+              p.workspaceHeader === wsTwoId,
           ),
         ).toBe(true);
       }),
