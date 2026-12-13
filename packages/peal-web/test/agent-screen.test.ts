@@ -388,4 +388,93 @@ describe("AgentScreen live workflows", () => {
         );
       }),
   );
+
+  it.effect(
+    "bounds transcript polling when the server keeps returning 200 idle/empty after a message",
+    () =>
+      Effect.gen(function* () {
+        let pollCalls = 0;
+
+        const fetchImpl: typeof fetch = async () => {
+          pollCalls += 1;
+          return new Response(JSON.stringify({ status: "idle", messages: [] }), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          });
+        };
+
+        const domains = makeTestWorkspaceDomainsLayer({
+          accessClient: {
+            Workspaces: () => Effect.succeed({ workspaces: [studio] }),
+            BySlug: () => Effect.succeed(studio),
+          },
+          agentClient: {
+            History: {
+              snapshot: () => Effect.succeed({ state: { listed: [] }, cursor: 0 }),
+              watch: () => Stream.never,
+            },
+            Details: {
+              snapshot: () =>
+                Effect.succeed({
+                  state: {
+                    workspaceId: wsId,
+                    userId,
+                    title: "Idle turn test",
+                    starred: false,
+                    messages: [],
+                    approvals: {},
+                  },
+                  cursor: 1,
+                }),
+              watch: () => Stream.never,
+            },
+            StartConversation: (input: { readonly conversationId: ConversationId }) =>
+              Effect.succeed({
+                commandId: "cmd-start-idle",
+                reply: { conversationId: input.conversationId, title: null, starred: false },
+                receipt: { stream: `Conversation/${input.conversationId}`, version: 1 },
+                commits: [{ stream: `Conversation/${input.conversationId}`, version: 1 }],
+              }),
+            SendMessage: (input: { readonly conversationId: ConversationId }) =>
+              Effect.succeed({
+                commandId: "cmd-send-idle",
+                reply: {
+                  conversationId: input.conversationId,
+                  title: "Idle turn test",
+                  starred: false,
+                },
+                receipt: { stream: `Conversation/${input.conversationId}`, version: 2 },
+                commits: [{ stream: `Conversation/${input.conversationId}`, version: 2 }],
+              }),
+          },
+          restCommandsLayer: makeWorkspaceRestCommandsLayer({ fetchImpl }),
+        });
+
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
+          yield* play.type(HtmlLocator.label("Message the agent"), "Run silently");
+          yield* play.click(HtmlLocator.role("button", { name: "Send" }));
+          yield* play.expect(Locator.text("Agent is thinking…")).toHaveCount(1);
+
+          // Advance past the 10-retry cap; polling must settle and stop issuing requests
+          for (let i = 0; i < 12; i += 1) {
+            yield* TestClock.adjust("1500 millis");
+          }
+          yield* play.expect(Locator.text("Agent is thinking…")).toHaveCount(0);
+          const callsAfterCap = pollCalls;
+          expect(callsAfterCap).toBe(10);
+
+          // Additional ticks emit zero extra polls
+          yield* TestClock.adjust("4500 millis");
+          expect(pollCalls).toBe(callsAfterCap);
+        }).pipe(
+          Effect.provide([
+            TestHost.layer(),
+            Router.memory({ routes: AppRoute, url: "/studio/agent" }),
+            makeSignedInAuthLayer(),
+            domains,
+          ]),
+        );
+      }),
+  );
 });

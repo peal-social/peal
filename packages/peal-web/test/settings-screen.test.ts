@@ -578,7 +578,7 @@ describe("SettingsScreen live tabs (General, Members, API keys, Webhooks, Notifi
           yield* play.type(HtmlLocator.label("Endpoint URL"), "https://hooks.example.com/2fa");
           yield* play.click(HtmlLocator.role("button", { name: "Create endpoint" }));
           yield* play
-            .expect(Locator.text("Additional verification is required before connecting channels."))
+            .expect(Locator.text("Additional verification is required to complete this action."))
             .toHaveCount(1);
         }).pipe(
           Effect.provide([

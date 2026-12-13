@@ -493,7 +493,10 @@ export const PostsScreen = Html.component({
     inspectorOpen: false,
     composerOpen: false,
     composerSeq: 0,
-    rules: [...parsePostUrlFilters(props.initialFilter)],
+    rules:
+      props.mode === "drafts"
+        ? parsePostUrlFilters(props.initialFilter).filter((rule) => rule.facet !== "status")
+        : [...parsePostUrlFilters(props.initialFilter)],
     display: {
       layout: "list",
       groupBy: props.mode === "drafts" ? "none" : "status",
@@ -533,7 +536,11 @@ export const PostsScreen = Html.component({
     },
     SyncedExternalSearch: ($, { view, filter }) => {
       const nextTab = $.props.mode === "drafts" ? "drafts" : normalizeTab(view);
-      const nextRules = [...parsePostUrlFilters(filter ?? undefined)];
+      const parsedRules = parsePostUrlFilters(filter ?? undefined);
+      const nextRules =
+        $.props.mode === "drafts"
+          ? parsedRules.filter((rule) => rule.facet !== "status")
+          : [...parsedRules];
       const normalizedNextFilter = serializeFilters(nextRules) ?? null;
       const currentFilter = serializeFilters($.model.rules) ?? null;
       if (nextTab === $.model.activeTab && normalizedNextFilter === currentFilter) {
@@ -1133,7 +1140,7 @@ export const PostsScreen = Html.component({
           ActiveFilterCard(h, {
             key: "posts-active-filters",
             props: {
-              facets: [...facetViews],
+              facets: [...visibleFacetViews],
               rules: [...model.rules],
             },
             onEmit: {

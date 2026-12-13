@@ -34,9 +34,6 @@ const formatsEqual = (a: FormatState, b: FormatState): boolean =>
   a.canUndo === b.canUndo &&
   a.canRedo === b.canRedo;
 
-const inlineNodesOfLine = (line: string): Array<JSONContent> =>
-  line.length > 0 ? [{ type: "text", text: line }] : [];
-
 const paragraphOfLines = (lines: ReadonlyArray<string>): JSONContent => {
   const content: Array<JSONContent> = [];
   for (let i = 0; i < lines.length; i += 1) {
@@ -51,37 +48,110 @@ const paragraphOfLines = (lines: ReadonlyArray<string>): JSONContent => {
   return content.length === 0 ? { type: "paragraph" } : { type: "paragraph", content };
 };
 
+interface ParsedListMarker {
+  readonly kind: "bullet" | "ordered";
+  readonly num: number;
+  readonly text: string;
+}
+
+const parseListMarkerAtDepth = (line: string, depth: number): ParsedListMarker | null => {
+  const indent = "  ".repeat(depth);
+  if (!line.startsWith(indent)) {
+    return null;
+  }
+  const rest = line.slice(indent.length);
+  if (rest.startsWith("- ")) {
+    return { kind: "bullet", num: 0, text: rest.slice(2) };
+  }
+  const ordered = /^([1-9]\d*)\. (.*)$/u.exec(rest);
+  if (ordered !== null) {
+    const num = Number(ordered[1]);
+    if (Number.isSafeInteger(num)) {
+      return { kind: "ordered", num, text: ordered[2] ?? "" };
+    }
+  }
+  return null;
+};
+
+const parseListAtDepth = (
+  lines: ReadonlyArray<string>,
+  startIndex: number,
+  depth: number,
+): { readonly node: JSONContent; readonly nextIndex: number } | null => {
+  const firstLine = lines[startIndex];
+  if (firstLine === undefined) {
+    return null;
+  }
+  const firstMarker = parseListMarkerAtDepth(firstLine, depth);
+  if (firstMarker === null) {
+    return null;
+  }
+  const kind = firstMarker.kind;
+  const start = firstMarker.num;
+  const items: Array<JSONContent> = [];
+  let idx = startIndex;
+
+  while (idx < lines.length) {
+    const line = lines[idx];
+    if (line === undefined) {
+      break;
+    }
+    const marker = parseListMarkerAtDepth(line, depth);
+    if (marker === null || marker.kind !== kind) {
+      break;
+    }
+    if (kind === "ordered" && marker.num !== start + items.length) {
+      break;
+    }
+    idx += 1;
+    const itemContent: Array<JSONContent> = [paragraphOfLines([marker.text])];
+    while (idx < lines.length) {
+      const nextLine = lines[idx];
+      if (nextLine === undefined || parseListMarkerAtDepth(nextLine, depth + 1) === null) {
+        break;
+      }
+      const nested = parseListAtDepth(lines, idx, depth + 1);
+      if (nested === null) {
+        break;
+      }
+      itemContent.push(nested.node);
+      idx = nested.nextIndex;
+    }
+    items.push({ type: "listItem", content: itemContent });
+  }
+
+  if (items.length === 0) {
+    return null;
+  }
+  if (kind === "ordered" && depth === 0 && items.length === 1 && start !== 1) {
+    return null;
+  }
+  const node: JSONContent =
+    kind === "bullet"
+      ? { type: "bulletList", content: items }
+      : start === 1
+        ? { type: "orderedList", content: items }
+        : { type: "orderedList", attrs: { start }, content: items };
+  return { node, nextIndex: idx };
+};
+
 /**
  * Converts plain text into a ProseMirror JSON document without raw HTML
- * parsing, preserving paragraph breaks (`\n\n`), line breaks (`\n`), bullet
- * lists (`- item`), and numbered lists (`1. item`).
+ * parsing, losslessly preserving blank lines, line breaks (`\n`), bullet
+ * lists (`- item`), ordered lists (`1. item` / custom starts), and nested lists.
  */
 export const plainTextToTiptapDoc = (text: string): JSONContent => {
   if (text === "") {
     return { type: "doc", content: [{ type: "paragraph" }] };
   }
-  const blocks: Array<JSONContent> = text.split(/\n{2,}/u).map((block) => {
-    const lines = block.split("\n");
-    const nonEmpty = lines.filter((line) => line.length > 0);
-    if (nonEmpty.length > 0 && nonEmpty.every((line) => line.startsWith("- "))) {
-      return {
-        type: "bulletList",
-        content: nonEmpty.map((line) => ({
-          type: "listItem",
-          content: [{ type: "paragraph", content: inlineNodesOfLine(line.slice(2)) }],
-        })),
-      };
+  const blocks: Array<JSONContent> = text.split("\n\n").map((block) => {
+    if (block === "") {
+      return { type: "paragraph" };
     }
-    if (nonEmpty.length > 0 && nonEmpty.every((line) => /^\d+\.\s+/u.test(line))) {
-      return {
-        type: "orderedList",
-        content: nonEmpty.map((line) => ({
-          type: "listItem",
-          content: [
-            { type: "paragraph", content: inlineNodesOfLine(line.replace(/^\d+\.\s+/u, "")) },
-          ],
-        })),
-      };
+    const lines = block.split("\n");
+    const parsedList = parseListAtDepth(lines, 0, 0);
+    if (parsedList !== null && parsedList.nextIndex === lines.length) {
+      return parsedList.node;
     }
     return paragraphOfLines(lines);
   });
@@ -102,19 +172,47 @@ const extractInlineText = (node: JSONContent): string => {
   return children.map(extractInlineText).join("");
 };
 
-const serializeListItem = (item: JSONContent, prefix: string): string => {
+const serializeList = (list: JSONContent, depth: number): string => {
+  const indent = "  ".repeat(depth);
+  const items = list.content ?? [];
+  if (list.type === "bulletList") {
+    return items.map((item) => serializeListItem(item, `${indent}- `, depth)).join("\n");
+  }
+  const start =
+    typeof list.attrs?.["start"] === "number" && Number.isFinite(list.attrs["start"])
+      ? Math.max(1, Math.trunc(list.attrs["start"]))
+      : 1;
+  return items
+    .map((item, idx) => serializeListItem(item, `${indent}${start + idx}. `, depth))
+    .join("\n");
+};
+
+const serializeListItem = (item: JSONContent, prefix: string, depth: number): string => {
   const children = item.content ?? [];
   if (children.length === 0) {
     return prefix;
   }
-  const lines = children.map((child) => extractInlineText(child));
-  return `${prefix}${lines.join("\n")}`;
+  const lines: Array<string> = [];
+  for (let i = 0; i < children.length; i += 1) {
+    const child = children[i];
+    if (child === undefined) {
+      continue;
+    }
+    if (child.type === "bulletList" || child.type === "orderedList") {
+      lines.push(serializeList(child, depth + 1));
+    } else {
+      const text = extractInlineText(child);
+      lines.push(i === 0 ? `${prefix}${text}` : text);
+    }
+  }
+  return lines.join("\n");
 };
 
 /**
  * Serializes a TipTap ProseMirror JSON document into clean plain text suitable
  * for social publishing: paragraphs separated by `\n\n`, bullet list items as
- * `- item` and ordered list items as `1. item` separated by single `\n`.
+ * `- item` and ordered list items as `1. item` separated by single `\n`, with
+ * nested lists indented by two spaces per depth level.
  */
 export const tiptapDocToPlainText = (doc: JSONContent): string => {
   const blocks = doc.content;
@@ -123,20 +221,8 @@ export const tiptapDocToPlainText = (doc: JSONContent): string => {
   }
   const parts: Array<string> = [];
   for (const block of blocks) {
-    if (block.type === "bulletList") {
-      const items = (block.content ?? []).map((item) => serializeListItem(item, "- "));
-      parts.push(items.join("\n"));
-      continue;
-    }
-    if (block.type === "orderedList") {
-      const start =
-        typeof block.attrs?.["start"] === "number" && Number.isFinite(block.attrs["start"])
-          ? Math.max(1, Math.trunc(block.attrs["start"]))
-          : 1;
-      const items = (block.content ?? []).map((item, idx) =>
-        serializeListItem(item, `${start + idx}. `),
-      );
-      parts.push(items.join("\n"));
+    if (block.type === "bulletList" || block.type === "orderedList") {
+      parts.push(serializeList(block, 0));
       continue;
     }
     parts.push(extractInlineText(block));
@@ -178,8 +264,8 @@ export const ensureTiptapElementRegistered = (): boolean => {
     #editor: Editor | null = null;
     #value = "";
     #disabled = false;
-    #autoFocus = false;
     #inputId = "quick-post-body";
+    #editorLabel = t("posts.composer.bodyLabel");
     #placeholder = "";
     #invalid = false;
     #describedBy = "";
@@ -216,12 +302,13 @@ export const ensureTiptapElementRegistered = (): boolean => {
       this.#syncAttributes();
     }
 
-    get autoFocus(): boolean {
-      return this.#autoFocus;
+    get editorLabel(): string {
+      return this.#editorLabel;
     }
 
-    set autoFocus(next: boolean) {
-      this.#autoFocus = Boolean(next);
+    set editorLabel(next: string) {
+      this.#editorLabel = next || t("posts.composer.bodyLabel");
+      this.#syncAttributes();
     }
 
     get inputId(): string {
@@ -306,12 +393,13 @@ export const ensureTiptapElementRegistered = (): boolean => {
               bold: false,
               italic: false,
               strike: false,
+              underline: false,
               code: false,
               codeBlock: false,
               blockquote: false,
               heading: false,
               horizontalRule: false,
-              link: { openOnClick: false },
+              link: false,
             }),
           ],
           content: plainTextToTiptapDoc(this.#value),
@@ -349,9 +437,6 @@ export const ensureTiptapElementRegistered = (): boolean => {
         this.#syncAttributes();
         this.dispatchEvent(new CustomEvent("peal-ready", { detail: {}, bubbles: false }));
         this.#emitFormats(editor);
-        if (this.#autoFocus && !this.#disabled) {
-          editor.commands.focus("end");
-        }
       } catch {
         this.#editor = null;
         this.replaceChildren();
@@ -370,7 +455,7 @@ export const ensureTiptapElementRegistered = (): boolean => {
         id: this.#inputId,
         role: "textbox",
         "aria-multiline": "true",
-        "aria-label": t("posts.composer.bodyLabel"),
+        "aria-label": this.#editorLabel,
         "aria-placeholder": this.#placeholder,
         ...(this.#disabled ? { "aria-disabled": "true" } : {}),
         ...(this.#invalid ? { "aria-invalid": "true" } : {}),
@@ -387,7 +472,7 @@ export const ensureTiptapElementRegistered = (): boolean => {
       dom.id = this.#inputId;
       dom.setAttribute("role", "textbox");
       dom.setAttribute("aria-multiline", "true");
-      dom.setAttribute("aria-label", t("posts.composer.bodyLabel"));
+      dom.setAttribute("aria-label", this.#editorLabel);
       dom.setAttribute("aria-placeholder", this.#placeholder);
       dom.setAttribute("data-placeholder", this.#placeholder);
       dom.classList.toggle("peal-tiptap-disabled", this.#disabled);
@@ -433,8 +518,8 @@ export const PealTiptapSurface = Html.customElement({
   properties: {
     value: Schema.String,
     disabled: Schema.Boolean,
-    autoFocus: Schema.Boolean,
     inputId: Schema.String,
+    editorLabel: Schema.String,
     placeholder: Schema.String,
     invalid: Schema.Boolean,
     describedBy: Schema.String,
@@ -508,7 +593,14 @@ export const RichComposerEditor = Html.component({
     };
   },
   update: {
-    RichReady: ($) => $.evolve({ richMounted: true }),
+    RichReady: ($) =>
+      $.props.autofocus === true && !$.props.disabled
+        ? $.evolve({
+            richMounted: true,
+            commandSeq: (seq) => seq + 1,
+            lastAction: "focus",
+          })
+        : $.evolve({ richMounted: true }),
     TextChanged: ($, { value }) => $.emit(RichComposerEvents.Changed({ value })),
     FormatsUpdated: ($, { formats }) =>
       formatsEqual($.model.formats, formats) ? $.model : $.evolve({ formats }),
@@ -611,8 +703,8 @@ export const RichComposerEditor = Html.component({
             .class(model.richMounted ? "block min-h-[112px] w-full" : "hidden")
             .value(h.props.value)
             .disabled(h.props.disabled)
-            .autoFocus(h.props.autofocus === true)
             .inputId(model.richMounted ? h.props.inputId : `${h.props.inputId}-rich`)
+            .editorLabel(h.props.label ?? t("posts.composer.bodyLabel"))
             .placeholder(h.props.placeholder)
             .invalid(h.props.invalid)
             .describedBy(describedBy)
@@ -627,6 +719,7 @@ export const RichComposerEditor = Html.component({
                   id: h.props.inputId,
                   rows: "4",
                   placeholder: h.props.placeholder,
+                  autofocus: h.props.autofocus === true ? "" : undefined,
                   disabled: h.props.disabled ? "" : undefined,
                   "aria-invalid": h.props.invalid ? "true" : undefined,
                   "aria-describedby": describedBy !== "" ? describedBy : undefined,

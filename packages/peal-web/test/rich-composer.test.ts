@@ -74,6 +74,29 @@ describe("RichComposerEditor (lazy TipTap) & live Drafts route", () => {
     const listDoc = plainTextToTiptapDoc(listText);
     expect(listDoc.content?.map((b) => b.type)).toEqual(["paragraph", "bulletList", "orderedList"]);
     expect(tiptapDocToPlainText(listDoc)).toBe(listText);
+
+    // Consecutive blank lines and leading blank lines before lists round-trip losslessly
+    for (const sample of [
+      "A\n\n\nB",
+      "A\n\n\n\nB",
+      "\n\n- Alpha\n- Beta",
+      "- Parent\n  - Child A\n  - Child B\n- Sibling",
+      "1. Outer\n  1. Inner A\n  2. Inner B\n2. Next",
+      "3. Third\n4. Fourth",
+      "2026. Launch day",
+      "0. Zero\n1. One",
+      "- ",
+    ]) {
+      expect(tiptapDocToPlainText(plainTextToTiptapDoc(sample))).toBe(sample);
+    }
+
+    // Custom ordered list start preserves attrs.start, while single non-1 sentence stays a paragraph
+    const customOrdered = plainTextToTiptapDoc("3. Third\n4. Fourth");
+    expect(customOrdered.content?.[0]?.type).toBe("orderedList");
+    expect(customOrdered.content?.[0]?.attrs).toEqual({ start: 3 });
+
+    const yearSentence = plainTextToTiptapDoc("2026. Launch day");
+    expect(yearSentence.content?.[0]?.type).toBe("paragraph");
   });
 
   it.effect(
@@ -104,6 +127,7 @@ describe("RichComposerEditor (lazy TipTap) & live Drafts route", () => {
                 placeholder: "Write…",
                 disabled: false,
                 invalid: false,
+                autofocus: true,
               },
               onEmit: {
                 Changed: ({ value: next }) => HostMsg.Changed({ value: next }),
@@ -126,12 +150,13 @@ describe("RichComposerEditor (lazy TipTap) & live Drafts route", () => {
               disabled: "",
             });
 
-          // Before peal-ready fires (SSR/headless), fallback textarea holds the id and accepts typing
+          // Before peal-ready fires (SSR/headless), fallback textarea holds the id and autofocus attribute
+          yield* play.expect(Locator.tag("textarea")).toHaveAttributes({ autofocus: "" });
           yield* play.type(Locator.tag("textarea"), "Updated via fallback");
           expect(emitted).toContain("Updated via fallback");
 
-          // Once browser <peal-tiptap-editor> mounts and emits peal-ready, fallback textarea unmounts
-          // and toolbar actions activate cleanly
+          // Once browser <peal-tiptap-editor> mounts and emits peal-ready, fallback textarea unmounts,
+          // focus command fires after becoming visible, ariaLabel mirrors label, and toolbar activates
           yield* play.fireElement(
             PealTiptapSurface,
             Locator.tag("peal-tiptap-editor"),
@@ -139,6 +164,12 @@ describe("RichComposerEditor (lazy TipTap) & live Drafts route", () => {
             {},
           );
           yield* play.expect(Locator.tag("textarea")).toHaveCount(0);
+          const customEl = play.root.get(Locator.tag("peal-tiptap-editor"));
+          expect(customEl._tag).toBe("Element");
+          if (customEl._tag === "Element") {
+            expect(customEl.props["editorLabel"]).toBe("Post content");
+            expect(customEl.props["editorCommand"]).toEqual({ seq: 1, action: "focus" });
+          }
 
           yield* play.fireElement(
             PealTiptapSurface,
@@ -277,12 +308,13 @@ describe("RichComposerEditor (lazy TipTap) & live Drafts route", () => {
           yield* play.type(HtmlLocator.label("Post copy"), "Fresh draft from Drafts view");
           yield* play.click(HtmlLocator.role("button", { name: "Save draft" }));
           expect(createdBody).toBe("Fresh draft from Drafts view");
-          // Still on Drafts screen (never redirected away to /posts)
+          // Still on Drafts screen (never redirected away to /posts), and URL ?filter=status:... was stripped
           yield* play.expect(HtmlLocator.role("heading", { name: "Drafts" })).toHaveCount(1);
+          yield* play.expect(HtmlLocator.role("button", { name: "Clear" })).toHaveCount(0);
         }).pipe(
           Effect.provide([
             TestHost.layer(),
-            Router.memory({ routes: AppRoute, url: "/studio/drafts" }),
+            Router.memory({ routes: AppRoute, url: "/studio/drafts?filter=status:draft" }),
             makeSignedInAuthLayer(),
             domains,
           ]),

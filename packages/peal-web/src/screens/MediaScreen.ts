@@ -115,6 +115,9 @@ const formatByteSize = (bytes: number): string => {
 };
 
 const formatMediaError = (failure: unknown): string => {
+  if (extractDenialTagFromFailure(failure) === "SecondStepRequired") {
+    return t("common.secondStepRequired");
+  }
   if (typeof failure !== "object" || failure === null || !("_tag" in failure)) {
     return t("media.error.action");
   }
@@ -292,6 +295,9 @@ const MediaTargetFetcher = Html.component({
       args: ({ props }) => ({ input: { assetId: props.assetId } }),
       restore: false,
       onChange: (result) => {
+        if (result.waiting) {
+          return undefined;
+        }
         if (AsyncResult.isFailure(result)) {
           const denial = extractQueryDenialTag(result.cause);
           if (denial !== null) {
@@ -300,7 +306,7 @@ const MediaTargetFetcher = Html.component({
               partsNotOpen: false,
               error:
                 denial === "SecondStepRequired"
-                  ? t("connect.error.secondStep")
+                  ? t("common.secondStepRequired")
                   : t("media.upload.failed"),
               denial,
             });
@@ -591,8 +597,13 @@ const UploadMediaDialog = Html.component({
         .emit(UploadDialogEvents.UploadedAsset({ assetId }))
         .emit(UploadDialogEvents.RequestedClose()),
     Failed: ($, { message, denial }) => {
-      const next = $.evolve({ stage: "idle", error: message });
-      return denial === null ? next : next.emit(UploadDialogEvents.DomainDenied({ tag: denial }));
+      const next = $.evolve({
+        stage: "idle",
+        error: denial === "SecondStepRequired" ? t("common.secondStepRequired") : message,
+      });
+      return denial === null || denial === "SecondStepRequired"
+        ? next
+        : next.emit(UploadDialogEvents.DomainDenied({ tag: denial }));
     },
   },
   view: (h, model) => {
@@ -855,6 +866,7 @@ const MediaInspectorMsg = UiSchema.TaggedEnum({
 
 const MediaInspectorEvents = UiSchema.TaggedEnum({
   DeletedAsset: { assetId: MediaAssetId },
+  CancelledDelete: {},
   DomainDenied: { tag: DenialTagSchema },
 });
 
@@ -954,7 +966,8 @@ const MediaInspectorPanel = Html.component({
       );
     },
     RequestedDelete: ($) => $.evolve({ confirmDelete: true, error: null }),
-    CancelledDelete: ($) => $.evolve({ confirmDelete: false }),
+    CancelledDelete: ($) =>
+      $.evolve({ confirmDelete: false }).emit(MediaInspectorEvents.CancelledDelete()),
     ConfirmedDelete: ($) => {
       if ($.model.deleting) {
         return $.model;
@@ -988,7 +1001,7 @@ const MediaInspectorPanel = Html.component({
         togglingAi: action === "ai" ? false : $.model.togglingAi,
         deleting: action === "delete" ? false : $.model.deleting,
         altDirty: action === "alt" && ok ? false : $.model.altDirty,
-        error: ok ? null : error,
+        error: ok || denial === "SecondStepRequired" ? null : error,
       });
       if (ok && action === "delete") {
         return next.emit(MediaInspectorEvents.DeletedAsset({ assetId: $.props.assetId }));
@@ -1126,7 +1139,7 @@ const MediaInspectorPanel = Html.component({
                 .children(model.error),
         ),
       Separator(h),
-      model.confirmDelete
+      model.confirmDelete && holders.length === 0
         ? h.div.class("flex items-center gap-1.5").children(
             Button(h, {
               variant: "destructive",
@@ -1203,6 +1216,7 @@ const MediaScreenMsg = UiSchema.TaggedEnum({
   PickedContextAction: { id: Schema.String, action: Schema.String },
   LoadedMore: {},
   DeletedAsset: { assetId: MediaAssetId },
+  CancelledInspectorDelete: {},
   DetectedDenial: { tag: DenialTagSchema },
   ListRecovered: {},
   DismissedError: {},
@@ -1387,9 +1401,10 @@ export const MediaScreen = Html.component({
         confirmDeleteAssetId:
           $.model.confirmDeleteAssetId === assetId ? null : $.model.confirmDeleteAssetId,
       }),
+    CancelledInspectorDelete: ($) => $.evolve({ confirmDeleteAssetId: null }),
     DetectedDenial: ($, { tag }) => {
       if (tag === "SecondStepRequired") {
-        return $.evolve({ errorBanner: t("connect.error.secondStep") });
+        return $.evolve({ errorBanner: t("common.secondStepRequired") });
       }
       if ($.model.handledDenial === tag) {
         return $.model;
@@ -1588,7 +1603,6 @@ export const MediaScreen = Html.component({
                   flattened,
                   activeId,
                   selectedIds: [],
-                  scrollSeq: 0,
                   listLabel: t("media.title"),
                   getRowLabel: (row) => `${shortEntityCode(row.assetId)} ${row.contentType}`,
                   onToggleGroup: (groupId) => MediaScreenMsg.ToggledGroup({ groupId }),
@@ -1672,6 +1686,7 @@ export const MediaScreen = Html.component({
                     },
                     onEmit: {
                       DeletedAsset: ({ assetId }) => MediaScreenMsg.DeletedAsset({ assetId }),
+                      CancelledDelete: () => MediaScreenMsg.CancelledInspectorDelete(),
                       DomainDenied: ({ tag }) => MediaScreenMsg.DetectedDenial({ tag }),
                     },
                   }),

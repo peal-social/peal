@@ -6,7 +6,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { Command, Subscription, UiSchema } from "effect/ui";
-import { Html } from "effect/ui/html";
+import { Html, HtmlSubscription } from "effect/ui/html";
 import { Drawer } from "effect/ui/kit";
 import { Check, PanelLeft, Pencil, Plus, Send, Sparkles, Star, Trash2, X } from "lucide";
 import { ApprovalId } from "peal-domain-agent/Approval/Approval.id";
@@ -56,6 +56,9 @@ const NewMessageIdCommand = Command.make("peal/agent/NewMessageId", {}, () =>
 );
 
 const formatAgentDomainError = (failure: unknown): string => {
+  if (extractDenialTagFromFailure(failure) === "SecondStepRequired") {
+    return t("common.secondStepRequired");
+  }
   if (typeof failure !== "object" || failure === null || !("_tag" in failure)) {
     return t("agent.error.action");
   }
@@ -175,7 +178,7 @@ const interleaveTimeline = (
   return entries;
 };
 
-const MAX_NOTHING_WRITTEN_RETRIES = 10;
+const MAX_IDLE_AWAIT_RETRIES = 10;
 
 const maxSeqOf = (messages: ReadonlyArray<TranscriptMessage>): number => {
   let max = 0;
@@ -198,9 +201,11 @@ const AgentConversationPanelModel = Schema.Struct({
   transcript: Schema.Array(TranscriptMessageSchema),
   transcriptNext: Schema.NullOr(Schema.Int),
   transcriptStatus: Schema.Literals(["idle", "working"]),
+  initialTranscriptLoaded: Schema.Boolean,
   awaitingReply: Schema.Boolean,
   replyAfterSeq: Schema.Int,
-  nothingWrittenRetries: Schema.Int,
+  pendingReplyAfterSeq: Schema.Int,
+  idleAwaitRetries: Schema.Int,
   fetchingTranscript: Schema.Boolean,
   draft: Schema.String,
   sending: Schema.Boolean,
@@ -242,6 +247,7 @@ const AgentConversationPanelMsg = UiSchema.TaggedEnum({
   ApprovedChange: { approvalId: ApprovalId, digest: Schema.String },
   RejectedChange: { approvalId: ApprovalId },
   MutationSettled: {
+    kind: Schema.Literals(["approval", "action"]),
     ok: Schema.Boolean,
     deleted: Schema.Boolean,
     renamed: Schema.Boolean,
@@ -328,9 +334,11 @@ const AgentConversationPanel = Html.component({
       transcript: [],
       transcriptNext: null,
       transcriptStatus: "idle",
+      initialTranscriptLoaded: false,
       awaitingReply: $.props.initialAwaitingReply,
       replyAfterSeq: 0,
-      nothingWrittenRetries: 0,
+      pendingReplyAfterSeq: 0,
+      idleAwaitRetries: 0,
       fetchingTranscript: true,
       draft: "",
       sending: false,
@@ -361,14 +369,16 @@ const AgentConversationPanel = Html.component({
     TranscriptFetched: ($, { status, messages, next, nothingWritten, error, denial }) => {
       if (denial !== null) {
         return $.evolve({
+          initialTranscriptLoaded: true,
           fetchingTranscript: false,
           transcriptStatus: "idle",
           awaitingReply: false,
-          errorBanner: error,
+          errorBanner: denial === "SecondStepRequired" ? null : error,
         }).emit(AgentConversationPanelEvents.DomainDenied({ tag: denial }));
       }
       if (error !== null) {
         return $.evolve({
+          initialTranscriptLoaded: true,
           fetchingTranscript: false,
           transcriptStatus: "idle",
           awaitingReply: false,
@@ -377,14 +387,15 @@ const AgentConversationPanel = Html.component({
       }
       if (nothingWritten) {
         const nextRetries = $.model.awaitingReply
-          ? $.model.nothingWrittenRetries + 1
-          : $.model.nothingWrittenRetries;
-        const keepAwaiting = $.model.awaitingReply && nextRetries < MAX_NOTHING_WRITTEN_RETRIES;
+          ? $.model.idleAwaitRetries + 1
+          : $.model.idleAwaitRetries;
+        const keepAwaiting = $.model.awaitingReply && nextRetries < MAX_IDLE_AWAIT_RETRIES;
         return $.evolve({
+          initialTranscriptLoaded: true,
           fetchingTranscript: false,
           transcriptStatus: "idle",
           awaitingReply: keepAwaiting,
-          nothingWrittenRetries: nextRetries,
+          idleAwaitRetries: nextRetries,
         });
       }
       const merged = mergeTranscript($.model.transcript, messages);
@@ -399,14 +410,28 @@ const AgentConversationPanel = Html.component({
       const hasNewAgentReply = merged.some(
         (item) => item.role === "agent" && item.seq > $.model.replyAfterSeq,
       );
-      const stillAwaiting = status === "working" || ($.model.awaitingReply && !hasNewAgentReply);
       const shouldDrainNextPage = next !== null && next > prevCursor;
+      let nextIdleRetries = 0;
+      let stillAwaiting = false;
+      if (status === "working") {
+        nextIdleRetries = 0;
+        stillAwaiting = true;
+      } else if ($.model.awaitingReply && !hasNewAgentReply) {
+        if (shouldDrainNextPage) {
+          nextIdleRetries = $.model.idleAwaitRetries;
+          stillAwaiting = true;
+        } else {
+          nextIdleRetries = $.model.idleAwaitRetries + 1;
+          stillAwaiting = nextIdleRetries < MAX_IDLE_AWAIT_RETRIES;
+        }
+      }
       const evolved = $.evolve({
         transcript: merged,
         transcriptNext: nextCursor,
         transcriptStatus: status,
+        initialTranscriptLoaded: true,
         awaitingReply: stillAwaiting,
-        nothingWrittenRetries: 0,
+        idleAwaitRetries: nextIdleRetries,
         fetchingTranscript: shouldDrainNextPage,
       });
       return shouldDrainNextPage
@@ -416,14 +441,19 @@ const AgentConversationPanel = Html.component({
     DetailsDenial: ($, { tag }) => $.emit(AgentConversationPanelEvents.DomainDenied({ tag })),
     DraftChanged: ($, { value }) => $.evolve({ draft: value, errorBanner: null }),
     SubmitMessage: ($) => {
-      if ($.model.sending) {
+      if ($.model.sending || !$.model.initialTranscriptLoaded) {
         return $.model;
       }
       const trimmed = $.model.draft.trim();
       if (trimmed === "") {
         return $.evolve({ errorBanner: t("agent.error.emptyPrompt") });
       }
-      return $.evolve({ sending: true, errorBanner: null }).run(
+      const baselineSeq = Math.max($.model.transcriptNext ?? 0, maxSeqOf($.model.transcript));
+      return $.evolve({
+        sending: true,
+        pendingReplyAfterSeq: baselineSeq,
+        errorBanner: null,
+      }).run(
         NewMessageIdCommand.make({}).pipe(
           Command.map((messageId) => AgentConversationPanelMsg.PreparedMessageId({ messageId })),
         ),
@@ -458,19 +488,35 @@ const AgentConversationPanel = Html.component({
     },
     SendSettled: ($, { ok, error, denial }) => {
       if (!ok) {
-        const base = $.evolve({ sending: false, errorBanner: error });
+        const base = $.evolve({
+          sending: false,
+          errorBanner: denial === "SecondStepRequired" ? null : error,
+        });
         return denial === null
           ? base
           : base.emit(AgentConversationPanelEvents.DomainDenied({ tag: denial }));
       }
-      const baselineSeq = maxSeqOf($.model.transcript);
+      const baselineSeq = $.model.pendingReplyAfterSeq;
+      const alreadyReplied = $.model.transcript.some(
+        (item) => item.role === "agent" && item.seq > baselineSeq,
+      );
+      if (alreadyReplied) {
+        return $.evolve({
+          draft: "",
+          sending: false,
+          awaitingReply: false,
+          replyAfterSeq: baselineSeq,
+          idleAwaitRetries: 0,
+          errorBanner: null,
+        });
+      }
       if ($.model.fetchingTranscript) {
         return $.evolve({
           draft: "",
           sending: false,
           awaitingReply: true,
           replyAfterSeq: baselineSeq,
-          nothingWrittenRetries: 0,
+          idleAwaitRetries: 0,
           errorBanner: null,
         });
       }
@@ -479,7 +525,7 @@ const AgentConversationPanel = Html.component({
         sending: false,
         awaitingReply: true,
         replyAfterSeq: baselineSeq,
-        nothingWrittenRetries: 0,
+        idleAwaitRetries: 0,
         fetchingTranscript: true,
         errorBanner: null,
       }).run(
@@ -497,6 +543,7 @@ const AgentConversationPanel = Html.component({
           Command.match({
             onSuccess: () =>
               AgentConversationPanelMsg.MutationSettled({
+                kind: "action",
                 ok: true,
                 deleted: false,
                 renamed: false,
@@ -505,6 +552,7 @@ const AgentConversationPanel = Html.component({
               }),
             onFailure: (failure) =>
               AgentConversationPanelMsg.MutationSettled({
+                kind: "action",
                 ok: false,
                 deleted: false,
                 renamed: false,
@@ -534,6 +582,7 @@ const AgentConversationPanel = Html.component({
           Command.match({
             onSuccess: () =>
               AgentConversationPanelMsg.MutationSettled({
+                kind: "action",
                 ok: true,
                 deleted: false,
                 renamed: true,
@@ -542,6 +591,7 @@ const AgentConversationPanel = Html.component({
               }),
             onFailure: (failure) =>
               AgentConversationPanelMsg.MutationSettled({
+                kind: "action",
                 ok: false,
                 deleted: false,
                 renamed: false,
@@ -562,6 +612,7 @@ const AgentConversationPanel = Html.component({
           Command.match({
             onSuccess: () =>
               AgentConversationPanelMsg.MutationSettled({
+                kind: "action",
                 ok: true,
                 deleted: true,
                 renamed: false,
@@ -570,6 +621,7 @@ const AgentConversationPanel = Html.component({
               }),
             onFailure: (failure) =>
               AgentConversationPanelMsg.MutationSettled({
+                kind: "action",
                 ok: false,
                 deleted: false,
                 renamed: false,
@@ -594,6 +646,7 @@ const AgentConversationPanel = Html.component({
           Command.match({
             onSuccess: () =>
               AgentConversationPanelMsg.MutationSettled({
+                kind: "approval",
                 ok: true,
                 deleted: false,
                 renamed: false,
@@ -602,6 +655,7 @@ const AgentConversationPanel = Html.component({
               }),
             onFailure: (failure) =>
               AgentConversationPanelMsg.MutationSettled({
+                kind: "approval",
                 ok: false,
                 deleted: false,
                 renamed: false,
@@ -627,6 +681,7 @@ const AgentConversationPanel = Html.component({
           Command.match({
             onSuccess: () =>
               AgentConversationPanelMsg.MutationSettled({
+                kind: "approval",
                 ok: true,
                 deleted: false,
                 renamed: false,
@@ -635,6 +690,7 @@ const AgentConversationPanel = Html.component({
               }),
             onFailure: (failure) =>
               AgentConversationPanelMsg.MutationSettled({
+                kind: "approval",
                 ok: false,
                 deleted: false,
                 renamed: false,
@@ -645,12 +701,12 @@ const AgentConversationPanel = Html.component({
         ),
       );
     },
-    MutationSettled: ($, { ok, deleted, renamed, error, denial }) => {
+    MutationSettled: ($, { kind, ok, deleted, renamed, error, denial }) => {
       const base = $.evolve({
-        busyApprovalId: null,
-        busyApprovalAction: null,
+        busyApprovalId: kind === "approval" ? null : $.model.busyApprovalId,
+        busyApprovalAction: kind === "approval" ? null : $.model.busyApprovalAction,
         renaming: renamed ? false : $.model.renaming,
-        errorBanner: ok ? null : error,
+        errorBanner: ok || denial === "SecondStepRequired" ? null : error,
       });
       if (deleted && ok) {
         return base.emit(
@@ -900,7 +956,7 @@ const AgentConversationPanel = Html.component({
               variant: "default",
               size: "sm",
               loading: model.sending,
-              props: { type: "submit" },
+              props: { type: "submit", disabled: !model.initialTranscriptLoaded },
             }).children(icon(h, Send, { class: "size-3.5" }), t("agent.send")),
           ),
         ),
@@ -992,6 +1048,11 @@ export const AgentScreen = Html.component({
     errorBanner: null,
     handledDenial: null,
   }),
+  subscriptions: () => [
+    HtmlSubscription.onMediaQuery("(width > 640px)", (isTablet) =>
+      isTablet ? AgentScreenMsg.ClosedHistoryDrawer() : undefined,
+    ),
+  ],
   update: {
     SelectedConversation: ($, { conversationId }) =>
       $.evolve({
@@ -1087,7 +1148,10 @@ export const AgentScreen = Html.component({
         errorBanner: null,
       }),
     StartFailed: ($, { message, denial }) => {
-      const next = $.evolve({ starting: false, errorBanner: message });
+      const next = $.evolve({
+        starting: false,
+        errorBanner: denial === "SecondStepRequired" ? t("common.secondStepRequired") : message,
+      });
       if (denial === "Unauthorized") {
         return next.send(AuthProvider, AuthMessage.SignOutRequested());
       }
@@ -1107,7 +1171,7 @@ export const AgentScreen = Html.component({
       }),
     DetectedDenial: ($, { tag }) => {
       if (tag === "SecondStepRequired") {
-        return $.evolve({ errorBanner: t("connect.error.secondStep") });
+        return $.evolve({ errorBanner: t("common.secondStepRequired") });
       }
       if ($.model.handledDenial === tag) {
         return $.model;
@@ -1245,8 +1309,8 @@ export const AgentScreen = Html.component({
           },
           view: (drawer) =>
             drawer.portal(h.div)?.children(
-              DrawerBackdrop(h, drawer, { class: "tablet:hidden" }),
-              DrawerViewport(h, drawer, { side: "left", class: "tablet:hidden" }).children(
+              DrawerBackdrop(h, drawer),
+              DrawerViewport(h, drawer, { side: "left" }).children(
                 DrawerPopup(h, drawer, {
                   side: "left",
                   class: "w-[min(280px,86vw)] bg-canvas",

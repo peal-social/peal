@@ -49,8 +49,9 @@ export const AlertBanner = <Msg>(
   );
 
 /**
- * Shared WCAG 1.4.11-compliant switch row (`role="switch"` + `aria-checked` +
- * `ring-1 ring-inset ring-control` track contrast in Light & Dark modes).
+ * Shared WCAG 1.4.11-compliant switch row (`role="switch"` + `aria-checked`).
+ * Unchecked track uses `bg-canvas` with `ring-ink-tertiary` (>= 4.9:1 across
+ * Light & Dark) and an `ink-tertiary` thumb (>= 6.1:1 against `bg-canvas`).
  */
 export const ToggleSwitchRow = <Msg>(
   h: Html.H<Msg>,
@@ -93,14 +94,16 @@ export const ToggleSwitchRow = <Msg>(
         .class(
           cn(
             "relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors duration-120",
-            options.checked ? "bg-brand" : "bg-surface-active ring-1 ring-inset ring-control",
+            options.checked ? "bg-brand" : "bg-canvas ring-1 ring-inset ring-ink-tertiary",
           ),
         )
         .children(
           h.span.class(
             cn(
-              "size-3 rounded-full bg-white shadow-xs transition-transform duration-120",
-              options.checked ? "translate-x-3.5" : "translate-x-0.5",
+              "size-3 rounded-full transition-transform duration-120",
+              options.checked
+                ? "translate-x-3.5 bg-white shadow-xs"
+                : "translate-x-0.5 bg-ink-tertiary",
             ),
           ),
         ),

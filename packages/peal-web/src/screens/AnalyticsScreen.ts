@@ -337,7 +337,7 @@ export const AnalyticsScreen = Html.component({
     SelectedChartMetric: ($, { metric }) => $.evolve({ chartMetric: metric }),
     DetectedDenial: ($, { tag }) => {
       if (tag === "SecondStepRequired") {
-        return $.evolve({ errorBanner: t("connect.error.secondStep") });
+        return $.evolve({ errorBanner: t("common.secondStepRequired") });
       }
       if ($.model.handledDenial === tag) {
         return $.model;

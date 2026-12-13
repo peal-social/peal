@@ -257,9 +257,11 @@ export const makeWorkspaceRestCommandsLayer = (options?: WorkspaceRestCommandsOp
           return {
             _tag: "Error" as const,
             message:
-              refusal.tag === "MissingPermission"
-                ? t("agent.error.permission")
-                : t("agent.error.transcript"),
+              refusal.tag === "SecondStepRequired"
+                ? t("common.secondStepRequired")
+                : refusal.tag === "MissingPermission"
+                  ? t("agent.error.permission")
+                  : t("agent.error.transcript"),
             denial: refusal.denial,
           };
         }
@@ -365,7 +367,7 @@ export const makeWorkspaceRestCommandsLayer = (options?: WorkspaceRestCommandsOp
           const refusal = refusalTagOf(response.status, body);
           const message =
             refusal.tag === "SecondStepRequired"
-              ? t("connect.error.secondStep")
+              ? t("common.secondStepRequired")
               : refusal.tag === "MissingPermission" || refusal.tag === "PermissionNotGrantable"
                 ? t("settings.error.permission")
                 : refusal.tag === "InvalidExpiry"
@@ -422,7 +424,7 @@ export const makeWorkspaceRestCommandsLayer = (options?: WorkspaceRestCommandsOp
           const refusal = refusalTagOf(response.status, body);
           const message =
             refusal.tag === "SecondStepRequired"
-              ? t("connect.error.secondStep")
+              ? t("common.secondStepRequired")
               : refusal.tag === "InvalidUrl" || refusal.tag === "UrlNotDeliverable"
                 ? t("settings.webhooks.invalidUrl")
                 : refusal.tag === "TooManyEndpoints"
@@ -470,9 +472,11 @@ export const makeWorkspaceRestCommandsLayer = (options?: WorkspaceRestCommandsOp
           return {
             _tag: "Error" as const,
             message:
-              refusal.tag === "MissingPermission"
-                ? t("settings.error.permission")
-                : t("settings.members.errorLoad"),
+              refusal.tag === "SecondStepRequired"
+                ? t("common.secondStepRequired")
+                : refusal.tag === "MissingPermission"
+                  ? t("settings.error.permission")
+                  : t("settings.members.errorLoad"),
             denial: refusal.denial,
           };
         }

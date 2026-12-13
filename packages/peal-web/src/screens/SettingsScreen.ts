@@ -187,6 +187,9 @@ const isValidHttpsWebhookUrl = (raw: string): boolean => {
 };
 
 const formatSettingsError = (failure: unknown): string => {
+  if (extractDenialTagFromFailure(failure) === "SecondStepRequired") {
+    return t("common.secondStepRequired");
+  }
   if (typeof failure !== "object" || failure === null || !("_tag" in failure)) {
     return t("settings.error.action");
   }
@@ -488,6 +491,7 @@ const MembersTabMsg = UiSchema.TaggedEnum({
   ConfirmedRemoveMember: { userId: UserId },
   MutationSettled: {
     ...SettledFields,
+    fromInvite: Schema.Boolean,
     refreshDirectory: Schema.Boolean,
     clearedInvite: Schema.Boolean,
   },
@@ -603,6 +607,7 @@ const SettingsMembersTab = Html.component({
           (outcome) =>
             MembersTabMsg.MutationSettled({
               ...outcome,
+              fromInvite: true,
               refreshDirectory: false,
               clearedInvite: outcome.ok,
             }),
@@ -618,6 +623,7 @@ const SettingsMembersTab = Html.component({
           (outcome) =>
             MembersTabMsg.MutationSettled({
               ...outcome,
+              fromInvite: false,
               refreshDirectory: false,
               clearedInvite: false,
             }),
@@ -632,6 +638,7 @@ const SettingsMembersTab = Html.component({
           (outcome) =>
             MembersTabMsg.MutationSettled({
               ...outcome,
+              fromInvite: false,
               refreshDirectory: outcome.ok,
               clearedInvite: false,
             }),
@@ -650,14 +657,18 @@ const SettingsMembersTab = Html.component({
             (outcome) =>
               MembersTabMsg.MutationSettled({
                 ...outcome,
+                fromInvite: false,
                 refreshDirectory: outcome.ok,
                 clearedInvite: false,
               }),
           ),
         ),
-    MutationSettled: ($, { ok, refreshDirectory, clearedInvite, status, error, denial }) => {
+    MutationSettled: (
+      $,
+      { ok, fromInvite, refreshDirectory, clearedInvite, status, error, denial },
+    ) => {
       const next = $.evolve({
-        inviting: false,
+        inviting: fromInvite ? false : $.model.inviting,
         inviteEmail: ok && clearedInvite ? "" : $.model.inviteEmail,
       }).emit(
         SettingsTabEvents.BannerChanged({
@@ -1874,7 +1885,7 @@ export const SettingsScreen = Html.component({
     WorkspaceUpdated: ($) => $.emit(SettingsScreenEvents.WorkspaceUpdated()),
     DetectedDenial: ($, { tag }) => {
       if (tag === "SecondStepRequired") {
-        return $.evolve({ errorBanner: t("connect.error.secondStep") });
+        return $.evolve({ errorBanner: t("common.secondStepRequired") });
       }
       if ($.model.handledDenial === tag) {
         return $.model;

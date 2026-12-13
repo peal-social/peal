@@ -26,6 +26,7 @@ const en = {
   "common.more": "More",
   "common.save": "Save",
   "common.search": "Search",
+  "common.secondStepRequired": "Additional verification is required to complete this action.",
   "nav.main": "Main navigation",
   "nav.mobile": "Mobile navigation",
   "nav.sidebar": "Workspace navigation",
