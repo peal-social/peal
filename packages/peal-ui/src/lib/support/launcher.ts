@@ -275,39 +275,22 @@ export class PealSupport extends HTMLElement {
   }
 
   readonly #hear = (news: CrispNews) => {
-    switch (news.kind) {
-      case "opened": {
-        this.#loading = false;
-        this.#unread = 0;
-        this.#open = true;
-        this.#dismissible(true);
-        break;
+    if (news.kind === "opened") {
+      this.#loading = false;
+      this.#unread = 0;
+      this.#open = true;
+      this.#dismissible(true);
+    } else if (news.kind === "closed") {
+      this.#open = false;
+      this.#dismissible(false);
+
+      if (this.#returnFocus) {
+        this.#button?.focus();
       }
-
-      case "closed": {
-        this.#open = false;
-        this.#dismissible(false);
-
-        if (this.#returnFocus) {
-          this.#button?.focus();
-        }
-
-        break;
-      }
-
-      case "failed": {
-        this.#loading = false;
-        break;
-      }
-
-      case "unread": {
-        this.#unread = news.count;
-        break;
-      }
-
-      default: {
-        break;
-      }
+    } else if (news.kind === "failed") {
+      this.#loading = false;
+    } else {
+      this.#unread = news.count;
     }
 
     this.#show();

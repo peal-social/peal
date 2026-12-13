@@ -191,6 +191,7 @@ export const AuthProvider = Component.define({
           )
         : withHint;
     },
+
     SignedIn: ($, { user, workspaceSlug, navigateToWorkspace }) => {
       const previousId = $.model.user?.id ?? null;
       const switched = previousId !== null && previousId !== user.id;
@@ -250,6 +251,7 @@ export const AuthProvider = Component.define({
           )
         : withImpersonationClear;
     },
+
     NavigateToWorkspaceCompleted: ($, { workspaceSlug, generation }) =>
       generation !== $.model.generation
         ? $.model
@@ -259,6 +261,7 @@ export const AuthProvider = Component.define({
               AppRoute.WorkspacePosts({ params: { workspace: workspaceSlug }, search: {} }),
             ).pipe(Command.asNoop),
           ),
+
     RefreshRequested: ($) => {
       const nextGeneration = $.model.generation + 1;
       return $.evolve({ generation: nextGeneration }).run(
@@ -267,6 +270,7 @@ export const AuthProvider = Component.define({
         ),
       );
     },
+
     RememberWorkspaceSlug: ($, { workspaceSlug }) =>
       $.model.user === null || $.model.user.impersonatedBy !== null
         ? $.model
@@ -276,6 +280,7 @@ export const AuthProvider = Component.define({
               workspaceSlug,
             }).pipe(Command.asNoop),
           ),
+
     SignOutRequested: ($) => {
       if ($.model.signingOut) {
         return $.model;
@@ -293,8 +298,10 @@ export const AuthProvider = Component.define({
         ),
       );
     },
+
     SignedOutCompleted: ($, { generation }) =>
       generation !== $.model.generation ? $.model : $.evolve({ signingOut: false }),
+
     ReceivedOtherTabEvent: ($, { event }: { readonly event: AuthBroadcastEvent }) => {
       if (event._tag === "SignedOut") {
         // If a sign-out/purge is already in flight in this tab, preserve its

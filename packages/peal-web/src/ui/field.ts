@@ -17,8 +17,8 @@ export const FieldLabel = <Msg>(h: Html.H<Msg>, field: FieldParts, options: Clas
   field.label(
     h.label.class(
       cn(
-        "text-xs leading-snug font-medium text-ink-primary " +
-          "data-[disabled]:opacity-50 data-[invalid]:text-danger-text",
+        "text-ink-primary text-xs leading-snug font-medium " +
+          "data-[invalid]:text-danger-text data-[disabled]:opacity-50",
         options.class,
       ),
     ),
@@ -45,18 +45,18 @@ export const FieldDescription = <Msg>(
   field: FieldParts,
   options: ClassOption = {},
 ) =>
-  field.description(h.p.class(cn("m-0 text-xs leading-normal text-ink-tertiary", options.class)));
+  field.description(h.p.class(cn("text-ink-tertiary m-0 text-xs leading-normal", options.class)));
 
 export const FieldError = <Msg>(h: Html.H<Msg>, field: FieldParts, options: ClassOption = {}) =>
   field.error(
-    h.p.class(cn("m-0 text-xs leading-normal font-medium text-danger-text", options.class)),
+    h.p.class(cn("text-danger-text m-0 text-xs leading-normal font-medium", options.class)),
   );
 
 export const FieldLegend = <Msg>(h: Html.H<Msg>, field: FieldParts, options: ClassOption = {}) =>
   field.legend(
     h.div.class(
       cn(
-        "text-xs leading-snug font-medium text-ink-primary data-[disabled]:opacity-50",
+        "text-ink-primary text-xs leading-snug font-medium data-[disabled]:opacity-50",
         options.class,
       ),
     ),

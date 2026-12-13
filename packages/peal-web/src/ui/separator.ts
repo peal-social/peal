@@ -23,7 +23,7 @@ export const Separator = <Msg, R = never>(
     props: { ...options.props, orientation },
   }).class(
     cn(
-      "shrink-0 bg-hairline",
+      "bg-hairline shrink-0",
       orientation === "horizontal" ? "h-[0.5px] w-full" : "h-full w-[0.5px]",
       options.class,
     ),

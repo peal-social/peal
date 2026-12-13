@@ -17,7 +17,7 @@ interface ClassOption {
 const popupClass = cn(
   overlayPopupClass,
   "max-h-[var(--available-height)] max-w-[min(320px,var(--available-width))] min-w-[192px] " +
-    "overflow-y-auto p-1 leading-snug text-ink-secondary data-[nested]:min-w-[168px]",
+    "text-ink-secondary overflow-y-auto p-1 leading-snug data-[nested]:min-w-[168px]",
 );
 
 const itemClass =
@@ -182,7 +182,7 @@ export const MenuSeparator = <Msg>(
   h: Html.H<Msg>,
   menu: Pick<MenuParts, "separator">,
   options: ClassOption = {},
-) => menu.separator(h.div.class(cn("my-1 h-[0.5px] bg-hairline", options.class)));
+) => menu.separator(h.div.class(cn("bg-hairline my-1 h-[0.5px]", options.class)));
 
 export const MenuGroupLabel = <Msg>(
   h: Html.H<Msg>,
@@ -191,7 +191,7 @@ export const MenuGroupLabel = <Msg>(
 ) =>
   menu.groupLabel({
     element: h.div.class(
-      cn("px-2.5 pt-2 pb-1 text-[11px] font-medium text-ink-tertiary select-none", options.class),
+      cn("text-ink-tertiary px-2.5 pt-2 pb-1 text-[11px] font-medium select-none", options.class),
     ),
     group: options.group,
   });

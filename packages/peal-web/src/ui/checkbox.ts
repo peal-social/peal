@@ -37,7 +37,7 @@ export const CheckboxRoot = <Msg, R = never>(
         .class(
           cn(
             "inline-flex size-4 shrink-0 items-center justify-center rounded-[4px] " +
-              "border border-control bg-transparent text-brand-foreground " +
+              "border-control text-brand-foreground border bg-transparent " +
               "transition-[background-color,border-color] duration-[var(--peal-duration-fast)] " +
               "hover:border-ink-secondary " +
               "data-[checked]:border-brand data-[checked]:bg-brand " +

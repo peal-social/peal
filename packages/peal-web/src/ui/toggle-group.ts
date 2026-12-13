@@ -22,7 +22,7 @@ export const ToggleGroupRoot = <Msg>(
       .attr("aria-label", options.label)
       .class(
         cn(
-          "inline-flex items-center gap-0.5 rounded-control bg-surface-subtle p-0.5 " +
+          "rounded-control bg-surface-subtle inline-flex items-center gap-0.5 p-0.5 " +
             "data-[orientation=vertical]:flex-col",
           options.class,
         ),

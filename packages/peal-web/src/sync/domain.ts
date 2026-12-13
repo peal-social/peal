@@ -3,6 +3,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
@@ -26,7 +27,7 @@ import {
 import { hasChangeCallInFlight } from "peal-domain-publishing/Change/Change";
 import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
 import { PostRow } from "peal-domain-publishing/Post/PostIndex";
-import type { Written } from "peal-domain-publishing/Post/PostState";
+import type { PostState, Written } from "peal-domain-publishing/Post/PostState";
 import {
   hasCallInFlight,
   isDropped,
@@ -307,22 +308,21 @@ export const PublishingUI = EffectUI.make(PublishingApi, {
             if (state._tag !== "Created") {
               return state;
             }
-            switch (state.status._tag) {
-              case "Draft":
-              case "Cancelled":
-                return { _tag: "Deleted" as const, workspaceId: state.workspaceId };
-              case "Publishing":
-                return state.targets.some(hasCallInFlight)
-                  ? state
-                  : { _tag: "Deleted" as const, workspaceId: state.workspaceId };
-              case "Finished":
-                return state.targets.some((target) => hasChangeCallInFlight(target.change))
-                  ? state
-                  : { _tag: "Deleted" as const, workspaceId: state.workspaceId };
-              case "Scheduled":
-              case "PendingApproval":
-                return state;
-            }
+            const deleted: PostState = { _tag: "Deleted", workspaceId: state.workspaceId };
+            return Match.value(state.status).pipe(
+              Match.withReturnType<PostState>(),
+              Match.tagsExhaustive({
+                Draft: () => deleted,
+                Cancelled: () => deleted,
+                Publishing: () => (state.targets.some(hasCallInFlight) ? state : deleted),
+                Finished: () =>
+                  state.targets.some((target) => hasChangeCallInFlight(target.change))
+                    ? state
+                    : deleted,
+                Scheduled: () => state,
+                PendingApproval: () => state,
+              }),
+            );
           }),
         })),
       ],
@@ -502,14 +502,18 @@ export const PublishingUI = EffectUI.make(PublishingApi, {
 const enabledStatusOf = (
   status: RosterEntry["status"],
   reconnectNeeded: boolean,
-): RosterEntry["status"] =>
-  status === "pending" ? "pending" : reconnectNeeded ? "reconnectNeeded" : "active";
+): RosterEntry["status"] => {
+  if (status === "pending") {
+    return "pending";
+  }
+  return reconnectNeeded ? "reconnectNeeded" : "active";
+};
 
 const patchRosterEntry = (
   accounts: Readonly<Record<string, RosterEntry>>,
   accountId: string,
   update: (entry: RosterEntry) => RosterEntry | null,
-): Readonly<Record<string, RosterEntry>> => {
+) => {
   const current = accounts[accountId];
   if (current === undefined || current.status === "pending") {
     return accounts;
@@ -1190,6 +1194,7 @@ export const PostPreviewProvider = Component.define({
   init: () => ({ preview: null }),
   update: {
     SetPreview: ($, { post }) => $.evolve({ preview: post }),
+
     Cleared: ($) => $.evolve({ preview: null }),
   },
 });
@@ -1223,6 +1228,7 @@ export const ChannelPreviewProvider = Component.define({
   init: () => ({ preview: null }),
   update: {
     SetPreview: ($, { channel }) => $.evolve({ preview: channel }),
+
     Cleared: ($) => $.evolve({ preview: null }),
   },
 });

@@ -21,7 +21,6 @@ const nonEffectPackages = [
   "scripts/**",
   "packages/peal-blog/**",
   "packages/peal-docs/**",
-  "packages/peal-e2e/**",
   "packages/peal-emails/**",
   "packages/peal-n8n/**",
   "packages/peal-sdk/**",
@@ -103,7 +102,7 @@ const replaced: readonly (readonly [
       "shadcn",
       "tw-animate-css",
     ],
-    "Use Effect-native primitives from peal-ui/effect/* and effect/ui/kit.",
+    "Use Effect-native primitives from effect/ui/kit and packages/peal-web/src/ui.",
   ],
 ];
 
@@ -118,7 +117,7 @@ const replacedScopes = [
   {
     group: ["@ui-sdk/*"],
     message:
-      "Use Effect-native primitives from peal-ui/effect/* and effect/ui/kit.",
+      "Use Effect-native primitives from effect/ui/kit and packages/peal-web/src/ui.",
   },
   {
     group: ["@aws-sdk/*"],
@@ -557,8 +556,6 @@ export default defineConfig({
         "packages/peal-ui/scripts/email-art.ts",
         "packages/peal-ui/scripts/email-art/files.ts",
         "packages/peal-web/src/server.ts",
-        "packages/peal-web/src/server/handlers.ts",
-        "packages/peal-web/scripts/smoke.ts",
       ],
       rules: {
         "effecttsgo/global-console": "off",
@@ -795,31 +792,6 @@ export default defineConfig({
         "packages/peal-stacks/stages/telemetry/src/Telemetry.ts",
       ],
       rules: { "anti-slop/no-chained-type-assertions": "off" },
-    },
-    {
-      // Temporary during `feat/web-rewrite`: `packages/peal-ui` and
-      // `packages/peal-web` are being rewritten on `feat/web-rewrite`. Remove
-      // this single block after rebasing `feat/web-rewrite` so every rule
-      // applies to the rewritten frontend immediately.
-      files: effectUiPackages,
-      rules: {
-        "anti-slop/no-array-filter-map": "off",
-        "anti-slop/no-chained-type-assertions": "off",
-        "anti-slop/no-known-value-widening": "off",
-        "anti-slop/no-runtime-typeof": "off",
-        "anti-slop/no-unknown-parameters": "off",
-        "anti-slop/no-unsafe-dictionary-type": "off",
-        "effect-ui/name-test-harnesses-by-kind": "off",
-        "effect-ui/render-optional-children-with-and": "off",
-        "effect-ui/separate-update-handlers": "off",
-        "effect-ui/use-null-for-a-model-without-state": "off",
-        "effect/dispatch-unions-exhaustively": "off",
-        "effect/separate-yields-from-the-return": "off",
-        "effect/use-named-combinators": "off",
-        "effecttsgo/yield-in-call-argument": "off",
-        "eslint/no-nested-ternary": "off",
-        "eslint/no-restricted-properties": "off",
-      },
     },
   ],
   plugins: [

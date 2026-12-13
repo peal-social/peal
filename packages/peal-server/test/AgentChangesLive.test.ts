@@ -88,6 +88,11 @@ const contentOf = (text: string) => ({
 
 const targets = [{ targetId, socialAccountId }];
 
+class PublishingInternalsKey extends Context.Service<
+  PublishingInternalsKey,
+  Internals["Service"]
+>()(`alchemy/Domain/ModelInternals/${Publishing.modelName}`) {}
+
 /**
  * Hosts a real Publishing model on `Domain.InMemory` together with real
  * `MonthlyAllowanceLive` / `PostClaimsLive` / `ChangesLive`, and poisons
@@ -212,23 +217,19 @@ const harness = (options?: {
     Layer.provide(Layer.mergeAll(readerSlot, publishingInternal, publishingClient)),
   );
 
-  const publishingInternalsKey = Context.Service<Internals, Internals["Service"]>(
-    `alchemy/Domain/ModelInternals/${Publishing.modelName}`,
-  );
-
   const publishingHost = Layer.effect(
     PublishingHost,
     Effect.gen(function* () {
       const ctx = yield* Effect.context<never>();
 
       if (options?.overrideInternals === undefined) return ctx;
-      const internals = Option.getOrElse(Context.getOption(ctx, publishingInternalsKey), () =>
+      const internals = Option.getOrElse(Context.getOption(ctx, PublishingInternalsKey), () =>
         Context.get(ctx as Context.Context<Internals>, Internals),
       );
       const overridden = options.overrideInternals(internals);
       return ctx.pipe(
         Context.add(Internals, overridden),
-        Context.add(publishingInternalsKey, overridden),
+        Context.add(PublishingInternalsKey, overridden),
       ) as Context.Context<never>;
     }),
   ).pipe(Layer.provide(publishingModel));

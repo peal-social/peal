@@ -76,7 +76,7 @@ export const ComboboxTrigger = <Msg, R = never>(
         .class(
           cn(
             "peal-motion-interactive flex h-8 w-full cursor-pointer items-center justify-between gap-2 " +
-              "rounded-control border border-control bg-canvas px-2.5 text-[13px] text-ink-primary " +
+              "rounded-control border-control bg-canvas text-ink-primary border px-2.5 text-[13px] " +
               "hover:bg-surface-subtle data-[disabled]:pointer-events-none data-[disabled]:opacity-45",
             options.class,
           ),
@@ -120,7 +120,7 @@ export const ComboboxClear = <Msg>(
         .class(
           cn(
             "peal-motion-interactive inline-flex size-5 cursor-pointer items-center justify-center " +
-              "rounded-full text-ink-tertiary hover:bg-surface-active hover:text-ink-primary",
+              "text-ink-tertiary hover:bg-surface-active hover:text-ink-primary rounded-full",
             options.class,
           ),
         ),
@@ -135,7 +135,7 @@ export const ComboboxChips = <Msg>(
   combobox.chips(
     h.div.class(
       cn(
-        "flex min-h-8 flex-wrap items-center gap-1 rounded-control border border-control " +
+        "rounded-control border-control flex min-h-8 flex-wrap items-center gap-1 border " +
           "bg-canvas px-1.5 py-1 text-[13px] " +
           "focus-within:border-brand focus-within:ring-2 focus-within:ring-[var(--peal-focus-ring)]",
         options.class,
@@ -159,8 +159,8 @@ export const ComboboxChip = <Msg>(
         .key(options.value)
         .class(
           cn(
-            "inline-flex h-5 items-center gap-1 rounded-full bg-surface-active px-2 text-[11px] " +
-              "font-medium text-ink-primary",
+            "bg-surface-active inline-flex h-5 items-center gap-1 rounded-full px-2 text-[11px] " +
+              "text-ink-primary font-medium",
             options.class,
           ),
         ),
@@ -246,7 +246,7 @@ export const ComboboxGroupLabel = <Msg>(
     group: options.group,
     element: h.div.class(
       cn(
-        "shrink-0 px-2 pt-1.5 pb-0.5 text-[11px] font-medium text-ink-tertiary select-none",
+        "text-ink-tertiary shrink-0 px-2 pt-1.5 pb-0.5 text-[11px] font-medium select-none",
         options.class,
       ),
     ),
@@ -256,7 +256,7 @@ export const ComboboxSeparator = <Msg>(
   h: Html.H<Msg>,
   combobox: ComboboxParts,
   options: ClassOption = {},
-) => combobox.separator(h.div.class(cn("my-1 h-[0.5px] bg-hairline", options.class)));
+) => combobox.separator(h.div.class(cn("bg-hairline my-1 h-[0.5px]", options.class)));
 
 export const ComboboxEmpty = <Msg>(
   h: Html.H<Msg>,
@@ -266,7 +266,7 @@ export const ComboboxEmpty = <Msg>(
   combobox.empty(
     h.div.class(
       cn(
-        "px-2.5 py-4 text-center text-xs text-ink-tertiary empty:h-0 empty:overflow-hidden empty:p-0",
+        "text-ink-tertiary px-2.5 py-4 text-center text-xs empty:h-0 empty:overflow-hidden empty:p-0",
         options.class,
       ),
     ),

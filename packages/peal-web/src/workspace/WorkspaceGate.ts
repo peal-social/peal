@@ -2,6 +2,7 @@ import type * as Cause from "effect/Cause";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
@@ -42,10 +43,10 @@ const WorkspaceKeyCodec = Schema.fromJsonString(
   Schema.Tuple([Schema.String, Schema.String, Schema.Boolean]),
 );
 
-const decodePersonKey = Schema.decodeSync(PersonKeyCodec);
-const encodePersonKey = Schema.encodeSync(PersonKeyCodec);
-const decodeWorkspaceKey = Schema.decodeSync(WorkspaceKeyCodec);
-const encodeWorkspaceKey = Schema.encodeSync(WorkspaceKeyCodec);
+const decodePersonKey = Schema.decodeOption(PersonKeyCodec);
+const encodePersonKey = Schema.encodeOption(PersonKeyCodec);
+const decodeWorkspaceKey = Schema.decodeOption(WorkspaceKeyCodec);
+const encodeWorkspaceKey = Schema.encodeOption(WorkspaceKeyCodec);
 
 const slugifyWorkspaceName = (name: string): string =>
   name
@@ -100,13 +101,12 @@ const renderOfflineCard = <Msg>(
             size: "sm",
             onPress: options.onRetry,
           }).children(t("workspace.retry")),
-          options.onSignOut === undefined
-            ? undefined
-            : Button(h, {
-                variant: "ghost",
-                size: "sm",
-                onPress: options.onSignOut,
-              }).children(t("auth.signOut")),
+          options.onSignOut !== undefined &&
+            Button(h, {
+              variant: "ghost",
+              size: "sm",
+              onPress: options.onSignOut,
+            }).children(t("auth.signOut")),
         ),
       ),
     );
@@ -158,6 +158,7 @@ const CreateWorkspaceCard = Html.component({
         error: null,
         errorField: null,
       }),
+
     SlugChanged: ($, { value }) =>
       $.evolve({
         slug: value.toLowerCase(),
@@ -165,6 +166,7 @@ const CreateWorkspaceCard = Html.component({
         error: null,
         errorField: null,
       }),
+
     Submitted: ($) => {
       if ($.model.submitting) {
         return $.model;
@@ -187,6 +189,7 @@ const CreateWorkspaceCard = Html.component({
         ),
       );
     },
+
     PreparedId: ($, { workspaceId, name, slug }) =>
       $.run(
         AccessUI.CreateWorkspace.make({
@@ -225,15 +228,18 @@ const CreateWorkspaceCard = Html.component({
           }),
         ),
       ),
+
     // Keep `submitting: true` while `AccessUI.Workspaces` refetches and unmounts this card.
     Succeeded: ($, { slug }) =>
       $.evolve({ error: null, errorField: null })
         .send(AuthProvider, AuthMessage.RememberWorkspaceSlug({ workspaceSlug: slug }))
         .run(Router.replace(AppRoute, sectionRoute(slug, "posts")).pipe(Command.asNoop)),
+
     Failed: ($, { message, field, unauthorized }) => {
       const base = $.evolve({ submitting: false, error: message, errorField: field });
       return unauthorized ? base.send(AuthProvider, AuthMessage.SignOutRequested()) : base;
     },
+
     SignedOut: ($) => $.send(AuthProvider, AuthMessage.SignOutRequested()),
   },
   view: (h, model) => {
@@ -314,16 +320,15 @@ const CreateWorkspaceCard = Html.component({
                     onUpdate: ({ value }) => CreateWorkspaceCardMsg.SlugChanged({ value }),
                   }),
                 ),
-              model.error === null
-                ? undefined
-                : Alert(h, {
-                    variant: "danger",
-                    role: "alert",
-                    class: "rounded-control border-0 px-3 py-2 text-xs break-words",
-                  })
-                    .key("workspace-form-error")
-                    .id("workspace-form-error")
-                    .children(model.error),
+              model.error !== null &&
+                Alert(h, {
+                  variant: "danger",
+                  role: "alert",
+                  class: "rounded-control border-0 px-3 py-2 text-xs break-words",
+                })
+                  .key("workspace-form-error")
+                  .id("workspace-form-error")
+                  .children(model.error),
               Button(h, {
                 variant: "default",
                 size: "lg",
@@ -382,6 +387,7 @@ const WorkspaceShellViewInner = Html.component({
   update: {
     ScreenWorkspaceRevoked: ($, { workspaceId }) =>
       $.emit(WorkspaceShellViewEvents.WorkspaceRevoked({ workspaceId })),
+
     ScreenWorkspaceUpdated: ($) => $.emit(WorkspaceShellViewEvents.WorkspaceUpdated()),
   },
   view: (h) => {
@@ -390,104 +396,105 @@ const WorkspaceShellViewInner = Html.component({
         WorkspaceShellViewMsg.ScreenWorkspaceRevoked({ workspaceId }),
     };
 
-    const renderActiveScreen = () => {
-      switch (h.props.activeSection) {
-        case "posts":
-          return PostsScreen(h, {
-            key: `screen-${h.props.workspaceId}-posts`,
-            props: {
-              workspace: h.props.workspaceSlug,
-              workspaceId: h.props.workspaceId,
-              ...(h.props.sectionView === undefined ? {} : { initialView: h.props.sectionView }),
-              ...(h.props.sectionLayout === undefined
-                ? {}
-                : { initialLayout: h.props.sectionLayout }),
-              ...(h.props.sectionCalView === undefined
-                ? {}
-                : { initialCalView: h.props.sectionCalView }),
-              ...(h.props.sectionDate === undefined ? {} : { initialDate: h.props.sectionDate }),
-              ...(h.props.sectionFilter === undefined
-                ? {}
-                : { initialFilter: h.props.sectionFilter }),
-            },
-            onEmit: onWorkspaceRevoked,
-          });
-        case "channels":
-          return ChannelsScreen(h, {
-            key: `screen-${h.props.workspaceId}-channels`,
-            props: {
-              workspace: h.props.workspaceSlug,
-              workspaceId: h.props.workspaceId,
-              ...(h.props.sectionView === undefined ? {} : { initialView: h.props.sectionView }),
-              ...(h.props.sectionFilter === undefined
-                ? {}
-                : { initialFilter: h.props.sectionFilter }),
-            },
-            onEmit: onWorkspaceRevoked,
-          });
-        case "inbox":
-          return InboxScreen(h, {
-            key: `screen-${h.props.workspaceId}-inbox`,
-            props: {
-              workspace: h.props.workspaceSlug,
-              workspaceId: h.props.workspaceId,
-              ...(h.props.sectionView === undefined ? {} : { initialView: h.props.sectionView }),
-              ...(h.props.sectionFilter === undefined
-                ? {}
-                : { initialFilter: h.props.sectionFilter }),
-            },
-            onEmit: onWorkspaceRevoked,
-          });
-        case "media":
-          return MediaScreen(h, {
-            key: `screen-${h.props.workspaceId}-media`,
-            props: {
-              workspace: h.props.workspaceSlug,
-              workspaceId: h.props.workspaceId,
-              ...(h.props.sectionView === undefined ? {} : { initialView: h.props.sectionView }),
-              ...(h.props.sectionFilter === undefined
-                ? {}
-                : { initialFilter: h.props.sectionFilter }),
-            },
-            onEmit: onWorkspaceRevoked,
-          });
-        case "analytics":
-          return AnalyticsScreen(h, {
-            key: `screen-${h.props.workspaceId}-analytics`,
-            props: {
-              workspace: h.props.workspaceSlug,
-              workspaceId: h.props.workspaceId,
-              ...(h.props.sectionView === undefined ? {} : { initialView: h.props.sectionView }),
-            },
-            onEmit: onWorkspaceRevoked,
-          });
-        case "agent":
-          return AgentScreen(h, {
-            key: `screen-${h.props.workspaceId}-agent`,
-            props: {
-              workspace: h.props.workspaceSlug,
-              workspaceId: h.props.workspaceId,
-              userId: UserId.make(h.props.userId),
-            },
-            onEmit: onWorkspaceRevoked,
-          });
-        case "settings":
-          return SettingsScreen(h, {
-            key: `screen-${h.props.workspaceId}-settings`,
-            props: {
-              workspace: h.props.workspaceSlug,
-              workspaceId: h.props.workspaceId,
-              workspaceName: h.props.workspaceName,
-              userId: UserId.make(h.props.userId),
-              ...(h.props.sectionView === undefined ? {} : { initialView: h.props.sectionView }),
-            },
-            onEmit: {
-              ...onWorkspaceRevoked,
-              WorkspaceUpdated: () => WorkspaceShellViewMsg.ScreenWorkspaceUpdated(),
-            },
-          });
-      }
-    };
+    const renderActiveScreen = () =>
+      Match.value(h.props.activeSection).pipe(
+        Match.literalsExhaustive({
+          posts: () =>
+            PostsScreen(h, {
+              key: `screen-${h.props.workspaceId}-posts`,
+              props: {
+                workspace: h.props.workspaceSlug,
+                workspaceId: h.props.workspaceId,
+                ...(h.props.sectionView === undefined ? {} : { initialView: h.props.sectionView }),
+                ...(h.props.sectionLayout === undefined
+                  ? {}
+                  : { initialLayout: h.props.sectionLayout }),
+                ...(h.props.sectionCalView === undefined
+                  ? {}
+                  : { initialCalView: h.props.sectionCalView }),
+                ...(h.props.sectionDate === undefined ? {} : { initialDate: h.props.sectionDate }),
+                ...(h.props.sectionFilter === undefined
+                  ? {}
+                  : { initialFilter: h.props.sectionFilter }),
+              },
+              onEmit: onWorkspaceRevoked,
+            }),
+          channels: () =>
+            ChannelsScreen(h, {
+              key: `screen-${h.props.workspaceId}-channels`,
+              props: {
+                workspace: h.props.workspaceSlug,
+                workspaceId: h.props.workspaceId,
+                ...(h.props.sectionView === undefined ? {} : { initialView: h.props.sectionView }),
+                ...(h.props.sectionFilter === undefined
+                  ? {}
+                  : { initialFilter: h.props.sectionFilter }),
+              },
+              onEmit: onWorkspaceRevoked,
+            }),
+          inbox: () =>
+            InboxScreen(h, {
+              key: `screen-${h.props.workspaceId}-inbox`,
+              props: {
+                workspace: h.props.workspaceSlug,
+                workspaceId: h.props.workspaceId,
+                ...(h.props.sectionView === undefined ? {} : { initialView: h.props.sectionView }),
+                ...(h.props.sectionFilter === undefined
+                  ? {}
+                  : { initialFilter: h.props.sectionFilter }),
+              },
+              onEmit: onWorkspaceRevoked,
+            }),
+          media: () =>
+            MediaScreen(h, {
+              key: `screen-${h.props.workspaceId}-media`,
+              props: {
+                workspace: h.props.workspaceSlug,
+                workspaceId: h.props.workspaceId,
+                ...(h.props.sectionView === undefined ? {} : { initialView: h.props.sectionView }),
+                ...(h.props.sectionFilter === undefined
+                  ? {}
+                  : { initialFilter: h.props.sectionFilter }),
+              },
+              onEmit: onWorkspaceRevoked,
+            }),
+          analytics: () =>
+            AnalyticsScreen(h, {
+              key: `screen-${h.props.workspaceId}-analytics`,
+              props: {
+                workspace: h.props.workspaceSlug,
+                workspaceId: h.props.workspaceId,
+                ...(h.props.sectionView === undefined ? {} : { initialView: h.props.sectionView }),
+              },
+              onEmit: onWorkspaceRevoked,
+            }),
+          agent: () =>
+            AgentScreen(h, {
+              key: `screen-${h.props.workspaceId}-agent`,
+              props: {
+                workspace: h.props.workspaceSlug,
+                workspaceId: h.props.workspaceId,
+                userId: UserId.make(h.props.userId),
+              },
+              onEmit: onWorkspaceRevoked,
+            }),
+          settings: () =>
+            SettingsScreen(h, {
+              key: `screen-${h.props.workspaceId}-settings`,
+              props: {
+                workspace: h.props.workspaceSlug,
+                workspaceId: h.props.workspaceId,
+                workspaceName: h.props.workspaceName,
+                userId: UserId.make(h.props.userId),
+                ...(h.props.sectionView === undefined ? {} : { initialView: h.props.sectionView }),
+              },
+              onEmit: {
+                ...onWorkspaceRevoked,
+                WorkspaceUpdated: () => WorkspaceShellViewMsg.ScreenWorkspaceUpdated(),
+              },
+            }),
+        }),
+      );
 
     return ShellUiProvider(h, {
       key: "shell-ui-provider",
@@ -529,9 +536,16 @@ const WorkspaceShellViewInner = Html.component({
  * disposes the old `Query.layer()` and mounts an isolated fresh domain + IDB persistence layer.
  */
 const WorkspaceBoundary = Component.provide(WorkspaceShellViewInner, {
-  key: (props) => encodeWorkspaceKey([props.userId, props.workspaceId, props.impersonated]),
+  key: (props) =>
+    Option.getOrElse(
+      encodeWorkspaceKey([props.userId, props.workspaceId, props.impersonated]),
+      () => "",
+    ),
   layer: (rawKey) => {
-    const [userId, workspaceId, impersonated] = decodeWorkspaceKey(rawKey);
+    const [userId, workspaceId, impersonated] = Option.getOrElse(
+      decodeWorkspaceKey(rawKey),
+      () => ["", "", false] as const,
+    );
     return Layer.unwrap(
       WorkspaceDomains.useSync((domains) =>
         domains.makeWorkspaceLayer({ userId, workspaceId, impersonated }),
@@ -637,10 +651,14 @@ const WorkspaceResolverInner = Html.component({
             AuthProvider,
             AuthMessage.SignOutRequested(),
           ),
+
     RememberedSlug: ($, { workspaceSlug }) =>
       $.send(AuthProvider, AuthMessage.RememberWorkspaceSlug({ workspaceSlug })),
+
     RetryRequested: ($) => $.run(InvalidateWorkspacesCommand.make({}).pipe(Command.asNoop)),
+
     SignOutRequested: ($) => $.send(AuthProvider, AuthMessage.SignOutRequested()),
+
     // Run the workspace IDB purge above `WorkspaceBoundary` so unmounting the
     // revoked workspace cannot interrupt async IndexedDB deletion, then refetch.
     WorkspaceRevoked: ($, { workspaceId }) =>
@@ -650,7 +668,9 @@ const WorkspaceResolverInner = Html.component({
           workspaceId,
         }).pipe(Command.map(() => WorkspaceResolverMsg.WorkspaceCachePurged())),
       ),
+
     WorkspaceCachePurged: ($) => $.run(InvalidateWorkspacesCommand.make({}).pipe(Command.asNoop)),
+
     WorkspaceUpdated: ($) => $.run(InvalidateWorkspacesCommand.make({}).pipe(Command.asNoop)),
   },
   view: (h) => {
@@ -731,9 +751,12 @@ const WorkspaceResolverInner = Html.component({
 });
 
 const PersonBoundary = Component.provide(WorkspaceResolverInner, {
-  key: (props) => encodePersonKey([props.userId, props.impersonated]),
+  key: (props) => Option.getOrElse(encodePersonKey([props.userId, props.impersonated]), () => ""),
   layer: (rawKey) => {
-    const [userId, impersonated] = decodePersonKey(rawKey);
+    const [userId, impersonated] = Option.getOrElse(
+      decodePersonKey(rawKey),
+      () => ["", false] as const,
+    );
     return Layer.unwrap(
       WorkspaceDomains.useSync((domains) => domains.makeAccessLayer({ userId, impersonated })),
     );

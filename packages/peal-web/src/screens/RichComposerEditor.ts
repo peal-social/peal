@@ -1,5 +1,6 @@
 import { Editor, type JSONContent } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -127,12 +128,14 @@ const parseListAtDepth = (
   if (kind === "ordered" && depth === 0 && items.length === 1 && start !== 1) {
     return null;
   }
-  const node: JSONContent =
-    kind === "bullet"
-      ? { type: "bulletList", content: items }
-      : start === 1
-        ? { type: "orderedList", content: items }
-        : { type: "orderedList", attrs: { start }, content: items };
+  let node: JSONContent;
+  if (kind === "bullet") {
+    node = { type: "bulletList", content: items };
+  } else if (start === 1) {
+    node = { type: "orderedList", content: items };
+  } else {
+    node = { type: "orderedList", attrs: { start }, content: items };
+  }
   return { node, nextIndex: idx };
 };
 
@@ -179,10 +182,8 @@ const serializeList = (list: JSONContent, depth: number): string => {
   if (list.type === "bulletList") {
     return items.map((item) => serializeListItem(item, `${indent}- `, depth)).join("\n");
   }
-  const start =
-    typeof list.attrs?.["start"] === "number" && Number.isFinite(list.attrs["start"])
-      ? Math.max(1, Math.trunc(list.attrs["start"]))
-      : 1;
+  const decodedStart = Schema.decodeUnknownOption(Schema.Finite)(list.attrs?.["start"]);
+  const start = Option.isSome(decodedStart) ? Math.max(1, Math.trunc(decodedStart.value)) : 1;
   return items
     .map((item, idx) => serializeListItem(item, `${indent}${start + idx}. `, depth))
     .join("\n");
@@ -279,7 +280,7 @@ export const ensureTiptapElementRegistered = (): boolean => {
     }
 
     set value(next: string) {
-      const normalized = typeof next === "string" ? next : "";
+      const normalized = Option.getOrElse(Schema.decodeOption(Schema.String)(next), () => "");
       this.#value = normalized;
       if (this.#editor !== null && extractPlainText(this.#editor) !== normalized) {
         this.#syncingFromProp = true;
@@ -362,20 +363,21 @@ export const ensureTiptapElementRegistered = (): boolean => {
         return;
       }
       const chain = editor.chain().focus();
-      switch (cmd.action) {
-        case "bulletList":
+      const runFormatAction: Record<Exclude<FormatAction, "focus">, () => void> = {
+        bulletList: () => {
           chain.toggleBulletList().run();
-          break;
-        case "orderedList":
+        },
+        orderedList: () => {
           chain.toggleOrderedList().run();
-          break;
-        case "undo":
+        },
+        undo: () => {
           chain.undo().run();
-          break;
-        case "redo":
+        },
+        redo: () => {
           chain.redo().run();
-          break;
-      }
+        },
+      };
+      runFormatAction[cmd.action]();
       this.#emitFormats(editor);
     }
 
@@ -451,7 +453,7 @@ export const ensureTiptapElementRegistered = (): boolean => {
       this.replaceChildren();
     }
 
-    #computeAttributes(): Record<string, string> {
+    #computeAttributes() {
       return {
         id: this.#inputId,
         role: "textbox",
@@ -602,9 +604,12 @@ export const RichComposerEditor = Html.component({
             lastAction: "focus",
           })
         : $.evolve({ richMounted: true }),
+
     TextChanged: ($, { value }) => $.emit(RichComposerEvents.Changed({ value })),
+
     FormatsUpdated: ($, { formats }) =>
       formatsEqual($.model.formats, formats) ? $.model : $.evolve({ formats }),
+
     ToolbarAction: ($, { action }) =>
       $.evolve({
         commandSeq: (seq) => seq + 1,
@@ -640,19 +645,18 @@ export const RichComposerEditor = Html.component({
         .children(icon(h, glyph, { class: "size-3.5" }));
 
     return h.div.class("flex flex-col gap-1.5").children(
-      h.props.label === undefined
-        ? undefined
-        : h.label
-            .attrs({ for: h.props.inputId })
-            .class("text-xs font-medium text-ink-secondary")
-            .on("click", RichComposerMsg.ToolbarAction({ action: "focus" }))
-            .children(h.props.label),
+      h.props.label !== undefined &&
+        h.label
+          .attrs({ for: h.props.inputId })
+          .class("text-xs font-medium text-ink-secondary")
+          .on("click", RichComposerMsg.ToolbarAction({ action: "focus" }))
+          .children(h.props.label),
       h.div
         .class(
           cn(
-            "overflow-hidden rounded-control border bg-canvas transition-[border-color,box-shadow] duration-120",
+            "rounded-control bg-canvas overflow-hidden border transition-[border-color,box-shadow] duration-120",
             h.props.invalid
-              ? "border-danger-text focus-within:border-danger-text focus-within:ring-2 focus-within:ring-danger/25"
+              ? "border-danger-text focus-within:border-danger-text focus-within:ring-danger/25 focus-within:ring-2"
               : "border-control focus-within:border-brand focus-within:ring-2 focus-within:ring-[var(--peal-focus-ring)]",
           ),
         )
@@ -713,21 +717,20 @@ export const RichComposerEditor = Html.component({
             .on("peal-ready", () => RichComposerMsg.RichReady())
             .on("peal-input", ({ value }) => RichComposerMsg.TextChanged({ value }))
             .on("peal-formats", (formats) => RichComposerMsg.FormatsUpdated({ formats })),
-          model.richMounted
-            ? undefined
-            : Textarea(h, {
-                variant: "embedded",
-                value: h.props.value,
-                rows: 4,
-                placeholder: h.props.placeholder,
-                disabled: h.props.disabled,
-                invalid: h.props.invalid,
-                onUpdate: ({ value }) => RichComposerMsg.TextChanged({ value }),
-              }).attrs({
-                id: h.props.inputId,
-                autofocus: h.props.autofocus === true ? "" : undefined,
-                "aria-describedby": describedBy !== "" ? describedBy : undefined,
-              }),
+          !model.richMounted &&
+            Textarea(h, {
+              variant: "embedded",
+              value: h.props.value,
+              rows: 4,
+              placeholder: h.props.placeholder,
+              disabled: h.props.disabled,
+              invalid: h.props.invalid,
+              onUpdate: ({ value }) => RichComposerMsg.TextChanged({ value }),
+            }).attrs({
+              id: h.props.inputId,
+              autofocus: h.props.autofocus === true ? "" : undefined,
+              "aria-describedby": describedBy !== "" ? describedBy : undefined,
+            }),
         ),
     );
   },

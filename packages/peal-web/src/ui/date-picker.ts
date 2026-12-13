@@ -1,7 +1,7 @@
 import type * as DateTime from "effect/DateTime";
 import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import { DatePicker as KitDatePicker, type InputElement } from "effect/ui/kit";
+import { DatePicker, type InputElement } from "effect/ui/kit";
 import { Calendar as CalendarIcon } from "lucide";
 import { cn } from "#lib/cn";
 import { icon } from "#lib/icons";
@@ -14,9 +14,9 @@ import {
 } from "#ui/calendar";
 import { definedAttrs, fieldControlClass, overlayPositionerClass } from "#ui/surface";
 
-export { KitDatePicker as DatePicker };
+export { DatePicker };
 
-export type DatePickerParts = Component.Headless.Parts<typeof KitDatePicker>;
+export type DatePickerParts = Component.Headless.Parts<typeof DatePicker>;
 
 interface ClassOption {
   readonly class?: string | undefined;
@@ -88,8 +88,8 @@ export const DatePickerPopup = <Msg>(
       .attrs(definedAttrs({ "aria-label": options.label }))
       .class(
         cn(
-          "origin-[var(--transform-origin)] rounded-canvas border-[0.5px] border-overlay " +
-            "bg-surface-overlay p-3 text-[13px] text-ink-primary shadow-popover outline-none " +
+          "rounded-canvas border-overlay origin-[var(--transform-origin)] border-[0.5px] " +
+            "bg-surface-overlay text-ink-primary shadow-popover p-3 text-[13px] outline-none " +
             "transition-[opacity,translate,scale] duration-[var(--peal-duration-normal)] ease-[var(--peal-ease-out)] " +
             "starting:scale-[0.97] starting:opacity-0 " +
             "data-[side=bottom]:starting:-translate-y-1 data-[side=top]:starting:translate-y-1",

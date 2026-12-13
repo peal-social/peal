@@ -20,7 +20,7 @@ export const MenubarRoot = <Msg>(
       .attr("aria-label", options.label)
       .class(
         cn(
-          "inline-flex items-center gap-0.5 rounded-row border-[0.5px] border-hairline " +
+          "rounded-row border-hairline inline-flex items-center gap-0.5 border-[0.5px] " +
             "bg-surface-subtle p-1 data-[orientation=vertical]:flex-col",
           options.class,
         ),

@@ -1,3 +1,4 @@
+import * as Match from "effect/Match";
 import * as Schema from "effect/Schema";
 import { Router, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -55,85 +56,92 @@ const AppContent = Html.component({
           Card(h, { class: "w-full max-w-sm p-6" }).children(
             h.h1.class("m-0 text-base font-medium text-ink-primary").children(title),
             h.p.class("mt-1.5 text-[13px] text-ink-tertiary").children(description),
-            action === undefined
-              ? undefined
-              : h.a
-                  .attrs({ href: action.href })
-                  .class(
-                    buttonVariants({
-                      variant: "pill",
-                      size: "pill",
-                      class: "mt-4 self-start text-ink-primary",
-                    }),
-                  )
-                  .children(action.label),
+            action !== undefined &&
+              h.a
+                .attrs({ href: action.href })
+                .class(
+                  buttonVariants({
+                    variant: "pill",
+                    size: "pill",
+                    class: "mt-4 self-start text-ink-primary",
+                  }),
+                )
+                .children(action.label),
           ),
         );
 
-    switch (route._tag) {
-      case "Login":
-        return LoginScreen(h, { key: "login-screen" });
-      case "ConnectCallback":
-        return ConnectCallbackScreen(h, {
-          key: `connect-callback-${route.params.platform}-${route.search.state ?? "none"}`,
-          props: {
-            platform: route.params.platform,
-            ...(route.search.state === undefined ? {} : { state: route.search.state }),
-            ...(route.search.code === undefined ? {} : { code: route.search.code }),
-            ...(route.search.error === undefined ? {} : { error: route.search.error }),
-            ...(route.search.iss === undefined ? {} : { iss: route.search.iss }),
-          },
-        });
-      case "Review":
-        return standaloneCard(t("route.reviewTitle"), t("route.reviewDescription"));
-      case "DataDeletion":
-        return standaloneCard(
-          t("route.dataDeletionTitle"),
-          t("route.dataDeletionDescription", { code: route.params.code }),
-        );
-      case "NotFound":
-        return standaloneCard(t("notFound.title"), t("notFound.description"), {
-          href: sectionHref(DEFAULT_WORKSPACE, "posts"),
-          label: t("notFound.backHome"),
-        });
-      default:
-        break;
-    }
+    const renderWorkspace = () => {
+      const routeSlug = workspaceSlugOf(route);
+      const activeSection = activeSectionOf(route) ?? "posts";
+      const sectionView =
+        route._tag === "WorkspacePosts" ||
+        route._tag === "WorkspaceChannels" ||
+        route._tag === "WorkspaceInbox" ||
+        route._tag === "WorkspaceMedia" ||
+        route._tag === "WorkspaceAnalytics" ||
+        route._tag === "WorkspaceSettings"
+          ? route.search.view
+          : undefined;
+      const sectionFilter =
+        route._tag === "WorkspacePosts" ||
+        route._tag === "WorkspaceChannels" ||
+        route._tag === "WorkspaceInbox" ||
+        route._tag === "WorkspaceMedia"
+          ? route.search.filter
+          : undefined;
+      const sectionLayout = route._tag === "WorkspacePosts" ? route.search.layout : undefined;
+      const sectionCalView = route._tag === "WorkspacePosts" ? route.search.calView : undefined;
+      const sectionDate = route._tag === "WorkspacePosts" ? route.search.date : undefined;
 
-    const routeSlug = workspaceSlugOf(route);
-    const activeSection = activeSectionOf(route) ?? "posts";
-    const sectionView =
-      route._tag === "WorkspacePosts" ||
-      route._tag === "WorkspaceChannels" ||
-      route._tag === "WorkspaceInbox" ||
-      route._tag === "WorkspaceMedia" ||
-      route._tag === "WorkspaceAnalytics" ||
-      route._tag === "WorkspaceSettings"
-        ? route.search.view
-        : undefined;
-    const sectionFilter =
-      route._tag === "WorkspacePosts" ||
-      route._tag === "WorkspaceChannels" ||
-      route._tag === "WorkspaceInbox" ||
-      route._tag === "WorkspaceMedia"
-        ? route.search.filter
-        : undefined;
-    const sectionLayout = route._tag === "WorkspacePosts" ? route.search.layout : undefined;
-    const sectionCalView = route._tag === "WorkspacePosts" ? route.search.calView : undefined;
-    const sectionDate = route._tag === "WorkspacePosts" ? route.search.date : undefined;
+      return WorkspaceGate(h, {
+        key: "workspace-gate",
+        props: {
+          routeSlug,
+          activeSection,
+          ...(sectionView === undefined ? {} : { sectionView }),
+          ...(sectionLayout === undefined ? {} : { sectionLayout }),
+          ...(sectionCalView === undefined ? {} : { sectionCalView }),
+          ...(sectionDate === undefined ? {} : { sectionDate }),
+          ...(sectionFilter === undefined ? {} : { sectionFilter }),
+        },
+      });
+    };
 
-    return WorkspaceGate(h, {
-      key: "workspace-gate",
-      props: {
-        routeSlug,
-        activeSection,
-        ...(sectionView === undefined ? {} : { sectionView }),
-        ...(sectionLayout === undefined ? {} : { sectionLayout }),
-        ...(sectionCalView === undefined ? {} : { sectionCalView }),
-        ...(sectionDate === undefined ? {} : { sectionDate }),
-        ...(sectionFilter === undefined ? {} : { sectionFilter }),
-      },
-    });
+    return Match.value(route).pipe(
+      Match.tagsExhaustive({
+        Login: () => LoginScreen(h, { key: "login-screen" }),
+        ConnectCallback: (cb) =>
+          ConnectCallbackScreen(h, {
+            key: `connect-callback-${cb.params.platform}-${cb.search.state ?? "none"}`,
+            props: {
+              platform: cb.params.platform,
+              ...(cb.search.state === undefined ? {} : { state: cb.search.state }),
+              ...(cb.search.code === undefined ? {} : { code: cb.search.code }),
+              ...(cb.search.error === undefined ? {} : { error: cb.search.error }),
+              ...(cb.search.iss === undefined ? {} : { iss: cb.search.iss }),
+            },
+          }),
+        Review: () => standaloneCard(t("route.reviewTitle"), t("route.reviewDescription")),
+        DataDeletion: (dd) =>
+          standaloneCard(
+            t("route.dataDeletionTitle"),
+            t("route.dataDeletionDescription", { code: dd.params.code }),
+          ),
+        NotFound: () =>
+          standaloneCard(t("notFound.title"), t("notFound.description"), {
+            href: sectionHref(DEFAULT_WORKSPACE, "posts"),
+            label: t("notFound.backHome"),
+          }),
+        WorkspaceHome: renderWorkspace,
+        WorkspacePosts: renderWorkspace,
+        WorkspaceInbox: renderWorkspace,
+        WorkspaceChannels: renderWorkspace,
+        WorkspaceMedia: renderWorkspace,
+        WorkspaceAnalytics: renderWorkspace,
+        WorkspaceAgent: renderWorkspace,
+        WorkspaceSettings: renderWorkspace,
+      }),
+    );
   },
 });
 

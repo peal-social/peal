@@ -44,8 +44,8 @@ export const NavigationLinksLink = <Msg>(
       .attr("href", options.href)
       .class(
         cn(
-          "peal-motion-interactive inline-flex h-7 items-center gap-1.5 rounded-control px-2.5 text-xs " +
-            "font-medium whitespace-nowrap text-ink-tertiary no-underline " +
+          "peal-motion-interactive rounded-control inline-flex h-7 items-center gap-1.5 px-2.5 text-xs " +
+            "text-ink-tertiary font-medium whitespace-nowrap no-underline " +
             "hover:bg-surface-active/70 hover:text-ink-primary " +
             "data-[active]:bg-surface-active data-[active]:text-ink-primary",
           options.class,

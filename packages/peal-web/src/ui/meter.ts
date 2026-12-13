@@ -24,16 +24,16 @@ export const MeterRoot = <Msg>(h: Html.H<Msg>, meter: MeterParts, options: Class
   meter.root(h.div.class(cn("flex w-full flex-col gap-1.5", options.class)));
 
 export const MeterLabel = <Msg>(h: Html.H<Msg>, meter: MeterParts, options: ClassOption = {}) =>
-  meter.label(h.span.class(cn("text-xs font-medium text-ink-primary", options.class)));
+  meter.label(h.span.class(cn("text-ink-primary text-xs font-medium", options.class)));
 
 export const MeterValue = <Msg>(h: Html.H<Msg>, meter: MeterParts, options: ClassOption = {}) =>
-  meter.value(h.span.class(cn("text-xs tabular-nums text-ink-tertiary", options.class)));
+  meter.value(h.span.class(cn("text-ink-tertiary text-xs tabular-nums", options.class)));
 
 export const MeterTrack = <Msg>(h: Html.H<Msg>, meter: MeterParts, options: ClassOption = {}) =>
   meter.track(
     h.div.class(
       cn(
-        "relative h-1.5 w-full overflow-hidden rounded-full bg-canvas ring-1 ring-inset ring-control",
+        "bg-canvas ring-control relative h-1.5 w-full overflow-hidden rounded-full ring-1 ring-inset",
         options.class,
       ),
     ),

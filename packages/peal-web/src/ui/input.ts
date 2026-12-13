@@ -8,7 +8,7 @@ const base = cn("flex h-8 leading-none", fieldControlClass);
 export const fileInputClass = cn(
   fieldControlClass,
   "block cursor-pointer py-2 text-xs file:mr-2.5 file:rounded-full " +
-    "file:border-0 file:bg-surface-control file:px-2.5 file:py-1 file:text-xs file:font-medium file:text-ink-primary",
+    "file:bg-surface-control file:text-ink-primary file:border-0 file:px-2.5 file:py-1 file:text-xs file:font-medium",
 );
 
 /**

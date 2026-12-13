@@ -13,6 +13,7 @@ import { SlugTaken } from "peal-domain-access/Workspace/CreateWorkspace.command"
 import { Slug } from "peal-domain-access/Workspace/Slug.id";
 import { ApprovalChanged } from "peal-domain-publishing/Approval/ApprovalChanged.rejection";
 import { InvalidTransition } from "peal-domain-publishing/Post/InvalidTransition.rejection";
+import type { List as PublishingListQuery } from "peal-domain-publishing/Post/List.query";
 import type { PostRow } from "peal-domain-publishing/Post/PostIndex";
 import { PostNotFound } from "peal-domain-publishing/Post/PostNotFound.rejection";
 import type { PostState } from "peal-domain-publishing/Post/PostState";
@@ -84,7 +85,7 @@ const southWorkspace: Belonging = {
 
 const accIg = Schema.decodeSync(SocialAccountId)("acc-ig");
 const accLi = Schema.decodeSync(SocialAccountId)("acc-li");
-const sampleRoster: Readonly<Record<string, RosterEntry>> = {
+const sampleRoster = {
   [accIg]: {
     platform: "instagram",
     login: "instagramLogin",
@@ -111,7 +112,7 @@ const sampleRoster: Readonly<Record<string, RosterEntry>> = {
     tokenRenews: true,
     connectedAt: DateTime.makeUnsafe("2026-01-02T10:00:00Z"),
   },
-};
+} satisfies Readonly<Record<string, RosterEntry>>;
 
 describe("peal-web WorkspaceGate and live PostsScreen", () => {
   it.effect(
@@ -335,7 +336,10 @@ describe("peal-web WorkspaceGate and live PostsScreen", () => {
             },
           },
           publishingClient: {
-            List: (_input: unknown, opts?: { readonly after?: string | undefined }) =>
+            List: (
+              _input: (typeof PublishingListQuery)["~input"],
+              opts?: { readonly after?: string | undefined },
+            ) =>
               Effect.succeed(
                 opts?.after === "page-2"
                   ? { entries: [page2Row], cursor: null }
@@ -1038,7 +1042,10 @@ describe("peal-web WorkspaceGate and live PostsScreen", () => {
             },
           },
           publishingClient: {
-            List: (_input: unknown, opts?: { readonly after?: string | undefined }) =>
+            List: (
+              _input: (typeof PublishingListQuery)["~input"],
+              opts?: { readonly after?: string | undefined },
+            ) =>
               Effect.succeed(
                 opts?.after === "p2"
                   ? {

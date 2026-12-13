@@ -13,7 +13,7 @@
       "outputs": ["{projectRoot}/dist/client"]
     },
     "typecheck": {
-      "command": "tsc --noEmit",
+      "command": "tsrs --noEmit --fast",
       "options": { "cwd": "{projectRoot}" }
     },
     "test": {

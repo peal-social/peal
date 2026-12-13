@@ -117,8 +117,17 @@ export const SidebarConfigSchema = Schema.Struct({
 });
 export type SidebarConfig = typeof SidebarConfigSchema.Type;
 
-const SIDEBAR_ITEM_SET = new Set<string>(SIDEBAR_SECTION_IDS);
-const SIDEBAR_GROUP_SET = new Set<string>(SIDEBAR_GROUP_IDS);
+export const RawSidebarConfigSchema = Schema.Struct({
+  groupOrder: Schema.optional(Schema.Json),
+  personal: Schema.optional(Schema.Json),
+  workspace: Schema.optional(Schema.Json),
+  hidden: Schema.optional(Schema.Json),
+});
+export type RawSidebarConfig = typeof RawSidebarConfigSchema.Type;
+
+const isSidebarGroupId = Schema.is(SidebarGroupIdSchema);
+const isSidebarSectionId = Schema.is(SidebarSectionIdSchema);
+const isJsonArray = Schema.is(Schema.Array(Schema.Json));
 
 export const DEFAULT_SIDEBAR_CONFIG: SidebarConfig = {
   groupOrder: ["personal", "workspace"],
@@ -132,20 +141,15 @@ export const DEFAULT_SIDEBAR_CONFIG: SidebarConfig = {
  * groups appear once, every Home destination appears once across Personal and
  * Workspace, and at least one destination remains visible.
  */
-export const normalizeSidebarConfig = (raw: unknown): SidebarConfig => {
-  if (typeof raw !== "object" || raw === null) {
+export const normalizeSidebarConfig = (raw: RawSidebarConfig | null | undefined): SidebarConfig => {
+  if (raw === null || raw === undefined) {
     return DEFAULT_SIDEBAR_CONFIG;
   }
-  const obj = raw as Record<string, unknown>;
-  const rawOrder = Array.isArray(obj["groupOrder"]) ? obj["groupOrder"] : [];
+  const rawOrder = isJsonArray(raw.groupOrder) ? raw.groupOrder : [];
   const groupOrder: Array<SidebarGroupId> = [];
   for (const entry of rawOrder) {
-    if (
-      typeof entry === "string" &&
-      SIDEBAR_GROUP_SET.has(entry) &&
-      !groupOrder.includes(entry as SidebarGroupId)
-    ) {
-      groupOrder.push(entry as SidebarGroupId);
+    if (isSidebarGroupId(entry) && !groupOrder.includes(entry)) {
+      groupOrder.push(entry);
     }
   }
   for (const fallback of DEFAULT_SIDEBAR_CONFIG.groupOrder) {
@@ -158,23 +162,20 @@ export const normalizeSidebarConfig = (raw: unknown): SidebarConfig => {
   const personal: Array<SidebarSectionId> = [];
   const workspace: Array<SidebarSectionId> = [];
 
-  const collect = (source: unknown, target: Array<SidebarSectionId>) => {
-    if (!Array.isArray(source)) {
+  const collect = (source: Schema.Json | undefined, target: Array<SidebarSectionId>) => {
+    if (!isJsonArray(source)) {
       return;
     }
     for (const entry of source) {
-      if (typeof entry === "string" && SIDEBAR_ITEM_SET.has(entry)) {
-        const id = entry as SidebarSectionId;
-        if (!seen.has(id)) {
-          seen.add(id);
-          target.push(id);
-        }
+      if (isSidebarSectionId(entry) && !seen.has(entry)) {
+        seen.add(entry);
+        target.push(entry);
       }
     }
   };
 
-  collect(obj["personal"], personal);
-  collect(obj["workspace"], workspace);
+  collect(raw.personal, personal);
+  collect(raw.workspace, workspace);
 
   for (const id of DEFAULT_SIDEBAR_CONFIG.personal) {
     if (!seen.has(id)) {
@@ -190,14 +191,10 @@ export const normalizeSidebarConfig = (raw: unknown): SidebarConfig => {
   }
 
   const hidden: Array<SidebarSectionId> = [];
-  const rawHidden = obj["hidden"];
-  if (Array.isArray(rawHidden)) {
-    for (const entry of rawHidden) {
-      if (typeof entry === "string" && SIDEBAR_ITEM_SET.has(entry)) {
-        const id = entry as SidebarSectionId;
-        if (!hidden.includes(id)) {
-          hidden.push(id);
-        }
+  if (isJsonArray(raw.hidden)) {
+    for (const entry of raw.hidden) {
+      if (isSidebarSectionId(entry) && !hidden.includes(entry)) {
+        hidden.push(entry);
       }
     }
   }

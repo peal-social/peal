@@ -20,7 +20,7 @@ export const AccordionRoot = <Msg>(
   accordion: AccordionParts,
   options: ClassOption = {},
 ) =>
-  accordion.root(h.div.class(cn("flex flex-col divide-y-[0.5px] divide-hairline", options.class)));
+  accordion.root(h.div.class(cn("divide-hairline flex flex-col divide-y-[0.5px]", options.class)));
 
 export const AccordionItemRoot = <Msg>(
   h: Html.H<Msg>,
@@ -28,14 +28,17 @@ export const AccordionItemRoot = <Msg>(
   options: ClassOption = {},
 ) => item.root(h.div.class(cn("flex flex-col", options.class)));
 
+const headingTag = <Msg>(h: Html.H<Msg>, level: 2 | 3 | 4 | undefined) => {
+  if (level === 2) return h.h2;
+  if (level === 4) return h.h4;
+  return h.h3;
+};
+
 export const AccordionHeader = <Msg>(
   h: Html.H<Msg>,
   item: AccordionItemParts,
   options: ClassOption & { readonly level?: 2 | 3 | 4 | undefined } = {},
-) => {
-  const heading = options.level === 2 ? h.h2 : options.level === 4 ? h.h4 : h.h3;
-  return item.header(heading.class(cn("m-0 flex", options.class)));
-};
+) => item.header(headingTag(h, options.level).class(cn("m-0 flex", options.class)));
 
 export const AccordionTrigger = <Msg>(
   h: Html.H<Msg>,
@@ -46,7 +49,7 @@ export const AccordionTrigger = <Msg>(
     h.button.class(
       cn(
         "peal-motion-interactive group flex w-full cursor-pointer items-center justify-between gap-2 " +
-          "py-2.5 text-left text-[13px] font-medium text-ink-primary " +
+          "text-ink-primary py-2.5 text-left text-[13px] font-medium " +
           "hover:text-ink-primary disabled:cursor-not-allowed disabled:opacity-45",
         options.class,
       ),
@@ -56,7 +59,7 @@ export const AccordionTrigger = <Msg>(
 export const AccordionChevron = <Msg>(h: Html.H<Msg>, options: ClassOption = {}) =>
   icon(h, ChevronDown, {
     class: cn(
-      "size-3.5 shrink-0 text-ink-tertiary transition-[rotate] duration-[var(--peal-duration-normal)] " +
+      "text-ink-tertiary size-3.5 shrink-0 transition-[rotate] duration-[var(--peal-duration-normal)] " +
         "ease-[var(--peal-ease-out)] group-data-[panel-open]:rotate-180",
       options.class,
     ),
@@ -69,6 +72,6 @@ export const AccordionPanel = <Msg>(
 ) =>
   item.panel(
     h.div.class(
-      cn(collapsiblePanelClass, "text-[13px] leading-relaxed text-ink-secondary", options.class),
+      cn(collapsiblePanelClass, "text-ink-secondary text-[13px] leading-relaxed", options.class),
     ),
   );

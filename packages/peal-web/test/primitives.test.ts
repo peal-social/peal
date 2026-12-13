@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 import { Command, UiSchema } from "effect/ui";
@@ -75,9 +76,13 @@ const ControlsHarness = Html.component({
   }),
   update: {
     SelectedTab: ($, { tab }) => $.evolve({ tab }),
+
     SetPopoverOpen: ($, { open }) => $.evolve({ popoverOpen: open }),
+
     ToggledSwitch: ($, { checked }) => $.evolve({ compact: checked }),
+
     ToggledCheckbox: ($, { checked }) => $.evolve({ checked }),
+
     UpdatedInput: ($, { value }) => $.evolve({ query: value }),
   },
   view: (h, model) =>
@@ -164,8 +169,11 @@ const OverlayHarness = Html.component({
   }),
   update: {
     SetDialogOpen: ($, { open }) => $.evolve({ dialogOpen: open }),
+
     SetDrawerOpen: ($, { open }) => $.evolve({ drawerOpen: open }),
+
     SetMenuOpen: ($, { open }) => $.evolve({ menuOpen: open }),
+
     SelectedMenuItem: ($, { value }) => $.evolve({ lastAction: value, menuOpen: false }),
   },
   view: (h, model) =>
@@ -233,20 +241,13 @@ const OverlayHarness = Html.component({
             { value: "delete", label: "Delete" },
           ],
         },
-        onEmit: (event) => {
-          switch (event._tag) {
-            case "RequestedOpen":
-              return OverlayHarnessMessage.SetMenuOpen({ open: true });
-            case "RequestedClose":
-              return OverlayHarnessMessage.SetMenuOpen({ open: false });
-            case "Picked":
-              return OverlayHarnessMessage.SelectedMenuItem({
-                value: event.value,
-              });
-            default:
-              return undefined;
-          }
-        },
+        onEmit: (event) =>
+          Match.value(event).pipe(
+            Match.tag("RequestedOpen", () => OverlayHarnessMessage.SetMenuOpen({ open: true })),
+            Match.tag("RequestedClose", () => OverlayHarnessMessage.SetMenuOpen({ open: false })),
+            Match.tag("Picked", ({ value }) => OverlayHarnessMessage.SelectedMenuItem({ value })),
+            Match.orElse(() => undefined),
+          ),
         view: (menu) =>
           h.div.children(
             MenuTrigger(h, menu).children("Actions"),
@@ -385,9 +386,12 @@ describe("peal-web UI primitives", () => {
           init: () => ({ suppressed: false, popoverOpen: false, tipOpen: false }),
           update: {
             ToggleSuppressed: ($) => $.evolve({ suppressed: (value) => !value }),
+
             SetPopoverOpen: ($, { open }) => $.evolve({ popoverOpen: open }),
+
             SetTipOpen: ($, { open }) =>
               $.model.tipOpen === open ? $.model : $.evolve({ tipOpen: open }),
+
             PressedAction: ($) => {
               presses += 1;
               return $.model;

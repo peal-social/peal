@@ -1,6 +1,7 @@
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
@@ -60,9 +61,12 @@ export const statusOrder: ReadonlyArray<Listed> = [
   "cancelled",
 ];
 
-export const statusMeta: Readonly<
-  Record<Listed, { readonly label: string; readonly color: string }>
-> = {
+export interface StatusDisplay {
+  readonly label: string;
+  readonly color: string;
+}
+
+export const statusMeta: Readonly<Record<Listed, StatusDisplay>> = {
   pendingApproval: { label: t("posts.status.approval"), color: "#e5a93c" },
   scheduled: { label: t("posts.status.scheduled"), color: "#5874ff" },
   draft: { label: t("posts.status.draft"), color: "#9699a3" },
@@ -80,78 +84,71 @@ const targetStatusKey: Readonly<Record<TargetStatus["_tag"], MessageKey>> = {
   Cancelled: "posts.targetStatus.Cancelled",
 };
 
-export const displayStatusOf = (
-  row: PostRow,
-): { readonly label: string; readonly color: string } => {
-  if (row.status === "finished") {
-    if (row.result === "failed" || row.result === "unconfirmed") {
-      return { label: t("posts.status.failed"), color: "#e5484d" };
-    }
-    if (row.result === "published") {
-      return { label: t("posts.status.published"), color: "#36b37e" };
-    }
-    return { label: t("posts.status.finished"), color: "#36b37e" };
+const finishedStatusDisplay = (result: string | null | undefined): StatusDisplay => {
+  if (result === "failed" || result === "unconfirmed") {
+    return { label: t("posts.status.failed"), color: "#e5484d" };
   }
-  return statusMeta[row.status];
+  if (result === "published") {
+    return { label: t("posts.status.published"), color: "#36b37e" };
+  }
+  return { label: t("posts.status.finished"), color: "#36b37e" };
 };
 
-const displayStatusOfWritten = (
-  status: Written["status"],
-): { readonly label: string; readonly color: string } => {
-  switch (status._tag) {
-    case "PendingApproval":
-      return statusMeta.pendingApproval;
-    case "Scheduled":
-      return statusMeta.scheduled;
-    case "Draft":
-      return statusMeta.draft;
-    case "Publishing":
-      return statusMeta.publishing;
-    case "Finished":
-      return status.result === "failed" || status.result === "unconfirmed"
-        ? { label: t("posts.status.failed"), color: "#e5484d" }
-        : status.result === "published"
-          ? { label: t("posts.status.published"), color: "#36b37e" }
-          : { label: t("posts.status.finished"), color: "#36b37e" };
-    case "Cancelled":
-      return statusMeta.cancelled;
-  }
-};
+export const displayStatusOf = (row: PostRow): StatusDisplay =>
+  row.status === "finished" ? finishedStatusDisplay(row.result) : statusMeta[row.status];
+
+const displayStatusOfWritten = (status: Written["status"]): StatusDisplay =>
+  Match.valueTags(status, {
+    PendingApproval: () => statusMeta.pendingApproval,
+    Scheduled: () => statusMeta.scheduled,
+    Draft: () => statusMeta.draft,
+    Publishing: () => statusMeta.publishing,
+    Finished: ({ result }) => finishedStatusDisplay(result),
+    Cancelled: () => statusMeta.cancelled,
+  });
 
 export const titleOfRow = (row: PostRow): string => {
   const first = (row.firstLine ?? "").trim();
   return first === "" ? t("posts.untitled") : first;
 };
 
-export const formatPostDomainError = (failure: unknown): string => {
-  if (typeof failure !== "object" || failure === null || !("_tag" in failure)) {
+const PostRejectionTagSchema = Schema.Literals([
+  "MissingPermission",
+  "InvalidTransition",
+  "ApprovalChanged",
+  "NoSocialAccounts",
+  "ScheduleInPast",
+  "EmptyPart",
+]);
+type PostRejectionTag = typeof PostRejectionTagSchema.Type;
+
+const PostFailureSchema = Schema.Union([
+  Schema.TaggedStruct("Denied", {}),
+  Schema.TaggedStruct("Rejected", {
+    rejection: Schema.Struct({ _tag: PostRejectionTagSchema }),
+  }),
+]);
+
+const decodePostFailure = Schema.decodeUnknownOption(PostFailureSchema);
+
+const postRejectionMessages = {
+  MissingPermission: t("posts.error.permission"),
+  InvalidTransition: t("posts.error.invalidTransition"),
+  ApprovalChanged: t("posts.error.invalidTransition"),
+  NoSocialAccounts: t("posts.composer.missingChannels"),
+  ScheduleInPast: t("posts.composer.invalidSchedule"),
+  EmptyPart: t("posts.composer.emptyBody"),
+} satisfies Record<PostRejectionTag, string>;
+
+export const formatPostDomainError = <E>(failure: E): string => {
+  const decoded = decodePostFailure(failure);
+  if (Option.isNone(decoded)) {
     return t("posts.error.action");
   }
-  const tagged = failure as {
-    readonly _tag: unknown;
-    readonly rejection?: { readonly _tag?: unknown } | undefined;
-  };
-  if (tagged._tag === "Denied") {
-    return t("posts.error.permission");
-  }
-  if (tagged._tag === "Rejected") {
-    switch (tagged.rejection?._tag) {
-      case "MissingPermission":
-        return t("posts.error.permission");
-      case "InvalidTransition":
-      case "ApprovalChanged":
-        return t("posts.error.invalidTransition");
-      case "NoSocialAccounts":
-        return t("posts.composer.missingChannels");
-      case "ScheduleInPast":
-        return t("posts.composer.invalidSchedule");
-      case "EmptyPart":
-        return t("posts.composer.emptyBody");
-      default:
-        return t("posts.error.action");
-    }
-  }
-  return t("posts.error.action");
+  return Match.valueTags(decoded.value, {
+    Denied: () => t("posts.error.permission"),
+    Rejected: ({ rejection }) => postRejectionMessages[rejection._tag],
+  });
 };
 
 export const detectBrowserTimeZone = (): TimeZone => {
@@ -164,7 +161,7 @@ export const detectBrowserTimeZone = (): TimeZone => {
   } catch {
     // Fall back to UTC below.
   }
-  return Schema.decodeSync(TimeZone)("UTC");
+  return TimeZone.make("UTC");
 };
 
 export const activeChannelsOfRoster = (
@@ -473,14 +470,16 @@ export const QuickPostDialog = Html.component({
   events: QuickPostDialogEvents,
 }).make({
   init: ({ props }) =>
-    emptyQuickPostState(Schema.decodeSync(TimeZone)("UTC"), {
+    emptyQuickPostState(TimeZone.make("UTC"), {
       defaultScheduleAt: props.defaultScheduleAt,
       canSchedule: props.channels.length > 0,
     }),
   update: {
     Closed: ($) =>
       $.set(emptyQuickPostState($.model.timeZone)).emit(QuickPostDialogEvents.RequestedClose()),
+
     BodyChanged: ($, { value }) => $.evolve({ body: value, error: null, errorField: null }),
+
     ToggledChannel: ($, { id }) =>
       $.evolve({
         selectedChannelIds: (current) =>
@@ -488,6 +487,7 @@ export const QuickPostDialog = Html.component({
         error: null,
         errorField: null,
       }),
+
     ToggledSchedule: ($) => {
       if (!$.model.scheduleEnabled && $.props.channels.length === 0) {
         return $.model;
@@ -505,13 +505,16 @@ export const QuickPostDialog = Html.component({
         ),
       );
     },
+
     DefaultScheduleLoaded: ($, { dateTimeLocal, timeZone }) =>
       $.evolve({
         scheduleAt: $.model.scheduleAt === "" ? dateTimeLocal : $.model.scheduleAt,
         timeZone,
       }),
+
     ScheduleAtChanged: ($, { value }) =>
       $.evolve({ scheduleAt: value, error: null, errorField: null }),
+
     Submitted: ($) => {
       if ($.model.submitting) {
         return $.model;
@@ -637,6 +640,7 @@ export const QuickPostDialog = Html.component({
         ),
       );
     },
+
     PreparedIdentifiers: ($, { postId, targetIds, timeZone, editingExisting }) => {
       const trimmed = $.model.body.trim();
       const activeChannelIds = new Set($.props.channels.map((channel) => channel.id));
@@ -691,6 +695,7 @@ export const QuickPostDialog = Html.component({
 
       return $.evolve({ timeZone }).run(cmd);
     },
+
     DraftSavedSucceeded: ($, { postId, timeZone, body, channelIds }) => {
       if (!$.model.scheduleEnabled) {
         return $.set(emptyQuickPostState(timeZone))
@@ -739,10 +744,12 @@ export const QuickPostDialog = Html.component({
         ),
       );
     },
+
     ScheduledSucceeded: ($, { postId }) =>
       $.set(emptyQuickPostState($.model.timeZone))
         .emit(QuickPostDialogEvents.CreatedPost({ postId }))
         .emit(QuickPostDialogEvents.RequestedClose()),
+
     Failed: ($, { message, field, denial }) => {
       const next = $.evolve({ submitting: false, error: message, errorField: field });
       return denial === null
@@ -866,9 +873,7 @@ export const QuickPostDialog = Html.component({
                                 .children(
                                   BadgeDot(h, channel.color),
                                   h.span.class("max-w-[160px] truncate").children(channel.label),
-                                  selected
-                                    ? icon(h, Check, { class: "size-3 text-brand" })
-                                    : undefined,
+                                  selected && icon(h, Check, { class: "size-3 text-brand" }),
                                 );
                             }),
                           ),
@@ -888,10 +893,10 @@ export const QuickPostDialog = Html.component({
                         .attrs({ for: "quick-post-schedule-toggle" })
                         .class(
                           cn(
-                            "inline-flex items-center gap-1.5 text-xs font-medium text-ink-secondary select-none",
+                            "text-ink-secondary inline-flex items-center gap-1.5 text-xs font-medium select-none",
                             model.submitting || (!model.scheduleEnabled && !hasChannels)
                               ? "cursor-not-allowed opacity-45"
-                              : "cursor-pointer hover:text-ink-primary",
+                              : "hover:text-ink-primary cursor-pointer",
                           ),
                         )
                         .children(
@@ -899,37 +904,34 @@ export const QuickPostDialog = Html.component({
                           t("posts.composer.scheduleToggle"),
                         ),
                     ),
-                    model.scheduleEnabled
-                      ? h.div.class("flex flex-col gap-1").children(
-                          h.label
-                            .attrs({ for: "quick-post-schedule-at" })
-                            .class("text-xs font-medium text-ink-secondary")
-                            .children(t("posts.composer.scheduleAtLabel")),
-                          Input(h, {
-                            element: h.input.attrs({
-                              id: "quick-post-schedule-at",
-                              type: "datetime-local",
-                              "aria-invalid": scheduleInvalid ? "true" : undefined,
-                              "aria-describedby": scheduleInvalid ? "quick-post-error" : undefined,
-                            }),
-                            props: { value: model.scheduleAt, disabled: model.submitting },
-                            onUpdate: ({ value }) =>
-                              QuickPostDialogMsg.ScheduleAtChanged({ value }),
-                            class: "tabular-nums",
+                    model.scheduleEnabled &&
+                      h.div.class("flex flex-col gap-1").children(
+                        h.label
+                          .attrs({ for: "quick-post-schedule-at" })
+                          .class("text-xs font-medium text-ink-secondary")
+                          .children(t("posts.composer.scheduleAtLabel")),
+                        Input(h, {
+                          element: h.input.attrs({
+                            id: "quick-post-schedule-at",
+                            type: "datetime-local",
+                            "aria-invalid": scheduleInvalid ? "true" : undefined,
+                            "aria-describedby": scheduleInvalid ? "quick-post-error" : undefined,
                           }),
-                        )
-                      : undefined,
+                          props: { value: model.scheduleAt, disabled: model.submitting },
+                          onUpdate: ({ value }) => QuickPostDialogMsg.ScheduleAtChanged({ value }),
+                          class: "tabular-nums",
+                        }),
+                      ),
                   ),
-                  model.error === null
-                    ? undefined
-                    : Alert(h, {
-                        variant: "danger",
-                        role: "alert",
-                        class: "rounded-control border-0 px-3 py-2 text-xs break-words",
-                      })
-                        .key("quick-post-error")
-                        .id("quick-post-error")
-                        .children(model.error),
+                  model.error !== null &&
+                    Alert(h, {
+                      variant: "danger",
+                      role: "alert",
+                      class: "rounded-control border-0 px-3 py-2 text-xs break-words",
+                    })
+                      .key("quick-post-error")
+                      .id("quick-post-error")
+                      .children(model.error),
                   DialogFooter(h).children(
                     Button(h, {
                       variant: "secondary",
@@ -1045,6 +1047,7 @@ export const PostInspectorPanel = Html.component({
               subjectHash,
             }),
           ),
+
     ClickedReject: ($, { requestId, subjectHash }) =>
       $.props.pendingAction !== null
         ? $.model
@@ -1055,18 +1058,22 @@ export const PostInspectorPanel = Html.component({
               subjectHash,
             }),
           ),
+
     ClickedUnschedule: ($) =>
       $.props.pendingAction !== null
         ? $.model
         : $.emit(InspectorPanelEvents.RequestedUnschedule({ postId: $.props.postId })),
+
     ClickedCancel: ($) =>
       $.props.pendingAction !== null
         ? $.model
         : $.emit(InspectorPanelEvents.RequestedCancel({ postId: $.props.postId })),
+
     ClickedDelete: ($) =>
       $.props.pendingAction !== null
         ? $.model
         : $.emit(InspectorPanelEvents.RequestedDelete({ postId: $.props.postId })),
+
     DetailsDenied: ($, { tag }) => $.emit(InspectorPanelEvents.DomainDenied({ tag })),
   },
   view: (h) => {
@@ -1097,28 +1104,30 @@ export const PostInspectorPanel = Html.component({
     const detailsFailedWithoutState =
       AsyncResult.isFailure(detailsRes) && detailState === undefined;
 
-    const statusBadge =
-      written !== null
-        ? displayStatusOfWritten(written.status)
-        : preview !== null
-          ? displayStatusOf(preview)
-          : null;
+    let statusBadge: StatusDisplay | null = null;
+    if (written !== null) {
+      statusBadge = displayStatusOfWritten(written.status);
+    } else if (preview !== null) {
+      statusBadge = displayStatusOf(preview);
+    }
 
-    const scheduleInfo: {
+    let scheduleInfo: {
       readonly at: DateTime.Utc;
       readonly timeZone?: string | undefined;
-    } | null =
-      written !== null
-        ? written.status._tag === "Draft"
-          ? null
-          : written.status._tag === "Cancelled"
-            ? written.status.schedule === null
-              ? null
-              : { at: written.status.schedule.at, timeZone: written.status.schedule.timeZone }
-            : { at: written.status.schedule.at, timeZone: written.status.schedule.timeZone }
-        : preview?.scheduledAt !== null && preview?.scheduledAt !== undefined
-          ? { at: preview.scheduledAt }
-          : null;
+    } | null = null;
+    if (written !== null) {
+      scheduleInfo = Match.valueTags(written.status, {
+        Draft: () => null,
+        Cancelled: ({ schedule }) =>
+          schedule === null ? null : { at: schedule.at, timeZone: schedule.timeZone },
+        PendingApproval: ({ schedule }) => ({ at: schedule.at, timeZone: schedule.timeZone }),
+        Scheduled: ({ schedule }) => ({ at: schedule.at, timeZone: schedule.timeZone }),
+        Publishing: ({ schedule }) => ({ at: schedule.at, timeZone: schedule.timeZone }),
+        Finished: ({ schedule }) => ({ at: schedule.at, timeZone: schedule.timeZone }),
+      });
+    } else if (preview?.scheduledAt !== null && preview?.scheduledAt !== undefined) {
+      scheduleInfo = { at: preview.scheduledAt };
+    }
 
     const canApprove = written !== null && written.status._tag === "PendingApproval";
     const canUnschedule =
@@ -1136,12 +1145,17 @@ export const PostInspectorPanel = Html.component({
         written.status._tag === "Cancelled" ||
         written.status._tag === "Finished");
 
-    const partTexts =
-      written !== null
-        ? written.content.parts.map((part) => part.text.trim()).filter((text) => text !== "")
-        : preview !== null && (preview.firstLine ?? "").trim() !== ""
-          ? [preview.firstLine!.trim()]
-          : [];
+    let partTexts: ReadonlyArray<string> = [];
+    if (written !== null) {
+      partTexts = written.content.parts
+        .map((part) => part.text.trim())
+        .filter((text) => text !== "");
+    } else if (preview !== null) {
+      const trimmedFirstLine = (preview.firstLine ?? "").trim();
+      if (trimmedFirstLine !== "") {
+        partTexts = [trimmedFirstLine];
+      }
+    }
 
     const targets =
       written !== null
@@ -1163,15 +1177,13 @@ export const PostInspectorPanel = Html.component({
       h.div
         .class("flex flex-wrap items-center gap-1.5")
         .children(
-          statusBadge === null
-            ? undefined
-            : Badge(h).children(BadgeDot(h, statusBadge.color), statusBadge.label),
-          detailsRes.waiting
-            ? h.span
-                .attrs({ role: "status", "aria-live": "polite" })
-                .class("text-[11px] text-ink-tertiary")
-                .children(t("common.loading"))
-            : undefined,
+          statusBadge !== null &&
+            Badge(h).children(BadgeDot(h, statusBadge.color), statusBadge.label),
+          detailsRes.waiting &&
+            h.span
+              .attrs({ role: "status", "aria-live": "polite" })
+              .class("text-[11px] text-ink-tertiary")
+              .children(t("common.loading")),
         ),
       h.div.class("flex flex-col gap-1.5").children(
         h.h3
@@ -1181,16 +1193,14 @@ export const PostInspectorPanel = Html.component({
           .attrs({ "aria-live": "assertive", "aria-atomic": "true" })
           .class(detailsFailedWithoutState ? undefined : "sr-only")
           .children(
-            detailsFailedWithoutState
-              ? h.p
-                  .attrs({ role: "alert" })
-                  .class("m-0 text-xs text-danger-text")
-                  .children(t("posts.error.load"))
-              : undefined,
+            detailsFailedWithoutState &&
+              h.p
+                .attrs({ role: "alert" })
+                .class("m-0 text-xs text-danger-text")
+                .children(t("posts.error.load")),
           ),
-        detailsFailedWithoutState
-          ? undefined
-          : partTexts.length > 0
+        !detailsFailedWithoutState &&
+          (partTexts.length > 0
             ? h.div
                 .class("flex flex-col gap-2")
                 .children(
@@ -1212,28 +1222,23 @@ export const PostInspectorPanel = Html.component({
                   detailsRes._tag === "Initial"
                     ? t("posts.inspector.loading")
                     : t("posts.inspector.noContent"),
-                ),
+                )),
       ),
       Separator(h),
       h.dl.class("m-0 grid grid-cols-[88px_minmax(0,1fr)] gap-y-2.5 text-xs").children(
-        scheduleInfo === null
-          ? undefined
-          : h.dt.class("text-ink-tertiary").children(t("posts.inspector.scheduled")),
-        scheduleInfo === null
-          ? undefined
-          : h.dd
-              .class("m-0 min-w-0 break-words text-ink-primary tabular-nums")
-              .children(
-                formatDateTime(DateTime.toEpochMillis(scheduleInfo.at), scheduleInfo.timeZone),
-              ),
-        preview === null
-          ? undefined
-          : h.dt.class("text-ink-tertiary").children(t("posts.inspector.created")),
-        preview === null
-          ? undefined
-          : h.dd
-              .class("m-0 min-w-0 text-ink-primary tabular-nums")
-              .children(formatShortDate(DateTime.toEpochMillis(preview.createdAt))),
+        scheduleInfo !== null &&
+          h.dt.class("text-ink-tertiary").children(t("posts.inspector.scheduled")),
+        scheduleInfo !== null &&
+          h.dd
+            .class("m-0 min-w-0 break-words text-ink-primary tabular-nums")
+            .children(
+              formatDateTime(DateTime.toEpochMillis(scheduleInfo.at), scheduleInfo.timeZone),
+            ),
+        preview !== null && h.dt.class("text-ink-tertiary").children(t("posts.inspector.created")),
+        preview !== null &&
+          h.dd
+            .class("m-0 min-w-0 text-ink-primary tabular-nums")
+            .children(formatShortDate(DateTime.toEpochMillis(preview.createdAt))),
         h.dt.class("text-ink-tertiary").children(t("posts.inspector.targets")),
         h.dd.class("m-0 flex min-w-0 flex-wrap gap-1").children(
           ...(targets.length === 0
@@ -1248,71 +1253,66 @@ export const PostInspectorPanel = Html.component({
                   .children(
                     BadgeDot(h, info.color),
                     h.span.class("min-w-0 truncate").children(info.label),
-                    target.statusLabel !== null
-                      ? h.span
-                          .class("ml-1 shrink-0 text-[10px] text-ink-tertiary")
-                          .children(`· ${target.statusLabel}`)
-                      : undefined,
+                    target.statusLabel !== null &&
+                      h.span
+                        .class("ml-1 shrink-0 text-[10px] text-ink-tertiary")
+                        .children(`· ${target.statusLabel}`),
                   );
               })),
         ),
       ),
-      canApprove || canUnschedule || canCancel || canDelete ? Separator(h) : undefined,
-      canApprove || canUnschedule || canCancel || canDelete
-        ? h.div.class("flex flex-wrap items-center gap-1.5").children(
-            canApprove && written.status._tag === "PendingApproval"
-              ? Button(h, {
-                  variant: "default",
-                  size: "sm",
-                  loading: h.props.pendingAction === "approve",
-                  props: { disabled: anyPending },
-                  onPress: InspectorPanelMsg.ClickedApprove({
-                    requestId: written.status.requestId,
-                    subjectHash: written.status.subjectHash,
-                  }),
-                }).children(t("posts.action.approve"))
-              : undefined,
-            canApprove && written.status._tag === "PendingApproval"
-              ? Button(h, {
-                  variant: "secondary",
-                  size: "sm",
-                  loading: h.props.pendingAction === "reject",
-                  props: { disabled: anyPending },
-                  onPress: InspectorPanelMsg.ClickedReject({
-                    requestId: written.status.requestId,
-                    subjectHash: written.status.subjectHash,
-                  }),
-                }).children(t("posts.action.reject"))
-              : undefined,
-            canUnschedule
-              ? Button(h, {
-                  variant: "secondary",
-                  size: "sm",
-                  loading: h.props.pendingAction === "unschedule",
-                  props: { disabled: anyPending },
-                  onPress: InspectorPanelMsg.ClickedUnschedule(),
-                }).children(t("posts.action.unschedule"))
-              : undefined,
-            canCancel
-              ? Button(h, {
-                  variant: "outline",
-                  size: "sm",
-                  loading: h.props.pendingAction === "cancel",
-                  props: { disabled: anyPending },
-                  onPress: InspectorPanelMsg.ClickedCancel(),
-                }).children(t("posts.action.cancel"))
-              : undefined,
-            canDelete
-              ? Button(h, {
-                  variant: "destructive",
-                  size: "sm",
-                  loading: h.props.pendingAction === "delete",
-                  props: { disabled: anyPending },
-                  onPress: InspectorPanelMsg.ClickedDelete(),
-                }).children(icon(h, Trash2, { class: "size-3" }), t("posts.action.delete"))
-              : undefined,
-          )
-        : undefined,
+      (canApprove || canUnschedule || canCancel || canDelete) && Separator(h),
+      (canApprove || canUnschedule || canCancel || canDelete) &&
+        h.div.class("flex flex-wrap items-center gap-1.5").children(
+          canApprove &&
+            written.status._tag === "PendingApproval" &&
+            Button(h, {
+              variant: "default",
+              size: "sm",
+              loading: h.props.pendingAction === "approve",
+              props: { disabled: anyPending },
+              onPress: InspectorPanelMsg.ClickedApprove({
+                requestId: written.status.requestId,
+                subjectHash: written.status.subjectHash,
+              }),
+            }).children(t("posts.action.approve")),
+          canApprove &&
+            written.status._tag === "PendingApproval" &&
+            Button(h, {
+              variant: "secondary",
+              size: "sm",
+              loading: h.props.pendingAction === "reject",
+              props: { disabled: anyPending },
+              onPress: InspectorPanelMsg.ClickedReject({
+                requestId: written.status.requestId,
+                subjectHash: written.status.subjectHash,
+              }),
+            }).children(t("posts.action.reject")),
+          canUnschedule &&
+            Button(h, {
+              variant: "secondary",
+              size: "sm",
+              loading: h.props.pendingAction === "unschedule",
+              props: { disabled: anyPending },
+              onPress: InspectorPanelMsg.ClickedUnschedule(),
+            }).children(t("posts.action.unschedule")),
+          canCancel &&
+            Button(h, {
+              variant: "outline",
+              size: "sm",
+              loading: h.props.pendingAction === "cancel",
+              props: { disabled: anyPending },
+              onPress: InspectorPanelMsg.ClickedCancel(),
+            }).children(t("posts.action.cancel")),
+          canDelete &&
+            Button(h, {
+              variant: "destructive",
+              size: "sm",
+              loading: h.props.pendingAction === "delete",
+              props: { disabled: anyPending },
+              onPress: InspectorPanelMsg.ClickedDelete(),
+            }).children(icon(h, Trash2, { class: "size-3" }), t("posts.action.delete")),
+        ),
     );
   },
 });

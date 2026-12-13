@@ -1,7 +1,6 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { Query } from "effect/ui";
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
@@ -135,9 +134,9 @@ export const BrowserWorkspaceDomainsLayer: Layer.Layer<WorkspaceDomains> =
   makeBrowserWorkspaceDomainsLayer();
 
 const defaultStudioWorkspace: Belonging = {
-  workspaceId: Schema.decodeSync(WorkspaceId)("ws-studio"),
+  workspaceId: WorkspaceId.make("ws-studio"),
   name: "Peal Studio",
-  slug: Schema.decodeSync(Slug)("studio"),
+  slug: Slug.make("studio"),
   role: "owner",
   twoStepRequired: false,
 };

@@ -22,7 +22,7 @@ export const ScrollAreaViewport = <Msg>(
   area: ScrollAreaParts,
   options: ClassOption = {},
 ) =>
-  area.viewport(h.div.class(cn("size-full overflow-auto [scrollbar-width:none]", options.class)));
+  area.viewport(h.div.class(cn("size-full [scrollbar-width:none] overflow-auto", options.class)));
 
 export const ScrollAreaContent = <Msg>(
   h: Html.H<Msg>,
@@ -45,7 +45,7 @@ export const ScrollAreaScrollbar = <Msg>(
     keepMounted: options.keepMounted,
     element: h.div.class(
       cn(
-        "pointer-events-auto touch-none select-none opacity-0 " +
+        "pointer-events-auto touch-none opacity-0 select-none " +
           "transition-opacity duration-[var(--peal-duration-normal)] ease-[var(--peal-ease-out)] " +
           "data-[hovering]:opacity-100 data-[scrolling]:opacity-100",
         orientation === "vertical" ? "w-2 p-[2px]" : "h-2 p-[2px]",
@@ -54,7 +54,7 @@ export const ScrollAreaScrollbar = <Msg>(
     ),
     thumb: h.div.class(
       cn(
-        "relative rounded-full bg-control hover:bg-ink-tertiary",
+        "bg-control hover:bg-ink-tertiary relative rounded-full",
         orientation === "vertical" ? "w-full" : "h-full",
         options.thumbClass,
       ),

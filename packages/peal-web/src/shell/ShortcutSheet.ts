@@ -71,7 +71,9 @@ export const ShortcutSheet = Html.component({
   init: () => ({ open: false }),
   update: {
     SyncedOpen: ($, { open }) => ($.model.open === open ? $.model : $.evolve({ open })),
+
     Toggled: ($) => $.send(ShellUiProvider, ShellUiMessage.ToggleShortcuts()),
+
     Closed: ($) => $.send(ShellUiProvider, ShellUiMessage.CloseShortcuts()),
   },
   subscriptions: ({ model }) => [

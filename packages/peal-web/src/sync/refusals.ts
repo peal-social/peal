@@ -11,26 +11,26 @@ export const DenialTagSchema = Schema.Literals([
 
 export type DenialTag = typeof DenialTagSchema.Type;
 
+const DeniedFailureSchema = Schema.TaggedStruct("Denied", {
+  error: Schema.Struct({
+    _tag: DenialTagSchema,
+  }),
+});
+
+const decodeDeniedFailure = Schema.decodeUnknownOption(DeniedFailureSchema);
+
+const RejectedFailureSchema = Schema.TaggedStruct("Rejected", {
+  rejection: Schema.Struct({
+    _tag: Schema.String,
+  }),
+});
+
+const decodeRejectedFailure = Schema.decodeUnknownOption(RejectedFailureSchema);
+
 /** Extracts a session/workspace denial tag from an EffectUI command or query error value. */
-export const extractDenialTagFromFailure = (failure: unknown): DenialTag | null => {
-  if (typeof failure !== "object" || failure === null || !("_tag" in failure)) {
-    return null;
-  }
-  const tagged = failure as { readonly _tag: unknown; readonly error?: unknown };
-  if (
-    tagged._tag !== "Denied" ||
-    typeof tagged.error !== "object" ||
-    tagged.error === null ||
-    !("_tag" in tagged.error)
-  ) {
-    return null;
-  }
-  const errTag = (tagged.error as { readonly _tag: unknown })._tag;
-  return errTag === "Unauthorized" ||
-    errTag === "WorkspaceNotFound" ||
-    errTag === "SecondStepRequired"
-    ? errTag
-    : null;
+export const extractDenialTagFromFailure = <E>(failure: E): DenialTag | null => {
+  const decoded = decodeDeniedFailure(failure);
+  return Option.isSome(decoded) ? decoded.value.error._tag : null;
 };
 
 /** Extracts a session/workspace denial tag from an EffectUI query failure `Cause`. */
@@ -63,18 +63,9 @@ export const extractInfiniteQueryDenialTag = <
   return null;
 };
 
-const isRejectionFailure = (value: unknown, rejectionTag: string): boolean => {
-  if (typeof value !== "object" || value === null || !("_tag" in value)) {
-    return false;
-  }
-  const tagged = value as { readonly _tag: unknown; readonly rejection?: unknown };
-  return (
-    tagged._tag === "Rejected" &&
-    typeof tagged.rejection === "object" &&
-    tagged.rejection !== null &&
-    "_tag" in tagged.rejection &&
-    (tagged.rejection as { readonly _tag: unknown })._tag === rejectionTag
-  );
+const isRejectionFailure = <E>(value: E, rejectionTag: string): boolean => {
+  const decoded = decodeRejectedFailure(value);
+  return Option.isSome(decoded) && decoded.value.rejection._tag === rejectionTag;
 };
 
 /** Checks whether an EffectUI query failure `Cause` is a domain `Rejected` with the given `_tag`. */

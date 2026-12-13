@@ -34,7 +34,7 @@ export const FieldsetLegend = <Msg>(
   fieldset.legend(
     h.div.class(
       cn(
-        "mb-1 block w-full border-b-[0.5px] border-hairline pb-2 text-[13px] font-medium text-ink-primary",
+        "border-hairline text-ink-primary mb-1 block w-full border-b-[0.5px] pb-2 text-[13px] font-medium",
         options.class,
       ),
     ),

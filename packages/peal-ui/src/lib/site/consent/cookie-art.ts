@@ -387,44 +387,22 @@ const bakingCells = (time: number): Cell[] => {
   return restingCells(0).filter((cell) => scatter(cell.y, cell.x) < p);
 };
 
+const frameHandlers: Readonly<Record<ArtState, (t: number) => readonly Cell[]>> = {
+  allow: (t) => flattened(allowCells(t / previewMs)),
+  allowed: (t) => (t >= exitMs ? [] : flattened(allowedCells(t))),
+  baking: (t) => flattened(bakingCells(t)),
+  idle: (t) => flattened(restingCells(t)),
+  refuse: (t) => flattened(refuseCells(t / previewMs, 0)),
+  refused: (t) => (t >= exitMs ? [] : flattened(refusedCells(t))),
+};
+
 /**
  * The lit cells for a state at `time`, in milliseconds since the state
  * began: every one inside the grid, one per place. `idle` at 0 is the
  * still frame; `allowed` and `refused` are empty from `exitMs` on.
  */
-export const frameOf = (state: ArtState, time: number): readonly Cell[] => {
-  const t = Math.max(0, time);
-
-  switch (state) {
-    case "allow": {
-      return flattened(allowCells(t / previewMs));
-    }
-
-    case "allowed": {
-      return t >= exitMs ? [] : flattened(allowedCells(t));
-    }
-
-    case "baking": {
-      return flattened(bakingCells(t));
-    }
-
-    case "idle": {
-      return flattened(restingCells(t));
-    }
-
-    case "refuse": {
-      return flattened(refuseCells(t / previewMs, 0));
-    }
-
-    case "refused": {
-      return t >= exitMs ? [] : flattened(refusedCells(t));
-    }
-
-    default: {
-      return [];
-    }
-  }
-};
+export const frameOf = (state: ArtState, time: number): readonly Cell[] =>
+  frameHandlers[state](Math.max(0, time));
 
 /** The still frame: the cookie at rest, as reduced motion shows it. */
 export const stillFrame = (): readonly Cell[] => frameOf("idle", 0);

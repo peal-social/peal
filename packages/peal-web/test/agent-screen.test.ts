@@ -36,6 +36,12 @@ const studio: Belonging = {
   twoStepRequired: false,
 };
 
+const requestUrlOf = (input: Parameters<typeof fetch>[0]): string => {
+  if (Schema.is(Schema.String)(input)) return input;
+  if (input instanceof URL) return input.href;
+  return input.url;
+};
+
 const makeSignedInAuthLayer = () =>
   Layer.mergeAll(
     OfflineAuthCommandsLayer,
@@ -90,8 +96,7 @@ describe("AgentScreen live workflows", () => {
 
         const transcriptUrls: Array<string> = [];
         const fetchImpl: typeof fetch = async (input) => {
-          const url =
-            typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+          const url = requestUrlOf(input);
           transcriptUrls.push(url);
           transcriptCalls += 1;
 

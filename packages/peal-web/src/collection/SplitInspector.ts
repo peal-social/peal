@@ -64,7 +64,9 @@ export const SplitInspector = Html.component({
   update: {
     MediaChanged: ($, { isDesktop }) =>
       $.model.isDesktop === isDesktop ? $.model : $.evolve({ isDesktop }),
+
     Closed: ($) => $.emit(SplitInspectorEvents.RequestedClose()),
+
     SelectedTab: ($, { id }) => $.emit(SplitInspectorEvents.SelectedTab({ id })),
   },
   subscriptions: ({ model, props }) => [
@@ -102,11 +104,10 @@ export const SplitInspector = Html.component({
               .class("min-w-0 flex-1")
               .children(
                 titleNode,
-                h.props.subtitle === undefined
-                  ? undefined
-                  : h.p
-                      .class("m-0 mt-0.5 truncate text-[11px] text-ink-tertiary")
-                      .children(h.props.subtitle),
+                h.props.subtitle !== undefined &&
+                  h.p
+                    .class("m-0 mt-0.5 truncate text-[11px] text-ink-tertiary")
+                    .children(h.props.subtitle),
               ),
             Button(h, {
               variant: "pill-ghost",
@@ -116,26 +117,26 @@ export const SplitInspector = Html.component({
               .attr("aria-label", t("collection.inspector.close"))
               .children(icon(h, X, { class: "size-3.5" })),
           ),
-          tabs.length > 1 && h.props.activeTab !== undefined
-            ? Tabs(h, {
-                key: "inspector-tabs",
-                props: {
-                  value: h.props.activeTab,
-                  tabs: tabs.map((tab) => ({ value: tab.id })),
-                },
-                onEmit: {
-                  Selected: ({ value }) => SplitInspectorMsg.SelectedTab({ id: value }),
-                },
-                view: (tabParts) =>
-                  TabsRoot(h, tabParts).children(
-                    TabsList(h, tabParts, { class: "flex w-full" }).children(
-                      ...tabs.map((tab) =>
-                        TabsTab(h, tabParts, { value: tab.id }).children(tab.label),
-                      ),
+          tabs.length > 1 &&
+            h.props.activeTab !== undefined &&
+            Tabs(h, {
+              key: "inspector-tabs",
+              props: {
+                value: h.props.activeTab,
+                tabs: tabs.map((tab) => ({ value: tab.id })),
+              },
+              onEmit: {
+                Selected: ({ value }) => SplitInspectorMsg.SelectedTab({ id: value }),
+              },
+              view: (tabParts) =>
+                TabsRoot(h, tabParts).children(
+                  TabsList(h, tabParts, { class: "flex w-full" }).children(
+                    ...tabs.map((tab) =>
+                      TabsTab(h, tabParts, { value: tab.id }).children(tab.label),
                     ),
                   ),
-              })
-            : undefined,
+                ),
+            }),
         );
 
     const renderBody = () =>

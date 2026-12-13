@@ -1,4 +1,5 @@
 import * as DateTime from "effect/DateTime";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Redacted from "effect/Redacted";
@@ -90,6 +91,7 @@ import {
   extractDenialTagFromFailure,
   extractQueryDenialTag,
   isRejectionQueryCause,
+  type DenialTag,
 } from "#sync/refusals";
 import { Alert } from "#ui/alert";
 import { Badge, BadgeDot, type BadgeVariant } from "#ui/badge";
@@ -257,31 +259,34 @@ const channelSorts: ReadonlyArray<SortSpec<ChannelRow>> = [
   },
 ];
 
-const formatChannelDomainError = (failure: unknown): string => {
-  if (typeof failure !== "object" || failure === null || !("_tag" in failure)) {
-    return t("channels.error.action");
-  }
-  if (extractDenialTagFromFailure(failure) === "SecondStepRequired") {
+const ChannelDomainFailureSchema = Schema.Union([
+  Schema.TaggedStruct("Denied", {}),
+  Schema.TaggedStruct("Rejected", {
+    rejection: Schema.optional(Schema.Struct({ _tag: Schema.String })),
+  }),
+]);
+type ChannelDomainFailure = typeof ChannelDomainFailureSchema.Type;
+const decodeChannelDomainFailure = Schema.decodeUnknownOption(ChannelDomainFailureSchema);
+
+const formatChannelDomainError = (
+  denial: DenialTag | null,
+  failure: Option.Option<ChannelDomainFailure>,
+): string => {
+  if (denial === "SecondStepRequired") {
     return t("connect.error.secondStep");
   }
-  const tagged = failure as {
-    readonly _tag: unknown;
-    readonly rejection?: { readonly _tag?: unknown } | undefined;
-  };
-  if (tagged._tag === "Denied") {
-    return t("channels.error.permission");
+  if (Option.isNone(failure)) {
+    return t("channels.error.action");
   }
-  if (tagged._tag === "Rejected") {
-    switch (tagged.rejection?._tag) {
-      case "MissingPermission":
-        return t("channels.error.permission");
-      case "AccountNotFound":
-        return t("channels.inspector.disconnected");
-      default:
-        return t("channels.error.action");
-    }
-  }
-  return t("channels.error.action");
+  return Match.valueTags(failure.value, {
+    Denied: () => t("channels.error.permission"),
+    Rejected: ({ rejection }) =>
+      Match.value(rejection?._tag).pipe(
+        Match.when("MissingPermission", () => t("channels.error.permission")),
+        Match.when("AccountNotFound", () => t("channels.inspector.disconnected")),
+        Match.orElse(() => t("channels.error.action")),
+      ),
+  });
 };
 
 const InvalidateRosterCommand = Command.make("peal/channels/InvalidateRoster", {}, () =>
@@ -423,6 +428,7 @@ const ConnectChannelDialog = Html.component({
       $.set(emptyConnectDialogState($.model.platforms, $.model.platformsLoaded, null)).emit(
         ConnectDialogEvents.RequestedClose(),
       ),
+
     OpenedTrigger: ($) => {
       const reset = emptyConnectDialogState(
         $.model.platforms,
@@ -439,6 +445,7 @@ const ConnectChannelDialog = Html.component({
         ),
       );
     },
+
     PlatformsLoaded: ($, { openSeq, result }) => {
       if (openSeq !== $.props.openSeq) {
         return $.model;
@@ -467,7 +474,9 @@ const ConnectChannelDialog = Html.component({
         errorField: null,
       });
     },
+
     SearchChanged: ($, { value }) => $.evolve({ search: value }),
+
     PickedPlatform: ($, { platform }) => {
       if ($.props.reconnectTarget !== null) {
         return $.model;
@@ -486,6 +495,7 @@ const ConnectChannelDialog = Html.component({
         errorField: null,
       });
     },
+
     ClearedPlatform: ($) =>
       $.props.reconnectTarget !== null
         ? $.model
@@ -501,12 +511,17 @@ const ConnectChannelDialog = Html.component({
             error: null,
             errorField: null,
           }),
+
     PickedLogin: ($, { login }) =>
       $.evolve({ selectedLogin: login, error: null, errorField: null }),
+
     ServerChanged: ($, { value }) => $.evolve({ server: value, error: null, errorField: null }),
+
     IdentifierChanged: ($, { value }) =>
       $.evolve({ identifier: value, error: null, errorField: null }),
+
     SecretChanged: ($, { value }) => $.evolve({ secret: value, error: null, errorField: null }),
+
     SubmittedConnect: ($) => {
       if ($.model.submitting || $.model.selectedPlatform === null) {
         return $.model;
@@ -549,6 +564,7 @@ const ConnectChannelDialog = Html.component({
         }).pipe(Command.map((result) => ConnectDialogMsg.ConnectEndSettled({ result }))),
       );
     },
+
     StartOAuthSettled: ($, { result }) => {
       if (result._tag === "Redirected") {
         // Reset submitting so Cancel/Escape and browser BFCache back-navigation never wedge open.
@@ -563,6 +579,7 @@ const ConnectChannelDialog = Html.component({
         ? next
         : next.emit(ConnectDialogEvents.DomainDenied({ tag: result.denial }));
     },
+
     ConnectEndSettled: ($, { result }) => {
       if (result._tag === "Connected") {
         return $.set(emptyConnectDialogState($.model.platforms, $.model.platformsLoaded, null))
@@ -589,6 +606,7 @@ const ConnectChannelDialog = Html.component({
         ? next
         : next.emit(ConnectDialogEvents.DomainDenied({ tag: result.denial }));
     },
+
     ToggledChoice: ($, { platformAccountId }) => {
       if ($.model.submitting) {
         return $.model;
@@ -602,6 +620,7 @@ const ConnectChannelDialog = Html.component({
         errorField: null,
       });
     },
+
     SubmittedChoice: ($) => {
       if (
         $.model.submitting ||
@@ -665,16 +684,318 @@ const ConnectChannelDialog = Html.component({
         RequestedClose: () => (model.submitting ? undefined : ConnectDialogMsg.Closed()),
         Settled: () => undefined,
       },
-      view: (dialog) =>
-        DialogPortal(h, dialog)?.children(
-          h.props.open
-            ? ConnectOpenObserver(h, {
-                key: `connect-open-${h.props.openSeq}`,
-                onEmit: {
-                  Opened: () => ConnectDialogMsg.OpenedTrigger(),
-                },
+      view: (dialog) => {
+        const portal = DialogPortal(h, dialog);
+        if (portal === undefined) {
+          return h.span.attr("aria-hidden", "true").class("hidden");
+        }
+        const renderDialogBody = () => {
+          if (model.loadingPlatforms) {
+            return h.div
+              .attrs({ role: "status", "aria-live": "polite" })
+              .class("py-8 text-center text-xs text-ink-tertiary")
+              .children(t("connect.dialog.loading"));
+          }
+          if (model.chooseSelection !== null) {
+            return h.form
+              .attrs({ novalidate: "" })
+              .class("mt-4 flex flex-col gap-3")
+              .on("submit", ConnectDialogMsg.SubmittedChoice(), { preventDefault: true })
+              .children(
+                h.div.children(
+                  h.h3
+                    .class("m-0 text-xs font-medium text-ink-primary")
+                    .children(t("connect.dialog.chooseHeading")),
+                  h.p
+                    .class("mt-0.5 text-xs text-ink-tertiary")
+                    .children(t("connect.dialog.chooseDescription")),
+                ),
+                renderChooseAccountsList(h, {
+                  options: model.chooseOptions,
+                  pickedIds: model.pickedIds,
+                  disabled: model.submitting,
+                  errorId: chooseInvalid ? "connect-channel-error" : undefined,
+                  maxHeightClass: "max-h-[36dvh]",
+                  onToggle: (platformAccountId) =>
+                    ConnectDialogMsg.ToggledChoice({ platformAccountId }),
+                }),
+                alertRegion,
+                DialogFooter(h).children(
+                  Button(h, {
+                    variant: "secondary",
+                    size: "sm",
+                    props: { disabled: model.submitting },
+                    onPress: ConnectDialogMsg.Closed(),
+                  }).children(t("common.cancel")),
+                  Button(h, {
+                    variant: "default",
+                    size: "sm",
+                    loading: model.submitting,
+                    props: { type: "submit" },
+                  }).children(t("connect.dialog.chooseConfirm")),
+                ),
+              );
+          }
+          if (selectedSpec !== null) {
+            return h.form
+              .attrs({ novalidate: "" })
+              .class("mt-4 flex flex-col gap-3.5")
+              .on("submit", ConnectDialogMsg.SubmittedConnect(), {
+                preventDefault: true,
               })
-            : undefined,
+              .children(
+                h.div.class("flex items-center justify-between gap-2").children(
+                  h.div
+                    .class("flex items-center gap-2")
+                    .children(
+                      BadgeDot(h, platformMeta[selectedSpec.platform].color),
+                      h.span
+                        .class("text-[13px] font-medium text-ink-primary")
+                        .children(platformMeta[selectedSpec.platform].label),
+                      Badge(h, { variant: "subtle" }).children(
+                        selectedSpec.signIn === "page"
+                          ? t("connect.dialog.methodOAuth")
+                          : t("connect.dialog.methodSecret"),
+                      ),
+                    ),
+                  reconnect === null &&
+                    Button(h, {
+                      variant: "ghost",
+                      size: "sm",
+                      props: { disabled: model.submitting },
+                      onPress: ConnectDialogMsg.ClearedPlatform(),
+                    }).children(icon(h, ArrowLeft, { class: "size-3" }), t("connect.dialog.back")),
+                ),
+                selectedSpec.logins.length > 1 &&
+                  h.div.class("flex flex-col gap-1.5").children(
+                    h.span
+                      .id("connect-login-label")
+                      .class("text-xs font-medium text-ink-secondary")
+                      .children(t("connect.dialog.loginLabel")),
+                    h.div
+                      .attrs({
+                        role: "group",
+                        "aria-labelledby": "connect-login-label",
+                      })
+                      .class("flex flex-wrap gap-1.5")
+                      .children(
+                        ...selectedSpec.logins.map((login) => {
+                          const active = model.selectedLogin === login;
+                          return h.button
+                            .key(`login-${login}`)
+                            .attrs({
+                              type: "button",
+                              "aria-pressed": active ? "true" : "false",
+                              disabled: model.submitting ? "" : undefined,
+                            })
+                            .class(
+                              cn(
+                                "inline-flex h-7 cursor-pointer items-center rounded-full px-2.5 text-xs font-medium " +
+                                  "transition-[background-color,box-shadow,color] duration-120 " +
+                                  "disabled:cursor-not-allowed disabled:opacity-50",
+                                active
+                                  ? "bg-surface-tab-active text-ink-primary shadow-pill-ring-active"
+                                  : "bg-surface-control text-ink-secondary shadow-pill-ring hover:bg-surface-active hover:text-ink-primary",
+                              ),
+                            )
+                            .on("click", ConnectDialogMsg.PickedLogin({ login }))
+                            .children(loginDisplayLabel(login));
+                        }),
+                      ),
+                  ),
+                selectedSpec.server &&
+                  h.div.class("flex flex-col gap-1").children(
+                    h.label
+                      .attrs({ for: "connect-server" })
+                      .class("text-xs font-medium text-ink-secondary")
+                      .children(t("connect.dialog.serverLabel")),
+                    dialog.initialFocus(
+                      Input(h, {
+                        element: h.input.attrs({
+                          id: "connect-server",
+                          type: "text",
+                          required: "",
+                          "aria-required": "true",
+                          placeholder: t("connect.dialog.serverPlaceholder"),
+                          "aria-invalid": serverInvalid ? "true" : undefined,
+                          "aria-describedby": serverInvalid ? "connect-channel-error" : undefined,
+                        }),
+                        props: {
+                          value: model.server,
+                          disabled: model.submitting,
+                        },
+                        onUpdate: ({ value }) => ConnectDialogMsg.ServerChanged({ value }),
+                      }),
+                    ),
+                  ),
+                selectedSpec.signIn === "secret" &&
+                  h.div.class("flex flex-col gap-3").children(
+                    h.div.class("flex flex-col gap-1").children(
+                      h.label
+                        .attrs({ for: "connect-identifier" })
+                        .class("text-xs font-medium text-ink-secondary")
+                        .children(t("connect.dialog.identifierLabel")),
+                      (() => {
+                        const identifierInput = Input(h, {
+                          element: h.input.attrs({
+                            id: "connect-identifier",
+                            type: "text",
+                            placeholder: t("connect.dialog.identifierPlaceholder"),
+                          }),
+                          props: {
+                            value: model.identifier,
+                            disabled: model.submitting,
+                          },
+                          onUpdate: ({ value }) => ConnectDialogMsg.IdentifierChanged({ value }),
+                        });
+                        return selectedSpec.server
+                          ? identifierInput
+                          : dialog.initialFocus(identifierInput);
+                      })(),
+                    ),
+                    h.div.class("flex flex-col gap-1").children(
+                      h.label
+                        .attrs({ for: "connect-secret" })
+                        .class("text-xs font-medium text-ink-secondary")
+                        .children(t("connect.dialog.secretLabel")),
+                      Input(h, {
+                        element: h.input.attrs({
+                          id: "connect-secret",
+                          type: "password",
+                          required: "",
+                          "aria-required": "true",
+                          autocomplete: "off",
+                          placeholder: t("connect.dialog.secretPlaceholder"),
+                          "aria-invalid": secretInvalid ? "true" : undefined,
+                          "aria-describedby": secretInvalid ? "connect-channel-error" : undefined,
+                        }),
+                        props: {
+                          value: Redacted.value(model.secret),
+                          disabled: model.submitting,
+                        },
+                        onUpdate: ({ value }) =>
+                          ConnectDialogMsg.SecretChanged({
+                            value: Redacted.make(value),
+                          }),
+                      }),
+                    ),
+                  ),
+                alertRegion,
+                DialogFooter(h).children(
+                  Button(h, {
+                    variant: "secondary",
+                    size: "sm",
+                    props: { disabled: model.submitting },
+                    onPress: ConnectDialogMsg.Closed(),
+                  }).children(t("common.cancel")),
+                  Button(h, {
+                    variant: "default",
+                    size: "sm",
+                    loading: model.submitting,
+                    props: { type: "submit" },
+                  }).children(
+                    selectedSpec.signIn === "page"
+                      ? icon(h, ExternalLink, { class: "size-3.5" })
+                      : icon(h, KeyRound, { class: "size-3.5" }),
+                    selectedSpec.signIn === "page"
+                      ? t("connect.dialog.continueOAuth", {
+                          platform: platformMeta[selectedSpec.platform].label,
+                        })
+                      : t("connect.dialog.connectSecret", {
+                          platform: platformMeta[selectedSpec.platform].label,
+                        }),
+                  ),
+                ),
+              );
+          }
+          if (reconnect !== null) {
+            return h.div.class("mt-4 flex flex-col gap-3").children(
+              Alert(h, {
+                variant: "danger",
+                role: "alert",
+                class: "rounded-control border-0 px-3 py-2 text-xs break-words",
+              })
+                .id("connect-channel-error")
+                .children(model.error ?? t("connect.error.notConnectable")),
+              DialogFooter(h).children(
+                dialog.initialFocus(
+                  Button(h, {
+                    variant: "secondary",
+                    size: "sm",
+                    onPress: ConnectDialogMsg.Closed(),
+                  }).children(t("common.close")),
+                ),
+              ),
+            );
+          }
+          return h.div.class("mt-4 flex flex-col gap-3").children(
+            dialog.initialFocus(
+              Input(h, {
+                element: h.input.attrs({
+                  id: "connect-platform-search",
+                  type: "text",
+                  "aria-label": t("connect.dialog.searchPlaceholder"),
+                  placeholder: t("connect.dialog.searchPlaceholder"),
+                }),
+                props: { value: model.search },
+                onUpdate: ({ value }) => ConnectDialogMsg.SearchChanged({ value }),
+              }),
+            ),
+            alertRegion,
+            filteredPlatforms.length === 0
+              ? h.p
+                  .class("m-0 py-6 text-center text-xs text-ink-tertiary")
+                  .children(t("connect.dialog.empty"))
+              : h.div
+                  .class(
+                    "grid max-h-[42dvh] grid-cols-1 gap-1.5 overflow-y-auto tablet:grid-cols-2",
+                  )
+                  .children(
+                    ...filteredPlatforms.map((item) => {
+                      const meta = platformMeta[item.platform];
+                      return h.button
+                        .key(`pick-${item.platform}`)
+                        .attrs({ type: "button" })
+                        .class(
+                          "flex cursor-pointer items-center justify-between gap-2 rounded-control " +
+                            "border-[0.5px] border-hairline bg-surface-subtle px-3 py-2 text-left " +
+                            "transition-[background-color,border-color] duration-120 " +
+                            "hover:border-control hover:bg-surface-active/70",
+                        )
+                        .on(
+                          "click",
+                          ConnectDialogMsg.PickedPlatform({
+                            platform: item.platform,
+                          }),
+                        )
+                        .children(
+                          h.span
+                            .class("flex min-w-0 items-center gap-2")
+                            .children(
+                              BadgeDot(h, meta.color),
+                              h.span
+                                .class("truncate text-[13px] font-medium text-ink-primary")
+                                .children(meta.label),
+                            ),
+                          Badge(h, { variant: "neutral" }).children(
+                            item.signIn === "page"
+                              ? t("connect.dialog.methodOAuth")
+                              : t("connect.dialog.methodSecret"),
+                          ),
+                        );
+                    }),
+                  ),
+          );
+        };
+
+        return portal.children(
+          h.props.open &&
+            ConnectOpenObserver(h, {
+              key: `connect-open-${h.props.openSeq}`,
+              onEmit: {
+                Opened: () => ConnectDialogMsg.OpenedTrigger(),
+              },
+            }),
           DialogBackdrop(h, dialog),
           DialogViewport(h, dialog).children(
             DialogPopup(h, dialog).children(
@@ -702,316 +1023,11 @@ const ConnectChannelDialog = Html.component({
                   .attr("aria-label", t("common.close"))
                   .children(icon(h, X, { class: "size-3.5" })),
               ),
-              model.loadingPlatforms
-                ? h.div
-                    .attrs({ role: "status", "aria-live": "polite" })
-                    .class("py-8 text-center text-xs text-ink-tertiary")
-                    .children(t("connect.dialog.loading"))
-                : model.chooseSelection !== null
-                  ? h.form
-                      .attrs({ novalidate: "" })
-                      .class("mt-4 flex flex-col gap-3")
-                      .on("submit", ConnectDialogMsg.SubmittedChoice(), { preventDefault: true })
-                      .children(
-                        h.div.children(
-                          h.h3
-                            .class("m-0 text-xs font-medium text-ink-primary")
-                            .children(t("connect.dialog.chooseHeading")),
-                          h.p
-                            .class("mt-0.5 text-xs text-ink-tertiary")
-                            .children(t("connect.dialog.chooseDescription")),
-                        ),
-                        renderChooseAccountsList(h, {
-                          options: model.chooseOptions,
-                          pickedIds: model.pickedIds,
-                          disabled: model.submitting,
-                          errorId: chooseInvalid ? "connect-channel-error" : undefined,
-                          maxHeightClass: "max-h-[36dvh]",
-                          onToggle: (platformAccountId) =>
-                            ConnectDialogMsg.ToggledChoice({ platformAccountId }),
-                        }),
-                        alertRegion,
-                        DialogFooter(h).children(
-                          Button(h, {
-                            variant: "secondary",
-                            size: "sm",
-                            props: { disabled: model.submitting },
-                            onPress: ConnectDialogMsg.Closed(),
-                          }).children(t("common.cancel")),
-                          Button(h, {
-                            variant: "default",
-                            size: "sm",
-                            loading: model.submitting,
-                            props: { type: "submit" },
-                          }).children(t("connect.dialog.chooseConfirm")),
-                        ),
-                      )
-                  : selectedSpec !== null
-                    ? h.form
-                        .attrs({ novalidate: "" })
-                        .class("mt-4 flex flex-col gap-3.5")
-                        .on("submit", ConnectDialogMsg.SubmittedConnect(), {
-                          preventDefault: true,
-                        })
-                        .children(
-                          h.div.class("flex items-center justify-between gap-2").children(
-                            h.div
-                              .class("flex items-center gap-2")
-                              .children(
-                                BadgeDot(h, platformMeta[selectedSpec.platform].color),
-                                h.span
-                                  .class("text-[13px] font-medium text-ink-primary")
-                                  .children(platformMeta[selectedSpec.platform].label),
-                                Badge(h, { variant: "subtle" }).children(
-                                  selectedSpec.signIn === "page"
-                                    ? t("connect.dialog.methodOAuth")
-                                    : t("connect.dialog.methodSecret"),
-                                ),
-                              ),
-                            reconnect === null
-                              ? Button(h, {
-                                  variant: "ghost",
-                                  size: "sm",
-                                  props: { disabled: model.submitting },
-                                  onPress: ConnectDialogMsg.ClearedPlatform(),
-                                }).children(
-                                  icon(h, ArrowLeft, { class: "size-3" }),
-                                  t("connect.dialog.back"),
-                                )
-                              : undefined,
-                          ),
-                          selectedSpec.logins.length > 1
-                            ? h.div.class("flex flex-col gap-1.5").children(
-                                h.span
-                                  .id("connect-login-label")
-                                  .class("text-xs font-medium text-ink-secondary")
-                                  .children(t("connect.dialog.loginLabel")),
-                                h.div
-                                  .attrs({
-                                    role: "group",
-                                    "aria-labelledby": "connect-login-label",
-                                  })
-                                  .class("flex flex-wrap gap-1.5")
-                                  .children(
-                                    ...selectedSpec.logins.map((login) => {
-                                      const active = model.selectedLogin === login;
-                                      return h.button
-                                        .key(`login-${login}`)
-                                        .attrs({
-                                          type: "button",
-                                          "aria-pressed": active ? "true" : "false",
-                                          disabled: model.submitting ? "" : undefined,
-                                        })
-                                        .class(
-                                          cn(
-                                            "inline-flex h-7 cursor-pointer items-center rounded-full px-2.5 text-xs font-medium " +
-                                              "transition-[background-color,box-shadow,color] duration-120 " +
-                                              "disabled:cursor-not-allowed disabled:opacity-50",
-                                            active
-                                              ? "bg-surface-tab-active text-ink-primary shadow-pill-ring-active"
-                                              : "bg-surface-control text-ink-secondary shadow-pill-ring hover:bg-surface-active hover:text-ink-primary",
-                                          ),
-                                        )
-                                        .on("click", ConnectDialogMsg.PickedLogin({ login }))
-                                        .children(loginDisplayLabel(login));
-                                    }),
-                                  ),
-                              )
-                            : undefined,
-                          selectedSpec.server
-                            ? h.div.class("flex flex-col gap-1").children(
-                                h.label
-                                  .attrs({ for: "connect-server" })
-                                  .class("text-xs font-medium text-ink-secondary")
-                                  .children(t("connect.dialog.serverLabel")),
-                                dialog.initialFocus(
-                                  Input(h, {
-                                    element: h.input.attrs({
-                                      id: "connect-server",
-                                      type: "text",
-                                      required: "",
-                                      "aria-required": "true",
-                                      placeholder: t("connect.dialog.serverPlaceholder"),
-                                      "aria-invalid": serverInvalid ? "true" : undefined,
-                                      "aria-describedby": serverInvalid
-                                        ? "connect-channel-error"
-                                        : undefined,
-                                    }),
-                                    props: {
-                                      value: model.server,
-                                      disabled: model.submitting,
-                                    },
-                                    onUpdate: ({ value }) =>
-                                      ConnectDialogMsg.ServerChanged({ value }),
-                                  }),
-                                ),
-                              )
-                            : undefined,
-                          selectedSpec.signIn === "secret"
-                            ? h.div.class("flex flex-col gap-3").children(
-                                h.div.class("flex flex-col gap-1").children(
-                                  h.label
-                                    .attrs({ for: "connect-identifier" })
-                                    .class("text-xs font-medium text-ink-secondary")
-                                    .children(t("connect.dialog.identifierLabel")),
-                                  (() => {
-                                    const identifierInput = Input(h, {
-                                      element: h.input.attrs({
-                                        id: "connect-identifier",
-                                        type: "text",
-                                        placeholder: t("connect.dialog.identifierPlaceholder"),
-                                      }),
-                                      props: {
-                                        value: model.identifier,
-                                        disabled: model.submitting,
-                                      },
-                                      onUpdate: ({ value }) =>
-                                        ConnectDialogMsg.IdentifierChanged({ value }),
-                                    });
-                                    return selectedSpec.server
-                                      ? identifierInput
-                                      : dialog.initialFocus(identifierInput);
-                                  })(),
-                                ),
-                                h.div.class("flex flex-col gap-1").children(
-                                  h.label
-                                    .attrs({ for: "connect-secret" })
-                                    .class("text-xs font-medium text-ink-secondary")
-                                    .children(t("connect.dialog.secretLabel")),
-                                  Input(h, {
-                                    element: h.input.attrs({
-                                      id: "connect-secret",
-                                      type: "password",
-                                      required: "",
-                                      "aria-required": "true",
-                                      autocomplete: "off",
-                                      placeholder: t("connect.dialog.secretPlaceholder"),
-                                      "aria-invalid": secretInvalid ? "true" : undefined,
-                                      "aria-describedby": secretInvalid
-                                        ? "connect-channel-error"
-                                        : undefined,
-                                    }),
-                                    props: {
-                                      value: Redacted.value(model.secret),
-                                      disabled: model.submitting,
-                                    },
-                                    onUpdate: ({ value }) =>
-                                      ConnectDialogMsg.SecretChanged({
-                                        value: Redacted.make(value),
-                                      }),
-                                  }),
-                                ),
-                              )
-                            : undefined,
-                          alertRegion,
-                          DialogFooter(h).children(
-                            Button(h, {
-                              variant: "secondary",
-                              size: "sm",
-                              props: { disabled: model.submitting },
-                              onPress: ConnectDialogMsg.Closed(),
-                            }).children(t("common.cancel")),
-                            Button(h, {
-                              variant: "default",
-                              size: "sm",
-                              loading: model.submitting,
-                              props: { type: "submit" },
-                            }).children(
-                              selectedSpec.signIn === "page"
-                                ? icon(h, ExternalLink, { class: "size-3.5" })
-                                : icon(h, KeyRound, { class: "size-3.5" }),
-                              selectedSpec.signIn === "page"
-                                ? t("connect.dialog.continueOAuth", {
-                                    platform: platformMeta[selectedSpec.platform].label,
-                                  })
-                                : t("connect.dialog.connectSecret", {
-                                    platform: platformMeta[selectedSpec.platform].label,
-                                  }),
-                            ),
-                          ),
-                        )
-                    : reconnect !== null
-                      ? h.div.class("mt-4 flex flex-col gap-3").children(
-                          Alert(h, {
-                            variant: "danger",
-                            role: "alert",
-                            class: "rounded-control border-0 px-3 py-2 text-xs break-words",
-                          })
-                            .id("connect-channel-error")
-                            .children(model.error ?? t("connect.error.notConnectable")),
-                          DialogFooter(h).children(
-                            dialog.initialFocus(
-                              Button(h, {
-                                variant: "secondary",
-                                size: "sm",
-                                onPress: ConnectDialogMsg.Closed(),
-                              }).children(t("common.close")),
-                            ),
-                          ),
-                        )
-                      : h.div.class("mt-4 flex flex-col gap-3").children(
-                          dialog.initialFocus(
-                            Input(h, {
-                              element: h.input.attrs({
-                                id: "connect-platform-search",
-                                type: "text",
-                                "aria-label": t("connect.dialog.searchPlaceholder"),
-                                placeholder: t("connect.dialog.searchPlaceholder"),
-                              }),
-                              props: { value: model.search },
-                              onUpdate: ({ value }) => ConnectDialogMsg.SearchChanged({ value }),
-                            }),
-                          ),
-                          alertRegion,
-                          filteredPlatforms.length === 0
-                            ? h.p
-                                .class("m-0 py-6 text-center text-xs text-ink-tertiary")
-                                .children(t("connect.dialog.empty"))
-                            : h.div
-                                .class(
-                                  "grid max-h-[42dvh] grid-cols-1 gap-1.5 overflow-y-auto tablet:grid-cols-2",
-                                )
-                                .children(
-                                  ...filteredPlatforms.map((item) => {
-                                    const meta = platformMeta[item.platform];
-                                    return h.button
-                                      .key(`pick-${item.platform}`)
-                                      .attrs({ type: "button" })
-                                      .class(
-                                        "flex cursor-pointer items-center justify-between gap-2 rounded-control " +
-                                          "border-[0.5px] border-hairline bg-surface-subtle px-3 py-2 text-left " +
-                                          "transition-[background-color,border-color] duration-120 " +
-                                          "hover:border-control hover:bg-surface-active/70",
-                                      )
-                                      .on(
-                                        "click",
-                                        ConnectDialogMsg.PickedPlatform({
-                                          platform: item.platform,
-                                        }),
-                                      )
-                                      .children(
-                                        h.span
-                                          .class("flex min-w-0 items-center gap-2")
-                                          .children(
-                                            BadgeDot(h, meta.color),
-                                            h.span
-                                              .class(
-                                                "truncate text-[13px] font-medium text-ink-primary",
-                                              )
-                                              .children(meta.label),
-                                          ),
-                                        Badge(h, { variant: "neutral" }).children(
-                                          item.signIn === "page"
-                                            ? t("connect.dialog.methodOAuth")
-                                            : t("connect.dialog.methodSecret"),
-                                        ),
-                                      );
-                                  }),
-                                ),
-                        ),
+              renderDialogBody(),
             ),
           ),
-        ) ?? h.span.attr("aria-hidden", "true").class("hidden"),
+        );
+      },
     });
   },
 });
@@ -1106,6 +1122,7 @@ const ChannelInspectorPanel = Html.component({
   update: {
     LabelChanged: ($, { value }) =>
       $.evolve({ labelDraft: value, labelDirty: true, labelError: null }),
+
     SavedLabel: ($) => {
       if ($.props.pendingAction !== null) {
         return $.model;
@@ -1134,6 +1151,7 @@ const ChannelInspectorPanel = Html.component({
         }),
       );
     },
+
     ClearedLabel: ($) =>
       $.props.pendingAction !== null
         ? $.model
@@ -1143,6 +1161,7 @@ const ChannelInspectorPanel = Html.component({
               label: null,
             }),
           ),
+
     ClickedReconnect: ($, { platform, label, login }) =>
       $.emit(
         ChannelInspectorEvents.RequestedReconnect({
@@ -1152,26 +1171,32 @@ const ChannelInspectorPanel = Html.component({
           login,
         }),
       ),
+
     ClickedDisable: ($) =>
       $.props.pendingAction !== null
         ? $.model
         : $.evolve({ confirmingDisconnect: false }).emit(
             ChannelInspectorEvents.RequestedDisable({ accountId: $.props.accountId }),
           ),
+
     ClickedEnable: ($) =>
       $.props.pendingAction !== null
         ? $.model
         : $.evolve({ confirmingDisconnect: false }).emit(
             ChannelInspectorEvents.RequestedEnable({ accountId: $.props.accountId }),
           ),
+
     ArmedDisconnect: ($) => $.evolve({ confirmingDisconnect: true }),
+
     CancelledDisconnect: ($) => $.evolve({ confirmingDisconnect: false }),
+
     ConfirmedDisconnect: ($) =>
       $.props.pendingAction !== null
         ? $.model
         : $.evolve({ confirmingDisconnect: false }).emit(
             ChannelInspectorEvents.RequestedDisconnect({ accountId: $.props.accountId }),
           ),
+
     DetailsDenied: ($, { tag }) => $.emit(ChannelInspectorEvents.DomainDenied({ tag })),
   },
   view: (h, model) => {
@@ -1218,259 +1243,247 @@ const ChannelInspectorPanel = Html.component({
     const displayedLabelDraft = model.labelDirty ? model.labelDraft : currentLabel;
     const anyPending = h.props.pendingAction !== null;
 
-    const tokenText = tokenRenews
-      ? t("channels.inspector.tokenAutoRenews")
-      : tokenExpiresAt !== null
-        ? t("channels.inspector.tokenExpires", {
-            date: formatDateTime(DateTime.toEpochMillis(tokenExpiresAt)),
-          })
-        : t("channels.inspector.tokenValid");
+    const resolveTokenText = (): string => {
+      if (tokenRenews) {
+        return t("channels.inspector.tokenAutoRenews");
+      }
+      if (tokenExpiresAt !== null) {
+        return t("channels.inspector.tokenExpires", {
+          date: formatDateTime(DateTime.toEpochMillis(tokenExpiresAt)),
+        });
+      }
+      return t("channels.inspector.tokenValid");
+    };
+    const tokenText = resolveTokenText();
 
-    const titleForReconnect =
-      present !== null
-        ? channelTitleOfEntry({
-            platform: present.platform,
-            login: present.login,
-            handle: present.handle,
-            displayName: present.displayName,
-            avatarUrl: present.avatarUrl,
-            label: present.label,
-            status: present.status,
-            reconnectNeeded: present.reconnectNeeded,
-            tokenExpiresAt: present.tokenExpiresAt,
-            tokenRenews: present.tokenRenews,
-            connectedAt: present.connectedAt,
-          })
-        : preview !== null
-          ? channelTitleOfEntry(preview)
-          : formatHandle(handle);
+    const resolveReconnectTitle = (): string => {
+      if (present !== null) {
+        return channelTitleOfEntry({
+          platform: present.platform,
+          login: present.login,
+          handle: present.handle,
+          displayName: present.displayName,
+          avatarUrl: present.avatarUrl,
+          label: present.label,
+          status: present.status,
+          reconnectNeeded: present.reconnectNeeded,
+          tokenExpiresAt: present.tokenExpiresAt,
+          tokenRenews: present.tokenRenews,
+          connectedAt: present.connectedAt,
+        });
+      }
+      if (preview !== null) {
+        return channelTitleOfEntry(preview);
+      }
+      return formatHandle(handle);
+    };
+    const titleForReconnect = resolveReconnectTitle();
 
     return h.div.class("flex flex-col gap-4 text-[13px]").children(
       // Status + loading indicator
       h.div
         .class("flex flex-wrap items-center gap-1.5")
         .children(
-          status === null
-            ? undefined
-            : Badge(h, { variant: statusMeta[status].badgeVariant }).children(
-                BadgeDot(h, statusMeta[status].color),
-                statusMeta[status].label,
-              ),
-          detailsRes.waiting
-            ? h.span
-                .attrs({ role: "status", "aria-live": "polite" })
-                .class("text-[11px] text-ink-tertiary")
-                .children(t("common.loading"))
-            : undefined,
+          status !== null &&
+            Badge(h, { variant: statusMeta[status].badgeVariant }).children(
+              BadgeDot(h, statusMeta[status].color),
+              statusMeta[status].label,
+            ),
+          detailsRes.waiting &&
+            h.span
+              .attrs({ role: "status", "aria-live": "polite" })
+              .class("text-[11px] text-ink-tertiary")
+              .children(t("common.loading")),
         ),
-      reconnectNeeded
-        ? h.div
-            .attrs({ role: "status" })
-            .class(
-              "flex items-start gap-2 rounded-control bg-warning-soft px-3 py-2 text-xs text-warning-text",
-            )
-            .children(
-              icon(h, AlertTriangle, { class: "mt-0.5 size-3.5 shrink-0" }),
-              h.span
-                .class("min-w-0 break-words")
-                .children(
-                  reconnectReason === "tokenExpired"
-                    ? t("channels.inspector.reconnectReason.tokenExpired")
-                    : reconnectReason === "tokenRejected"
-                      ? t("channels.inspector.reconnectReason.tokenRejected")
-                      : t("channels.inspector.reconnectReason.unknown"),
+      reconnectNeeded &&
+        h.div
+          .attrs({ role: "status" })
+          .class(
+            "flex items-start gap-2 rounded-control bg-warning-soft px-3 py-2 text-xs text-warning-text",
+          )
+          .children(
+            icon(h, AlertTriangle, { class: "mt-0.5 size-3.5 shrink-0" }),
+            h.span.class("min-w-0 break-words").children(
+              Match.value(reconnectReason).pipe(
+                Match.when("tokenExpired", () =>
+                  t("channels.inspector.reconnectReason.tokenExpired"),
                 ),
-            )
-        : undefined,
-      detailsFailedWithoutState
-        ? h.p
-            .attrs({ role: "alert" })
-            .class("m-0 text-xs text-danger-text")
-            .children(t("channels.error.loadDetails"))
-        : undefined,
-      // Inline workspace label editor (hidden while initial connection is still pending)
-      !isPendingAccount
-        ? h.form
-            .attrs({ novalidate: "" })
-            .class("flex flex-col gap-2")
-            .on("submit", ChannelInspectorMsg.SavedLabel(), { preventDefault: true })
-            .children(
-              h.label
-                .attrs({ for: "channel-label-input" })
-                .class("text-xs font-medium text-ink-tertiary")
-                .children(t("channels.inspector.labelHeading")),
-              Input(h, {
-                element: h.input.attrs({
-                  id: "channel-label-input",
-                  type: "text",
-                  placeholder: t("channels.inspector.labelPlaceholder"),
-                  "aria-invalid": model.labelError !== null ? "true" : undefined,
-                  "aria-describedby": model.labelError !== null ? "channel-label-error" : undefined,
-                }),
-                props: {
-                  value: displayedLabelDraft,
-                  disabled: anyPending,
-                },
-                onUpdate: ({ value }) => ChannelInspectorMsg.LabelChanged({ value }),
-              }),
-              h.div
-                .attrs({ "aria-live": "assertive", "aria-atomic": "true" })
-                .class(model.labelError === null ? "sr-only" : undefined)
-                .children(
-                  model.labelError === null
-                    ? undefined
-                    : h.p
-                        .id("channel-label-error")
-                        .attrs({ role: "alert" })
-                        .class("m-0 text-xs break-words text-danger-text")
-                        .children(model.labelError),
+                Match.when("tokenRejected", () =>
+                  t("channels.inspector.reconnectReason.tokenRejected"),
                 ),
-              h.div.class("flex flex-wrap items-center gap-1.5").children(
-                Button(h, {
-                  variant: "secondary",
-                  size: "sm",
-                  loading: h.props.pendingAction === "rename",
-                  props: {
-                    type: "submit",
-                    disabled: anyPending || displayedLabelDraft.trim() === currentLabel.trim(),
-                  },
-                }).children(t("channels.inspector.labelSave")),
-                currentLabel !== ""
-                  ? Button(h, {
-                      variant: "ghost",
-                      size: "sm",
-                      props: { disabled: anyPending },
-                      onPress: ChannelInspectorMsg.ClearedLabel(),
-                    }).children(t("channels.inspector.labelClear"))
-                  : undefined,
+                Match.orElse(() => t("channels.inspector.reconnectReason.unknown")),
               ),
-            )
-        : undefined,
-      !isPendingAccount ? Separator(h) : undefined,
+            ),
+          ),
+      detailsFailedWithoutState &&
+        h.p
+          .attrs({ role: "alert" })
+          .class("m-0 text-xs text-danger-text")
+          .children(t("channels.error.loadDetails")),
+      // Inline workspace label editor (hidden while initial connection is still pending)
+      !isPendingAccount &&
+        h.form
+          .attrs({ novalidate: "" })
+          .class("flex flex-col gap-2")
+          .on("submit", ChannelInspectorMsg.SavedLabel(), { preventDefault: true })
+          .children(
+            h.label
+              .attrs({ for: "channel-label-input" })
+              .class("text-xs font-medium text-ink-tertiary")
+              .children(t("channels.inspector.labelHeading")),
+            Input(h, {
+              element: h.input.attrs({
+                id: "channel-label-input",
+                type: "text",
+                placeholder: t("channels.inspector.labelPlaceholder"),
+                "aria-invalid": model.labelError !== null ? "true" : undefined,
+                "aria-describedby": model.labelError !== null ? "channel-label-error" : undefined,
+              }),
+              props: {
+                value: displayedLabelDraft,
+                disabled: anyPending,
+              },
+              onUpdate: ({ value }) => ChannelInspectorMsg.LabelChanged({ value }),
+            }),
+            h.div
+              .attrs({ "aria-live": "assertive", "aria-atomic": "true" })
+              .class(model.labelError === null ? "sr-only" : undefined)
+              .children(
+                model.labelError !== null &&
+                  h.p
+                    .id("channel-label-error")
+                    .attrs({ role: "alert" })
+                    .class("m-0 text-xs break-words text-danger-text")
+                    .children(model.labelError),
+              ),
+            h.div.class("flex flex-wrap items-center gap-1.5").children(
+              Button(h, {
+                variant: "secondary",
+                size: "sm",
+                loading: h.props.pendingAction === "rename",
+                props: {
+                  type: "submit",
+                  disabled: anyPending || displayedLabelDraft.trim() === currentLabel.trim(),
+                },
+              }).children(t("channels.inspector.labelSave")),
+              currentLabel !== "" &&
+                Button(h, {
+                  variant: "ghost",
+                  size: "sm",
+                  props: { disabled: anyPending },
+                  onPress: ChannelInspectorMsg.ClearedLabel(),
+                }).children(t("channels.inspector.labelClear")),
+            ),
+          ),
+      !isPendingAccount && Separator(h),
       // Key-value metadata
       h.dl
         .class("m-0 grid grid-cols-[88px_minmax(0,1fr)] gap-y-2.5 text-xs")
         .children(
-          platform === null
-            ? undefined
-            : h.dt.class("text-ink-tertiary").children(t("channels.inspector.platform")),
-          platform === null
-            ? undefined
-            : h.dd
-                .class("m-0 flex min-w-0 items-center gap-1.5 text-ink-primary")
-                .children(
-                  BadgeDot(h, platformMeta[platform].color),
-                  h.span.class("truncate").children(platformMeta[platform].label),
-                ),
-          handle === ""
-            ? undefined
-            : h.dt.class("text-ink-tertiary").children(t("channels.inspector.handle")),
-          handle === ""
-            ? undefined
-            : h.dd.class("m-0 min-w-0 break-words text-ink-primary").children(formatHandle(handle)),
-          connectedAt === null
-            ? undefined
-            : h.dt.class("text-ink-tertiary").children(t("channels.inspector.connected")),
-          connectedAt === null
-            ? undefined
-            : h.dd
-                .class("m-0 min-w-0 text-ink-primary tabular-nums")
-                .children(formatShortDate(DateTime.toEpochMillis(connectedAt))),
+          platform !== null &&
+            h.dt.class("text-ink-tertiary").children(t("channels.inspector.platform")),
+          platform !== null &&
+            h.dd
+              .class("m-0 flex min-w-0 items-center gap-1.5 text-ink-primary")
+              .children(
+                BadgeDot(h, platformMeta[platform].color),
+                h.span.class("truncate").children(platformMeta[platform].label),
+              ),
+          handle !== "" && h.dt.class("text-ink-tertiary").children(t("channels.inspector.handle")),
+          handle !== "" &&
+            h.dd.class("m-0 min-w-0 break-words text-ink-primary").children(formatHandle(handle)),
+          connectedAt !== null &&
+            h.dt.class("text-ink-tertiary").children(t("channels.inspector.connected")),
+          connectedAt !== null &&
+            h.dd
+              .class("m-0 min-w-0 text-ink-primary tabular-nums")
+              .children(formatShortDate(DateTime.toEpochMillis(connectedAt))),
           h.dt.class("text-ink-tertiary").children(t("channels.inspector.token")),
           h.dd.class("m-0 min-w-0 break-words text-ink-primary").children(tokenText),
-          scopes.length > 0
-            ? h.dt.class("text-ink-tertiary").children(t("channels.inspector.scopes"))
-            : undefined,
-          scopes.length > 0
-            ? h.dd
-                .class("m-0 flex min-w-0 flex-wrap gap-1")
-                .children(
-                  ...scopes.map((scope) =>
-                    Badge(h, { variant: "subtle", class: "max-w-full" })
-                      .key(`scope-${scope}`)
-                      .children(h.span.class("truncate").children(scope)),
-                  ),
-                )
-            : undefined,
+          scopes.length > 0 &&
+            h.dt.class("text-ink-tertiary").children(t("channels.inspector.scopes")),
+          scopes.length > 0 &&
+            h.dd
+              .class("m-0 flex min-w-0 flex-wrap gap-1")
+              .children(
+                ...scopes.map((scope) =>
+                  Badge(h, { variant: "subtle", class: "max-w-full" })
+                    .key(`scope-${scope}`)
+                    .children(h.span.class("truncate").children(scope)),
+                ),
+              ),
         ),
-      !isPendingAccount ? Separator(h) : undefined,
+      !isPendingAccount && Separator(h),
       // Live mutation actions (unavailable while an account is still Pending)
-      !isPendingAccount
-        ? h.div.class("flex flex-col gap-2.5").children(
-            h.div.class("flex flex-wrap items-center gap-1.5").children(
-              platform !== null
-                ? Button(h, {
-                    variant: reconnectNeeded ? "default" : "secondary",
+      !isPendingAccount &&
+        h.div.class("flex flex-col gap-2.5").children(
+          h.div.class("flex flex-wrap items-center gap-1.5").children(
+            platform !== null &&
+              Button(h, {
+                variant: reconnectNeeded ? "default" : "secondary",
+                size: "sm",
+                props: { disabled: anyPending },
+                onPress: ChannelInspectorMsg.ClickedReconnect({
+                  platform,
+                  label: titleForReconnect,
+                  login: currentLogin,
+                }),
+              }).children(
+                icon(h, RefreshCw, { class: "size-3.5" }),
+                t("channels.action.reconnect"),
+              ),
+            status === "disabled" &&
+              Button(h, {
+                variant: "secondary",
+                size: "sm",
+                loading: h.props.pendingAction === "enable",
+                props: { disabled: anyPending },
+                onPress: ChannelInspectorMsg.ClickedEnable(),
+              }).children(icon(h, PlayCircle, { class: "size-3.5" }), t("channels.action.enable")),
+            (status === "active" || status === "reconnectNeeded") &&
+              Button(h, {
+                variant: "secondary",
+                size: "sm",
+                loading: h.props.pendingAction === "disable",
+                props: { disabled: anyPending },
+                onPress: ChannelInspectorMsg.ClickedDisable(),
+              }).children(
+                icon(h, PauseCircle, { class: "size-3.5" }),
+                t("channels.action.disable"),
+              ),
+            Button(h, {
+              variant: "destructive",
+              size: "sm",
+              props: { disabled: anyPending || model.confirmingDisconnect },
+              onPress: ChannelInspectorMsg.ArmedDisconnect(),
+            }).children(icon(h, Trash2, { class: "size-3.5" }), t("channels.action.disconnect")),
+          ),
+          model.confirmingDisconnect &&
+            h.div
+              .class(
+                "flex flex-col gap-2 rounded-control border-[0.5px] border-danger-soft bg-danger-soft/50 p-3",
+              )
+              .children(
+                h.p
+                  .class("m-0 text-xs leading-relaxed text-danger-text")
+                  .children(t("channels.inspector.disconnectHint")),
+                h.div.class("flex items-center gap-1.5").children(
+                  Button(h, {
+                    variant: "destructive",
                     size: "sm",
+                    loading: h.props.pendingAction === "disconnect",
                     props: { disabled: anyPending },
-                    onPress: ChannelInspectorMsg.ClickedReconnect({
-                      platform,
-                      label: titleForReconnect,
-                      login: currentLogin,
-                    }),
-                  }).children(
-                    icon(h, RefreshCw, { class: "size-3.5" }),
-                    t("channels.action.reconnect"),
-                  )
-                : undefined,
-              status === "disabled"
-                ? Button(h, {
+                    onPress: ChannelInspectorMsg.ConfirmedDisconnect(),
+                  }).children(t("channels.action.confirmDisconnect")),
+                  Button(h, {
                     variant: "secondary",
                     size: "sm",
-                    loading: h.props.pendingAction === "enable",
                     props: { disabled: anyPending },
-                    onPress: ChannelInspectorMsg.ClickedEnable(),
-                  }).children(
-                    icon(h, PlayCircle, { class: "size-3.5" }),
-                    t("channels.action.enable"),
-                  )
-                : status === "active" || status === "reconnectNeeded"
-                  ? Button(h, {
-                      variant: "secondary",
-                      size: "sm",
-                      loading: h.props.pendingAction === "disable",
-                      props: { disabled: anyPending },
-                      onPress: ChannelInspectorMsg.ClickedDisable(),
-                    }).children(
-                      icon(h, PauseCircle, { class: "size-3.5" }),
-                      t("channels.action.disable"),
-                    )
-                  : undefined,
-              Button(h, {
-                variant: "destructive",
-                size: "sm",
-                props: { disabled: anyPending || model.confirmingDisconnect },
-                onPress: ChannelInspectorMsg.ArmedDisconnect(),
-              }).children(icon(h, Trash2, { class: "size-3.5" }), t("channels.action.disconnect")),
-            ),
-            model.confirmingDisconnect
-              ? h.div
-                  .class(
-                    "flex flex-col gap-2 rounded-control border-[0.5px] border-danger-soft bg-danger-soft/50 p-3",
-                  )
-                  .children(
-                    h.p
-                      .class("m-0 text-xs leading-relaxed text-danger-text")
-                      .children(t("channels.inspector.disconnectHint")),
-                    h.div.class("flex items-center gap-1.5").children(
-                      Button(h, {
-                        variant: "destructive",
-                        size: "sm",
-                        loading: h.props.pendingAction === "disconnect",
-                        props: { disabled: anyPending },
-                        onPress: ChannelInspectorMsg.ConfirmedDisconnect(),
-                      }).children(t("channels.action.confirmDisconnect")),
-                      Button(h, {
-                        variant: "secondary",
-                        size: "sm",
-                        props: { disabled: anyPending },
-                        onPress: ChannelInspectorMsg.CancelledDisconnect(),
-                      }).children(t("common.cancel")),
-                    ),
-                  )
-              : undefined,
-          )
-        : undefined,
+                    onPress: ChannelInspectorMsg.CancelledDisconnect(),
+                  }).children(t("common.cancel")),
+                ),
+              ),
+        ),
     );
   },
 });
@@ -1589,20 +1602,15 @@ const ChannelsScreenEvents = UiSchema.TaggedEnum({
 const filterChannelsByTab = (
   rows: ReadonlyArray<ChannelRow>,
   tab: string,
-): ReadonlyArray<ChannelRow> => {
-  switch (tab) {
-    case "active":
-      return rows.filter((row) => row.entry.status === "active");
-    case "reconnect":
-      return rows.filter(
-        (row) => row.entry.status === "reconnectNeeded" || row.entry.reconnectNeeded,
-      );
-    case "disabled":
-      return rows.filter((row) => row.entry.status === "disabled");
-    default:
-      return rows;
-  }
-};
+): ReadonlyArray<ChannelRow> =>
+  Match.value(tab).pipe(
+    Match.when("active", () => rows.filter((row) => row.entry.status === "active")),
+    Match.when("reconnect", () =>
+      rows.filter((row) => row.entry.status === "reconnectNeeded" || row.entry.reconnectNeeded),
+    ),
+    Match.when("disabled", () => rows.filter((row) => row.entry.status === "disabled")),
+    Match.orElse(() => rows),
+  );
 
 const extractChannelRows = (
   rosterRes: AsyncResult.AsyncResult<
@@ -1646,29 +1654,38 @@ const withChannelPreviewSync = <M, Msg, Ev, R, L>(
   step: Component.Step<M, Msg, Ev, R, L>,
   action: ChannelPreviewSync,
 ) =>
-  action._tag === "Clear"
-    ? step.send(ChannelPreviewProvider, ChannelPreviewMessage.Cleared())
-    : action._tag === "Set"
-      ? step.send(ChannelPreviewProvider, ChannelPreviewMessage.SetPreview({ channel: action.row }))
-      : step;
+  Match.valueTags(action, {
+    None: () => step,
+    Clear: () => step.send(ChannelPreviewProvider, ChannelPreviewMessage.Cleared()),
+    Set: ({ row }) =>
+      step.send(ChannelPreviewProvider, ChannelPreviewMessage.SetPreview({ channel: row })),
+  });
+
+interface ReconciledChannelVisibility {
+  readonly state: ChannelsScreenState;
+  readonly previewAction: ChannelPreviewSync;
+}
+
+const resolveActiveChannelId = (
+  activeId: string | null,
+  inspectorOpen: boolean,
+  visibleIds: ReadonlyArray<string>,
+): string | null => {
+  if (activeId !== null && visibleIds.includes(activeId)) {
+    return activeId;
+  }
+  return inspectorOpen ? (visibleIds[0] ?? null) : null;
+};
 
 const reconcileChannelVisibility = (
   prevActiveId: string | null,
   next: ChannelsScreenState,
   rows: ReadonlyArray<ChannelRow>,
-): {
-  readonly state: ChannelsScreenState;
-  readonly previewAction: ChannelPreviewSync;
-} => {
+): ReconciledChannelVisibility => {
   const { flattened } = computeChannelsView(next, rows);
   const visibleIds = flattened.visibleItemIds;
   const selectedIds = [...pruneSelection(next.selectedIds, visibleIds)];
-  const activeId =
-    next.activeId !== null && visibleIds.includes(next.activeId)
-      ? next.activeId
-      : next.inspectorOpen
-        ? (visibleIds[0] ?? null)
-        : null;
+  const activeId = resolveActiveChannelId(next.activeId, next.inspectorOpen, visibleIds);
   const state: ChannelsScreenState = { ...next, selectedIds, activeId };
 
   if (activeId === null && prevActiveId !== null) {
@@ -1712,13 +1729,15 @@ const matchChannelMutation = <R, A, E>(
   Command.match(cmd, {
     onSuccess: () =>
       ChannelsScreenMsg.MutationSettled({ ok: true, error: null, denial: null, pending }),
-    onFailure: (failure) =>
-      ChannelsScreenMsg.MutationSettled({
+    onFailure: (failure) => {
+      const denial = extractDenialTagFromFailure(failure);
+      return ChannelsScreenMsg.MutationSettled({
         ok: false,
-        error: formatChannelDomainError(failure),
-        denial: extractDenialTagFromFailure(failure),
+        error: formatChannelDomainError(denial, decodeChannelDomainFailure(failure)),
+        denial,
         pending,
-      }),
+      });
+    },
   });
 
 /**
@@ -1790,6 +1809,7 @@ export const ChannelsScreen = Html.component({
   }),
   update: {
     ToggledFavorite: ($) => $.evolve({ favorite: (v) => !v }),
+
     SelectedTab: ($, { id }) => {
       const rows = extractChannelRows($.queries.roster);
       const { state, previewAction } = reconcileChannelVisibility(
@@ -1802,6 +1822,7 @@ export const ChannelsScreen = Html.component({
         previewAction,
       );
     },
+
     SyncedExternalSearch: ($, { view, filter }) => {
       const nextTab = normalizeChannelsTab(view);
       const nextRules = [...parseFilters(filter ?? undefined, channelFacets)];
@@ -1823,10 +1844,13 @@ export const ChannelsScreen = Html.component({
       );
       return withChannelPreviewSync($.set(state), previewAction);
     },
+
     SetFilterOpen: ($, { open }) =>
       $.evolve({ filterOpen: open, displayOpen: open ? false : $.model.displayOpen }),
+
     SetDisplayOpen: ($, { open }) =>
       $.evolve({ displayOpen: open, filterOpen: open ? false : $.model.filterOpen }),
+
     ToggledInspector: ($) => {
       const rows = extractChannelRows($.queries.roster);
       const { flattened } = computeChannelsView($.model, rows);
@@ -1847,11 +1871,13 @@ export const ChannelsScreen = Html.component({
           )
         : base;
     },
+
     ClosedInspector: ($) =>
       $.evolve({ inspectorOpen: false }).send(
         ChannelPreviewProvider,
         ChannelPreviewMessage.Cleared(),
       ),
+
     OpenedConnect: ($, { reconnectTarget }) =>
       $.evolve({
         connectOpen: true,
@@ -1860,9 +1886,12 @@ export const ChannelsScreen = Html.component({
         filterOpen: false,
         displayOpen: false,
       }),
+
     ClosedConnect: ($) => $.evolve({ connectOpen: false, reconnectTarget: null }),
+
     ConnectedChannels: ($) =>
       $.evolve({ errorBanner: null }).run(InvalidateRosterCommand.make({}).pipe(Command.asNoop)),
+
     ToggledFilterValue: ($, { facet, value }) => {
       const rows = extractChannelRows($.queries.roster);
       const rules = [...toggleFilterValue($.model.rules, facet, value)];
@@ -1876,6 +1905,7 @@ export const ChannelsScreen = Html.component({
         previewAction,
       );
     },
+
     ToggledFilterOperator: ($, { facet }) => {
       const rows = extractChannelRows($.queries.roster);
       const rules = [...toggleFilterOperator($.model.rules, facet)];
@@ -1889,6 +1919,7 @@ export const ChannelsScreen = Html.component({
         previewAction,
       );
     },
+
     RemovedFilterFacet: ($, { facet }) => {
       const rows = extractChannelRows($.queries.roster);
       const rules = [...removeFilterFacet($.model.rules, facet)];
@@ -1902,6 +1933,7 @@ export const ChannelsScreen = Html.component({
         previewAction,
       );
     },
+
     ClearedFilters: ($) => {
       const rows = extractChannelRows($.queries.roster);
       const { state, previewAction } = reconcileChannelVisibility(
@@ -1914,6 +1946,7 @@ export const ChannelsScreen = Html.component({
         previewAction,
       );
     },
+
     ChangedLayout: ($, { layout }) => {
       const rows = extractChannelRows($.queries.roster);
       const { state, previewAction } = reconcileChannelVisibility(
@@ -1923,6 +1956,7 @@ export const ChannelsScreen = Html.component({
       );
       return withChannelPreviewSync($.set(state), previewAction);
     },
+
     ChangedGroupBy: ($, { groupBy }) => {
       const rows = extractChannelRows($.queries.roster);
       const { state, previewAction } = reconcileChannelVisibility(
@@ -1932,7 +1966,9 @@ export const ChannelsScreen = Html.component({
       );
       return withChannelPreviewSync($.set(state), previewAction);
     },
+
     ChangedOrderBy: ($, { orderBy }) => $.evolve({ display: (d) => ({ ...d, orderBy }) }),
+
     ToggledOrderDirection: ($) =>
       $.evolve({
         display: (d) => ({
@@ -1940,12 +1976,15 @@ export const ChannelsScreen = Html.component({
           orderDirection: d.orderDirection === "asc" ? "desc" : "asc",
         }),
       }),
+
     SetShowEmptyGroups: ($, { show }) =>
       $.evolve({ display: (d) => ({ ...d, showEmptyGroups: show }) }),
+
     ToggledProperty: ($, { property }) =>
       $.evolve({
         display: (d) => ({ ...d, properties: [...toggleArrayValue(d.properties, property)] }),
       }),
+
     ToggledGroup: ($, { groupId }) => {
       const rows = extractChannelRows($.queries.roster);
       const { state, previewAction } = reconcileChannelVisibility(
@@ -1958,6 +1997,7 @@ export const ChannelsScreen = Html.component({
       );
       return withChannelPreviewSync($.set(state), previewAction);
     },
+
     ActivatedRow: ($, { id }) => {
       const rows = extractChannelRows($.queries.roster);
       const row = rows.find((item) => item.accountId === id) ?? null;
@@ -1966,11 +2006,14 @@ export const ChannelsScreen = Html.component({
         ? base
         : base.send(ChannelPreviewProvider, ChannelPreviewMessage.SetPreview({ channel: row }));
     },
+
     ToggledSelectRow: ($, { id }) =>
       $.evolve({
         selectedIds: (selected) => [...toggleArrayValue(selected, id)],
       }),
+
     ClearedSelection: ($) => $.evolve({ selectedIds: [] }),
+
     SteppedRow: ($, { delta }) => {
       const rows = extractChannelRows($.queries.roster);
       const { flattened } = computeChannelsView($.model, rows);
@@ -1984,6 +2027,7 @@ export const ChannelsScreen = Html.component({
         ? base.send(ChannelPreviewProvider, ChannelPreviewMessage.SetPreview({ channel: nextRow }))
         : base;
     },
+
     ToggledActiveRowSelection: ($) => {
       const rows = extractChannelRows($.queries.roster);
       const { flattened } = computeChannelsView($.model, rows);
@@ -1999,6 +2043,7 @@ export const ChannelsScreen = Html.component({
         selectedIds: (selected) => [...toggleArrayValue(selected, target)],
       });
     },
+
     OpenedActiveRowInspector: ($) => {
       const rows = extractChannelRows($.queries.roster);
       const { flattened } = computeChannelsView($.model, rows);
@@ -2015,6 +2060,7 @@ export const ChannelsScreen = Html.component({
         ? base
         : base.send(ChannelPreviewProvider, ChannelPreviewMessage.SetPreview({ channel: row }));
     },
+
     PickedContextAction: ($, { id, action }) => {
       const accountId = SocialAccountId.make(id);
       const rows = extractChannelRows($.queries.roster);
@@ -2068,6 +2114,7 @@ export const ChannelsScreen = Html.component({
       }
       return $.model;
     },
+
     DisabledSelected: ($) => {
       const rows = extractChannelRows($.queries.roster);
       const { flattened } = computeChannelsView($.model, rows);
@@ -2090,6 +2137,7 @@ export const ChannelsScreen = Html.component({
         ),
       );
     },
+
     EnabledSelected: ($) => {
       const rows = extractChannelRows($.queries.roster);
       const { flattened } = computeChannelsView($.model, rows);
@@ -2112,6 +2160,7 @@ export const ChannelsScreen = Html.component({
         ),
       );
     },
+
     DisconnectedSelected: ($) => {
       const rows = extractChannelRows($.queries.roster);
       const { flattened } = computeChannelsView($.model, rows);
@@ -2145,6 +2194,7 @@ export const ChannelsScreen = Html.component({
         ? step.send(ChannelPreviewProvider, ChannelPreviewMessage.Cleared())
         : step;
     },
+
     InspectorRequestedRename: ($, { accountId, label }) => {
       if ($.model.pendingInspectorActions.some((entry) => entry.accountId === accountId)) {
         return $.model;
@@ -2162,6 +2212,7 @@ export const ChannelsScreen = Html.component({
         ),
       );
     },
+
     InspectorRequestedDisable: ($, { accountId }) => {
       if ($.model.pendingInspectorActions.some((entry) => entry.accountId === accountId)) {
         return $.model;
@@ -2179,6 +2230,7 @@ export const ChannelsScreen = Html.component({
         ),
       );
     },
+
     InspectorRequestedEnable: ($, { accountId }) => {
       if ($.model.pendingInspectorActions.some((entry) => entry.accountId === accountId)) {
         return $.model;
@@ -2196,6 +2248,7 @@ export const ChannelsScreen = Html.component({
         ),
       );
     },
+
     InspectorRequestedDisconnect: ($, { accountId }) => {
       if ($.model.pendingInspectorActions.some((entry) => entry.accountId === accountId)) {
         return $.model;
@@ -2218,6 +2271,7 @@ export const ChannelsScreen = Html.component({
           ),
         );
     },
+
     MutationSettled: ($, { ok, error, denial, pending }) => {
       const nextPending =
         pending === null
@@ -2252,7 +2306,9 @@ export const ChannelsScreen = Html.component({
             errorBanner: error ?? t("channels.error.action"),
           });
     },
+
     DismissedError: ($) => $.evolve({ errorBanner: null, handledDenial: null }),
+
     DetectedDenial: ($, { tag }) => {
       if ($.model.handledDenial === tag) {
         return $.model;
@@ -2273,8 +2329,10 @@ export const ChannelsScreen = Html.component({
             : t("channels.error.permission"),
       });
     },
+
     RosterRecovered: ($) =>
       $.model.handledDenial === null ? $.model : $.evolve({ handledDenial: null }),
+
     OpenedPalette: ($) => $.send(ShellUiProvider, ShellUiMessage.OpenPalette()),
   },
   subscriptions: ({ model }) => {
@@ -2316,15 +2374,12 @@ export const ChannelsScreen = Html.component({
     const { tabRows, filteredRows, groups, flattened } = computeChannelsView(model, rows);
     const facetViews = buildFacetViews(tabRows, model.rules, channelFacets);
     const visibleSelected = pruneSelection(model.selectedIds, flattened.visibleItemIds);
-    const activeChannelId =
+    const validActiveId =
       model.activeId !== null && flattened.visibleItemIds.includes(model.activeId)
         ? model.activeId
-        : (flattened.visibleItemIds[0] ?? null);
-    const highlightedChannelId = model.inspectorOpen
-      ? activeChannelId
-      : model.activeId !== null && flattened.visibleItemIds.includes(model.activeId)
-        ? model.activeId
         : null;
+    const activeChannelId = validActiveId ?? flattened.visibleItemIds[0] ?? null;
+    const highlightedChannelId = model.inspectorOpen ? activeChannelId : validActiveId;
     const inspectedChannel =
       activeChannelId === null ? undefined : rows.find((row) => row.accountId === activeChannelId);
     const hiddenByFilters = Math.max(0, tabRows.length - filteredRows.length);
@@ -2332,6 +2387,209 @@ export const ChannelsScreen = Html.component({
 
     const alertText = model.errorBanner ?? (rosterFailed ? t("channels.error.load") : null);
     const urlSearchKey = `${h.props.initialView ?? ""}|${h.props.initialFilter ?? ""}`;
+
+    const renderCollectionBody = () => {
+      if (rosterLoadingInitial) {
+        return h.div
+          .attrs({ role: "status", "aria-live": "polite" })
+          .class("flex flex-1 items-center justify-center p-8 text-xs text-ink-tertiary")
+          .children(t("channels.loading"));
+      }
+      if (flattened.rows.length === 0) {
+        return h.div
+          .class(
+            "flex flex-1 flex-col overflow-y-auto pb-[calc(5.5rem+env(safe-area-inset-bottom))] tablet:pb-6",
+          )
+          .children(
+            Empty(h, {
+              illustration: EmptyChannelsIllustration(h),
+              title:
+                hiddenByFilters > 0 ? t("channels.filteredEmpty.title") : t("channels.empty.title"),
+              description:
+                hiddenByFilters > 0
+                  ? t("channels.filteredEmpty.description")
+                  : t("channels.empty.description"),
+              action:
+                hiddenByFilters > 0
+                  ? undefined
+                  : Button(h, {
+                      variant: "default",
+                      size: "sm",
+                      onPress: ChannelsScreenMsg.OpenedConnect({ reconnectTarget: null }),
+                    }).children(t("channels.connect")),
+            }),
+            FilteredFooter(h, {
+              hiddenCount: hiddenByFilters,
+              onClear: ChannelsScreenMsg.ClearedFilters(),
+            }),
+          );
+      }
+      if (model.display.layout === "board") {
+        return h.div
+          .class(
+            "flex min-h-0 flex-1 flex-col overflow-y-auto pb-[calc(5.5rem+env(safe-area-inset-bottom))] tablet:pb-6",
+          )
+          .children(
+            h.div
+              .attrs({ role: "region", "aria-label": t("posts.layout.board") })
+              .class("flex min-h-0 flex-1 gap-3 overflow-x-auto p-3")
+              .children(
+                ...groups.map((group) =>
+                  h.section
+                    .key(`board-col-${group.id}`)
+                    .attr("aria-label", group.label || t("channels.title"))
+                    .class(
+                      "flex w-[280px] shrink-0 flex-col rounded-canvas border-[0.5px] " +
+                        "border-hairline bg-surface-subtle/60 p-2",
+                    )
+                    .children(
+                      h.div
+                        .class("mb-2 flex items-center gap-2 px-1.5 py-1")
+                        .children(
+                          group.color !== undefined &&
+                            h.span
+                              .attr("aria-hidden", "true")
+                              .class("size-2 shrink-0 rounded-full")
+                              .style({ backgroundColor: group.color }),
+                          h.h2
+                            .class("m-0 truncate text-xs font-medium text-ink-primary")
+                            .children(group.label || t("channels.title")),
+                          h.span
+                            .class("text-xs text-ink-tertiary tabular-nums")
+                            .children(String(group.items.length)),
+                        ),
+                      h.div.class("flex flex-1 flex-col gap-1.5 overflow-y-auto").children(
+                        ...group.items.map((row) => {
+                          const meta = platformMeta[row.entry.platform];
+                          const status = statusMeta[row.entry.status];
+                          const title = channelTitleOfEntry(row.entry);
+                          const handle = formatHandle(row.entry.handle);
+                          const active = highlightedChannelId === row.accountId;
+                          return h.button
+                            .key(`board-channel-${row.accountId}`)
+                            .attrs({
+                              type: "button",
+                              "aria-current": active ? "true" : undefined,
+                            })
+                            .class(
+                              cn(
+                                "rounded-control flex w-full cursor-pointer flex-col gap-2 " +
+                                  "border-hairline bg-canvas border-[0.5px] p-2.5 text-left " +
+                                  "hover:bg-surface-active/60 transition-[background-color,border-color] duration-120",
+                                active && "border-brand",
+                              ),
+                            )
+                            .on("click", ChannelsScreenMsg.ActivatedRow({ id: row.accountId }))
+                            .children(
+                              h.span
+                                .class("truncate text-[13px] font-medium text-ink-primary")
+                                .children(title),
+                              visibleProps.has("handle") &&
+                                handle !== "" &&
+                                handle !== title &&
+                                h.span.class("truncate text-xs text-ink-tertiary").children(handle),
+                              h.div
+                                .class(
+                                  "flex w-full min-w-0 flex-wrap items-center justify-between gap-2",
+                                )
+                                .children(
+                                  visibleProps.has("platform") &&
+                                    Badge(h, {
+                                      class: "min-w-0 shrink max-w-full",
+                                    }).children(
+                                      BadgeDot(h, meta.color),
+                                      h.span.class("min-w-0 truncate").children(meta.label),
+                                    ),
+                                  Badge(h, {
+                                    variant: status.badgeVariant,
+                                    class: "shrink-0",
+                                  }).children(status.label),
+                                ),
+                            );
+                        }),
+                      ),
+                    ),
+                ),
+              ),
+            FilteredFooter(h, {
+              hiddenCount: hiddenByFilters,
+              onClear: ChannelsScreenMsg.ClearedFilters(),
+            }),
+          );
+      }
+      return CollectionList(h, {
+        key: "channels-virtual-list",
+        flattened,
+        activeId: highlightedChannelId,
+        selectedIds: visibleSelected,
+        scrollSeq: model.scrollSeq,
+        listLabel: t("channels.title"),
+        getRowLabel: (row) => channelTitleOfEntry(row.entry),
+        onToggleGroup: (groupId) => ChannelsScreenMsg.ToggledGroup({ groupId }),
+        onQuickAddInGroup: () => ChannelsScreenMsg.OpenedConnect({ reconnectTarget: null }),
+        onActivateRow: (id) => ChannelsScreenMsg.ActivatedRow({ id }),
+        onToggleSelectRow: (id) => ChannelsScreenMsg.ToggledSelectRow({ id }),
+        contextActions: rowContextActions,
+        onContextAction: (id, action) => ChannelsScreenMsg.PickedContextAction({ id, action }),
+        footer: FilteredFooter(h, {
+          hiddenCount: hiddenByFilters,
+          onClear: ChannelsScreenMsg.ClearedFilters(),
+        }),
+        renderRow: (rowH, row) => {
+          const meta = platformMeta[row.entry.platform];
+          const status = statusMeta[row.entry.status];
+          const title = channelTitleOfEntry(row.entry);
+          const handle = formatHandle(row.entry.handle);
+          const showStatusPill =
+            row.entry.status === "reconnectNeeded" ||
+            row.entry.status === "disabled" ||
+            model.display.groupBy !== "status";
+
+          return rowH.div.class("flex min-w-0 flex-1 items-center justify-between gap-2").children(
+            rowH.div.class("flex min-w-0 flex-1 items-center gap-2").children(
+              rowH.span
+                .attr("aria-hidden", "true")
+                .class("inline-flex w-4 shrink-0 items-center justify-center")
+                .children(
+                  rowH.span.class("size-2 rounded-full").style({ backgroundColor: meta.color }),
+                ),
+              !showStatusPill && rowH.span.class("sr-only").children(status.label),
+              rowH.span
+                .class("min-w-0 truncate text-[13px] font-medium text-ink-primary")
+                .children(title),
+              visibleProps.has("handle") &&
+                handle !== "" &&
+                handle !== title &&
+                rowH.span
+                  .class("hidden min-w-0 truncate text-xs text-ink-tertiary tablet:inline")
+                  .children(handle),
+            ),
+            rowH.div
+              .class("flex shrink-0 items-center gap-2")
+              .children(
+                showStatusPill &&
+                  Badge(rowH, { variant: status.badgeVariant }).children(status.label),
+                visibleProps.has("platform") &&
+                  rowH.span
+                    .class("hidden tablet:inline-flex")
+                    .children(
+                      Badge(rowH).children(
+                        BadgeDot(rowH, meta.color),
+                        rowH.span.class("max-w-[140px] truncate").children(meta.label),
+                      ),
+                    ),
+                visibleProps.has("date") &&
+                  row.entry.connectedAt !== null &&
+                  rowH.span
+                    .class(
+                      "min-w-[3rem] shrink-0 whitespace-nowrap text-right text-xs text-ink-tertiary tabular-nums",
+                    )
+                    .children(formatShortDate(DateTime.toEpochMillis(row.entry.connectedAt))),
+              ),
+          );
+        },
+      });
+    };
 
     return h.div.class("flex min-h-0 flex-1 flex-col").children(
       ChannelsUrlSearchSync(h, {
@@ -2418,238 +2676,7 @@ export const ChannelsScreen = Html.component({
               ClearedAll: () => ChannelsScreenMsg.ClearedFilters(),
             },
           }),
-          rosterLoadingInitial
-            ? h.div
-                .attrs({ role: "status", "aria-live": "polite" })
-                .class("flex flex-1 items-center justify-center p-8 text-xs text-ink-tertiary")
-                .children(t("channels.loading"))
-            : flattened.rows.length === 0
-              ? h.div
-                  .class(
-                    "flex flex-1 flex-col overflow-y-auto pb-[calc(5.5rem+env(safe-area-inset-bottom))] tablet:pb-6",
-                  )
-                  .children(
-                    Empty(h, {
-                      illustration: EmptyChannelsIllustration(h),
-                      title:
-                        hiddenByFilters > 0
-                          ? t("channels.filteredEmpty.title")
-                          : t("channels.empty.title"),
-                      description:
-                        hiddenByFilters > 0
-                          ? t("channels.filteredEmpty.description")
-                          : t("channels.empty.description"),
-                      action:
-                        hiddenByFilters > 0
-                          ? undefined
-                          : Button(h, {
-                              variant: "default",
-                              size: "sm",
-                              onPress: ChannelsScreenMsg.OpenedConnect({ reconnectTarget: null }),
-                            }).children(t("channels.connect")),
-                    }),
-                    FilteredFooter(h, {
-                      hiddenCount: hiddenByFilters,
-                      onClear: ChannelsScreenMsg.ClearedFilters(),
-                    }),
-                  )
-              : model.display.layout === "board"
-                ? h.div
-                    .class(
-                      "flex min-h-0 flex-1 flex-col overflow-y-auto pb-[calc(5.5rem+env(safe-area-inset-bottom))] tablet:pb-6",
-                    )
-                    .children(
-                      h.div
-                        .attrs({ role: "region", "aria-label": t("posts.layout.board") })
-                        .class("flex min-h-0 flex-1 gap-3 overflow-x-auto p-3")
-                        .children(
-                          ...groups.map((group) =>
-                            h.section
-                              .key(`board-col-${group.id}`)
-                              .attr("aria-label", group.label || t("channels.title"))
-                              .class(
-                                "flex w-[280px] shrink-0 flex-col rounded-canvas border-[0.5px] " +
-                                  "border-hairline bg-surface-subtle/60 p-2",
-                              )
-                              .children(
-                                h.div
-                                  .class("mb-2 flex items-center gap-2 px-1.5 py-1")
-                                  .children(
-                                    group.color === undefined
-                                      ? undefined
-                                      : h.span
-                                          .attr("aria-hidden", "true")
-                                          .class("size-2 shrink-0 rounded-full")
-                                          .style({ backgroundColor: group.color }),
-                                    h.h2
-                                      .class("m-0 truncate text-xs font-medium text-ink-primary")
-                                      .children(group.label || t("channels.title")),
-                                    h.span
-                                      .class("text-xs text-ink-tertiary tabular-nums")
-                                      .children(String(group.items.length)),
-                                  ),
-                                h.div
-                                  .class("flex flex-1 flex-col gap-1.5 overflow-y-auto")
-                                  .children(
-                                    ...group.items.map((row) => {
-                                      const meta = platformMeta[row.entry.platform];
-                                      const status = statusMeta[row.entry.status];
-                                      const title = channelTitleOfEntry(row.entry);
-                                      const handle = formatHandle(row.entry.handle);
-                                      const active = highlightedChannelId === row.accountId;
-                                      return h.button
-                                        .key(`board-channel-${row.accountId}`)
-                                        .attrs({
-                                          type: "button",
-                                          "aria-current": active ? "true" : undefined,
-                                        })
-                                        .class(
-                                          cn(
-                                            "flex w-full cursor-pointer flex-col gap-2 rounded-control " +
-                                              "border-[0.5px] border-hairline bg-canvas p-2.5 text-left " +
-                                              "transition-[background-color,border-color] duration-120 hover:bg-surface-active/60",
-                                            active && "border-brand",
-                                          ),
-                                        )
-                                        .on(
-                                          "click",
-                                          ChannelsScreenMsg.ActivatedRow({ id: row.accountId }),
-                                        )
-                                        .children(
-                                          h.span
-                                            .class(
-                                              "truncate text-[13px] font-medium text-ink-primary",
-                                            )
-                                            .children(title),
-                                          visibleProps.has("handle") &&
-                                            handle !== "" &&
-                                            handle !== title
-                                            ? h.span
-                                                .class("truncate text-xs text-ink-tertiary")
-                                                .children(handle)
-                                            : undefined,
-                                          h.div
-                                            .class(
-                                              "flex w-full min-w-0 flex-wrap items-center justify-between gap-2",
-                                            )
-                                            .children(
-                                              visibleProps.has("platform")
-                                                ? Badge(h, {
-                                                    class: "min-w-0 shrink max-w-full",
-                                                  }).children(
-                                                    BadgeDot(h, meta.color),
-                                                    h.span
-                                                      .class("min-w-0 truncate")
-                                                      .children(meta.label),
-                                                  )
-                                                : undefined,
-                                              Badge(h, {
-                                                variant: status.badgeVariant,
-                                                class: "shrink-0",
-                                              }).children(status.label),
-                                            ),
-                                        );
-                                    }),
-                                  ),
-                              ),
-                          ),
-                        ),
-                      FilteredFooter(h, {
-                        hiddenCount: hiddenByFilters,
-                        onClear: ChannelsScreenMsg.ClearedFilters(),
-                      }),
-                    )
-                : CollectionList(h, {
-                    key: "channels-virtual-list",
-                    flattened,
-                    activeId: highlightedChannelId,
-                    selectedIds: visibleSelected,
-                    scrollSeq: model.scrollSeq,
-                    listLabel: t("channels.title"),
-                    getRowLabel: (row) => channelTitleOfEntry(row.entry),
-                    onToggleGroup: (groupId) => ChannelsScreenMsg.ToggledGroup({ groupId }),
-                    onQuickAddInGroup: () =>
-                      ChannelsScreenMsg.OpenedConnect({ reconnectTarget: null }),
-                    onActivateRow: (id) => ChannelsScreenMsg.ActivatedRow({ id }),
-                    onToggleSelectRow: (id) => ChannelsScreenMsg.ToggledSelectRow({ id }),
-                    contextActions: rowContextActions,
-                    onContextAction: (id, action) =>
-                      ChannelsScreenMsg.PickedContextAction({ id, action }),
-                    footer: FilteredFooter(h, {
-                      hiddenCount: hiddenByFilters,
-                      onClear: ChannelsScreenMsg.ClearedFilters(),
-                    }),
-                    renderRow: (rowH, row) => {
-                      const meta = platformMeta[row.entry.platform];
-                      const status = statusMeta[row.entry.status];
-                      const title = channelTitleOfEntry(row.entry);
-                      const handle = formatHandle(row.entry.handle);
-                      const showStatusPill =
-                        row.entry.status === "reconnectNeeded" ||
-                        row.entry.status === "disabled" ||
-                        model.display.groupBy !== "status";
-
-                      return rowH.div
-                        .class("flex min-w-0 flex-1 items-center justify-between gap-2")
-                        .children(
-                          rowH.div.class("flex min-w-0 flex-1 items-center gap-2").children(
-                            rowH.span
-                              .attr("aria-hidden", "true")
-                              .class("inline-flex w-4 shrink-0 items-center justify-center")
-                              .children(
-                                rowH.span
-                                  .class("size-2 rounded-full")
-                                  .style({ backgroundColor: meta.color }),
-                              ),
-                            showStatusPill
-                              ? undefined
-                              : rowH.span.class("sr-only").children(status.label),
-                            rowH.span
-                              .class("min-w-0 truncate text-[13px] font-medium text-ink-primary")
-                              .children(title),
-                            visibleProps.has("handle") && handle !== "" && handle !== title
-                              ? rowH.span
-                                  .class(
-                                    "hidden min-w-0 truncate text-xs text-ink-tertiary tablet:inline",
-                                  )
-                                  .children(handle)
-                              : undefined,
-                          ),
-                          rowH.div
-                            .class("flex shrink-0 items-center gap-2")
-                            .children(
-                              showStatusPill
-                                ? Badge(rowH, { variant: status.badgeVariant }).children(
-                                    status.label,
-                                  )
-                                : undefined,
-                              visibleProps.has("platform")
-                                ? rowH.span
-                                    .class("hidden tablet:inline-flex")
-                                    .children(
-                                      Badge(rowH).children(
-                                        BadgeDot(rowH, meta.color),
-                                        rowH.span
-                                          .class("max-w-[140px] truncate")
-                                          .children(meta.label),
-                                      ),
-                                    )
-                                : undefined,
-                              visibleProps.has("date") && row.entry.connectedAt !== null
-                                ? rowH.span
-                                    .class(
-                                      "min-w-[3rem] shrink-0 whitespace-nowrap text-right text-xs text-ink-tertiary tabular-nums",
-                                    )
-                                    .children(
-                                      formatShortDate(
-                                        DateTime.toEpochMillis(row.entry.connectedAt),
-                                      ),
-                                    )
-                                : undefined,
-                            ),
-                        );
-                    },
-                  }),
+          renderCollectionBody(),
           SelectionBar(h, {
             count: visibleSelected.length,
             onClear: ChannelsScreenMsg.ClearedSelection(),

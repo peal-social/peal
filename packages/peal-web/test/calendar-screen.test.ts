@@ -10,6 +10,7 @@ import { HtmlLocator, HtmlPlay, TestMediaQueries } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing";
 import type { Belonging } from "peal-domain-access/Workspace/Belonging";
 import { Slug } from "peal-domain-access/Workspace/Slug.id";
+import type { List as PublishingListQuery } from "peal-domain-publishing/Post/List.query";
 import type { PostRow } from "peal-domain-publishing/Post/PostIndex";
 import type { PostState } from "peal-domain-publishing/Post/PostState";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
@@ -68,7 +69,7 @@ const southWorkspace: Belonging = {
   twoStepRequired: false,
 };
 
-const sampleRoster: Readonly<Record<string, RosterEntry>> = {
+const sampleRoster = {
   [accBsky]: {
     platform: "bluesky",
     login: null,
@@ -95,7 +96,7 @@ const sampleRoster: Readonly<Record<string, RosterEntry>> = {
     tokenRenews: true,
     connectedAt: DateTime.makeUnsafe("2026-01-10T10:00:00Z"),
   },
-};
+} satisfies Readonly<Record<string, RosterEntry>>;
 
 const makeSignedInAuth = () =>
   Layer.merge(
@@ -769,7 +770,10 @@ describe("peal-web Posts Calendar view (inside Display popover & /calendar redir
         };
 
         const mockPublishingClient = {
-          List: (_input: unknown, options?: { readonly after?: string | undefined }) => {
+          List: (
+            _input: (typeof PublishingListQuery)["~input"],
+            options?: { readonly after?: string | undefined },
+          ) => {
             if (options?.after === undefined) {
               return Effect.succeed({
                 entries: workspacesCalls === 1 ? [page1Row] : [],

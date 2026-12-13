@@ -5,7 +5,12 @@ const dateFormatCache = new Map<string, Intl.DateTimeFormat>();
 const numberFormatCache = new Map<string, Intl.NumberFormat>();
 const relativeFormatCache = new Map<string, Intl.RelativeTimeFormat>();
 
-const stableKey = (locale: string, options?: Record<string, unknown>): string => {
+type IntlFormatOptions =
+  | Intl.DateTimeFormatOptions
+  | Intl.NumberFormatOptions
+  | Intl.RelativeTimeFormatOptions;
+
+const stableKey = (locale: string, options?: IntlFormatOptions): string => {
   if (options === undefined) {
     return locale;
   }
@@ -19,7 +24,7 @@ export const getDateTimeFormat = (
   locale: string,
   options?: Intl.DateTimeFormatOptions,
 ): Intl.DateTimeFormat => {
-  const key = stableKey(locale, options as Record<string, unknown> | undefined);
+  const key = stableKey(locale, options);
   let fmt = dateFormatCache.get(key);
   if (fmt === undefined) {
     fmt = new Intl.DateTimeFormat(locale, options);
@@ -32,7 +37,7 @@ export const getNumberFormat = (
   locale: string,
   options?: Intl.NumberFormatOptions,
 ): Intl.NumberFormat => {
-  const key = stableKey(locale, options as Record<string, unknown> | undefined);
+  const key = stableKey(locale, options);
   let fmt = numberFormatCache.get(key);
   if (fmt === undefined) {
     fmt = new Intl.NumberFormat(locale, options);
@@ -45,7 +50,7 @@ export const getRelativeTimeFormat = (
   locale: string,
   options?: Intl.RelativeTimeFormatOptions,
 ): Intl.RelativeTimeFormat => {
-  const key = stableKey(locale, options as Record<string, unknown> | undefined);
+  const key = stableKey(locale, options);
   let fmt = relativeFormatCache.get(key);
   if (fmt === undefined) {
     fmt = new Intl.RelativeTimeFormat(locale, options);

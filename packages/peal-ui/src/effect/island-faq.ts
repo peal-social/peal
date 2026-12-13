@@ -49,7 +49,7 @@ export const FaqSectionIsland = Html.component({
       .attrs({ "aria-labelledby": "faq-heading", "data-slot": "faq-section" })
       .class(cx("mx-auto max-w-6xl", className))
       .children(
-        counter === undefined ? null : uiSiteSectionCounter(h, counter),
+        counter !== undefined && uiSiteSectionCounter(h, counter),
         h.div.class("border-border grid border-y md:grid-cols-2").children(
           h.div
             .class(
@@ -76,16 +76,12 @@ export const FaqSectionIsland = Html.component({
               )
               .children(
                 title.text,
-                title.muted === undefined ? null : " ",
-                title.muted === undefined
-                  ? null
-                  : h.span.class("text-muted-foreground").children(title.muted),
+                title.muted !== undefined && " ",
+                title.muted !== undefined &&
+                  h.span.class("text-muted-foreground").children(title.muted),
               ),
-            lead === undefined
-              ? null
-              : h.p
-                  .class("text-muted-foreground max-w-[40rem] text-base sm:text-lg")
-                  .children(lead),
+            lead !== undefined &&
+              h.p.class("text-muted-foreground max-w-[40rem] text-base sm:text-lg").children(lead),
           ),
         ),
         ...groups.map((group) =>

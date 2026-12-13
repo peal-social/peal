@@ -55,14 +55,13 @@ export const toastInfo = (id: string, title: string, description?: string): Toas
 
 const toastIconFor = <Msg>(h: Html.H<Msg>, type: string | undefined, hasDescription: boolean) => {
   const align = hasDescription ? "mt-0.5 size-4 shrink-0" : "size-4 shrink-0";
-  switch (type) {
-    case "success":
-      return icon(h, CheckCircle2, { class: `${align} text-success-text` });
-    case "error":
-      return icon(h, AlertCircle, { class: `${align} text-danger-text` });
-    default:
-      return icon(h, Info, { class: `${align} text-brand-soft-foreground` });
+  if (type === "success") {
+    return icon(h, CheckCircle2, { class: `${align} text-success-text` });
   }
+  if (type === "error") {
+    return icon(h, AlertCircle, { class: `${align} text-danger-text` });
+  }
+  return icon(h, Info, { class: `${align} text-brand-soft-foreground` });
 };
 
 /**
@@ -88,8 +87,8 @@ export const PealToastViewport = <Msg>(h: Html.H<Msg>, toastProvider: ToastProvi
             toast,
             element: h.div.class(
               cn(
-                "peal-toast pointer-events-auto absolute right-0 bottom-0 left-0 rounded-canvas " +
-                  "border-[0.5px] border-overlay bg-surface-overlay shadow-popover select-none",
+                "peal-toast rounded-canvas pointer-events-auto absolute right-0 bottom-0 left-0 " +
+                  "border-overlay bg-surface-overlay shadow-popover border-[0.5px] select-none",
                 toast.type === "error" && "border-danger-text/30",
               ),
             ),
@@ -109,26 +108,22 @@ export const PealToastViewport = <Msg>(h: Html.H<Msg>, toastProvider: ToastProvi
               .children(
                 toastIconFor(h, toast.type, toast.description !== undefined),
                 h.div.class("flex min-w-0 flex-1 flex-col gap-0.5").children(
-                  toast.title === undefined
-                    ? undefined
-                    : toastProvider
-                        .title({
-                          toast,
-                          element: h.div.class(
-                            "text-[13px] leading-snug font-medium break-words text-ink-primary",
-                          ),
-                        })
-                        .children(toast.title),
-                  toast.description === undefined
-                    ? undefined
-                    : toastProvider
-                        .description({
-                          toast,
-                          element: h.div.class(
-                            "text-xs leading-snug break-words text-ink-tertiary",
-                          ),
-                        })
-                        .children(toast.description),
+                  toast.title !== undefined &&
+                    toastProvider
+                      .title({
+                        toast,
+                        element: h.div.class(
+                          "text-[13px] leading-snug font-medium break-words text-ink-primary",
+                        ),
+                      })
+                      .children(toast.title),
+                  toast.description !== undefined &&
+                    toastProvider
+                      .description({
+                        toast,
+                        element: h.div.class("text-xs leading-snug break-words text-ink-tertiary"),
+                      })
+                      .children(toast.description),
                 ),
                 toastProvider
                   .close({

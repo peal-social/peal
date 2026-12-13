@@ -26,7 +26,7 @@ export const PreviewCardTrigger = <Msg>(
     .attr("href", options.href)
     .class(
       cn(
-        "peal-motion-interactive font-medium text-brand-soft-foreground underline-offset-2 hover:underline",
+        "peal-motion-interactive text-brand-soft-foreground font-medium underline-offset-2 hover:underline",
         options.class,
       ),
     );

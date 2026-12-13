@@ -44,7 +44,7 @@ export const AlertBanner = <Msg>(
         variant: "danger",
         role: "alert",
         class: cn(
-          "mx-3 mt-2 items-start justify-between rounded-control border-0 px-3 py-1.5 text-xs",
+          "rounded-control mx-3 mt-2 items-start justify-between border-0 px-3 py-1.5 text-xs",
           options.class,
         ),
       })
@@ -56,15 +56,14 @@ export const AlertBanner = <Msg>(
               icon(h, AlertCircle, { class: "mt-0.5 size-3.5 shrink-0" }),
               h.span.class("min-w-0 break-words").children(options.message),
             ),
-          options.onDismiss === undefined
-            ? undefined
-            : Button(h, {
-                variant: "ghost",
-                size: "icon-xs",
-                onPress: options.onDismiss,
-              })
-                .attr("aria-label", t("common.dismissError"))
-                .children(icon(h, X, { class: "size-3" })),
+          options.onDismiss !== undefined &&
+            Button(h, {
+              variant: "ghost",
+              size: "icon-xs",
+              onPress: options.onDismiss,
+            })
+              .attr("aria-label", t("common.dismissError"))
+              .children(icon(h, X, { class: "size-3" })),
         );
 
 /**
@@ -97,9 +96,9 @@ export const ToggleSwitchRow = <Msg>(
     .class(
       cn(
         isRow
-          ? "flex w-full items-center justify-between gap-4 px-4 py-3.5 text-[13px] text-ink-primary"
-          : "flex w-full items-center justify-between gap-3 rounded-control " +
-              "border-[0.5px] border-hairline bg-surface-subtle px-3 py-2.5 text-xs text-ink-primary",
+          ? "text-ink-primary flex w-full items-center justify-between gap-4 px-4 py-3.5 text-[13px]"
+          : "rounded-control flex w-full items-center justify-between gap-3 " +
+              "border-hairline bg-surface-subtle text-ink-primary border-[0.5px] px-3 py-2.5 text-xs",
         options.class,
       ),
     )
@@ -114,12 +113,11 @@ export const ToggleSwitchRow = <Msg>(
         )
         .children(
           h.span.id(titleId).class("font-medium text-ink-primary").children(options.label),
-          options.hint === undefined
-            ? undefined
-            : h.span
-                .attrs(definedAttrs({ id: hintId }))
-                .class(isRow ? "text-xs text-ink-tertiary" : "text-[11px] text-ink-tertiary")
-                .children(options.hint),
+          options.hint !== undefined &&
+            h.span
+              .attrs(definedAttrs({ id: hintId }))
+              .class(isRow ? "text-xs text-ink-tertiary" : "text-[11px] text-ink-tertiary")
+              .children(options.hint),
         ),
       Switch(h, {
         size: isRow ? "default" : "sm",

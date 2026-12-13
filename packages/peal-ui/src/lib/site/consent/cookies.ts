@@ -29,8 +29,13 @@ const encodeValue = (value: string): string =>
     decodeURIComponent,
   );
 
+/** Decodable cookies from `document.cookie`, keyed by decoded name. */
+export interface CookieJar {
+  readonly [name: string]: string;
+}
+
 /** Read every decodable cookie from `document.cookie`, keyed by decoded name. */
-export const readAllCookies = (): Readonly<Record<string, string>> => {
+export const readAllCookies = (): CookieJar => {
   const raw = document.cookie;
 
   if (raw === "") {

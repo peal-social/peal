@@ -1,6 +1,7 @@
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Redacted from "effect/Redacted";
@@ -255,9 +256,8 @@ const settingsSection = <Msg>(
           h.h2
             .class("m-0 text-[15px] font-medium tracking-[-0.01em] text-ink-primary")
             .children(heading),
-          description === undefined
-            ? undefined
-            : h.p.class("m-0 text-xs text-ink-tertiary").children(description),
+          description !== undefined &&
+            h.p.class("m-0 text-xs text-ink-tertiary").children(description),
         ),
       ...children,
     );
@@ -349,36 +349,44 @@ const isValidHttpsWebhookUrl = (raw: string): boolean => {
   }
 };
 
-const formatSettingsError = (failure: unknown): string => {
+const SettingsRejectionTagSchema = Schema.Literals([
+  "MissingPermission",
+  "PersonRequired",
+  "SecondFactorRequired",
+  "LastOwner",
+  "NoRoom",
+]);
+type SettingsRejectionTag = typeof SettingsRejectionTagSchema.Type;
+
+const SettingsFailureSchema = Schema.Union([
+  Schema.TaggedStruct("Denied", {}),
+  Schema.TaggedStruct("Rejected", {
+    rejection: Schema.Struct({ _tag: SettingsRejectionTagSchema }),
+  }),
+]);
+
+const decodeSettingsFailure = Schema.decodeUnknownOption(SettingsFailureSchema);
+
+const settingsRejectionMessages = {
+  MissingPermission: t("settings.error.permission"),
+  PersonRequired: t("settings.error.permission"),
+  SecondFactorRequired: t("settings.general.twoStepOwnerNeeded"),
+  LastOwner: t("settings.members.lastOwner"),
+  NoRoom: t("settings.members.noRoom"),
+} satisfies Record<SettingsRejectionTag, string>;
+
+const formatSettingsError = <E>(failure: E): string => {
   if (extractDenialTagFromFailure(failure) === "SecondStepRequired") {
     return t("common.secondStepRequired");
   }
-  if (typeof failure !== "object" || failure === null || !("_tag" in failure)) {
+  const decoded = decodeSettingsFailure(failure);
+  if (Option.isNone(decoded)) {
     return t("settings.error.action");
   }
-  const tagged = failure as {
-    readonly _tag: unknown;
-    readonly rejection?: { readonly _tag?: unknown } | undefined;
-  };
-  if (tagged._tag === "Denied") {
-    return t("settings.error.permission");
-  }
-  if (tagged._tag === "Rejected") {
-    switch (tagged.rejection?._tag) {
-      case "MissingPermission":
-      case "PersonRequired":
-        return t("settings.error.permission");
-      case "SecondFactorRequired":
-        return t("settings.general.twoStepOwnerNeeded");
-      case "LastOwner":
-        return t("settings.members.lastOwner");
-      case "NoRoom":
-        return t("settings.members.noRoom");
-      default:
-        return t("settings.error.action");
-    }
-  }
-  return t("settings.error.action");
+  return Match.valueTags(decoded.value, {
+    Denied: () => t("settings.error.permission"),
+    Rejected: ({ rejection }) => settingsRejectionMessages[rejection._tag],
+  });
 };
 
 const isMissingPermissionResult = (result: AsyncResult.AsyncResult<unknown, unknown>): boolean =>
@@ -454,14 +462,18 @@ const SettledFields = {
   denial: Schema.NullOr(DenialTagSchema),
 };
 
-const outcomeToastMessage = (outcome: SettledOutcome) =>
-  outcome.denial !== null
-    ? null
-    : outcome.ok && outcome.status !== null
-      ? toastSuccess("settings-saved", outcome.status)
-      : !outcome.ok && outcome.error !== null
-        ? toastError("settings-error", outcome.error)
-        : null;
+const outcomeToastMessage = (outcome: SettledOutcome) => {
+  if (outcome.denial !== null) {
+    return null;
+  }
+  if (outcome.ok && outcome.status !== null) {
+    return toastSuccess("settings-saved", outcome.status);
+  }
+  if (!outcome.ok && outcome.error !== null) {
+    return toastError("settings-error", outcome.error);
+  }
+  return null;
+};
 
 // ---------------------------------------------------------------------------
 // Preferences tab (zero domain streams — Appearance & interface controls)
@@ -476,16 +488,18 @@ const PreferencesTabMsg = UiSchema.TaggedEnum({
 const SettingsPreferencesTab = Html.component({
   name: "SettingsPreferencesTab",
   restore: false,
-  model: Schema.Struct({}),
+  model: Schema.Null,
   message: PreferencesTabMsg,
   reads: {
     theme: ThemeProvider,
   },
 }).make({
-  init: () => ({}),
+  init: () => null,
   update: {
     SelectedTheme: ($, { theme }) => $.send(ThemeProvider, ThemeMessage.Set({ theme })),
+
     OpenedCustomizeSidebar: ($) => $.send(ShellUiProvider, ShellUiMessage.OpenCustomizeSidebar()),
+
     OpenedShortcuts: ($) => $.send(ShellUiProvider, ShellUiMessage.OpenShortcuts()),
   },
   view: (h) => {
@@ -510,7 +524,7 @@ const SettingsPreferencesTab = Html.component({
         })
         .class(
           cn(
-            "group flex flex-1 cursor-pointer flex-col gap-2.5 rounded-control border p-3 text-left " +
+            "group rounded-control flex flex-1 cursor-pointer flex-col gap-2.5 border p-3 text-left " +
               "transition-[background-color,border-color,box-shadow] duration-150 ease-[var(--peal-ease-out)]",
             options.active
               ? "border-brand bg-canvas shadow-xs"
@@ -524,7 +538,7 @@ const SettingsPreferencesTab = Html.component({
             .attr("aria-hidden", "true")
             .class(
               cn(
-                "flex h-16 w-full overflow-hidden rounded-[6px] border-[0.5px] border-subtle p-1.5",
+                "border-subtle flex h-16 w-full overflow-hidden rounded-[6px] border-[0.5px] p-1.5",
                 options.chromeBg,
               ),
             )
@@ -539,7 +553,7 @@ const SettingsPreferencesTab = Html.component({
               h.div
                 .class(
                   cn(
-                    "flex flex-1 flex-col gap-1.5 rounded-[4px] border-[0.5px] border-subtle p-1.5",
+                    "border-subtle flex flex-1 flex-col gap-1.5 rounded-[4px] border-[0.5px] p-1.5",
                     options.canvasBg,
                   ),
                 )
@@ -556,14 +570,13 @@ const SettingsPreferencesTab = Html.component({
                 icon(h, options.iconNode, { class: "size-3.5 text-ink-tertiary" }),
                 options.label,
               ),
-            options.active
-              ? h.span
-                  .attr("aria-hidden", "true")
-                  .class(
-                    "inline-flex size-4 items-center justify-center rounded-full bg-brand-soft text-brand-soft-foreground",
-                  )
-                  .children(icon(h, Check, { class: "size-2.5", strokeWidth: 2.5 }))
-              : undefined,
+            options.active &&
+              h.span
+                .attr("aria-hidden", "true")
+                .class(
+                  "inline-flex size-4 items-center justify-center rounded-full bg-brand-soft text-brand-soft-foreground",
+                )
+                .children(icon(h, Check, { class: "size-2.5", strokeWidth: 2.5 })),
           ),
         );
 
@@ -723,6 +736,7 @@ const SettingsGeneralTab = Html.component({
   }),
   update: {
     NameChanged: ($, { value }) => $.evolve({ nameDraft: value, nameDirty: true }),
+
     SavedName: ($) => {
       if ($.model.savingName) {
         return $.model;
@@ -743,6 +757,7 @@ const SettingsGeneralTab = Html.component({
         ),
       );
     },
+
     ToggledTwoStep: ($, { nextRequired }) => {
       if ($.model.savingTwoStep) {
         return $.model;
@@ -756,6 +771,7 @@ const SettingsGeneralTab = Html.component({
         ),
       );
     },
+
     MutationSettled: ($, { action, ok, status, error, denial }) => {
       const base = $.evolve({
         savingName: action === "name" ? false : $.model.savingName,
@@ -769,16 +785,18 @@ const SettingsGeneralTab = Html.component({
       }
       return ok ? withToast.emit(SettingsTabEvents.WorkspaceUpdated()) : withToast;
     },
+
     DetectedDenial: ($, { tag }) => $.emit(SettingsTabEvents.DenialDetected({ tag })),
   },
   view: (h, model) => {
     const membersSnap = Option.getOrUndefined(AsyncResult.value(h.queries.members));
     const roster = membersSnap === undefined ? undefined : Option.getOrUndefined(membersSnap.state);
-    const workspaceNameValue = model.nameDirty
-      ? model.nameDraft
-      : roster !== undefined && roster.name !== ""
-        ? roster.name
-        : h.props.workspaceName;
+    let workspaceNameValue = h.props.workspaceName;
+    if (model.nameDirty) {
+      workspaceNameValue = model.nameDraft;
+    } else if (roster !== undefined && roster.name !== "") {
+      workspaceNameValue = roster.name;
+    }
     const twoStepRequired = roster?.twoStepRequired ?? false;
 
     return h.div.class("flex flex-col gap-6").children(
@@ -955,14 +973,18 @@ const SettingsMembersTab = Html.component({
       }
       return error === null ? $.model : $.send(ToastProvider, toastError("settings-error", error));
     },
+
     InviteEmailChanged: ($, { value }) => $.evolve({ inviteEmail: value }),
+
     InviteRoleChanged: ($, { role }) => $.evolve({ inviteRole: role, openSelectKey: null }),
+
     SetOpenSelect: ($, { key, open }) => {
       if (open) {
         return $.model.openSelectKey === key ? $.model : $.evolve({ openSelectKey: key });
       }
       return $.model.openSelectKey === key ? $.evolve({ openSelectKey: null }) : $.model;
     },
+
     SubmittedInvite: ($) => {
       if ($.model.inviting) {
         return $.model;
@@ -981,6 +1003,7 @@ const SettingsMembersTab = Html.component({
         ),
       );
     },
+
     PreparedInvitationId: ($, { invitationId }) => {
       const email = normalizeEmail($.model.inviteEmail);
       return $.run(
@@ -1003,6 +1026,7 @@ const SettingsMembersTab = Html.component({
         ),
       );
     },
+
     CancelledInvitation: ($, { invitationId }) =>
       $.run(
         matchSettingsCommand(
@@ -1018,6 +1042,7 @@ const SettingsMembersTab = Html.component({
             }),
         ),
       ),
+
     ChangedMemberRole: ($, { userId, role }) =>
       $.evolve({ openSelectKey: null }).run(
         matchSettingsCommand(
@@ -1033,8 +1058,11 @@ const SettingsMembersTab = Html.component({
             }),
         ),
       ),
+
     RequestedRemoveMember: ($, { userId }) => $.evolve({ confirmRemoveUserId: userId }),
+
     CancelledRemoveMember: ($) => $.evolve({ confirmRemoveUserId: null }),
+
     ConfirmedRemoveMember: ($, { userId }) =>
       $.evolve({ confirmRemoveUserId: null }).run(
         matchSettingsCommand(
@@ -1050,6 +1078,7 @@ const SettingsMembersTab = Html.component({
             }),
         ),
       ),
+
     MutationSettled: (
       $,
       { ok, fromInvite, refreshDirectory, clearedInvite, status, error, denial },
@@ -1067,6 +1096,7 @@ const SettingsMembersTab = Html.component({
         ? withToast.run(fetchDirectoryCmd($.props.workspaceId))
         : withToast;
     },
+
     DetectedDenial: ($, { tag }) => $.emit(SettingsTabEvents.DenialDetected({ tag })),
   },
   view: (h, model) => {
@@ -1103,46 +1133,88 @@ const SettingsMembersTab = Html.component({
           items: roleItems,
           ...withPealPositioning({ side: "bottom", align: options.align, sideOffset: 4 }),
         },
-        onEmit: (event) => {
-          switch (event._tag) {
-            case "RequestedOpen":
-              return MembersTabMsg.SetOpenSelect({ key: options.selectKey, open: true });
-            case "RequestedClose":
-              return MembersTabMsg.SetOpenSelect({ key: options.selectKey, open: false });
-            case "Picked": {
-              const decoded = Schema.decodeUnknownOption(Role)(event.value);
-              return Option.isSome(decoded) ? options.onPick(decoded.value) : undefined;
-            }
-            default:
-              return undefined;
-          }
-        },
+        onEmit: (event) =>
+          Match.value(event).pipe(
+            Match.tags({
+              RequestedOpen: () =>
+                MembersTabMsg.SetOpenSelect({ key: options.selectKey, open: true }),
+              RequestedClose: () =>
+                MembersTabMsg.SetOpenSelect({ key: options.selectKey, open: false }),
+              Picked: (picked) => {
+                const decoded = Schema.decodeUnknownOption(Role)(picked.value);
+                return Option.isSome(decoded) ? options.onPick(decoded.value) : undefined;
+              },
+            }),
+            Match.orElse(() => undefined),
+          ),
         view: (select) =>
           h.div
             .class(options.visibleLabel === undefined ? "inline-flex" : "flex flex-col gap-1")
             .children(
-              options.visibleLabel === undefined
-                ? undefined
-                : SelectLabel(h, select).children(options.visibleLabel),
+              options.visibleLabel !== undefined &&
+                SelectLabel(h, select).children(options.visibleLabel),
               SelectTrigger(h, select, {
                 variant: "field",
                 size: options.size,
                 label: options.visibleLabel === undefined ? options.label : undefined,
                 class: options.minWidthClass,
               }),
-              select.mounted
-                ? SelectPositioner(h, select).children(
-                    SelectPopup(h, select, {
-                      label: options.visibleLabel === undefined ? options.label : undefined,
-                    }).children(
-                      ...roleItems.map((item) =>
-                        SelectItem(h, select, { value: item.value, label: item.label }),
-                      ),
+              select.mounted &&
+                SelectPositioner(h, select).children(
+                  SelectPopup(h, select, {
+                    label: options.visibleLabel === undefined ? options.label : undefined,
+                  }).children(
+                    ...roleItems.map((item) =>
+                      SelectItem(h, select, { value: item.value, label: item.label }),
                     ),
-                  )
-                : undefined,
+                  ),
+                ),
             ),
       });
+
+    const renderPendingInvitationsCard = () => {
+      if (isMissingPermissionResult(h.queries.invitations)) {
+        return settingsCard(
+          h,
+          h.p
+            .class("m-0 px-4 py-3.5 text-xs text-ink-secondary")
+            .children(t("settings.error.permission")),
+        );
+      }
+      if (pendingList.length === 0) {
+        return settingsCard(
+          h,
+          h.p
+            .class("m-0 px-4 py-3.5 text-xs text-ink-tertiary")
+            .children(t("settings.members.pendingEmpty")),
+        );
+      }
+      return settingsCard(
+        h,
+        ...pendingList.map((inv) =>
+          h.div
+            .key(`inv-${inv.invitationId}`)
+            .class("flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs")
+            .children(
+              h.div
+                .class("flex min-w-0 flex-1 items-center gap-2")
+                .children(
+                  h.span
+                    .class("min-w-0 truncate text-[13px] font-medium text-ink-primary")
+                    .children(inv.email ?? inv.invitationId),
+                  Badge(h).children(t(roleLabelKey[inv.role])),
+                ),
+              Button(h, {
+                variant: "ghost",
+                size: "pill-compact",
+                onPress: MembersTabMsg.CancelledInvitation({
+                  invitationId: inv.invitationId,
+                }),
+              }).children(t("settings.members.cancelInvite")),
+            ),
+        ),
+      );
+    };
 
     return h.div.class("flex flex-col gap-6").children(
       settingsSection(
@@ -1222,16 +1294,16 @@ const SettingsMembersTab = Html.component({
                           h.span
                             .class("min-w-0 truncate text-[13px] font-medium text-ink-primary")
                             .children(displayName),
-                          dir?.twoFactor
-                            ? Badge(h).children(
-                                icon(h, ShieldCheck, { class: "size-3 text-success-text" }),
-                                t("settings.members.twoFactorOn"),
-                              )
-                            : undefined,
+                          dir?.twoFactor &&
+                            Badge(h).children(
+                              icon(h, ShieldCheck, { class: "size-3 text-success-text" }),
+                              t("settings.members.twoFactorOn"),
+                            ),
                         ),
-                      dir?.email !== undefined && dir.email !== null && dir.name !== null
-                        ? h.span.class("truncate text-xs text-ink-tertiary").children(dir.email)
-                        : undefined,
+                      dir?.email !== undefined &&
+                        dir.email !== null &&
+                        dir.name !== null &&
+                        h.span.class("truncate text-xs text-ink-tertiary").children(dir.email),
                     ),
                 ),
                 h.div.class("flex max-w-full shrink-0 flex-wrap items-center gap-2").children(
@@ -1274,45 +1346,7 @@ const SettingsMembersTab = Html.component({
         h,
         t("settings.members.pendingHeading"),
         undefined,
-        isMissingPermissionResult(h.queries.invitations)
-          ? settingsCard(
-              h,
-              h.p
-                .class("m-0 px-4 py-3.5 text-xs text-ink-secondary")
-                .children(t("settings.error.permission")),
-            )
-          : pendingList.length === 0
-            ? settingsCard(
-                h,
-                h.p
-                  .class("m-0 px-4 py-3.5 text-xs text-ink-tertiary")
-                  .children(t("settings.members.pendingEmpty")),
-              )
-            : settingsCard(
-                h,
-                ...pendingList.map((inv) =>
-                  h.div
-                    .key(`inv-${inv.invitationId}`)
-                    .class("flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs")
-                    .children(
-                      h.div
-                        .class("flex min-w-0 flex-1 items-center gap-2")
-                        .children(
-                          h.span
-                            .class("min-w-0 truncate text-[13px] font-medium text-ink-primary")
-                            .children(inv.email ?? inv.invitationId),
-                          Badge(h).children(t(roleLabelKey[inv.role])),
-                        ),
-                      Button(h, {
-                        variant: "ghost",
-                        size: "pill-compact",
-                        onPress: MembersTabMsg.CancelledInvitation({
-                          invitationId: inv.invitationId,
-                        }),
-                      }).children(t("settings.members.cancelInvite")),
-                    ),
-                ),
-              ),
+        renderPendingInvitationsCard(),
       ),
     );
   },
@@ -1367,6 +1401,7 @@ const SettingsKeysTab = Html.component({
   }),
   update: {
     KeyNameChanged: ($, { value }) => $.evolve({ keyNameDraft: value }),
+
     SubmittedCreateKey: ($) => {
       if ($.model.creatingKey) {
         return $.model;
@@ -1394,6 +1429,7 @@ const SettingsKeysTab = Html.component({
         ),
       );
     },
+
     KeyCreated: ($, { secret, error, denial }) => {
       if (secret !== null) {
         return $.evolve({
@@ -1408,15 +1444,20 @@ const SettingsKeysTab = Html.component({
       }
       return error === null ? base : base.send(ToastProvider, toastError("settings-error", error));
     },
+
     DismissedKeySecret: ($) => $.evolve({ revealedKeySecret: null }),
+
     RequestedRevokeKey: ($, { keyId }) => $.evolve({ confirmRevokeKeyId: keyId }),
+
     CancelledRevokeKey: ($) => $.evolve({ confirmRevokeKeyId: null }),
+
     ConfirmedRevokeKey: ($, { keyId }) =>
       $.evolve({ confirmRevokeKeyId: null }).run(
         matchSettingsCommand(AccessUI.RevokeKey.make({ input: { keyId } }), (outcome) =>
           KeysTabMsg.MutationSettled(outcome),
         ),
       ),
+
     MutationSettled: ($, outcome) => {
       if (outcome.denial !== null) {
         return $.emit(SettingsTabEvents.DenialDetected({ tag: outcome.denial }));
@@ -1424,6 +1465,7 @@ const SettingsKeysTab = Html.component({
       const toastMsg = outcomeToastMessage(outcome);
       return toastMsg === null ? $.model : $.send(ToastProvider, toastMsg);
     },
+
     DetectedDenial: ($, { tag }) => $.emit(SettingsTabEvents.DenialDetected({ tag })),
   },
   view: (h, model) => {
@@ -1436,77 +1478,73 @@ const SettingsKeysTab = Html.component({
     );
 
     return h.div.class("flex flex-col gap-6").children(
-      forbidden
-        ? settingsCard(
-            h,
-            h.p
-              .class("m-0 px-4 py-3.5 text-xs text-ink-secondary")
-              .children(t("settings.error.permission")),
-          )
-        : undefined,
-      model.revealedKeySecret === null
-        ? undefined
-        : Alert(h, {
-            variant: "info",
-            role: "none",
-            class: "flex-col items-stretch gap-2 rounded-canvas border border-brand p-4 text-xs",
-          })
-            .key("revealed-key-secret")
-            .children(
-              h.span
-                .attrs({ role: "status", "aria-live": "polite" })
-                .class("font-medium text-brand-soft-foreground")
-                .children(t("settings.keys.secretBanner")),
-              h.code
-                .class(
-                  "break-all rounded-control bg-canvas px-2.5 py-1.5 font-mono text-xs text-ink-primary",
-                )
-                .children(Redacted.value(model.revealedKeySecret)),
-              Button(h, {
-                variant: "pill",
-                size: "pill",
-                class: "self-start text-ink-primary",
-                onPress: KeysTabMsg.DismissedKeySecret(),
-              }).children(t("settings.keys.dismissSecret")),
-            ),
-      forbidden
-        ? undefined
-        : settingsCard(
-            h,
-            h.form
-              .attrs({ novalidate: "" })
-              .class("flex flex-col gap-2.5 p-4 tablet:flex-row tablet:items-end")
-              .on("submit", KeysTabMsg.SubmittedCreateKey(), { preventDefault: true })
-              .children(
-                h.div.class("flex min-w-0 flex-1 flex-col gap-1").children(
-                  h.label
-                    .attrs({ for: "settings-key-name" })
-                    .class("text-xs font-medium text-ink-secondary")
-                    .children(t("settings.keys.nameLabel")),
-                  Input(h, {
-                    element: h.input.attrs({
-                      id: "settings-key-name",
-                      type: "text",
-                      placeholder: t("settings.keys.namePlaceholder"),
-                    }),
-                    props: { value: model.keyNameDraft, disabled: model.creatingKey },
-                    onUpdate: ({ value }) => KeysTabMsg.KeyNameChanged({ value }),
-                  }),
-                ),
-                Button(h, {
-                  variant: "default",
-                  size: "default",
-                  loading: model.creatingKey,
-                  props: { type: "submit" },
-                }).children(
-                  icon(h, KeyRound, { class: "size-3.5" }),
-                  t("settings.keys.createButton"),
-                ),
-              ),
+      forbidden &&
+        settingsCard(
+          h,
+          h.p
+            .class("m-0 px-4 py-3.5 text-xs text-ink-secondary")
+            .children(t("settings.error.permission")),
+        ),
+      model.revealedKeySecret !== null &&
+        Alert(h, {
+          variant: "info",
+          role: "none",
+          class: "flex-col items-stretch gap-2 rounded-canvas border border-brand p-4 text-xs",
+        })
+          .key("revealed-key-secret")
+          .children(
+            h.span
+              .attrs({ role: "status", "aria-live": "polite" })
+              .class("font-medium text-brand-soft-foreground")
+              .children(t("settings.keys.secretBanner")),
+            h.code
+              .class(
+                "break-all rounded-control bg-canvas px-2.5 py-1.5 font-mono text-xs text-ink-primary",
+              )
+              .children(Redacted.value(model.revealedKeySecret)),
+            Button(h, {
+              variant: "pill",
+              size: "pill",
+              class: "self-start text-ink-primary",
+              onPress: KeysTabMsg.DismissedKeySecret(),
+            }).children(t("settings.keys.dismissSecret")),
           ),
-      forbidden
-        ? undefined
-        : entries.length === 0
+      !forbidden &&
+        settingsCard(
+          h,
+          h.form
+            .attrs({ novalidate: "" })
+            .class("flex flex-col gap-2.5 p-4 tablet:flex-row tablet:items-end")
+            .on("submit", KeysTabMsg.SubmittedCreateKey(), { preventDefault: true })
+            .children(
+              h.div.class("flex min-w-0 flex-1 flex-col gap-1").children(
+                h.label
+                  .attrs({ for: "settings-key-name" })
+                  .class("text-xs font-medium text-ink-secondary")
+                  .children(t("settings.keys.nameLabel")),
+                Input(h, {
+                  element: h.input.attrs({
+                    id: "settings-key-name",
+                    type: "text",
+                    placeholder: t("settings.keys.namePlaceholder"),
+                  }),
+                  props: { value: model.keyNameDraft, disabled: model.creatingKey },
+                  onUpdate: ({ value }) => KeysTabMsg.KeyNameChanged({ value }),
+                }),
+              ),
+              Button(h, {
+                variant: "default",
+                size: "default",
+                loading: model.creatingKey,
+                props: { type: "submit" },
+              }).children(
+                icon(h, KeyRound, { class: "size-3.5" }),
+                t("settings.keys.createButton"),
+              ),
+            ),
+        ),
+      !forbidden &&
+        (entries.length === 0
           ? settingsCard(
               h,
               h.p
@@ -1541,9 +1579,8 @@ const SettingsKeysTab = Html.component({
                             `${item.start}… · ${formatShortDate(DateTime.toEpochMillis(item.createdAt))}`,
                           ),
                       ),
-                    revoked
-                      ? undefined
-                      : confirming
+                    !revoked &&
+                      (confirming
                         ? h.div.class("flex shrink-0 items-center gap-1").children(
                             Button(h, {
                               variant: "destructive",
@@ -1562,10 +1599,10 @@ const SettingsKeysTab = Html.component({
                             variant: "ghost",
                             size: "pill-compact",
                             onPress: KeysTabMsg.RequestedRevokeKey({ keyId: rawKeyId }),
-                          }).children(t("settings.keys.revoke")),
+                          }).children(t("settings.keys.revoke"))),
                   );
               }),
-            ),
+            )),
     );
   },
 });
@@ -1627,12 +1664,15 @@ const SettingsWebhooksTab = Html.component({
   }),
   update: {
     WebhookUrlChanged: ($, { value }) => $.evolve({ webhookUrlDraft: value }),
+
     WebhookDescChanged: ($, { value }) => $.evolve({ webhookDescDraft: value }),
+
     ToggledWebhookEvent: ($, { eventType }) =>
       $.evolve({
         webhookEventsDraft: (cur) =>
           cur.includes(eventType) ? cur.filter((item) => item !== eventType) : [...cur, eventType],
       }),
+
     SubmittedCreateWebhook: ($) => {
       if ($.model.creatingWebhook) {
         return $.model;
@@ -1670,6 +1710,7 @@ const SettingsWebhooksTab = Html.component({
         ),
       );
     },
+
     WebhookCreated: ($, { secret, error, denial }) => {
       if (secret !== null) {
         return $.evolve({
@@ -1685,13 +1726,16 @@ const SettingsWebhooksTab = Html.component({
       }
       return error === null ? base : base.send(ToastProvider, toastError("settings-error", error));
     },
+
     DismissedWebhookSecret: ($) => $.evolve({ revealedWebhookSecret: null }),
+
     RequestedSendTestWebhook: ($, { endpointId }) =>
       $.run(
         NewWebhookTestEventIdCommand.make({}).pipe(
           Command.map((eventId) => WebhooksTabMsg.PreparedTestEventId({ endpointId, eventId })),
         ),
       ),
+
     PreparedTestEventId: ($, { endpointId, eventId }) =>
       $.run(
         matchSettingsCommand(
@@ -1702,8 +1746,11 @@ const SettingsWebhooksTab = Html.component({
           t("settings.webhooks.testSent"),
         ),
       ),
+
     RequestedDeleteWebhook: ($, { endpointId }) => $.evolve({ confirmDeleteWebhookId: endpointId }),
+
     CancelledDeleteWebhook: ($) => $.evolve({ confirmDeleteWebhookId: null }),
+
     ConfirmedDeleteWebhook: ($, { endpointId }) =>
       $.evolve({ confirmDeleteWebhookId: null }).run(
         matchSettingsCommand(
@@ -1713,6 +1760,7 @@ const SettingsWebhooksTab = Html.component({
           (outcome) => WebhooksTabMsg.MutationSettled(outcome),
         ),
       ),
+
     MutationSettled: ($, outcome) => {
       if (outcome.denial !== null) {
         return $.emit(SettingsTabEvents.DenialDetected({ tag: outcome.denial }));
@@ -1720,6 +1768,7 @@ const SettingsWebhooksTab = Html.component({
       const toastMsg = outcomeToastMessage(outcome);
       return toastMsg === null ? $.model : $.send(ToastProvider, toastMsg);
     },
+
     DetectedDenial: ($, { tag }) => $.emit(SettingsTabEvents.DenialDetected({ tag })),
   },
   view: (h, model) => {
@@ -1734,124 +1783,118 @@ const SettingsWebhooksTab = Html.component({
     );
 
     return h.div.class("flex flex-col gap-6").children(
-      forbidden
-        ? settingsCard(
-            h,
-            h.p
-              .class("m-0 px-4 py-3.5 text-xs text-ink-secondary")
-              .children(t("settings.error.permission")),
-          )
-        : undefined,
-      model.revealedWebhookSecret === null
-        ? undefined
-        : Alert(h, {
-            variant: "info",
-            role: "none",
-            class: "flex-col items-stretch gap-2 rounded-canvas border border-brand p-4 text-xs",
-          })
-            .key("revealed-webhook-secret")
-            .children(
-              h.span
-                .attrs({ role: "status", "aria-live": "polite" })
-                .class("font-medium text-brand-soft-foreground")
-                .children(t("settings.webhooks.secretBanner")),
-              h.code
-                .class(
-                  "break-all rounded-control bg-canvas px-2.5 py-1.5 font-mono text-xs text-ink-primary",
-                )
-                .children(Redacted.value(model.revealedWebhookSecret)),
-              Button(h, {
-                variant: "pill",
-                size: "pill",
-                class: "self-start text-ink-primary",
-                onPress: WebhooksTabMsg.DismissedWebhookSecret(),
-              }).children(t("settings.keys.dismissSecret")),
-            ),
-      forbidden
-        ? undefined
-        : settingsCard(
-            h,
-            h.form
-              .attrs({ novalidate: "" })
-              .class("flex flex-col gap-3.5 p-4")
-              .on("submit", WebhooksTabMsg.SubmittedCreateWebhook(), { preventDefault: true })
-              .children(
-                h.div.class("flex flex-col gap-1").children(
-                  h.label
-                    .attrs({ for: "settings-webhook-url" })
-                    .class("text-xs font-medium text-ink-secondary")
-                    .children(t("settings.webhooks.urlLabel")),
-                  Input(h, {
-                    element: h.input.attrs({
-                      id: "settings-webhook-url",
-                      type: "url",
-                      placeholder: t("settings.webhooks.urlPlaceholder"),
-                    }),
-                    props: { value: model.webhookUrlDraft, disabled: model.creatingWebhook },
-                    onUpdate: ({ value }) => WebhooksTabMsg.WebhookUrlChanged({ value }),
-                  }),
-                ),
-                h.div.class("flex flex-col gap-1").children(
-                  h.label
-                    .attrs({ for: "settings-webhook-desc" })
-                    .class("text-xs font-medium text-ink-secondary")
-                    .children(t("settings.webhooks.descriptionLabel")),
-                  Input(h, {
-                    element: h.input.attrs({
-                      id: "settings-webhook-desc",
-                      type: "text",
-                      placeholder: t("settings.webhooks.descriptionPlaceholder"),
-                    }),
-                    props: { value: model.webhookDescDraft, disabled: model.creatingWebhook },
-                    onUpdate: ({ value }) => WebhooksTabMsg.WebhookDescChanged({ value }),
-                  }),
-                ),
-                h.div.class("flex flex-col gap-1.5").children(
-                  h.span
-                    .id("settings-webhook-events-label")
-                    .class("text-xs font-medium text-ink-secondary")
-                    .children(t("settings.webhooks.eventsLabel")),
-                  h.div
-                    .attrs({
-                      role: "group",
-                      "aria-labelledby": "settings-webhook-events-label",
-                    })
-                    .class("flex flex-wrap gap-1.5")
-                    .children(
-                      ...commonWebhookEvents.map((ev) => {
-                        const active = model.webhookEventsDraft.includes(ev);
-                        return Toggle(h, {
-                          variant: "outline",
-                          size: "xs",
-                          class: "rounded-full text-[11px]",
-                          props: { pressed: active, disabled: model.creatingWebhook },
-                          onToggle: () => WebhooksTabMsg.ToggledWebhookEvent({ eventType: ev }),
-                        })
-                          .key(`wh-ev-${ev}`)
-                          .children(
-                            active
-                              ? icon(h, Check, { class: "size-3 text-brand-soft-foreground" })
-                              : undefined,
-                            ev,
-                          );
-                      }),
-                    ),
-                ),
-                Button(h, {
-                  variant: "default",
-                  size: "sm",
-                  class: "self-start",
-                  loading: model.creatingWebhook,
-                  props: { type: "submit" },
-                }).children(
-                  icon(h, Webhook, { class: "size-3.5" }),
-                  t("settings.webhooks.createButton"),
-                ),
-              ),
+      forbidden &&
+        settingsCard(
+          h,
+          h.p
+            .class("m-0 px-4 py-3.5 text-xs text-ink-secondary")
+            .children(t("settings.error.permission")),
+        ),
+      model.revealedWebhookSecret !== null &&
+        Alert(h, {
+          variant: "info",
+          role: "none",
+          class: "flex-col items-stretch gap-2 rounded-canvas border border-brand p-4 text-xs",
+        })
+          .key("revealed-webhook-secret")
+          .children(
+            h.span
+              .attrs({ role: "status", "aria-live": "polite" })
+              .class("font-medium text-brand-soft-foreground")
+              .children(t("settings.webhooks.secretBanner")),
+            h.code
+              .class(
+                "break-all rounded-control bg-canvas px-2.5 py-1.5 font-mono text-xs text-ink-primary",
+              )
+              .children(Redacted.value(model.revealedWebhookSecret)),
+            Button(h, {
+              variant: "pill",
+              size: "pill",
+              class: "self-start text-ink-primary",
+              onPress: WebhooksTabMsg.DismissedWebhookSecret(),
+            }).children(t("settings.keys.dismissSecret")),
           ),
-      forbidden
-        ? undefined
-        : entries.length === 0
+      !forbidden &&
+        settingsCard(
+          h,
+          h.form
+            .attrs({ novalidate: "" })
+            .class("flex flex-col gap-3.5 p-4")
+            .on("submit", WebhooksTabMsg.SubmittedCreateWebhook(), { preventDefault: true })
+            .children(
+              h.div.class("flex flex-col gap-1").children(
+                h.label
+                  .attrs({ for: "settings-webhook-url" })
+                  .class("text-xs font-medium text-ink-secondary")
+                  .children(t("settings.webhooks.urlLabel")),
+                Input(h, {
+                  element: h.input.attrs({
+                    id: "settings-webhook-url",
+                    type: "url",
+                    placeholder: t("settings.webhooks.urlPlaceholder"),
+                  }),
+                  props: { value: model.webhookUrlDraft, disabled: model.creatingWebhook },
+                  onUpdate: ({ value }) => WebhooksTabMsg.WebhookUrlChanged({ value }),
+                }),
+              ),
+              h.div.class("flex flex-col gap-1").children(
+                h.label
+                  .attrs({ for: "settings-webhook-desc" })
+                  .class("text-xs font-medium text-ink-secondary")
+                  .children(t("settings.webhooks.descriptionLabel")),
+                Input(h, {
+                  element: h.input.attrs({
+                    id: "settings-webhook-desc",
+                    type: "text",
+                    placeholder: t("settings.webhooks.descriptionPlaceholder"),
+                  }),
+                  props: { value: model.webhookDescDraft, disabled: model.creatingWebhook },
+                  onUpdate: ({ value }) => WebhooksTabMsg.WebhookDescChanged({ value }),
+                }),
+              ),
+              h.div.class("flex flex-col gap-1.5").children(
+                h.span
+                  .id("settings-webhook-events-label")
+                  .class("text-xs font-medium text-ink-secondary")
+                  .children(t("settings.webhooks.eventsLabel")),
+                h.div
+                  .attrs({
+                    role: "group",
+                    "aria-labelledby": "settings-webhook-events-label",
+                  })
+                  .class("flex flex-wrap gap-1.5")
+                  .children(
+                    ...commonWebhookEvents.map((ev) => {
+                      const active = model.webhookEventsDraft.includes(ev);
+                      return Toggle(h, {
+                        variant: "outline",
+                        size: "xs",
+                        class: "rounded-full text-[11px]",
+                        props: { pressed: active, disabled: model.creatingWebhook },
+                        onToggle: () => WebhooksTabMsg.ToggledWebhookEvent({ eventType: ev }),
+                      })
+                        .key(`wh-ev-${ev}`)
+                        .children(
+                          active && icon(h, Check, { class: "size-3 text-brand-soft-foreground" }),
+                          ev,
+                        );
+                    }),
+                  ),
+              ),
+              Button(h, {
+                variant: "default",
+                size: "sm",
+                class: "self-start",
+                loading: model.creatingWebhook,
+                props: { type: "submit" },
+              }).children(
+                icon(h, Webhook, { class: "size-3.5" }),
+                t("settings.webhooks.createButton"),
+              ),
+            ),
+        ),
+      !forbidden &&
+        (entries.length === 0
           ? settingsCard(
               h,
               h.p
@@ -1884,11 +1927,8 @@ const SettingsWebhooksTab = Html.component({
                                   : t("settings.webhooks.disabled", { reason: ep.status.reason }),
                               ),
                             ),
-                          ep.description === ""
-                            ? undefined
-                            : h.span
-                                .class("break-words text-ink-tertiary")
-                                .children(ep.description),
+                          ep.description !== "" &&
+                            h.span.class("break-words text-ink-tertiary").children(ep.description),
                         ),
                       h.div.class("flex shrink-0 items-center gap-1.5").children(
                         Button(h, {
@@ -1937,7 +1977,7 @@ const SettingsWebhooksTab = Html.component({
                       ),
                   );
               }),
-            ),
+            )),
     );
   },
 });
@@ -1957,7 +1997,7 @@ const SettingsNotificationsTab = Html.component({
   name: "SettingsNotificationsTab",
   restore: false,
   props: Schema.Struct({ userId: UserId }),
-  model: Schema.Struct({}),
+  model: Schema.Null,
   message: NotificationsTabMsg,
   events: SettingsTabEvents,
   queries: {
@@ -1970,7 +2010,7 @@ const SettingsNotificationsTab = Html.component({
     },
   },
 }).make({
-  init: () => ({}),
+  init: () => null,
   update: {
     ToggledEveryPost: ($, { nextValue }) =>
       $.run(
@@ -1981,6 +2021,7 @@ const SettingsNotificationsTab = Html.component({
           (outcome) => NotificationsTabMsg.MutationSettled(outcome),
         ),
       ),
+
     ToggledEmail: ($, { category, nextValue }) =>
       $.run(
         matchSettingsCommand(
@@ -1990,6 +2031,7 @@ const SettingsNotificationsTab = Html.component({
           (outcome) => NotificationsTabMsg.MutationSettled(outcome),
         ),
       ),
+
     MutationSettled: ($, outcome) => {
       if (outcome.denial !== null) {
         return $.emit(SettingsTabEvents.DenialDetected({ tag: outcome.denial }));
@@ -1997,6 +2039,7 @@ const SettingsNotificationsTab = Html.component({
       const toastMsg = outcomeToastMessage(outcome);
       return toastMsg === null ? $.model : $.send(ToastProvider, toastMsg);
     },
+
     DetectedDenial: ($, { tag }) => $.emit(SettingsTabEvents.DenialDetected({ tag })),
   },
   view: (h) => {
@@ -2053,7 +2096,7 @@ const SettingsBillingStanding = Html.component({
   name: "SettingsBillingStanding",
   restore: false,
   props: Schema.Struct({ workspaceId: WorkspaceId }),
-  model: Schema.Struct({}),
+  model: Schema.Null,
   message: BillingTabMsg,
   events: SettingsTabEvents,
   queries: {
@@ -2065,7 +2108,7 @@ const SettingsBillingStanding = Html.component({
     },
   },
 }).make({
-  init: () => ({}),
+  init: () => null,
   update: {
     DetectedDenial: ($, { tag }) => $.emit(SettingsTabEvents.DenialDetected({ tag })),
   },
@@ -2128,7 +2171,7 @@ const SettingsBillingTab = Html.component({
   name: "SettingsBillingTab",
   restore: false,
   props: Schema.Struct({ workspaceId: WorkspaceId }),
-  model: Schema.Struct({}),
+  model: Schema.Null,
   message: BillingTabMsg,
   events: SettingsTabEvents,
   queries: {
@@ -2146,7 +2189,7 @@ const SettingsBillingTab = Html.component({
     },
   },
 }).make({
-  init: () => ({}),
+  init: () => null,
   update: {
     DetectedDenial: ($, { tag }) => $.emit(SettingsTabEvents.DenialDetected({ tag })),
   },
@@ -2164,50 +2207,57 @@ const SettingsBillingTab = Html.component({
       billed.customerId !== null &&
       billed.customerId !== h.props.workspaceId;
 
-    return h.div.class("flex flex-col gap-6").children(
-      prices?._tag === "Unmetered"
-        ? settingsCard(
-            h,
-            h.p
-              .class("m-0 px-4 py-3.5 text-xs text-ink-secondary")
-              .children(t("settings.billing.unmetered")),
-          )
-        : forbidden
-          ? settingsCard(
-              h,
-              h.p
-                .class("m-0 px-4 py-3.5 text-xs text-ink-secondary")
-                .children(t("settings.error.permission")),
-            )
-          : loadFailed
-            ? Alert(h, {
-                variant: "danger",
-                role: "alert",
-                class: "rounded-canvas border-0 px-4 py-3.5 text-xs",
-              }).children(t("settings.billing.loadError"))
-            : billedElsewhere
-              ? settingsCard(
-                  h,
-                  h.p
-                    .class("m-0 px-4 py-3.5 text-xs text-ink-secondary")
-                    .children(t("settings.billing.billedToOther")),
-                )
-              : prices === undefined || billedSnap === undefined
-                ? settingsCard(
-                    h,
-                    h.p
-                      .class("m-0 px-4 py-3.5 text-xs text-ink-tertiary")
-                      .children(t("settings.billing.loading")),
-                  )
-                : SettingsBillingStanding(h, {
-                    key: `billing-standing-${h.props.workspaceId}`,
-                    props: { workspaceId: h.props.workspaceId },
-                    onEmit: {
-                      WorkspaceUpdated: () => undefined,
-                      DenialDetected: ({ tag }) => BillingTabMsg.DetectedDenial({ tag }),
-                    },
-                  }),
-    );
+    const renderBillingContent = () => {
+      if (prices?._tag === "Unmetered") {
+        return settingsCard(
+          h,
+          h.p
+            .class("m-0 px-4 py-3.5 text-xs text-ink-secondary")
+            .children(t("settings.billing.unmetered")),
+        );
+      }
+      if (forbidden) {
+        return settingsCard(
+          h,
+          h.p
+            .class("m-0 px-4 py-3.5 text-xs text-ink-secondary")
+            .children(t("settings.error.permission")),
+        );
+      }
+      if (loadFailed) {
+        return Alert(h, {
+          variant: "danger",
+          role: "alert",
+          class: "rounded-canvas border-0 px-4 py-3.5 text-xs",
+        }).children(t("settings.billing.loadError"));
+      }
+      if (billedElsewhere) {
+        return settingsCard(
+          h,
+          h.p
+            .class("m-0 px-4 py-3.5 text-xs text-ink-secondary")
+            .children(t("settings.billing.billedToOther")),
+        );
+      }
+      if (prices === undefined || billedSnap === undefined) {
+        return settingsCard(
+          h,
+          h.p
+            .class("m-0 px-4 py-3.5 text-xs text-ink-tertiary")
+            .children(t("settings.billing.loading")),
+        );
+      }
+      return SettingsBillingStanding(h, {
+        key: `billing-standing-${h.props.workspaceId}`,
+        props: { workspaceId: h.props.workspaceId },
+        onEmit: {
+          WorkspaceUpdated: () => undefined,
+          DenialDetected: ({ tag }) => BillingTabMsg.DetectedDenial({ tag }),
+        },
+      });
+    };
+
+    return h.div.class("flex flex-col gap-6").children(renderBillingContent());
   },
 });
 
@@ -2282,17 +2332,22 @@ export const SettingsScreen = Html.component({
             searchQuery: "",
           });
     },
+
     MediaChanged: ($, { isDesktop }) =>
       $.model.isDesktop === isDesktop ? $.model : $.evolve({ isDesktop }),
+
     DismissedShellChrome: ($) =>
       $.send(ShellUiProvider, ShellUiMessage.PeekSidebarDismissed()).send(
         ShellUiProvider,
         ShellUiMessage.SetMobileDrawerOpen({ open: false }),
       ),
+
     SkippedToMain: ($) =>
       $.run(HtmlCommand.Focus.make({ ref: SettingsMainRef }).pipe(Command.asNoop)),
+
     BackToApp: ($) =>
       $.run(Router.push(AppRoute, sectionRoute($.props.workspace, "posts")).pipe(Command.asNoop)),
+
     SelectedTab: ($, { tab, clearSearch }) => {
       const navCmd = Router.replace(
         AppRoute,
@@ -2309,7 +2364,9 @@ export const SettingsScreen = Html.component({
         ? next.run(navCmd, HtmlCommand.Focus.make({ ref: SettingsMainRef }).pipe(Command.asNoop))
         : next.run(navCmd);
     },
+
     SearchChanged: ($, { value }) => $.evolve({ searchQuery: value }),
+
     SearchSubmitted: ($) => {
       if ($.model.searchQuery.trim() === "") {
         return $.model;
@@ -2332,13 +2389,16 @@ export const SettingsScreen = Html.component({
         HtmlCommand.Focus.make({ ref: SettingsMainRef }).pipe(Command.asNoop),
       );
     },
+
     SearchCleared: ($) =>
       $.model.searchQuery === ""
         ? $.model
         : $.evolve({ searchQuery: "" }).run(
             HtmlCommand.Focus.make({ ref: SettingsSearchInputRef }).pipe(Command.asNoop),
           ),
+
     WorkspaceUpdated: ($) => $.emit(SettingsScreenEvents.WorkspaceUpdated()),
+
     DetectedDenial: ($, { tag }) => {
       if (tag === "SecondStepRequired") {
         return $.send(ToastProvider, toastError("settings-2fa", t("common.secondStepRequired")));
@@ -2368,14 +2428,15 @@ export const SettingsScreen = Html.component({
         SettingsScreenMsg.DetectedDenial({ tag }),
     };
 
-    const renderTabBody = (tabId: SettingsTab) => {
-      switch (tabId) {
-        case "preferences":
-          return SettingsPreferencesTab(h, {
+    const renderTabBody = (tabId: SettingsTab) =>
+      Match.value(tabId).pipe(
+        Match.when("preferences", () =>
+          SettingsPreferencesTab(h, {
             key: `settings-preferences-${h.props.workspaceId}`,
-          });
-        case "general":
-          return SettingsGeneralTab(h, {
+          }),
+        ),
+        Match.when("general", () =>
+          SettingsGeneralTab(h, {
             key: `settings-general-${h.props.workspaceId}`,
             props: {
               workspace: h.props.workspace,
@@ -2383,39 +2444,45 @@ export const SettingsScreen = Html.component({
               workspaceName: h.props.workspaceName,
             },
             onEmit: tabEvents,
-          });
-        case "members":
-          return SettingsMembersTab(h, {
+          }),
+        ),
+        Match.when("members", () =>
+          SettingsMembersTab(h, {
             key: `settings-members-${h.props.workspaceId}`,
             props: { workspaceId: h.props.workspaceId },
             onEmit: tabEvents,
-          });
-        case "keys":
-          return SettingsKeysTab(h, {
+          }),
+        ),
+        Match.when("keys", () =>
+          SettingsKeysTab(h, {
             key: `settings-keys-${h.props.workspaceId}`,
             props: { workspaceId: h.props.workspaceId },
             onEmit: tabEvents,
-          });
-        case "webhooks":
-          return SettingsWebhooksTab(h, {
+          }),
+        ),
+        Match.when("webhooks", () =>
+          SettingsWebhooksTab(h, {
             key: `settings-webhooks-${h.props.workspaceId}`,
             props: { workspaceId: h.props.workspaceId },
             onEmit: tabEvents,
-          });
-        case "notifications":
-          return SettingsNotificationsTab(h, {
+          }),
+        ),
+        Match.when("notifications", () =>
+          SettingsNotificationsTab(h, {
             key: `settings-notifications-${h.props.userId}`,
             props: { userId: h.props.userId },
             onEmit: tabEvents,
-          });
-        case "billing":
-          return SettingsBillingTab(h, {
+          }),
+        ),
+        Match.when("billing", () =>
+          SettingsBillingTab(h, {
             key: `settings-billing-${h.props.workspaceId}`,
             props: { workspaceId: h.props.workspaceId },
             onEmit: tabEvents,
-          });
-      }
-    };
+          }),
+        ),
+        Match.exhaustive,
+      );
 
     const activeSpec = settingsTabById[model.activeTab];
     const hasSearchInput = model.searchQuery !== "";
@@ -2516,16 +2583,15 @@ export const SettingsScreen = Html.component({
                           class:
                             "rounded-full pr-8 pl-7 text-xs sidebar:h-7 [&::-webkit-search-cancel-button]:hidden",
                         }),
-                        hasSearchInput
-                          ? Button(h, {
-                              variant: "pill-ghost",
-                              size: "icon-xs",
-                              class: "absolute right-0.5",
-                              onPress: SettingsScreenMsg.SearchCleared(),
-                            })
-                              .attr("aria-label", t("settings.searchClear"))
-                              .children(icon(h, X, { class: "size-3" }))
-                          : undefined,
+                        hasSearchInput &&
+                          Button(h, {
+                            variant: "pill-ghost",
+                            size: "icon-xs",
+                            class: "absolute right-0.5",
+                            onPress: SettingsScreenMsg.SearchCleared(),
+                          })
+                            .attr("aria-label", t("settings.searchClear"))
+                            .children(icon(h, X, { class: "size-3" })),
                       ),
                   ),
                 // Keep live status node mounted so screen readers reliably announce empty search results
@@ -2533,66 +2599,66 @@ export const SettingsScreen = Html.component({
                   .attrs({ role: "status", "aria-live": "polite", "aria-atomic": "true" })
                   .class(
                     cn(
-                      "m-0 text-xs text-ink-tertiary",
-                      isSearchEmpty ? "px-5 pb-2.5 sidebar:px-4 sidebar:py-2" : "sr-only",
+                      "text-ink-tertiary m-0 text-xs",
+                      isSearchEmpty ? "sidebar:px-4 sidebar:py-2 px-5 pb-2.5" : "sr-only",
                     ),
                   )
-                  .children(isSearchEmpty ? t("settings.searchEmpty") : undefined),
+                  .children(isSearchEmpty && t("settings.searchEmpty")),
                 // Search results view (when filtering with matches)
-                isSearching && matchedTabs.length > 0
-                  ? h.div
-                      .attrs({
-                        role: "region",
-                        "aria-label": t("settings.searchResults"),
-                      })
-                      .class(
-                        "flex flex-row gap-1 overflow-x-auto px-3 pt-1 pb-2.5 " +
-                          "sidebar:flex-1 sidebar:flex-col sidebar:overflow-y-auto sidebar:px-2 sidebar:py-1",
-                      )
-                      .children(
-                        ...matchedTabs.map((spec) =>
-                          h.button
-                            .key(`settings-search-${spec.id}`)
-                            .attrs({
-                              type: "button",
-                              "aria-current": model.activeTab === spec.id ? "page" : undefined,
-                            })
-                            .class(
-                              cn(
-                                "flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-control px-2 py-1.5 text-left " +
-                                  "transition-[background-color,color] duration-120 sidebar:h-auto sidebar:w-full",
-                                model.activeTab === spec.id
-                                  ? "bg-surface-active font-medium text-ink-primary"
-                                  : "text-ink-secondary hover:bg-surface-active/60 hover:text-ink-primary",
-                              ),
-                            )
-                            .on(
-                              "click",
-                              SettingsScreenMsg.SelectedTab({
-                                tab: spec.id,
-                                clearSearch: true,
-                              }),
-                            )
-                            .children(
-                              icon(h, spec.iconNode, {
-                                class: "size-3.5 shrink-0 text-ink-tertiary",
-                              }),
-                              h.div
-                                .class("flex min-w-0 flex-col")
-                                .children(
-                                  h.span
-                                    .class("truncate text-[13px] leading-tight")
-                                    .children(t(spec.labelKey)),
-                                  h.span
-                                    .class(
-                                      "hidden truncate text-[11px] leading-tight text-ink-tertiary sidebar:block",
-                                    )
-                                    .children(t(spec.descriptionKey)),
-                                ),
+                isSearching &&
+                  matchedTabs.length > 0 &&
+                  h.div
+                    .attrs({
+                      role: "region",
+                      "aria-label": t("settings.searchResults"),
+                    })
+                    .class(
+                      "flex flex-row gap-1 overflow-x-auto px-3 pt-1 pb-2.5 " +
+                        "sidebar:flex-1 sidebar:flex-col sidebar:overflow-y-auto sidebar:px-2 sidebar:py-1",
+                    )
+                    .children(
+                      ...matchedTabs.map((spec) =>
+                        h.button
+                          .key(`settings-search-${spec.id}`)
+                          .attrs({
+                            type: "button",
+                            "aria-current": model.activeTab === spec.id ? "page" : undefined,
+                          })
+                          .class(
+                            cn(
+                              "rounded-control flex h-8 shrink-0 cursor-pointer items-center gap-2 px-2 py-1.5 text-left " +
+                                "sidebar:h-auto sidebar:w-full transition-[background-color,color] duration-120",
+                              model.activeTab === spec.id
+                                ? "bg-surface-active text-ink-primary font-medium"
+                                : "text-ink-secondary hover:bg-surface-active/60 hover:text-ink-primary",
                             ),
-                        ),
-                      )
-                  : undefined,
+                          )
+                          .on(
+                            "click",
+                            SettingsScreenMsg.SelectedTab({
+                              tab: spec.id,
+                              clearSearch: true,
+                            }),
+                          )
+                          .children(
+                            icon(h, spec.iconNode, {
+                              class: "size-3.5 shrink-0 text-ink-tertiary",
+                            }),
+                            h.div
+                              .class("flex min-w-0 flex-col")
+                              .children(
+                                h.span
+                                  .class("truncate text-[13px] leading-tight")
+                                  .children(t(spec.labelKey)),
+                                h.span
+                                  .class(
+                                    "hidden truncate text-[11px] leading-tight text-ink-tertiary sidebar:block",
+                                  )
+                                  .children(t(spec.descriptionKey)),
+                              ),
+                          ),
+                      ),
+                    ),
                 // Full grouped Settings tablist (kept in DOM while searching so panel aria-labelledby stays valid)
                 tabParts
                   .list(
@@ -2643,7 +2709,7 @@ export const SettingsScreen = Html.component({
                               .children(
                                 icon(h, tab.iconNode, {
                                   class: cn(
-                                    "hidden size-3.5 shrink-0 sidebar:inline-block",
+                                    "sidebar:inline-block hidden size-3.5 shrink-0",
                                     model.activeTab === tab.id
                                       ? "text-ink-primary"
                                       : "text-ink-tertiary",

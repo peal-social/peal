@@ -1,3 +1,4 @@
+import { Record } from "effect";
 import type { Schema } from "effect";
 
 // What may leave the site, the docs and the blog for PostHog: the SDK's
@@ -9,7 +10,7 @@ import type { Schema } from "effect";
 export type PropertyValue = Schema.Json;
 
 /** An event's properties, by key. */
-export type EventProperties = Record<string, PropertyValue>;
+export type EventProperties = globalThis.Record<string, PropertyValue>;
 
 /** An event as the SDK hands it to `before_send`. */
 export interface SiteEvent {
@@ -143,7 +144,7 @@ const campaignKeys = ["utm_source", "utm_medium", "utm_campaign"] as const;
 const campaignValue = /^[a-z0-9_.-]{1,64}$/u;
 
 /** The campaign labels of the page's query that pass, lower-cased. */
-export const campaignOf = (search: string): Record<string, string> => {
+export const campaignOf = (search: string): globalThis.Record<string, string> => {
   const query = new URLSearchParams(search);
 
   return Object.fromEntries(
@@ -183,10 +184,9 @@ export const sanitized = (
 
   const counted = event.properties["$cookieless_mode"] === true;
 
-  const kept = Object.fromEntries(
-    Object.entries(event.properties).filter(
-      ([key]) => keptProperties.has(key) || (counted && hashedProperties.has(key)),
-    ),
+  const kept = Record.filter(
+    event.properties,
+    (_value, key) => keptProperties.has(key) || (counted && hashedProperties.has(key)),
   );
 
   const referringDomain = referringDomainOf(page.referrer, page.host);

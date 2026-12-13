@@ -74,10 +74,15 @@ export const ConnectMenuIsland = Html.component({
   init: () => ({ copied: false, open: false }),
   update: {
     Close: ($) => $.evolve({ open: false }),
+
     Copied: ($) => $.evolve({ copied: true }).run(ResetCopyCmd.make()),
+
     CopyFailed: ($) => $.model,
+
     CopyRequested: ($, { prompt }) => $.run(CopyPromptCmd.make({ prompt })),
+
     CopyReset: ($) => $.evolve({ copied: false }),
+
     Open: ($) => $.evolve({ open: true }),
   },
   view: (h, model) => {
@@ -168,29 +173,27 @@ export const ConnectMenuIsland = Html.component({
                             icon(h, ArrowUpRight, "text-muted-foreground size-4 shrink-0"),
                           ),
                       ),
-                      setup === undefined
-                        ? null
-                        : h.div.attr("role", "separator").class("bg-border my-1 h-px"),
-                      setup === undefined
-                        ? null
-                        : h.button
-                            .attrs({ role: "menuitem", type: "button" })
-                            .class(
-                              "hover:bg-accent focus-visible:bg-accent flex w-full cursor-pointer items-center gap-2.5 rounded-[6px] px-2 py-1.5 text-start text-sm font-medium outline-none",
-                            )
-                            .on("click", () =>
-                              ConnectMenuMsg.CopyRequested({
-                                prompt: setup.prompt,
-                              }),
-                            )
-                            .children(
-                              h.span
-                                .class(
-                                  "text-muted-foreground flex size-7 shrink-0 items-center justify-center",
-                                )
-                                .children(icon(h, model.copied ? Check : Copy, "size-4 shrink-0")),
-                              h.span.children(model.copied ? setup.copied : setup.label),
-                            ),
+                      setup !== undefined &&
+                        h.div.attr("role", "separator").class("bg-border my-1 h-px"),
+                      setup !== undefined &&
+                        h.button
+                          .attrs({ role: "menuitem", type: "button" })
+                          .class(
+                            "hover:bg-accent focus-visible:bg-accent flex w-full cursor-pointer items-center gap-2.5 rounded-[6px] px-2 py-1.5 text-start text-sm font-medium outline-none",
+                          )
+                          .on("click", () =>
+                            ConnectMenuMsg.CopyRequested({
+                              prompt: setup.prompt,
+                            }),
+                          )
+                          .children(
+                            h.span
+                              .class(
+                                "text-muted-foreground flex size-7 shrink-0 items-center justify-center",
+                              )
+                              .children(icon(h, model.copied ? Check : Copy, "size-4 shrink-0")),
+                            h.span.children(model.copied ? setup.copied : setup.label),
+                          ),
                     ),
                 ),
               ) ?? null,

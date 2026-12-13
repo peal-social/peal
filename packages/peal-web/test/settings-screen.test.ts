@@ -29,6 +29,22 @@ const wsId = Schema.decodeSync(WorkspaceId)("ws-settings");
 const userId = Schema.decodeSync(UserId)("user-owner");
 const teammateId = Schema.decodeSync(UserId)("user-teammate");
 
+const requestUrlOf = (input: Parameters<typeof fetch>[0]): string => {
+  if (Schema.is(Schema.String)(input)) return input;
+  if (input instanceof URL) return input.href;
+  return input.url;
+};
+
+interface MockApiKeyEntry {
+  readonly name: string;
+  readonly start: string;
+  readonly permissions: ReadonlyArray<string>;
+  readonly makerId: UserId;
+  readonly createdAt: DateTime.Utc;
+  readonly expiresAt: DateTime.Utc | null;
+  readonly revokedAt: DateTime.Utc | null;
+}
+
 const makeSignedInAuthLayer = () =>
   Layer.mergeAll(
     OfflineAuthCommandsLayer,
@@ -76,18 +92,7 @@ describe("SettingsScreen live tabs (General, Members, API keys, Webhooks, Notifi
         const createdWebhookRequests: Array<string> = [];
 
         const epId = EndpointId.make("ep-prod-1");
-        let keysMap: Record<
-          string,
-          {
-            readonly name: string;
-            readonly start: string;
-            readonly permissions: ReadonlyArray<string>;
-            readonly makerId: UserId;
-            readonly createdAt: DateTime.Utc;
-            readonly expiresAt: DateTime.Utc | null;
-            readonly revokedAt: DateTime.Utc | null;
-          }
-        > = {};
+        const keysMap = new Map<string, MockApiKeyEntry>();
 
         const currentBelonging = (): Belonging => ({
           workspaceId: wsId,
@@ -98,8 +103,7 @@ describe("SettingsScreen live tabs (General, Members, API keys, Webhooks, Notifi
         });
 
         const fetchImpl: typeof fetch = async (input, init) => {
-          const url =
-            typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+          const url = requestUrlOf(input);
           const headers = new Headers(init?.headers);
           if (url === "/api/workspace/members") {
             directoryRequests += 1;
@@ -127,23 +131,21 @@ describe("SettingsScreen live tabs (General, Members, API keys, Webhooks, Notifi
           }
           if (url === "/api/keys") {
             createdKeyRequests.push(headers.get("peal-workspace") ?? "");
-            const rawBody = typeof init?.body === "string" ? init.body : "{}";
+            const rawBody = Schema.is(Schema.String)(init?.body) ? init.body : "{}";
             const payload = JSON.parse(rawBody) as {
               readonly name?: string;
               readonly permissions?: ReadonlyArray<string>;
             };
             createdKeyPermissions.push(payload.permissions ?? []);
-            keysMap = {
-              key_synthetic01: {
-                name: payload.name ?? "CI Runner",
-                start: "peal_live_abc",
-                permissions: payload.permissions ?? [],
-                makerId: userId,
-                createdAt: when,
-                expiresAt: null,
-                revokedAt: null,
-              },
-            };
+            keysMap.set("key_synthetic01", {
+              name: payload.name ?? "CI Runner",
+              start: "peal_live_abc",
+              permissions: payload.permissions ?? [],
+              makerId: userId,
+              createdAt: when,
+              expiresAt: null,
+              revokedAt: null,
+            });
             return new Response(
               JSON.stringify({
                 keyId: "key_synthetic01",
@@ -194,7 +196,10 @@ describe("SettingsScreen live tabs (General, Members, API keys, Webhooks, Notifi
             Keys: {
               snapshot: () => {
                 keysReads += 1;
-                return Effect.succeed({ state: { keys: keysMap }, cursor: keysReads });
+                return Effect.succeed({
+                  state: { keys: Object.fromEntries(keysMap) },
+                  cursor: keysReads,
+                });
               },
               watch: () => Stream.never,
             },
@@ -246,9 +251,9 @@ describe("SettingsScreen live tabs (General, Members, API keys, Webhooks, Notifi
             },
             RevokeKey: (input: { readonly keyId: string }) => {
               revokedKeyId = input.keyId;
-              const existing = keysMap[input.keyId];
+              const existing = keysMap.get(input.keyId);
               if (existing !== undefined) {
-                keysMap = { ...keysMap, [input.keyId]: { ...existing, revokedAt: when } };
+                keysMap.set(input.keyId, { ...existing, revokedAt: when });
               }
               return Effect.succeed({
                 commandId: "cmd-revoke-key",
@@ -599,8 +604,7 @@ describe("SettingsScreen live tabs (General, Members, API keys, Webhooks, Notifi
         };
 
         const fetchImpl: typeof fetch = async (input) => {
-          const url =
-            typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+          const url = requestUrlOf(input);
           if (url === "/api/webhooks/endpoints") {
             return new Response(
               JSON.stringify({

@@ -1,3 +1,4 @@
+import { Match } from "effect";
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import {
@@ -155,7 +156,7 @@ export const uiMockWindow = <Msg>(
                   h.span
                     .class("text-foreground font-mono text-xs tabular-nums")
                     .children(row.value),
-                  row.chip === undefined ? null : uiMockChip(h, row.chip),
+                  row.chip !== undefined && uiMockChip(h, row.chip),
                 ),
             ),
         ),
@@ -183,9 +184,7 @@ export const uiSiteEyebrow = <Msg>(
     )
     .children(
       h.span.attr("aria-hidden", "true").children(slashes),
-      props.icon === undefined
-        ? null
-        : uiSiteIcon(h, props.icon, "text-foreground size-3.5 shrink-0"),
+      props.icon !== undefined && uiSiteIcon(h, props.icon, "text-foreground size-3.5 shrink-0"),
       h.span.children(props.label),
       h.span.attr("aria-hidden", "true").children(backslashes),
     );
@@ -215,10 +214,9 @@ export const uiSiteSectionHeadline = <Msg>(
     )
     .children(
       props.title.text,
-      props.title.muted === undefined ? null : " ",
-      props.title.muted === undefined
-        ? null
-        : h.span.class("text-muted-foreground").children(props.title.muted),
+      props.title.muted !== undefined && " ",
+      props.title.muted !== undefined &&
+        h.span.class("text-muted-foreground").children(props.title.muted),
     );
 
 export const uiSiteSectionOpener = <Msg>(
@@ -248,11 +246,10 @@ export const uiSiteSectionOpener = <Msg>(
             id: props.headingId,
             title: props.title,
           }),
-          props.lead === undefined
-            ? null
-            : h.p
-                .class("text-muted-foreground max-w-[40rem] text-base sm:text-lg")
-                .children(props.lead),
+          props.lead !== undefined &&
+            h.p
+              .class("text-muted-foreground max-w-[40rem] text-base sm:text-lg")
+              .children(props.lead),
         ),
       ),
   );
@@ -296,12 +293,11 @@ export const uiProductIntro = <Msg>(
               "text-muted-foreground max-w-[40rem] self-end text-base sm:text-lg lg:col-start-2 lg:row-span-2 lg:row-start-1",
             )
             .children(props.lead),
-          props.action === undefined
-            ? null
-            : h.a
-                .attr("href", props.action.href)
-                .class(buttonClasses("outline", "default", "w-fit gap-1.5 lg:col-start-1"))
-                .children(props.action.label, icon(h, ArrowRight, "size-4 shrink-0")),
+          props.action !== undefined &&
+            h.a
+              .attr("href", props.action.href)
+              .class(buttonClasses("outline", "default", "w-fit gap-1.5 lg:col-start-1"))
+              .children(props.action.label, icon(h, ArrowRight, "size-4 shrink-0")),
         ),
       ),
   );
@@ -408,11 +404,10 @@ const renderMockCards = <Msg>(h: Html.H<Msg>, cards: readonly AppMockCard[]) =>
             .class("border-border flex items-center justify-between gap-2 border-b px-3 py-2")
             .children(
               h.span.class("text-foreground text-[13px] font-semibold").children(card.title),
-              card.caption === undefined
-                ? null
-                : h.span
-                    .class("text-muted-foreground truncate font-mono text-[11px]")
-                    .children(card.caption),
+              card.caption !== undefined &&
+                h.span
+                  .class("text-muted-foreground truncate font-mono text-[11px]")
+                  .children(card.caption),
             ),
           h.ul.children(
             ...card.rows.map((row) =>
@@ -431,7 +426,7 @@ const renderMockCards = <Msg>(h: Html.H<Msg>, cards: readonly AppMockCard[]) =>
                       h.span
                         .class("text-muted-foreground font-mono text-[11px] tabular-nums")
                         .children(row.value),
-                      row.chip === undefined ? null : uiMockChip(h, row.chip),
+                      row.chip !== undefined && uiMockChip(h, row.chip),
                     ),
                 ),
             ),
@@ -478,11 +473,10 @@ export const uiAppMock = <Msg>(h: Html.H<Msg>, props: AppMockProps) =>
                 .key(group.label ?? "")
                 .class("flex flex-col gap-px")
                 .children(
-                  group.label === undefined
-                    ? null
-                    : h.span
-                        .class("text-muted-foreground px-2 pb-0.5 text-[11px]")
-                        .children(group.label),
+                  group.label !== undefined &&
+                    h.span
+                      .class("text-muted-foreground px-2 pb-0.5 text-[11px]")
+                      .children(group.label),
                   ...group.items.map((item) =>
                     h.span
                       .key(item.label)
@@ -518,14 +512,13 @@ export const uiAppMock = <Msg>(h: Html.H<Msg>, props: AppMockProps) =>
                 h.span
                   .class("flex min-w-0 flex-1 items-center gap-1.5 text-[13px]")
                   .children(
-                    props.section === undefined
-                      ? null
-                      : h.span
-                          .class("text-muted-foreground flex shrink-0 items-center gap-1.5")
-                          .children(
-                            props.section,
-                            h.span.class("text-muted-foreground/60").children("›"),
-                          ),
+                    props.section !== undefined &&
+                      h.span
+                        .class("text-muted-foreground flex shrink-0 items-center gap-1.5")
+                        .children(
+                          props.section,
+                          h.span.class("text-muted-foreground/60").children("›"),
+                        ),
                     h.span.class("text-foreground truncate font-medium").children(props.page),
                   ),
                 ...(props.actions ?? []).map((action) =>
@@ -706,14 +699,13 @@ const renderBentoCard = <Msg>(h: Html.H<Msg>, card: BentoCard, className?: strin
           " ",
           card.text,
         ),
-      card.link === undefined
-        ? null
-        : h.a
-            .attr("href", card.link.href)
-            .class(
-              "text-brand-text focus-visible:ring-ring/50 inline-flex w-fit items-center gap-1 rounded-[4px] text-sm font-medium outline-none hover:underline focus-visible:ring-3",
-            )
-            .children(card.link.label, icon(h, ChevronRight, "size-4 shrink-0")),
+      card.link !== undefined &&
+        h.a
+          .attr("href", card.link.href)
+          .class(
+            "text-brand-text focus-visible:ring-ring/50 inline-flex w-fit items-center gap-1 rounded-[4px] text-sm font-medium outline-none hover:underline focus-visible:ring-3",
+          )
+          .children(card.link.label, icon(h, ChevronRight, "size-4 shrink-0")),
     ),
     h.div
       .class("mt-auto")
@@ -795,14 +787,13 @@ export const uiProductRowMeta = <Msg>(h: Html.H<Msg>, row: ProductRow) =>
       .class("text-foreground flex items-center gap-2 text-[15px] font-semibold")
       .children(uiSiteIcon(h, row.icon, "size-4 shrink-0"), row.title),
     h.p.class("text-muted-foreground text-base leading-relaxed").children(row.text),
-    row.link === undefined
-      ? null
-      : h.a
-          .attr("href", row.link.href)
-          .class(
-            "text-brand-text focus-visible:ring-ring/50 inline-flex w-fit items-center gap-1 rounded-[4px] text-sm font-medium outline-none hover:underline focus-visible:ring-3",
-          )
-          .children(row.link.label, icon(h, ChevronRight, "size-4 shrink-0")),
+    row.link !== undefined &&
+      h.a
+        .attr("href", row.link.href)
+        .class(
+          "text-brand-text focus-visible:ring-ring/50 inline-flex w-fit items-center gap-1 rounded-[4px] text-sm font-medium outline-none hover:underline focus-visible:ring-3",
+        )
+        .children(row.link.label, icon(h, ChevronRight, "size-4 shrink-0")),
   );
 
 const renderRowTiles = <Msg>(
@@ -934,93 +925,78 @@ const renderRepositoryCard = <Msg>(
             uiSiteMark(h, illustration.mark),
             h.span.class("truncate").children(illustration.name),
           ),
-        illustration.stars === undefined
-          ? null
-          : h.span
-              .class(
-                "text-foreground inline-flex items-center gap-1 font-mono text-xs tabular-nums",
-              )
-              .children(
-                icon(h, Star, "size-3.5 shrink-0"),
-                illustration.stars,
-                h.span.class("sr-only").children(illustration.starsLabel),
-              ),
-      ),
-    illustration.pulls.length === 0
-      ? null
-      : h.div.children(
-          h.p
-            .class("text-muted-foreground px-4 pt-3 font-mono text-[11px] tracking-[0.04em]")
-            .children(illustration.pullsLabel),
-          h.ul.children(
-            ...illustration.pulls.map((pull) =>
-              h.li
-                .key(String(pull.number))
-                .class("border-border border-b last:border-b-0")
-                .children(
-                  h.a
-                    .attr("href", pull.href)
-                    .class(
-                      "hover:bg-accent focus-visible:ring-ring/50 flex items-start gap-2 px-4 py-2.5 text-[13px] outline-none focus-visible:ring-3 focus-visible:ring-inset",
-                    )
-                    .children(
-                      uiSiteIcon(h, "pull-request", "text-brand mt-0.5 size-3.5 shrink-0"),
-                      h.span
-                        .class("flex min-w-0 flex-col")
-                        .children(
-                          h.span.class("text-foreground").children(pull.title),
-                          h.span
-                            .class("text-muted-foreground font-mono text-[11px] tabular-nums")
-                            .children(`#${String(pull.number)}`),
-                        ),
-                    ),
-                ),
+        illustration.stars !== undefined &&
+          h.span
+            .class("text-foreground inline-flex items-center gap-1 font-mono text-xs tabular-nums")
+            .children(
+              icon(h, Star, "size-3.5 shrink-0"),
+              illustration.stars,
+              h.span.class("sr-only").children(illustration.starsLabel),
             ),
+      ),
+    illustration.pulls.length !== 0 &&
+      h.div.children(
+        h.p
+          .class("text-muted-foreground px-4 pt-3 font-mono text-[11px] tracking-[0.04em]")
+          .children(illustration.pullsLabel),
+        h.ul.children(
+          ...illustration.pulls.map((pull) =>
+            h.li
+              .key(String(pull.number))
+              .class("border-border border-b last:border-b-0")
+              .children(
+                h.a
+                  .attr("href", pull.href)
+                  .class(
+                    "hover:bg-accent focus-visible:ring-ring/50 flex items-start gap-2 px-4 py-2.5 text-[13px] outline-none focus-visible:ring-3 focus-visible:ring-inset",
+                  )
+                  .children(
+                    uiSiteIcon(h, "pull-request", "text-brand mt-0.5 size-3.5 shrink-0"),
+                    h.span
+                      .class("flex min-w-0 flex-col")
+                      .children(
+                        h.span.class("text-foreground").children(pull.title),
+                        h.span
+                          .class("text-muted-foreground font-mono text-[11px] tabular-nums")
+                          .children(`#${String(pull.number)}`),
+                      ),
+                  ),
+              ),
           ),
         ),
+      ),
   );
 
-const renderFeatureIllustration = <Msg>(h: Html.H<Msg>, illustration: FeatureIllustration) => {
-  switch (illustration.kind) {
-    case "window": {
-      return uiMockWindow(h, {
-        rows: illustration.rows,
-        url: illustration.url,
-      });
-    }
-
-    case "chips": {
-      return h.div
-        .attr("aria-hidden", "true")
-        .class("flex flex-wrap gap-1.5")
-        .children(...illustration.chips.map((chip) => uiMockChip(h, chip)));
-    }
-
-    case "pixel": {
-      return h.div
-        .attr("aria-hidden", "true")
-        .class(
-          "bg-surface-2 border-border relative flex h-36 items-center justify-center overflow-hidden rounded-xl border",
-        )
-        .children(
-          uiPixelFieldCss(h),
-          h.span
-            .class(
-              "bg-brand-tint text-brand-text border-border relative flex size-14 items-center justify-center rounded-xl border",
-            )
-            .children(uiSiteIcon(h, illustration.icon, "size-7")),
-        );
-    }
-
-    case "repository": {
-      return renderRepositoryCard(h, illustration);
-    }
-
-    default: {
-      return null;
-    }
-  }
-};
+const renderFeatureIllustration = <Msg>(h: Html.H<Msg>, illustration: FeatureIllustration) =>
+  Match.value(illustration).pipe(
+    Match.discriminatorsExhaustive("kind")({
+      chips: (item) =>
+        h.div
+          .attr("aria-hidden", "true")
+          .class("flex flex-wrap gap-1.5")
+          .children(...item.chips.map((chip) => uiMockChip(h, chip))),
+      pixel: (item) =>
+        h.div
+          .attr("aria-hidden", "true")
+          .class(
+            "bg-surface-2 border-border relative flex h-36 items-center justify-center overflow-hidden rounded-xl border",
+          )
+          .children(
+            uiPixelFieldCss(h),
+            h.span
+              .class(
+                "bg-brand-tint text-brand-text border-border relative flex size-14 items-center justify-center rounded-xl border",
+              )
+              .children(uiSiteIcon(h, item.icon, "size-7")),
+          ),
+      repository: (item) => renderRepositoryCard(h, item),
+      window: (item) =>
+        uiMockWindow(h, {
+          rows: item.rows,
+          url: item.url,
+        }),
+    }),
+  );
 
 const placeGridCells = (cells: readonly FeatureCellContent[]) => {
   let column = 0;
@@ -1074,20 +1050,18 @@ export const uiSiteFeatureGrid = <Msg>(
                   " ",
                   cell.text,
                 ),
-              cell.link === undefined
-                ? null
-                : h.a
-                    .attr("href", cell.link.href)
-                    .class(
-                      "text-brand-text focus-visible:ring-ring/50 inline-flex w-fit items-center gap-1 rounded-[4px] text-sm font-medium outline-none hover:underline focus-visible:ring-3",
-                    )
-                    .children(cell.link.label, icon(h, ChevronRight, "size-4 shrink-0")),
+              cell.link !== undefined &&
+                h.a
+                  .attr("href", cell.link.href)
+                  .class(
+                    "text-brand-text focus-visible:ring-ring/50 inline-flex w-fit items-center gap-1 rounded-[4px] text-sm font-medium outline-none hover:underline focus-visible:ring-3",
+                  )
+                  .children(cell.link.label, icon(h, ChevronRight, "size-4 shrink-0")),
             ),
-            cell.illustration === undefined
-              ? null
-              : h.div
-                  .class(wide ? "w-full max-w-md" : undefined)
-                  .children(renderFeatureIllustration(h, cell.illustration)),
+            cell.illustration !== undefined &&
+              h.div
+                .class(wide ? "w-full max-w-md" : undefined)
+                .children(renderFeatureIllustration(h, cell.illustration)),
           );
       }),
     );
@@ -1128,34 +1102,32 @@ export const uiSiteCtaBand = <Msg>(
                 .class("text-muted-foreground max-w-[40rem] text-base text-balance sm:text-lg")
                 .children(props.line),
               h.div.class("mt-4 flex flex-wrap items-center justify-center gap-3").children(
-                props.primary === undefined
-                  ? null
-                  : h.a
-                      .attrs(
-                        props.primary.measure === undefined
-                          ? { href: props.primary.href }
-                          : {
-                              "data-measure-cta": props.primary.measure,
-                              "data-measure-place": "closing",
-                              href: props.primary.href,
-                            },
-                      )
-                      .class(buttonClasses("default", "default"))
-                      .children(props.primary.label),
-                props.secondary === undefined
-                  ? null
-                  : h.a
-                      .attrs(
-                        props.secondary.measure === undefined
-                          ? { href: props.secondary.href }
-                          : {
-                              "data-measure-cta": props.secondary.measure,
-                              "data-measure-place": "closing",
-                              href: props.secondary.href,
-                            },
-                      )
-                      .class(buttonClasses("outline", "default"))
-                      .children(props.secondary.label),
+                props.primary !== undefined &&
+                  h.a
+                    .attrs(
+                      props.primary.measure === undefined
+                        ? { href: props.primary.href }
+                        : {
+                            "data-measure-cta": props.primary.measure,
+                            "data-measure-place": "closing",
+                            href: props.primary.href,
+                          },
+                    )
+                    .class(buttonClasses("default", "default"))
+                    .children(props.primary.label),
+                props.secondary !== undefined &&
+                  h.a
+                    .attrs(
+                      props.secondary.measure === undefined
+                        ? { href: props.secondary.href }
+                        : {
+                            "data-measure-cta": props.secondary.measure,
+                            "data-measure-place": "closing",
+                            href: props.secondary.href,
+                          },
+                    )
+                    .class(buttonClasses("outline", "default"))
+                    .children(props.secondary.label),
               ),
             ),
         ),

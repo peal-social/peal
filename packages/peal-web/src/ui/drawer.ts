@@ -25,7 +25,7 @@ export const DrawerBackdrop = <Msg>(
     h.div.class(
       cn(
         "fixed inset-0 z-50 bg-black/35 transition-opacity duration-[var(--peal-duration-normal)] ease-[var(--peal-ease-out)] " +
-          "dark:bg-black/55 data-[starting-style]:opacity-0 data-[ending-style]:opacity-0 data-[ending-style]:duration-[var(--peal-duration-fast)]",
+          "data-[ending-style]:opacity-0 data-[ending-style]:duration-[var(--peal-duration-fast)] data-[starting-style]:opacity-0 dark:bg-black/55",
         options.class,
       ),
     ),
@@ -79,7 +79,7 @@ export const DrawerPopup = <Msg>(
   drawer.popup(
     h.div.class(
       cn(
-        "relative flex flex-col overflow-hidden text-[13px] text-ink-primary shadow-palette outline-none " +
+        "text-ink-primary shadow-palette relative flex flex-col overflow-hidden text-[13px] outline-none " +
           "transition-[transform,translate] duration-[var(--peal-duration-layout)] ease-[var(--peal-ease-out)]",
         popupBySide[options.side ?? "right"],
         options.class,
@@ -89,5 +89,5 @@ export const DrawerPopup = <Msg>(
 
 export const DrawerTitle = <Msg>(h: Html.H<Msg>, drawer: DrawerParts, options: ClassOption = {}) =>
   drawer.title(
-    h.h2.class(cn("m-0 text-[14px] leading-snug font-medium text-ink-primary", options.class)),
+    h.h2.class(cn("text-ink-primary m-0 text-[14px] leading-snug font-medium", options.class)),
   );

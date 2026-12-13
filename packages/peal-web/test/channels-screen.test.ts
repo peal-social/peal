@@ -119,8 +119,14 @@ const sampleConnectPlatforms = [
   },
 ] as const;
 
-const requestUrlOf = (input: Parameters<typeof fetch>[0]): string =>
-  typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+const requestUrlOf = (input: Parameters<typeof fetch>[0]): string => {
+  if (Schema.is(Schema.String)(input)) return input;
+  if (input instanceof URL) return input.href;
+  return input.url;
+};
+
+const isSecretReconnectBody = Schema.is(Schema.Struct({ socialAccountId: Schema.String }));
+const isCallbackErrorBody = Schema.is(Schema.Struct({ error: Schema.String }));
 
 describe("peal-web live ChannelsScreen and ConnectCallbackScreen", () => {
   it.effect(
@@ -128,60 +134,72 @@ describe("peal-web live ChannelsScreen and ConnectCallbackScreen", () => {
     () =>
       Effect.gen(function* () {
         const accPending = Schema.decodeSync(SocialAccountId)("acc-pending");
-        let roster: Record<string, RosterEntry> = {
-          [accBsky]: {
-            platform: "bluesky",
-            login: null,
-            handle: "northstudio.bsky.social",
-            displayName: "North Studio Bluesky",
-            avatarUrl: null,
-            label: "Bluesky Main",
-            status: "active",
-            reconnectNeeded: false,
-            tokenExpiresAt: null,
-            tokenRenews: true,
-            connectedAt: DateTime.makeUnsafe("2026-12-01T10:00:00Z"),
-          },
-          [accIg]: {
-            platform: "instagram",
-            login: "instagramLogin",
-            handle: "northstudio",
-            displayName: "North Studio IG",
-            avatarUrl: null,
-            label: null,
-            status: "reconnectNeeded",
-            reconnectNeeded: true,
-            tokenExpiresAt: DateTime.makeUnsafe("2026-12-05T10:00:00Z"),
-            tokenRenews: false,
-            connectedAt: DateTime.makeUnsafe("2026-11-20T10:00:00Z"),
-          },
-          [accDiscord]: {
-            platform: "discord",
-            login: null,
-            handle: "#announcements",
-            displayName: "Discord Announcements",
-            avatarUrl: null,
-            label: "Community Webhook",
-            status: "disabled",
-            reconnectNeeded: false,
-            tokenExpiresAt: null,
-            tokenRenews: true,
-            connectedAt: DateTime.makeUnsafe("2026-11-10T10:00:00Z"),
-          },
-          [accPending]: {
-            platform: "x",
-            login: null,
-            handle: "northstudio_x",
-            displayName: "Pending X Account",
-            avatarUrl: null,
-            label: null,
-            status: "pending",
-            reconnectNeeded: false,
-            tokenExpiresAt: null,
-            tokenRenews: false,
-            connectedAt: null,
-          },
-        };
+        const roster = new Map<string, RosterEntry>([
+          [
+            accBsky,
+            {
+              platform: "bluesky",
+              login: null,
+              handle: "northstudio.bsky.social",
+              displayName: "North Studio Bluesky",
+              avatarUrl: null,
+              label: "Bluesky Main",
+              status: "active",
+              reconnectNeeded: false,
+              tokenExpiresAt: null,
+              tokenRenews: true,
+              connectedAt: DateTime.makeUnsafe("2026-12-01T10:00:00Z"),
+            },
+          ],
+          [
+            accIg,
+            {
+              platform: "instagram",
+              login: "instagramLogin",
+              handle: "northstudio",
+              displayName: "North Studio IG",
+              avatarUrl: null,
+              label: null,
+              status: "reconnectNeeded",
+              reconnectNeeded: true,
+              tokenExpiresAt: DateTime.makeUnsafe("2026-12-05T10:00:00Z"),
+              tokenRenews: false,
+              connectedAt: DateTime.makeUnsafe("2026-11-20T10:00:00Z"),
+            },
+          ],
+          [
+            accDiscord,
+            {
+              platform: "discord",
+              login: null,
+              handle: "#announcements",
+              displayName: "Discord Announcements",
+              avatarUrl: null,
+              label: "Community Webhook",
+              status: "disabled",
+              reconnectNeeded: false,
+              tokenExpiresAt: null,
+              tokenRenews: true,
+              connectedAt: DateTime.makeUnsafe("2026-11-10T10:00:00Z"),
+            },
+          ],
+          [
+            accPending,
+            {
+              platform: "x",
+              login: null,
+              handle: "northstudio_x",
+              displayName: "Pending X Account",
+              avatarUrl: null,
+              label: null,
+              status: "pending",
+              reconnectNeeded: false,
+              tokenExpiresAt: null,
+              tokenRenews: false,
+              connectedAt: null,
+            },
+          ],
+        ]);
 
         const detailsMap = new Map<string, DetailsState>([
           [
@@ -259,7 +277,8 @@ describe("peal-web live ChannelsScreen and ConnectCallbackScreen", () => {
           },
           socialAccountsClient: {
             Roster: {
-              snapshot: () => Effect.succeed({ state: { accounts: roster }, cursor: 1 }),
+              snapshot: () =>
+                Effect.succeed({ state: { accounts: Object.fromEntries(roster) }, cursor: 1 }),
               watch: () => Stream.never,
             },
             Details: {
@@ -279,9 +298,9 @@ describe("peal-web live ChannelsScreen and ConnectCallbackScreen", () => {
               readonly label: string | null;
             }) => {
               renamedLabels.push(input.label);
-              const existing = roster[input.accountId];
+              const existing = roster.get(input.accountId);
               if (existing !== undefined) {
-                roster = { ...roster, [input.accountId]: { ...existing, label: input.label } };
+                roster.set(input.accountId, { ...existing, label: input.label });
               }
               const detail = detailsMap.get(input.accountId);
               if (detail?._tag === "Present") {
@@ -305,8 +324,7 @@ describe("peal-web live ChannelsScreen and ConnectCallbackScreen", () => {
             },
             DisconnectAccount: (input: { readonly accountId: SocialAccountId }) => {
               disconnectedCount += 1;
-              const { [input.accountId]: _gone, ...rest } = roster;
-              roster = rest;
+              roster.delete(input.accountId);
               detailsMap.delete(input.accountId);
               return Effect.succeed({
                 commandId: `cmd-disconnect-${disconnectedCount}`,
@@ -498,7 +516,7 @@ describe("peal-web live ChannelsScreen and ConnectCallbackScreen", () => {
           ]),
         );
 
-        let roster: Record<string, RosterEntry> = {};
+        const roster = new Map<string, RosterEntry>();
         let workspaces: Array<Belonging> = [northWorkspace, southWorkspace];
         const redirectedUrls: Array<string> = [];
         const sentRequests: Array<{
@@ -527,7 +545,7 @@ describe("peal-web live ChannelsScreen and ConnectCallbackScreen", () => {
 
         const connectFetch: typeof fetch = async (input, init) => {
           const url = requestUrlOf(input);
-          const body = typeof init?.body === "string" ? JSON.parse(init.body) : null;
+          const body = Schema.is(Schema.String)(init?.body) ? JSON.parse(init.body) : null;
           sentRequests.push({
             url,
             body,
@@ -573,21 +591,20 @@ describe("peal-web live ChannelsScreen and ConnectCallbackScreen", () => {
             });
           }
           if (url.endsWith("/api/v1/social-accounts/connect/bluesky/accounts")) {
-            roster = {
-              [accBsky]: {
-                platform: "bluesky",
-                login: null,
-                handle: "studio.bsky.social",
-                displayName: "Studio Primary",
-                avatarUrl: null,
-                label: null,
-                status: "active",
-                reconnectNeeded: false,
-                tokenExpiresAt: null,
-                tokenRenews: true,
-                connectedAt: DateTime.makeUnsafe("2026-12-12T10:00:00Z"),
-              },
-            };
+            roster.clear();
+            roster.set(accBsky, {
+              platform: "bluesky",
+              login: null,
+              handle: "studio.bsky.social",
+              displayName: "Studio Primary",
+              avatarUrl: null,
+              label: null,
+              status: "active",
+              reconnectNeeded: false,
+              tokenExpiresAt: null,
+              tokenRenews: true,
+              connectedAt: DateTime.makeUnsafe("2026-12-12T10:00:00Z"),
+            });
             return new Response(
               JSON.stringify({
                 _tag: "Connected",
@@ -623,12 +640,13 @@ describe("peal-web live ChannelsScreen and ConnectCallbackScreen", () => {
           },
           socialAccountsClient: {
             Roster: {
-              snapshot: () => Effect.succeed({ state: { accounts: roster }, cursor: 1 }),
+              snapshot: () =>
+                Effect.succeed({ state: { accounts: Object.fromEntries(roster) }, cursor: 1 }),
               watch: () => Stream.never,
             },
             Details: {
               snapshot: (key: string) => {
-                const entry = roster[key];
+                const entry = roster.get(key);
                 return entry === undefined
                   ? Effect.fail(AccountNotFound.make({ accountId: SocialAccountId.make(key) }))
                   : Effect.succeed({
@@ -744,9 +762,8 @@ describe("peal-web live ChannelsScreen and ConnectCallbackScreen", () => {
             sentRequests.some(
               (req) =>
                 req.url.endsWith("/api/v1/social-accounts/connect/bluesky/secret") &&
-                typeof req.body === "object" &&
-                req.body !== null &&
-                (req.body as { readonly socialAccountId?: unknown }).socialAccountId === accBsky,
+                isSecretReconnectBody(req.body) &&
+                req.body.socialAccountId === accBsky,
             ),
           ).toBe(true);
 
@@ -864,7 +881,7 @@ describe("peal-web live ChannelsScreen and ConnectCallbackScreen", () => {
 
         const callbackFetch: typeof fetch = async (input, init) => {
           const url = requestUrlOf(input);
-          const body = typeof init?.body === "string" ? JSON.parse(init.body) : null;
+          const body = Schema.is(Schema.String)(init?.body) ? JSON.parse(init.body) : null;
           callbackPosts.push({
             url,
             body,
@@ -888,7 +905,7 @@ describe("peal-web live ChannelsScreen and ConnectCallbackScreen", () => {
             );
           }
           if (url.endsWith("/api/v1/social-accounts/connect/instagram/callback")) {
-            if (typeof body === "object" && body !== null && body.error === "access_denied") {
+            if (isCallbackErrorBody(body) && body.error === "access_denied") {
               return new Response(JSON.stringify({ _tag: "SignInRefused", reason: "denied" }), {
                 status: 422,
                 headers: { "content-type": "application/json" },

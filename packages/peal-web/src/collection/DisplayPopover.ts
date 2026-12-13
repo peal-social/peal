@@ -15,6 +15,8 @@ import { Switch } from "#ui/switch";
 import { Tabs, TabsList, TabsRoot, TabsTab } from "#ui/tabs";
 import { PopoverTriggerTooltip, resetSuppressedTooltipSub } from "#ui/tooltip";
 
+const isString = Schema.is(Schema.String);
+
 const OptionItemSchema = Schema.Struct({
   id: Schema.String,
   label: Schema.String,
@@ -84,32 +86,25 @@ const renderOverlaySelect = <Msg>(
       sideOffset: 4,
       items: options.items.map((opt) => ({ value: opt.id, label: opt.label })),
     },
-    onEmit: (event) => {
-      switch (event._tag) {
-        case "RequestedOpen":
-          return options.onOpenChange(true);
-        case "RequestedClose":
-          return options.onOpenChange(false);
-        case "Picked":
-          return typeof event.value === "string" ? options.onPick(event.value) : undefined;
-        default:
-          return undefined;
-      }
+    onEmit: {
+      RequestedOpen: () => options.onOpenChange(true),
+      RequestedClose: () => options.onOpenChange(false),
+      Picked: ({ value }) => (isString(value) ? options.onPick(value) : undefined),
+      Settled: () => undefined,
     },
     view: (select) =>
       h.div
         .class("inline-flex")
         .children(
           SelectTrigger(h, select, { label: options.label }),
-          select.mounted
-            ? SelectPositioner(h, select).children(
-                SelectPopup(h, select, { label: options.label }).children(
-                  ...options.items.map((opt) =>
-                    SelectItem(h, select, { value: opt.id, label: opt.label }),
-                  ),
+          select.mounted &&
+            SelectPositioner(h, select).children(
+              SelectPopup(h, select, { label: options.label }).children(
+                ...options.items.map((opt) =>
+                  SelectItem(h, select, { value: opt.id, label: opt.label }),
                 ),
-              )
-            : undefined,
+              ),
+            ),
         ),
   });
 
@@ -131,16 +126,23 @@ const DisplayPopoverBody = Html.component({
   update: {
     SetGroupSelectOpen: ($, { open }) =>
       $.evolve({ groupSelectOpen: open, sortSelectOpen: open ? false : $.model.sortSelectOpen }),
+
     SetSortSelectOpen: ($, { open }) =>
       $.evolve({ sortSelectOpen: open, groupSelectOpen: open ? false : $.model.groupSelectOpen }),
+
     SelectedLayout: ($, { layout }) => $.emit(DisplayBodyEvents.ChangedLayout({ layout })),
+
     PickedGroupBy: ($, { groupBy }) =>
       $.evolve({ groupSelectOpen: false }).emit(DisplayBodyEvents.ChangedGroupBy({ groupBy })),
+
     PickedOrderBy: ($, { orderBy }) =>
       $.evolve({ sortSelectOpen: false }).emit(DisplayBodyEvents.ChangedOrderBy({ orderBy })),
+
     ToggledOrderDirection: ($) => $.emit(DisplayBodyEvents.ToggledOrderDirection()),
+
     ToggledShowEmptyGroups: ($, { checked }) =>
       $.emit(DisplayBodyEvents.SetShowEmptyGroups({ show: checked })),
+
     ToggledProperty: ($, { property }) => $.emit(DisplayBodyEvents.ToggledProperty({ property })),
   },
   view: (h, model) => {
@@ -149,133 +151,129 @@ const DisplayPopoverBody = Html.component({
 
     return h.div.class("flex flex-col").children(
       // 1. Segmented full-pill Layout tabs
-      layouts.length > 1
-        ? h.div.class("mb-3").children(
-            Tabs(h, {
-              key: "display-layout-tabs",
-              props: {
-                value: display.layout,
-                tabs: layouts.map((layout) => ({ value: layout.id })),
-              },
-              onEmit: {
-                Selected: ({ value }) => DisplayBodyMsg.SelectedLayout({ layout: value }),
-              },
-              view: (tabs) =>
-                TabsRoot(h, tabs).children(
-                  TabsList(h, tabs, { class: "flex w-full" })
-                    .attr("aria-label", t("collection.display.layout"))
-                    .children(
-                      ...layouts.map((layout) =>
-                        TabsTab(h, tabs, { value: layout.id }).children(
-                          icon(h, resolveCollectionIcon(layout.icon), { class: "size-3.5" }),
-                          layout.label,
-                        ),
+      layouts.length > 1 &&
+        h.div.class("mb-3").children(
+          Tabs(h, {
+            key: "display-layout-tabs",
+            props: {
+              value: display.layout,
+              tabs: layouts.map((layout) => ({ value: layout.id })),
+            },
+            onEmit: {
+              Selected: ({ value }) => DisplayBodyMsg.SelectedLayout({ layout: value }),
+            },
+            view: (tabs) =>
+              TabsRoot(h, tabs).children(
+                TabsList(h, tabs, { class: "flex w-full" })
+                  .attr("aria-label", t("collection.display.layout"))
+                  .children(
+                    ...layouts.map((layout) =>
+                      TabsTab(h, tabs, { value: layout.id }).children(
+                        icon(h, resolveCollectionIcon(layout.icon), { class: "size-3.5" }),
+                        layout.label,
                       ),
                     ),
-                ),
-            }),
-          )
-        : undefined,
+                  ),
+              ),
+          }),
+        ),
       // 2. Grouping & Ordering rows
       h.div.class("flex flex-col gap-2.5").children(
-        groupOptions.length > 0
-          ? h.div.class("flex items-center justify-between gap-2").children(
-              h.span.class("text-xs text-ink-secondary").children(t("collection.display.grouping")),
-              renderOverlaySelect(h, {
-                key: "display-grouping-select",
-                open: model.groupSelectOpen,
-                value: display.groupBy,
-                label: t("collection.display.grouping"),
-                items: allGroupOptions,
-                onOpenChange: (open) => DisplayBodyMsg.SetGroupSelectOpen({ open }),
-                onPick: (groupBy) => DisplayBodyMsg.PickedGroupBy({ groupBy }),
-              }),
-            )
-          : undefined,
-        sortOptions.length > 0
-          ? h.div.class("flex items-center justify-between gap-2").children(
-              h.span.class("text-xs text-ink-secondary").children(t("collection.display.ordering")),
-              h.div.class("flex items-center gap-1.5").children(
-                h.button
-                  .attrs({
-                    type: "button",
-                    "aria-label":
-                      display.orderDirection === "asc"
-                        ? t("collection.display.orderAsc")
-                        : t("collection.display.orderDesc"),
-                    "aria-pressed": display.orderDirection === "desc" ? "true" : "false",
-                  })
-                  .class(
-                    "inline-flex size-6 cursor-pointer items-center justify-center rounded-full " +
-                      "bg-surface-overlay-control text-ink-secondary " +
-                      "transition-[background-color,color] duration-120 " +
-                      "hover:bg-surface-overlay-active hover:text-ink-primary",
-                  )
-                  .on("click", DisplayBodyMsg.ToggledOrderDirection())
-                  .children(
-                    icon(
-                      h,
-                      display.orderDirection === "asc" ? ArrowUpNarrowWide : ArrowDownWideNarrow,
-                      { class: "size-3.5" },
-                    ),
+        groupOptions.length > 0 &&
+          h.div.class("flex items-center justify-between gap-2").children(
+            h.span.class("text-xs text-ink-secondary").children(t("collection.display.grouping")),
+            renderOverlaySelect(h, {
+              key: "display-grouping-select",
+              open: model.groupSelectOpen,
+              value: display.groupBy,
+              label: t("collection.display.grouping"),
+              items: allGroupOptions,
+              onOpenChange: (open) => DisplayBodyMsg.SetGroupSelectOpen({ open }),
+              onPick: (groupBy) => DisplayBodyMsg.PickedGroupBy({ groupBy }),
+            }),
+          ),
+        sortOptions.length > 0 &&
+          h.div.class("flex items-center justify-between gap-2").children(
+            h.span.class("text-xs text-ink-secondary").children(t("collection.display.ordering")),
+            h.div.class("flex items-center gap-1.5").children(
+              h.button
+                .attrs({
+                  type: "button",
+                  "aria-label":
+                    display.orderDirection === "asc"
+                      ? t("collection.display.orderAsc")
+                      : t("collection.display.orderDesc"),
+                  "aria-pressed": display.orderDirection === "desc" ? "true" : "false",
+                })
+                .class(
+                  "inline-flex size-6 cursor-pointer items-center justify-center rounded-full " +
+                    "bg-surface-overlay-control text-ink-secondary " +
+                    "transition-[background-color,color] duration-120 " +
+                    "hover:bg-surface-overlay-active hover:text-ink-primary",
+                )
+                .on("click", DisplayBodyMsg.ToggledOrderDirection())
+                .children(
+                  icon(
+                    h,
+                    display.orderDirection === "asc" ? ArrowUpNarrowWide : ArrowDownWideNarrow,
+                    { class: "size-3.5" },
                   ),
-                renderOverlaySelect(h, {
-                  key: "display-ordering-select",
-                  open: model.sortSelectOpen,
-                  value: display.orderBy,
-                  label: t("collection.display.ordering"),
-                  items: sortOptions,
-                  onOpenChange: (open) => DisplayBodyMsg.SetSortSelectOpen({ open }),
-                  onPick: (orderBy) => DisplayBodyMsg.PickedOrderBy({ orderBy }),
-                }),
-              ),
-            )
-          : undefined,
-        groupOptions.length > 0 && display.groupBy !== "none"
-          ? h.div.class("flex items-center justify-between gap-2 pt-0.5").children(
-              h.span
-                .class("text-xs text-ink-secondary")
-                .children(t("collection.display.showEmptyGroups")),
-              Switch(h, {
-                size: "sm",
-                label: t("collection.display.showEmptyGroups"),
-                props: { checked: display.showEmptyGroups },
-                onToggle: ({ checked }) => DisplayBodyMsg.ToggledShowEmptyGroups({ checked }),
-              }),
-            )
-          : undefined,
-      ),
-      // 3. Display properties pills
-      propertyOptions.length > 0
-        ? h.div.children(
-            Separator(h, { class: "my-3" }),
-            h.div
-              .class("mb-2 text-[11px] font-medium text-ink-tertiary select-none")
-              .children(t("collection.display.properties")),
-            h.div.class("flex flex-wrap gap-1.5").children(
-              ...propertyOptions.map((prop) => {
-                const enabled = display.properties.includes(prop.id);
-                return h.button
-                  .key(`prop-${prop.id}`)
-                  .attrs({
-                    type: "button",
-                    "aria-pressed": enabled ? "true" : "false",
-                  })
-                  .class(
-                    cn(
-                      "inline-flex h-6 cursor-pointer items-center rounded-full px-2.5 text-xs " +
-                        "font-medium transition-[background-color,color] duration-120 select-none",
-                      enabled
-                        ? "bg-surface-overlay-active text-ink-primary"
-                        : "bg-surface-overlay-control text-ink-tertiary hover:text-ink-secondary",
-                    ),
-                  )
-                  .on("click", DisplayBodyMsg.ToggledProperty({ property: prop.id }))
-                  .children(prop.label);
+                ),
+              renderOverlaySelect(h, {
+                key: "display-ordering-select",
+                open: model.sortSelectOpen,
+                value: display.orderBy,
+                label: t("collection.display.ordering"),
+                items: sortOptions,
+                onOpenChange: (open) => DisplayBodyMsg.SetSortSelectOpen({ open }),
+                onPick: (orderBy) => DisplayBodyMsg.PickedOrderBy({ orderBy }),
               }),
             ),
-          )
-        : undefined,
+          ),
+        groupOptions.length > 0 &&
+          display.groupBy !== "none" &&
+          h.div.class("flex items-center justify-between gap-2 pt-0.5").children(
+            h.span
+              .class("text-xs text-ink-secondary")
+              .children(t("collection.display.showEmptyGroups")),
+            Switch(h, {
+              size: "sm",
+              label: t("collection.display.showEmptyGroups"),
+              props: { checked: display.showEmptyGroups },
+              onToggle: ({ checked }) => DisplayBodyMsg.ToggledShowEmptyGroups({ checked }),
+            }),
+          ),
+      ),
+      // 3. Display properties pills
+      propertyOptions.length > 0 &&
+        h.div.children(
+          Separator(h, { class: "my-3" }),
+          h.div
+            .class("mb-2 text-[11px] font-medium text-ink-tertiary select-none")
+            .children(t("collection.display.properties")),
+          h.div.class("flex flex-wrap gap-1.5").children(
+            ...propertyOptions.map((prop) => {
+              const enabled = display.properties.includes(prop.id);
+              return h.button
+                .key(`prop-${prop.id}`)
+                .attrs({
+                  type: "button",
+                  "aria-pressed": enabled ? "true" : "false",
+                })
+                .class(
+                  cn(
+                    "inline-flex h-6 cursor-pointer items-center rounded-full px-2.5 text-xs " +
+                      "font-medium transition-[background-color,color] duration-120 select-none",
+                    enabled
+                      ? "bg-surface-overlay-active text-ink-primary"
+                      : "bg-surface-overlay-control text-ink-tertiary hover:text-ink-secondary",
+                  ),
+                )
+                .on("click", DisplayBodyMsg.ToggledProperty({ property: prop.id }))
+                .children(prop.label);
+            }),
+          ),
+        ),
     );
   },
 });
@@ -320,12 +318,19 @@ export const DisplayPopover = Html.component({
       open
         ? $.evolve({ tipOpen: false }).emit(DisplayPopoverEvents.RequestedOpen())
         : $.evolve({ tipOpen: false }).emit(DisplayPopoverEvents.RequestedClose()),
+
     SetTipOpen: ($, { open }) => ($.model.tipOpen === open ? $.model : $.evolve({ tipOpen: open })),
+
     ChangedLayout: ($, { layout }) => $.emit(DisplayPopoverEvents.ChangedLayout({ layout })),
+
     ChangedGroupBy: ($, { groupBy }) => $.emit(DisplayPopoverEvents.ChangedGroupBy({ groupBy })),
+
     ChangedOrderBy: ($, { orderBy }) => $.emit(DisplayPopoverEvents.ChangedOrderBy({ orderBy })),
+
     ToggledOrderDirection: ($) => $.emit(DisplayPopoverEvents.ToggledOrderDirection()),
+
     SetShowEmptyGroups: ($, { show }) => $.emit(DisplayPopoverEvents.SetShowEmptyGroups({ show })),
+
     ToggledProperty: ($, { property }) =>
       $.emit(DisplayPopoverEvents.ToggledProperty({ property })),
   },
@@ -345,15 +350,10 @@ export const DisplayPopover = Html.component({
         align: "end",
         sideOffset: 6,
       },
-      onEmit: (event) => {
-        switch (event._tag) {
-          case "RequestedOpen":
-            return DisplayPopoverMsg.SetOpen({ open: true });
-          case "RequestedClose":
-            return DisplayPopoverMsg.SetOpen({ open: false });
-          default:
-            return undefined;
-        }
+      onEmit: {
+        RequestedOpen: () => DisplayPopoverMsg.SetOpen({ open: true }),
+        RequestedClose: () => DisplayPopoverMsg.SetOpen({ open: false }),
+        Settled: () => undefined,
       },
       view: (popover) =>
         h.div.class("inline-flex").children(

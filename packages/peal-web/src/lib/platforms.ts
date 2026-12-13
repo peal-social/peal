@@ -83,11 +83,16 @@ export const channelTitleOfEntry = (entry: RosterEntry): string => {
   return formatted !== "" ? formatted : platformMeta[entry.platform].label;
 };
 
+export interface ChannelSummary {
+  readonly label: string;
+  readonly color: string;
+}
+
 /** Looks up a social account's summary label & color from the live workspace roster. */
 export const channelSummaryOf = (
   accountId: string,
   roster: Readonly<Record<string, RosterEntry>>,
-): { readonly label: string; readonly color: string } => {
+): ChannelSummary => {
   const entry = roster[accountId];
   if (entry === undefined) {
     return {

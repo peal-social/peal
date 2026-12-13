@@ -1,3 +1,4 @@
+import * as Match from "effect/Match";
 import * as Schema from "effect/Schema";
 import { Command, Router, UiSchema } from "effect/ui";
 import { Html, HtmlSubscription } from "effect/ui/html";
@@ -183,6 +184,25 @@ const catalogs = {
   lightSignedInNoSidebar: buildActions(false, true, false),
 };
 
+const isString = Schema.is(Schema.String);
+
+const baseCatalogFor = (
+  isDark: boolean,
+  isSignedIn: boolean,
+  canToggleSidebar: boolean,
+): ReadonlyArray<PaletteAction> => {
+  if (isDark) {
+    if (isSignedIn) {
+      return canToggleSidebar ? catalogs.darkSignedInSidebar : catalogs.darkSignedInNoSidebar;
+    }
+    return canToggleSidebar ? catalogs.darkSignedOutSidebar : catalogs.darkSignedOutNoSidebar;
+  }
+  if (isSignedIn) {
+    return canToggleSidebar ? catalogs.lightSignedInSidebar : catalogs.lightSignedInNoSidebar;
+  }
+  return canToggleSidebar ? catalogs.lightSignedOutSidebar : catalogs.lightSignedOutNoSidebar;
+};
+
 const catalogFor = (
   isDark: boolean,
   isSignedIn: boolean,
@@ -190,21 +210,7 @@ const catalogFor = (
   currentWorkspace: string,
   workspaces: ReadonlyArray<{ readonly slug: string; readonly name: string }>,
 ): ReadonlyArray<PaletteAction> => {
-  const base = isDark
-    ? isSignedIn
-      ? canToggleSidebar
-        ? catalogs.darkSignedInSidebar
-        : catalogs.darkSignedInNoSidebar
-      : canToggleSidebar
-        ? catalogs.darkSignedOutSidebar
-        : catalogs.darkSignedOutNoSidebar
-    : isSignedIn
-      ? canToggleSidebar
-        ? catalogs.lightSignedInSidebar
-        : catalogs.lightSignedInNoSidebar
-      : canToggleSidebar
-        ? catalogs.lightSignedOutSidebar
-        : catalogs.lightSignedOutNoSidebar;
+  const base = baseCatalogFor(isDark, isSignedIn, canToggleSidebar);
   const others = workspaces.filter((ws) => ws.slug !== currentWorkspace);
   if (others.length === 0) {
     return base;
@@ -278,7 +284,9 @@ const PaletteBody = Html.component({
   init: () => ({ query: "" }),
   update: {
     UpdatedQuery: ($, { query }) => $.evolve({ query }),
+
     Closed: ($) => $.emit(PaletteBodyEvents.Closed()),
+
     PickedAction: ($, { id }) => {
       const actions = catalogFor(
         $.props.isDark,
@@ -291,29 +299,26 @@ const PaletteBody = Html.component({
       if (found === undefined) {
         return $.emit(PaletteBodyEvents.Closed());
       }
-      switch (found.kind._tag) {
-        case "Compose":
-          return $.emit(PaletteBodyEvents.RequestedCompose());
-        case "ToggleSidebar":
-          return $.emit(PaletteBodyEvents.RequestedToggleSidebar());
-        case "SwitchWorkspace":
-          return $.emit(PaletteBodyEvents.RequestedSwitchWorkspace({ slug: found.kind.slug }));
-        case "ToggleTheme":
-          return $.emit(PaletteBodyEvents.RequestedToggleTheme());
-        case "OpenShortcuts":
-          return $.emit(PaletteBodyEvents.RequestedShortcuts());
-        case "SignOut":
-          return $.emit(PaletteBodyEvents.RequestedSignOut());
-        case "OpenPostsView":
-          return $.emit(
-            PaletteBodyEvents.RequestedPostsView({
-              view: found.kind.view ?? null,
-              layout: found.kind.layout ?? null,
-            }),
-          );
-        case "Navigate":
-          return $.emit(PaletteBodyEvents.RequestedNavigate({ section: found.kind.section }));
-      }
+      return Match.value(found.kind).pipe(
+        Match.tagsExhaustive({
+          Compose: () => $.emit(PaletteBodyEvents.RequestedCompose()),
+          ToggleSidebar: () => $.emit(PaletteBodyEvents.RequestedToggleSidebar()),
+          SwitchWorkspace: (kind) =>
+            $.emit(PaletteBodyEvents.RequestedSwitchWorkspace({ slug: kind.slug })),
+          ToggleTheme: () => $.emit(PaletteBodyEvents.RequestedToggleTheme()),
+          OpenShortcuts: () => $.emit(PaletteBodyEvents.RequestedShortcuts()),
+          SignOut: () => $.emit(PaletteBodyEvents.RequestedSignOut()),
+          OpenPostsView: (kind) =>
+            $.emit(
+              PaletteBodyEvents.RequestedPostsView({
+                view: kind.view ?? null,
+                layout: kind.layout ?? null,
+              }),
+            ),
+          Navigate: (kind) =>
+            $.emit(PaletteBodyEvents.RequestedNavigate({ section: kind.section })),
+        }),
+      );
     },
   },
   view: (h, model) => {
@@ -348,25 +353,19 @@ const PaletteBody = Html.component({
         highlightItemOnHover: true,
         loopFocus: true,
       },
-      onEmit: (event) => {
-        switch (event._tag) {
-          case "RequestedInputValue":
-            // Keep the current query stable during the 150ms exit transition
-            // instead of flashing the picked action's label into the input.
-            return event.reason === "item-press"
-              ? undefined
-              : PaletteBodyMessage.UpdatedQuery({
-                  query: event.inputValue,
-                });
-          case "Picked":
-            return typeof event.value === "string"
-              ? PaletteBodyMessage.PickedAction({ id: event.value })
-              : undefined;
-          case "RequestedClose":
-            return PaletteBodyMessage.Closed();
-          default:
-            return undefined;
-        }
+      onEmit: {
+        Highlighted: () => undefined,
+        RequestedOpen: () => undefined,
+        // Keep the current query stable during the 150ms exit transition
+        // instead of flashing the picked action's label into the input.
+        RequestedInputValue: ({ inputValue, reason }) =>
+          reason === "item-press"
+            ? undefined
+            : PaletteBodyMessage.UpdatedQuery({ query: inputValue }),
+        Picked: ({ value }) =>
+          isString(value) ? PaletteBodyMessage.PickedAction({ id: value }) : undefined,
+        RequestedClose: () => PaletteBodyMessage.Closed(),
+        Settled: () => undefined,
       },
       view: (cb) => {
         const renderItem = (value: string) => {
@@ -388,20 +387,19 @@ const PaletteBody = Html.component({
                 class: "size-3.5 text-ink-tertiary",
               }),
               h.span.class("min-w-0 flex-1 truncate").children(action.label),
-              action.shortcut === undefined
-                ? undefined
-                : h.span
-                    .class("flex shrink-0 items-center gap-1 text-[11px] text-ink-tertiary")
-                    .children(
-                      ...action.shortcut.flatMap((key, index) =>
-                        index === 0
-                          ? [Kbd(h).children(key)]
-                          : [
-                              h.span.class("text-[10px]").children(t("palette.then")),
-                              Kbd(h).children(key),
-                            ],
-                      ),
+              action.shortcut !== undefined &&
+                h.span
+                  .class("flex shrink-0 items-center gap-1 text-[11px] text-ink-tertiary")
+                  .children(
+                    ...action.shortcut.flatMap((key, index) =>
+                      index === 0
+                        ? [Kbd(h).children(key)]
+                        : [
+                            h.span.class("text-[10px]").children(t("palette.then")),
+                            Kbd(h).children(key),
+                          ],
                     ),
+                  ),
             );
         };
 
@@ -448,10 +446,10 @@ const PaletteBody = Html.component({
           cb
             .empty(
               h.div.class(
-                cn("text-center text-xs text-ink-tertiary", cb.listEmpty ? "px-4 py-8" : "sr-only"),
+                cn("text-ink-tertiary text-center text-xs", cb.listEmpty ? "px-4 py-8" : "sr-only"),
               ),
             )
-            .children(cb.listEmpty ? t("palette.empty") : undefined),
+            .children(cb.listEmpty && t("palette.empty")),
         );
       },
     });
@@ -530,11 +528,16 @@ export const CommandPaletteIsland = Html.component({
   update: {
     SyncedShellModal: ($, { open }) =>
       $.model.shellModalOpen === open ? $.model : $.evolve({ shellModalOpen: open }),
+
     MediaChanged: ($, { isDesktop }) =>
       $.model.isDesktop === isDesktop ? $.model : $.evolve({ isDesktop }),
+
     OpenedPalette: ($) => $.send(ShellUiProvider, ShellUiMessage.OpenPalette()),
+
     ToggledPalette: ($) => $.send(ShellUiProvider, ShellUiMessage.TogglePalette()),
+
     ClosedPalette: ($) => $.send(ShellUiProvider, ShellUiMessage.ClosePalette()),
+
     ComposedFromPalette: ($) => {
       const step = $.send(ShellUiProvider, ShellUiMessage.ClosePalette())
         .send(ShellUiProvider, ShellUiMessage.PeekSidebarDismissed())
@@ -545,6 +548,7 @@ export const CommandPaletteIsland = Html.component({
             Router.push(AppRoute, sectionRoute($.props.workspace, "posts")).pipe(Command.asNoop),
           );
     },
+
     ToggledSidebarFromPalette: ($) => {
       const closed = $.send(ShellUiProvider, ShellUiMessage.ClosePalette());
       const canToggle = $.model.isDesktop && isHomeWorkspaceSection($.props.activeSection);
@@ -552,25 +556,31 @@ export const CommandPaletteIsland = Html.component({
         ? closed.send(ShellUiProvider, ShellUiMessage.ToggleDesktopSidebar())
         : closed;
     },
+
     SwitchedWorkspaceFromPalette: ($, { slug }) =>
       $.send(ShellUiProvider, ShellUiMessage.ClosePalette())
         .send(ShellUiProvider, ShellUiMessage.PeekSidebarDismissed())
         .run(Router.push(AppRoute, sectionRoute(slug, "posts")).pipe(Command.asNoop)),
+
     ToggledThemeFromPalette: ($) =>
       $.send(ThemeProvider, ThemeMessage.Toggled()).send(
         ShellUiProvider,
         ShellUiMessage.ClosePalette(),
       ),
+
     OpenedShortcutsFromPalette: ($) => $.send(ShellUiProvider, ShellUiMessage.OpenShortcuts()),
+
     SignedOutFromPalette: ($) =>
       $.send(ShellUiProvider, ShellUiMessage.ClosePalette()).send(
         AuthProvider,
         AuthMessage.SignOutRequested(),
       ),
+
     JumpedSection: ($, { section }) =>
       $.send(ShellUiProvider, ShellUiMessage.ClosePalette())
         .send(ShellUiProvider, ShellUiMessage.PeekSidebarDismissed())
         .run(Router.push(AppRoute, sectionRoute($.props.workspace, section)).pipe(Command.asNoop)),
+
     JumpedPostsView: ($, { view, layout }) =>
       $.send(ShellUiProvider, ShellUiMessage.ClosePalette())
         .send(ShellUiProvider, ShellUiMessage.PeekSidebarDismissed())

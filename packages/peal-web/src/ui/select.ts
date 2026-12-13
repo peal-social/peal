@@ -51,7 +51,7 @@ export type SelectTriggerSize = keyof typeof triggerSizes;
 
 export const SelectLabel = <Msg>(h: Html.H<Msg>, select: SelectParts, options: ClassOption = {}) =>
   select.label(
-    h.div.class(cn("text-xs font-medium text-ink-secondary select-none", options.class)),
+    h.div.class(cn("text-ink-secondary text-xs font-medium select-none", options.class)),
   );
 
 /**

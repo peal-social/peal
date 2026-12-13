@@ -26,8 +26,8 @@ export const CollapsibleTrigger = <Msg>(
   collapsible.trigger(
     h.button.class(
       cn(
-        "peal-motion-interactive inline-flex cursor-pointer items-center gap-1.5 rounded-control " +
-          "text-xs font-medium text-ink-tertiary hover:text-ink-primary " +
+        "peal-motion-interactive rounded-control inline-flex cursor-pointer items-center gap-1.5 " +
+          "text-ink-tertiary hover:text-ink-primary text-xs font-medium " +
           "disabled:cursor-not-allowed disabled:opacity-45",
         options.class,
       ),

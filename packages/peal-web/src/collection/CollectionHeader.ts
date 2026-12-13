@@ -43,6 +43,7 @@ const MobileViewSelect = Html.component({
   init: () => ({ open: false }),
   update: {
     SetOpen: ($, { open }) => $.evolve({ open }),
+
     Picked: ($, { id }) => $.evolve({ open: false }).emit(MobileViewSelectEvents.Selected({ id })),
   },
   view: (h, model) => {
@@ -60,17 +61,13 @@ const MobileViewSelect = Html.component({
         sideOffset: 6,
         items: h.props.tabs.map((tab) => ({ value: tab.id, label: tab.label })),
       },
-      onEmit: (event) => {
-        switch (event._tag) {
-          case "RequestedOpen":
-            return MobileViewSelectMsg.SetOpen({ open: true });
-          case "RequestedClose":
-            return MobileViewSelectMsg.SetOpen({ open: false });
-          case "Picked":
-            return MobileViewSelectMsg.Picked({ id: event.value });
-          default:
-            return undefined;
-        }
+      onEmit: {
+        Highlighted: () => undefined,
+        RequestedOpen: () => MobileViewSelectMsg.SetOpen({ open: true }),
+        RequestedClose: () => MobileViewSelectMsg.SetOpen({ open: false }),
+        RequestedQuery: () => undefined,
+        Picked: ({ value }) => MobileViewSelectMsg.Picked({ id: value }),
+        Settled: () => undefined,
       },
       view: (menu) =>
         h.div.class("inline-flex min-w-0 max-w-full tablet:hidden").children(
@@ -84,15 +81,14 @@ const MobileViewSelect = Html.component({
               h.span.class("truncate").children(active.label),
               icon(h, ChevronDown, { class: "size-3 text-ink-tertiary" }),
             ),
-          menu.mounted
-            ? MenuPositioner(h, menu).children(
-                MenuPopup(h, menu).children(
-                  ...h.props.tabs.map((tab) =>
-                    MenuItem(h, menu, { value: tab.id }).children(tab.label),
-                  ),
+          menu.mounted &&
+            MenuPositioner(h, menu).children(
+              MenuPopup(h, menu).children(
+                ...h.props.tabs.map((tab) =>
+                  MenuItem(h, menu, { value: tab.id }).children(tab.label),
                 ),
-              )
-            : undefined,
+              ),
+            ),
         ),
     });
   },
@@ -145,61 +141,55 @@ export const CollectionHeader = <Msg>(h: Html.H<Msg>, options: CollectionHeaderO
               h.h1
                 .class("m-0 truncate pl-1.5 text-[13px] font-medium text-ink-primary")
                 .children(options.title),
-              options.count === undefined
-                ? undefined
-                : h.span
-                    .class("shrink-0 text-xs text-ink-tertiary tabular-nums")
-                    .children(String(options.count)),
-              options.onToggleFavorite === undefined
-                ? undefined
-                : TooltipButton(h, {
-                    key: "header-favorite-btn",
-                    props: {
-                      label: t("collection.favorite"),
-                      side: "bottom",
-                      variant: "pill-ghost",
-                      size: "icon-xs",
-                      pressed: options.favorite === true,
-                    },
-                    onEmit: { Pressed: () => options.onToggleFavorite },
-                    slots: {
-                      icon: icon(h, Star, {
-                        class: cn(
-                          "size-3.5 transition-colors duration-150",
-                          options.favorite === true
-                            ? "fill-warning text-warning"
-                            : "text-ink-tertiary",
-                        ),
-                      }),
-                    },
-                  }),
+              options.count !== undefined &&
+                h.span
+                  .class("shrink-0 text-xs text-ink-tertiary tabular-nums")
+                  .children(String(options.count)),
+              options.onToggleFavorite !== undefined &&
+                TooltipButton(h, {
+                  key: "header-favorite-btn",
+                  props: {
+                    label: t("collection.favorite"),
+                    side: "bottom",
+                    variant: "pill-ghost",
+                    size: "icon-xs",
+                    pressed: options.favorite === true,
+                  },
+                  onEmit: { Pressed: () => options.onToggleFavorite },
+                  slots: {
+                    icon: icon(h, Star, {
+                      class: cn(
+                        "size-3.5 transition-colors duration-150",
+                        options.favorite === true
+                          ? "fill-warning text-warning"
+                          : "text-ink-tertiary",
+                      ),
+                    }),
+                  },
+                }),
             ),
             h.div.class("flex shrink-0 items-center gap-1").children(
-              options.onNotifications === undefined
-                ? undefined
-                : TooltipButton(h, {
-                    key: "header-notifications-btn",
-                    props: {
-                      label: t("nav.notifications"),
-                      side: "bottom",
-                      variant: "pill-ghost",
-                      size: "icon-pill",
-                    },
-                    onEmit: { Pressed: () => options.onNotifications },
-                    slots: { icon: icon(h, Bell) },
-                  }),
-              options.primaryAction === undefined
-                ? undefined
-                : Button(h, {
+              options.onNotifications !== undefined &&
+                TooltipButton(h, {
+                  key: "header-notifications-btn",
+                  props: {
+                    label: t("nav.notifications"),
+                    side: "bottom",
                     variant: "pill-ghost",
-                    size: "pill",
-                    onPress: options.primaryAction.onPress,
-                  }).children(
-                    icon(h, Plus),
-                    h.span
-                      .class("sr-only desktop:not-sr-only")
-                      .children(options.primaryAction.label),
-                  ),
+                    size: "icon-pill",
+                  },
+                  onEmit: { Pressed: () => options.onNotifications },
+                  slots: { icon: icon(h, Bell) },
+                }),
+              options.primaryAction !== undefined &&
+                Button(h, {
+                  variant: "pill-ghost",
+                  size: "pill",
+                  onPress: options.primaryAction.onPress,
+                }).children(
+                  icon(h, Plus),
+                  h.span.class("sr-only desktop:not-sr-only").children(options.primaryAction.label),
+                ),
             ),
           ),
         // Row 2: 43.5px view tabs (left) + circular Filter / Display / Inspector pills (right)
@@ -207,17 +197,16 @@ export const CollectionHeader = <Msg>(h: Html.H<Msg>, options: CollectionHeaderO
           h.div.class("flex min-w-0 items-center gap-2").children(
             collapseTabsOnMobile &&
               options.activeTab !== undefined &&
-              options.onSelectTab !== undefined
-              ? MobileViewSelect(h, {
-                  key: "mobile-view-select",
-                  props: { tabs, activeTab: options.activeTab },
-                  onEmit: {
-                    Selected: ({ id }) => options.onSelectTab!(id),
-                  },
-                })
-              : undefined,
+              options.onSelectTab !== undefined &&
+              MobileViewSelect(h, {
+                key: "mobile-view-select",
+                props: { tabs, activeTab: options.activeTab },
+                onEmit: {
+                  Selected: ({ id }) => options.onSelectTab!(id),
+                },
+              }),
             h.div
-              .class(cn("items-center gap-2", collapseTabsOnMobile ? "hidden tablet:flex" : "flex"))
+              .class(cn("items-center gap-2", collapseTabsOnMobile ? "tablet:flex hidden" : "flex"))
               .children(
                 ...tabs.map((tab) => {
                   const active = options.activeTab === tab.id;
@@ -235,25 +224,24 @@ export const CollectionHeader = <Msg>(h: Html.H<Msg>, options: CollectionHeaderO
           h.div.class("flex shrink-0 items-center gap-1.5").children(
             options.filterControl,
             options.displayControl,
-            options.onToggleInspector === undefined
-              ? undefined
-              : TooltipButton(h, {
-                  key: "header-inspector-btn",
-                  props: {
-                    label: t("common.inspector"),
-                    tooltipLabel:
-                      options.inspectorOpen === true
-                        ? t("common.closeInspector")
-                        : t("common.inspector"),
-                    keys: ["⌘", "I"],
-                    side: "bottom",
-                    variant: options.inspectorOpen === true ? "pill-active" : "pill",
-                    size: "icon-pill",
-                    pressed: options.inspectorOpen === true,
-                  },
-                  onEmit: { Pressed: () => options.onToggleInspector },
-                  slots: { icon: icon(h, PanelRight) },
-                }),
+            options.onToggleInspector !== undefined &&
+              TooltipButton(h, {
+                key: "header-inspector-btn",
+                props: {
+                  label: t("common.inspector"),
+                  tooltipLabel:
+                    options.inspectorOpen === true
+                      ? t("common.closeInspector")
+                      : t("common.inspector"),
+                  keys: ["⌘", "I"],
+                  side: "bottom",
+                  variant: options.inspectorOpen === true ? "pill-active" : "pill",
+                  size: "icon-pill",
+                  pressed: options.inspectorOpen === true,
+                },
+                onEmit: { Pressed: () => options.onToggleInspector },
+                slots: { icon: icon(h, PanelRight) },
+              }),
           ),
         ),
       ),

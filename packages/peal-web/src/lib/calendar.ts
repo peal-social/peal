@@ -22,17 +22,13 @@ export interface CalendarDayCell {
 const MS_PER_DAY = 86_400_000;
 
 const daysInMonth = (year: number, month: number): number => {
-  switch (month) {
-    case 2:
-      return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0 ? 29 : 28;
-    case 4:
-    case 6:
-    case 9:
-    case 11:
-      return 30;
-    default:
-      return 31;
+  if (month === 2) {
+    return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0 ? 29 : 28;
   }
+  if (month === 4 || month === 6 || month === 9 || month === 11) {
+    return 30;
+  }
+  return 31;
 };
 
 /** Parses a strict valid `YYYY-MM-DD` calendar date, rejecting impossible dates like `2026-02-31`. */
@@ -143,13 +139,16 @@ export const buildWeekDays = (anchor: CivilDate): ReadonlyArray<CalendarDayCell>
   });
 };
 
+export interface CalendarQueryRange {
+  readonly from: DateTime.Utc;
+  readonly before: DateTime.Utc;
+}
+
 /**
  * Pads the visible calendar range by ±1 day in UTC (`[first - 1d, last + 2d)`)
  * so posts in any timezone (`UTC-12`..`UTC+14`) are never clipped at edges.
  */
-export const periodQueryRange = (
-  days: ReadonlyArray<CalendarDayCell>,
-): { readonly from: DateTime.Utc; readonly before: DateTime.Utc } => {
+export const periodQueryRange = (days: ReadonlyArray<CalendarDayCell>): CalendarQueryRange => {
   const first = days[0];
   const last = days.at(-1);
   const fromMs = (first?.utcMidnightMs ?? 0) - MS_PER_DAY;

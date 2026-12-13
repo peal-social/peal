@@ -88,6 +88,10 @@ const noProviderKeys = Layer.succeed(ProviderKeys, {
 const eventually = <A, E, R>(read: Effect.Effect<A, E, R>, done: (a: A) => boolean) =>
   read.pipe(Effect.repeat({ schedule: Schedule.spaced("10 millis"), until: done, times: 200 }));
 
+class AssistantInternalsKey extends Context.Service<AssistantInternalsKey, Internals["Service"]>()(
+  `alchemy/Domain/ModelInternals/${Assistant.modelName}`,
+) {}
+
 const world = (
   writer: LanguageModel.LanguageModel,
   options?: { readonly shouldTimeoutApplied?: () => boolean },
@@ -120,16 +124,14 @@ const world = (
     Layer.provide(testServerModels),
     Layer.provide(Domain.InMemory),
   );
-  const assistantInternalsKey = Context.Service<Internals, Internals["Service"]>(
-    `alchemy/Domain/ModelInternals/${Assistant.modelName}`,
-  );
   const assistantCore =
     options?.shouldTimeoutApplied === undefined
       ? assistantBase
       : Layer.effectContext(
           Effect.gen(function* () {
             const ctx = yield* Effect.context<Internals>();
-            const internals = Option.getOrElse(Context.getOption(ctx, assistantInternalsKey), () =>
+
+            const internals = Option.getOrElse(Context.getOption(ctx, AssistantInternalsKey), () =>
               Context.get(ctx, Internals),
             );
             const overridden: typeof Internals.Service = {
@@ -148,7 +150,7 @@ const world = (
             };
             return ctx.pipe(
               Context.add(Internals, overridden),
-              Context.add(assistantInternalsKey, overridden),
+              Context.add(AssistantInternalsKey, overridden),
             );
           }),
         ).pipe(Layer.provideMerge(assistantBase));

@@ -19,5 +19,5 @@ export const Skeleton = <Msg>(
   h.div
     .attr("aria-hidden", "true")
     .class(
-      cn("animate-pulse bg-surface-active", skeletonShapes[options.shape ?? "rect"], options.class),
+      cn("bg-surface-active animate-pulse", skeletonShapes[options.shape ?? "rect"], options.class),
     );

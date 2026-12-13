@@ -30,8 +30,8 @@ export const FileDropRoot = <Msg, R = never>(
   drop.root(
     (options.element ?? h.div).class(
       cn(
-        "flex flex-col items-center justify-center gap-2 rounded-canvas border border-dashed border-control " +
-          "bg-surface-subtle/60 px-6 py-8 text-center text-[13px] text-ink-secondary " +
+        "rounded-canvas border-control flex flex-col items-center justify-center gap-2 border border-dashed " +
+          "bg-surface-subtle/60 text-ink-secondary px-6 py-8 text-center text-[13px] " +
           "transition-[border-color,background-color] duration-[var(--peal-duration-normal)] ease-[var(--peal-ease-out)] " +
           "data-[drag-over]:border-brand data-[drag-over]:bg-brand-soft/60 " +
           "data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50",

@@ -60,25 +60,23 @@ const renderRateRow = <Msg>(h: Html.H<Msg>, plans: readonly string[], row: RateC
       h.div.class(nameCell).children(
         h.div.class("flex flex-wrap items-center gap-2").children(
           h.p.class("text-foreground text-[15px] font-medium").children(row.name),
-          row.tag === undefined
-            ? null
-            : h.span
-                .class(
-                  "border-border text-muted-foreground inline-flex h-6 items-center gap-1.5 rounded-[4px] border px-2 text-xs",
-                )
-                .children(
-                  ...(row.marks ?? []).map((mark) =>
-                    h.span
-                      .key(markKey(mark))
-                      .class("inline-flex items-center")
-                      .children(uiSiteMark(h, mark, "text-muted-foreground size-3.5")),
-                  ),
-                  h.span.class("ms-0.5 whitespace-nowrap").children(row.tag),
+          row.tag !== undefined &&
+            h.span
+              .class(
+                "border-border text-muted-foreground inline-flex h-6 items-center gap-1.5 rounded-[4px] border px-2 text-xs",
+              )
+              .children(
+                ...(row.marks ?? []).map((mark) =>
+                  h.span
+                    .key(markKey(mark))
+                    .class("inline-flex items-center")
+                    .children(uiSiteMark(h, mark, "text-muted-foreground size-3.5")),
                 ),
+                h.span.class("ms-0.5 whitespace-nowrap").children(row.tag),
+              ),
         ),
-        row.note === undefined
-          ? null
-          : h.p.class("text-muted-foreground mt-1.5 text-sm").children(row.note),
+        row.note !== undefined &&
+          h.p.class("text-muted-foreground mt-1.5 text-sm").children(row.note),
       ),
       ...row.values.map((value, index) =>
         h.div
@@ -88,7 +86,7 @@ const renderRateRow = <Msg>(h: Html.H<Msg>, plans: readonly string[], row: RateC
             h.span
               .class("flex items-start gap-2")
               .children(
-                row.check === true ? icon(h, Check, "text-brand mt-px size-4 shrink-0") : null,
+                row.check === true && icon(h, Check, "text-brand mt-px size-4 shrink-0"),
                 value,
               ),
           ),
@@ -137,18 +135,17 @@ export const RateCardIsland = Html.component({
                         .children(plan.name),
                       h.p.class("text-muted-foreground text-sm").children(plan.line),
                     ),
-                  plan.action === undefined
-                    ? null
-                    : h.a
-                        .attr("href", plan.action.href)
-                        .class(
-                          buttonClasses(
-                            plan.action.primary === true ? "default" : "outline",
-                            "default",
-                            "w-full",
-                          ),
-                        )
-                        .children(plan.action.label),
+                  plan.action !== undefined &&
+                    h.a
+                      .attr("href", plan.action.href)
+                      .class(
+                        buttonClasses(
+                          plan.action.primary === true ? "default" : "outline",
+                          "default",
+                          "w-full",
+                        ),
+                      )
+                      .children(plan.action.label),
                 ),
             ),
           ),
@@ -195,11 +192,10 @@ export const RateCardIsland = Html.component({
                                       h.span
                                         .class("text-foreground text-[15px] font-semibold")
                                         .children(group.title),
-                                      group.lead === undefined
-                                        ? null
-                                        : h.span
-                                            .class("text-muted-foreground max-w-3xl text-sm")
-                                            .children(group.lead),
+                                      group.lead !== undefined &&
+                                        h.span
+                                          .class("text-muted-foreground max-w-3xl text-sm")
+                                          .children(group.lead),
                                     ),
                                   icon(
                                     h,
@@ -221,20 +217,18 @@ export const RateCardIsland = Html.component({
                 }),
               ),
           }),
-          note === undefined
-            ? null
-            : h.p
-                .class("text-muted-foreground px-6 py-5 text-sm sm:px-8")
-                .children(
-                  note.text,
-                  note.link === undefined ? null : " ",
-                  note.link === undefined
-                    ? null
-                    : h.a
-                        .attr("href", note.link.href)
-                        .class("text-brand-text underline-offset-4 hover:underline")
-                        .children(note.link.label),
-                ),
+          note !== undefined &&
+            h.p
+              .class("text-muted-foreground px-6 py-5 text-sm sm:px-8")
+              .children(
+                note.text,
+                note.link !== undefined && " ",
+                note.link !== undefined &&
+                  h.a
+                    .attr("href", note.link.href)
+                    .class("text-brand-text underline-offset-4 hover:underline")
+                    .children(note.link.label),
+              ),
         ),
       ),
     );

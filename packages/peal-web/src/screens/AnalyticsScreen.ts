@@ -57,10 +57,12 @@ const normalizeRange = (raw: string | null | undefined): RangeKey =>
 const rangeDaysOf = (range: RangeKey): number =>
   rangeTabs.find((tab) => tab.id === range)?.days ?? 30;
 
-const utcDayRangeFor = (
-  anchorMs: number,
-  range: RangeKey,
-): { readonly from: CalendarDay; readonly to: CalendarDay } => {
+interface UtcDayRange {
+  readonly from: CalendarDay;
+  readonly to: CalendarDay;
+}
+
+const utcDayRangeFor = (anchorMs: number, range: RangeKey): UtcDayRange => {
   const days = rangeDaysOf(range);
   const end = DateTime.makeUnsafe(anchorMs);
   const start = DateTime.subtract(end, { days: days - 1 });
@@ -178,23 +180,21 @@ const renderTrendSvg = <Msg>(
           stroke: "var(--peal-border-hairline)",
           "stroke-width": "1",
         }),
-        areaD === ""
-          ? undefined
-          : h.el("path").attrs({
-              d: areaD,
-              fill: "var(--peal-accent)",
-              "fill-opacity": "0.12",
-            }),
-        coords.length > 1
-          ? h.el("path").attrs({
-              d: lineD,
-              fill: "none",
-              stroke: "var(--peal-accent)",
-              "stroke-width": "2",
-              "stroke-linecap": "round",
-              "stroke-linejoin": "round",
-            })
-          : undefined,
+        areaD !== "" &&
+          h.el("path").attrs({
+            d: areaD,
+            fill: "var(--peal-accent)",
+            "fill-opacity": "0.12",
+          }),
+        coords.length > 1 &&
+          h.el("path").attrs({
+            d: lineD,
+            fill: "none",
+            stroke: "var(--peal-accent)",
+            "stroke-width": "2",
+            "stroke-linecap": "round",
+            "stroke-linejoin": "round",
+          }),
         ...coords.map((pt) =>
           h.el("circle").attrs({
             cx: pt.x.toFixed(1),
@@ -333,6 +333,7 @@ export const AnalyticsScreen = Html.component({
       const nextRange = normalizeRange(view);
       return $.model.range === nextRange ? $.model : $.evolve({ range: nextRange });
     },
+
     SelectedRange: ($, { range }) =>
       $.evolve({ range, errorBanner: null }).run(
         Router.replace(
@@ -343,8 +344,11 @@ export const AnalyticsScreen = Html.component({
           }),
         ).pipe(Command.asNoop),
       ),
+
     SelectedChannel: ($, { accountId }) => $.evolve({ selectedAccountId: accountId }),
+
     SelectedChartMetric: ($, { metric }) => $.evolve({ chartMetric: metric }),
+
     DetectedDenial: ($, { tag }) => {
       if (tag === "SecondStepRequired") {
         return $.evolve({ errorBanner: t("common.secondStepRequired") });
@@ -357,9 +361,12 @@ export const AnalyticsScreen = Html.component({
         ? next.send(AuthProvider, AuthMessage.SignOutRequested())
         : next.emit(AnalyticsScreenEvents.WorkspaceRevoked({ workspaceId: $.props.workspaceId }));
     },
+
     PermissionDenied: ($) => $.evolve({ errorBanner: t("analytics.error.permission") }),
+
     QueryRecovered: ($) =>
       $.model.handledDenial === null ? $.model : $.evolve({ handledDenial: null }),
+
     DismissedError: ($) => $.evolve({ errorBanner: null }),
   },
   view: (h, model) => {
@@ -415,18 +422,17 @@ export const AnalyticsScreen = Html.component({
             h.span
               .class("text-lg font-semibold tracking-[-0.02em] text-ink-primary tabular-nums")
               .children(value),
-            delta === null
-              ? undefined
-              : h.span
-                  .class(
-                    cn(
-                      "rounded-full px-1.5 py-0.5 text-[11px] font-medium tabular-nums",
-                      delta.positive
-                        ? "bg-success-soft text-success-text"
-                        : "bg-danger-soft text-danger-text",
-                    ),
-                  )
-                  .children(delta.text),
+            delta !== null &&
+              h.span
+                .class(
+                  cn(
+                    "rounded-full px-1.5 py-0.5 text-[11px] font-medium tabular-nums",
+                    delta.positive
+                      ? "bg-success-soft text-success-text"
+                      : "bg-danger-soft text-danger-text",
+                  ),
+                )
+                .children(delta.text),
           ),
       );
 
@@ -460,6 +466,206 @@ export const AnalyticsScreen = Html.component({
           null,
         ),
       ];
+    };
+
+    const renderBody = () => {
+      if (compLoading) {
+        return h.div
+          .attrs({ role: "status", "aria-live": "polite" })
+          .class("flex flex-1 items-center justify-center p-8 text-xs text-ink-tertiary")
+          .children(t("analytics.loading"));
+      }
+      if (!hasAnyData) {
+        return Empty(h, {
+          illustration: EmptyAnalyticsIllustration(h),
+          title: t("analytics.emptyTitle"),
+          description: t("analytics.emptyDescription"),
+        });
+      }
+      return h.div.class("flex flex-col gap-4").children(
+        selectedCurrent !== undefined &&
+          h.section
+            .attr("aria-label", t("analytics.title"))
+            .class("grid grid-cols-2 gap-2.5 tablet:grid-cols-3 desktop:grid-cols-5")
+            .children(...buildKpis(selectedCurrent, selectedPrevious)),
+        h.section.class("flex flex-col gap-2").children(
+          Card(h, {
+            class: "flex flex-col gap-2 rounded-control p-3 shadow-none",
+          }).children(
+            h.div.class("flex flex-wrap items-center justify-between gap-2").children(
+              h.h2
+                .class("m-0 text-[13px] font-medium text-ink-primary")
+                .children(t("analytics.chartTitle")),
+              h.div.class("flex items-center gap-1").children(
+                Button(h, {
+                  variant: model.chartMetric === "views" ? "pill-active" : "pill-ghost",
+                  size: "pill",
+                  onPress: AnalyticsScreenMsg.SelectedChartMetric({ metric: "views" }),
+                })
+                  .attr("aria-pressed", model.chartMetric === "views" ? "true" : "false")
+                  .children(t("analytics.chartMetricViews")),
+                Button(h, {
+                  variant: model.chartMetric === "reach" ? "pill-active" : "pill-ghost",
+                  size: "pill",
+                  onPress: AnalyticsScreenMsg.SelectedChartMetric({ metric: "reach" }),
+                })
+                  .attr("aria-pressed", model.chartMetric === "reach" ? "true" : "false")
+                  .children(t("analytics.chartMetricReach")),
+              ),
+            ),
+            renderTrendSvg(
+              h,
+              chartPoints,
+              model.chartMetric === "views"
+                ? t("analytics.chartMetricViews")
+                : t("analytics.chartMetricReach"),
+            ),
+          ),
+        ),
+        accounts.length !== 0 &&
+          h.section.class("flex flex-col gap-2").children(
+            Card(h, {
+              class: "flex flex-col gap-2 rounded-control p-3 shadow-none",
+            }).children(
+              h.h2
+                .class("m-0 text-[13px] font-medium text-ink-primary")
+                .children(t("analytics.channelsTitle")),
+              TableContainer(h, {
+                label: t("analytics.channelsTitle"),
+                class: "rounded-none border-0 bg-transparent",
+              }).children(
+                Table(h, { class: "text-xs" }).children(
+                  TableHeader(h).children(
+                    TableRow(h, { class: "hover:bg-transparent" }).children(
+                      TableHead(h, { class: "h-7 px-0 pr-3" }).children(
+                        t("analytics.channels.channel"),
+                      ),
+                      TableHead(h, { class: "h-7 px-2 text-right" }).children(
+                        t("analytics.channels.followers"),
+                      ),
+                      TableHead(h, { class: "h-7 px-2 text-right" }).children(
+                        t("analytics.channels.posts"),
+                      ),
+                      TableHead(h, { class: "h-7 px-2 text-right" }).children(
+                        t("analytics.channels.impressions"),
+                      ),
+                      TableHead(h, { class: "h-7 pr-0 pl-2 text-right" }).children(
+                        t("analytics.channels.engagement"),
+                      ),
+                    ),
+                  ),
+                  TableBody(h).children(
+                    ...accounts.map((line) => {
+                      const summary = channelSummaryOf(line.socialAccountId, roster);
+                      const platform = platformMetaOf(line.platform);
+                      return TableRow(h)
+                        .key(`ch-row-${line.socialAccountId}`)
+                        .children(
+                          TableCell(h, { class: "px-0 pr-3 text-xs" }).children(
+                            Badge(h).children(BadgeDot(h, platform.color), summary.label),
+                          ),
+                          TableCell(h, {
+                            class: "px-2 text-right text-xs",
+                          }).children(formatCount(line.followers)),
+                          TableCell(h, {
+                            class: "px-2 text-right text-xs",
+                          }).children(formatCount(line.totals.posts)),
+                          TableCell(h, {
+                            class: "px-2 text-right text-xs",
+                          }).children(formatCount(line.totals.impressions)),
+                          TableCell(h, {
+                            class: "pr-0 pl-2 text-right text-xs",
+                          }).children(formatCount(engagementOf(line.totals))),
+                        );
+                    }),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        h.section.class("flex flex-col gap-2").children(
+          Card(h, {
+            class: "flex flex-col gap-2 rounded-control p-3 shadow-none",
+          }).children(
+            h.h2
+              .class("m-0 text-[13px] font-medium text-ink-primary")
+              .children(t("analytics.postsTitle")),
+            publishedPosts.length === 0
+              ? h.p.class("m-0 py-4 text-xs text-ink-tertiary").children(t("analytics.postsEmpty"))
+              : TableContainer(h, {
+                  label: t("analytics.postsTitle"),
+                  class: "rounded-none border-0 bg-transparent",
+                }).children(
+                  Table(h, { class: "text-xs" }).children(
+                    TableHeader(h).children(
+                      TableRow(h, { class: "hover:bg-transparent" }).children(
+                        TableHead(h, { class: "h-7 px-0 pr-3" }).children(
+                          t("analytics.posts.post"),
+                        ),
+                        TableHead(h, { class: "h-7 px-2" }).children(
+                          t("analytics.posts.published"),
+                        ),
+                        TableHead(h, { class: "h-7 px-2 text-right" }).children(
+                          t("analytics.posts.impressions"),
+                        ),
+                        TableHead(h, { class: "h-7 px-2 text-right" }).children(
+                          t("analytics.posts.engagement"),
+                        ),
+                        TableHead(h, { class: "h-7 pr-0 pl-2 text-right" }).children(
+                          t("analytics.posts.rate"),
+                        ),
+                      ),
+                    ),
+                    TableBody(h).children(
+                      ...publishedPosts.map((row) => {
+                        const platform = platformMetaOf(row.platform);
+                        const safeLink = row.permalink === null ? null : webAddress(row.permalink);
+                        const rate = row.latest === null ? null : engagementRateOf(row.latest);
+                        const eng = row.latest === null ? null : engagementOf(row.latest);
+                        const postCode = shortEntityCode(row.postId ?? row.targetId);
+                        return TableRow(h)
+                          .key(`post-an-${row.targetId}`)
+                          .children(
+                            TableCell(h, { class: "px-0 pr-3 text-xs" }).children(
+                              h.div.class("flex items-center gap-1.5").children(
+                                Badge(h).children(BadgeDot(h, platform.color), postCode),
+                                safeLink !== null &&
+                                  h.a
+                                    .attrs({
+                                      href: safeLink,
+                                      target: "_blank",
+                                      rel: "noopener noreferrer",
+                                      "aria-label": t("analytics.posts.open", {
+                                        title: `${platform.label} ${postCode}`,
+                                      }),
+                                    })
+                                    .class(
+                                      "inline-flex size-6 items-center justify-center rounded-control " +
+                                        "text-ink-tertiary hover:bg-surface-active hover:text-ink-primary",
+                                    )
+                                    .children(icon(h, ExternalLink, { class: "size-3.5" })),
+                              ),
+                            ),
+                            TableCell(h, {
+                              class: "px-2 text-xs text-ink-secondary",
+                            }).children(formatShortDate(DateTime.toEpochMillis(row.publishedAt))),
+                            TableCell(h, {
+                              class: "px-2 text-right text-xs",
+                            }).children(formatCount(row.latest?.impressions ?? null)),
+                            TableCell(h, {
+                              class: "px-2 text-right text-xs",
+                            }).children(formatCount(eng)),
+                            TableCell(h, {
+                              class: "pr-0 pl-2 text-right text-xs",
+                            }).children(formatRate(rate)),
+                          );
+                      }),
+                    ),
+                  ),
+                ),
+          ),
+        ),
+      );
     };
 
     return h.div.class("flex min-h-0 flex-1 flex-col").children(
@@ -497,35 +703,34 @@ export const AnalyticsScreen = Html.component({
               ),
             ),
           ),
-        accounts.length === 0
-          ? undefined
-          : h.div
-              .class(
-                "flex items-center gap-1.5 overflow-x-auto border-b-[0.5px] border-hairline px-2 py-2",
-              )
-              .children(
-                Button(h, {
-                  variant: model.selectedAccountId === null ? "pill-active" : "pill",
+        accounts.length !== 0 &&
+          h.div
+            .class(
+              "flex items-center gap-1.5 overflow-x-auto border-b-[0.5px] border-hairline px-2 py-2",
+            )
+            .children(
+              Button(h, {
+                variant: model.selectedAccountId === null ? "pill-active" : "pill",
+                size: "pill",
+                onPress: AnalyticsScreenMsg.SelectedChannel({ accountId: null }),
+              })
+                .attr("aria-pressed", model.selectedAccountId === null ? "true" : "false")
+                .children(t("analytics.allChannels")),
+              ...accounts.map((acc) => {
+                const summary = channelSummaryOf(acc.socialAccountId, roster);
+                const active = model.selectedAccountId === acc.socialAccountId;
+                return Button(h, {
+                  variant: active ? "pill-active" : "pill",
                   size: "pill",
-                  onPress: AnalyticsScreenMsg.SelectedChannel({ accountId: null }),
+                  onPress: AnalyticsScreenMsg.SelectedChannel({
+                    accountId: acc.socialAccountId,
+                  }),
                 })
-                  .attr("aria-pressed", model.selectedAccountId === null ? "true" : "false")
-                  .children(t("analytics.allChannels")),
-                ...accounts.map((acc) => {
-                  const summary = channelSummaryOf(acc.socialAccountId, roster);
-                  const active = model.selectedAccountId === acc.socialAccountId;
-                  return Button(h, {
-                    variant: active ? "pill-active" : "pill",
-                    size: "pill",
-                    onPress: AnalyticsScreenMsg.SelectedChannel({
-                      accountId: acc.socialAccountId,
-                    }),
-                  })
-                    .key(`filter-acc-${acc.socialAccountId}`)
-                    .attr("aria-pressed", active ? "true" : "false")
-                    .children(BadgeDot(h, summary.color), summary.label);
-                }),
-              ),
+                  .key(`filter-acc-${acc.socialAccountId}`)
+                  .attr("aria-pressed", active ? "true" : "false")
+                  .children(BadgeDot(h, summary.color), summary.label);
+              }),
+            ),
       ),
       AlertBanner(h, {
         message: alertText,
@@ -537,217 +742,7 @@ export const AnalyticsScreen = Html.component({
           "flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-3 py-3 " +
             "pb-[calc(5.5rem+env(safe-area-inset-bottom))] tablet:pb-6",
         )
-        .children(
-          compLoading
-            ? h.div
-                .attrs({ role: "status", "aria-live": "polite" })
-                .class("flex flex-1 items-center justify-center p-8 text-xs text-ink-tertiary")
-                .children(t("analytics.loading"))
-            : !hasAnyData
-              ? Empty(h, {
-                  illustration: EmptyAnalyticsIllustration(h),
-                  title: t("analytics.emptyTitle"),
-                  description: t("analytics.emptyDescription"),
-                })
-              : h.div.class("flex flex-col gap-4").children(
-                  selectedCurrent === undefined
-                    ? undefined
-                    : h.section
-                        .attr("aria-label", t("analytics.title"))
-                        .class("grid grid-cols-2 gap-2.5 tablet:grid-cols-3 desktop:grid-cols-5")
-                        .children(...buildKpis(selectedCurrent, selectedPrevious)),
-                  h.section.class("flex flex-col gap-2").children(
-                    Card(h, {
-                      class: "flex flex-col gap-2 rounded-control p-3 shadow-none",
-                    }).children(
-                      h.div.class("flex flex-wrap items-center justify-between gap-2").children(
-                        h.h2
-                          .class("m-0 text-[13px] font-medium text-ink-primary")
-                          .children(t("analytics.chartTitle")),
-                        h.div.class("flex items-center gap-1").children(
-                          Button(h, {
-                            variant: model.chartMetric === "views" ? "pill-active" : "pill-ghost",
-                            size: "pill",
-                            onPress: AnalyticsScreenMsg.SelectedChartMetric({ metric: "views" }),
-                          })
-                            .attr("aria-pressed", model.chartMetric === "views" ? "true" : "false")
-                            .children(t("analytics.chartMetricViews")),
-                          Button(h, {
-                            variant: model.chartMetric === "reach" ? "pill-active" : "pill-ghost",
-                            size: "pill",
-                            onPress: AnalyticsScreenMsg.SelectedChartMetric({ metric: "reach" }),
-                          })
-                            .attr("aria-pressed", model.chartMetric === "reach" ? "true" : "false")
-                            .children(t("analytics.chartMetricReach")),
-                        ),
-                      ),
-                      renderTrendSvg(
-                        h,
-                        chartPoints,
-                        model.chartMetric === "views"
-                          ? t("analytics.chartMetricViews")
-                          : t("analytics.chartMetricReach"),
-                      ),
-                    ),
-                  ),
-                  accounts.length === 0
-                    ? undefined
-                    : h.section.class("flex flex-col gap-2").children(
-                        Card(h, {
-                          class: "flex flex-col gap-2 rounded-control p-3 shadow-none",
-                        }).children(
-                          h.h2
-                            .class("m-0 text-[13px] font-medium text-ink-primary")
-                            .children(t("analytics.channelsTitle")),
-                          TableContainer(h, {
-                            label: t("analytics.channelsTitle"),
-                            class: "rounded-none border-0 bg-transparent",
-                          }).children(
-                            Table(h, { class: "text-xs" }).children(
-                              TableHeader(h).children(
-                                TableRow(h, { class: "hover:bg-transparent" }).children(
-                                  TableHead(h, { class: "h-7 px-0 pr-3" }).children(
-                                    t("analytics.channels.channel"),
-                                  ),
-                                  TableHead(h, { class: "h-7 px-2 text-right" }).children(
-                                    t("analytics.channels.followers"),
-                                  ),
-                                  TableHead(h, { class: "h-7 px-2 text-right" }).children(
-                                    t("analytics.channels.posts"),
-                                  ),
-                                  TableHead(h, { class: "h-7 px-2 text-right" }).children(
-                                    t("analytics.channels.impressions"),
-                                  ),
-                                  TableHead(h, { class: "h-7 pr-0 pl-2 text-right" }).children(
-                                    t("analytics.channels.engagement"),
-                                  ),
-                                ),
-                              ),
-                              TableBody(h).children(
-                                ...accounts.map((line) => {
-                                  const summary = channelSummaryOf(line.socialAccountId, roster);
-                                  const platform = platformMetaOf(line.platform);
-                                  return TableRow(h)
-                                    .key(`ch-row-${line.socialAccountId}`)
-                                    .children(
-                                      TableCell(h, { class: "px-0 pr-3 text-xs" }).children(
-                                        Badge(h).children(
-                                          BadgeDot(h, platform.color),
-                                          summary.label,
-                                        ),
-                                      ),
-                                      TableCell(h, {
-                                        class: "px-2 text-right text-xs",
-                                      }).children(formatCount(line.followers)),
-                                      TableCell(h, {
-                                        class: "px-2 text-right text-xs",
-                                      }).children(formatCount(line.totals.posts)),
-                                      TableCell(h, {
-                                        class: "px-2 text-right text-xs",
-                                      }).children(formatCount(line.totals.impressions)),
-                                      TableCell(h, {
-                                        class: "pr-0 pl-2 text-right text-xs",
-                                      }).children(formatCount(engagementOf(line.totals))),
-                                    );
-                                }),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                  h.section.class("flex flex-col gap-2").children(
-                    Card(h, {
-                      class: "flex flex-col gap-2 rounded-control p-3 shadow-none",
-                    }).children(
-                      h.h2
-                        .class("m-0 text-[13px] font-medium text-ink-primary")
-                        .children(t("analytics.postsTitle")),
-                      publishedPosts.length === 0
-                        ? h.p
-                            .class("m-0 py-4 text-xs text-ink-tertiary")
-                            .children(t("analytics.postsEmpty"))
-                        : TableContainer(h, {
-                            label: t("analytics.postsTitle"),
-                            class: "rounded-none border-0 bg-transparent",
-                          }).children(
-                            Table(h, { class: "text-xs" }).children(
-                              TableHeader(h).children(
-                                TableRow(h, { class: "hover:bg-transparent" }).children(
-                                  TableHead(h, { class: "h-7 px-0 pr-3" }).children(
-                                    t("analytics.posts.post"),
-                                  ),
-                                  TableHead(h, { class: "h-7 px-2" }).children(
-                                    t("analytics.posts.published"),
-                                  ),
-                                  TableHead(h, { class: "h-7 px-2 text-right" }).children(
-                                    t("analytics.posts.impressions"),
-                                  ),
-                                  TableHead(h, { class: "h-7 px-2 text-right" }).children(
-                                    t("analytics.posts.engagement"),
-                                  ),
-                                  TableHead(h, { class: "h-7 pr-0 pl-2 text-right" }).children(
-                                    t("analytics.posts.rate"),
-                                  ),
-                                ),
-                              ),
-                              TableBody(h).children(
-                                ...publishedPosts.map((row) => {
-                                  const platform = platformMetaOf(row.platform);
-                                  const safeLink =
-                                    row.permalink === null ? null : webAddress(row.permalink);
-                                  const rate =
-                                    row.latest === null ? null : engagementRateOf(row.latest);
-                                  const eng = row.latest === null ? null : engagementOf(row.latest);
-                                  const postCode = shortEntityCode(row.postId ?? row.targetId);
-                                  return TableRow(h)
-                                    .key(`post-an-${row.targetId}`)
-                                    .children(
-                                      TableCell(h, { class: "px-0 pr-3 text-xs" }).children(
-                                        h.div.class("flex items-center gap-1.5").children(
-                                          Badge(h).children(BadgeDot(h, platform.color), postCode),
-                                          safeLink === null
-                                            ? undefined
-                                            : h.a
-                                                .attrs({
-                                                  href: safeLink,
-                                                  target: "_blank",
-                                                  rel: "noopener noreferrer",
-                                                  "aria-label": t("analytics.posts.open", {
-                                                    title: `${platform.label} ${postCode}`,
-                                                  }),
-                                                })
-                                                .class(
-                                                  "inline-flex size-6 items-center justify-center rounded-control " +
-                                                    "text-ink-tertiary hover:bg-surface-active hover:text-ink-primary",
-                                                )
-                                                .children(
-                                                  icon(h, ExternalLink, { class: "size-3.5" }),
-                                                ),
-                                        ),
-                                      ),
-                                      TableCell(h, {
-                                        class: "px-2 text-xs text-ink-secondary",
-                                      }).children(
-                                        formatShortDate(DateTime.toEpochMillis(row.publishedAt)),
-                                      ),
-                                      TableCell(h, {
-                                        class: "px-2 text-right text-xs",
-                                      }).children(formatCount(row.latest?.impressions ?? null)),
-                                      TableCell(h, {
-                                        class: "px-2 text-right text-xs",
-                                      }).children(formatCount(eng)),
-                                      TableCell(h, {
-                                        class: "pr-0 pl-2 text-right text-xs",
-                                      }).children(formatRate(rate)),
-                                    );
-                                }),
-                              ),
-                            ),
-                          ),
-                    ),
-                  ),
-                ),
-        ),
+        .children(renderBody()),
     );
   },
 });

@@ -182,56 +182,52 @@ const renderDesktopPanel = (
             ),
         ),
       ),
-      feature === undefined
-        ? null
-        : h.div
-            .class(
-              "bg-muted hairline flex w-60 shrink-0 flex-col justify-between gap-4 rounded-card p-4",
-            )
-            .children(
-              h.div.class("flex flex-col gap-3").children(
-                h.span
-                  .class("text-muted-foreground font-mono text-xs tracking-[0.04em] lowercase")
-                  .children(feature.caption),
-                feature.marks === undefined || feature.marks.length === 0
-                  ? null
-                  : h.span.class("flex flex-wrap gap-2").children(
-                      ...feature.marks.map((mark) =>
-                        h.span
-                          .key(markKey(mark))
-                          .class(
-                            "bg-card border-border text-foreground flex size-9 items-center justify-center rounded-[6px] border",
-                          )
-                          .children(uiSiteMark(h, mark, "size-4")),
-                      ),
-                    ),
-                h.div
-                  .class("flex flex-col gap-1")
-                  .children(
+      feature !== undefined &&
+        h.div
+          .class(
+            "bg-muted hairline flex w-60 shrink-0 flex-col justify-between gap-4 rounded-card p-4",
+          )
+          .children(
+            h.div.class("flex flex-col gap-3").children(
+              h.span
+                .class("text-muted-foreground font-mono text-xs tracking-[0.04em] lowercase")
+                .children(feature.caption),
+              !(feature.marks === undefined || feature.marks.length === 0) &&
+                h.span.class("flex flex-wrap gap-2").children(
+                  ...feature.marks.map((mark) =>
                     h.span
-                      .class("text-foreground text-[15px] font-semibold")
-                      .children(
-                        hoveredLink?.intro?.headline ?? hoveredLink?.title ?? feature.title,
-                      ),
-                    h.span
-                      .class("text-muted-foreground text-[13px] leading-snug")
-                      .children(hoveredLink?.intro?.body ?? feature.description),
+                      .key(markKey(mark))
+                      .class(
+                        "bg-card border-border text-foreground flex size-9 items-center justify-center rounded-[6px] border",
+                      )
+                      .children(uiSiteMark(h, mark, "size-4")),
                   ),
-              ),
-              menu.footer === undefined
-                ? h.a
-                    .attr("href", feature.href)
-                    .class(
-                      "text-brand-text inline-flex w-fit items-center gap-1 text-[13px] font-medium hover:underline hover:underline-offset-4",
-                    )
-                    .children(feature.caption, icon(h, ArrowRight, "size-3.5 shrink-0"))
-                : h.a
-                    .attr("href", menu.footer.href)
-                    .class(
-                      "text-foreground inline-flex w-fit items-center gap-1 text-[13px] font-medium hover:underline hover:underline-offset-4",
-                    )
-                    .children(menu.footer.label, icon(h, ArrowRight, "size-3.5 shrink-0")),
+                ),
+              h.div
+                .class("flex flex-col gap-1")
+                .children(
+                  h.span
+                    .class("text-foreground text-[15px] font-semibold")
+                    .children(hoveredLink?.intro?.headline ?? hoveredLink?.title ?? feature.title),
+                  h.span
+                    .class("text-muted-foreground text-[13px] leading-snug")
+                    .children(hoveredLink?.intro?.body ?? feature.description),
+                ),
             ),
+            menu.footer === undefined
+              ? h.a
+                  .attr("href", feature.href)
+                  .class(
+                    "text-brand-text inline-flex w-fit items-center gap-1 text-[13px] font-medium hover:underline hover:underline-offset-4",
+                  )
+                  .children(feature.caption, icon(h, ArrowRight, "size-3.5 shrink-0"))
+              : h.a
+                  .attr("href", menu.footer.href)
+                  .class(
+                    "text-foreground inline-flex w-fit items-center gap-1 text-[13px] font-medium hover:underline hover:underline-offset-4",
+                  )
+                  .children(menu.footer.label, icon(h, ArrowRight, "size-3.5 shrink-0")),
+          ),
     );
 };
 
@@ -345,13 +341,20 @@ export const SiteHeaderIsland = Html.component({
         openMenu: null,
         previewHref: null,
       }),
+
     CloseDrawer: ($) => $.evolve({ drawerOpen: false }),
+
     DrawerSectionsChanged: ($, { value }) => $.evolve({ drawerSections: [...value] }),
+
     HoverLink: ($, { href }) => $.evolve({ previewHref: href }),
+
     OpenDrawer: ($) => $.evolve({ drawerOpen: true, openMenu: null }),
+
     SetTheme: ($, { preference }) =>
       $.evolve({ theme: preference }).run(ApplyThemeCmd.make({ preference })),
+
     SyncTheme: ($, { preference }) => $.evolve({ theme: preference }),
+
     ToggleMenu: ($, { value }) =>
       $.evolve({
         openMenu: $.model.openMenu === value ? null : value,
@@ -422,73 +425,66 @@ export const SiteHeaderIsland = Html.component({
                           ),
                         ),
                       ),
-                    isOpen ? renderDesktopPanel(h, item, model.previewHref) : null,
+                    isOpen && renderDesktopPanel(h, item, model.previewHref),
                   );
               }),
             ),
           h.div.class("ms-auto hidden items-center gap-1 lg:flex").children(
-            github === undefined
-              ? null
-              : headerAnchor(h, {
-                  href: github.href,
-                  measure: github.measure,
-                })
-                  .class(cx(navTriggerClass, "gap-1.5"))
-                  .children(
-                    uiSiteMark(h, github.mark, "text-foreground"),
-                    h.span.class("sr-only").children(github.label),
-                    github.stars === undefined
-                      ? null
-                      : h.span
-                          .class(
-                            "text-foreground inline-flex items-center gap-1 font-mono text-xs tabular-nums",
-                          )
-                          .children(
-                            icon(h, Star, "size-3.5 shrink-0"),
-                            github.stars,
-                            h.span.class("sr-only").children(github.starsLabel),
-                          ),
-                  ),
-            github === undefined || discord === undefined
-              ? null
-              : h.span.attr("aria-hidden", "true").class("bg-border mx-1 h-4 w-px"),
-            discord === undefined
-              ? null
-              : headerAnchor(h, {
-                  ariaLabel: discord.label,
-                  href: discord.href,
-                  measure: discord.measure,
-                })
-                  .class(cx(navTriggerClass, "w-8 justify-center px-0"))
-                  .children(uiSiteMark(h, discord.mark, "text-foreground")),
+            github !== undefined &&
+              headerAnchor(h, {
+                href: github.href,
+                measure: github.measure,
+              })
+                .class(cx(navTriggerClass, "gap-1.5"))
+                .children(
+                  uiSiteMark(h, github.mark, "text-foreground"),
+                  h.span.class("sr-only").children(github.label),
+                  github.stars !== undefined &&
+                    h.span
+                      .class(
+                        "text-foreground inline-flex items-center gap-1 font-mono text-xs tabular-nums",
+                      )
+                      .children(
+                        icon(h, Star, "size-3.5 shrink-0"),
+                        github.stars,
+                        h.span.class("sr-only").children(github.starsLabel),
+                      ),
+                ),
+            !(github === undefined || discord === undefined) &&
+              h.span.attr("aria-hidden", "true").class("bg-border mx-1 h-4 w-px"),
+            discord !== undefined &&
+              headerAnchor(h, {
+                ariaLabel: discord.label,
+                href: discord.href,
+                measure: discord.measure,
+              })
+                .class(cx(navTriggerClass, "w-8 justify-center px-0"))
+                .children(uiSiteMark(h, discord.mark, "text-foreground")),
             renderThemeButton(h, model.theme),
-            signIn === undefined
-              ? null
-              : headerAnchor(h, {
-                  href: signIn.href,
-                  measure: signIn.measure,
-                })
-                  .class(buttonClasses("ghost", "default", "ms-1"))
-                  .children(signIn.label),
-            getStarted === undefined
-              ? null
-              : headerAnchor(h, {
-                  href: getStarted.href,
-                  measure: getStarted.measure,
-                })
-                  .class(buttonClasses("default", "default"))
-                  .children(getStarted.label),
+            signIn !== undefined &&
+              headerAnchor(h, {
+                href: signIn.href,
+                measure: signIn.measure,
+              })
+                .class(buttonClasses("ghost", "default", "ms-1"))
+                .children(signIn.label),
+            getStarted !== undefined &&
+              headerAnchor(h, {
+                href: getStarted.href,
+                measure: getStarted.measure,
+              })
+                .class(buttonClasses("default", "default"))
+                .children(getStarted.label),
           ),
           h.div.class("ms-auto flex items-center gap-1 lg:hidden").children(
             renderThemeButton(h, model.theme),
-            getStarted === undefined
-              ? null
-              : headerAnchor(h, {
-                  href: getStarted.href,
-                  measure: getStarted.measure,
-                })
-                  .class(buttonClasses("default", "sm"))
-                  .children(getStarted.label),
+            getStarted !== undefined &&
+              headerAnchor(h, {
+                href: getStarted.href,
+                measure: getStarted.measure,
+              })
+                .class(buttonClasses("default", "sm"))
+                .children(getStarted.label),
             h.button
               .attrs({
                 "aria-expanded": model.drawerOpen ? "true" : "false",
@@ -500,159 +496,153 @@ export const SiteHeaderIsland = Html.component({
               .children(icon(h, Menu, "size-4 shrink-0")),
           ),
         ),
-        model.drawerOpen
-          ? h.div
-              .attrs({
-                "aria-label": drawer.title,
-                "aria-modal": "true",
-                role: "dialog",
-              })
-              .class("fixed inset-0 z-50 flex justify-end lg:hidden")
-              .children(
-                h.div
-                  .attr("aria-hidden", "true")
-                  .class("bg-background/70 fixed inset-0 backdrop-blur-xs")
-                  .on("click", () => SiteHeaderMsg.CloseDrawer()),
-                h.div
-                  .class(
-                    "bg-background hairline-l relative z-10 flex h-full w-full flex-col sm:max-w-sm",
-                  )
-                  .children(
-                    h.div
-                      .class(
-                        "border-border flex h-14 shrink-0 items-center justify-between gap-4 border-b px-4",
-                      )
-                      .children(
-                        h.a
-                          .attrs({ "aria-label": home.label, href: home.href })
-                          .class(
-                            "text-foreground -ms-1 flex items-center gap-2 rounded-[6px] px-1 text-[15px] font-semibold tracking-tight",
-                          )
-                          .children(pealMark(h, "size-6"), home.name),
-                        h.button
-                          .attrs({ "aria-label": drawer.close, type: "button" })
-                          .class(buttonClasses("ghost", "icon", "-me-2"))
-                          .on("click", () => SiteHeaderMsg.CloseDrawer())
-                          .children(icon(h, X, "size-4 shrink-0")),
-                      ),
-                    h.nav
-                      .attr("aria-label", label)
-                      .class("min-h-0 flex-1 overflow-y-auto overscroll-contain")
-                      .children(
-                        Accordion(h, {
-                          key: "mobile-nav-accordion",
-                          onEmit: {
-                            Toggled: ({ value }) => SiteHeaderMsg.DrawerSectionsChanged({ value }),
-                          },
-                          props: {
-                            multiple: true,
-                            value: [...model.drawerSections],
-                          },
-                          view: (acc) =>
-                            acc.root(h.div).children(
-                              ...items.map((item, index) =>
-                                item.kind === "link"
-                                  ? h.a
-                                      .key(item.href)
-                                      .attrs(
-                                        item.current === true
-                                          ? {
-                                              "aria-current": "page",
-                                              href: item.href,
-                                            }
-                                          : { href: item.href },
-                                      )
-                                      .class(
-                                        "text-foreground border-border hover:bg-accent/60 flex min-h-13 items-center border-b px-4 text-[15px] font-medium",
-                                      )
-                                      .children(item.label)
-                                  : AccordionItem(h, {
-                                      key: item.value,
-                                      props: { index, value: item.value },
-                                      view: (accItem) => {
-                                        const sectionOpen = model.drawerSections.includes(
-                                          item.value,
-                                        );
+        model.drawerOpen &&
+          h.div
+            .attrs({
+              "aria-label": drawer.title,
+              "aria-modal": "true",
+              role: "dialog",
+            })
+            .class("fixed inset-0 z-50 flex justify-end lg:hidden")
+            .children(
+              h.div
+                .attr("aria-hidden", "true")
+                .class("bg-background/70 fixed inset-0 backdrop-blur-xs")
+                .on("click", () => SiteHeaderMsg.CloseDrawer()),
+              h.div
+                .class(
+                  "bg-background hairline-l relative z-10 flex h-full w-full flex-col sm:max-w-sm",
+                )
+                .children(
+                  h.div
+                    .class(
+                      "border-border flex h-14 shrink-0 items-center justify-between gap-4 border-b px-4",
+                    )
+                    .children(
+                      h.a
+                        .attrs({ "aria-label": home.label, href: home.href })
+                        .class(
+                          "text-foreground -ms-1 flex items-center gap-2 rounded-[6px] px-1 text-[15px] font-semibold tracking-tight",
+                        )
+                        .children(pealMark(h, "size-6"), home.name),
+                      h.button
+                        .attrs({ "aria-label": drawer.close, type: "button" })
+                        .class(buttonClasses("ghost", "icon", "-me-2"))
+                        .on("click", () => SiteHeaderMsg.CloseDrawer())
+                        .children(icon(h, X, "size-4 shrink-0")),
+                    ),
+                  h.nav
+                    .attr("aria-label", label)
+                    .class("min-h-0 flex-1 overflow-y-auto overscroll-contain")
+                    .children(
+                      Accordion(h, {
+                        key: "mobile-nav-accordion",
+                        onEmit: {
+                          Toggled: ({ value }) => SiteHeaderMsg.DrawerSectionsChanged({ value }),
+                        },
+                        props: {
+                          multiple: true,
+                          value: [...model.drawerSections],
+                        },
+                        view: (acc) =>
+                          acc.root(h.div).children(
+                            ...items.map((item, index) =>
+                              item.kind === "link"
+                                ? h.a
+                                    .key(item.href)
+                                    .attrs(
+                                      item.current === true
+                                        ? {
+                                            "aria-current": "page",
+                                            href: item.href,
+                                          }
+                                        : { href: item.href },
+                                    )
+                                    .class(
+                                      "text-foreground border-border hover:bg-accent/60 flex min-h-13 items-center border-b px-4 text-[15px] font-medium",
+                                    )
+                                    .children(item.label)
+                                : AccordionItem(h, {
+                                    key: item.value,
+                                    props: { index, value: item.value },
+                                    view: (accItem) => {
+                                      const sectionOpen = model.drawerSections.includes(item.value);
 
-                                        return accItem
-                                          .root(h.div.class("border-border border-b"))
-                                          .children(
-                                            accItem
-                                              .header(h.h3.class("m-0"))
-                                              .children(
-                                                accItem
-                                                  .trigger(
-                                                    h.button.class(
-                                                      "text-foreground hover:bg-accent/60 flex min-h-13 w-full cursor-pointer items-center justify-between px-4 text-[15px] font-medium",
-                                                    ),
-                                                  )
-                                                  .children(
-                                                    item.label,
-                                                    icon(
-                                                      h,
-                                                      ChevronDown,
-                                                      cx(
-                                                        "text-muted-foreground size-4 shrink-0 transition-transform duration-150 motion-reduce:transition-none",
-                                                        sectionOpen ? "rotate-180" : undefined,
-                                                      ),
+                                      return accItem
+                                        .root(h.div.class("border-border border-b"))
+                                        .children(
+                                          accItem
+                                            .header(h.h3.class("m-0"))
+                                            .children(
+                                              accItem
+                                                .trigger(
+                                                  h.button.class(
+                                                    "text-foreground hover:bg-accent/60 flex min-h-13 w-full cursor-pointer items-center justify-between px-4 text-[15px] font-medium",
+                                                  ),
+                                                )
+                                                .children(
+                                                  item.label,
+                                                  icon(
+                                                    h,
+                                                    ChevronDown,
+                                                    cx(
+                                                      "text-muted-foreground size-4 shrink-0 transition-transform duration-150 motion-reduce:transition-none",
+                                                      sectionOpen ? "rotate-180" : undefined,
                                                     ),
                                                   ),
-                                              ),
-                                            accItem
-                                              .panel(h.div.class("flex flex-col gap-4 px-4 pb-5"))
-                                              ?.children(
-                                                ...item.groups.map((group) =>
-                                                  h.div
-                                                    .key(group.label)
-                                                    .class("flex flex-col gap-1")
-                                                    .children(
-                                                      h.p
-                                                        .class("text-muted-foreground text-xs")
-                                                        .children(group.label),
-                                                      h.ul
-                                                        .class(
-                                                          group.columns === 2
-                                                            ? "grid grid-cols-2 gap-x-4"
-                                                            : "flex flex-col",
-                                                        )
-                                                        .children(
-                                                          ...group.links.map((link) =>
-                                                            h.li
-                                                              .key(link.href)
-                                                              .children(renderDrawerRow(h, link)),
-                                                          ),
-                                                        ),
-                                                    ),
                                                 ),
-                                              ) ?? null,
-                                          );
-                                      },
-                                    }),
-                              ),
+                                            ),
+                                          accItem
+                                            .panel(h.div.class("flex flex-col gap-4 px-4 pb-5"))
+                                            ?.children(
+                                              ...item.groups.map((group) =>
+                                                h.div
+                                                  .key(group.label)
+                                                  .class("flex flex-col gap-1")
+                                                  .children(
+                                                    h.p
+                                                      .class("text-muted-foreground text-xs")
+                                                      .children(group.label),
+                                                    h.ul
+                                                      .class(
+                                                        group.columns === 2
+                                                          ? "grid grid-cols-2 gap-x-4"
+                                                          : "flex flex-col",
+                                                      )
+                                                      .children(
+                                                        ...group.links.map((link) =>
+                                                          h.li
+                                                            .key(link.href)
+                                                            .children(renderDrawerRow(h, link)),
+                                                        ),
+                                                      ),
+                                                  ),
+                                              ),
+                                            ) ?? null,
+                                        );
+                                    },
+                                  }),
                             ),
-                        }),
-                      ),
-                    h.div.class("border-border flex shrink-0 flex-col gap-3 border-t p-4").children(
-                      signIn === undefined && getStarted === undefined
-                        ? null
-                        : h.div.class("flex gap-2").children(
-                            signIn === undefined
-                              ? null
-                              : h.a
-                                  .attr("href", signIn.href)
-                                  .class(buttonClasses("outline", "default", "flex-1"))
-                                  .children(signIn.label),
-                            getStarted === undefined
-                              ? null
-                              : h.a
-                                  .attr("href", getStarted.href)
-                                  .class(buttonClasses("default", "default", "flex-1"))
-                                  .children(getStarted.label),
                           ),
+                      }),
                     ),
+                  h.div.class("border-border flex shrink-0 flex-col gap-3 border-t p-4").children(
+                    !(signIn === undefined && getStarted === undefined) &&
+                      h.div.class("flex gap-2").children(
+                        signIn !== undefined &&
+                          h.a
+                            .attr("href", signIn.href)
+                            .class(buttonClasses("outline", "default", "flex-1"))
+                            .children(signIn.label),
+                        getStarted !== undefined &&
+                          h.a
+                            .attr("href", getStarted.href)
+                            .class(buttonClasses("default", "default", "flex-1"))
+                            .children(getStarted.label),
+                      ),
                   ),
-              )
-          : null,
+                ),
+            ),
       );
   },
 });

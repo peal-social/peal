@@ -93,7 +93,7 @@ export const PaginationEllipsis = <Msg>(
   options: ClassOption & { readonly label?: string | undefined } = {},
 ) =>
   h.span
-    .class(cn("inline-flex size-7 items-center justify-center text-ink-tertiary", options.class))
+    .class(cn("text-ink-tertiary inline-flex size-7 items-center justify-center", options.class))
     .children(
       icon(h, MoreHorizontal, { class: "size-3.5" }),
       h.span.class("sr-only").children(options.label ?? "More pages"),

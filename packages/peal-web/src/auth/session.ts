@@ -1,3 +1,4 @@
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -49,26 +50,37 @@ const AuthBroadcastEnvelopeSchema = Schema.Struct({
   event: AuthBroadcastEventSchema,
 });
 
+type AuthBroadcastEnvelope = typeof AuthBroadcastEnvelopeSchema.Type;
+
+const AuthJsonBodySchema = Schema.Union([
+  Schema.Struct({
+    email: Schema.String,
+    password: Schema.String,
+  }),
+  Schema.Struct({
+    name: Schema.String,
+    email: Schema.String,
+    password: Schema.String,
+  }),
+]);
+type AuthJsonBody = typeof AuthJsonBodySchema.Type;
+
 const decodeHint = Schema.decodeUnknownOption(Schema.fromJsonString(SessionHintSchema));
-const encodeHint = Schema.encodeSync(Schema.fromJsonString(SessionHintSchema));
+const encodeHint = Schema.encodeOption(Schema.fromJsonString(SessionHintSchema));
 const decodeBroadcastEnvelope = Schema.decodeUnknownOption(
   Schema.fromJsonString(AuthBroadcastEnvelopeSchema),
 );
-const encodeBroadcastEnvelope = Schema.encodeSync(
+const encodeBroadcastEnvelope = Schema.encodeOption(
   Schema.fromJsonString(AuthBroadcastEnvelopeSchema),
 );
-const encodeJsonUnknown = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
+const encodeAuthJsonBody = Schema.encodeEffect(Schema.fromJsonString(AuthJsonBodySchema));
 
 const makeTabId = (): string => {
   const origin = typeof performance !== "undefined" ? String(performance.timeOrigin) : "server";
   try {
-    if (typeof globalThis.crypto?.getRandomValues === "function") {
-      const bytes = new Uint32Array(2);
-      globalThis.crypto.getRandomValues(bytes);
-      return `${origin}-${bytes[0]?.toString(36) ?? "0"}-${bytes[1]?.toString(36) ?? "0"}`;
-    }
+    return `${origin}-${SecureRandom.uuidV4Unsafe()}`;
   } catch {
-    // Fall back to monotonic counter below.
+    // Fall back to timestamp below.
   }
   return `${origin}-${DateTime.toEpochMillis(DateTime.nowUnsafe())}`;
 };
@@ -82,11 +94,18 @@ const nextBroadcastId = (): string => {
   return `${TAB_ID}-${broadcastSeq}`;
 };
 
-const openAuthBroadcastChannel = (onRaw: (raw: unknown) => void): BroadcastChannel | null => {
+const openAuthBroadcastChannel = (
+  onEnvelope: (envelope: AuthBroadcastEnvelope) => void,
+): BroadcastChannel | null => {
   try {
-    if (typeof BroadcastChannel === "function") {
+    if (typeof BroadcastChannel !== "undefined") {
       const channel = new BroadcastChannel(AUTH_BROADCAST_CHANNEL);
-      channel.onmessage = (event) => onRaw(event.data);
+      channel.onmessage = (event) => {
+        const envelope = decodeBroadcastEnvelope(event.data);
+        if (Option.isSome(envelope)) {
+          onEnvelope(envelope.value);
+        }
+      };
       return channel;
     }
     return null;
@@ -138,7 +157,10 @@ export const writeSessionHint = (hint: SessionHint): void => {
     return;
   }
   try {
-    window.localStorage.setItem(SESSION_HINT_KEY, encodeHint(hint));
+    const encoded = encodeHint(hint);
+    if (Option.isSome(encoded)) {
+      window.localStorage.setItem(SESSION_HINT_KEY, encoded.value);
+    }
   } catch {
     // Storage unavailable (private browsing / quota).
   }
@@ -183,13 +205,17 @@ export const broadcastAuthEvent = (event: AuthBroadcastEvent): void => {
       sentBroadcastIds.delete(oldest);
     }
   }
-  const serialized = encodeBroadcastEnvelope({
+  const encoded = encodeBroadcastEnvelope({
     id,
     senderId: TAB_ID,
     event,
   });
+  if (Option.isNone(encoded)) {
+    return;
+  }
+  const serialized = encoded.value;
   try {
-    if (typeof BroadcastChannel === "function") {
+    if (typeof BroadcastChannel !== "undefined") {
       const channel = new BroadcastChannel(AUTH_BROADCAST_CHANNEL);
       channel.postMessage(serialized);
       channel.close();
@@ -230,7 +256,7 @@ const BetterAuthErrorResponse = Schema.Struct({
 });
 
 const normalizeImpersonatedBy = (value: string | null | undefined): string | null =>
-  typeof value === "string" && value.trim() !== "" ? value : null;
+  value != null && value.trim() !== "" ? value : null;
 
 export type SessionCheckResult =
   | { readonly _tag: "Authenticated"; readonly user: SessionUser }
@@ -304,17 +330,9 @@ export type AuthMutationResult =
   | { readonly _tag: "Ok"; readonly user: SessionUser | null }
   | { readonly _tag: "Error"; readonly message: string };
 
-const extractErrorMessage = (payload: unknown, fallback: string): string => {
-  const decoded = Schema.decodeUnknownOption(BetterAuthErrorResponse)(payload);
-  if (Option.isSome(decoded) && decoded.value.message.trim() !== "") {
-    return decoded.value.message;
-  }
-  return fallback;
-};
-
 const postAuthJson = (
   path: string,
-  body: Record<string, unknown>,
+  body: AuthJsonBody,
   options: {
     readonly baseUrl?: string | undefined;
     readonly fetchImpl?: typeof globalThis.fetch | undefined;
@@ -324,40 +342,49 @@ const postAuthJson = (
   const baseUrl = (options.baseUrl ?? "").replace(/\/$/u, "");
   const doFetch = options.fetchImpl ?? globalThis.fetch;
 
-  return Effect.tryPromise({
-    try: async (signal): Promise<AuthMutationResult> => {
-      const response = await doFetch(`${baseUrl}${path}`, {
-        method: "POST",
-        credentials: "include",
-        cache: "no-store",
-        headers: { "content-type": "application/json", accept: "application/json" },
-        body: encodeJsonUnknown(body),
-        signal,
-      });
-      const payload: unknown = await response.json().catch(() => null);
-      if (!response.ok) {
-        return {
-          _tag: "Error",
-          message: extractErrorMessage(payload, options.fallbackError),
-        };
-      }
-      const decoded = Schema.decodeUnknownOption(BetterAuthMutationResponse)(payload);
-      if (Option.isSome(decoded) && decoded.value.user != null) {
-        const { user } = decoded.value;
-        return {
-          _tag: "Ok",
-          user: {
-            id: user.id,
-            email: user.email,
-            name: user.name,
-            image: user.image ?? null,
-            impersonatedBy: null,
-          },
-        };
-      }
-      return { _tag: "Ok", user: null };
-    },
-    catch: () => ({ _tag: "Error", message: t("auth.networkError") }) as const,
+  return Effect.gen(function* () {
+    const serializedBody = yield* encodeAuthJsonBody(body);
+
+    return yield* Effect.tryPromise({
+      try: async (signal): Promise<AuthMutationResult> => {
+        const response = await doFetch(`${baseUrl}${path}`, {
+          method: "POST",
+          credentials: "include",
+          cache: "no-store",
+          headers: { "content-type": "application/json", accept: "application/json" },
+          body: serializedBody,
+          signal,
+        });
+        const payload: unknown = await response.json().catch(() => null);
+        if (!response.ok) {
+          const decodedError = Schema.decodeUnknownOption(BetterAuthErrorResponse)(payload);
+          const message =
+            Option.isSome(decodedError) && decodedError.value.message.trim() !== ""
+              ? decodedError.value.message
+              : options.fallbackError;
+          return {
+            _tag: "Error",
+            message,
+          };
+        }
+        const decoded = Schema.decodeUnknownOption(BetterAuthMutationResponse)(payload);
+        if (Option.isSome(decoded) && decoded.value.user != null) {
+          const { user } = decoded.value;
+          return {
+            _tag: "Ok",
+            user: {
+              id: user.id,
+              email: user.email,
+              name: user.name,
+              image: user.image ?? null,
+              impersonatedBy: null,
+            },
+          };
+        }
+        return { _tag: "Ok", user: null };
+      },
+      catch: () => ({ _tag: "Error", message: t("auth.networkError") }) as const,
+    });
   }).pipe(
     Effect.orElseSucceed(() => ({ _tag: "Error", message: t("auth.networkError") }) as const),
   );
@@ -476,15 +503,8 @@ export const otherTabsAuthSubscription = <Msg>(
           return;
         }
         const seenIds = new Set<string>();
-        const emitRaw = (raw: unknown) => {
-          if (typeof raw !== "string") {
-            return;
-          }
-          const envelope = decodeBroadcastEnvelope(raw);
-          if (Option.isNone(envelope)) {
-            return;
-          }
-          const { id, senderId, event } = envelope.value;
+        const emitEnvelope = (envelope: AuthBroadcastEnvelope) => {
+          const { id, senderId, event } = envelope;
           if (senderId === TAB_ID || sentBroadcastIds.has(id) || seenIds.has(id)) {
             return;
           }
@@ -498,13 +518,16 @@ export const otherTabsAuthSubscription = <Msg>(
           Queue.offerUnsafe(queue, event);
         };
 
-        const channel = openAuthBroadcastChannel(emitRaw);
+        const channel = openAuthBroadcastChannel(emitEnvelope);
 
         const onStorage = (event: StorageEvent) => {
           if (event.key !== AUTH_STORAGE_EVENT_KEY || event.newValue === null) {
             return;
           }
-          emitRaw(event.newValue);
+          const envelope = decodeBroadcastEnvelope(event.newValue);
+          if (Option.isSome(envelope)) {
+            emitEnvelope(envelope.value);
+          }
         };
         window.addEventListener("storage", onStorage);
 

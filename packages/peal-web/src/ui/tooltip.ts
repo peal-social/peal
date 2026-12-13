@@ -51,13 +51,13 @@ export const TooltipPopup = <Msg>(
   tooltip.popup(
     h.div.class(
       cn(
-        "flex origin-[var(--transform-origin)] items-center gap-2 rounded-control " +
-          "border-[0.5px] border-overlay bg-surface-overlay px-2.5 py-1 text-xs " +
-          "font-[450] whitespace-nowrap text-ink-secondary shadow-popover outline-none select-none " +
+        "rounded-control flex origin-[var(--transform-origin)] items-center gap-2 " +
+          "border-overlay bg-surface-overlay border-[0.5px] px-2.5 py-1 text-xs " +
+          "text-ink-secondary shadow-popover font-[450] whitespace-nowrap outline-none select-none " +
           "transition-[opacity,translate,scale] duration-[var(--peal-duration-normal)] ease-[var(--peal-ease-out)] " +
           "starting:scale-[0.96] starting:opacity-0 " +
           "data-[side=bottom]:starting:-translate-y-0.5 data-[side=top]:starting:translate-y-0.5 " +
-          "data-[side=right]:starting:-translate-x-0.5 data-[side=left]:starting:translate-x-0.5 " +
+          "data-[side=left]:starting:translate-x-0.5 data-[side=right]:starting:-translate-x-0.5 " +
           "data-[closed]:scale-[0.96] data-[closed]:opacity-0 data-[closed]:duration-[var(--peal-duration-fast)] " +
           "data-[instant]:transition-none",
         options.class,
@@ -75,16 +75,16 @@ export const TooltipContent = <Msg>(
 ) =>
   h.span.class("inline-flex items-center gap-2").children(
     h.span.children(options.label),
-    options.keys !== undefined && options.keys.length > 0
-      ? h.span
-          .attr("aria-hidden", "true")
-          .class("inline-flex items-center gap-0.5")
-          .children(
-            ...options.keys.map((key) =>
-              Kbd(h, { class: "h-[18px] min-w-[18px] text-[10px]" }).children(key),
-            ),
-          )
-      : undefined,
+    options.keys !== undefined &&
+      options.keys.length > 0 &&
+      h.span
+        .attr("aria-hidden", "true")
+        .class("inline-flex items-center gap-0.5")
+        .children(
+          ...options.keys.map((key) =>
+            Kbd(h, { class: "h-[18px] min-w-[18px] text-[10px]" }).children(key),
+          ),
+        ),
   );
 
 /**
@@ -148,6 +148,11 @@ export const PopoverTriggerTooltip = <Msg>(
 
 const TooltipSideSchema = Schema.Literals(["top", "bottom", "left", "right"]);
 
+const ariaBool = (value: boolean | undefined): "true" | "false" | undefined => {
+  if (value === undefined) return undefined;
+  return value ? "true" : "false";
+};
+
 const TooltipButtonProps = Schema.Struct({
   id: Schema.optionalKey(Schema.String),
   label: Schema.String,
@@ -189,6 +194,7 @@ export const TooltipButton = Html.component({
   init: () => ({ open: false }),
   update: {
     SetOpen: ($, { open }) => ($.model.open === open ? $.model : $.evolve({ open })),
+
     Pressed: ($) =>
       $.props.disabled === true
         ? $.model
@@ -233,10 +239,8 @@ export const TooltipButton = Html.component({
             .attrs({
               id: h.props.id,
               "aria-label": h.props.label,
-              "aria-pressed":
-                h.props.pressed === undefined ? undefined : h.props.pressed ? "true" : "false",
-              "aria-expanded":
-                h.props.expanded === undefined ? undefined : h.props.expanded ? "true" : "false",
+              "aria-pressed": ariaBool(h.props.pressed),
+              "aria-expanded": ariaBool(h.props.expanded),
             })
             .children(h.slots.icon),
           TooltipPositioner(h, tooltip).children(
@@ -294,8 +298,11 @@ export const TooltipLink = Html.component({
   init: () => ({ open: false }),
   update: {
     SetOpen: ($, { open }) => ($.model.open === open ? $.model : $.evolve({ open })),
+
     PointerEntered: ($) => $.emit(TooltipLinkEvents.PointerEntered()),
+
     PointerLeft: ($) => $.emit(TooltipLinkEvents.PointerLeft()),
+
     Clicked: ($) => $.evolve({ open: false }).emit(TooltipLinkEvents.Clicked()),
   },
   subscriptions: ({ model, props }) =>

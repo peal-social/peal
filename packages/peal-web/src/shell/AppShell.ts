@@ -78,14 +78,10 @@ export const AppShell = Html.component({
     const showDesktopSidebar = isHomeWorkspaceSection(h.props.activeSection);
 
     return h.div.class("flex h-dvh w-full overflow-hidden bg-chrome text-ink-primary").children(
-      isSettingsMode ? undefined : skipToContentLink(h, AppShellMessage.SkippedToMain()),
-      isSettingsMode ? undefined : DesktopRail(h, { key: "desktop-rail", props: navProps }),
-      showDesktopSidebar
-        ? DesktopSidebar(h, { key: "desktop-sidebar", props: navProps })
-        : undefined,
-      isSettingsMode
-        ? undefined
-        : TabletSidebarDrawer(h, { key: "tablet-drawer", props: navProps }),
+      !isSettingsMode && skipToContentLink(h, AppShellMessage.SkippedToMain()),
+      !isSettingsMode && DesktopRail(h, { key: "desktop-rail", props: navProps }),
+      showDesktopSidebar && DesktopSidebar(h, { key: "desktop-sidebar", props: navProps }),
+      !isSettingsMode && TabletSidebarDrawer(h, { key: "tablet-drawer", props: navProps }),
       // Mount CommandPaletteIsland and ShortcutSheet before `<main>` so shell
       // sequences always take precedence over single-key screen shortcuts.
       CommandPaletteIsland(h, {
@@ -112,7 +108,7 @@ export const AppShell = Html.component({
                 "sidebar:border-hairline sidebar:shadow-canvas",
             )
             .children(h.slots.main),
-      isSettingsMode ? undefined : MobileBottomDock(h, { key: "mobile-dock", props: navProps }),
+      !isSettingsMode && MobileBottomDock(h, { key: "mobile-dock", props: navProps }),
     );
   },
 });

@@ -53,10 +53,10 @@ export const TimelineHeader = <Msg>(h: Html.H<Msg>, options: ClassOption = {}) =
   h.div.class(cn("flex flex-wrap items-baseline justify-between gap-2", options.class));
 
 export const TimelineTitle = <Msg>(h: Html.H<Msg>, options: ClassOption = {}) =>
-  h.span.class(cn("text-[13px] leading-snug font-medium text-ink-primary", options.class));
+  h.span.class(cn("text-ink-primary text-[13px] leading-snug font-medium", options.class));
 
 export const TimelineTime = <Msg>(h: Html.H<Msg>, options: ClassOption = {}) =>
-  h.time.class(cn("text-[11px] tabular-nums text-ink-tertiary", options.class));
+  h.time.class(cn("text-ink-tertiary text-[11px] tabular-nums", options.class));
 
 export const TimelineDescription = <Msg>(h: Html.H<Msg>, options: ClassOption = {}) =>
-  h.p.class(cn("m-0 text-xs leading-relaxed text-ink-secondary", options.class));
+  h.p.class(cn("text-ink-secondary m-0 text-xs leading-relaxed", options.class));

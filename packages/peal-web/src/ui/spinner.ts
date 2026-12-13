@@ -23,7 +23,7 @@ export const Spinner = <Msg>(
   const label = options.label ?? "Loading";
   return h.span
     .attr("role", "status")
-    .class(cn("inline-flex items-center justify-center text-ink-tertiary", options.class))
+    .class(cn("text-ink-tertiary inline-flex items-center justify-center", options.class))
     .children(
       icon(h, Loader2, {
         class: cn("animate-spin", spinnerSizes[options.size ?? "md"]),

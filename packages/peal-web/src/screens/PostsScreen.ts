@@ -1,4 +1,5 @@
 import * as DateTime from "effect/DateTime";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
@@ -271,16 +272,16 @@ const PostsScreenEvents = UiSchema.TaggedEnum({
 });
 
 const filterByTab = (items: ReadonlyArray<PostRow>, tab: string): ReadonlyArray<PostRow> => {
-  switch (tab) {
-    case "approval":
-      return items.filter((row) => row.status === "pendingApproval");
-    case "scheduled":
-      return items.filter((row) => row.status === "scheduled" || row.status === "publishing");
-    case "drafts":
-      return items.filter((row) => row.status === "draft");
-    default:
-      return items;
+  if (tab === "approval") {
+    return items.filter((row) => row.status === "pendingApproval");
   }
+  if (tab === "scheduled") {
+    return items.filter((row) => row.status === "scheduled" || row.status === "publishing");
+  }
+  if (tab === "drafts") {
+    return items.filter((row) => row.status === "draft");
+  }
+  return items;
 };
 
 const buildDynamicGroups = (
@@ -364,25 +365,27 @@ type PreviewSyncAction =
   | { readonly _tag: "Clear" }
   | { readonly _tag: "Set"; readonly post: PostRow };
 
+interface ReconciledVisibility {
+  readonly state: PostsScreenState;
+  readonly previewAction: PreviewSyncAction;
+}
+
 const withPreviewSync = <M, Msg, Ev, R, L>(
   step: Component.Step<M, Msg, Ev, R, L>,
   action: PreviewSyncAction,
 ) =>
-  action._tag === "Clear"
-    ? step.send(PostPreviewProvider, PostPreviewMessage.Cleared())
-    : action._tag === "Set"
-      ? step.send(PostPreviewProvider, PostPreviewMessage.SetPreview({ post: action.post }))
-      : step;
+  Match.valueTags(action, {
+    Clear: () => step.send(PostPreviewProvider, PostPreviewMessage.Cleared()),
+    Set: ({ post }) => step.send(PostPreviewProvider, PostPreviewMessage.SetPreview({ post })),
+    None: () => step,
+  });
 
 const reconcileVisibility = (
   prevActiveId: string | null,
   next: PostsScreenState,
   rows: ReadonlyArray<PostRow>,
   roster: Readonly<Record<string, RosterEntry>>,
-): {
-  readonly state: PostsScreenState;
-  readonly previewAction: PreviewSyncAction;
-} => {
+): ReconciledVisibility => {
   if (next.display.layout === "calendar") {
     return {
       state: { ...next, selectedIds: [] },
@@ -392,12 +395,12 @@ const reconcileVisibility = (
   const { flattened } = computePostsView(next, rows, roster);
   const visibleIds = flattened.visibleItemIds;
   const selectedIds = [...pruneSelection(next.selectedIds, visibleIds)];
-  const activeId =
-    next.activeId !== null && visibleIds.includes(next.activeId)
-      ? next.activeId
-      : next.inspectorOpen
-        ? (visibleIds[0] ?? null)
-        : null;
+  let activeId: string | null = null;
+  if (next.activeId !== null && visibleIds.includes(next.activeId)) {
+    activeId = next.activeId;
+  } else if (next.inspectorOpen) {
+    activeId = visibleIds[0] ?? null;
+  }
   const state: PostsScreenState = { ...next, selectedIds, activeId };
 
   if (activeId === null && prevActiveId !== null) {
@@ -561,6 +564,7 @@ export const PostsScreen = Html.component({
   }),
   update: {
     ToggledFavorite: ($) => $.evolve({ favorite: (v) => !v }),
+
     SelectedTab: ($, { id }) => {
       const { rows, roster } = extractRowsAndRoster($.queries);
       const { state, previewAction } = reconcileVisibility(
@@ -583,6 +587,7 @@ export const PostsScreen = Html.component({
         previewAction,
       );
     },
+
     SyncedExternalSearch: ($, { view, layout, calView, date, filter }) => {
       const nextTab = normalizeTab(view);
       const nextLayout = normalizeLayout(layout);
@@ -618,10 +623,13 @@ export const PostsScreen = Html.component({
       );
       return withPreviewSync($.set(state), previewAction);
     },
+
     SetFilterOpen: ($, { open }) =>
       $.evolve({ filterOpen: open, displayOpen: open ? false : $.model.displayOpen }),
+
     SetDisplayOpen: ($, { open }) =>
       $.evolve({ displayOpen: open, filterOpen: open ? false : $.model.filterOpen }),
+
     ToggledInspector: ($) => {
       const nextOpen = !$.model.inspectorOpen;
       if (!nextOpen) {
@@ -645,11 +653,13 @@ export const PostsScreen = Html.component({
         ? base.send(PostPreviewProvider, PostPreviewMessage.SetPreview({ post: targetRow }))
         : base;
     },
+
     ClosedInspector: ($) =>
       $.evolve({ inspectorOpen: false, activeCalendarTitle: null }).send(
         PostPreviewProvider,
         PostPreviewMessage.Cleared(),
       ),
+
     OpenedComposer: ($, { defaultScheduleAt }) => {
       const step = $.evolve({
         composerOpen: true,
@@ -662,9 +672,12 @@ export const PostsScreen = Html.component({
         ? step.send(ComposeUiProvider, ComposeUiMessage.Consumed())
         : step;
     },
+
     ClosedComposer: ($) => $.evolve({ composerOpen: false, composerDefaultScheduleAt: null }),
+
     CreatedPost: ($, { postId }) =>
       $.evolve({ activeId: postId, activeCalendarTitle: null, errorBanner: null }),
+
     ToggledFilterValue: ($, { facet, value }) => {
       const { rows, roster } = extractRowsAndRoster($.queries);
       const rules = [...toggleFilterValue($.model.rules, facet, value)];
@@ -688,6 +701,7 @@ export const PostsScreen = Html.component({
         previewAction,
       );
     },
+
     ToggledFilterOperator: ($, { facet }) => {
       const { rows, roster } = extractRowsAndRoster($.queries);
       const rules = [...toggleFilterOperator($.model.rules, facet)];
@@ -711,6 +725,7 @@ export const PostsScreen = Html.component({
         previewAction,
       );
     },
+
     RemovedFilterFacet: ($, { facet }) => {
       const { rows, roster } = extractRowsAndRoster($.queries);
       const rules = [...removeFilterFacet($.model.rules, facet)];
@@ -734,6 +749,7 @@ export const PostsScreen = Html.component({
         previewAction,
       );
     },
+
     ClearedFilters: ($) => {
       const { rows, roster } = extractRowsAndRoster($.queries);
       const { state, previewAction } = reconcileVisibility(
@@ -756,6 +772,7 @@ export const PostsScreen = Html.component({
         previewAction,
       );
     },
+
     ChangedLayout: ($, { layout }) => {
       const nextLayout = normalizeLayout(layout);
       const { rows, roster } = extractRowsAndRoster($.queries);
@@ -783,6 +800,7 @@ export const PostsScreen = Html.component({
         previewAction,
       );
     },
+
     ChangedCalendarPeriod: ($, { calView, date }) => {
       const normalizedDate = normalizeDateParam(date);
       return $.evolve({ calView, calDate: normalizedDate, errorBanner: null }).run(
@@ -796,6 +814,7 @@ export const PostsScreen = Html.component({
         ),
       );
     },
+
     ActivatedCalendarPost: ($, { postId, title }) =>
       $.evolve({
         activeId: postId,
@@ -804,6 +823,7 @@ export const PostsScreen = Html.component({
         filterOpen: false,
         displayOpen: false,
       }),
+
     ChangedGroupBy: ($, { groupBy }) => {
       const { rows, roster } = extractRowsAndRoster($.queries);
       const { state, previewAction } = reconcileVisibility(
@@ -814,7 +834,9 @@ export const PostsScreen = Html.component({
       );
       return withPreviewSync($.set(state), previewAction);
     },
+
     ChangedOrderBy: ($, { orderBy }) => $.evolve({ display: (d) => ({ ...d, orderBy }) }),
+
     ToggledOrderDirection: ($) =>
       $.evolve({
         display: (d) => ({
@@ -822,12 +844,15 @@ export const PostsScreen = Html.component({
           orderDirection: d.orderDirection === "asc" ? "desc" : "asc",
         }),
       }),
+
     SetShowEmptyGroups: ($, { show }) =>
       $.evolve({ display: (d) => ({ ...d, showEmptyGroups: show }) }),
+
     ToggledProperty: ($, { property }) =>
       $.evolve({
         display: (d) => ({ ...d, properties: [...toggleArrayValue(d.properties, property)] }),
       }),
+
     ToggledGroup: ($, { groupId }) => {
       const { rows, roster } = extractRowsAndRoster($.queries);
       const { state, previewAction } = reconcileVisibility(
@@ -841,6 +866,7 @@ export const PostsScreen = Html.component({
       );
       return withPreviewSync($.set(state), previewAction);
     },
+
     ActivatedRow: ($, { id }) => {
       const { rows } = extractRowsAndRoster($.queries);
       const row = rows.find((item) => item.postId === id) ?? null;
@@ -849,11 +875,14 @@ export const PostsScreen = Html.component({
         ? base
         : base.send(PostPreviewProvider, PostPreviewMessage.SetPreview({ post: row }));
     },
+
     ToggledSelectRow: ($, { id }) =>
       $.evolve({
         selectedIds: (selected) => [...toggleArrayValue(selected, id)],
       }),
+
     ClearedSelection: ($) => $.evolve({ selectedIds: [] }),
+
     SteppedRow: ($, { delta }) => {
       const { rows, roster } = extractRowsAndRoster($.queries);
       const { flattened } = computePostsView($.model, rows, roster);
@@ -867,6 +896,7 @@ export const PostsScreen = Html.component({
         ? stepped.send(PostPreviewProvider, PostPreviewMessage.SetPreview({ post: nextRow }))
         : stepped;
     },
+
     ToggledActiveRowSelection: ($) => {
       const { rows, roster } = extractRowsAndRoster($.queries);
       const { flattened } = computePostsView($.model, rows, roster);
@@ -882,6 +912,7 @@ export const PostsScreen = Html.component({
         selectedIds: (selected) => [...toggleArrayValue(selected, target)],
       });
     },
+
     OpenedActiveRowInspector: ($) => {
       const { rows, roster } = extractRowsAndRoster($.queries);
       const { flattened } = computePostsView($.model, rows, roster);
@@ -898,8 +929,9 @@ export const PostsScreen = Html.component({
         ? base
         : base.send(PostPreviewProvider, PostPreviewMessage.SetPreview({ post: row }));
     },
+
     PickedContextAction: ($, { id, action }) => {
-      const postId = Schema.decodeSync(PostId)(id);
+      const postId = PostId.make(id);
       if (action === "inspect") {
         const { rows } = extractRowsAndRoster($.queries);
         const row = rows.find((item) => item.postId === id) ?? null;
@@ -932,6 +964,7 @@ export const PostsScreen = Html.component({
       }
       return $.model;
     },
+
     DeletedSelected: ($) => {
       const { rows, roster } = extractRowsAndRoster($.queries);
       const { flattened } = computePostsView($.model, rows, roster);
@@ -942,9 +975,7 @@ export const PostsScreen = Html.component({
       const deletingInspected =
         $.model.inspectorOpen && $.model.activeId !== null && targets.includes($.model.activeId);
       const commands = targets.map((id) =>
-        matchPostMutation(
-          PublishingUI.DeletePost.make({ input: { postId: Schema.decodeSync(PostId)(id) } }),
-        ),
+        matchPostMutation(PublishingUI.DeletePost.make({ input: { postId: PostId.make(id) } })),
       );
       const step = $.evolve({
         selectedIds: [],
@@ -956,7 +987,9 @@ export const PostsScreen = Html.component({
         ? step.send(PostPreviewProvider, PostPreviewMessage.Cleared())
         : step;
     },
+
     LoadedMore: ($) => $.loadMore("list"),
+
     InspectorRequestedApprove: ($, { postId, requestId, subjectHash }) => {
       if ($.model.pendingInspectorActions.some((entry) => entry.postId === postId)) {
         return $.model;
@@ -974,6 +1007,7 @@ export const PostsScreen = Html.component({
         ),
       );
     },
+
     InspectorRequestedReject: ($, { postId, requestId, subjectHash }) => {
       if ($.model.pendingInspectorActions.some((entry) => entry.postId === postId)) {
         return $.model;
@@ -991,6 +1025,7 @@ export const PostsScreen = Html.component({
         ),
       );
     },
+
     InspectorRequestedUnschedule: ($, { postId }) => {
       if ($.model.pendingInspectorActions.some((entry) => entry.postId === postId)) {
         return $.model;
@@ -1003,6 +1038,7 @@ export const PostsScreen = Html.component({
         errorBanner: null,
       }).run(matchPostMutation(PublishingUI.UnschedulePost.make({ input: { postId } }), pending));
     },
+
     InspectorRequestedCancel: ($, { postId }) => {
       if ($.model.pendingInspectorActions.some((entry) => entry.postId === postId)) {
         return $.model;
@@ -1015,6 +1051,7 @@ export const PostsScreen = Html.component({
         errorBanner: null,
       }).run(matchPostMutation(PublishingUI.CancelPost.make({ input: { postId } }), pending));
     },
+
     InspectorRequestedDelete: ($, { postId }) => {
       if ($.model.pendingInspectorActions.some((entry) => entry.postId === postId)) {
         return $.model;
@@ -1033,6 +1070,7 @@ export const PostsScreen = Html.component({
         .send(PostPreviewProvider, PostPreviewMessage.Cleared())
         .run(matchPostMutation(PublishingUI.DeletePost.make({ input: { postId } }), pending));
     },
+
     MutationSettled: ($, { ok, error, denial, pending }) => {
       const nextPending =
         pending === null
@@ -1061,9 +1099,12 @@ export const PostsScreen = Html.component({
         ? $.evolve({ pendingInspectorActions: nextPending, handledDenial: null })
         : $.evolve({ pendingInspectorActions: nextPending, errorBanner: error });
     },
+
     DismissedError: ($) => $.evolve({ errorBanner: null, handledDenial: null }),
+
     ListRecovered: ($) =>
       $.model.handledDenial === null ? $.model : $.evolve({ handledDenial: null }),
+
     DetectedDenial: ($, { tag }) => {
       if ($.model.handledDenial === tag) {
         return $.model;
@@ -1077,22 +1118,23 @@ export const PostsScreen = Html.component({
       }
       return next.evolve({ errorBanner: t("posts.error.permission") });
     },
+
     OpenedPalette: ($) => $.send(ShellUiProvider, ShellUiMessage.OpenPalette()),
   },
   subscriptions: ({ model }) => {
     if (model.composerOpen) {
       return [];
     }
-    const escapeMessage: typeof PostsScreenMsg.Type | null =
-      model.filterOpen || model.displayOpen
-        ? null
-        : model.display.layout === "calendar"
-          ? model.inspectorOpen
-            ? PostsScreenMsg.ClosedInspector()
-            : null
-          : model.selectedIds.length > 0
-            ? PostsScreenMsg.ClearedSelection()
-            : null;
+    let escapeMessage: typeof PostsScreenMsg.Type | null = null;
+    if (!model.filterOpen && !model.displayOpen) {
+      if (model.display.layout === "calendar") {
+        if (model.inspectorOpen) {
+          escapeMessage = PostsScreenMsg.ClosedInspector();
+        }
+      } else if (model.selectedIds.length > 0) {
+        escapeMessage = PostsScreenMsg.ClearedSelection();
+      }
+    }
     return [
       HtmlSubscription.keySequences(
         [
@@ -1137,16 +1179,20 @@ export const PostsScreen = Html.component({
     const facetViews = buildFacetViews(tabPosts, model.rules, facets);
     const visibleProps = new Set(model.display.properties);
     const visibleIdSet = new Set(flattened.visibleItemIds);
-    const activePostId = isCalendarLayout
-      ? model.activeId
-      : model.activeId !== null && visibleIdSet.has(model.activeId)
-        ? model.activeId
-        : (flattened.visibleItemIds[0] ?? null);
-    const highlightedPostId = model.inspectorOpen
-      ? activePostId
-      : model.activeId !== null && visibleIdSet.has(model.activeId)
-        ? model.activeId
-        : null;
+    let activePostId: string | null;
+    if (isCalendarLayout) {
+      activePostId = model.activeId;
+    } else if (model.activeId !== null && visibleIdSet.has(model.activeId)) {
+      activePostId = model.activeId;
+    } else {
+      activePostId = flattened.visibleItemIds[0] ?? null;
+    }
+    let highlightedPostId: string | null = null;
+    if (model.inspectorOpen) {
+      highlightedPostId = activePostId;
+    } else if (model.activeId !== null && visibleIdSet.has(model.activeId)) {
+      highlightedPostId = model.activeId;
+    }
     const inspectedRow =
       activePostId !== null
         ? (filteredPosts.find((row) => row.postId === activePostId) ??
@@ -1162,33 +1208,275 @@ export const PostsScreen = Html.component({
     const loadMoreState = listData?.more;
     const loadMoreFailed = loadMoreState !== undefined && loadMoreState._tag === "Failed";
     const showAlertInInspector = model.inspectorOpen && resolvedInspectedPostId !== undefined;
-    const listAlert =
-      !isCalendarLayout && listFailedWithoutCache
-        ? t("posts.error.load")
-        : !isCalendarLayout && loadMoreFailed
-          ? t("posts.error.loadMore")
-          : null;
+    let listAlert: string | null = null;
+    if (!isCalendarLayout) {
+      if (listFailedWithoutCache) {
+        listAlert = t("posts.error.load");
+      } else if (loadMoreFailed) {
+        listAlert = t("posts.error.loadMore");
+      }
+    }
     const alertText = showAlertInInspector ? listAlert : (model.errorBanner ?? listAlert);
     const alertDismissible = !showAlertInInspector && model.errorBanner !== null;
     const inspectorAlert = showAlertInInspector ? model.errorBanner : null;
 
     const renderListFooter = () =>
       h.div.class("flex flex-col").children(
-        loadMoreState !== undefined && loadMoreState._tag !== "End"
-          ? h.div.class("flex justify-center py-3").children(
-              Button(h, {
-                variant: "pill",
-                size: "pill",
-                loading: loadMoreState._tag === "Loading",
-                onPress: PostsScreenMsg.LoadedMore(),
-              }).children(t("posts.loadMore")),
-            )
-          : undefined,
+        loadMoreState !== undefined &&
+          loadMoreState._tag !== "End" &&
+          h.div.class("flex justify-center py-3").children(
+            Button(h, {
+              variant: "pill",
+              size: "pill",
+              loading: loadMoreState._tag === "Loading",
+              onPress: PostsScreenMsg.LoadedMore(),
+            }).children(t("posts.loadMore")),
+          ),
         FilteredFooter(h, {
           hiddenCount: hiddenByFilters,
           onClear: PostsScreenMsg.ClearedFilters(),
         }),
       );
+
+    let inspectorTitle = t("collection.inspector.title");
+    if (inspectedRow !== undefined) {
+      inspectorTitle = titleOfRow(inspectedRow);
+    } else if (resolvedInspectedPostId !== undefined && model.activeCalendarTitle !== null) {
+      inspectorTitle = model.activeCalendarTitle;
+    }
+
+    const renderPostsBody = () => {
+      if (isCalendarLayout) {
+        return PostsCalendarPane(h, {
+          key: `posts-calendar-pane-${h.props.workspaceId}`,
+          props: {
+            workspaceId: h.props.workspaceId,
+            activeTab: model.activeTab,
+            rules: [...model.rules],
+            calView: model.calView,
+            anchorDate: model.calDate,
+            activePostId: activePostId,
+            inspectorOpen: model.inspectorOpen,
+            shortcutsEnabled: !model.composerOpen && !model.filterOpen && !model.displayOpen,
+          },
+          onEmit: {
+            ChangedPeriod: ({ calView, date }) =>
+              PostsScreenMsg.ChangedCalendarPeriod({ calView, date }),
+            ActivatedPost: ({ postId, title }) =>
+              PostsScreenMsg.ActivatedCalendarPost({ postId, title }),
+            RequestedScheduleOn: ({ defaultScheduleAt }) =>
+              PostsScreenMsg.OpenedComposer({ defaultScheduleAt }),
+            RequestedClearFilters: () => PostsScreenMsg.ClearedFilters(),
+            DetectedDenial: ({ tag }) => PostsScreenMsg.DetectedDenial({ tag }),
+            ListRecovered: () => PostsScreenMsg.ListRecovered(),
+          },
+        });
+      }
+      if (listLoadingInitial) {
+        return h.div
+          .attrs({ role: "status", "aria-live": "polite" })
+          .class("flex flex-1 items-center justify-center p-8 text-xs text-ink-tertiary")
+          .children(t("posts.loading"));
+      }
+      if (flattened.rows.length === 0) {
+        return h.div
+          .class(
+            "flex flex-1 flex-col overflow-y-auto pb-[calc(5.5rem+env(safe-area-inset-bottom))] tablet:pb-6",
+          )
+          .children(
+            Empty(h, {
+              illustration: EmptyPostsIllustration(h),
+              title: hiddenByFilters > 0 ? t("posts.filteredEmpty.title") : t("posts.empty.title"),
+              description:
+                hiddenByFilters > 0
+                  ? t("posts.filteredEmpty.description")
+                  : t("posts.empty.description"),
+              action:
+                hiddenByFilters > 0
+                  ? undefined
+                  : Button(h, {
+                      variant: "pill",
+                      size: "pill",
+                      onPress: PostsScreenMsg.OpenedComposer({}),
+                    }).children(t("posts.new")),
+            }),
+            renderListFooter(),
+          );
+      }
+      if (model.display.layout === "board") {
+        return h.div
+          .class(
+            "flex min-h-0 flex-1 flex-col overflow-y-auto pb-[calc(5.5rem+env(safe-area-inset-bottom))] tablet:pb-6",
+          )
+          .children(
+            h.div
+              .attrs({ role: "region", "aria-label": t("posts.layout.board") })
+              .class("flex min-h-0 flex-1 gap-2 overflow-x-auto px-2")
+              .children(
+                ...groups.map((group) =>
+                  h.section
+                    .key(`board-col-${group.id}`)
+                    .attr("aria-label", group.label || t("posts.title"))
+                    .class(
+                      "flex w-[280px] shrink-0 flex-col rounded-control border-[0.5px] " +
+                        "border-hairline bg-surface-subtle p-2",
+                    )
+                    .children(
+                      h.div
+                        .class("mb-2 flex items-center gap-2 px-1 py-0.5")
+                        .children(
+                          group.color !== undefined &&
+                            h.span
+                              .attr("aria-hidden", "true")
+                              .class("size-2 shrink-0 rounded-full")
+                              .style({ backgroundColor: group.color }),
+                          h.h2
+                            .class("m-0 truncate text-xs font-medium text-ink-primary")
+                            .children(group.label || t("posts.title")),
+                          h.span
+                            .class("text-xs text-ink-tertiary tabular-nums")
+                            .children(String(group.items.length)),
+                        ),
+                      h.div.class("flex flex-1 flex-col gap-1.5 overflow-y-auto").children(
+                        ...group.items.map((post) => {
+                          const firstAccountId = post.socialAccountIds[0];
+                          const channel =
+                            firstAccountId === undefined
+                              ? null
+                              : channelSummaryOf(firstAccountId, roster);
+                          const extraChannels = Math.max(0, post.socialAccountIds.length - 1);
+                          const active = highlightedPostId === post.postId;
+                          const dateMs = DateTime.toEpochMillis(post.scheduledAt ?? post.createdAt);
+                          return h.button
+                            .key(`board-card-${post.postId}`)
+                            .attrs({
+                              type: "button",
+                              "aria-current": active ? "true" : undefined,
+                            })
+                            .class(
+                              cn(
+                                "rounded-control flex w-full cursor-pointer flex-col gap-2 " +
+                                  "border-hairline bg-canvas border-[0.5px] p-2.5 text-left " +
+                                  "hover:bg-surface-active/60 transition-[background-color,border-color] duration-120",
+                                active && "border-brand",
+                              ),
+                            )
+                            .on("click", PostsScreenMsg.ActivatedRow({ id: post.postId }))
+                            .children(
+                              visibleProps.has("code") &&
+                                h.span
+                                  .class("text-[11px] text-ink-tertiary tabular-nums")
+                                  .children(shortPostCode(post.postId)),
+                              h.span
+                                .class(
+                                  "line-clamp-2 break-words text-[13px] font-medium text-ink-primary",
+                                )
+                                .children(titleOfRow(post)),
+                              h.div
+                                .class("flex min-w-0 items-center justify-between gap-2")
+                                .children(
+                                  visibleProps.has("channel") &&
+                                    channel !== null &&
+                                    Badge(h, {
+                                      class: "min-w-0 shrink max-w-full",
+                                    }).children(
+                                      BadgeDot(h, channel.color),
+                                      h.span.class("min-w-0 truncate").children(channel.label),
+                                      extraChannels > 0 &&
+                                        h.span
+                                          .class("shrink-0 text-ink-tertiary tabular-nums")
+                                          .children(`+${extraChannels}`),
+                                    ),
+                                  visibleProps.has("date") &&
+                                    h.span
+                                      .class("shrink-0 text-[11px] text-ink-tertiary tabular-nums")
+                                      .children(formatShortDate(dateMs)),
+                                ),
+                            );
+                        }),
+                      ),
+                    ),
+                ),
+              ),
+            renderListFooter(),
+          );
+      }
+      return CollectionList(h, {
+        key: "posts-virtual-list",
+        flattened,
+        activeId: highlightedPostId,
+        selectedIds: visibleSelected,
+        scrollSeq: model.scrollSeq,
+        listLabel: t("posts.title"),
+        getRowLabel: titleOfRow,
+        onToggleGroup: (groupId) => PostsScreenMsg.ToggledGroup({ groupId }),
+        onQuickAddInGroup: () => PostsScreenMsg.OpenedComposer({}),
+        onActivateRow: (id) => PostsScreenMsg.ActivatedRow({ id }),
+        onToggleSelectRow: (id) => PostsScreenMsg.ToggledSelectRow({ id }),
+        contextActions: rowContextActions,
+        onContextAction: (id, action) => PostsScreenMsg.PickedContextAction({ id, action }),
+        footer: renderListFooter(),
+        renderRow: (rowH, post) => {
+          const status = displayStatusOf(post);
+          const firstAccountId = post.socialAccountIds[0];
+          const channel =
+            firstAccountId === undefined ? null : channelSummaryOf(firstAccountId, roster);
+          const extraChannels = Math.max(0, post.socialAccountIds.length - 1);
+          const dateMs = DateTime.toEpochMillis(post.scheduledAt ?? post.createdAt);
+          const isFailedOutcome =
+            post.status === "finished" &&
+            (post.result === "failed" || post.result === "unconfirmed");
+          const showStatusPill = isFailedOutcome || model.display.groupBy !== "status";
+          return rowH.div.class("flex min-w-0 flex-1 items-center justify-between gap-2").children(
+            rowH.div.class("flex min-w-0 flex-1 items-center gap-2").children(
+              rowH.span
+                .attr("aria-hidden", "true")
+                .class("inline-flex w-4 shrink-0 items-center justify-center")
+                .children(
+                  rowH.span.class("size-2 rounded-full").style({ backgroundColor: status.color }),
+                ),
+              !showStatusPill && rowH.span.class("sr-only").children(status.label),
+              visibleProps.has("code") &&
+                rowH.span
+                  .class(
+                    "hidden shrink-0 text-xs font-[450] tracking-[-0.01em] " +
+                      "text-ink-tertiary tabular-nums tablet:inline",
+                  )
+                  .children(shortPostCode(post.postId)),
+              rowH.span
+                .class("min-w-0 flex-1 truncate text-[13px] font-medium text-ink-primary")
+                .children(titleOfRow(post)),
+            ),
+            rowH.div.class("flex shrink-0 items-center gap-2").children(
+              showStatusPill &&
+                Badge(rowH, {
+                  variant: isFailedOutcome ? "danger" : "neutral",
+                }).children(status.label),
+              visibleProps.has("channel") &&
+                channel !== null &&
+                rowH.span
+                  .class("hidden tablet:inline-flex")
+                  .children(
+                    Badge(rowH).children(
+                      BadgeDot(rowH, channel.color),
+                      rowH.span.class("max-w-[160px] truncate").children(channel.label),
+                      extraChannels > 0 &&
+                        rowH.span
+                          .class("shrink-0 text-ink-tertiary tabular-nums")
+                          .children(`+${extraChannels}`),
+                    ),
+                  ),
+              visibleProps.has("date") &&
+                rowH.span
+                  .class(
+                    "min-w-[3rem] shrink-0 whitespace-nowrap text-right text-xs text-ink-tertiary tabular-nums",
+                  )
+                  .children(formatShortDate(dateMs)),
+            ),
+          );
+        },
+      });
+    };
 
     const urlSearchKey = `${h.props.initialView ?? ""}|${h.props.initialLayout ?? ""}|${h.props.initialCalView ?? ""}|${h.props.initialDate ?? ""}|${h.props.initialFilter ?? ""}`;
     const visibleGroupOptions = isCalendarLayout
@@ -1200,14 +1488,13 @@ export const PostsScreen = Html.component({
     const visiblePropertyOptions = isCalendarLayout ? [] : propertyOptions;
 
     return h.div.class("flex min-h-0 flex-1 flex-col").children(
-      h.reads.compose === true
-        ? ComposeAutoOpener(h, {
-            key: "posts-compose-auto-opener",
-            onEmit: {
-              Triggered: () => PostsScreenMsg.OpenedComposer({}),
-            },
-          })
-        : undefined,
+      h.reads.compose === true &&
+        ComposeAutoOpener(h, {
+          key: "posts-compose-auto-opener",
+          onEmit: {
+            Triggered: () => PostsScreenMsg.OpenedComposer({}),
+          },
+        }),
       UrlSearchSync(h, {
         key: `posts-url-sync-${urlSearchKey}`,
         props: {
@@ -1295,302 +1582,26 @@ export const PostsScreen = Html.component({
               ClearedAll: () => PostsScreenMsg.ClearedFilters(),
             },
           }),
-          isCalendarLayout
-            ? PostsCalendarPane(h, {
-                key: `posts-calendar-pane-${h.props.workspaceId}`,
-                props: {
-                  workspaceId: h.props.workspaceId,
-                  activeTab: model.activeTab,
-                  rules: [...model.rules],
-                  calView: model.calView,
-                  anchorDate: model.calDate,
-                  activePostId: activePostId,
-                  inspectorOpen: model.inspectorOpen,
-                  shortcutsEnabled: !model.composerOpen && !model.filterOpen && !model.displayOpen,
+          renderPostsBody(),
+          !isCalendarLayout &&
+            SelectionBar(h, {
+              count: visibleSelected.length,
+              onClear: PostsScreenMsg.ClearedSelection(),
+              actions: [
+                {
+                  id: "delete",
+                  label: t("common.delete"),
+                  destructive: true,
+                  onPress: PostsScreenMsg.DeletedSelected(),
                 },
-                onEmit: {
-                  ChangedPeriod: ({ calView, date }) =>
-                    PostsScreenMsg.ChangedCalendarPeriod({ calView, date }),
-                  ActivatedPost: ({ postId, title }) =>
-                    PostsScreenMsg.ActivatedCalendarPost({ postId, title }),
-                  RequestedScheduleOn: ({ defaultScheduleAt }) =>
-                    PostsScreenMsg.OpenedComposer({ defaultScheduleAt }),
-                  RequestedClearFilters: () => PostsScreenMsg.ClearedFilters(),
-                  DetectedDenial: ({ tag }) => PostsScreenMsg.DetectedDenial({ tag }),
-                  ListRecovered: () => PostsScreenMsg.ListRecovered(),
-                },
-              })
-            : listLoadingInitial
-              ? h.div
-                  .attrs({ role: "status", "aria-live": "polite" })
-                  .class("flex flex-1 items-center justify-center p-8 text-xs text-ink-tertiary")
-                  .children(t("posts.loading"))
-              : flattened.rows.length === 0
-                ? h.div
-                    .class(
-                      "flex flex-1 flex-col overflow-y-auto pb-[calc(5.5rem+env(safe-area-inset-bottom))] tablet:pb-6",
-                    )
-                    .children(
-                      Empty(h, {
-                        illustration: EmptyPostsIllustration(h),
-                        title:
-                          hiddenByFilters > 0
-                            ? t("posts.filteredEmpty.title")
-                            : t("posts.empty.title"),
-                        description:
-                          hiddenByFilters > 0
-                            ? t("posts.filteredEmpty.description")
-                            : t("posts.empty.description"),
-                        action:
-                          hiddenByFilters > 0
-                            ? undefined
-                            : Button(h, {
-                                variant: "pill",
-                                size: "pill",
-                                onPress: PostsScreenMsg.OpenedComposer({}),
-                              }).children(t("posts.new")),
-                      }),
-                      renderListFooter(),
-                    )
-                : model.display.layout === "board"
-                  ? h.div
-                      .class(
-                        "flex min-h-0 flex-1 flex-col overflow-y-auto pb-[calc(5.5rem+env(safe-area-inset-bottom))] tablet:pb-6",
-                      )
-                      .children(
-                        h.div
-                          .attrs({ role: "region", "aria-label": t("posts.layout.board") })
-                          .class("flex min-h-0 flex-1 gap-2 overflow-x-auto px-2")
-                          .children(
-                            ...groups.map((group) =>
-                              h.section
-                                .key(`board-col-${group.id}`)
-                                .attr("aria-label", group.label || t("posts.title"))
-                                .class(
-                                  "flex w-[280px] shrink-0 flex-col rounded-control border-[0.5px] " +
-                                    "border-hairline bg-surface-subtle p-2",
-                                )
-                                .children(
-                                  h.div
-                                    .class("mb-2 flex items-center gap-2 px-1 py-0.5")
-                                    .children(
-                                      group.color === undefined
-                                        ? undefined
-                                        : h.span
-                                            .attr("aria-hidden", "true")
-                                            .class("size-2 shrink-0 rounded-full")
-                                            .style({ backgroundColor: group.color }),
-                                      h.h2
-                                        .class("m-0 truncate text-xs font-medium text-ink-primary")
-                                        .children(group.label || t("posts.title")),
-                                      h.span
-                                        .class("text-xs text-ink-tertiary tabular-nums")
-                                        .children(String(group.items.length)),
-                                    ),
-                                  h.div
-                                    .class("flex flex-1 flex-col gap-1.5 overflow-y-auto")
-                                    .children(
-                                      ...group.items.map((post) => {
-                                        const firstAccountId = post.socialAccountIds[0];
-                                        const channel =
-                                          firstAccountId === undefined
-                                            ? null
-                                            : channelSummaryOf(firstAccountId, roster);
-                                        const extraChannels = Math.max(
-                                          0,
-                                          post.socialAccountIds.length - 1,
-                                        );
-                                        const active = highlightedPostId === post.postId;
-                                        const dateMs = DateTime.toEpochMillis(
-                                          post.scheduledAt ?? post.createdAt,
-                                        );
-                                        return h.button
-                                          .key(`board-card-${post.postId}`)
-                                          .attrs({
-                                            type: "button",
-                                            "aria-current": active ? "true" : undefined,
-                                          })
-                                          .class(
-                                            cn(
-                                              "flex w-full cursor-pointer flex-col gap-2 rounded-control " +
-                                                "border-[0.5px] border-hairline bg-canvas p-2.5 text-left " +
-                                                "transition-[background-color,border-color] duration-120 hover:bg-surface-active/60",
-                                              active && "border-brand",
-                                            ),
-                                          )
-                                          .on(
-                                            "click",
-                                            PostsScreenMsg.ActivatedRow({ id: post.postId }),
-                                          )
-                                          .children(
-                                            visibleProps.has("code")
-                                              ? h.span
-                                                  .class(
-                                                    "text-[11px] text-ink-tertiary tabular-nums",
-                                                  )
-                                                  .children(shortPostCode(post.postId))
-                                              : undefined,
-                                            h.span
-                                              .class(
-                                                "line-clamp-2 break-words text-[13px] font-medium text-ink-primary",
-                                              )
-                                              .children(titleOfRow(post)),
-                                            h.div
-                                              .class(
-                                                "flex min-w-0 items-center justify-between gap-2",
-                                              )
-                                              .children(
-                                                visibleProps.has("channel") && channel !== null
-                                                  ? Badge(h, {
-                                                      class: "min-w-0 shrink max-w-full",
-                                                    }).children(
-                                                      BadgeDot(h, channel.color),
-                                                      h.span
-                                                        .class("min-w-0 truncate")
-                                                        .children(channel.label),
-                                                      extraChannels > 0
-                                                        ? h.span
-                                                            .class(
-                                                              "shrink-0 text-ink-tertiary tabular-nums",
-                                                            )
-                                                            .children(`+${extraChannels}`)
-                                                        : undefined,
-                                                    )
-                                                  : undefined,
-                                                visibleProps.has("date")
-                                                  ? h.span
-                                                      .class(
-                                                        "shrink-0 text-[11px] text-ink-tertiary tabular-nums",
-                                                      )
-                                                      .children(formatShortDate(dateMs))
-                                                  : undefined,
-                                              ),
-                                          );
-                                      }),
-                                    ),
-                                ),
-                            ),
-                          ),
-                        renderListFooter(),
-                      )
-                  : CollectionList(h, {
-                      key: "posts-virtual-list",
-                      flattened,
-                      activeId: highlightedPostId,
-                      selectedIds: visibleSelected,
-                      scrollSeq: model.scrollSeq,
-                      listLabel: t("posts.title"),
-                      getRowLabel: titleOfRow,
-                      onToggleGroup: (groupId) => PostsScreenMsg.ToggledGroup({ groupId }),
-                      onQuickAddInGroup: () => PostsScreenMsg.OpenedComposer({}),
-                      onActivateRow: (id) => PostsScreenMsg.ActivatedRow({ id }),
-                      onToggleSelectRow: (id) => PostsScreenMsg.ToggledSelectRow({ id }),
-                      contextActions: rowContextActions,
-                      onContextAction: (id, action) =>
-                        PostsScreenMsg.PickedContextAction({ id, action }),
-                      footer: renderListFooter(),
-                      renderRow: (rowH, post) => {
-                        const status = displayStatusOf(post);
-                        const firstAccountId = post.socialAccountIds[0];
-                        const channel =
-                          firstAccountId === undefined
-                            ? null
-                            : channelSummaryOf(firstAccountId, roster);
-                        const extraChannels = Math.max(0, post.socialAccountIds.length - 1);
-                        const dateMs = DateTime.toEpochMillis(post.scheduledAt ?? post.createdAt);
-                        const isFailedOutcome =
-                          post.status === "finished" &&
-                          (post.result === "failed" || post.result === "unconfirmed");
-                        const showStatusPill =
-                          isFailedOutcome || model.display.groupBy !== "status";
-                        return rowH.div
-                          .class("flex min-w-0 flex-1 items-center justify-between gap-2")
-                          .children(
-                            rowH.div.class("flex min-w-0 flex-1 items-center gap-2").children(
-                              rowH.span
-                                .attr("aria-hidden", "true")
-                                .class("inline-flex w-4 shrink-0 items-center justify-center")
-                                .children(
-                                  rowH.span
-                                    .class("size-2 rounded-full")
-                                    .style({ backgroundColor: status.color }),
-                                ),
-                              showStatusPill
-                                ? undefined
-                                : rowH.span.class("sr-only").children(status.label),
-                              visibleProps.has("code")
-                                ? rowH.span
-                                    .class(
-                                      "hidden shrink-0 text-xs font-[450] tracking-[-0.01em] " +
-                                        "text-ink-tertiary tabular-nums tablet:inline",
-                                    )
-                                    .children(shortPostCode(post.postId))
-                                : undefined,
-                              rowH.span
-                                .class(
-                                  "min-w-0 flex-1 truncate text-[13px] font-medium text-ink-primary",
-                                )
-                                .children(titleOfRow(post)),
-                            ),
-                            rowH.div.class("flex shrink-0 items-center gap-2").children(
-                              showStatusPill
-                                ? Badge(rowH, {
-                                    variant: isFailedOutcome ? "danger" : "neutral",
-                                  }).children(status.label)
-                                : undefined,
-                              visibleProps.has("channel") && channel !== null
-                                ? rowH.span
-                                    .class("hidden tablet:inline-flex")
-                                    .children(
-                                      Badge(rowH).children(
-                                        BadgeDot(rowH, channel.color),
-                                        rowH.span
-                                          .class("max-w-[160px] truncate")
-                                          .children(channel.label),
-                                        extraChannels > 0
-                                          ? rowH.span
-                                              .class("shrink-0 text-ink-tertiary tabular-nums")
-                                              .children(`+${extraChannels}`)
-                                          : undefined,
-                                      ),
-                                    )
-                                : undefined,
-                              visibleProps.has("date")
-                                ? rowH.span
-                                    .class(
-                                      "min-w-[3rem] shrink-0 whitespace-nowrap text-right text-xs text-ink-tertiary tabular-nums",
-                                    )
-                                    .children(formatShortDate(dateMs))
-                                : undefined,
-                            ),
-                          );
-                      },
-                    }),
-          isCalendarLayout
-            ? undefined
-            : SelectionBar(h, {
-                count: visibleSelected.length,
-                onClear: PostsScreenMsg.ClearedSelection(),
-                actions: [
-                  {
-                    id: "delete",
-                    label: t("common.delete"),
-                    destructive: true,
-                    onPress: PostsScreenMsg.DeletedSelected(),
-                  },
-                ],
-              }),
+              ],
+            }),
         ),
         SplitInspector(h, {
           key: "posts-split-inspector",
           props: {
             open: model.inspectorOpen,
-            title:
-              inspectedRow !== undefined
-                ? titleOfRow(inspectedRow)
-                : resolvedInspectedPostId !== undefined && model.activeCalendarTitle !== null
-                  ? model.activeCalendarTitle
-                  : t("collection.inspector.title"),
+            title: inspectorTitle,
             ...(resolvedInspectedPostId === undefined
               ? {}
               : { subtitle: shortPostCode(resolvedInspectedPostId) }),

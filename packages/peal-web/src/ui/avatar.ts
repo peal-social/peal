@@ -49,7 +49,7 @@ export const Avatar = <Msg>(
           h.span.class(
             cn(
               "relative inline-flex shrink-0 items-center justify-center overflow-hidden " +
-                "rounded-full bg-surface-active font-medium text-ink-secondary select-none",
+                "bg-surface-active text-ink-secondary rounded-full font-medium select-none",
               sizes[options.size ?? "xs"],
               options.class,
             ),

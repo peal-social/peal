@@ -1,3 +1,4 @@
+import * as Match from "effect/Match";
 import * as Schema from "effect/Schema";
 import { Route } from "effect/ui";
 
@@ -17,12 +18,14 @@ export type WorkspaceSection = typeof WorkspaceSectionSchema.Type;
 
 const workspaceParam = { workspace: Schema.String } as const;
 
+const isString = Schema.is(Schema.String);
+
 const firstSearchParam = (
   search: Readonly<Record<string, string | ReadonlyArray<string>>>,
   key: string,
 ): string | undefined => {
   const raw = search[key];
-  return typeof raw === "string" ? raw : raw?.[0];
+  return isString(raw) ? raw : raw?.[0];
 };
 
 export const AppRoute = Route.union(
@@ -126,63 +129,58 @@ export const AppRoute = Route.union(
 
 export type AppRouteValue = typeof AppRoute.Type;
 
-export const workspaceSlugOf = (route: AppRouteValue): string => {
-  switch (route._tag) {
-    case "WorkspaceHome":
-    case "WorkspacePosts":
-    case "WorkspaceInbox":
-    case "WorkspaceChannels":
-    case "WorkspaceMedia":
-    case "WorkspaceAnalytics":
-    case "WorkspaceAgent":
-    case "WorkspaceSettings":
-      return route.params.workspace;
-    default:
-      return DEFAULT_WORKSPACE;
-  }
+export const workspaceSlugOf = (route: AppRouteValue): string =>
+  Match.value(route).pipe(
+    Match.tagsExhaustive({
+      Login: () => DEFAULT_WORKSPACE,
+      ConnectCallback: () => DEFAULT_WORKSPACE,
+      Review: () => DEFAULT_WORKSPACE,
+      DataDeletion: () => DEFAULT_WORKSPACE,
+      NotFound: () => DEFAULT_WORKSPACE,
+      WorkspaceHome: (r) => r.params.workspace,
+      WorkspacePosts: (r) => r.params.workspace,
+      WorkspaceInbox: (r) => r.params.workspace,
+      WorkspaceChannels: (r) => r.params.workspace,
+      WorkspaceMedia: (r) => r.params.workspace,
+      WorkspaceAnalytics: (r) => r.params.workspace,
+      WorkspaceAgent: (r) => r.params.workspace,
+      WorkspaceSettings: (r) => r.params.workspace,
+    }),
+  );
+
+const activeSectionByRoute: Readonly<Record<AppRouteValue["_tag"], WorkspaceSection | null>> = {
+  Login: null,
+  ConnectCallback: null,
+  Review: null,
+  DataDeletion: null,
+  NotFound: null,
+  WorkspaceHome: "posts",
+  WorkspacePosts: "posts",
+  WorkspaceInbox: "inbox",
+  WorkspaceChannels: "channels",
+  WorkspaceMedia: "media",
+  WorkspaceAnalytics: "analytics",
+  WorkspaceAgent: "agent",
+  WorkspaceSettings: "settings",
 };
 
-export const activeSectionOf = (route: AppRouteValue): WorkspaceSection | null => {
-  switch (route._tag) {
-    case "WorkspaceHome":
-    case "WorkspacePosts":
-      return "posts";
-    case "WorkspaceInbox":
-      return "inbox";
-    case "WorkspaceChannels":
-      return "channels";
-    case "WorkspaceMedia":
-      return "media";
-    case "WorkspaceAnalytics":
-      return "analytics";
-    case "WorkspaceAgent":
-      return "agent";
-    case "WorkspaceSettings":
-      return "settings";
-    default:
-      return null;
-  }
+export const activeSectionOf = (route: AppRouteValue): WorkspaceSection | null =>
+  activeSectionByRoute[route._tag];
+
+const sectionRouteBuilders: Readonly<
+  Record<WorkspaceSection, (params: { readonly workspace: string }) => AppRouteValue>
+> = {
+  posts: (params) => AppRoute.WorkspacePosts({ params, search: {} }),
+  inbox: (params) => AppRoute.WorkspaceInbox({ params, search: {} }),
+  channels: (params) => AppRoute.WorkspaceChannels({ params, search: {} }),
+  media: (params) => AppRoute.WorkspaceMedia({ params, search: {} }),
+  analytics: (params) => AppRoute.WorkspaceAnalytics({ params, search: {} }),
+  agent: (params) => AppRoute.WorkspaceAgent({ params }),
+  settings: (params) => AppRoute.WorkspaceSettings({ params, search: {} }),
 };
 
-export const sectionRoute = (workspace: string, section: WorkspaceSection): AppRouteValue => {
-  const params = { workspace };
-  switch (section) {
-    case "posts":
-      return AppRoute.WorkspacePosts({ params, search: {} });
-    case "inbox":
-      return AppRoute.WorkspaceInbox({ params, search: {} });
-    case "channels":
-      return AppRoute.WorkspaceChannels({ params, search: {} });
-    case "media":
-      return AppRoute.WorkspaceMedia({ params, search: {} });
-    case "analytics":
-      return AppRoute.WorkspaceAnalytics({ params, search: {} });
-    case "agent":
-      return AppRoute.WorkspaceAgent({ params });
-    case "settings":
-      return AppRoute.WorkspaceSettings({ params, search: {} });
-  }
-};
+export const sectionRoute = (workspace: string, section: WorkspaceSection): AppRouteValue =>
+  sectionRouteBuilders[section]({ workspace });
 
 export const sectionHref = (workspace: string, section: WorkspaceSection): string =>
   AppRoute.print(sectionRoute(workspace, section));

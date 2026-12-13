@@ -11,24 +11,24 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import { normalizeCrispWebsiteId } from "#lib/support";
 
-const contentTypes: Readonly<Record<string, string>> = {
-  ".css": "text/css; charset=utf-8",
-  ".gif": "image/gif",
-  ".html": "text/html; charset=utf-8",
-  ".ico": "image/x-icon",
-  ".jpeg": "image/jpeg",
-  ".jpg": "image/jpeg",
-  ".js": "text/javascript; charset=utf-8",
-  ".json": "application/json; charset=utf-8",
-  ".mjs": "text/javascript; charset=utf-8",
-  ".png": "image/png",
-  ".svg": "image/svg+xml",
-  ".txt": "text/plain; charset=utf-8",
-  ".wasm": "application/wasm",
-  ".webp": "image/webp",
-  ".woff": "font/woff",
-  ".woff2": "font/woff2",
-};
+const contentTypes = new Map<string, string>([
+  [".css", "text/css; charset=utf-8"],
+  [".gif", "image/gif"],
+  [".html", "text/html; charset=utf-8"],
+  [".ico", "image/x-icon"],
+  [".jpeg", "image/jpeg"],
+  [".jpg", "image/jpeg"],
+  [".js", "text/javascript; charset=utf-8"],
+  [".json", "application/json; charset=utf-8"],
+  [".mjs", "text/javascript; charset=utf-8"],
+  [".png", "image/png"],
+  [".svg", "image/svg+xml"],
+  [".txt", "text/plain; charset=utf-8"],
+  [".wasm", "application/wasm"],
+  [".webp", "image/webp"],
+  [".woff", "font/woff"],
+  [".woff2", "font/woff2"],
+]);
 
 export const securityHeaders = {
   "referrer-policy": "strict-origin-when-cross-origin",
@@ -245,6 +245,7 @@ const serveStaticOrSpa = (clientDir: string, crispWebsiteId: string | null) =>
         return null;
       }
       const real = yield* fs.realPath(candidate);
+
       return withinRoot(real) ? real : null;
     }).pipe(Effect.orElseSucceed(() => null));
 
@@ -254,7 +255,7 @@ const serveStaticOrSpa = (clientDir: string, crispWebsiteId: string | null) =>
 
     const targetFile = resolvedFile ?? p.join(realRoot, "index.html");
     const ext = p.extname(targetFile).toLowerCase();
-    const contentType = contentTypes[ext] ?? "application/octet-stream";
+    const contentType = contentTypes.get(ext) ?? "application/octet-stream";
     const isHashedAsset = resolvedFile !== null && decoded.startsWith("/assets/");
 
     if (ext === ".html" && crispWebsiteId !== null) {

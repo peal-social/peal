@@ -114,6 +114,7 @@ export const CustomizeSidebarDialog = Html.component({
   update: {
     Closed: ($) =>
       $.evolve(EMPTY_EPHEMERAL).send(ShellUiProvider, ShellUiMessage.CloseCustomizeSidebar()),
+
     SyncedDialogOpen: ($, { open }) => {
       if (
         open ||
@@ -127,6 +128,7 @@ export const CustomizeSidebarDialog = Html.component({
       }
       return $.evolve(EMPTY_EPHEMERAL);
     },
+
     SwappedGroups: ($) =>
       $.evolve(EMPTY_EPHEMERAL).send(
         ShellUiProvider,
@@ -134,6 +136,7 @@ export const CustomizeSidebarDialog = Html.component({
           config: swapSidebarGroups($.reads.shell.sidebarConfig),
         }),
       ),
+
     SteppedItem: ($, { item, delta }) =>
       $.evolve({ openSelectItem: null }).send(
         ShellUiProvider,
@@ -141,6 +144,7 @@ export const CustomizeSidebarDialog = Html.component({
           config: stepSidebarItem($.reads.shell.sidebarConfig, item, delta),
         }),
       ),
+
     DroppedItemOnItem: ($, { item, targetGroup, targetIndex }) =>
       $.evolve(EMPTY_EPHEMERAL).send(
         ShellUiProvider,
@@ -148,6 +152,7 @@ export const CustomizeSidebarDialog = Html.component({
           config: moveSidebarItemTo($.reads.shell.sidebarConfig, item, targetGroup, targetIndex),
         }),
       ),
+
     DroppedItemOnGroup: ($, { item, targetGroup, targetIndex }) =>
       $.evolve(EMPTY_EPHEMERAL).send(
         ShellUiProvider,
@@ -155,6 +160,7 @@ export const CustomizeSidebarDialog = Html.component({
           config: moveSidebarItemTo($.reads.shell.sidebarConfig, item, targetGroup, targetIndex),
         }),
       ),
+
     SetItemVisibility: ($, { item, visible }) =>
       $.evolve({ openSelectItem: null }).send(
         ShellUiProvider,
@@ -162,12 +168,14 @@ export const CustomizeSidebarDialog = Html.component({
           config: setSidebarItemVisible($.reads.shell.sidebarConfig, item, visible),
         }),
       ),
+
     SetOpenSelect: ($, { item, open }) => {
       if (open) {
         return $.model.openSelectItem === item ? $.model : $.evolve({ openSelectItem: item });
       }
       return $.model.openSelectItem === item ? $.evolve({ openSelectItem: null }) : $.model;
     },
+
     StartedDragItem: ($, { item }) =>
       $.evolve({
         openSelectItem: null,
@@ -176,6 +184,7 @@ export const CustomizeSidebarDialog = Html.component({
         dragOverItem: null,
         dragOverGroup: null,
       }),
+
     StartedDragGroup: ($, { group }) =>
       $.evolve({
         openSelectItem: null,
@@ -184,6 +193,7 @@ export const CustomizeSidebarDialog = Html.component({
         dragOverItem: null,
         dragOverGroup: null,
       }),
+
     EndedDrag: ($) =>
       $.model.draggingItem === null &&
       $.model.draggingGroup === null &&
@@ -196,6 +206,7 @@ export const CustomizeSidebarDialog = Html.component({
             dragOverItem: null,
             dragOverGroup: null,
           }),
+
     EnteredDragOverItem: ($, { item }) => {
       if ($.model.draggingItem === item) {
         return $.model.dragOverItem === null && $.model.dragOverGroup === null
@@ -206,8 +217,10 @@ export const CustomizeSidebarDialog = Html.component({
         ? $.model
         : $.evolve({ dragOverItem: item, dragOverGroup: null });
     },
+
     LeftDragOverItem: ($, { item }) =>
       $.model.dragOverItem === item ? $.evolve({ dragOverItem: null }) : $.model,
+
     EnteredDragOverGroup: ($, { group }) => {
       if ($.model.draggingGroup === group) {
         return $.model.dragOverItem === null && $.model.dragOverGroup === null
@@ -218,8 +231,10 @@ export const CustomizeSidebarDialog = Html.component({
         ? $.model
         : $.evolve({ dragOverItem: null, dragOverGroup: group });
     },
+
     LeftDragOverGroup: ($, { group }) =>
       $.model.dragOverGroup === group ? $.evolve({ dragOverGroup: null }) : $.model,
+
     ResetDefaults: ($) =>
       $.evolve(EMPTY_EPHEMERAL).send(ShellUiProvider, ShellUiMessage.ResetSidebarConfig()),
   },
@@ -294,7 +309,7 @@ export const CustomizeSidebarDialog = Html.component({
                       h.div
                         .class(
                           cn(
-                            "flex items-center justify-between gap-2 rounded-control px-1 py-0.5 select-none",
+                            "rounded-control flex items-center justify-between gap-2 px-1 py-0.5 select-none",
                             isGroupDragOver && "bg-brand-soft/60",
                           ),
                         )
@@ -342,8 +357,8 @@ export const CustomizeSidebarDialog = Html.component({
                       h.div
                         .class(
                           cn(
-                            "overflow-hidden rounded-control border-[0.5px] border-hairline bg-surface-subtle " +
-                              "divide-y-[0.5px] divide-hairline",
+                            "rounded-control border-hairline bg-surface-subtle overflow-hidden border-[0.5px] " +
+                              "divide-hairline divide-y-[0.5px]",
                             isGroupDragOver && "border-brand",
                           ),
                         )
@@ -475,26 +490,23 @@ export const CustomizeSidebarDialog = Html.component({
                                             { value: "hide", label: t("nav.hideFromSidebar") },
                                           ],
                                         },
-                                        onEmit: (event) => {
-                                          switch (event._tag) {
-                                            case "RequestedOpen":
-                                              return CustomizeMsg.SetOpenSelect({
-                                                item: itemId,
-                                                open: true,
-                                              });
-                                            case "RequestedClose":
-                                              return CustomizeMsg.SetOpenSelect({
-                                                item: itemId,
-                                                open: false,
-                                              });
-                                            case "Picked":
-                                              return CustomizeMsg.SetItemVisibility({
-                                                item: itemId,
-                                                visible: event.value !== "hide",
-                                              });
-                                            default:
-                                              return undefined;
-                                          }
+                                        onEmit: {
+                                          RequestedOpen: () =>
+                                            CustomizeMsg.SetOpenSelect({
+                                              item: itemId,
+                                              open: true,
+                                            }),
+                                          RequestedClose: () =>
+                                            CustomizeMsg.SetOpenSelect({
+                                              item: itemId,
+                                              open: false,
+                                            }),
+                                          Picked: ({ value }) =>
+                                            CustomizeMsg.SetItemVisibility({
+                                              item: itemId,
+                                              visible: value !== "hide",
+                                            }),
+                                          Settled: () => undefined,
                                         },
                                         view: (select) =>
                                           h.div.class("inline-flex").children(
@@ -503,22 +515,21 @@ export const CustomizeSidebarDialog = Html.component({
                                               label: t("nav.visibilityFor", { item: label }),
                                               class: "min-w-[104px]",
                                             }),
-                                            select.mounted
-                                              ? SelectPositioner(h, select).children(
-                                                  SelectPopup(h, select, {
-                                                    label: t("nav.visibilityFor", { item: label }),
-                                                  }).children(
-                                                    SelectItem(h, select, {
-                                                      value: "show",
-                                                      label: t("nav.alwaysShow"),
-                                                    }),
-                                                    SelectItem(h, select, {
-                                                      value: "hide",
-                                                      label: t("nav.hideFromSidebar"),
-                                                    }),
-                                                  ),
-                                                )
-                                              : undefined,
+                                            select.mounted &&
+                                              SelectPositioner(h, select).children(
+                                                SelectPopup(h, select, {
+                                                  label: t("nav.visibilityFor", { item: label }),
+                                                }).children(
+                                                  SelectItem(h, select, {
+                                                    value: "show",
+                                                    label: t("nav.alwaysShow"),
+                                                  }),
+                                                  SelectItem(h, select, {
+                                                    value: "hide",
+                                                    label: t("nav.hideFromSidebar"),
+                                                  }),
+                                                ),
+                                              ),
                                           ),
                                       }),
                                     ),

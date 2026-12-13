@@ -60,7 +60,7 @@ export const PopoverTitle = <Msg>(
   options: ClassOption = {},
 ) =>
   popover.title(
-    h.h2.class(cn("m-0 text-[13px] leading-snug font-medium text-ink-primary", options.class)),
+    h.h2.class(cn("text-ink-primary m-0 text-[13px] leading-snug font-medium", options.class)),
   );
 
 export const PopoverDescription = <Msg>(
@@ -68,7 +68,7 @@ export const PopoverDescription = <Msg>(
   popover: PopoverParts,
   options: ClassOption = {},
 ) =>
-  popover.description(h.p.class(cn("m-0 text-xs leading-normal text-ink-tertiary", options.class)));
+  popover.description(h.p.class(cn("text-ink-tertiary m-0 text-xs leading-normal", options.class)));
 
 export const PopoverFooter = <Msg>(h: Html.H<Msg>, options: ClassOption = {}) =>
   h.div.class(cn("mt-2 flex flex-wrap items-center justify-end gap-1.5", options.class));

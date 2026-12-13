@@ -149,6 +149,7 @@ export const RowContextMenu = Html.component({
   init: () => ({ open: false }),
   update: {
     SetOpen: ($, { open }) => $.evolve({ open }),
+
     Picked: ($, { value }) =>
       $.evolve({ open: false }).emit(RowContextMenuEvents.Picked({ value })),
   },
@@ -162,39 +163,39 @@ export const RowContextMenu = Html.component({
           label: action.label,
         })),
       },
-      onEmit: (event) => {
-        switch (event._tag) {
-          case "RequestedOpen":
-            return RowContextMenuMsg.SetOpen({ open: true });
-          case "RequestedClose":
-            return RowContextMenuMsg.SetOpen({ open: false });
-          case "Picked":
-            return RowContextMenuMsg.Picked({ value: event.value });
-          default:
-            return undefined;
-        }
+      onEmit: {
+        Highlighted: () => undefined,
+        RequestedOpen: () => RowContextMenuMsg.SetOpen({ open: true }),
+        RequestedClose: () => RowContextMenuMsg.SetOpen({ open: false }),
+        Picked: ({ value }) => RowContextMenuMsg.Picked({ value }),
+        Settled: () => undefined,
       },
       view: (menu) =>
         h.div.class("min-w-0 w-full").children(
           ContextMenuTrigger(h, menu, { class: "w-full" })
             .attr("tabindex", "-1")
             .children(h.slots.trigger),
-          menu.mounted
-            ? ContextMenuPositioner(h, menu).children(
-                ContextMenuPopup(h, menu).children(
-                  ...h.props.actions.flatMap((action) => [
-                    action.separatorBefore === true ? ContextMenuSeparator(h, menu) : undefined,
-                    ContextMenuItem(h, menu, {
-                      value: action.value,
-                      variant: action.destructive === true ? "destructive" : "default",
-                    }).children(action.label),
-                  ]),
-                ),
-              )
-            : undefined,
+          menu.mounted &&
+            ContextMenuPositioner(h, menu).children(
+              ContextMenuPopup(h, menu).children(
+                ...h.props.actions.flatMap((action) => [
+                  action.separatorBefore === true ? ContextMenuSeparator(h, menu) : undefined,
+                  ContextMenuItem(h, menu, {
+                    value: action.value,
+                    variant: action.destructive === true ? "destructive" : "default",
+                  }).children(action.label),
+                ]),
+              ),
+            ),
         ),
     }),
 });
+
+const rowBgClass = (selected: boolean, active: boolean): string => {
+  if (selected) return "bg-brand-soft";
+  if (active) return "bg-surface-active/65";
+  return "hover:bg-surface-active/55";
+};
 
 export interface RenderRowState {
   readonly id: string;
@@ -300,47 +301,44 @@ export const CollectionList = <T, Msg>(h: Html.H<Msg>, options: CollectionListOp
                             .children(
                               icon(h, ChevronDown, {
                                 class: cn(
-                                  "size-3.5 text-ink-tertiary transition-[rotate] duration-150 ease-[var(--peal-ease-out)]",
+                                  "text-ink-tertiary size-3.5 transition-[rotate] duration-150 ease-[var(--peal-ease-out)]",
                                   collapsed && "-rotate-90",
                                 ),
                               }),
                             ),
-                          group.color === undefined
-                            ? undefined
-                            : h.span
-                                .attr("aria-hidden", "true")
-                                .class("inline-flex w-4 shrink-0 items-center justify-center")
-                                .children(
-                                  h.span
-                                    .class("size-2 rounded-full")
-                                    .style({ backgroundColor: group.color }),
-                                ),
-                          group.iconNode === undefined
-                            ? undefined
-                            : icon(h, group.iconNode, {
-                                class: "size-3.5 shrink-0 text-ink-tertiary",
-                              }),
+                          group.color !== undefined &&
+                            h.span
+                              .attr("aria-hidden", "true")
+                              .class("inline-flex w-4 shrink-0 items-center justify-center")
+                              .children(
+                                h.span
+                                  .class("size-2 rounded-full")
+                                  .style({ backgroundColor: group.color }),
+                              ),
+                          group.iconNode !== undefined &&
+                            icon(h, group.iconNode, {
+                              class: "size-3.5 shrink-0 text-ink-tertiary",
+                            }),
                           h.span.class("truncate").children(group.label),
                           h.span
                             .class("shrink-0 text-xs font-normal text-ink-tertiary tabular-nums")
                             .children(String(group.items.length)),
                         ),
-                      options.onQuickAddInGroup === undefined
-                        ? undefined
-                        : Button(h, {
-                            variant: "pill-ghost",
-                            size: "icon-xs",
-                            class:
-                              "opacity-60 transition-[opacity,background-color,border-color,color,scale] duration-150 " +
-                              "group-hover/group-hdr:opacity-100 hover:opacity-100 focus-visible:opacity-100 " +
-                              "[@media(hover:none)]:opacity-100",
-                            onPress: options.onQuickAddInGroup(group.id),
-                          })
-                            .attr(
-                              "aria-label",
-                              t("collection.group.quickAdd", { group: group.label }),
-                            )
-                            .children(icon(h, Plus, { class: "size-3.5" })),
+                      options.onQuickAddInGroup !== undefined &&
+                        Button(h, {
+                          variant: "pill-ghost",
+                          size: "icon-xs",
+                          class:
+                            "opacity-60 transition-[opacity,background-color,border-color,color,scale] duration-150 " +
+                            "group-hover/group-hdr:opacity-100 hover:opacity-100 focus-visible:opacity-100 " +
+                            "[@media(hover:none)]:opacity-100",
+                          onPress: options.onQuickAddInGroup(group.id),
+                        })
+                          .attr(
+                            "aria-label",
+                            t("collection.group.quickAdd", { group: group.label }),
+                          )
+                          .children(icon(h, Plus, { class: "size-3.5" })),
                     ),
                 );
               }
@@ -357,40 +355,35 @@ export const CollectionList = <T, Msg>(h: Html.H<Msg>, options: CollectionListOp
                 })
                 .class(
                   cn(
-                    "group flex h-11 w-full items-center gap-2 rounded-control px-2 " +
+                    "group rounded-control flex h-11 w-full items-center gap-2 px-2 " +
                       "transition-[background-color] duration-120",
-                    selected
-                      ? "bg-brand-soft"
-                      : active
-                        ? "bg-surface-active/65"
-                        : "hover:bg-surface-active/55",
+                    rowBgClass(selected, active),
                   ),
                 )
                 .children(
-                  options.onToggleSelectRow === undefined
-                    ? undefined
-                    : h.div
-                        .class(
-                          cn(
-                            "flex w-4 shrink-0 items-center justify-center transition-opacity duration-120",
-                            selected || anySelected
-                              ? "opacity-100"
-                              : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 mobile:opacity-100 [@media(hover:none)]:opacity-100",
-                          ),
-                        )
-                        .children(
-                          Checkbox(h, {
-                            key: `select-${id}`,
-                            props: { checked: selected },
-                            onEmit: {
-                              Toggled: () => options.onToggleSelectRow!(id),
-                            },
-                            view: (cb) =>
-                              CheckboxRoot(h, cb, {
-                                label: t("collection.list.selectRow", { label: rowLabel }),
-                              }),
-                          }),
+                  options.onToggleSelectRow !== undefined &&
+                    h.div
+                      .class(
+                        cn(
+                          "flex w-4 shrink-0 items-center justify-center transition-opacity duration-120",
+                          selected || anySelected
+                            ? "opacity-100"
+                            : "mobile:opacity-100 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100",
                         ),
+                      )
+                      .children(
+                        Checkbox(h, {
+                          key: `select-${id}`,
+                          props: { checked: selected },
+                          onEmit: {
+                            Toggled: () => options.onToggleSelectRow!(id),
+                          },
+                          view: (cb) =>
+                            CheckboxRoot(h, cb, {
+                              label: t("collection.list.selectRow", { label: rowLabel }),
+                            }),
+                        }),
+                      ),
                   h.button
                     .attrs({
                       type: "button",

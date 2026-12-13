@@ -43,7 +43,7 @@ export const Switch = <Msg, R = never>(
             .attrs(definedAttrs({ "aria-label": options.label }))
             .class(
               cn(
-                "relative inline-flex shrink-0 cursor-pointer items-center rounded-full bg-control p-[2px] " +
+                "bg-control relative inline-flex shrink-0 cursor-pointer items-center rounded-full p-[2px] " +
                   "transition-[background-color] duration-[var(--peal-duration-fast)] ease-[var(--peal-ease-out)] " +
                   "enabled:hover:bg-[color-mix(in_srgb,var(--peal-border-control)_88%,black)] " +
                   "dark:enabled:hover:bg-[color-mix(in_srgb,var(--peal-border-control)_88%,white)] " +

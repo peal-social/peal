@@ -1,6 +1,7 @@
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
@@ -63,35 +64,42 @@ const NewMessageIdCommand = Command.make("peal/agent/NewMessageId", {}, () =>
   Effect.sync(() => MessageId.make(SecureRandom.uuidV4Unsafe())),
 );
 
-const formatAgentDomainError = (failure: unknown): string => {
+const AgentRejectionTagSchema = Schema.Literals([
+  "MissingPermission",
+  "PersonRequired",
+  "DigestMismatch",
+  "ApprovalNotPending",
+]);
+type AgentRejectionTag = typeof AgentRejectionTagSchema.Type;
+
+const AgentFailureSchema = Schema.Union([
+  Schema.TaggedStruct("Denied", {}),
+  Schema.TaggedStruct("Rejected", {
+    rejection: Schema.Struct({ _tag: AgentRejectionTagSchema }),
+  }),
+]);
+
+const decodeAgentFailure = Schema.decodeUnknownOption(AgentFailureSchema);
+
+const agentRejectionMessages = {
+  MissingPermission: t("agent.error.permission"),
+  PersonRequired: t("agent.error.personRequired"),
+  DigestMismatch: t("agent.error.digestMismatch"),
+  ApprovalNotPending: t("agent.error.notPending"),
+} satisfies Record<AgentRejectionTag, string>;
+
+const formatAgentDomainError = <E>(failure: E): string => {
   if (extractDenialTagFromFailure(failure) === "SecondStepRequired") {
     return t("common.secondStepRequired");
   }
-  if (typeof failure !== "object" || failure === null || !("_tag" in failure)) {
+  const decoded = decodeAgentFailure(failure);
+  if (Option.isNone(decoded)) {
     return t("agent.error.action");
   }
-  const tagged = failure as {
-    readonly _tag: unknown;
-    readonly rejection?: { readonly _tag?: unknown } | undefined;
-  };
-  if (tagged._tag === "Denied") {
-    return t("agent.error.permission");
-  }
-  if (tagged._tag === "Rejected") {
-    switch (tagged.rejection?._tag) {
-      case "MissingPermission":
-        return t("agent.error.permission");
-      case "PersonRequired":
-        return t("agent.error.personRequired");
-      case "DigestMismatch":
-        return t("agent.error.digestMismatch");
-      case "ApprovalNotPending":
-        return t("agent.error.notPending");
-      default:
-        return t("agent.error.action");
-    }
-  }
-  return t("agent.error.action");
+  return Match.valueTags(decoded.value, {
+    Denied: () => t("agent.error.permission"),
+    Rejected: ({ rejection }) => agentRejectionMessages[rejection._tag],
+  });
 };
 
 const fallbackChangeSummary = (change: Change): string =>
@@ -104,24 +112,26 @@ const fallbackChangeSummary = (change: Change): string =>
         code: shortEntityCode(change.postId),
       });
 
-const approvalStatusLabel = (status: Approval["status"]): string => {
-  switch (status) {
-    case "requested":
-      return t("agent.approval.status.requested");
-    case "asked":
-      return t("agent.approval.status.asked");
-    case "approved":
-      return t("agent.approval.status.approved");
-    case "settled":
-      return t("agent.approval.status.settled");
-    case "rejected":
-      return t("agent.approval.status.rejected");
-    case "expired":
-      return t("agent.approval.status.expired");
-    case "withdrawn":
-      return t("agent.approval.status.withdrawn");
-  }
-};
+const approvalStatusLabels = {
+  requested: t("agent.approval.status.requested"),
+  asked: t("agent.approval.status.asked"),
+  approved: t("agent.approval.status.approved"),
+  settled: t("agent.approval.status.settled"),
+  rejected: t("agent.approval.status.rejected"),
+  expired: t("agent.approval.status.expired"),
+  withdrawn: t("agent.approval.status.withdrawn"),
+} satisfies Record<Approval["status"], string>;
+
+const approvalStatusLabel = (status: Approval["status"]): string => approvalStatusLabels[status];
+
+const approvalOutcomeText = (outcome: Approval["outcome"]): string | null =>
+  outcome === null
+    ? null
+    : Match.valueTags(outcome, {
+        Applied: () => t("agent.approval.outcome.Applied"),
+        Changed: () => t("agent.approval.outcome.Changed"),
+        Refused: ({ reason }) => t("agent.approval.outcome.Refused", { reason }),
+      });
 
 const mergeTranscript = (
   existing: ReadonlyArray<TranscriptMessage>,
@@ -280,37 +290,37 @@ const fetchTranscriptCmd = (
     conversationId,
     after,
   }).pipe(
-    Command.map((result) => {
-      switch (result._tag) {
-        case "Loaded":
-          return AgentConversationPanelMsg.TranscriptFetched({
-            status: result.status,
-            messages: [...result.messages],
-            next: result.next,
+    Command.map((result) =>
+      Match.valueTags(result, {
+        Loaded: (loaded) =>
+          AgentConversationPanelMsg.TranscriptFetched({
+            status: loaded.status,
+            messages: [...loaded.messages],
+            next: loaded.next,
             nothingWritten: false,
             error: null,
             denial: null,
-          });
-        case "NothingWritten":
-          return AgentConversationPanelMsg.TranscriptFetched({
+          }),
+        NothingWritten: () =>
+          AgentConversationPanelMsg.TranscriptFetched({
             status: "idle",
             messages: [],
             next: after,
             nothingWritten: true,
             error: null,
             denial: null,
-          });
-        case "Error":
-          return AgentConversationPanelMsg.TranscriptFetched({
+          }),
+        Error: (err) =>
+          AgentConversationPanelMsg.TranscriptFetched({
             status: "idle",
             messages: [],
             next: after,
             nothingWritten: false,
-            error: result.message,
-            denial: result.denial,
-          });
-      }
-    }),
+            error: err.message,
+            denial: err.denial,
+          }),
+      }),
+    ),
   );
 
 const AgentConversationPanel = Html.component({
@@ -374,6 +384,7 @@ const AgentConversationPanel = Html.component({
         fetchTranscriptCmd($.props.workspaceId, $.props.conversationId, $.model.transcriptNext),
       );
     },
+
     TranscriptFetched: ($, { status, messages, next, nothingWritten, error, denial }) => {
       if (denial !== null) {
         return $.evolve({
@@ -409,12 +420,12 @@ const AgentConversationPanel = Html.component({
       const merged = mergeTranscript($.model.transcript, messages);
       const mergedMaxSeq = maxSeqOf(merged);
       const prevCursor = $.model.transcriptNext ?? 0;
-      const nextCursor =
-        next !== null
-          ? Math.max(prevCursor, next, mergedMaxSeq)
-          : mergedMaxSeq > 0
-            ? Math.max(prevCursor, mergedMaxSeq)
-            : $.model.transcriptNext;
+      let nextCursor = $.model.transcriptNext;
+      if (next !== null) {
+        nextCursor = Math.max(prevCursor, next, mergedMaxSeq);
+      } else if (mergedMaxSeq > 0) {
+        nextCursor = Math.max(prevCursor, mergedMaxSeq);
+      }
       const hasNewAgentReply = merged.some(
         (item) => item.role === "agent" && item.seq > $.model.replyAfterSeq,
       );
@@ -446,8 +457,11 @@ const AgentConversationPanel = Html.component({
         ? evolved.run(fetchTranscriptCmd($.props.workspaceId, $.props.conversationId, nextCursor))
         : evolved;
     },
+
     DetailsDenial: ($, { tag }) => $.emit(AgentConversationPanelEvents.DomainDenied({ tag })),
+
     DraftChanged: ($, { value }) => $.evolve({ draft: value, errorBanner: null }),
+
     SubmitMessage: ($) => {
       if ($.model.sending || !$.model.initialTranscriptLoaded) {
         return $.model;
@@ -467,6 +481,7 @@ const AgentConversationPanel = Html.component({
         ),
       );
     },
+
     PreparedMessageId: ($, { messageId }) => {
       const trimmed = $.model.draft.trim();
       return $.run(
@@ -494,6 +509,7 @@ const AgentConversationPanel = Html.component({
         ),
       );
     },
+
     SendSettled: ($, { ok, error, denial }) => {
       if (!ok) {
         const base = $.evolve({
@@ -540,6 +556,7 @@ const AgentConversationPanel = Html.component({
         fetchTranscriptCmd($.props.workspaceId, $.props.conversationId, $.model.transcriptNext),
       );
     },
+
     ToggledStar: ($) => {
       const detailsVal = Option.getOrUndefined(AsyncResult.value($.queries.details));
       const state = detailsVal === undefined ? undefined : Option.getOrUndefined(detailsVal.state);
@@ -571,10 +588,14 @@ const AgentConversationPanel = Html.component({
         ),
       );
     },
+
     StartedRename: ($, { currentTitle }) =>
       $.evolve({ renaming: true, renameDraft: currentTitle, confirmDelete: false }),
+
     RenameDraftChanged: ($, { value }) => $.evolve({ renameDraft: value }),
+
     CancelledRename: ($) => $.evolve({ renaming: false, renameDraft: "" }),
+
     SubmittedRename: ($) => {
       const title = $.model.renameDraft
         .trim()
@@ -610,8 +631,11 @@ const AgentConversationPanel = Html.component({
         ),
       );
     },
+
     RequestedDelete: ($) => $.evolve({ confirmDelete: true, renaming: false }),
+
     CancelledDelete: ($) => $.evolve({ confirmDelete: false }),
+
     ConfirmedDelete: ($) =>
       $.evolve({ confirmDelete: false }).run(
         AgentUI.DeleteConversation.make({
@@ -639,6 +663,7 @@ const AgentConversationPanel = Html.component({
           }),
         ),
       ),
+
     ApprovedChange: ($, { approvalId, digest }) => {
       if ($.model.busyApprovalId !== null) {
         return $.model;
@@ -674,6 +699,7 @@ const AgentConversationPanel = Html.component({
         ),
       );
     },
+
     RejectedChange: ($, { approvalId }) => {
       if ($.model.busyApprovalId !== null) {
         return $.model;
@@ -709,6 +735,7 @@ const AgentConversationPanel = Html.component({
         ),
       );
     },
+
     MutationSettled: ($, { kind, ok, deleted, renamed, error, denial }) => {
       const base = $.evolve({
         busyApprovalId: kind === "approval" ? null : $.model.busyApprovalId,
@@ -727,6 +754,7 @@ const AgentConversationPanel = Html.component({
         ? base
         : base.emit(AgentConversationPanelEvents.DomainDenied({ tag: denial }));
     },
+
     DismissedError: ($) => $.evolve({ errorBanner: null }),
   },
   view: (h, model) => {
@@ -789,7 +817,7 @@ const AgentConversationPanel = Html.component({
               })
               .children(
                 icon(h, Star, {
-                  class: cn("size-3.5", starred ? "fill-current text-warning-text" : undefined),
+                  class: cn("size-3.5", starred ? "text-warning-text fill-current" : undefined),
                 }),
               ),
             Button(h, {
@@ -833,10 +861,10 @@ const AgentConversationPanel = Html.component({
             .key(entry.key)
             .class(
               cn(
-                "flex flex-col gap-1 rounded-control px-3 py-2.5 text-[13px]",
+                "rounded-control flex flex-col gap-1 px-3 py-2.5 text-[13px]",
                 entry.role === "person"
-                  ? "ml-auto max-w-[85%] bg-surface-control text-ink-primary"
-                  : "mr-auto max-w-[90%] border-[0.5px] border-hairline bg-surface-subtle text-ink-primary",
+                  ? "bg-surface-control text-ink-primary ml-auto max-w-[85%]"
+                  : "border-hairline bg-surface-subtle text-ink-primary mr-auto max-w-[90%] border-[0.5px]",
               ),
             )
             .children(
@@ -846,85 +874,72 @@ const AgentConversationPanel = Html.component({
                   h.span
                     .class("font-medium")
                     .children(entry.role === "person" ? t("agent.you") : t("agent.assistant")),
-                  entry.atMs === null
-                    ? undefined
-                    : h.span.class("tabular-nums").children(formatShortDate(entry.atMs)),
+                  entry.atMs !== null &&
+                    h.span.class("tabular-nums").children(formatShortDate(entry.atMs)),
                 ),
               h.p.class("m-0 whitespace-pre-wrap break-words leading-relaxed").children(entry.text),
             ),
         ),
-        isWorking
-          ? h.div
-              .attrs({ role: "status", "aria-live": "polite" })
-              .class(
-                "inline-flex w-fit items-center gap-1.5 rounded-full bg-surface-subtle px-3 py-1 text-xs text-ink-tertiary",
-              )
-              .children(icon(h, Orbit, { class: "size-3 text-brand" }), t("agent.working"))
-          : undefined,
-        approvals.length === 0
-          ? undefined
-          : h.section
-              .attr("aria-label", t("agent.approvalHeading"))
-              .class("mt-1 flex flex-col gap-2")
-              .children(
-                h.h3
-                  .class("m-0 text-xs font-medium text-ink-secondary")
-                  .children(t("agent.approvalHeading")),
-                ...approvals.map(([rawId, approval]) => {
-                  const approvalId = ApprovalId.make(rawId);
-                  const canDecide = approval.status === "asked" && approval.digest !== null;
-                  const busy = model.busyApprovalId === rawId;
-                  const outcomeText =
-                    approval.outcome === null
-                      ? null
-                      : approval.outcome._tag === "Applied"
-                        ? t("agent.approval.outcome.Applied")
-                        : approval.outcome._tag === "Changed"
-                          ? t("agent.approval.outcome.Changed")
-                          : t("agent.approval.outcome.Refused", {
-                              reason: approval.outcome.reason,
-                            });
-                  return h.div
-                    .key(`approval-${rawId}`)
-                    .class(
-                      "flex flex-col gap-2 rounded-control border-[0.5px] border-subtle bg-canvas p-3",
-                    )
-                    .children(
-                      h.div
-                        .class("flex flex-wrap items-center justify-between gap-2")
-                        .children(
-                          h.span
-                            .class("min-w-0 break-words text-[13px] font-medium text-ink-primary")
-                            .children(approval.summary ?? fallbackChangeSummary(approval.change)),
-                          Badge(h).children(outcomeText ?? approvalStatusLabel(approval.status)),
+        isWorking &&
+          h.div
+            .attrs({ role: "status", "aria-live": "polite" })
+            .class(
+              "inline-flex w-fit items-center gap-1.5 rounded-full bg-surface-subtle px-3 py-1 text-xs text-ink-tertiary",
+            )
+            .children(icon(h, Orbit, { class: "size-3 text-brand" }), t("agent.working")),
+        approvals.length !== 0 &&
+          h.section
+            .attr("aria-label", t("agent.approvalHeading"))
+            .class("mt-1 flex flex-col gap-2")
+            .children(
+              h.h3
+                .class("m-0 text-xs font-medium text-ink-secondary")
+                .children(t("agent.approvalHeading")),
+              ...approvals.map(([rawId, approval]) => {
+                const approvalId = ApprovalId.make(rawId);
+                const canDecide = approval.status === "asked" && approval.digest !== null;
+                const busy = model.busyApprovalId === rawId;
+                const outcomeText = approvalOutcomeText(approval.outcome);
+                return h.div
+                  .key(`approval-${rawId}`)
+                  .class(
+                    "flex flex-col gap-2 rounded-control border-[0.5px] border-subtle bg-canvas p-3",
+                  )
+                  .children(
+                    h.div
+                      .class("flex flex-wrap items-center justify-between gap-2")
+                      .children(
+                        h.span
+                          .class("min-w-0 break-words text-[13px] font-medium text-ink-primary")
+                          .children(approval.summary ?? fallbackChangeSummary(approval.change)),
+                        Badge(h).children(outcomeText ?? approvalStatusLabel(approval.status)),
+                      ),
+                    canDecide &&
+                      h.div.class("flex items-center gap-1.5").children(
+                        Button(h, {
+                          variant: "default",
+                          size: "pill-compact",
+                          loading: busy && model.busyApprovalAction === "approve",
+                          props: { disabled: model.busyApprovalId !== null },
+                          onPress: AgentConversationPanelMsg.ApprovedChange({
+                            approvalId,
+                            digest: approval.digest!,
+                          }),
+                        }).children(
+                          icon(h, Check, { class: "size-3" }),
+                          t("agent.approval.approve"),
                         ),
-                      canDecide
-                        ? h.div.class("flex items-center gap-1.5").children(
-                            Button(h, {
-                              variant: "default",
-                              size: "pill-compact",
-                              loading: busy && model.busyApprovalAction === "approve",
-                              props: { disabled: model.busyApprovalId !== null },
-                              onPress: AgentConversationPanelMsg.ApprovedChange({
-                                approvalId,
-                                digest: approval.digest!,
-                              }),
-                            }).children(
-                              icon(h, Check, { class: "size-3" }),
-                              t("agent.approval.approve"),
-                            ),
-                            Button(h, {
-                              variant: "outline",
-                              size: "pill-compact",
-                              loading: busy && model.busyApprovalAction === "reject",
-                              props: { disabled: model.busyApprovalId !== null },
-                              onPress: AgentConversationPanelMsg.RejectedChange({ approvalId }),
-                            }).children(t("agent.approval.reject")),
-                          )
-                        : undefined,
-                    );
-                }),
-              ),
+                        Button(h, {
+                          variant: "outline",
+                          size: "pill-compact",
+                          loading: busy && model.busyApprovalAction === "reject",
+                          props: { disabled: model.busyApprovalId !== null },
+                          onPress: AgentConversationPanelMsg.RejectedChange({ approvalId }),
+                        }).children(t("agent.approval.reject")),
+                      ),
+                  );
+              }),
+            ),
       ),
       h.form
         .attrs({ novalidate: "" })
@@ -1061,6 +1076,7 @@ export const AgentScreen = Html.component({
         historyDrawerOpen: false,
         errorBanner: null,
       }),
+
     StartedNewChat: ($) =>
       $.evolve({
         selectedConversationId: null,
@@ -1069,9 +1085,13 @@ export const AgentScreen = Html.component({
         historyDrawerOpen: false,
         errorBanner: null,
       }),
+
     ToggledHistoryDrawer: ($) => $.evolve({ historyDrawerOpen: (v) => !v }),
+
     ClosedHistoryDrawer: ($) => $.evolve({ historyDrawerOpen: false }),
+
     NewDraftChanged: ($, { value }) => $.evolve({ newDraft: value, errorBanner: null }),
+
     SubmittedNewChat: ($) => {
       if ($.model.starting) {
         return $.model;
@@ -1098,6 +1118,7 @@ export const AgentScreen = Html.component({
         ),
       );
     },
+
     PreparedNewIds: ($, { conversationId, messageId }) =>
       $.run(
         AgentUI.StartConversation.make({
@@ -1113,6 +1134,7 @@ export const AgentScreen = Html.component({
           }),
         ),
       ),
+
     ConversationCreated: ($, { conversationId, messageId }) => {
       const trimmed = $.model.newDraft.trim();
       return $.evolve({ startedConversationId: conversationId }).run(
@@ -1138,6 +1160,7 @@ export const AgentScreen = Html.component({
         ),
       );
     },
+
     FirstMessageSent: ($, { conversationId }) =>
       $.evolve({
         selectedConversationId: conversationId,
@@ -1147,6 +1170,7 @@ export const AgentScreen = Html.component({
         starting: false,
         errorBanner: null,
       }),
+
     StartFailed: ($, { message, denial }) => {
       const next = $.evolve({
         starting: false,
@@ -1160,6 +1184,7 @@ export const AgentScreen = Html.component({
       }
       return next;
     },
+
     DeletedConversation: ($, { conversationId }) =>
       $.evolve({
         selectedConversationId:
@@ -1169,6 +1194,7 @@ export const AgentScreen = Html.component({
             ? null
             : $.model.newlyStartedConversationId,
       }),
+
     DetectedDenial: ($, { tag }) => {
       if (tag === "SecondStepRequired") {
         return $.evolve({ errorBanner: t("common.secondStepRequired") });
@@ -1181,8 +1207,10 @@ export const AgentScreen = Html.component({
         ? next.send(AuthProvider, AuthMessage.SignOutRequested())
         : next.emit(AgentScreenEvents.WorkspaceRevoked({ workspaceId: $.props.workspaceId }));
     },
+
     HistoryRecovered: ($) =>
       $.model.handledDenial === null ? $.model : $.evolve({ handledDenial: null }),
+
     DismissedError: ($) => $.evolve({ errorBanner: null }),
   },
   view: (h, model) => {
@@ -1224,9 +1252,9 @@ export const AgentScreen = Html.component({
                   })
                   .class(
                     cn(
-                      "flex w-full cursor-pointer items-center justify-between gap-2 rounded-row px-2.5 py-2 text-left text-xs transition-colors duration-120",
+                      "rounded-row flex w-full cursor-pointer items-center justify-between gap-2 px-2.5 py-2 text-left text-xs transition-colors duration-120",
                       active
-                        ? "bg-surface-active font-medium text-ink-primary"
+                        ? "bg-surface-active text-ink-primary font-medium"
                         : "text-ink-secondary hover:bg-surface-subtle hover:text-ink-primary",
                     ),
                   )
@@ -1238,9 +1266,8 @@ export const AgentScreen = Html.component({
                     h.span
                       .class("min-w-0 flex-1 truncate")
                       .children(item.title ?? t("agent.untitled")),
-                    item.starred
-                      ? icon(h, Star, { class: "size-3 shrink-0 fill-current text-warning-text" })
-                      : undefined,
+                    item.starred &&
+                      icon(h, Star, { class: "size-3 shrink-0 fill-current text-warning-text" }),
                   );
               }),
         );

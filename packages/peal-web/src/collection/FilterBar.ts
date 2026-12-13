@@ -86,13 +86,10 @@ const renderFilterOptionRow = <Msg>(
               : "border-control bg-transparent",
           ),
         )
-        .children(
-          options.checked ? icon(h, Check, { class: "size-2.5", strokeWidth: 2.5 }) : undefined,
-        ),
+        .children(options.checked && icon(h, Check, { class: "size-2.5", strokeWidth: 2.5 })),
       renderOptionBadge(h, options.color),
-      options.prefix === undefined
-        ? undefined
-        : h.span.class("shrink-0 text-[11px] text-ink-tertiary").children(`${options.prefix}:`),
+      options.prefix !== undefined &&
+        h.span.class("shrink-0 text-[11px] text-ink-tertiary").children(`${options.prefix}:`),
       h.span.class("min-w-0 flex-1 truncate").children(options.label),
       h.span
         .class("shrink-0 text-[11px] text-ink-tertiary tabular-nums")
@@ -134,10 +131,12 @@ const FilterMenuBody = Html.component({
   init: () => ({ query: "", activeFacet: null }),
   update: {
     UpdatedQuery: ($, { query }) => $.evolve({ query }),
+
     DrilledFacet: ($, { facetId }) =>
       $.evolve({ activeFacet: facetId, query: "" }).run(
         HtmlCommand.Focus.make({ ref: FilterSearchRef }).pipe(Command.asNoop),
       ),
+
     ToggledOption: ($, { facet, value }) =>
       $.emit(FilterMenuBodyEvents.ToggledValue({ facet, value })),
   },
@@ -214,11 +213,10 @@ const FilterMenuBody = Html.component({
               .attrs({ role: "group", "aria-label": drilledFacet.label })
               .class("max-h-64 overflow-y-auto p-1")
               .children(
-                visibleOptions.length === 0
-                  ? h.div
-                      .class("px-2.5 py-4 text-center text-xs text-ink-tertiary")
-                      .children(t("collection.filterEmpty"))
-                  : undefined,
+                visibleOptions.length === 0 &&
+                  h.div
+                    .class("px-2.5 py-4 text-center text-xs text-ink-tertiary")
+                    .children(t("collection.filterEmpty")),
                 ...visibleOptions.map((opt) =>
                   renderFilterOptionRow(h, {
                     key: `opt-${drilledFacet.id}-${opt.value}`,
@@ -250,11 +248,11 @@ const FilterMenuBody = Html.component({
                   );
 
             return h.div.class("max-h-64 overflow-y-auto p-1").children(
-              matchingFacets.length === 0 && directOptionHits.length === 0
-                ? h.div
-                    .class("px-2.5 py-4 text-center text-xs text-ink-tertiary")
-                    .children(t("collection.filterEmpty"))
-                : undefined,
+              matchingFacets.length === 0 &&
+                directOptionHits.length === 0 &&
+                h.div
+                  .class("px-2.5 py-4 text-center text-xs text-ink-tertiary")
+                  .children(t("collection.filterEmpty")),
               ...matchingFacets.map((facet) => {
                 const selectedCount = selectedValuesFor(facet.id).length;
                 return h.button
@@ -270,40 +268,38 @@ const FilterMenuBody = Html.component({
                       class: "size-3.5 text-ink-tertiary",
                     }),
                     h.span.class("min-w-0 flex-1 truncate").children(facet.label),
-                    selectedCount > 0
-                      ? h.span
-                          .class("text-[11px] font-medium text-brand tabular-nums")
-                          .children(String(selectedCount))
-                      : undefined,
+                    selectedCount > 0 &&
+                      h.span
+                        .class("text-[11px] font-medium text-brand tabular-nums")
+                        .children(String(selectedCount)),
                     icon(h, ChevronRight, {
                       class: "size-3 shrink-0 text-ink-tertiary",
                     }),
                   );
               }),
-              directOptionHits.length > 0
-                ? h.div
-                    .attrs({
-                      role: "group",
-                      "aria-label": t("collection.filterDirectResults"),
-                    })
-                    .class("flex flex-col")
-                    .children(
-                      ...directOptionHits.map(({ facet, opt }) =>
-                        renderFilterOptionRow(h, {
-                          key: `hit-${facet.id}-${opt.value}`,
-                          checked: selectedValuesFor(facet.id).includes(opt.value),
-                          prefix: facet.label,
-                          label: opt.label,
-                          color: opt.color,
-                          count: opt.count,
-                          onClick: FilterMenuBodyMsg.ToggledOption({
-                            facet: facet.id,
-                            value: opt.value,
-                          }),
+              directOptionHits.length > 0 &&
+                h.div
+                  .attrs({
+                    role: "group",
+                    "aria-label": t("collection.filterDirectResults"),
+                  })
+                  .class("flex flex-col")
+                  .children(
+                    ...directOptionHits.map(({ facet, opt }) =>
+                      renderFilterOptionRow(h, {
+                        key: `hit-${facet.id}-${opt.value}`,
+                        checked: selectedValuesFor(facet.id).includes(opt.value),
+                        prefix: facet.label,
+                        label: opt.label,
+                        color: opt.color,
+                        count: opt.count,
+                        onClick: FilterMenuBodyMsg.ToggledOption({
+                          facet: facet.id,
+                          value: opt.value,
                         }),
-                      ),
-                    )
-                : undefined,
+                      }),
+                    ),
+                  ),
             );
           })(),
     );
@@ -348,7 +344,9 @@ export const FilterMenuPopover = Html.component({
       open
         ? $.evolve({ tipOpen: false }).emit(FilterMenuEvents.RequestedOpen())
         : $.evolve({ tipOpen: false }).emit(FilterMenuEvents.RequestedClose()),
+
     SetTipOpen: ($, { open }) => ($.model.tipOpen === open ? $.model : $.evolve({ tipOpen: open })),
+
     ToggledOption: ($, { facet, value }) => $.emit(FilterMenuEvents.ToggledValue({ facet, value })),
   },
   subscriptions: ({ model, props }) =>
@@ -365,15 +363,10 @@ export const FilterMenuPopover = Html.component({
         align: h.props.triggerMode === "header" ? "end" : "start",
         sideOffset: 6,
       },
-      onEmit: (event) => {
-        switch (event._tag) {
-          case "RequestedOpen":
-            return FilterMenuMsg.SetOpen({ open: true });
-          case "RequestedClose":
-            return FilterMenuMsg.SetOpen({ open: false });
-          default:
-            return undefined;
-        }
+      onEmit: {
+        RequestedOpen: () => FilterMenuMsg.SetOpen({ open: true }),
+        RequestedClose: () => FilterMenuMsg.SetOpen({ open: false }),
+        Settled: () => undefined,
       },
       view: (popover) =>
         h.div.class("inline-flex").children(
@@ -407,11 +400,10 @@ export const FilterMenuPopover = Html.component({
                     })
                     .children(
                       icon(h, ListFilter),
-                      activeRuleCount > 0
-                        ? h.span
-                            .attr("aria-hidden", "true")
-                            .class("absolute top-1 right-1 size-1.5 rounded-full bg-brand")
-                        : undefined,
+                      activeRuleCount > 0 &&
+                        h.span
+                          .attr("aria-hidden", "true")
+                          .class("absolute top-1 right-1 size-1.5 rounded-full bg-brand"),
                     ),
               })
             : popover
@@ -483,9 +475,12 @@ const FilterChip = Html.component({
   init: () => ({ open: false }),
   update: {
     SetOpen: ($, { open }) => $.evolve({ open }),
+
     ToggledOperator: ($) => $.emit(ChipEditorEvents.ToggledOperator({ facet: $.props.facet.id })),
+
     ToggledValue: ($, { value }) =>
       $.emit(ChipEditorEvents.ToggledValue({ facet: $.props.facet.id, value })),
+
     Removed: ($) =>
       $.evolve({ open: false }).emit(ChipEditorEvents.Removed({ facet: $.props.facet.id })),
   },
@@ -545,15 +540,10 @@ const FilterChip = Html.component({
             align: "start",
             sideOffset: 6,
           },
-          onEmit: (event) => {
-            switch (event._tag) {
-              case "RequestedOpen":
-                return ChipEditorMsg.SetOpen({ open: true });
-              case "RequestedClose":
-                return ChipEditorMsg.SetOpen({ open: false });
-              default:
-                return undefined;
-            }
+          onEmit: {
+            RequestedOpen: () => ChipEditorMsg.SetOpen({ open: true }),
+            RequestedClose: () => ChipEditorMsg.SetOpen({ open: false }),
+            Settled: () => undefined,
           },
           view: (popover) =>
             h.span.class("inline-flex items-stretch").children(
@@ -648,7 +638,9 @@ export const ActiveFilterCard = Html.component({
   init: () => ({ addOpen: false }),
   update: {
     SetAddOpen: ($, { open }) => $.evolve({ addOpen: open }),
+
     ToggledOperator: ($, { facet }) => $.emit(ActiveFilterBarEvents.ToggledOperator({ facet })),
+
     ToggledValue: ($, { facet, value }) => {
       const targetRule = $.props.rules.find((r) => r.facet === facet);
       const removesLastRule =
@@ -660,12 +652,14 @@ export const ActiveFilterCard = Html.component({
         ActiveFilterBarEvents.ToggledValue({ facet, value }),
       );
     },
+
     RemovedFacet: ($, { facet }) => {
       const removesLastRule = $.props.rules.every((r) => r.facet === facet);
       return (removesLastRule ? $.evolve({ addOpen: false }) : $).emit(
         ActiveFilterBarEvents.RemovedFacet({ facet }),
       );
     },
+
     ClearedAll: ($) => $.evolve({ addOpen: false }).emit(ActiveFilterBarEvents.ClearedAll()),
   },
   view: (h, model) => {

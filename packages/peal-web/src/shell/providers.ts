@@ -1,10 +1,12 @@
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { Command, Component, UiSchema } from "effect/ui";
 import { PersistTheme, readDocumentTheme, ThemeModeSchema } from "#lib/theme";
 import {
   DEFAULT_SIDEBAR_CONFIG,
   normalizeSidebarConfig,
+  RawSidebarConfigSchema,
   SidebarConfigSchema,
   type SidebarConfig,
 } from "#shell/sections";
@@ -14,7 +16,7 @@ const SIDEBAR_CONFIG_STORAGE_KEY = "peal.sidebarConfig";
 const RAIL_EXPANDED_STORAGE_KEY = "peal.railExpanded";
 
 const SidebarConfigJson = Schema.fromJsonString(SidebarConfigSchema);
-const UnknownJson = Schema.fromJsonString(Schema.Unknown);
+const RawSidebarConfigJson = Schema.fromJsonString(RawSidebarConfigSchema);
 
 const readSidebarConfig = (): SidebarConfig => {
   if (typeof globalThis.localStorage === "undefined") {
@@ -25,7 +27,10 @@ const readSidebarConfig = (): SidebarConfig => {
     if (raw === null) {
       return DEFAULT_SIDEBAR_CONFIG;
     }
-    return normalizeSidebarConfig(Schema.decodeSync(UnknownJson)(raw));
+    return Schema.decodeOption(RawSidebarConfigJson)(raw).pipe(
+      Option.map(normalizeSidebarConfig),
+      Option.getOrElse(() => DEFAULT_SIDEBAR_CONFIG),
+    );
   } catch {
     return DEFAULT_SIDEBAR_CONFIG;
   }
@@ -126,6 +131,7 @@ export const ThemeProvider = Component.define({
       const next = $.model.theme === "dark" ? "light" : "dark";
       return $.evolve({ theme: next }).run(PersistTheme.make({ theme: next }).pipe(Command.asNoop));
     },
+
     Set: ($, { theme }) =>
       $.evolve({ theme }).run(PersistTheme.make({ theme }).pipe(Command.asNoop)),
   },
@@ -246,6 +252,7 @@ export const ShellUiProvider = Component.define({
           )
         : next;
     },
+
     ToggleMobileDrawer: ($) =>
       $.evolve({
         mobileDrawerOpen: (open) => !open,
@@ -258,6 +265,7 @@ export const ShellUiProvider = Component.define({
         Command.interrupt(DelayPeekHideCommand),
         Command.interrupt(DelayPeekSuppressionReleaseCommand),
       ),
+
     ToggleDesktopSidebar: ($) => {
       const next = !$.model.desktopSidebarCollapsed;
       return $.evolve({
@@ -270,6 +278,7 @@ export const ShellUiProvider = Component.define({
         PersistSidebarCollapsed.make({ collapsed: next }).pipe(Command.asNoop),
       );
     },
+
     SetDesktopSidebarCollapsed: ($, { collapsed }) => {
       if (
         $.model.desktopSidebarCollapsed === collapsed &&
@@ -288,6 +297,7 @@ export const ShellUiProvider = Component.define({
         PersistSidebarCollapsed.make({ collapsed }).pipe(Command.asNoop),
       );
     },
+
     CollapseDesktopSidebarByDrag: ($) =>
       $.evolve({
         desktopSidebarCollapsed: true,
@@ -300,6 +310,7 @@ export const ShellUiProvider = Component.define({
         ),
         PersistSidebarCollapsed.make({ collapsed: true }).pipe(Command.asNoop),
       ),
+
     SetRailExpanded: ($, { expanded }) => {
       if (
         $.model.railExpanded === expanded &&
@@ -318,12 +329,14 @@ export const ShellUiProvider = Component.define({
         PersistRailExpanded.make({ expanded }).pipe(Command.asNoop),
       );
     },
+
     ReleasePeekSuppression: ($) =>
       $.model.peekSuppressed
         ? $.evolve({ peekSuppressed: false }).run(
             Command.interrupt(DelayPeekSuppressionReleaseCommand),
           )
         : $.model,
+
     PeekSidebarEntered: ($) => {
       if (!$.model.desktopSidebarCollapsed || $.model.peekSuppressed) {
         return $.model;
@@ -332,6 +345,7 @@ export const ShellUiProvider = Component.define({
         ? $.run(Command.interrupt(DelayPeekHideCommand))
         : $.evolve({ desktopSidebarPeeking: true }).run(Command.interrupt(DelayPeekHideCommand));
     },
+
     PeekSidebarLeft: ($) => {
       if (!$.model.desktopSidebarCollapsed || !$.model.desktopSidebarPeeking) {
         return $.model;
@@ -342,6 +356,7 @@ export const ShellUiProvider = Component.define({
         ),
       );
     },
+
     PeekSidebarDismissed: ($) =>
       $.model.desktopSidebarPeeking || $.model.peekSuppressed
         ? $.evolve({ desktopSidebarPeeking: false, peekSuppressed: false }).run(
@@ -349,8 +364,10 @@ export const ShellUiProvider = Component.define({
             Command.interrupt(DelayPeekSuppressionReleaseCommand),
           )
         : $.model,
+
     PeekSidebarHideElapsed: ($) =>
       $.model.desktopSidebarPeeking ? $.evolve({ desktopSidebarPeeking: false }) : $.model,
+
     OpenPalette: ($) =>
       $.evolve({
         paletteOpen: true,
@@ -364,7 +381,9 @@ export const ShellUiProvider = Component.define({
         Command.interrupt(DelayPeekHideCommand),
         Command.interrupt(DelayPeekSuppressionReleaseCommand),
       ),
+
     ClosePalette: ($) => $.evolve({ paletteOpen: false }),
+
     TogglePalette: ($) =>
       $.model.paletteOpen
         ? $.evolve({ paletteOpen: false })
@@ -380,6 +399,7 @@ export const ShellUiProvider = Component.define({
             Command.interrupt(DelayPeekHideCommand),
             Command.interrupt(DelayPeekSuppressionReleaseCommand),
           ),
+
     OpenShortcuts: ($) =>
       $.evolve({
         shortcutsOpen: true,
@@ -392,7 +412,9 @@ export const ShellUiProvider = Component.define({
         Command.interrupt(DelayPeekHideCommand),
         Command.interrupt(DelayPeekSuppressionReleaseCommand),
       ),
+
     CloseShortcuts: ($) => $.evolve({ shortcutsOpen: false }),
+
     ToggleShortcuts: ($) =>
       $.model.shortcutsOpen
         ? $.evolve({ shortcutsOpen: false })
@@ -407,6 +429,7 @@ export const ShellUiProvider = Component.define({
             Command.interrupt(DelayPeekHideCommand),
             Command.interrupt(DelayPeekSuppressionReleaseCommand),
           ),
+
     OpenCustomizeSidebar: ($) =>
       $.evolve({
         customizeSidebarOpen: true,
@@ -419,17 +442,21 @@ export const ShellUiProvider = Component.define({
         Command.interrupt(DelayPeekHideCommand),
         Command.interrupt(DelayPeekSuppressionReleaseCommand),
       ),
+
     CloseCustomizeSidebar: ($) => $.evolve({ customizeSidebarOpen: false }),
+
     UpdateSidebarConfig: ($, { config }) => {
       const normalized = normalizeSidebarConfig(config);
       return $.evolve({ sidebarConfig: normalized }).run(
         PersistSidebarConfig.make({ config: normalized }).pipe(Command.asNoop),
       );
     },
+
     ResetSidebarConfig: ($) =>
       $.evolve({ sidebarConfig: DEFAULT_SIDEBAR_CONFIG }).run(
         PersistSidebarConfig.make({ config: DEFAULT_SIDEBAR_CONFIG }).pipe(Command.asNoop),
       ),
+
     ToggleSection: ($, { section }) =>
       $.evolve({
         collapsedSections: (current) =>
@@ -463,6 +490,7 @@ export const ComposeUiProvider = Component.define({
   init: () => ({ pendingOpen: false }),
   update: {
     RequestCompose: ($) => $.evolve({ pendingOpen: true }),
+
     Consumed: ($) => $.evolve({ pendingOpen: false }),
   },
 });

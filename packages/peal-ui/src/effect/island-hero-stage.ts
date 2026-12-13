@@ -210,6 +210,7 @@ export const HeroStageIsland = Html.component({
   },
   update: {
     SelectChannel: ($, { value }) => $.evolve({ activeChannel: value }),
+
     SelectTab: ($, { value }) => $.evolve({ activeTab: value }),
   },
   view: (h, model) => {

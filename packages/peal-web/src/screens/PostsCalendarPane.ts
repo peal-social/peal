@@ -100,16 +100,23 @@ const CalendarDateSync = Html.component({
 });
 
 const filterByPostsTab = (rows: ReadonlyArray<PostRow>, tab: string): ReadonlyArray<PostRow> => {
-  switch (tab) {
-    case "approval":
-      return rows.filter((row) => row.status === "pendingApproval");
-    case "scheduled":
-      return rows.filter((row) => row.status === "scheduled" || row.status === "publishing");
-    case "drafts":
-      return rows.filter((row) => row.status === "draft");
-    default:
-      return rows;
+  if (tab === "approval") {
+    return rows.filter((row) => row.status === "pendingApproval");
   }
+  if (tab === "scheduled") {
+    return rows.filter((row) => row.status === "scheduled" || row.status === "publishing");
+  }
+  if (tab === "drafts") {
+    return rows.filter((row) => row.status === "draft");
+  }
+  return rows;
+};
+
+const dayBadgeToneClass = (isToday: boolean, inCurrentMonth: boolean): string => {
+  if (isToday) {
+    return "bg-brand text-brand-foreground";
+  }
+  return inCurrentMonth ? "text-ink-secondary" : "text-ink-tertiary";
 };
 
 const daysForCalendar = (viewMode: CalendarViewMode, anchorIso: string) => {
@@ -245,7 +252,7 @@ export const PostsCalendarPane = Html.component({
       anchorIso: parsedInitial !== null ? formatIsoDate(parsedInitial) : FALLBACK_ANCHOR_ISO,
       anchorReady: parsedInitial !== null,
       todayIso: null,
-      timeZone: Schema.decodeSync(TimeZone)("UTC"),
+      timeZone: TimeZone.make("UTC"),
     }).run(
       TodayDateCommand.make({}).pipe(
         Command.map(({ todayIso, timeZone }) =>
@@ -262,6 +269,7 @@ export const PostsCalendarPane = Html.component({
         anchorIso: $.model.anchorReady ? $.model.anchorIso : todayIso,
         anchorReady: true,
       }),
+
     TodayJumpLoaded: ($, { todayIso, timeZone }) =>
       $.evolve({
         todayIso,
@@ -269,8 +277,10 @@ export const PostsCalendarPane = Html.component({
         anchorIso: todayIso,
         anchorReady: true,
       }).emit(PostsCalendarPaneEvents.ChangedPeriod({ calView: $.props.calView, date: todayIso })),
+
     ViewportChanged: ($, { isWide }) =>
       $.model.isWide === isWide ? $.model : $.evolve({ isWide }),
+
     SyncedExternalDate: ($, { date }) => {
       const parsed = parseIsoDate(date);
       const nextIso =
@@ -281,6 +291,7 @@ export const PostsCalendarPane = Html.component({
       }
       return $.evolve({ anchorIso: nextIso, anchorReady: nextReady });
     },
+
     SelectedView: ($, { view }) =>
       view === $.props.calView
         ? $.model
@@ -290,6 +301,7 @@ export const PostsCalendarPane = Html.component({
               date: $.model.anchorReady ? $.model.anchorIso : null,
             }),
           ),
+
     SteppedPeriod: ($, { delta }) => {
       if (!$.model.anchorReady) {
         return $.model;
@@ -302,6 +314,7 @@ export const PostsCalendarPane = Html.component({
         PostsCalendarPaneEvents.ChangedPeriod({ calView: $.props.calView, date: nextIso }),
       );
     },
+
     JumpedToday: ($) =>
       $.run(
         TodayDateCommand.make({}).pipe(
@@ -310,6 +323,7 @@ export const PostsCalendarPane = Html.component({
           ),
         ),
       ),
+
     FocusedWeekDay: ($, { iso }) => {
       const parsed = parseIsoDate(iso);
       if (parsed === null) {
@@ -320,6 +334,7 @@ export const PostsCalendarPane = Html.component({
         .emit(PostsCalendarPaneEvents.ChangedPeriod({ calView: "week", date: nextIso }))
         .run(HtmlCommand.Focus.make({ ref: CalendarRegionRef }).pipe(Command.asNoop));
     },
+
     SelectedPost: ($, { postId }) => {
       const { rows } = extractRowsAndRoster($.queries);
       const row = rows.find((item) => item.postId === postId) ?? null;
@@ -329,11 +344,16 @@ export const PostsCalendarPane = Html.component({
         ? base
         : base.send(PostPreviewProvider, PostPreviewMessage.SetPreview({ post: row }));
     },
+
     RequestedScheduleOn: ($, { defaultScheduleAt }) =>
       $.emit(PostsCalendarPaneEvents.RequestedScheduleOn({ defaultScheduleAt })),
+
     RequestedClearFilters: ($) => $.emit(PostsCalendarPaneEvents.RequestedClearFilters()),
+
     LoadedMore: ($) => $.loadMore("list"),
+
     DetectedDenial: ($, { tag }) => $.emit(PostsCalendarPaneEvents.DetectedDenial({ tag })),
+
     ListRecovered: ($) => $.emit(PostsCalendarPaneEvents.ListRecovered()),
   },
   subscriptions: ({ props }) => [
@@ -421,23 +441,22 @@ export const PostsCalendarPane = Html.component({
               "group/pill flex w-full cursor-pointer items-center gap-1.5 rounded-[5px] px-1.5 py-1 " +
                 "text-left text-[11px] leading-tight transition-[background-color,box-shadow] duration-120",
               isSelected
-                ? "bg-surface-tab-active text-ink-primary ring-1 ring-brand/60"
+                ? "bg-surface-tab-active text-ink-primary ring-brand/60 ring-1"
                 : "bg-surface-control text-ink-primary hover:bg-surface-active",
             ),
           )
           .on("click", PostsCalendarPaneMsg.SelectedPost({ postId: row.postId }))
           .children(
             BadgeDot(h, status.color),
-            timeLabel === ""
-              ? undefined
-              : h.span
-                  .class(
-                    cn(
-                      "shrink-0 text-[10px] font-medium tabular-nums",
-                      isSelected ? "text-ink-secondary" : "text-ink-tertiary",
-                    ),
-                  )
-                  .children(timeLabel),
+            timeLabel !== "" &&
+              h.span
+                .class(
+                  cn(
+                    "shrink-0 text-[10px] font-medium tabular-nums",
+                    isSelected ? "text-ink-secondary" : "text-ink-tertiary",
+                  ),
+                )
+                .children(timeLabel),
             h.span.class("min-w-0 flex-1 truncate font-medium").children(title),
           );
       }
@@ -455,7 +474,7 @@ export const PostsCalendarPane = Html.component({
         })
         .class(
           cn(
-            "flex w-full cursor-pointer flex-col gap-1.5 rounded-control border-[0.5px] p-2 text-left " +
+            "rounded-control flex w-full cursor-pointer flex-col gap-1.5 border-[0.5px] p-2 text-left " +
               "transition-[background-color,border-color,box-shadow] duration-120",
             isSelected
               ? "border-brand bg-surface-tab-active shadow-xs"
@@ -471,38 +490,35 @@ export const PostsCalendarPane = Html.component({
                 BadgeDot(h, status.color),
                 h.span.class("min-w-0 truncate").children(status.label),
               ),
-              timeLabel === ""
-                ? undefined
-                : h.span
-                    .class(
-                      cn(
-                        "shrink-0 text-[11px] tabular-nums",
-                        isSelected ? "text-ink-secondary" : "text-ink-tertiary",
-                      ),
-                    )
-                    .children(timeLabel),
+              timeLabel !== "" &&
+                h.span
+                  .class(
+                    cn(
+                      "shrink-0 text-[11px] tabular-nums",
+                      isSelected ? "text-ink-secondary" : "text-ink-tertiary",
+                    ),
+                  )
+                  .children(timeLabel),
             ),
           h.p
             .class("m-0 line-clamp-2 text-xs leading-snug font-medium break-words text-ink-primary")
             .children(title),
-          channel === null
-            ? undefined
-            : h.div
-                .class(
-                  cn(
-                    "flex min-w-0 items-center gap-1 text-[11px]",
-                    isSelected ? "text-ink-secondary" : "text-ink-tertiary",
-                  ),
-                )
-                .children(
-                  BadgeDot(h, channel.color),
-                  h.span.class("min-w-0 truncate").children(channel.label),
-                  row.socialAccountIds.length > 1
-                    ? h.span
-                        .class("shrink-0 tabular-nums")
-                        .children(`+${row.socialAccountIds.length - 1}`)
-                    : undefined,
+          channel !== null &&
+            h.div
+              .class(
+                cn(
+                  "flex min-w-0 items-center gap-1 text-[11px]",
+                  isSelected ? "text-ink-secondary" : "text-ink-tertiary",
                 ),
+              )
+              .children(
+                BadgeDot(h, channel.color),
+                h.span.class("min-w-0 truncate").children(channel.label),
+                row.socialAccountIds.length > 1 &&
+                  h.span
+                    .class("shrink-0 tabular-nums")
+                    .children(`+${row.socialAccountIds.length - 1}`),
+              ),
         );
     };
 
@@ -520,7 +536,7 @@ export const PostsCalendarPane = Html.component({
               "hover:bg-surface-active hover:text-ink-primary focus-visible:opacity-100",
             alwaysVisible
               ? "opacity-100"
-              : "opacity-0 group-hover/day:opacity-100 group-focus-within/day:opacity-100 [@media(hover:none)]:opacity-100",
+              : "opacity-0 group-focus-within/day:opacity-100 group-hover/day:opacity-100 [@media(hover:none)]:opacity-100",
           ),
         )
         .on(
@@ -559,7 +575,7 @@ export const PostsCalendarPane = Html.component({
                   .attrs({ "data-calendar-day": day.iso })
                   .class(
                     cn(
-                      "group/day flex min-h-[112px] min-w-0 flex-col gap-1 border-b-[0.5px] border-hairline p-1.5",
+                      "group/day border-hairline flex min-h-[112px] min-w-0 flex-col gap-1 border-b-[0.5px] p-1.5",
                       isLastCol ? undefined : "border-r-[0.5px]",
                       day.inCurrentMonth ? "bg-canvas" : "bg-surface-subtle/40",
                     ),
@@ -572,11 +588,7 @@ export const PostsCalendarPane = Html.component({
                           .class(
                             cn(
                               "inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[11px] font-medium tabular-nums select-none",
-                              isToday
-                                ? "bg-brand text-brand-foreground"
-                                : day.inCurrentMonth
-                                  ? "text-ink-secondary"
-                                  : "text-ink-tertiary",
+                              dayBadgeToneClass(isToday, day.inCurrentMonth),
                             ),
                           )
                           .children(
@@ -588,22 +600,21 @@ export const PostsCalendarPane = Html.component({
                       ),
                     h.div.class("flex min-w-0 flex-1 flex-col gap-1").children(
                       ...visiblePills.map((post) => renderPostPill(post, true)),
-                      overflowCount > 0
-                        ? h.button
-                            .attrs({
-                              type: "button",
-                              "aria-label": t("calendar.morePostsOn", {
-                                count: overflowCount,
-                                date: formatFullDate(day.utcMidnightMs),
-                              }),
-                            })
-                            .class(
-                              "w-fit cursor-pointer rounded px-1.5 py-0.5 text-[11px] font-medium " +
-                                "text-ink-tertiary hover:bg-surface-active hover:text-ink-primary",
-                            )
-                            .on("click", PostsCalendarPaneMsg.FocusedWeekDay({ iso: day.iso }))
-                            .children(t("calendar.morePosts", { count: overflowCount }))
-                        : undefined,
+                      overflowCount > 0 &&
+                        h.button
+                          .attrs({
+                            type: "button",
+                            "aria-label": t("calendar.morePostsOn", {
+                              count: overflowCount,
+                              date: formatFullDate(day.utcMidnightMs),
+                            }),
+                          })
+                          .class(
+                            "w-fit cursor-pointer rounded px-1.5 py-0.5 text-[11px] font-medium " +
+                              "text-ink-tertiary hover:bg-surface-active hover:text-ink-primary",
+                          )
+                          .on("click", PostsCalendarPaneMsg.FocusedWeekDay({ iso: day.iso }))
+                          .children(t("calendar.morePosts", { count: overflowCount })),
                     ),
                   );
               }),
@@ -627,7 +638,7 @@ export const PostsCalendarPane = Html.component({
                 .attrs({ "data-calendar-day": day.iso })
                 .class(
                   cn(
-                    "group/day flex min-h-full min-w-0 flex-col border-hairline bg-canvas",
+                    "group/day border-hairline bg-canvas flex min-h-full min-w-0 flex-col",
                     isLastCol ? undefined : "border-r-[0.5px]",
                   ),
                 )
@@ -755,9 +766,7 @@ export const PostsCalendarPane = Html.component({
                             ),
                           )
                           .children(formatFullDate(day.utcMidnightMs)),
-                        isToday
-                          ? Badge(h, { variant: "brand" }).children(t("calendar.today"))
-                          : undefined,
+                        isToday && Badge(h, { variant: "brand" }).children(t("calendar.today")),
                       ),
                     renderDayAddButton(day, true),
                   ),
@@ -775,6 +784,39 @@ export const PostsCalendarPane = Html.component({
     };
 
     const loadMoreAlert = loadMoreState?._tag === "Failed" ? t("calendar.error.loadMore") : null;
+
+    const renderCalendarView = () => {
+      if (!model.isWide) {
+        return renderMobileAgenda();
+      }
+      return h.props.calView === "week" ? renderWeekGrid() : renderMonthGrid();
+    };
+
+    const renderCalendarBody = () => {
+      if (listLoadingInitial) {
+        return h.div
+          .attrs({ role: "status", "aria-live": "polite" })
+          .class("flex flex-1 items-center justify-center p-8 text-xs text-ink-tertiary")
+          .children(t("calendar.loading"));
+      }
+      if (listFailedWithoutCache) {
+        return h.div
+          .attrs({ role: "alert" })
+          .class("flex flex-1 items-center justify-center p-8 text-xs text-danger-text")
+          .children(t("calendar.error.load"));
+      }
+      return h.div
+        .class("flex min-h-0 flex-1 flex-col overflow-hidden")
+        .children(
+          renderCalendarView(),
+          model.isWide &&
+            loadMoreState !== undefined &&
+            loadMoreState._tag !== "End" &&
+            h.div
+              .class("shrink-0 border-t-[0.5px] border-hairline bg-canvas")
+              .children(renderLoadMoreButton()),
+        );
+    };
 
     return h.div.class("flex min-h-0 flex-1 flex-col overflow-hidden").children(
       CalendarDateSync(h, {
@@ -848,40 +890,16 @@ export const PostsCalendarPane = Html.component({
             ),
           ),
         ),
-      loadMoreAlert === null
-        ? undefined
-        : Alert(h, {
-            variant: "danger",
-            role: "alert",
-            class:
-              "mx-2 mt-1.5 items-center gap-1.5 rounded-control border-0 py-1.5 text-xs [&>svg]:mt-0",
-          })
-            .key("calendar-load-more-alert")
-            .children(icon(h, AlertCircle, { class: "size-3.5 shrink-0" }), loadMoreAlert),
-      listLoadingInitial
-        ? h.div
-            .attrs({ role: "status", "aria-live": "polite" })
-            .class("flex flex-1 items-center justify-center p-8 text-xs text-ink-tertiary")
-            .children(t("calendar.loading"))
-        : listFailedWithoutCache
-          ? h.div
-              .attrs({ role: "alert" })
-              .class("flex flex-1 items-center justify-center p-8 text-xs text-danger-text")
-              .children(t("calendar.error.load"))
-          : h.div
-              .class("flex min-h-0 flex-1 flex-col overflow-hidden")
-              .children(
-                model.isWide
-                  ? h.props.calView === "week"
-                    ? renderWeekGrid()
-                    : renderMonthGrid()
-                  : renderMobileAgenda(),
-                model.isWide && loadMoreState !== undefined && loadMoreState._tag !== "End"
-                  ? h.div
-                      .class("shrink-0 border-t-[0.5px] border-hairline bg-canvas")
-                      .children(renderLoadMoreButton())
-                  : undefined,
-              ),
+      loadMoreAlert !== null &&
+        Alert(h, {
+          variant: "danger",
+          role: "alert",
+          class:
+            "mx-2 mt-1.5 items-center gap-1.5 rounded-control border-0 py-1.5 text-xs [&>svg]:mt-0",
+        })
+          .key("calendar-load-more-alert")
+          .children(icon(h, AlertCircle, { class: "size-3.5 shrink-0" }), loadMoreAlert),
+      renderCalendarBody(),
     );
   },
 });

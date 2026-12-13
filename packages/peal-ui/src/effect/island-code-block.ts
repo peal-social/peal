@@ -144,13 +144,18 @@ export const CodeBlockIsland = Html.component({
       : [Subscription.make("peal-code-language-sync", "global", () => codeLanguageStream)],
   update: {
     Copied: ($) => $.evolve({ copied: true }).run(ResetCopyCmd.make()),
+
     CopyFailed: ($) => $.model,
+
     CopyRequested: ($, { text }) => $.run(CopyTextCmd.make({ text })),
+
     CopyReset: ($) => $.evolve({ copied: false }),
+
     ExternalLanguage: ($, { language }) =>
       $.props.samples.some((sample) => sample.value === language)
         ? $.evolve({ language })
         : $.model,
+
     SelectLanguage: ($, { language }) =>
       $.evolve({ language }).run(PersistLanguageCmd.make({ language })),
   },
@@ -279,9 +284,8 @@ export const CodeBlockIsland = Html.component({
               )
               .class("flex h-full min-w-0 flex-col")
               .children(
-                content.response === undefined || selected.filename === undefined
-                  ? null
-                  : renderCaption(h, selected.filename),
+                !(content.response === undefined || selected.filename === undefined) &&
+                  renderCaption(h, selected.filename),
                 h.div.class("bg-code-background flex min-w-0 flex-1 overflow-x-auto").children(
                   h.section
                     .attr("aria-label", selected.filename ?? selected.label)
@@ -295,28 +299,26 @@ export const CodeBlockIsland = Html.component({
                     ),
                 ),
               ),
-            content.response === undefined
-              ? null
-              : h.div
-                  .class(
-                    "border-border flex min-w-0 flex-col border-t @min-[48rem]:border-s @min-[48rem]:border-t-0",
-                  )
-                  .children(
-                    content.response.filename === undefined
-                      ? null
-                      : renderCaption(h, content.response.filename),
-                    h.div.class("bg-code-background flex min-w-0 flex-1 overflow-x-auto").children(
-                      h.section
-                        .attr("aria-label", content.response.filename ?? content.response.label)
-                        .class("w-full")
-                        .children(
-                          uiCodeLines(h, {
-                            highlighted: content.response.highlighted,
-                            lineNumbers,
-                          }),
-                        ),
-                    ),
+            content.response !== undefined &&
+              h.div
+                .class(
+                  "border-border flex min-w-0 flex-col border-t @min-[48rem]:border-s @min-[48rem]:border-t-0",
+                )
+                .children(
+                  content.response.filename !== undefined &&
+                    renderCaption(h, content.response.filename),
+                  h.div.class("bg-code-background flex min-w-0 flex-1 overflow-x-auto").children(
+                    h.section
+                      .attr("aria-label", content.response.filename ?? content.response.label)
+                      .class("w-full")
+                      .children(
+                        uiCodeLines(h, {
+                          highlighted: content.response.highlighted,
+                          lineNumbers,
+                        }),
+                      ),
                   ),
+                ),
           ),
       );
   },

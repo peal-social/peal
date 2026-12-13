@@ -97,7 +97,7 @@ export const Rating = <Msg>(
                   .attr("aria-label", `${String(star)} of ${String(max)}`)
                   .class(
                     cn(
-                      "peal-motion-interactive inline-flex cursor-pointer items-center justify-center rounded-kbd p-0.5 " +
+                      "peal-motion-interactive rounded-kbd inline-flex cursor-pointer items-center justify-center p-0.5 " +
                         "hover:scale-110 data-[disabled]:cursor-not-allowed",
                       filled
                         ? "text-warning [&_svg]:fill-current"

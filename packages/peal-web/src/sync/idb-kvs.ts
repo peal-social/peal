@@ -14,8 +14,12 @@ export const IDB_READ_TIMEOUT = "750 millis" as const;
 export const IDB_WRITE_TIMEOUT = "2 seconds" as const;
 const IDB_PURGE_TIMEOUT = "3 seconds" as const;
 
+const isString = Schema.is(Schema.String);
 const decodeSavedAtEntry = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Struct({ savedAt: Schema.Finite })),
+);
+const decodeKvsKeyTuple = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.TupleWithRest(Schema.Tuple([Schema.String]), [Schema.Unknown])),
 );
 
 export interface IdbBackend {
@@ -84,15 +88,8 @@ export const extractKvsPrefix = (key: string): string | null => {
   if (!key.startsWith("[")) {
     return null;
   }
-  try {
-    const parsed: unknown = JSON.parse(key);
-    if (Array.isArray(parsed) && typeof parsed[0] === "string") {
-      return parsed[0];
-    }
-    return null;
-  } catch {
-    return null;
-  }
+  const decoded = decodeKvsKeyTuple(key);
+  return Option.isSome(decoded) ? decoded.value[0] : null;
 };
 
 export interface CacheKeyScope {
@@ -406,7 +403,7 @@ export const browserIdbBackend: IdbBackend = {
   get: (key) =>
     hasIndexedDb()
       ? runReadTx<unknown>("get", (store) => store.get(key), key).pipe(
-          Effect.map((val) => (typeof val === "string" ? val : undefined)),
+          Effect.map((val) => (isString(val) ? val : undefined)),
         )
       : noopBackend.get(key),
   set: (key, value, canWrite) =>
@@ -452,7 +449,7 @@ export const browserIdbBackend: IdbBackend = {
             req.onsuccess = () => {
               try {
                 for (const rawKey of req.result) {
-                  if (typeof rawKey === "string" && predicate(rawKey)) {
+                  if (isString(rawKey) && predicate(rawKey)) {
                     store.delete(rawKey);
                     removed += 1;
                   }
@@ -529,8 +526,8 @@ export const browserIdbBackend: IdbBackend = {
                   return;
                 }
                 if (
-                  typeof cursor.key === "string" &&
-                  typeof cursor.value === "string" &&
+                  isString(cursor.key) &&
+                  isString(cursor.value) &&
                   shouldRemove(cursor.key, cursor.value)
                 ) {
                   cursor.delete();
@@ -574,7 +571,7 @@ export const browserIdbBackend: IdbBackend = {
   keys: Effect.suspend(() =>
     hasIndexedDb()
       ? runReadTx<Array<IDBValidKey>>("keys", (store) => store.getAllKeys()).pipe(
-          Effect.map((all) => all.filter((k): k is string => typeof k === "string")),
+          Effect.map((all) => all.filter(isString)),
         )
       : noopBackend.keys,
   ),
@@ -765,6 +762,7 @@ export const sweepExpiredCacheEffect = (options?: {
         Effect.map((opt) => (Option.isSome(opt) ? opt.value : 0)),
         Effect.orElseSucceed(() => 0),
       );
+
     return removed;
   });
 };

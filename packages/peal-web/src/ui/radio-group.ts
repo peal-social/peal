@@ -63,7 +63,7 @@ export const RadioGroupItem = <Msg, R = never>(
         .class(
           cn(
             "inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-full " +
-              "border border-control bg-transparent " +
+              "border-control border bg-transparent " +
               "transition-[background-color,border-color] duration-[var(--peal-duration-fast)] " +
               "hover:border-ink-secondary data-[checked]:border-brand data-[checked]:bg-brand " +
               "data-[disabled]:cursor-not-allowed data-[disabled]:opacity-45",

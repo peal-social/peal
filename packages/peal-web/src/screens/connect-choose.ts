@@ -48,7 +48,7 @@ export const renderChooseAccountsList = <Msg>(
           })
           .class(
             cn(
-              "flex w-full cursor-pointer items-center justify-between gap-2.5 rounded-control " +
+              "rounded-control flex w-full cursor-pointer items-center justify-between gap-2.5 " +
                 "border-[0.5px] px-3 py-2 text-left transition-[background-color,border-color] duration-120 " +
                 "disabled:cursor-not-allowed disabled:opacity-50",
               picked
@@ -64,9 +64,8 @@ export const renderChooseAccountsList = <Msg>(
                 h.span
                   .class("truncate text-[13px] font-medium text-ink-primary")
                   .children(primaryLabel),
-                showSecondaryHandle
-                  ? h.span.class("truncate text-xs text-ink-tertiary").children(handleText)
-                  : undefined,
+                showSecondaryHandle &&
+                  h.span.class("truncate text-xs text-ink-tertiary").children(handleText),
               ),
             h.span
               .attr("aria-hidden", "true")
@@ -78,7 +77,7 @@ export const renderChooseAccountsList = <Msg>(
                     : "border-control bg-canvas",
                 ),
               )
-              .children(picked ? icon(h, Check, { class: "size-3" }) : undefined),
+              .children(picked && icon(h, Check, { class: "size-3" })),
           );
       }),
     );

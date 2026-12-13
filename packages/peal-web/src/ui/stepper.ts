@@ -11,6 +11,21 @@ export interface StepItem {
   readonly description?: string | undefined;
 }
 
+const stepStatusOf = (index: number, activeIndex: number): StepStatus => {
+  if (index < activeIndex) return "completed";
+  if (index === activeIndex) return "active";
+  return "upcoming";
+};
+
+const stepConnectorClass = (isVertical: boolean, interactive: boolean): string => {
+  if (isVertical) {
+    return interactive ? "mt-1 ml-[12px] h-4 w-[0.5px]" : "mt-1 ml-[10px] h-4 w-[0.5px]";
+  }
+  return interactive
+    ? "mt-3 h-[0.5px] min-w-4 flex-1 self-start"
+    : "mt-2.5 h-[0.5px] min-w-4 flex-1 self-start";
+};
+
 export const Stepper = <Msg>(
   h: Html.H<Msg>,
   options: {
@@ -33,12 +48,7 @@ export const Stepper = <Msg>(
     )
     .children(
       ...options.steps.map((step, index) => {
-        const status: StepStatus =
-          index < options.activeIndex
-            ? "completed"
-            : index === options.activeIndex
-              ? "active"
-              : "upcoming";
+        const status = stepStatusOf(index, options.activeIndex);
         const isLast = index === options.steps.length - 1;
         const indicator = h.span
           .attr("aria-hidden", "true")
@@ -68,11 +78,8 @@ export const Stepper = <Msg>(
                 ),
               )
               .children(step.label),
-            step.description === undefined
-              ? undefined
-              : h.span
-                  .class("text-[11px] leading-snug text-ink-tertiary")
-                  .children(step.description),
+            step.description !== undefined &&
+              h.span.class("text-[11px] leading-snug text-ink-tertiary").children(step.description),
           );
 
         const content =
@@ -104,23 +111,16 @@ export const Stepper = <Msg>(
           )
           .children(
             content,
-            isLast
-              ? undefined
-              : h.span
-                  .attr("aria-hidden", "true")
-                  .class(
-                    cn(
-                      "shrink-0 transition-[background-color] duration-[var(--peal-duration-fast)]",
-                      status === "completed" ? "bg-brand/60" : "bg-hairline",
-                      isVertical
-                        ? interactive
-                          ? "mt-1 ml-[12px] h-4 w-[0.5px]"
-                          : "mt-1 ml-[10px] h-4 w-[0.5px]"
-                        : interactive
-                          ? "mt-3 h-[0.5px] min-w-4 flex-1 self-start"
-                          : "mt-2.5 h-[0.5px] min-w-4 flex-1 self-start",
-                    ),
+            !isLast &&
+              h.span
+                .attr("aria-hidden", "true")
+                .class(
+                  cn(
+                    "shrink-0 transition-[background-color] duration-[var(--peal-duration-fast)]",
+                    status === "completed" ? "bg-brand/60" : "bg-hairline",
+                    stepConnectorClass(isVertical, interactive),
                   ),
+                ),
           );
       }),
     );

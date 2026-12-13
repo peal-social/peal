@@ -27,14 +27,17 @@ const RefusalSchema = Schema.Struct({
   reason: Schema.optionalKey(Schema.String),
   message: Schema.optionalKey(Schema.String),
 });
+type RefusalPayload = typeof RefusalSchema.Type;
+const decodeRefusal = Schema.decodeUnknownOption(RefusalSchema);
 
-const refusalTagOf = (
-  status: number,
-  body: unknown,
-): { readonly tag: string | null; readonly denial: DenialTag | null } => {
-  const decoded = Schema.decodeUnknownOption(RefusalSchema)(body);
-  const tag = Option.isSome(decoded) ? (decoded.value._tag ?? decoded.value.code ?? null) : null;
-  const reason = Option.isSome(decoded) ? (decoded.value.reason ?? null) : null;
+interface ParsedRefusal {
+  readonly tag: string | null;
+  readonly denial: DenialTag | null;
+}
+
+const refusalTagOf = (status: number, decoded: RefusalPayload | null): ParsedRefusal => {
+  const tag = decoded?._tag ?? decoded?.code ?? null;
+  const reason = decoded?.reason ?? null;
   if (tag === "Unauthorized" || tag === "Unauthenticated" || status === 401) {
     return { tag: tag ?? "Unauthorized", denial: "Unauthorized" };
   }
@@ -45,6 +48,55 @@ const refusalTagOf = (
     return { tag: "SecondStepRequired", denial: "SecondStepRequired" };
   }
   return { tag, denial: null };
+};
+
+const transcriptErrorMessage = (tag: string | null): string => {
+  if (tag === "SecondStepRequired") {
+    return t("common.secondStepRequired");
+  }
+  if (tag === "MissingPermission") {
+    return t("agent.error.permission");
+  }
+  return t("agent.error.transcript");
+};
+
+const createApiKeyErrorMessage = (tag: string | null): string => {
+  if (tag === "SecondStepRequired") {
+    return t("common.secondStepRequired");
+  }
+  if (tag === "MissingPermission" || tag === "PermissionNotGrantable") {
+    return t("settings.error.permission");
+  }
+  if (tag === "InvalidExpiry") {
+    return t("settings.keys.invalidExpiry");
+  }
+  return t("settings.keys.errorCreate");
+};
+
+const createWebhookErrorMessage = (tag: string | null): string => {
+  if (tag === "SecondStepRequired") {
+    return t("common.secondStepRequired");
+  }
+  if (tag === "InvalidUrl" || tag === "UrlNotDeliverable") {
+    return t("settings.webhooks.invalidUrl");
+  }
+  if (tag === "TooManyEndpoints") {
+    return t("settings.webhooks.tooMany");
+  }
+  if (tag === "MissingPermission" || tag === "Forbidden") {
+    return t("settings.error.permission");
+  }
+  return t("settings.webhooks.errorCreate");
+};
+
+const memberDirectoryErrorMessage = (tag: string | null): string => {
+  if (tag === "SecondStepRequired") {
+    return t("common.secondStepRequired");
+  }
+  if (tag === "MissingPermission") {
+    return t("settings.error.permission");
+  }
+  return t("settings.members.errorLoad");
 };
 
 // Ephemeral in-memory browser file registry so `File` objects never enter
@@ -249,19 +301,15 @@ export const makeWorkspaceRestCommandsLayer = (options?: WorkspaceRestCommandsOp
           return { _tag: "Error" as const, message: t("auth.networkError"), denial: null };
         }
         const body = yield* readJsonSafe(response);
-        const refusal = refusalTagOf(response.status, body);
+
+        const refusal = refusalTagOf(response.status, Option.getOrNull(decodeRefusal(body)));
         if (response.status === 404 && refusal.tag === "NothingWritten") {
           return { _tag: "NothingWritten" as const };
         }
         if (!response.ok) {
           return {
             _tag: "Error" as const,
-            message:
-              refusal.tag === "SecondStepRequired"
-                ? t("common.secondStepRequired")
-                : refusal.tag === "MissingPermission"
-                  ? t("agent.error.permission")
-                  : t("agent.error.transcript"),
+            message: transcriptErrorMessage(refusal.tag),
             denial: refusal.denial,
           };
         }
@@ -302,6 +350,7 @@ export const makeWorkspaceRestCommandsLayer = (options?: WorkspaceRestCommandsOp
                 }),
               catch: () => null,
             }).pipe(Effect.orElseSucceed(() => null));
+
             return response !== null && response.ok;
           });
 
@@ -332,6 +381,7 @@ export const makeWorkspaceRestCommandsLayer = (options?: WorkspaceRestCommandsOp
             return { _tag: "Error" as const, message: t("media.upload.failed") };
           }
         }
+
         return { _tag: "Uploaded" as const };
       }),
     ),
@@ -363,17 +413,14 @@ export const makeWorkspaceRestCommandsLayer = (options?: WorkspaceRestCommandsOp
           return { _tag: "Error" as const, message: t("auth.networkError"), denial: null };
         }
         const body = yield* readJsonSafe(response);
+
         if (!response.ok) {
-          const refusal = refusalTagOf(response.status, body);
-          const message =
-            refusal.tag === "SecondStepRequired"
-              ? t("common.secondStepRequired")
-              : refusal.tag === "MissingPermission" || refusal.tag === "PermissionNotGrantable"
-                ? t("settings.error.permission")
-                : refusal.tag === "InvalidExpiry"
-                  ? t("settings.keys.invalidExpiry")
-                  : t("settings.keys.errorCreate");
-          return { _tag: "Error" as const, message, denial: refusal.denial };
+          const refusal = refusalTagOf(response.status, Option.getOrNull(decodeRefusal(body)));
+          return {
+            _tag: "Error" as const,
+            message: createApiKeyErrorMessage(refusal.tag),
+            denial: refusal.denial,
+          };
         }
         const decoded = Schema.decodeUnknownOption(CreatedKeyPayloadSchema)(body);
         if (Option.isNone(decoded)) {
@@ -420,19 +467,14 @@ export const makeWorkspaceRestCommandsLayer = (options?: WorkspaceRestCommandsOp
           return { _tag: "Error" as const, message: t("auth.networkError"), denial: null };
         }
         const body = yield* readJsonSafe(response);
+
         if (!response.ok) {
-          const refusal = refusalTagOf(response.status, body);
-          const message =
-            refusal.tag === "SecondStepRequired"
-              ? t("common.secondStepRequired")
-              : refusal.tag === "InvalidUrl" || refusal.tag === "UrlNotDeliverable"
-                ? t("settings.webhooks.invalidUrl")
-                : refusal.tag === "TooManyEndpoints"
-                  ? t("settings.webhooks.tooMany")
-                  : refusal.tag === "MissingPermission" || refusal.tag === "Forbidden"
-                    ? t("settings.error.permission")
-                    : t("settings.webhooks.errorCreate");
-          return { _tag: "Error" as const, message, denial: refusal.denial };
+          const refusal = refusalTagOf(response.status, Option.getOrNull(decodeRefusal(body)));
+          return {
+            _tag: "Error" as const,
+            message: createWebhookErrorMessage(refusal.tag),
+            denial: refusal.denial,
+          };
         }
         const decoded = Schema.decodeUnknownOption(CreatedWebhookPayloadSchema)(body);
         if (Option.isNone(decoded)) {
@@ -467,16 +509,12 @@ export const makeWorkspaceRestCommandsLayer = (options?: WorkspaceRestCommandsOp
           return { _tag: "Error" as const, message: t("auth.networkError"), denial: null };
         }
         const body = yield* readJsonSafe(response);
+
         if (!response.ok) {
-          const refusal = refusalTagOf(response.status, body);
+          const refusal = refusalTagOf(response.status, Option.getOrNull(decodeRefusal(body)));
           return {
             _tag: "Error" as const,
-            message:
-              refusal.tag === "SecondStepRequired"
-                ? t("common.secondStepRequired")
-                : refusal.tag === "MissingPermission"
-                  ? t("settings.error.permission")
-                  : t("settings.members.errorLoad"),
+            message: memberDirectoryErrorMessage(refusal.tag),
             denial: refusal.denial,
           };
         }

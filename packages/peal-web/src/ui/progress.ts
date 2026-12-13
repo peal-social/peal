@@ -21,13 +21,13 @@ export const ProgressLabel = <Msg>(
   h: Html.H<Msg>,
   progress: ProgressParts,
   options: ClassOption = {},
-) => progress.label(h.span.class(cn("text-xs font-medium text-ink-primary", options.class)));
+) => progress.label(h.span.class(cn("text-ink-primary text-xs font-medium", options.class)));
 
 export const ProgressValue = <Msg>(
   h: Html.H<Msg>,
   progress: ProgressParts,
   options: ClassOption = {},
-) => progress.value(h.span.class(cn("text-xs tabular-nums text-ink-tertiary", options.class)));
+) => progress.value(h.span.class(cn("text-ink-tertiary text-xs tabular-nums", options.class)));
 
 export const ProgressTrack = <Msg>(
   h: Html.H<Msg>,
@@ -37,7 +37,7 @@ export const ProgressTrack = <Msg>(
   progress.track(
     h.div.class(
       cn(
-        "relative h-1.5 w-full overflow-hidden rounded-full bg-canvas ring-1 ring-inset ring-control",
+        "bg-canvas ring-control relative h-1.5 w-full overflow-hidden rounded-full ring-1 ring-inset",
         options.class,
       ),
     ),
@@ -51,7 +51,7 @@ export const ProgressIndicator = <Msg>(
   progress.indicator(
     h.div.class(
       cn(
-        "h-full rounded-full bg-brand transition-[width] duration-[var(--peal-duration-layout)] ease-[var(--peal-ease-layout)] " +
+        "bg-brand h-full rounded-full transition-[width] duration-[var(--peal-duration-layout)] ease-[var(--peal-ease-layout)] " +
           "data-[complete]:bg-success data-[indeterminate]:w-1/3 data-[indeterminate]:animate-pulse",
         options.class,
       ),

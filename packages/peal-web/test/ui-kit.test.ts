@@ -291,8 +291,11 @@ describe("peal-web complete UI kit behavioral contracts", () => {
           }),
           update: {
             SetAccordion: ($, { open }) => $.evolve({ accordion: open }),
+
             SetCollapsible: ($, { open }) => $.evolve({ collapsibleOpen: open }),
+
             SetAlertOpen: ($, { open }) => $.evolve({ alertOpen: open }),
+
             ConfirmedDelete: ($) => $.evolve({ alertOpen: false, confirmed: true }),
           },
           view: (h, model) =>
@@ -364,7 +367,7 @@ describe("peal-web complete UI kit behavioral contracts", () => {
                     ),
                   ),
               }),
-              model.confirmed ? h.p.children("Draft deleted") : undefined,
+              model.confirmed && h.p.children("Draft deleted"),
             ),
         });
 
@@ -455,15 +458,25 @@ describe("peal-web complete UI kit behavioral contracts", () => {
           }),
           update: {
             SetName: ($, { value }) => $.evolve({ name: value }),
+
             SetPressed: ($, { pressed }) => $.evolve({ pressed }),
+
             SetModes: ($, { values }) => $.evolve({ modes: values }),
+
             SetPlan: ($, { value }) => $.evolve({ plan: value }),
+
             SetChannels: ($, { values }) => $.evolve({ channels: values }),
+
             SetComboOpen: ($, { open }) => $.evolve({ comboOpen: open }),
+
             SetComboValue: ($, { value }) => $.evolve({ comboValue: value }),
+
             SetComboQuery: ($, { query }) => $.evolve({ comboQuery: query }),
+
             SetAutoOpen: ($, { open }) => $.evolve({ autoOpen: open }),
+
             SetAutoValue: ($, { value }) => $.evolve({ autoValue: value }),
+
             Submitted: ($, { title }) => $.evolve({ submittedTitle: title }),
           },
           view: (h, model) =>
@@ -610,21 +623,20 @@ describe("peal-web complete UI kit behavioral contracts", () => {
                             ComboboxTrigger(h, combo),
                           ),
                         ),
-                        combo.mounted
-                          ? ComboboxPositioner(h, combo).children(
-                              ComboboxPopup(h, combo).children(
-                                ComboboxEmpty(h, combo).children("No tags"),
-                                ComboboxList(h, combo).children(
-                                  ...combo.items.map((item) =>
-                                    ComboboxItem(h, combo, {
-                                      value: item.value,
-                                      label: item.label,
-                                    }),
-                                  ),
+                        combo.mounted &&
+                          ComboboxPositioner(h, combo).children(
+                            ComboboxPopup(h, combo).children(
+                              ComboboxEmpty(h, combo).children("No tags"),
+                              ComboboxList(h, combo).children(
+                                ...combo.items.map((item) =>
+                                  ComboboxItem(h, combo, {
+                                    value: item.value,
+                                    label: item.label,
+                                  }),
                                 ),
                               ),
-                            )
-                          : undefined,
+                            ),
+                          ),
                       ),
                   }),
                   Autocomplete(h, {
@@ -649,20 +661,19 @@ describe("peal-web complete UI kit behavioral contracts", () => {
                             AutocompleteTrigger(h, auto),
                           ),
                         ),
-                        auto.mounted
-                          ? AutocompletePositioner(h, auto).children(
-                              AutocompletePopup(h, auto).children(
-                                AutocompleteEmpty(h, auto).children("No matches"),
-                                AutocompleteList(h, auto).children(
-                                  ...auto.items.map((item) =>
-                                    AutocompleteItem(h, auto, { value: item.value }).children(
-                                      item.label,
-                                    ),
+                        auto.mounted &&
+                          AutocompletePositioner(h, auto).children(
+                            AutocompletePopup(h, auto).children(
+                              AutocompleteEmpty(h, auto).children("No matches"),
+                              AutocompleteList(h, auto).children(
+                                ...auto.items.map((item) =>
+                                  AutocompleteItem(h, auto, { value: item.value }).children(
+                                    item.label,
                                   ),
                                 ),
                               ),
-                            )
-                          : undefined,
+                            ),
+                          ),
                       ),
                   }),
                   Button(h, { props: { type: "submit" } }).children("Save form"),
@@ -792,14 +803,23 @@ describe("peal-web complete UI kit behavioral contracts", () => {
           }),
           update: {
             SetCount: ($, { value }) => $.evolve({ count: value }),
+
             SetRating: ($, { value }) => $.evolve({ rating: value }),
+
             SetStep: ($, { index }) => $.evolve({ step: index }),
+
             SetPage: ($, { page }) => $.evolve({ page }),
+
             SetNavValue: ($, { value }) => $.evolve({ navValue: value }),
+
             SetDate: ($, { value }) => $.evolve({ pickedIso: value }),
+
             SetPickerOpen: ($, { open }) => $.evolve({ pickerOpen: open }),
+
             SetPickerMonth: ($, { monthIso }) => $.evolve({ pickerMonthIso: monthIso }),
+
             SetOtp: ($, { value }) => $.evolve({ otp: value }),
+
             SetSlider: ($, { value }) => $.evolve({ slider: value }),
           },
           view: (h, model) =>
@@ -846,13 +866,12 @@ describe("peal-web complete UI kit behavioral contracts", () => {
                     view: (ctx) =>
                       h.div.children(
                         ContextMenuTrigger(h, ctx, { id: "row-ctx-1" }).children("Context target"),
-                        ctx.mounted
-                          ? ContextMenuPositioner(h, ctx).children(
-                              ContextMenuPopup(h, ctx).children(
-                                ContextMenuItem(h, ctx, { value: "dup" }).children("Duplicate"),
-                              ),
-                            )
-                          : undefined,
+                        ctx.mounted &&
+                          ContextMenuPositioner(h, ctx).children(
+                            ContextMenuPopup(h, ctx).children(
+                              ContextMenuItem(h, ctx, { value: "dup" }).children("Duplicate"),
+                            ),
+                          ),
                       ),
                   }),
                   Menubar(h, {
@@ -866,13 +885,12 @@ describe("peal-web complete UI kit behavioral contracts", () => {
                           view: (menu) =>
                             h.div.children(
                               MenuTrigger(h, menu).children("File"),
-                              menu.mounted
-                                ? MenuPositioner(h, menu).children(
-                                    MenuPopup(h, menu).children(
-                                      MenuItem(h, menu, { value: "new" }).children("New"),
-                                    ),
-                                  )
-                                : undefined,
+                              menu.mounted &&
+                                MenuPositioner(h, menu).children(
+                                  MenuPopup(h, menu).children(
+                                    MenuItem(h, menu, { value: "new" }).children("New"),
+                                  ),
+                                ),
                             ),
                         }),
                       ),
@@ -1039,13 +1057,12 @@ describe("peal-web complete UI kit behavioral contracts", () => {
                           DatePickerInput(h, dp, { label: "Schedule date" }),
                           DatePickerTrigger(h, dp),
                         ),
-                        dp.open
-                          ? DatePickerPositioner(h, dp).children(
-                              DatePickerPopup(h, dp, { label: "Schedule calendar" }).children(
-                                DatePickerCalendar(h, dp),
-                              ),
-                            )
-                          : undefined,
+                        dp.open &&
+                          DatePickerPositioner(h, dp).children(
+                            DatePickerPopup(h, dp, { label: "Schedule calendar" }).children(
+                              DatePickerCalendar(h, dp),
+                            ),
+                          ),
                       ),
                   }),
                   NumberField(h, {
@@ -1381,11 +1398,11 @@ describe("peal-web complete UI kit behavioral contracts", () => {
       Effect.gen(function* () {
         const Harness = Html.component({
           name: "FieldPreservationHarness",
-          model: Schema.Struct({}),
+          model: Schema.Null,
           message: Schema.Never,
         }).make({
-          init: () => ({}),
-          update: () => ({}),
+          init: () => null,
+          update: () => null,
           view: (h) =>
             h.div.children(
               Field(h, {
@@ -1530,10 +1547,14 @@ describe("peal-web complete UI kit behavioral contracts", () => {
           }),
           update: {
             SetOpen: ($, { open }) => $.evolve({ open }),
+
             SetRole: ($, { value }) => $.evolve({ role: value, open: false }),
+
             ToggledActive: ($) => $.evolve({ active: !$.model.active }),
+
             ToggledDisabled: ($) =>
               $.evolve({ disabledToggleCount: $.model.disabledToggleCount + 1 }),
+
             UpdatedLockedNotes: ($, { value }) => $.evolve({ lockedNotes: value }),
           },
           view: (h, model) =>
@@ -1552,7 +1573,7 @@ describe("peal-web complete UI kit behavioral contracts", () => {
                 onEmit: (event) => {
                   if (event._tag === "RequestedOpen") return Msg.SetOpen({ open: true });
                   if (event._tag === "RequestedClose") return Msg.SetOpen({ open: false });
-                  if (event._tag === "Picked" && typeof event.value === "string") {
+                  if (event._tag === "Picked" && Schema.is(Schema.String)(event.value)) {
                     return Msg.SetRole({ value: event.value });
                   }
                   return undefined;
@@ -1564,14 +1585,13 @@ describe("peal-web complete UI kit behavioral contracts", () => {
                       variant: "field",
                       size: "default",
                     }),
-                    select.mounted
-                      ? SelectPositioner(h, select).children(
-                          SelectPopup(h, select).children(
-                            SelectItem(h, select, { value: "editor", label: "Editor" }),
-                            SelectItem(h, select, { value: "admin", label: "Admin" }),
-                          ),
-                        )
-                      : undefined,
+                    select.mounted &&
+                      SelectPositioner(h, select).children(
+                        SelectPopup(h, select).children(
+                          SelectItem(h, select, { value: "editor", label: "Editor" }),
+                          SelectItem(h, select, { value: "admin", label: "Admin" }),
+                        ),
+                      ),
                   ),
               }),
               ToggleSwitchRow(h, {
@@ -1698,6 +1718,7 @@ describe("peal-web complete UI kit behavioral contracts", () => {
           init: () => ({ error: null }),
           update: {
             ShowError: ($) => $.evolve({ error: "Save failed." }),
+
             DismissError: ($) => $.evolve({ error: null }),
           },
           view: (h, model) =>

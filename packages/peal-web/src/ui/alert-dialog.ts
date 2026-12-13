@@ -55,7 +55,7 @@ export const AlertDialogPopup = <Msg>(
     h.div.class(
       cn(
         dialogPopupClass,
-        "my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-[420px] overflow-y-auto overscroll-contain p-5 shadow-palette",
+        "shadow-palette my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-[420px] overflow-y-auto overscroll-contain p-5",
         options.class,
       ),
     ),

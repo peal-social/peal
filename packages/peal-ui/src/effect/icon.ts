@@ -1,3 +1,4 @@
+import { Match } from "effect";
 import type { Html } from "effect/ui/html";
 import type { IconNode } from "lucide";
 
@@ -15,39 +16,19 @@ const icon = <Msg>(h: Html.H<Msg>, node: IconNode, className = "size-4 shrink-0"
       }
     }
 
-    switch (tag) {
-      case "path": {
-        return h.path.key(String(index)).attrs(stringAttrs);
-      }
-
-      case "circle": {
-        return h.circle.key(String(index)).attrs(stringAttrs);
-      }
-
-      case "rect": {
-        return h.rect.key(String(index)).attrs(stringAttrs);
-      }
-
-      case "line": {
-        return h.line.key(String(index)).attrs(stringAttrs);
-      }
-
-      case "polyline": {
-        return h.polyline.key(String(index)).attrs(stringAttrs);
-      }
-
-      case "polygon": {
-        return h.polygon.key(String(index)).attrs(stringAttrs);
-      }
-
-      case "ellipse": {
-        return h.ellipse.key(String(index)).attrs(stringAttrs);
-      }
-
-      default: {
-        return h.path.key(String(index)).attrs(stringAttrs);
-      }
-    }
+    return Match.value(tag)
+      .pipe(
+        Match.when("path", () => h.path),
+        Match.when("circle", () => h.circle),
+        Match.when("rect", () => h.rect),
+        Match.when("line", () => h.line),
+        Match.when("polyline", () => h.polyline),
+        Match.when("polygon", () => h.polygon),
+        Match.when("ellipse", () => h.ellipse),
+        Match.orElse(() => h.path),
+      )
+      .key(String(index))
+      .attrs(stringAttrs);
   });
 
   return h.svg

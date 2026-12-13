@@ -1,6 +1,7 @@
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
@@ -118,37 +119,44 @@ const formatByteSize = (bytes: number): string => {
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 };
 
-const formatMediaError = (failure: unknown): string => {
+const MediaRejectionTagSchema = Schema.Literals([
+  "MissingPermission",
+  "UnsupportedType",
+  "TooLarge",
+  "StorageFull",
+  "InUse",
+]);
+type MediaRejectionTag = typeof MediaRejectionTagSchema.Type;
+
+const MediaFailureSchema = Schema.Union([
+  Schema.TaggedStruct("Denied", {}),
+  Schema.TaggedStruct("Rejected", {
+    rejection: Schema.Struct({ _tag: MediaRejectionTagSchema }),
+  }),
+]);
+
+const decodeMediaFailure = Schema.decodeUnknownOption(MediaFailureSchema);
+
+const mediaRejectionMessages = {
+  MissingPermission: t("media.error.permission"),
+  UnsupportedType: t("media.upload.unsupportedType"),
+  TooLarge: t("media.upload.tooLarge"),
+  StorageFull: t("media.upload.storageFull"),
+  InUse: t("media.error.inUse"),
+} satisfies Record<MediaRejectionTag, string>;
+
+const formatMediaError = <E>(failure: E): string => {
   if (extractDenialTagFromFailure(failure) === "SecondStepRequired") {
     return t("common.secondStepRequired");
   }
-  if (typeof failure !== "object" || failure === null || !("_tag" in failure)) {
+  const decoded = decodeMediaFailure(failure);
+  if (Option.isNone(decoded)) {
     return t("media.error.action");
   }
-  const tagged = failure as {
-    readonly _tag: unknown;
-    readonly rejection?: { readonly _tag?: unknown } | undefined;
-  };
-  if (tagged._tag === "Denied") {
-    return t("media.error.permission");
-  }
-  if (tagged._tag === "Rejected") {
-    switch (tagged.rejection?._tag) {
-      case "MissingPermission":
-        return t("media.error.permission");
-      case "UnsupportedType":
-        return t("media.upload.unsupportedType");
-      case "TooLarge":
-        return t("media.upload.tooLarge");
-      case "StorageFull":
-        return t("media.upload.storageFull");
-      case "InUse":
-        return t("media.error.inUse");
-      default:
-        return t("media.error.action");
-    }
-  }
-  return t("media.error.action");
+  return Match.valueTags(decoded.value, {
+    Denied: () => t("media.error.permission"),
+    Rejected: ({ rejection }) => mediaRejectionMessages[rejection._tag],
+  });
 };
 
 const mediaFacets: ReadonlyArray<FacetSpec<AssetRow> & { readonly icon: CollectionIcon }> = [
@@ -385,6 +393,7 @@ const MediaTargetFetcher = Html.component({
       }
       return $.model;
     },
+
     RetryPartsTick: ($) => {
       if ($.model.emitted || !$.model.retryingParts) {
         return $.model;
@@ -479,6 +488,7 @@ const UploadMediaDialog = Html.component({
   },
   update: {
     Closed: ($) => $.set(emptyUploadState).emit(UploadDialogEvents.RequestedClose()),
+
     PickedFile: ($, { file }) =>
       $.evolve({ error: null }).run(
         RegisterFileCommand.make({
@@ -486,6 +496,7 @@ const UploadMediaDialog = Html.component({
           file,
         }).pipe(Command.map((registered) => UploadDialogMsg.FileRegistered(registered))),
       ),
+
     FileRegistered: ($, { handle, fileName, contentType, byteSize }) =>
       $.evolve({
         uploadHandle: handle,
@@ -496,8 +507,11 @@ const UploadMediaDialog = Html.component({
         bytesUploaded: false,
         error: null,
       }),
+
     AltTextChanged: ($, { value }) => $.evolve({ altText: value, error: null }),
+
     ToggledAi: ($) => $.evolve({ aiGenerated: (v) => !v }),
+
     Submitted: ($) => {
       if ($.model.stage !== "idle") {
         return $.model;
@@ -535,6 +549,7 @@ const UploadMediaDialog = Html.component({
         ),
       );
     },
+
     PreparedAssetId: ($, { assetId }) =>
       $.run(
         MediaUI.CreateUpload.make({
@@ -558,7 +573,9 @@ const UploadMediaDialog = Html.component({
           }),
         ),
       ),
+
     Declared: ($, { assetId }) => $.evolve({ stage: "signing", assetId, targetSeq: (n) => n + 1 }),
+
     TargetResolved: ($, { target }) => {
       if ($.model.uploadHandle === null) {
         return $.evolve({ stage: "idle", error: t("media.upload.missingFile") });
@@ -576,6 +593,7 @@ const UploadMediaDialog = Html.component({
         ),
       );
     },
+
     BytesUploaded: ($) => {
       if ($.model.assetId === null) {
         return $.evolve({ stage: "idle", error: t("media.upload.failed") });
@@ -596,10 +614,12 @@ const UploadMediaDialog = Html.component({
         ),
       );
     },
+
     Completed: ($, { assetId }) =>
       $.set(emptyUploadState)
         .emit(UploadDialogEvents.UploadedAsset({ assetId }))
         .emit(UploadDialogEvents.RequestedClose()),
+
     Failed: ($, { message, denial }) => {
       const next = $.evolve({
         stage: "idle",
@@ -613,16 +633,16 @@ const UploadMediaDialog = Html.component({
   view: (h, model) => {
     const busy = model.stage !== "idle";
     return h.div.children(
-      model.stage === "signing" && model.assetId !== null
-        ? MediaTargetFetcher(h, {
-            key: `target-fetcher-${model.assetId}-${model.targetSeq}`,
-            props: { assetId: model.assetId },
-            onEmit: {
-              Resolved: ({ target }) => UploadDialogMsg.TargetResolved({ target }),
-              Failed: ({ message, denial }) => UploadDialogMsg.Failed({ message, denial }),
-            },
-          })
-        : undefined,
+      model.stage === "signing" &&
+        model.assetId !== null &&
+        MediaTargetFetcher(h, {
+          key: `target-fetcher-${model.assetId}-${model.targetSeq}`,
+          props: { assetId: model.assetId },
+          onEmit: {
+            Resolved: ({ target }) => UploadDialogMsg.TargetResolved({ target }),
+            Failed: ({ message, denial }) => UploadDialogMsg.Failed({ message, denial }),
+          },
+        }),
       Dialog(h, {
         key: `upload-media-dialog-${h.props.openSeq}`,
         props: { open: h.props.open },
@@ -678,11 +698,10 @@ const UploadMediaDialog = Html.component({
                               : UploadDialogMsg.PickedFile({ file: picked });
                           }),
                       ),
-                      model.fileName === null
-                        ? undefined
-                        : h.p
-                            .class("m-0 text-xs text-ink-tertiary")
-                            .children(`${model.fileName} · ${formatByteSize(model.byteSize)}`),
+                      model.fileName !== null &&
+                        h.p
+                          .class("m-0 text-xs text-ink-tertiary")
+                          .children(`${model.fileName} · ${formatByteSize(model.byteSize)}`),
                     ),
                     h.div.class("flex flex-col gap-1.5").children(
                       h.label
@@ -707,15 +726,14 @@ const UploadMediaDialog = Html.component({
                       disabled: busy,
                       onToggle: UploadDialogMsg.ToggledAi(),
                     }),
-                    model.error === null
-                      ? undefined
-                      : Alert(h, {
-                          variant: "danger",
-                          role: "alert",
-                          class: "rounded-control border-0 px-3 py-2 text-xs",
-                        })
-                          .key("media-upload-error")
-                          .children(model.error),
+                    model.error !== null &&
+                      Alert(h, {
+                        variant: "danger",
+                        role: "alert",
+                        class: "rounded-control border-0 px-3 py-2 text-xs",
+                      })
+                        .key("media-upload-error")
+                        .children(model.error),
                     DialogFooter(h).children(
                       Button(h, {
                         variant: "ghost",
@@ -894,6 +912,7 @@ const MediaInspectorPanel = Html.component({
   }),
   update: {
     AltChanged: ($, { value }) => $.evolve({ altDraft: value, altDirty: true, error: null }),
+
     SavedAlt: ($) => {
       if ($.model.savingAlt) {
         return $.model;
@@ -925,6 +944,7 @@ const MediaInspectorPanel = Html.component({
         ),
       );
     },
+
     ToggledAi: ($, { nextValue }) => {
       if ($.model.togglingAi) {
         return $.model;
@@ -956,9 +976,12 @@ const MediaInspectorPanel = Html.component({
         ),
       );
     },
+
     RequestedDelete: ($) => $.evolve({ confirmDelete: true, error: null }),
+
     CancelledDelete: ($) =>
       $.evolve({ confirmDelete: false }).emit(MediaInspectorEvents.CancelledDelete()),
+
     ConfirmedDelete: ($) => {
       if ($.model.deleting) {
         return $.model;
@@ -986,6 +1009,7 @@ const MediaInspectorPanel = Html.component({
         ),
       );
     },
+
     ActionSettled: ($, { action, ok, error, denial }) => {
       const next = $.evolve({
         savingAlt: action === "alt" ? false : $.model.savingAlt,
@@ -999,6 +1023,7 @@ const MediaInspectorPanel = Html.component({
       }
       return denial === null ? next : next.emit(MediaInspectorEvents.DomainDenied({ tag: denial }));
     },
+
     DetailsDenial: ($, { tag }) => $.emit(MediaInspectorEvents.DomainDenied({ tag })),
   },
   view: (h, model) => {
@@ -1096,32 +1121,26 @@ const MediaInspectorPanel = Html.component({
         disabled: model.togglingAi,
         onToggle: MediaInspectorMsg.ToggledAi({ nextValue: !aiGenerated }),
       }),
-      holders.length === 0
-        ? undefined
-        : h.div
-            .class("flex flex-col gap-1 rounded-control bg-surface-subtle p-2.5 text-xs")
-            .children(
-              h.span.class("font-medium text-ink-secondary").children(t("media.inspector.holders")),
-              h.span
-                .class("text-[11px] text-ink-tertiary")
-                .children(t("media.inspector.inUseHint")),
-              h.div.class("mt-1 flex flex-wrap gap-1").children(
-                ...holders.map((holder) =>
-                  Badge(h)
-                    .key(`${holder.type}-${holder.id}`)
-                    .children(`${holder.type} ${shortEntityCode(holder.id)}`),
-                ),
-              ),
+      holders.length !== 0 &&
+        h.div.class("flex flex-col gap-1 rounded-control bg-surface-subtle p-2.5 text-xs").children(
+          h.span.class("font-medium text-ink-secondary").children(t("media.inspector.holders")),
+          h.span.class("text-[11px] text-ink-tertiary").children(t("media.inspector.inUseHint")),
+          h.div.class("mt-1 flex flex-wrap gap-1").children(
+            ...holders.map((holder) =>
+              Badge(h)
+                .key(`${holder.type}-${holder.id}`)
+                .children(`${holder.type} ${shortEntityCode(holder.id)}`),
             ),
-      model.error === null
-        ? undefined
-        : Alert(h, {
-            variant: "danger",
-            role: "alert",
-            class: "rounded-control border-0 px-3 py-2 text-xs",
-          })
-            .key("media-inspector-error")
-            .children(model.error),
+          ),
+        ),
+      model.error !== null &&
+        Alert(h, {
+          variant: "danger",
+          role: "alert",
+          class: "rounded-control border-0 px-3 py-2 text-xs",
+        })
+          .key("media-inspector-error")
+          .children(model.error),
       Separator(h),
       model.confirmDelete && holders.length === 0
         ? h.div.class("flex items-center gap-1.5").children(
@@ -1225,18 +1244,14 @@ const syncMediaUrl = (workspace: string, tab: string, rules: ReadonlyArray<Filte
   ).pipe(Command.asNoop);
 };
 
-const kindIconOf = (kind: Kind) => {
-  switch (kind) {
-    case "image":
-      return Image;
-    case "video":
-      return Film;
-    case "audio":
-      return Music;
-    case "document":
-      return FileText;
-  }
+const kindIcons: Record<Kind, typeof Image> = {
+  image: Image,
+  video: Film,
+  audio: Music,
+  document: FileText,
 };
+
+const kindIconOf = (kind: Kind) => kindIcons[kind];
 
 /**
  * Live Media Library backed by `MediaUI.List`, `MediaUI.Usage`, `MediaUI.Details`,
@@ -1314,19 +1329,26 @@ export const MediaScreen = Html.component({
         (serializeFilters($.model.rules) ?? "") === (serializeFilters(nextRules) ?? "");
       return sameTab && sameFilter ? $.model : $.evolve({ activeTab: nextTab, rules: nextRules });
     },
+
     ToggledFavorite: ($) => $.evolve({ favorite: (v) => !v }),
+
     SelectedTab: ($, { id }) => {
       const nextTab = normalizeMediaTab(id);
       return $.evolve({ activeTab: nextTab }).run(
         syncMediaUrl($.props.workspace, nextTab, $.model.rules),
       );
     },
+
     SetFilterOpen: ($, { open }) =>
       $.evolve({ filterOpen: open, displayOpen: open ? false : $.model.displayOpen }),
+
     SetDisplayOpen: ($, { open }) =>
       $.evolve({ displayOpen: open, filterOpen: open ? false : $.model.filterOpen }),
+
     ToggledInspector: ($) => $.evolve({ inspectorOpen: (v) => !v }),
+
     ClosedInspector: ($) => $.evolve({ inspectorOpen: false, confirmDeleteAssetId: null }),
+
     OpenedUpload: ($) =>
       $.evolve({
         uploadOpen: true,
@@ -1334,40 +1356,54 @@ export const MediaScreen = Html.component({
         filterOpen: false,
         displayOpen: false,
       }),
+
     ClosedUpload: ($) => $.evolve({ uploadOpen: false }),
+
     UploadedAsset: ($, { assetId }) =>
       $.evolve({ activeId: assetId, inspectorOpen: true, errorBanner: null }),
+
     ToggledFilterValue: ($, { facet, value }) => {
       const rules = [...toggleFilterValue($.model.rules, facet, value)];
       return $.evolve({ rules }).run(syncMediaUrl($.props.workspace, $.model.activeTab, rules));
     },
+
     ToggledFilterOperator: ($, { facet }) => {
       const rules = [...toggleFilterOperator($.model.rules, facet)];
       return $.evolve({ rules }).run(syncMediaUrl($.props.workspace, $.model.activeTab, rules));
     },
+
     RemovedFilterFacet: ($, { facet }) => {
       const rules = [...removeFilterFacet($.model.rules, facet)];
       return $.evolve({ rules }).run(syncMediaUrl($.props.workspace, $.model.activeTab, rules));
     },
+
     ClearedFilters: ($) =>
       $.evolve({ rules: [] }).run(syncMediaUrl($.props.workspace, $.model.activeTab, [])),
+
     ChangedGroupBy: ($, { groupBy }) =>
       $.evolve({ display: (d) => ({ ...d, groupBy }), collapsedGroups: [] }),
+
     ChangedOrderBy: ($, { orderBy }) => $.evolve({ display: (d) => ({ ...d, orderBy }) }),
+
     ToggledOrderDirection: ($) =>
       $.evolve({
         display: (d) => ({ ...d, orderDirection: d.orderDirection === "asc" ? "desc" : "asc" }),
       }),
+
     SetShowEmptyGroups: ($, { show }) =>
       $.evolve({ display: (d) => ({ ...d, showEmptyGroups: show }) }),
+
     ToggledProperty: ($, { property }) =>
       $.evolve({
         display: (d) => ({ ...d, properties: [...toggleArrayValue(d.properties, property)] }),
       }),
+
     ToggledGroup: ($, { groupId }) =>
       $.evolve({ collapsedGroups: (cur) => [...toggleArrayValue(cur, groupId)] }),
+
     ActivatedRow: ($, { id }) =>
       $.evolve({ activeId: id, inspectorOpen: true, confirmDeleteAssetId: null }),
+
     PickedContextAction: ($, { id, action }) => {
       if (action === "inspect") {
         return $.evolve({ activeId: id, inspectorOpen: true, confirmDeleteAssetId: null });
@@ -1377,7 +1413,9 @@ export const MediaScreen = Html.component({
       }
       return $.model;
     },
+
     LoadedMore: ($) => $.loadMore("list"),
+
     DeletedAsset: ($, { assetId }) =>
       $.evolve({
         activeId: $.model.activeId === assetId ? null : $.model.activeId,
@@ -1385,7 +1423,9 @@ export const MediaScreen = Html.component({
         confirmDeleteAssetId:
           $.model.confirmDeleteAssetId === assetId ? null : $.model.confirmDeleteAssetId,
       }),
+
     CancelledInspectorDelete: ($) => $.evolve({ confirmDeleteAssetId: null }),
+
     DetectedDenial: ($, { tag }) => {
       if (tag === "SecondStepRequired") {
         return $.evolve({ errorBanner: t("common.secondStepRequired") });
@@ -1398,9 +1438,12 @@ export const MediaScreen = Html.component({
         ? next.send(AuthProvider, AuthMessage.SignOutRequested())
         : next.emit(MediaScreenEvents.WorkspaceRevoked({ workspaceId: $.props.workspaceId }));
     },
+
     ListRecovered: ($) =>
       $.model.handledDenial === null ? $.model : $.evolve({ handledDenial: null }),
+
     DismissedError: ($) => $.evolve({ errorBanner: null }),
+
     OpenedPalette: ($) => $.send(ShellUiProvider, ShellUiMessage.OpenPalette()),
   },
   view: (h, model) => {
@@ -1434,27 +1477,110 @@ export const MediaScreen = Html.component({
     const listLoading = listRes._tag === "Initial" && listRes.waiting;
     const loadMoreState = listVal?.more;
     const loadMoreFailed = loadMoreState !== undefined && loadMoreState._tag === "Failed";
-    const alertText =
-      model.errorBanner ??
-      (listFailed ? t("media.error.load") : loadMoreFailed ? t("media.error.loadMore") : null);
+    let listAlert: string | null = null;
+    if (listFailed) {
+      listAlert = t("media.error.load");
+    } else if (loadMoreFailed) {
+      listAlert = t("media.error.loadMore");
+    }
+    const alertText = model.errorBanner ?? listAlert;
 
     const renderFooter = () =>
       h.div.class("flex flex-col").children(
-        loadMoreState !== undefined && loadMoreState._tag !== "End"
-          ? h.div.class("flex justify-center py-3").children(
-              Button(h, {
-                variant: "pill",
-                size: "pill",
-                loading: loadMoreState._tag === "Loading",
-                onPress: MediaScreenMsg.LoadedMore(),
-              }).children(t("media.loadMore")),
-            )
-          : undefined,
+        loadMoreState !== undefined &&
+          loadMoreState._tag !== "End" &&
+          h.div.class("flex justify-center py-3").children(
+            Button(h, {
+              variant: "pill",
+              size: "pill",
+              loading: loadMoreState._tag === "Loading",
+              onPress: MediaScreenMsg.LoadedMore(),
+            }).children(t("media.loadMore")),
+          ),
         FilteredFooter(h, {
           hiddenCount: hiddenByFilters,
           onClear: MediaScreenMsg.ClearedFilters(),
         }),
       );
+
+    const renderListContent = () => {
+      if (listLoading) {
+        return h.div
+          .attrs({ role: "status", "aria-live": "polite" })
+          .class("flex flex-1 items-center justify-center p-8 text-xs text-ink-tertiary")
+          .children(t("media.loading"));
+      }
+      if (flattened.rows.length === 0) {
+        return h.div
+          .class(
+            "flex flex-1 flex-col overflow-y-auto pb-[calc(5.5rem+env(safe-area-inset-bottom))] tablet:pb-6",
+          )
+          .children(
+            Empty(h, {
+              illustration: EmptyMediaIllustration(h),
+              title: hiddenByFilters > 0 ? t("media.filteredEmptyTitle") : t("media.emptyTitle"),
+              description:
+                hiddenByFilters > 0
+                  ? t("media.filteredEmptyDescription")
+                  : t("media.emptyDescription"),
+              action:
+                hiddenByFilters > 0
+                  ? undefined
+                  : Button(h, {
+                      variant: "pill",
+                      size: "pill",
+                      onPress: MediaScreenMsg.OpenedUpload(),
+                    }).children(icon(h, Upload, { class: "size-3.5" }), t("media.upload")),
+            }),
+            renderFooter(),
+          );
+      }
+      return CollectionList(h, {
+        key: "media-list",
+        flattened,
+        activeId,
+        selectedIds: [],
+        listLabel: t("media.title"),
+        getRowLabel: (row) => `${shortEntityCode(row.assetId)} ${row.contentType}`,
+        onToggleGroup: (groupId) => MediaScreenMsg.ToggledGroup({ groupId }),
+        onActivateRow: (id) => MediaScreenMsg.ActivatedRow({ id }),
+        contextActions: mediaContextActions,
+        onContextAction: (id, action) => MediaScreenMsg.PickedContextAction({ id, action }),
+        footer: renderFooter(),
+        renderRow: (rowH, row) => {
+          const kind = kindOf(row.contentType);
+          const status = mediaStatusMeta[row.status];
+          return rowH.div.class("flex min-w-0 flex-1 items-center justify-between gap-3").children(
+            rowH.div.class("flex min-w-0 flex-1 items-center gap-2.5").children(
+              icon(rowH, kindIconOf(kind), {
+                class: "size-3.5 shrink-0 text-ink-tertiary",
+              }),
+              rowH.span
+                .class("min-w-0 truncate text-[13px] font-medium text-ink-primary")
+                .children(`${mediaKindLabel[kind]} · ${shortEntityCode(row.assetId)}`),
+              row.aiGenerated && Badge(rowH).children(t("media.ai.yes")),
+            ),
+            rowH.div
+              .class("flex shrink-0 items-center gap-2")
+              .children(
+                Badge(rowH).children(BadgeDot(rowH, status.color), status.label),
+                visibleProps.has("type") &&
+                  rowH.span
+                    .class("hidden text-xs text-ink-tertiary tablet:inline")
+                    .children(row.contentType),
+                visibleProps.has("size") &&
+                  rowH.span
+                    .class("text-xs text-ink-tertiary tabular-nums")
+                    .children(formatByteSize(row.byteSize)),
+                visibleProps.has("date") &&
+                  rowH.span
+                    .class("hidden text-xs text-ink-tertiary tabular-nums desktop:inline")
+                    .children(formatShortDate(DateTime.toEpochMillis(row.createdAt))),
+              ),
+          );
+        },
+      });
+    };
 
     const urlSearchKey = `${h.props.initialView ?? ""}|${h.props.initialFilter ?? ""}`;
 
@@ -1520,17 +1646,16 @@ export const MediaScreen = Html.component({
         inspectorOpen: model.inspectorOpen,
         onToggleInspector: MediaScreenMsg.ToggledInspector(),
       }),
-      usedBytes === null
-        ? undefined
-        : h.div
-            .class(
-              "flex items-center justify-between border-b-[0.5px] border-hairline px-3 py-1.5 text-[11px] text-ink-tertiary",
-            )
-            .children(
-              h.span
-                .class("tabular-nums")
-                .children(t("media.storageUsed", { size: formatByteSize(usedBytes) })),
-            ),
+      usedBytes !== null &&
+        h.div
+          .class(
+            "flex items-center justify-between border-b-[0.5px] border-hairline px-3 py-1.5 text-[11px] text-ink-tertiary",
+          )
+          .children(
+            h.span
+              .class("tabular-nums")
+              .children(t("media.storageUsed", { size: formatByteSize(usedBytes) })),
+          ),
       AlertBanner(h, {
         message: alertText,
         onDismiss: model.errorBanner === null ? undefined : MediaScreenMsg.DismissedError(),
@@ -1550,91 +1675,7 @@ export const MediaScreen = Html.component({
         },
       }),
       h.div.class("relative flex min-h-0 flex-1 overflow-hidden").children(
-        h.div.class("relative flex min-h-0 min-w-0 flex-1 flex-col").children(
-          listLoading
-            ? h.div
-                .attrs({ role: "status", "aria-live": "polite" })
-                .class("flex flex-1 items-center justify-center p-8 text-xs text-ink-tertiary")
-                .children(t("media.loading"))
-            : flattened.rows.length === 0
-              ? h.div
-                  .class(
-                    "flex flex-1 flex-col overflow-y-auto pb-[calc(5.5rem+env(safe-area-inset-bottom))] tablet:pb-6",
-                  )
-                  .children(
-                    Empty(h, {
-                      illustration: EmptyMediaIllustration(h),
-                      title:
-                        hiddenByFilters > 0 ? t("media.filteredEmptyTitle") : t("media.emptyTitle"),
-                      description:
-                        hiddenByFilters > 0
-                          ? t("media.filteredEmptyDescription")
-                          : t("media.emptyDescription"),
-                      action:
-                        hiddenByFilters > 0
-                          ? undefined
-                          : Button(h, {
-                              variant: "pill",
-                              size: "pill",
-                              onPress: MediaScreenMsg.OpenedUpload(),
-                            }).children(icon(h, Upload, { class: "size-3.5" }), t("media.upload")),
-                    }),
-                    renderFooter(),
-                  )
-              : CollectionList(h, {
-                  key: "media-list",
-                  flattened,
-                  activeId,
-                  selectedIds: [],
-                  listLabel: t("media.title"),
-                  getRowLabel: (row) => `${shortEntityCode(row.assetId)} ${row.contentType}`,
-                  onToggleGroup: (groupId) => MediaScreenMsg.ToggledGroup({ groupId }),
-                  onActivateRow: (id) => MediaScreenMsg.ActivatedRow({ id }),
-                  contextActions: mediaContextActions,
-                  onContextAction: (id, action) =>
-                    MediaScreenMsg.PickedContextAction({ id, action }),
-                  footer: renderFooter(),
-                  renderRow: (rowH, row) => {
-                    const kind = kindOf(row.contentType);
-                    const status = mediaStatusMeta[row.status];
-                    return rowH.div
-                      .class("flex min-w-0 flex-1 items-center justify-between gap-3")
-                      .children(
-                        rowH.div.class("flex min-w-0 flex-1 items-center gap-2.5").children(
-                          icon(rowH, kindIconOf(kind), {
-                            class: "size-3.5 shrink-0 text-ink-tertiary",
-                          }),
-                          rowH.span
-                            .class("min-w-0 truncate text-[13px] font-medium text-ink-primary")
-                            .children(`${mediaKindLabel[kind]} · ${shortEntityCode(row.assetId)}`),
-                          row.aiGenerated ? Badge(rowH).children(t("media.ai.yes")) : undefined,
-                        ),
-                        rowH.div
-                          .class("flex shrink-0 items-center gap-2")
-                          .children(
-                            Badge(rowH).children(BadgeDot(rowH, status.color), status.label),
-                            visibleProps.has("type")
-                              ? rowH.span
-                                  .class("hidden text-xs text-ink-tertiary tablet:inline")
-                                  .children(row.contentType)
-                              : undefined,
-                            visibleProps.has("size")
-                              ? rowH.span
-                                  .class("text-xs text-ink-tertiary tabular-nums")
-                                  .children(formatByteSize(row.byteSize))
-                              : undefined,
-                            visibleProps.has("date")
-                              ? rowH.span
-                                  .class(
-                                    "hidden text-xs text-ink-tertiary tabular-nums desktop:inline",
-                                  )
-                                  .children(formatShortDate(DateTime.toEpochMillis(row.createdAt)))
-                              : undefined,
-                          ),
-                      );
-                  },
-                }),
-        ),
+        h.div.class("relative flex min-h-0 min-w-0 flex-1 flex-col").children(renderListContent()),
         SplitInspector(h, {
           key: "media-inspector",
           props: {

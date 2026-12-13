@@ -13,7 +13,7 @@ export interface IconOptions {
  * without `innerHTML` or runtime DOM parsing.
  */
 export const icon = <Msg>(h: Html.H<Msg>, nodes: IconNode, options: IconOptions = {}) => {
-  const attrs: Record<string, string | undefined> = {
+  const attrs = {
     viewBox: "0 0 24 24",
     fill: "none",
     stroke: "currentColor",
@@ -23,7 +23,7 @@ export const icon = <Msg>(h: Html.H<Msg>, nodes: IconNode, options: IconOptions 
     "aria-hidden": options.label === undefined ? "true" : undefined,
     "aria-label": options.label,
     role: options.label === undefined ? undefined : "img",
-  };
+  } satisfies Record<string, string | undefined>;
 
   return h
     .el("svg")

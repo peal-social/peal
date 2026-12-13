@@ -37,7 +37,7 @@ export const SliderRoot = <Msg, R = never>(
   );
 
 export const SliderValue = <Msg>(h: Html.H<Msg>, slider: SliderParts, options: ClassOption = {}) =>
-  slider.value(h.output.class(cn("text-xs tabular-nums text-ink-tertiary", options.class)));
+  slider.value(h.output.class(cn("text-ink-tertiary text-xs tabular-nums", options.class)));
 
 export const SliderControl = <Msg>(
   h: Html.H<Msg>,
@@ -59,7 +59,7 @@ export const SliderTrack = <Msg>(h: Html.H<Msg>, slider: SliderParts, options: C
   slider.track(
     h.div.class(
       cn(
-        "relative rounded-full bg-canvas ring-1 ring-inset ring-control " +
+        "bg-canvas ring-control relative rounded-full ring-1 ring-inset " +
           "data-[orientation=horizontal]:h-1.5 data-[orientation=horizontal]:w-full " +
           "data-[orientation=vertical]:h-full data-[orientation=vertical]:w-1.5",
         options.class,
@@ -75,7 +75,7 @@ export const SliderIndicator = <Msg>(
   slider.indicator(
     h.div.class(
       cn(
-        "absolute rounded-full bg-brand " +
+        "bg-brand absolute rounded-full " +
           "data-[orientation=horizontal]:top-0 data-[orientation=horizontal]:left-[var(--slider-indicator-start)] " +
           "data-[orientation=horizontal]:h-full data-[orientation=horizontal]:w-[var(--slider-indicator-size)] " +
           "data-[orientation=vertical]:bottom-[var(--slider-indicator-start)] data-[orientation=vertical]:left-0 " +
@@ -99,10 +99,10 @@ export const SliderThumb = <Msg, R = never>(
     index: options.index,
     element: h.div.class(
       cn(
-        "absolute size-4 cursor-pointer rounded-full border-2 border-brand bg-white shadow-xs " +
+        "border-brand absolute size-4 cursor-pointer rounded-full border-2 bg-white shadow-xs " +
           "transition-[scale,border-color] duration-[var(--peal-duration-fast)] ease-[var(--peal-ease-out)] " +
           "hover:scale-110 " +
-          "focus-within:ring-2 focus-within:ring-[var(--peal-focus-ring)] focus-within:ring-offset-1 focus-within:ring-offset-canvas " +
+          "focus-within:ring-offset-canvas focus-within:ring-2 focus-within:ring-[var(--peal-focus-ring)] focus-within:ring-offset-1 " +
           "data-[dragging]:scale-110 " +
           "data-[orientation=horizontal]:top-1/2 data-[orientation=horizontal]:left-[var(--slider-thumb-position)] " +
           "data-[orientation=horizontal]:-translate-x-1/2 data-[orientation=horizontal]:-translate-y-1/2 " +

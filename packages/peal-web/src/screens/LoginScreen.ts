@@ -71,9 +71,13 @@ export const LoginScreen = Html.component({
             password: Redacted.make(""),
             error: null,
           }),
+
     UpdatedName: ($, { value }) => $.evolve({ name: value, error: null }),
+
     UpdatedEmail: ($, { value }) => $.evolve({ email: value, error: null }),
+
     UpdatedPassword: ($, { value }) => $.evolve({ password: value, error: null }),
+
     Submitted: ($) => {
       if ($.model.submitting) {
         return $.model;
@@ -97,6 +101,7 @@ export const LoginScreen = Html.component({
         ),
       );
     },
+
     Completed: ($, { result }) => {
       if (result._tag === "Error") {
         return $.evolve({ submitting: false, error: result.message });
@@ -119,6 +124,7 @@ export const LoginScreen = Html.component({
         }),
       );
     },
+
     VerifiedAfterSubmit: ($, { outcome }) => {
       if (outcome._tag === "Authenticated") {
         return $.evolve({ submitting: false, error: null }).send(
@@ -166,27 +172,26 @@ export const LoginScreen = Html.component({
             .class("flex flex-col gap-3")
             .on("submit", LoginScreenMsg.Submitted(), { preventDefault: true })
             .children(
-              isSignUp
-                ? h.label
-                    .key("name-field")
-                    .class("flex flex-col gap-1 text-xs text-ink-secondary")
-                    .children(
-                      t("auth.nameLabel"),
-                      Input(h, {
-                        element: h.input.attrs({
-                          type: "text",
-                          placeholder: t("auth.namePlaceholder"),
-                          autocomplete: "name",
-                          required: "",
-                          "aria-required": "true",
-                          autofocus: "",
-                          ...errorAttrs,
-                        }),
-                        props: { value: model.name, disabled: model.submitting },
-                        onUpdate: ({ value }) => LoginScreenMsg.UpdatedName({ value }),
+              isSignUp &&
+                h.label
+                  .key("name-field")
+                  .class("flex flex-col gap-1 text-xs text-ink-secondary")
+                  .children(
+                    t("auth.nameLabel"),
+                    Input(h, {
+                      element: h.input.attrs({
+                        type: "text",
+                        placeholder: t("auth.namePlaceholder"),
+                        autocomplete: "name",
+                        required: "",
+                        "aria-required": "true",
+                        autofocus: "",
+                        ...errorAttrs,
                       }),
-                    )
-                : undefined,
+                      props: { value: model.name, disabled: model.submitting },
+                      onUpdate: ({ value }) => LoginScreenMsg.UpdatedName({ value }),
+                    }),
+                  ),
               h.label
                 .key("email-field")
                 .class("flex flex-col gap-1 text-xs text-ink-secondary")

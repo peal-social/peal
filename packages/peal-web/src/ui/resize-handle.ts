@@ -34,6 +34,10 @@ const writeStoredWidth = (key: string, width: number): void => {
   }
 };
 
+interface ResizeHandleEventDetail {
+  readonly expanded?: boolean;
+}
+
 interface DocumentResizeTrack {
   readonly active: Set<object>;
   readonly continuous: Set<object>;
@@ -290,10 +294,10 @@ export const ensureResizeHandleRegistered = (): boolean => {
       }
     }
 
-    #dispatchCustomEvent(name: string, detail: Record<string, unknown>): void {
+    #dispatchCustomEvent(name: string, detail: ResizeHandleEventDetail): void {
       const CustomEventCtor =
         this.ownerDocument?.defaultView?.CustomEvent ?? globalThis.CustomEvent;
-      if (typeof CustomEventCtor === "function") {
+      if (CustomEventCtor !== undefined) {
         this.dispatchEvent(new CustomEventCtor(name, { detail }));
       }
     }

@@ -1,14 +1,14 @@
 import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import { type InputElement, NumberField as KitNumberField } from "effect/ui/kit";
+import { type InputElement, NumberField } from "effect/ui/kit";
 import { Minus, Plus } from "lucide";
 import { cn } from "#lib/cn";
 import { icon } from "#lib/icons";
 import { definedAttrs } from "#ui/surface";
 
-export { KitNumberField as NumberField };
+export { NumberField };
 
-export type NumberFieldParts = Component.Headless.Parts<typeof KitNumberField>;
+export type NumberFieldParts = Component.Headless.Parts<typeof NumberField>;
 
 interface ClassOption {
   readonly class?: string | undefined;
@@ -37,7 +37,7 @@ export const NumberFieldScrubArea = <Msg>(
     teleportDistance: options.teleportDistance,
     element: h.div.class(
       cn(
-        "inline-flex w-fit cursor-ew-resize items-center gap-1 text-xs font-medium text-ink-secondary select-none",
+        "text-ink-secondary inline-flex w-fit cursor-ew-resize items-center gap-1 text-xs font-medium select-none",
         options.direction === "vertical" && "cursor-ns-resize",
         options.class,
       ),
@@ -51,7 +51,7 @@ export const NumberFieldScrubAreaCursor = <Msg>(
 ) =>
   field.scrubAreaCursor(
     h.span.class(
-      cn("pointer-events-none fixed z-50 text-ink-primary drop-shadow-xs", options.class),
+      cn("text-ink-primary pointer-events-none fixed z-50 drop-shadow-xs", options.class),
     ),
   );
 
@@ -63,7 +63,7 @@ export const NumberFieldGroup = <Msg>(
   field.group(
     h.div.class(
       cn(
-        "inline-flex h-8 items-stretch overflow-hidden rounded-control border border-control bg-canvas " +
+        "rounded-control border-control bg-canvas inline-flex h-8 items-stretch overflow-hidden border " +
           "focus-within:border-brand focus-within:ring-2 focus-within:ring-[var(--peal-focus-ring)] " +
           "data-[disabled]:opacity-50",
         options.class,
@@ -89,7 +89,7 @@ export const NumberFieldDecrement = <Msg>(
       disabled: options.disabled,
       element: h.button
         .attrs(definedAttrs({ "aria-label": options.label }))
-        .class(cn(stepButtonClass, "border-r-[0.5px] border-hairline", options.class)),
+        .class(cn(stepButtonClass, "border-hairline border-r-[0.5px]", options.class)),
     })
     .children(icon(h, Minus, { class: "size-3" }));
 
@@ -106,7 +106,7 @@ export const NumberFieldIncrement = <Msg>(
       disabled: options.disabled,
       element: h.button
         .attrs(definedAttrs({ "aria-label": options.label }))
-        .class(cn(stepButtonClass, "border-l-[0.5px] border-hairline", options.class)),
+        .class(cn(stepButtonClass, "border-hairline border-l-[0.5px]", options.class)),
     })
     .children(icon(h, Plus, { class: "size-3" }));
 
@@ -123,8 +123,8 @@ export const NumberFieldInput = <Msg, R = never>(
       .attrs(definedAttrs({ "aria-label": options.label }))
       .class(
         cn(
-          "w-16 min-w-0 bg-transparent px-2 text-center text-[13px] tabular-nums text-ink-primary " +
-            "outline-none placeholder:text-ink-tertiary disabled:cursor-not-allowed",
+          "text-ink-primary w-16 min-w-0 bg-transparent px-2 text-center text-[13px] tabular-nums " +
+            "placeholder:text-ink-tertiary outline-none disabled:cursor-not-allowed",
           options.class,
         ),
       ),

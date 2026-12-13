@@ -57,6 +57,10 @@ export const collapsiblePanelClass =
   "data-[starting-style]:h-0 data-[starting-style]:opacity-0 " +
   "data-[ending-style]:h-0 data-[ending-style]:opacity-0";
 
+export interface DefinedHtmlAttrs {
+  [key: string]: string;
+}
+
 /**
  * Strips `undefined` attribute entries before `.attrs(...)` so pre-existing
  * attributes on caller-supplied `element` builders (such as `aria-invalid` or
@@ -64,8 +68,8 @@ export const collapsiblePanelClass =
  */
 export const definedAttrs = (
   entries: Readonly<Record<string, string | undefined>>,
-): Record<string, string> => {
-  const out: Record<string, string> = {};
+): DefinedHtmlAttrs => {
+  const out: DefinedHtmlAttrs = {};
   for (const [key, value] of Object.entries(entries)) {
     if (value !== undefined) {
       out[key] = value;

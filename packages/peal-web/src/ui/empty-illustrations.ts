@@ -12,7 +12,7 @@ export const EmptyPostsIllustration = <Msg>(
   h
     .el("svg")
     .attrs({
-      class: cn("h-[84px] w-[112px] text-ink-tertiary", options.class),
+      class: cn("text-ink-tertiary h-[84px] w-[112px]", options.class),
       viewBox: "0 0 112 84",
       fill: "none",
       "aria-hidden": "true",
@@ -62,7 +62,7 @@ export const EmptyChannelsIllustration = <Msg>(
   h
     .el("svg")
     .attrs({
-      class: cn("h-[84px] w-[112px] text-ink-tertiary", options.class),
+      class: cn("text-ink-tertiary h-[84px] w-[112px]", options.class),
       viewBox: "0 0 112 84",
       fill: "none",
       "aria-hidden": "true",
@@ -112,7 +112,7 @@ export const EmptyInboxIllustration = <Msg>(
   h
     .el("svg")
     .attrs({
-      class: cn("h-[84px] w-[112px] text-ink-tertiary", options.class),
+      class: cn("text-ink-tertiary h-[84px] w-[112px]", options.class),
       viewBox: "0 0 112 84",
       fill: "none",
       "aria-hidden": "true",
@@ -150,7 +150,7 @@ export const EmptyCalendarIllustration = <Msg>(
   h
     .el("svg")
     .attrs({
-      class: cn("h-[84px] w-[112px] text-ink-tertiary", options.class),
+      class: cn("text-ink-tertiary h-[84px] w-[112px]", options.class),
       viewBox: "0 0 112 84",
       fill: "none",
       "aria-hidden": "true",
@@ -205,7 +205,7 @@ export const EmptyMediaIllustration = <Msg>(
   h
     .el("svg")
     .attrs({
-      class: cn("h-[84px] w-[112px] text-ink-tertiary", options.class),
+      class: cn("text-ink-tertiary h-[84px] w-[112px]", options.class),
       viewBox: "0 0 112 84",
       fill: "none",
       "aria-hidden": "true",
@@ -241,7 +241,7 @@ export const EmptyAnalyticsIllustration = <Msg>(
   h
     .el("svg")
     .attrs({
-      class: cn("h-[84px] w-[112px] text-ink-tertiary", options.class),
+      class: cn("text-ink-tertiary h-[84px] w-[112px]", options.class),
       viewBox: "0 0 112 84",
       fill: "none",
       "aria-hidden": "true",
@@ -299,7 +299,7 @@ export const EmptyAgentIllustration = <Msg>(
   h
     .el("svg")
     .attrs({
-      class: cn("h-[84px] w-[112px] text-ink-tertiary", options.class),
+      class: cn("text-ink-tertiary h-[84px] w-[112px]", options.class),
       viewBox: "0 0 112 84",
       fill: "none",
       "aria-hidden": "true",

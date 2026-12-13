@@ -23,7 +23,7 @@ export const ToolbarRoot = <Msg>(
       .attr("aria-label", options.label)
       .class(
         cn(
-          "inline-flex items-center gap-1 rounded-row border-[0.5px] border-hairline " +
+          "rounded-row border-hairline inline-flex items-center gap-1 border-[0.5px] " +
             "bg-surface-subtle p-1 data-[orientation=vertical]:flex-col",
           options.class,
         ),
@@ -106,7 +106,7 @@ export const ToolbarSeparator = <Msg>(
   toolbar.separator(
     h.div.class(
       cn(
-        "mx-0.5 h-4 w-[0.5px] shrink-0 bg-hairline " +
+        "bg-hairline mx-0.5 h-4 w-[0.5px] shrink-0 " +
           "data-[orientation=horizontal]:my-0.5 data-[orientation=horizontal]:h-[0.5px] data-[orientation=horizontal]:w-full",
         options.class,
       ),

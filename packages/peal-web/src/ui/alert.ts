@@ -23,8 +23,8 @@ export const Alert = <Msg>(
   const role = options.role ?? (variant === "danger" || variant === "warning" ? "alert" : "status");
   const base = h.div.class(
     cn(
-      "relative flex items-start gap-2.5 rounded-row border-[0.5px] px-3 py-2.5 text-[13px] leading-snug " +
-        "[&>svg]:mt-0.5 [&>svg:not([class*='size-'])]:size-4 [&>svg]:shrink-0",
+      "rounded-row relative flex items-start gap-2.5 border-[0.5px] px-3 py-2.5 text-[13px] leading-snug " +
+        "[&>svg]:mt-0.5 [&>svg]:shrink-0 [&>svg:not([class*='size-'])]:size-4",
       alertVariants[variant],
       options.class,
     ),

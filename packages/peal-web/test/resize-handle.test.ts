@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from "@effect/vitest";
+import * as Schema from "effect/Schema";
 import { Window } from "happy-dom";
 import { ensureResizeHandleRegistered, RESIZE_HANDLE_TAG } from "../src/ui/resize-handle.ts";
 
-type ResizeHandleEl = InstanceType<Window["HTMLElement"]> & {
+type ResizeHandleEl = ReturnType<Window["document"]["createElement"]> & {
   cssVar: string;
   storageKey: string;
   minWidth: number;
@@ -12,6 +13,21 @@ type ResizeHandleEl = InstanceType<Window["HTMLElement"]> & {
   snapThreshold: number;
   growDirection: "right" | "left";
 };
+
+const isResizeHandleEl = (
+  el: ReturnType<Window["document"]["createElement"]>,
+): el is ResizeHandleEl =>
+  "cssVar" in el && "minWidth" in el && "maxWidth" in el && "defaultWidth" in el;
+
+const createResizeHandle = (doc: Window["document"]): ResizeHandleEl => {
+  const el = doc.createElement(RESIZE_HANDLE_TAG);
+  if (!isResizeHandleEl(el)) {
+    throw new Error(`Expected ${RESIZE_HANDLE_TAG} custom element`);
+  }
+  return el;
+};
+
+const SnapDetailSchema = Schema.Struct({ expanded: Schema.Boolean });
 
 interface SavedDomGlobals {
   readonly window: unknown;
@@ -104,7 +120,7 @@ describe("peal-web <peal-resize-handle> behavioral contract", () => {
     domWindow!.localStorage.setItem("peal.inspectorWidth", "540");
 
     // Set cssVar & storageKey BEFORE minWidth/maxWidth/defaultWidth while disconnected
-    const handle = doc.createElement(RESIZE_HANDLE_TAG) as unknown as ResizeHandleEl;
+    const handle = createResizeHandle(doc);
     handle.cssVar = "--peal-inspector-width";
     handle.storageKey = "peal.inspectorWidth";
     // Disconnected element must not mutate :root yet
@@ -126,7 +142,7 @@ describe("peal-web <peal-resize-handle> behavioral contract", () => {
     const win = domWindow!;
     const doc = win.document;
 
-    const handle = doc.createElement(RESIZE_HANDLE_TAG) as unknown as ResizeHandleEl;
+    const handle = createResizeHandle(doc);
     handle.minWidth = 300;
     handle.maxWidth = 600;
     handle.defaultWidth = 420;
@@ -206,7 +222,7 @@ describe("peal-web <peal-resize-handle> behavioral contract", () => {
       writable: true,
     });
 
-    const handle = doc.createElement(RESIZE_HANDLE_TAG) as unknown as ResizeHandleEl;
+    const handle = createResizeHandle(doc);
     handle.minWidth = 180;
     handle.maxWidth = 420;
     handle.defaultWidth = 244;
@@ -254,7 +270,7 @@ describe("peal-web <peal-resize-handle> behavioral contract", () => {
     const win = domWindow!;
     const doc = win.document;
 
-    const railHandle = doc.createElement(RESIZE_HANDLE_TAG) as unknown as ResizeHandleEl;
+    const railHandle = createResizeHandle(doc);
     railHandle.minWidth = 48;
     railHandle.maxWidth = 88;
     railHandle.defaultWidth = 48;
@@ -269,9 +285,11 @@ describe("peal-web <peal-resize-handle> behavioral contract", () => {
 
     const snaps: Array<boolean> = [];
     railHandle.addEventListener("peal-snap", (event) => {
-      const detail = (event as unknown as { readonly detail: { readonly expanded: boolean } })
-        .detail;
-      snaps.push(detail.expanded);
+      expect(event).toBeInstanceOf(win.CustomEvent);
+      if (event instanceof win.CustomEvent) {
+        const detail = Schema.decodeUnknownSync(SnapDetailSchema)(event.detail);
+        snaps.push(detail.expanded);
+      }
     });
 
     expect(doc.documentElement.style.getPropertyValue("--peal-rail-width")).toBe("48px");
@@ -366,7 +384,7 @@ describe("peal-web <peal-resize-handle> behavioral contract", () => {
     const doc = win.document;
 
     // 1. growDirection="right" (sidebar): dragging left past 110px collapses & restores 260px
-    const sidebarHandle = doc.createElement(RESIZE_HANDLE_TAG) as unknown as ResizeHandleEl;
+    const sidebarHandle = createResizeHandle(doc);
     sidebarHandle.minWidth = 180;
     sidebarHandle.maxWidth = 420;
     sidebarHandle.defaultWidth = 260;
@@ -411,7 +429,7 @@ describe("peal-web <peal-resize-handle> behavioral contract", () => {
     expect(win.localStorage.getItem("peal.sidebarWidth")).toBe("260");
 
     // 2. growDirection="left" (right inspector): dragging right past 120px collapses & restores 360px
-    const inspectorHandle = doc.createElement(RESIZE_HANDLE_TAG) as unknown as ResizeHandleEl;
+    const inspectorHandle = createResizeHandle(doc);
     inspectorHandle.minWidth = 280;
     inspectorHandle.maxWidth = 560;
     inspectorHandle.defaultWidth = 360;
@@ -446,7 +464,7 @@ describe("peal-web <peal-resize-handle> behavioral contract", () => {
     const win = domWindow!;
     const doc = win.document;
 
-    const sidebarHandle = doc.createElement(RESIZE_HANDLE_TAG) as unknown as ResizeHandleEl;
+    const sidebarHandle = createResizeHandle(doc);
     sidebarHandle.minWidth = 180;
     sidebarHandle.maxWidth = 420;
     sidebarHandle.defaultWidth = 244;
@@ -457,7 +475,7 @@ describe("peal-web <peal-resize-handle> behavioral contract", () => {
       throw new Error("no capture");
     };
 
-    const railHandle = doc.createElement(RESIZE_HANDLE_TAG) as unknown as ResizeHandleEl;
+    const railHandle = createResizeHandle(doc);
     railHandle.minWidth = 48;
     railHandle.maxWidth = 88;
     railHandle.defaultWidth = 48;

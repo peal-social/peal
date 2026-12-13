@@ -1,9 +1,11 @@
+import type * as DomainApi from "@alchemy.run/domain/Api";
 import { describe, expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { Command, Query, UiSchema } from "effect/ui";
@@ -52,45 +54,43 @@ import {
   WebhooksUI,
 } from "../src/sync/domain.ts";
 
-const queryDefPersist = (svc: unknown): boolean => {
-  if (typeof svc !== "function" && (typeof svc !== "object" || svc === null)) {
-    return false;
-  }
-  const def = (svc as Record<PropertyKey, unknown>)[Query.TypeId];
-  return (
-    typeof def === "object" &&
-    def !== null &&
-    "persist" in def &&
-    (def as { readonly persist?: unknown }).persist === true
-  );
+type DomainUi =
+  | typeof AccessUI
+  | typeof PublishingUI
+  | typeof SocialAccountsUI
+  | typeof InboxUI
+  | typeof AgentUI
+  | typeof MediaUI
+  | typeof AnalyticsUI
+  | typeof WebhooksUI
+  | typeof NotificationsUI
+  | typeof BillingUI;
+
+const QueryDefMeta = Schema.Struct({
+  persist: Schema.optional(Schema.Boolean),
+  idleMs: Schema.optional(Schema.Finite),
+});
+
+const isQueryDefMeta = Schema.is(QueryDefMeta);
+
+const queryDefIdleMs = (svc: Query.Query.Any): number | undefined => {
+  const def = svc[Query.TypeId];
+  return isQueryDefMeta(def) ? def.idleMs : undefined;
 };
 
-const queryDefIdleMs = (svc: unknown): number | undefined => {
-  if (typeof svc !== "function" && (typeof svc !== "object" || svc === null)) {
-    return undefined;
-  }
-  const def = (svc as Record<PropertyKey, unknown>)[Query.TypeId];
-  if (typeof def !== "object" || def === null || !("idleMs" in def)) {
-    return undefined;
-  }
-  const idleMs = (def as { readonly idleMs?: unknown }).idleMs;
-  return typeof idleMs === "number" ? idleMs : undefined;
-};
+interface ApiNamesByKind {
+  readonly queries: ReadonlyArray<string>;
+  readonly views: ReadonlyArray<string>;
+}
 
-const apiNamesByKind = (
-  serves: ReadonlyArray<unknown>,
-): { readonly queries: ReadonlyArray<string>; readonly views: ReadonlyArray<string> } => {
+const apiNamesByKind = (serves: ReadonlyArray<DomainApi.Servable>): ApiNamesByKind => {
   const queries: Array<string> = [];
   const views: Array<string> = [];
   for (const entry of serves) {
-    if (typeof entry !== "function" && (typeof entry !== "object" || entry === null)) {
-      continue;
-    }
-    const rec = entry as Record<string, unknown>;
-    if (typeof rec["queryName"] === "string") {
-      queries.push(rec["queryName"]);
-    } else if (typeof rec["viewName"] === "string") {
-      views.push(rec["viewName"]);
+    if (entry.kind === "Query") {
+      queries.push(entry.queryName);
+    } else if (entry.kind === "View") {
+      views.push(entry.viewName);
     }
   }
   return { queries, views };
@@ -99,42 +99,53 @@ const apiNamesByKind = (
 const sortStrings = (items: ReadonlyArray<string>): ReadonlyArray<string> =>
   [...items].toSorted((a, b) => a.localeCompare(b));
 
-const persistedNamesIn = (
-  ui: Record<string, unknown>,
-  names: ReadonlyArray<string>,
-): ReadonlyArray<string> => sortStrings(names.filter((name) => queryDefPersist(ui[name])));
+const persistedNamesIn = (ui: DomainUi, names: ReadonlyArray<string>): ReadonlyArray<string> => {
+  const wanted = new Set(names);
+  const persisted: Array<string> = [];
+  for (const [key, value] of Object.entries(ui)) {
+    if (
+      wanted.has(key) &&
+      Predicate.hasProperty(value, Query.TypeId) &&
+      isQueryDefMeta(value[Query.TypeId]) &&
+      value[Query.TypeId].persist === true
+    ) {
+      persisted.push(key);
+    }
+  }
+  return sortStrings(persisted);
+};
 
 describe("peal-web Alchemy Domain persistence allowlist, headers, & optimistic patches", () => {
   it("enforces the exact PII-safe persistence allowlist and omits peal-workspace on person-scoped Access ops", () => {
     const access = apiNamesByKind(AccessApi.serves);
     expect(access.views).toContain("Keys");
     expect(access.views).toContain("PartnerKeys");
-    expect(
-      persistedNamesIn(AccessUI as unknown as Record<string, unknown>, access.queries),
-    ).toEqual(sortStrings(PERSISTED_DOMAIN_ALLOWLIST.access.queries));
-    expect(persistedNamesIn(AccessUI as unknown as Record<string, unknown>, access.views)).toEqual(
+    expect(persistedNamesIn(AccessUI, access.queries)).toEqual(
+      sortStrings(PERSISTED_DOMAIN_ALLOWLIST.access.queries),
+    );
+    expect(persistedNamesIn(AccessUI, access.views)).toEqual(
       sortStrings(PERSISTED_DOMAIN_ALLOWLIST.access.views),
     );
 
     const publishing = apiNamesByKind(PublishingApi.serves);
     expect(publishing.views).toContain("Discussion");
     expect(publishing.views).toContain("ReviewThreads");
-    expect(
-      persistedNamesIn(PublishingUI as unknown as Record<string, unknown>, publishing.queries),
-    ).toEqual(sortStrings(PERSISTED_DOMAIN_ALLOWLIST.publishing.queries));
-    expect(
-      persistedNamesIn(PublishingUI as unknown as Record<string, unknown>, publishing.views),
-    ).toEqual(sortStrings(PERSISTED_DOMAIN_ALLOWLIST.publishing.views));
+    expect(persistedNamesIn(PublishingUI, publishing.queries)).toEqual(
+      sortStrings(PERSISTED_DOMAIN_ALLOWLIST.publishing.queries),
+    );
+    expect(persistedNamesIn(PublishingUI, publishing.views)).toEqual(
+      sortStrings(PERSISTED_DOMAIN_ALLOWLIST.publishing.views),
+    );
 
     const social = apiNamesByKind(SocialAccountsApi.serves);
     expect(social.views).toContain("Offer");
     expect(social.views).toContain("PendingLinks");
-    expect(
-      persistedNamesIn(SocialAccountsUI as unknown as Record<string, unknown>, social.queries),
-    ).toEqual(sortStrings(PERSISTED_DOMAIN_ALLOWLIST["social-accounts"].queries));
-    expect(
-      persistedNamesIn(SocialAccountsUI as unknown as Record<string, unknown>, social.views),
-    ).toEqual(sortStrings(PERSISTED_DOMAIN_ALLOWLIST["social-accounts"].views));
+    expect(persistedNamesIn(SocialAccountsUI, social.queries)).toEqual(
+      sortStrings(PERSISTED_DOMAIN_ALLOWLIST["social-accounts"].queries),
+    );
+    expect(persistedNamesIn(SocialAccountsUI, social.views)).toEqual(
+      sortStrings(PERSISTED_DOMAIN_ALLOWLIST["social-accounts"].views),
+    );
 
     // Inbox holds third-party personal data (comments, DMs, reviews) and must NEVER persist to IndexedDB
     expect("inbox" in PERSISTED_DOMAIN_ALLOWLIST).toBe(false);
@@ -147,15 +158,13 @@ describe("peal-web Alchemy Domain persistence allowlist, headers, & optimistic p
     expect(inbox.queries).toContain("Reviews");
     expect(inbox.views).toContain("Handling");
     expect(inbox.views).toContain("Outbox");
-    expect(persistedNamesIn(InboxUI as unknown as Record<string, unknown>, inbox.queries)).toEqual(
-      [],
-    );
-    expect(persistedNamesIn(InboxUI as unknown as Record<string, unknown>, inbox.views)).toEqual(
-      [],
-    );
+    expect(persistedNamesIn(InboxUI, inbox.queries)).toEqual([]);
+    expect(persistedNamesIn(InboxUI, inbox.views)).toEqual([]);
 
     // Agent, Media, Analytics, Webhooks, Notifications, and Billing must NEVER persist to IndexedDB
-    const nonPersistedDomains: ReadonlyArray<readonly [string, ReadonlyArray<unknown>, unknown]> = [
+    const nonPersistedDomains: ReadonlyArray<
+      readonly [string, ReadonlyArray<DomainApi.Servable>, DomainUi]
+    > = [
       ["agent", AgentApi.serves, AgentUI],
       ["media", MediaApi.serves, MediaUI],
       ["analytics", AnalyticsApi.serves, AnalyticsUI],
@@ -166,8 +175,8 @@ describe("peal-web Alchemy Domain persistence allowlist, headers, & optimistic p
     for (const [domainName, serves, ui] of nonPersistedDomains) {
       expect(domainName in PERSISTED_DOMAIN_ALLOWLIST).toBe(false);
       const names = apiNamesByKind(serves);
-      expect(persistedNamesIn(ui as Record<string, unknown>, names.queries)).toEqual([]);
-      expect(persistedNamesIn(ui as Record<string, unknown>, names.views)).toEqual([]);
+      expect(persistedNamesIn(ui, names.queries)).toEqual([]);
+      expect(persistedNamesIn(ui, names.views)).toEqual([]);
     }
 
     // Person-scoped AccessApi operations must never carry `peal-workspace`
@@ -180,7 +189,7 @@ describe("peal-web Alchemy Domain persistence allowlist, headers, & optimistic p
 
     // Every mounted Domain.View stream closes promptly after unmount (short idleTimeToLive,
     // never Effect UI's 5-minute default) so browser HTTP/1.1 connection pools stay unblocked.
-    const mountedViews: ReadonlyArray<unknown> = [
+    const mountedViews: ReadonlyArray<Query.Query.Any> = [
       AccessUI.Members,
       AccessUI.Keys,
       PublishingUI.Details,
@@ -365,6 +374,7 @@ describe("peal-web Alchemy Domain persistence allowlist, headers, & optimistic p
           init: () => ({ lastOk: null }),
           update: {
             CommandSettled: ($, { ok }) => $.evolve({ lastOk: ok }),
+
             ClickedApprove: ($) =>
               $.run(
                 PublishingUI.ApprovePost.make({
@@ -380,6 +390,7 @@ describe("peal-web Alchemy Domain persistence allowlist, headers, & optimistic p
                   }),
                 ),
               ),
+
             ClickedUnschedule: ($) =>
               $.run(
                 PublishingUI.UnschedulePost.make({ input: { postId } }).pipe(
@@ -389,6 +400,7 @@ describe("peal-web Alchemy Domain persistence allowlist, headers, & optimistic p
                   }),
                 ),
               ),
+
             ClickedDelete: ($) =>
               $.run(
                 PublishingUI.DeletePost.make({ input: { postId } }).pipe(
@@ -588,6 +600,7 @@ describe("peal-web Alchemy Domain persistence allowlist, headers, & optimistic p
           init: () => null,
           update: {
             Settled: ($) => $.model,
+
             ClickedEnable: ($) =>
               $.run(
                 SocialAccountsUI.EnableAccount.make({ input: { accountId: accId } }).pipe(
@@ -597,6 +610,7 @@ describe("peal-web Alchemy Domain persistence allowlist, headers, & optimistic p
                   }),
                 ),
               ),
+
             ClickedDisablePending: ($) =>
               $.run(
                 SocialAccountsUI.DisableAccount.make({ input: { accountId: pendingAccId } }).pipe(
@@ -619,12 +633,13 @@ describe("peal-web Alchemy Domain persistence allowlist, headers, & optimistic p
                 : rosterRes._tag;
 
             const detailsRes = h.queries.details;
-            const detailsStatus =
-              detailsRes._tag === "Success" && Option.isSome(detailsRes.value.state)
-                ? detailsRes.value.state.value._tag === "Present"
-                  ? detailsRes.value.state.value.status
-                  : detailsRes.value.state.value._tag
-                : detailsRes._tag;
+            let detailsStatus: string;
+            if (detailsRes._tag === "Success" && Option.isSome(detailsRes.value.state)) {
+              const detail = detailsRes.value.state.value;
+              detailsStatus = detail._tag === "Present" ? detail.status : detail._tag;
+            } else {
+              detailsStatus = detailsRes._tag;
+            }
 
             return h.div.children(
               h.output.attrs({ "aria-label": "Roster status" }).children(rosterStatus),
@@ -814,6 +829,7 @@ describe("peal-web Alchemy Domain persistence allowlist, headers, & optimistic p
           init: () => null,
           update: {
             Settled: ($) => $.model,
+
             ArchiveComment: ($) =>
               $.run(
                 InboxUI.ArchiveComment.make({ input: { commentId } }).pipe(
@@ -823,6 +839,7 @@ describe("peal-web Alchemy Domain persistence allowlist, headers, & optimistic p
                   }),
                 ),
               ),
+
             MarkRead: ($) =>
               $.run(
                 InboxUI.MarkConversationRead.make({ input: { conversationId: convId } }).pipe(
@@ -832,6 +849,7 @@ describe("peal-web Alchemy Domain persistence allowlist, headers, & optimistic p
                   }),
                 ),
               ),
+
             ArchiveReview: ($) =>
               $.run(
                 InboxUI.ArchiveReview.make({ input: { reviewId } }).pipe(
@@ -843,22 +861,22 @@ describe("peal-web Alchemy Domain persistence allowlist, headers, & optimistic p
               ),
           },
           view: (h) => {
-            const cmtState =
-              h.queries.comments._tag === "Success"
-                ? h.queries.comments.value.items[0]?.archived
-                  ? "archived"
-                  : "open"
-                : h.queries.comments._tag;
+            let cmtState: string;
+            if (h.queries.comments._tag === "Success") {
+              cmtState = h.queries.comments.value.items[0]?.archived ? "archived" : "open";
+            } else {
+              cmtState = h.queries.comments._tag;
+            }
             const unreadLen =
               h.queries.unreadConvs._tag === "Success"
                 ? String(h.queries.unreadConvs.value.items.length)
                 : h.queries.unreadConvs._tag;
-            const revState =
-              h.queries.reviews._tag === "Success"
-                ? h.queries.reviews.value.items[0]?.archived
-                  ? "archived"
-                  : "waiting"
-                : h.queries.reviews._tag;
+            let revState: string;
+            if (h.queries.reviews._tag === "Success") {
+              revState = h.queries.reviews.value.items[0]?.archived ? "archived" : "waiting";
+            } else {
+              revState = h.queries.reviews._tag;
+            }
 
             return h.div.children(
               h.output.attrs({ "aria-label": "Comment state" }).children(cmtState),

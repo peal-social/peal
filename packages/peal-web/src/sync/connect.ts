@@ -197,8 +197,51 @@ const RefusalPayloadSchema = Schema.Struct({
   _tag: Schema.String,
   reason: Schema.optionalKey(Schema.String),
 });
+type RefusalPayload = typeof RefusalPayloadSchema.Type;
+const decodeRefusalPayload = Schema.decodeUnknownOption(RefusalPayloadSchema);
 
-const encodeJsonBody = Schema.encodeUnknownEffect(Schema.fromJsonString(Schema.Unknown));
+const StartOAuthPayloadSchema = Schema.Struct({
+  workspaceId: WorkspaceId,
+  server: Schema.optionalKey(Schema.String),
+  socialAccountId: Schema.optionalKey(SocialAccountId),
+  login: Schema.optionalKey(Login),
+});
+
+const ConnectSecretPayloadSchema = Schema.Struct({
+  workspaceId: WorkspaceId,
+  secret: Schema.String,
+  identifier: Schema.optionalKey(Schema.String),
+  server: Schema.optionalKey(Schema.String),
+  socialAccountId: Schema.optionalKey(SocialAccountId),
+  login: Schema.optionalKey(Login),
+});
+
+const CompleteCallbackPayloadSchema = Schema.Struct({
+  state: Schema.String,
+  code: Schema.optionalKey(Schema.String),
+  error: Schema.optionalKey(Schema.String),
+  iss: Schema.optionalKey(Schema.String),
+});
+
+const ChooseAccountsPayloadSchema = Schema.Struct({
+  selection: Schema.String,
+  picked: Schema.Array(Schema.String),
+});
+
+const ConnectPostPayloadSchema = Schema.Union([
+  StartOAuthPayloadSchema,
+  ConnectSecretPayloadSchema,
+  CompleteCallbackPayloadSchema,
+  ChooseAccountsPayloadSchema,
+]);
+type ConnectPostPayload = typeof ConnectPostPayloadSchema.Type;
+
+const encodeJsonBody = Schema.encodeEffect(Schema.fromJsonString(ConnectPostPayloadSchema));
+
+interface ConnectRefusal {
+  readonly message: string;
+  readonly denial: DenialTag | null;
+}
 
 const isSafeRedirectUrl = (raw: string): boolean => {
   try {
@@ -218,7 +261,7 @@ const readJsonSafe = (response: Response): Effect.Effect<unknown> =>
 const postJson = (
   fetchFn: typeof fetch,
   url: string,
-  payload: unknown,
+  payload: ConnectPostPayload,
   extraHeaders?: Readonly<Record<string, string>>,
 ): Effect.Effect<Response | null> =>
   Effect.gen(function* () {
@@ -239,13 +282,9 @@ const postJson = (
     });
   }).pipe(Effect.orElseSucceed(() => null));
 
-const formatConnectRefusal = (
-  status: number,
-  body: unknown,
-): { readonly message: string; readonly denial: DenialTag | null } => {
-  const decoded = Schema.decodeUnknownOption(RefusalPayloadSchema)(body);
-  const tag = Option.isSome(decoded) ? decoded.value._tag : null;
-  const reason = Option.isSome(decoded) ? decoded.value.reason : undefined;
+const formatConnectRefusal = (status: number, refusal: RefusalPayload | null): ConnectRefusal => {
+  const tag = refusal?._tag ?? null;
+  const reason = refusal?.reason;
 
   if (tag === "Unauthorized" || status === 401) {
     return { message: t("connect.error.unauthorized"), denial: "Unauthorized" };
@@ -292,29 +331,35 @@ const formatConnectRefusal = (
   return { message: t("connect.error.failed"), denial: null };
 };
 
-const parseConnectEnd = (response: Response, body: unknown): ConnectEndResult => {
-  if (!response.ok) {
-    const err = formatConnectRefusal(response.status, body);
-    return { _tag: "Error", message: err.message, denial: err.denial };
-  }
-  const connected = Schema.decodeUnknownOption(EndedConnectedPayloadSchema)(body);
-  if (Option.isSome(connected)) {
-    return {
-      _tag: "Connected",
-      socialAccountIds: connected.value.socialAccountIds,
-      accounts: connected.value.accounts,
-    };
-  }
-  const choose = Schema.decodeUnknownOption(EndedChoosePayloadSchema)(body);
-  if (Option.isSome(choose)) {
-    return {
-      _tag: "Choose",
-      selection: Redacted.make(choose.value.selection),
-      options: choose.value.options,
-    };
-  }
-  return { _tag: "Error", message: t("connect.error.failed"), denial: null };
-};
+const readConnectEnd = (response: Response): Effect.Effect<ConnectEndResult> =>
+  Effect.gen(function* () {
+    const body = yield* readJsonSafe(response);
+
+    if (!response.ok) {
+      const err = formatConnectRefusal(
+        response.status,
+        Option.getOrNull(decodeRefusalPayload(body)),
+      );
+      return { _tag: "Error" as const, message: err.message, denial: err.denial };
+    }
+    const connected = Schema.decodeUnknownOption(EndedConnectedPayloadSchema)(body);
+    if (Option.isSome(connected)) {
+      return {
+        _tag: "Connected" as const,
+        socialAccountIds: connected.value.socialAccountIds,
+        accounts: connected.value.accounts,
+      };
+    }
+    const choose = Schema.decodeUnknownOption(EndedChoosePayloadSchema)(body);
+    if (Option.isSome(choose)) {
+      return {
+        _tag: "Choose" as const,
+        selection: Redacted.make(choose.value.selection),
+        options: choose.value.options,
+      };
+    }
+    return { _tag: "Error" as const, message: t("connect.error.failed"), denial: null };
+  });
 
 export class ListConnectablePlatformsCommand extends Command.Service<ListConnectablePlatformsCommand>()(
   "peal/connect/ListPlatforms",
@@ -420,6 +465,7 @@ export const makeConnectCommandsLayer = (options?: ConnectCommandsOptions) => {
           return { _tag: "Error" as const, message: t("connect.error.loadPlatforms") };
         }
         const body = yield* readJsonSafe(response);
+
         const decoded = Schema.decodeUnknownOption(ConnectListPayloadSchema)(body);
         if (Option.isNone(decoded)) {
           return { _tag: "Error" as const, message: t("connect.error.loadPlatforms") };
@@ -451,7 +497,10 @@ export const makeConnectCommandsLayer = (options?: ConnectCommandsOptions) => {
           }
           const body = yield* readJsonSafe(response);
           if (!response.ok) {
-            const err = formatConnectRefusal(response.status, body);
+            const err = formatConnectRefusal(
+              response.status,
+              Option.getOrNull(decodeRefusalPayload(body)),
+            );
             return { _tag: "Error" as const, message: err.message, denial: err.denial };
           }
           const decoded = Schema.decodeUnknownOption(StartPayloadSchema)(body);
@@ -463,6 +512,7 @@ export const makeConnectCommandsLayer = (options?: ConnectCommandsOptions) => {
             storage.write({ workspaceId, workspaceSlug, platform, savedAt: now });
             navigateFn(decoded.value.url);
           });
+
           return { _tag: "Redirected" as const, url: decoded.value.url };
         }),
     ),
@@ -487,8 +537,8 @@ export const makeConnectCommandsLayer = (options?: ConnectCommandsOptions) => {
           if (response === null) {
             return { _tag: "Error" as const, message: t("auth.networkError"), denial: null };
           }
-          const body = yield* readJsonSafe(response);
-          return parseConnectEnd(response, body);
+
+          return yield* readConnectEnd(response);
         }),
     ),
     CompleteOAuthCallbackCommand.toLayer(({ platform, state, code, error, iss }) =>
@@ -529,8 +579,7 @@ export const makeConnectCommandsLayer = (options?: ConnectCommandsOptions) => {
             workspaceSlug: pending.workspaceSlug,
           };
         }
-        const body = yield* readJsonSafe(response);
-        const ended = parseConnectEnd(response, body);
+        const ended = yield* readConnectEnd(response);
         if (ended._tag === "Choose") {
           return {
             _tag: "Choose" as const,
@@ -541,6 +590,7 @@ export const makeConnectCommandsLayer = (options?: ConnectCommandsOptions) => {
           };
         }
         yield* Effect.sync(() => storage.clear());
+
         if (ended._tag === "Connected") {
           return {
             _tag: "Connected" as const,
@@ -568,11 +618,11 @@ export const makeConnectCommandsLayer = (options?: ConnectCommandsOptions) => {
         if (response === null) {
           return { _tag: "Error" as const, message: t("auth.networkError"), denial: null };
         }
-        const body = yield* readJsonSafe(response);
-        const ended = parseConnectEnd(response, body);
+        const ended = yield* readConnectEnd(response);
         if (ended._tag === "Connected" || ended._tag === "Error") {
           yield* Effect.sync(() => storage.clear());
         }
+
         return ended;
       }),
     ),

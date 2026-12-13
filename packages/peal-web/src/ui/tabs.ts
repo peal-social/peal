@@ -24,7 +24,7 @@ export const TabsList = <Msg>(h: Html.H<Msg>, tabs: TabsParts, options: ClassOpt
   tabs.list(
     h.div.class(
       cn(
-        "relative inline-flex items-center gap-0.5 rounded-full bg-surface-overlay-control p-0.5",
+        "bg-surface-overlay-control relative inline-flex items-center gap-0.5 rounded-full p-0.5",
         options.class,
       ),
     ),
@@ -40,7 +40,7 @@ export const TabsTab = <Msg>(
     element: h.button.class(
       cn(
         "peal-motion-interactive inline-flex h-7 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full " +
-          "px-2 text-xs font-medium whitespace-nowrap text-ink-tertiary select-none " +
+          "text-ink-tertiary px-2 text-xs font-medium whitespace-nowrap select-none " +
           "hover:text-ink-primary " +
           "data-[active]:bg-surface-overlay-active data-[active]:text-ink-primary " +
           "data-[disabled]:pointer-events-none data-[disabled]:opacity-45",

@@ -57,9 +57,12 @@ const isLocalCrossOrigin = (apiUrl: string): boolean => {
  */
 const loadStatus = (apiUrl: string) =>
   Effect.gen(function* () {
-    const client = HttpClient.filterStatusOk(yield* HttpClient.HttpClient);
+    const httpClient = yield* HttpClient.HttpClient;
+    const client = HttpClient.filterStatusOk(httpClient);
     const response = yield* client.get(apiUrl);
-    const checks = Schema.decodeUnknownOption(StatusChecksSchema)(yield* response.json);
+    const json = yield* response.json;
+    const checks = Schema.decodeUnknownOption(StatusChecksSchema)(json);
+
     const resolved = Option.getOrUndefined(checks.pipe(Option.flatMapNullishOr(statusOf)));
     return SiteFooterMsg.StatusLoaded({ status: resolved ?? null });
   }).pipe(
@@ -95,7 +98,9 @@ export const SiteFooterIsland = Html.component({
       : [Subscription.make("peal-status", props.status.api, (apiUrl) => statusPollStream(apiUrl))],
   update: {
     CloseLang: ($) => $.evolve({ langOpen: false }),
+
     OpenLang: ($) => $.evolve({ langOpen: true }),
+
     StatusLoaded: ($, { status }) => $.evolve({ status }),
   },
   view: (h, model) => {
@@ -121,142 +126,138 @@ export const SiteFooterIsland = Html.component({
                   "text-foreground focus-visible:ring-brand-focus/40 flex w-fit items-center gap-2 rounded-lg text-[15px] font-semibold tracking-tight outline-none focus-visible:ring-1",
                 )
                 .children(pealMark(h, "size-6"), home.name),
-              languages === undefined || currentLanguage === undefined
-                ? null
-                : Popover(h, {
-                    key: "footer-language-menu",
-                    onEmit: (event) => {
-                      let result: SiteFooterMsgType | undefined;
+              !(languages === undefined || currentLanguage === undefined) &&
+                Popover(h, {
+                  key: "footer-language-menu",
+                  onEmit: (event) => {
+                    let result: SiteFooterMsgType | undefined;
 
-                      if (event._tag === "RequestedOpen") {
-                        result = SiteFooterMsg.OpenLang();
-                      } else if (event._tag === "RequestedClose") {
-                        result = SiteFooterMsg.CloseLang();
-                      }
+                    if (event._tag === "RequestedOpen") {
+                      result = SiteFooterMsg.OpenLang();
+                    } else if (event._tag === "RequestedClose") {
+                      result = SiteFooterMsg.CloseLang();
+                    }
 
-                      return result;
-                    },
-                    props: {
-                      align: "start",
-                      open: model.langOpen,
-                      side: "top",
-                      sideOffset: 6,
-                    },
-                    view: (popover) =>
-                      h.div.class("inline-block").children(
-                        popover
-                          .trigger({
-                            element: h.button
-                              .attrs({
-                                "aria-haspopup": "menu",
-                                "aria-label": `${languages.label}, ${currentLanguage.label}`,
-                                type: "button",
-                              })
-                              .class(buttonClasses("outline", "sm", "gap-1.5")),
-                          })
-                          .children(
-                            icon(h, Globe, "text-muted-foreground size-3.5 shrink-0"),
-                            currentLanguage.label,
-                            icon(h, ChevronDown, "text-muted-foreground size-3.5 shrink-0"),
+                    return result;
+                  },
+                  props: {
+                    align: "start",
+                    open: model.langOpen,
+                    side: "top",
+                    sideOffset: 6,
+                  },
+                  view: (popover) =>
+                    h.div.class("inline-block").children(
+                      popover
+                        .trigger({
+                          element: h.button
+                            .attrs({
+                              "aria-haspopup": "menu",
+                              "aria-label": `${languages.label}, ${currentLanguage.label}`,
+                              type: "button",
+                            })
+                            .class(buttonClasses("outline", "sm", "gap-1.5")),
+                        })
+                        .children(
+                          icon(h, Globe, "text-muted-foreground size-3.5 shrink-0"),
+                          currentLanguage.label,
+                          icon(h, ChevronDown, "text-muted-foreground size-3.5 shrink-0"),
+                        ),
+                      h.nav
+                        .attr("aria-label", languages.label)
+                        .class("sr-only")
+                        .children(
+                          h.ul.children(
+                            ...languages.links.map((link) =>
+                              h.li
+                                .key(`sr-${link.lang}`)
+                                .children(
+                                  link.current === true
+                                    ? h.a
+                                        .attr("href", link.href)
+                                        .attr("hreflang", link.hrefLang)
+                                        .attr("lang", link.lang)
+                                        .attr("aria-current", "page")
+                                        .children(link.label)
+                                    : h.a
+                                        .attr("href", link.href)
+                                        .attr("hreflang", link.hrefLang)
+                                        .attr("lang", link.lang)
+                                        .children(link.label),
+                                ),
+                            ),
                           ),
-                        h.nav
-                          .attr("aria-label", languages.label)
-                          .class("sr-only")
-                          .children(
-                            h.ul.children(
+                        ),
+                      popover.portal(h.div)?.children(
+                        popover.positioner(h.div.class("z-50")).children(
+                          popover
+                            .popup(
+                              h.div
+                                .attr("role", "menu")
+                                .class(
+                                  "bg-popover text-popover-foreground border-border surface-highlight shadow-overlay min-w-36 rounded-lg border p-1 outline-none",
+                                ),
+                            )
+                            .children(
                               ...languages.links.map((link) =>
-                                h.li
-                                  .key(`sr-${link.lang}`)
-                                  .children(
+                                h.a
+                                  .key(link.lang)
+                                  .attrs(
                                     link.current === true
-                                      ? h.a
-                                          .attr("href", link.href)
-                                          .attr("hreflang", link.hrefLang)
-                                          .attr("lang", link.lang)
-                                          .attr("aria-current", "page")
-                                          .children(link.label)
-                                      : h.a
-                                          .attr("href", link.href)
-                                          .attr("hreflang", link.hrefLang)
-                                          .attr("lang", link.lang)
-                                          .children(link.label),
+                                      ? {
+                                          "aria-current": "page",
+                                          href: link.href,
+                                          hreflang: link.hrefLang,
+                                          lang: link.lang,
+                                          role: "menuitem",
+                                        }
+                                      : {
+                                          href: link.href,
+                                          hreflang: link.hrefLang,
+                                          lang: link.lang,
+                                          role: "menuitem",
+                                        },
+                                  )
+                                  .class(
+                                    "hover:bg-accent focus-visible:bg-accent text-foreground flex items-center justify-between gap-3 rounded-[6px] px-2.5 py-1.5 text-sm outline-none",
+                                  )
+                                  .children(
+                                    link.label,
+                                    link.current === true &&
+                                      icon(h, Check, "text-brand size-3.5 shrink-0"),
                                   ),
                               ),
                             ),
-                          ),
-                        popover.portal(h.div)?.children(
-                          popover.positioner(h.div.class("z-50")).children(
-                            popover
-                              .popup(
-                                h.div
-                                  .attr("role", "menu")
-                                  .class(
-                                    "bg-popover text-popover-foreground border-border surface-highlight shadow-overlay min-w-36 rounded-lg border p-1 outline-none",
-                                  ),
-                              )
-                              .children(
-                                ...languages.links.map((link) =>
-                                  h.a
-                                    .key(link.lang)
-                                    .attrs(
-                                      link.current === true
-                                        ? {
-                                            "aria-current": "page",
-                                            href: link.href,
-                                            hreflang: link.hrefLang,
-                                            lang: link.lang,
-                                            role: "menuitem",
-                                          }
-                                        : {
-                                            href: link.href,
-                                            hreflang: link.hrefLang,
-                                            lang: link.lang,
-                                            role: "menuitem",
-                                          },
-                                    )
-                                    .class(
-                                      "hover:bg-accent focus-visible:bg-accent text-foreground flex items-center justify-between gap-3 rounded-[6px] px-2.5 py-1.5 text-sm outline-none",
-                                    )
-                                    .children(
-                                      link.label,
-                                      link.current === true
-                                        ? icon(h, Check, "text-brand size-3.5 shrink-0")
-                                        : null,
-                                    ),
-                                ),
-                              ),
-                          ),
-                        ) ?? null,
-                      ),
-                  }),
-              status === undefined
-                ? null
-                : h.a
-                    .attrs(
-                      statusMeaning === undefined
-                        ? { href: status.href }
-                        : { href: status.href, title: statusMeaning },
-                    )
-                    .class(cx(linkClassName, "inline-flex items-center gap-1.5 text-sm md:mt-auto"))
-                    .children(
-                      icon(
-                        h,
-                        Activity,
-                        cx(
-                          "size-3.5 shrink-0",
-                          currentStatus === null
-                            ? undefined
-                            : cx(
-                                statusToneClass[currentStatus],
-                                "animate-heartbeat motion-reduce:animate-none",
-                              ),
                         ),
-                      ),
-                      status.label,
-                      statusMeaning === undefined
-                        ? null
-                        : h.span.class("sr-only").children(`: ${statusMeaning}`),
+                      ) ?? null,
                     ),
+                }),
+              status !== undefined &&
+                h.a
+                  .attrs(
+                    statusMeaning === undefined
+                      ? { href: status.href }
+                      : { href: status.href, title: statusMeaning },
+                  )
+                  .class(cx(linkClassName, "inline-flex items-center gap-1.5 text-sm md:mt-auto"))
+                  .children(
+                    icon(
+                      h,
+                      Activity,
+                      cx(
+                        "size-3.5 shrink-0",
+                        currentStatus === null
+                          ? undefined
+                          : cx(
+                              statusToneClass[currentStatus],
+                              "animate-heartbeat motion-reduce:animate-none",
+                            ),
+                      ),
+                    ),
+                    status.label,
+                    statusMeaning !== undefined &&
+                      h.span.class("sr-only").children(`: ${statusMeaning}`),
+                  ),
             ),
             ...columns.map((column) =>
               h.nav
@@ -293,16 +294,12 @@ export const SiteFooterIsland = Html.component({
                 ),
             ),
           ),
-          captions === undefined
-            ? null
-            : h.div
-                .class(
-                  "border-border text-muted-foreground flex flex-wrap justify-between gap-2 border-t px-6 py-4 font-mono text-xs tracking-[0.04em]",
-                )
-                .children(
-                  h.span.children(captions.start ?? ""),
-                  h.span.children(captions.end ?? ""),
-                ),
+          captions !== undefined &&
+            h.div
+              .class(
+                "border-border text-muted-foreground flex flex-wrap justify-between gap-2 border-t px-6 py-4 font-mono text-xs tracking-[0.04em]",
+              )
+              .children(h.span.children(captions.start ?? ""), h.span.children(captions.end ?? "")),
         ),
       );
   },

@@ -118,22 +118,20 @@ export const blumeTrackOf = (event: Event): BlumeTrack | undefined => {
   return { event: String(detail.event), helpful, position, queryChars, results };
 };
 
-/** The docs' search, assistant and page ratings, as Peal's events. */
-export const docsTracked = (track: BlumeTrack): Measured | undefined => {
-  switch (track.event) {
-    case "ask": {
-      return { event: "docs_assistant_asked", properties: {} };
-    }
-
-    // "Was this page helpful?": the answer alone. The page is the one the
-    // event is counted on, as for every event.
-    case "feedback": {
-      return track.helpful === undefined
+const docsTrackHandlers = new Map<string, (track: BlumeTrack) => Measured | undefined>([
+  ["ask", () => ({ event: "docs_assistant_asked", properties: {} })],
+  // "Was this page helpful?": the answer alone. The page is the one the
+  // event is counted on, as for every event.
+  [
+    "feedback",
+    (track) =>
+      track.helpful === undefined
         ? undefined
-        : { event: "docs_page_rated", properties: { helpful: track.helpful } };
-    }
-
-    case "search": {
+        : { event: "docs_page_rated", properties: { helpful: track.helpful } },
+  ],
+  [
+    "search",
+    (track) => {
       const results = count(track.results, 1_000_000);
       const queryChars = count(track.queryChars, 1000);
 
@@ -143,21 +141,23 @@ export const docsTracked = (track: BlumeTrack): Measured | undefined => {
             event: "docs_search_used",
             properties: { query_chars: queryChars, results },
           };
-    }
-
-    case "search_select": {
+    },
+  ],
+  [
+    "search_select",
+    (track) => {
       const position = count(track.position, 1000);
 
       return position === undefined
         ? undefined
         : { event: "docs_search_result_opened", properties: { position } };
-    }
+    },
+  ],
+]);
 
-    default: {
-      return undefined;
-    }
-  }
-};
+/** The docs' search, assistant and page ratings, as Peal's events. */
+export const docsTracked = (track: BlumeTrack): Measured | undefined =>
+  docsTrackHandlers.get(track.event)?.(track);
 
 /** `consent_answered`, from the notice's `peal:consent`. */
 export const consentAnswered = (detail: ConsentDetail): Measured => ({

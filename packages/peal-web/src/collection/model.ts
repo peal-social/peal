@@ -189,14 +189,15 @@ export const removeFilterFacet = (
  * never collide with delimiters.
  */
 export const serializeFilters = (rules: ReadonlyArray<FilterRule>): string | undefined => {
-  const parts = rules
-    .filter((rule) => rule.values.length > 0)
-    .map(
-      (rule) =>
-        `${encodeURIComponent(rule.facet)}:${rule.operator}:${rule.values
-          .map((v) => encodeURIComponent(v))
-          .join(",")}`,
-    );
+  const parts = rules.flatMap((rule) =>
+    rule.values.length > 0
+      ? [
+          `${encodeURIComponent(rule.facet)}:${rule.operator}:${rule.values
+            .map((v) => encodeURIComponent(v))
+            .join(",")}`,
+        ]
+      : [],
+  );
   return parts.length === 0 ? undefined : parts.join(";");
 };
 

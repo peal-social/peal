@@ -18,6 +18,7 @@ import { ReplyId } from "peal-domain-inbox/Comment/Reply.id";
 import { ReplyTooLong } from "peal-domain-inbox/Comment/ReplyTooLong.rejection";
 import { ConsentNeeded } from "peal-domain-inbox/Conversation/ConsentNeeded.rejection";
 import { ConversationId } from "peal-domain-inbox/Conversation/Conversation.id";
+import type { Conversations as ConversationsQuery } from "peal-domain-inbox/Conversation/Conversations.query";
 import type { ConversationRow, MessageRow } from "peal-domain-inbox/Conversation/ConversationStore";
 import { MessageId } from "peal-domain-inbox/Conversation/Message.id";
 import { WindowClosed } from "peal-domain-inbox/Conversation/SendMessage.command";
@@ -84,7 +85,7 @@ const southWorkspace: Belonging = {
   twoStepRequired: false,
 };
 
-const sampleRoster: Readonly<Record<string, RosterEntry>> = {
+const sampleRoster = {
   [accIg]: {
     platform: "instagram",
     login: "instagramLogin",
@@ -124,7 +125,7 @@ const sampleRoster: Readonly<Record<string, RosterEntry>> = {
     tokenRenews: true,
     connectedAt: DateTime.makeUnsafe("2026-01-10T10:00:00Z"),
   },
-};
+} satisfies Readonly<Record<string, RosterEntry>>;
 
 const makeSignedInAuth = (backend?: IdbBackend) =>
   Layer.merge(
@@ -174,41 +175,47 @@ describe("peal-web InboxScreen (Comments, Messages, Reviews, & Zero-IDB Privacy)
           },
         ];
 
-        const commentsByThread: Record<string, Array<CommentRow>> = {
-          [threadIg]: [
-            {
-              commentId: commentIg,
-              platformCommentId: "p-ig-1",
-              parentId: null,
-              author: { platformId: "u-alex", handle: "alex", displayName: "Alex Mercer" },
-              fromSocialAccount: false,
-              text: "When does the studio kit ship?",
-              permalink: "https://example.com/p/ig-1",
-              writtenAt: when,
-              shown: true,
-              expired: false,
-              answered: false,
-              archived: false,
-            },
+        const commentsByThread = new Map<string, Array<CommentRow>>([
+          [
+            threadIg,
+            [
+              {
+                commentId: commentIg,
+                platformCommentId: "p-ig-1",
+                parentId: null,
+                author: { platformId: "u-alex", handle: "alex", displayName: "Alex Mercer" },
+                fromSocialAccount: false,
+                text: "When does the studio kit ship?",
+                permalink: "https://example.com/p/ig-1",
+                writtenAt: when,
+                shown: true,
+                expired: false,
+                answered: false,
+                archived: false,
+              },
+            ],
           ],
-          [threadYt]: [
-            {
-              commentId: commentYt,
-              platformCommentId: "p-yt-1",
-              parentId: null,
-              author: { platformId: "u-sam", handle: "sam", displayName: "Sam Video" },
-              fromSocialAccount: false,
-              text: "Awesome walkthrough!",
-              // Unsafe scheme must NOT render an anchor link
-              permalink: "javascript:alert(1)",
-              writtenAt: when,
-              shown: true,
-              expired: false,
-              answered: false,
-              archived: false,
-            },
+          [
+            threadYt,
+            [
+              {
+                commentId: commentYt,
+                platformCommentId: "p-yt-1",
+                parentId: null,
+                author: { platformId: "u-sam", handle: "sam", displayName: "Sam Video" },
+                fromSocialAccount: false,
+                text: "Awesome walkthrough!",
+                // Unsafe scheme must NOT render an anchor link
+                permalink: "javascript:alert(1)",
+                writtenAt: when,
+                shown: true,
+                expired: false,
+                answered: false,
+                archived: false,
+              },
+            ],
           ],
-        };
+        ]);
 
         let replyAttempt = 0;
         const sentReplies: Array<{ readonly commentId: string; readonly text: string }> = [];
@@ -219,7 +226,7 @@ describe("peal-web InboxScreen (Comments, Messages, Reviews, & Zero-IDB Privacy)
         const mockInboxClient = {
           Threads: () => Effect.succeed({ entries: threads, cursor: null }),
           Comments: (input: { readonly threadId: string }) =>
-            Effect.succeed({ entries: commentsByThread[input.threadId] ?? [], cursor: null }),
+            Effect.succeed({ entries: commentsByThread.get(input.threadId) ?? [], cursor: null }),
           Conversations: () => Effect.succeed({ entries: [], cursor: null }),
           Messages: () => Effect.succeed({ entries: [], cursor: null }),
           UnreadCount: () => Effect.succeed({ total: 0, bySocialAccount: [] }),
@@ -230,8 +237,12 @@ describe("peal-web InboxScreen (Comments, Messages, Reviews, & Zero-IDB Privacy)
               return Effect.fail(ReplyTooLong.make({ length: 250, maximum: 200 }));
             }
             sentReplies.push(input);
-            commentsByThread[threadIg] = commentsByThread[threadIg]!.map((c) =>
-              c.commentId === input.commentId ? { ...c, answered: true } : c,
+            const igComments = commentsByThread.get(threadIg) ?? [];
+            commentsByThread.set(
+              threadIg,
+              igComments.map((c) =>
+                c.commentId === input.commentId ? { ...c, answered: true } : c,
+              ),
             );
             return Effect.succeed({
               commandId: "cmd-reply-cmt",
@@ -245,8 +256,12 @@ describe("peal-web InboxScreen (Comments, Messages, Reviews, & Zero-IDB Privacy)
               Effect.tap(() =>
                 Effect.sync(() => {
                   archivedCount += 1;
-                  commentsByThread[threadIg] = commentsByThread[threadIg]!.map((c) =>
-                    c.commentId === input.commentId ? { ...c, archived: true } : c,
+                  const igComments = commentsByThread.get(threadIg) ?? [];
+                  commentsByThread.set(
+                    threadIg,
+                    igComments.map((c) =>
+                      c.commentId === input.commentId ? { ...c, archived: true } : c,
+                    ),
                   );
                 }),
               ),
@@ -903,7 +918,10 @@ describe("peal-web InboxScreen (Comments, Messages, Reviews, & Zero-IDB Privacy)
         const mockInboxClient = {
           Threads: () => Effect.succeed({ entries: [], cursor: null }),
           Comments: () => Effect.succeed({ entries: [], cursor: null }),
-          Conversations: (_input: unknown, options?: { readonly after?: string | undefined }) =>
+          Conversations: (
+            _input: (typeof ConversationsQuery)["~input"],
+            options?: { readonly after?: string | undefined },
+          ) =>
             options?.after === undefined
               ? Effect.succeed({ entries: conversations, cursor: "next-dm-page" })
               : Effect.fail({ _tag: "PageOutage" as const }),
@@ -1165,7 +1183,10 @@ describe("peal-web InboxScreen (Comments, Messages, Reviews, & Zero-IDB Privacy)
         const mockInboxClient = {
           Threads: () => Effect.succeed({ entries: [threadRow], cursor: null }),
           Comments: () => Effect.fail(ThreadNotFound.make({ threadId: threadIg })),
-          Conversations: (_input: unknown, options?: { readonly after?: string | undefined }) =>
+          Conversations: (
+            _input: (typeof ConversationsQuery)["~input"],
+            options?: { readonly after?: string | undefined },
+          ) =>
             options?.after === undefined
               ? Effect.succeed({ entries: [convRow], cursor: "p2-consent" })
               : Effect.fail(ConsentNeeded.make({ clientId: "client-lm" })),

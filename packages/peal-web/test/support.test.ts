@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "@effect/vitest";
+import * as Predicate from "effect/Predicate";
 import { Window } from "happy-dom";
 import {
   forgetCrispConversation,
@@ -7,6 +8,19 @@ import {
   openSupportChat,
   resetSupportStateForTests,
 } from "../src/lib/support.ts";
+
+type CrispCommand = readonly unknown[];
+
+const isCrispArray = (value: typeof globalThis.window.$crisp): value is Array<CrispCommand> =>
+  Array.isArray(value);
+
+const readCrispArray = (): Array<CrispCommand> => {
+  const queue = globalThis.window.$crisp;
+  if (!isCrispArray(queue)) {
+    throw new Error("Expected window.$crisp to be an array queue");
+  }
+  return queue;
+};
 
 interface SavedDomGlobals {
   readonly window: unknown;
@@ -164,7 +178,7 @@ describe("peal-web Crisp support loader, privacy guards, and SPA sign-out reset"
 
     // 2. User A signs out BEFORE session:loaded fires -> pending identity stripped & reset queued
     forgetCrispConversation();
-    const queue = globalThis.window.$crisp as unknown as Array<readonly unknown[]>;
+    const queue = readCrispArray();
     expect(queue.some((cmd) => cmd[0] === "set")).toBe(false);
 
     // Simulate Crisp finishing load after sign-out -> closes/hides/resets, NEVER opens chat
@@ -208,7 +222,7 @@ describe("peal-web Crisp support loader, privacy guards, and SPA sign-out reset"
     // Retry replaces the failed script without registering duplicate session:loaded listeners
     lastAssignedHref = null;
     openSupportChat(personA);
-    const queue = globalThis.window.$crisp as unknown as Array<readonly unknown[]>;
+    const queue = readCrispArray();
     const loadedHooks = queue.filter((cmd) => cmd[0] === "on" && cmd[1] === "session:loaded");
     expect(loadedHooks.length).toBe(1);
     expect(
@@ -224,8 +238,11 @@ describe("peal-web Crisp support loader, privacy guards, and SPA sign-out reset"
     globalThis.window.$crisp = {
       push: (cmd: readonly unknown[]) => {
         liveCommands.push(cmd);
-        if (cmd[0] === "on" && cmd[1] === "session:loaded" && typeof cmd[2] === "function") {
-          onLoaded = cmd[2] as () => void;
+        if (cmd[0] === "on" && cmd[1] === "session:loaded" && Predicate.isFunction(cmd[2])) {
+          const callback = cmd[2];
+          onLoaded = () => {
+            callback();
+          };
         }
       },
     };
@@ -281,7 +298,7 @@ describe("peal-web Crisp support loader, privacy guards, and SPA sign-out reset"
 
     // Next user clicks Support and script loads -> opens cleanly without spurious session:reset
     openSupportChat(personB);
-    const queue = globalThis.window.$crisp as unknown as Array<readonly unknown[]>;
+    const queue = readCrispArray();
     const sessionLoadedHook = queue.find((cmd) => cmd[0] === "on" && cmd[1] === "session:loaded");
     const onLoaded = sessionLoadedHook?.[2] as (() => void) | undefined;
     const beforeLoad = queue.length;

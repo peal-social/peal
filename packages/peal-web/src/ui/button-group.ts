@@ -41,7 +41,7 @@ export const ButtonGroupSeparator = <Msg>(
     .attrs({ role: "separator", "aria-orientation": orientation })
     .class(
       cn(
-        "shrink-0 bg-hairline",
+        "bg-hairline shrink-0",
         orientation === "vertical" ? "my-1 w-[0.5px] self-stretch" : "mx-1 h-[0.5px] self-stretch",
         options.class,
       ),

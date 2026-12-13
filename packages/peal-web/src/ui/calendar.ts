@@ -1,15 +1,15 @@
 import * as DateTime from "effect/DateTime";
 import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import { Calendar as KitCalendar } from "effect/ui/kit";
+import { Calendar } from "effect/ui/kit";
 import { ChevronLeft, ChevronRight } from "lucide";
 import { cn } from "#lib/cn";
 import { icon } from "#lib/icons";
 import { buttonVariants } from "#ui/button";
 
-export { KitCalendar as Calendar };
+export { Calendar };
 
-export type CalendarParts = Component.Headless.Parts<typeof KitCalendar>;
+export type CalendarParts = Component.Headless.Parts<typeof Calendar>;
 export type CalendarMonthParts = CalendarParts["months"][number];
 
 interface ClassOption {
@@ -57,7 +57,7 @@ export const CalendarHeading = <Msg>(
   options: ClassOption = {},
 ) =>
   month
-    .heading(h.div.class(cn("text-[13px] font-medium text-ink-primary", options.class)))
+    .heading(h.div.class(cn("text-ink-primary text-[13px] font-medium", options.class)))
     .children(month.title);
 
 export const CalendarGrid = <Msg>(
@@ -83,7 +83,7 @@ export const CalendarWeekday = <Msg>(
         .attr("aria-label", options.longLabel)
         .class(
           cn(
-            "h-7 w-8 p-0 text-center text-[11px] font-medium text-ink-tertiary select-none",
+            "text-ink-tertiary h-7 w-8 p-0 text-center text-[11px] font-medium select-none",
             options.class,
           ),
         ),
@@ -118,15 +118,15 @@ export const CalendarDay = <Msg>(
         .key(`day-${DateTime.formatIsoDateUtc(options.date)}`)
         .class(
           cn(
-            "peal-motion-interactive inline-flex size-7 cursor-pointer items-center justify-center rounded-control " +
-              "text-xs tabular-nums text-ink-primary hover:bg-surface-active " +
-              "data-[today]:font-semibold data-[today]:ring-1 data-[today]:ring-inset data-[today]:ring-brand " +
+            "peal-motion-interactive rounded-control inline-flex size-7 cursor-pointer items-center justify-center " +
+              "text-ink-primary hover:bg-surface-active text-xs tabular-nums " +
+              "data-[today]:ring-brand data-[today]:font-semibold data-[today]:ring-1 data-[today]:ring-inset " +
               "dark:data-[today]:ring-brand-soft-foreground " +
               "data-[outside-month]:text-ink-tertiary " +
-              "data-[selected]:not-data-[in-range]:bg-brand data-[selected]:not-data-[in-range]:font-medium data-[selected]:not-data-[in-range]:text-brand-foreground " +
-              "data-[in-range]:rounded-none data-[in-range]:bg-brand-soft data-[in-range]:text-brand-soft-foreground " +
-              "data-[range-start]:rounded-l-control data-[range-start]:bg-brand data-[range-start]:font-medium data-[range-start]:text-brand-foreground " +
-              "data-[range-end]:rounded-r-control data-[range-end]:bg-brand data-[range-end]:font-medium data-[range-end]:text-brand-foreground " +
+              "data-[selected]:not-data-[in-range]:bg-brand data-[selected]:not-data-[in-range]:text-brand-foreground data-[selected]:not-data-[in-range]:font-medium " +
+              "data-[in-range]:bg-brand-soft data-[in-range]:text-brand-soft-foreground data-[in-range]:rounded-none " +
+              "data-[range-start]:rounded-l-control data-[range-start]:bg-brand data-[range-start]:text-brand-foreground data-[range-start]:font-medium " +
+              "data-[range-end]:rounded-r-control data-[range-end]:bg-brand data-[range-end]:text-brand-foreground data-[range-end]:font-medium " +
               "data-[disabled]:pointer-events-none data-[disabled]:opacity-35 " +
               "data-[unavailable]:line-through data-[unavailable]:opacity-40",
             options.class,

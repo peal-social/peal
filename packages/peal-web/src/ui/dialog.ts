@@ -67,7 +67,7 @@ export const DialogPopup = <Msg>(
 
 export const DialogTitle = <Msg>(h: Html.H<Msg>, dialog: DialogParts, options: ClassOption = {}) =>
   dialog.title(
-    h.h2.class(cn("m-0 text-[15px] leading-snug font-medium text-ink-primary", options.class)),
+    h.h2.class(cn("text-ink-primary m-0 text-[15px] leading-snug font-medium", options.class)),
   );
 
 export const DialogDescription = <Msg>(
@@ -76,7 +76,7 @@ export const DialogDescription = <Msg>(
   options: ClassOption = {},
 ) =>
   dialog.description(
-    h.p.class(cn("m-0 mt-1 text-[13px] leading-normal text-ink-tertiary", options.class)),
+    h.p.class(cn("text-ink-tertiary m-0 mt-1 text-[13px] leading-normal", options.class)),
   );
 
 export const DialogFooter = <Msg>(h: Html.H<Msg>, options: ClassOption = {}) =>

@@ -165,8 +165,10 @@ export const AccountPricerIsland = Html.component({
         ScheduleSettleCmd.make({ accounts: next, band, seq }),
       );
     },
+
     Settle: ($, { accounts, band, seq }) =>
       seq === $.model.seq ? $.run(DispatchPricingChangedCmd.make({ accounts, band })) : $.model,
+
     Step: ($, { delta }) => {
       const next = clampAccounts($.model.accounts + delta);
       const seq = $.model.seq + 1;
@@ -393,17 +395,15 @@ export const AccountPricerIsland = Html.component({
                           "text-foreground text-[40px] leading-none font-semibold tracking-[-0.025em] tabular-nums",
                         )
                         .children(total === 0 ? text.free : dollars(total)),
-                      total === 0
-                        ? null
-                        : h.span
-                            .class("text-muted-foreground text-sm")
-                            .children(`${text.perMonth} · ${text.excluded}`),
+                      total !== 0 &&
+                        h.span
+                          .class("text-muted-foreground text-sm")
+                          .children(`${text.perMonth} · ${text.excluded}`),
                     ),
-                  total === 0
-                    ? null
-                    : h.p
-                        .class("text-muted-foreground mt-2 text-sm tabular-nums")
-                        .children(averageLabel),
+                  total !== 0 &&
+                    h.p
+                      .class("text-muted-foreground mt-2 text-sm tabular-nums")
+                      .children(averageLabel),
                 ),
               h.p
                 .attr("aria-live", "polite")

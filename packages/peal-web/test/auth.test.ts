@@ -3,6 +3,8 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
+import * as Schema from "effect/Schema";
 import { Router } from "effect/ui";
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
 import { TestHost } from "effect/ui/testing";
@@ -59,8 +61,11 @@ const makeKvsKey = (userId: string, workspaceId: string, query = "publishing/Lis
 const makeValidCacheValue = (label: string) =>
   JSON.stringify({ value: [label], timestamp: 0, savedAt: 0 });
 
-const requestUrlOf = (input: Parameters<typeof fetch>[0]): string =>
-  typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+const requestUrlOf = (input: Parameters<typeof fetch>[0]): string => {
+  if (Schema.is(Schema.String)(input)) return input;
+  if (input instanceof URL) return input.href;
+  return input.url;
+};
 
 const waitMacrotask: Effect.Effect<void> = Effect.callback<void>((resume) => {
   const timer = setTimeout(() => resume(Effect.void), 15);
@@ -95,7 +100,7 @@ const installWindowShimIfNeeded = (): (() => void) => {
     removeEventListener: target.removeEventListener.bind(target),
     dispatchEvent: target.dispatchEvent.bind(target),
   };
-  const hadStorageEvent = typeof globalThis.StorageEvent === "function";
+  const hadStorageEvent = Predicate.isFunction(globalThis.StorageEvent);
   class StorageEventShim extends Event {
     readonly key: string | null;
     readonly newValue: string | null;
@@ -216,31 +221,36 @@ describe("peal-web render-first auth, session hints, refusal cleanup, and LoginS
         expect(normalized._tag === "Authenticated" && normalized.user.impersonatedBy).toBeNull();
 
         const unauthFetch: typeof fetch = async () => new Response("null", { status: 200 });
-        expect(yield* fetchCurrentSessionEffect({ fetchImpl: unauthFetch })).toEqual({
+        const unauth = yield* fetchCurrentSessionEffect({ fetchImpl: unauthFetch });
+        expect(unauth).toEqual({
           _tag: "Unauthenticated",
         });
 
         const forbiddenFetch: typeof fetch = async () => new Response("", { status: 401 });
-        expect(yield* fetchCurrentSessionEffect({ fetchImpl: forbiddenFetch })).toEqual({
+        const forbidden = yield* fetchCurrentSessionEffect({ fetchImpl: forbiddenFetch });
+        expect(forbidden).toEqual({
           _tag: "Unauthenticated",
         });
 
         // Non-null malformed JSON on 200 must degrade to Offline (never wipe cache)
         const malformedFetch: typeof fetch = async () =>
           new Response(JSON.stringify({ proxyError: true }), { status: 200 });
-        expect(yield* fetchCurrentSessionEffect({ fetchImpl: malformedFetch })).toEqual({
+        const malformed = yield* fetchCurrentSessionEffect({ fetchImpl: malformedFetch });
+        expect(malformed).toEqual({
           _tag: "Offline",
         });
 
         const serverDownFetch: typeof fetch = async () => new Response("", { status: 503 });
-        expect(yield* fetchCurrentSessionEffect({ fetchImpl: serverDownFetch })).toEqual({
+        const serverDown = yield* fetchCurrentSessionEffect({ fetchImpl: serverDownFetch });
+        expect(serverDown).toEqual({
           _tag: "Offline",
         });
 
         const networkErrorFetch: typeof fetch = async () => {
           throw new Error("ECONNRESET");
         };
-        expect(yield* fetchCurrentSessionEffect({ fetchImpl: networkErrorFetch })).toEqual({
+        const networkError = yield* fetchCurrentSessionEffect({ fetchImpl: networkErrorFetch });
+        expect(networkError).toEqual({
           _tag: "Offline",
         });
       }),

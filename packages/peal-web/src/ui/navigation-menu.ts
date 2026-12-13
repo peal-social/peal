@@ -1,14 +1,14 @@
 import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import { NavigationMenu as KitNavigationMenu } from "effect/ui/kit";
+import { NavigationMenu } from "effect/ui/kit";
 import { ChevronDown } from "lucide";
 import { cn } from "#lib/cn";
 import { icon } from "#lib/icons";
 import { overlayPopupClass, overlayPositionerClass } from "#ui/surface";
 
-export { KitNavigationMenu as NavigationMenu };
+export { NavigationMenu };
 
-export type NavigationMenuParts = Component.Headless.Parts<typeof KitNavigationMenu>;
+export type NavigationMenuParts = Component.Headless.Parts<typeof NavigationMenu>;
 
 interface ClassOption {
   readonly class?: string | undefined;
@@ -48,8 +48,8 @@ export const NavigationMenuTrigger = <Msg>(
     disabled: options.disabled,
     element: h.button.class(
       cn(
-        "peal-motion-interactive group inline-flex h-7 cursor-pointer items-center gap-1 rounded-control px-2.5 " +
-          "text-xs font-medium whitespace-nowrap text-ink-secondary " +
+        "peal-motion-interactive group rounded-control inline-flex h-7 cursor-pointer items-center gap-1 px-2.5 " +
+          "text-ink-secondary text-xs font-medium whitespace-nowrap " +
           "hover:bg-surface-active hover:text-ink-primary " +
           "data-[popup-open]:bg-surface-active data-[popup-open]:text-ink-primary " +
           "data-[disabled]:pointer-events-none data-[disabled]:opacity-45",
@@ -61,7 +61,7 @@ export const NavigationMenuTrigger = <Msg>(
 export const NavigationMenuChevron = <Msg>(h: Html.H<Msg>, options: ClassOption = {}) =>
   icon(h, ChevronDown, {
     class: cn(
-      "size-3 shrink-0 text-ink-tertiary transition-[rotate] duration-[var(--peal-duration-normal)] " +
+      "text-ink-tertiary size-3 shrink-0 transition-[rotate] duration-[var(--peal-duration-normal)] " +
         "ease-[var(--peal-ease-out)] group-data-[popup-open]:rotate-180",
       options.class,
     ),
@@ -83,9 +83,9 @@ export const NavigationMenuLink = <Msg>(
       .attr("href", options.href)
       .class(
         cn(
-          "peal-motion-interactive flex flex-col gap-0.5 rounded-control px-2.5 py-2 text-xs " +
-            "text-ink-secondary no-underline hover:bg-surface-overlay-control hover:text-ink-primary " +
-            "data-[active]:bg-surface-overlay-control data-[active]:font-medium data-[active]:text-ink-primary",
+          "peal-motion-interactive rounded-control flex flex-col gap-0.5 px-2.5 py-2 text-xs " +
+            "text-ink-secondary hover:bg-surface-overlay-control hover:text-ink-primary no-underline " +
+            "data-[active]:bg-surface-overlay-control data-[active]:text-ink-primary data-[active]:font-medium",
           options.class,
         ),
       ),
@@ -133,7 +133,7 @@ export const NavigationMenuArrow = <Msg>(
   nav.arrow(
     h.div.class(
       cn(
-        "size-2 rotate-45 border-t-[0.5px] border-l-[0.5px] border-overlay bg-surface-overlay",
+        "border-overlay bg-surface-overlay size-2 rotate-45 border-t-[0.5px] border-l-[0.5px]",
         options.class,
       ),
     ),

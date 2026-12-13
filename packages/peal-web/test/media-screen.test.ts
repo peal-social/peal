@@ -116,61 +116,69 @@ describe("MediaScreen live workflows", () => {
               watch: () => Stream.never,
             },
             Details: {
-              snapshot: (key: MediaAssetId) =>
-                Effect.succeed({
-                  state:
-                    key === readyId
-                      ? {
-                          workspaceId: wsId,
-                          status: "ready",
-                          contentType: "image/png",
-                          kind: "image",
-                          byteSize: 2_048_000,
-                          fileName: "hero-banner.png",
-                          altText: savedAlt,
-                          aiGenerated: aiMarked ?? false,
-                          createdAt: when,
-                          probe: null,
-                          probeFinal: false,
-                          metadata: null,
-                          rejection: null,
-                          holders: [{ type: "post", id: "post-held-99" }],
-                        }
-                      : key === unsafeId
-                        ? {
-                            workspaceId: wsId,
-                            status: "ready",
-                            contentType: "image/jpeg",
-                            kind: "image",
-                            byteSize: 512_000,
-                            fileName: "unheld-photo.jpg",
-                            altText: null,
-                            aiGenerated: false,
-                            createdAt: when,
-                            probe: null,
-                            probeFinal: false,
-                            metadata: null,
-                            rejection: null,
-                            holders: [],
-                          }
-                        : {
-                            workspaceId: wsId,
-                            status: "pending",
-                            contentType: "video/mp4",
-                            kind: "video",
-                            byteSize: 10_485_760,
-                            fileName: "teaser.mp4",
-                            altText: null,
-                            aiGenerated: true,
-                            createdAt: when,
-                            probe: null,
-                            probeFinal: false,
-                            metadata: null,
-                            rejection: null,
-                            holders: [],
-                          },
+              snapshot: (key: MediaAssetId) => {
+                if (key === readyId) {
+                  return Effect.succeed({
+                    state: {
+                      workspaceId: wsId,
+                      status: "ready",
+                      contentType: "image/png",
+                      kind: "image",
+                      byteSize: 2_048_000,
+                      fileName: "hero-banner.png",
+                      altText: savedAlt,
+                      aiGenerated: aiMarked ?? false,
+                      createdAt: when,
+                      probe: null,
+                      probeFinal: false,
+                      metadata: null,
+                      rejection: null,
+                      holders: [{ type: "post", id: "post-held-99" }],
+                    },
+                    cursor: 1,
+                  });
+                }
+                if (key === unsafeId) {
+                  return Effect.succeed({
+                    state: {
+                      workspaceId: wsId,
+                      status: "ready",
+                      contentType: "image/jpeg",
+                      kind: "image",
+                      byteSize: 512_000,
+                      fileName: "unheld-photo.jpg",
+                      altText: null,
+                      aiGenerated: false,
+                      createdAt: when,
+                      probe: null,
+                      probeFinal: false,
+                      metadata: null,
+                      rejection: null,
+                      holders: [],
+                    },
+                    cursor: 1,
+                  });
+                }
+                return Effect.succeed({
+                  state: {
+                    workspaceId: wsId,
+                    status: "pending",
+                    contentType: "video/mp4",
+                    kind: "video",
+                    byteSize: 10_485_760,
+                    fileName: "teaser.mp4",
+                    altText: null,
+                    aiGenerated: true,
+                    createdAt: when,
+                    probe: null,
+                    probeFinal: false,
+                    metadata: null,
+                    rejection: null,
+                    holders: [],
+                  },
                   cursor: 1,
-                }),
+                });
+              },
               watch: () => Stream.never,
             },
             Download: ({ assetId }: { readonly assetId: MediaAssetId }) => {
