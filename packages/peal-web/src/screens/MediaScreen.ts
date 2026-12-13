@@ -713,7 +713,9 @@ const UploadMediaDialog = Html.component({
                           variant: "danger",
                           role: "alert",
                           class: "rounded-control border-0 px-3 py-2 text-xs",
-                        }).children(model.error),
+                        })
+                          .key("media-upload-error")
+                          .children(model.error),
                     DialogFooter(h).children(
                       Button(h, {
                         variant: "ghost",
@@ -1117,7 +1119,9 @@ const MediaInspectorPanel = Html.component({
             variant: "danger",
             role: "alert",
             class: "rounded-control border-0 px-3 py-2 text-xs",
-          }).children(model.error),
+          })
+            .key("media-inspector-error")
+            .children(model.error),
       Separator(h),
       model.confirmDelete && holders.length === 0
         ? h.div.class("flex items-center gap-1.5").children(

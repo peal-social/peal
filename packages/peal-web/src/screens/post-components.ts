@@ -927,6 +927,7 @@ export const QuickPostDialog = Html.component({
                         role: "alert",
                         class: "rounded-control border-0 px-3 py-2 text-xs break-words",
                       })
+                        .key("quick-post-error")
                         .id("quick-post-error")
                         .children(model.error),
                   DialogFooter(h).children(

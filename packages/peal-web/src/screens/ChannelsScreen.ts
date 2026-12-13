@@ -653,6 +653,7 @@ const ConnectChannelDialog = Html.component({
             role: "alert",
             class: "rounded-control border-0 px-3 py-2 text-xs break-words",
           })
+            .key("connect-channel-error")
             .id("connect-channel-error")
             .children(model.error);
 

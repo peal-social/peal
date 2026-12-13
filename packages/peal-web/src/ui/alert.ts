@@ -24,7 +24,7 @@ export const Alert = <Msg>(
   const base = h.div.class(
     cn(
       "relative flex items-start gap-2.5 rounded-row border-[0.5px] px-3 py-2.5 text-[13px] leading-snug " +
-        "[&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0",
+        "[&>svg]:mt-0.5 [&>svg:not([class*='size-'])]:size-4 [&>svg]:shrink-0",
       alertVariants[variant],
       options.class,
     ),

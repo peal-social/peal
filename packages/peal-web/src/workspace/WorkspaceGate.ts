@@ -321,6 +321,7 @@ const CreateWorkspaceCard = Html.component({
                     role: "alert",
                     class: "rounded-control border-0 px-3 py-2 text-xs break-words",
                   })
+                    .key("workspace-form-error")
                     .id("workspace-form-error")
                     .children(model.error),
               Button(h, {

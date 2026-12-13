@@ -355,6 +355,7 @@ export const ConnectCallbackScreen = Html.component({
                             role: "alert",
                             class: "rounded-control border-0 px-3 py-2 text-xs break-words",
                           })
+                            .key("connect-callback-error")
                             .id("connect-callback-error")
                             .children(phase.error),
                       h.div.class("mt-1 flex items-center justify-end gap-2").children(

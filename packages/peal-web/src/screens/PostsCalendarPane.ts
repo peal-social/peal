@@ -854,8 +854,10 @@ export const PostsCalendarPane = Html.component({
             variant: "danger",
             role: "alert",
             class:
-              "mx-2 mt-1.5 items-center gap-1.5 rounded-control border-0 py-1.5 text-xs [&_svg]:mt-0 [&_svg]:size-3.5",
-          }).children(icon(h, AlertCircle, { class: "size-3.5 shrink-0" }), loadMoreAlert),
+              "mx-2 mt-1.5 items-center gap-1.5 rounded-control border-0 py-1.5 text-xs [&>svg]:mt-0",
+          })
+            .key("calendar-load-more-alert")
+            .children(icon(h, AlertCircle, { class: "size-3.5 shrink-0" }), loadMoreAlert),
       listLoadingInitial
         ? h.div
             .attrs({ role: "status", "aria-live": "polite" })

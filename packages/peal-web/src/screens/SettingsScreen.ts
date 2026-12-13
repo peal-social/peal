@@ -1234,7 +1234,7 @@ const SettingsMembersTab = Html.component({
                         : undefined,
                     ),
                 ),
-                h.div.class("flex flex-wrap shrink-0 items-center gap-2").children(
+                h.div.class("flex max-w-full shrink-0 flex-wrap items-center gap-2").children(
                   renderRoleSelect({
                     selectKey: `member:${rawUserId}`,
                     value: memberRole,
@@ -1450,23 +1450,25 @@ const SettingsKeysTab = Html.component({
             variant: "info",
             role: "none",
             class: "flex-col items-stretch gap-2 rounded-canvas border border-brand p-4 text-xs",
-          }).children(
-            h.span
-              .attrs({ role: "status", "aria-live": "polite" })
-              .class("font-medium text-brand-soft-foreground")
-              .children(t("settings.keys.secretBanner")),
-            h.code
-              .class(
-                "break-all rounded-control bg-canvas px-2.5 py-1.5 font-mono text-xs text-ink-primary",
-              )
-              .children(Redacted.value(model.revealedKeySecret)),
-            Button(h, {
-              variant: "pill",
-              size: "pill",
-              class: "self-start text-ink-primary",
-              onPress: KeysTabMsg.DismissedKeySecret(),
-            }).children(t("settings.keys.dismissSecret")),
-          ),
+          })
+            .key("revealed-key-secret")
+            .children(
+              h.span
+                .attrs({ role: "status", "aria-live": "polite" })
+                .class("font-medium text-brand-soft-foreground")
+                .children(t("settings.keys.secretBanner")),
+              h.code
+                .class(
+                  "break-all rounded-control bg-canvas px-2.5 py-1.5 font-mono text-xs text-ink-primary",
+                )
+                .children(Redacted.value(model.revealedKeySecret)),
+              Button(h, {
+                variant: "pill",
+                size: "pill",
+                class: "self-start text-ink-primary",
+                onPress: KeysTabMsg.DismissedKeySecret(),
+              }).children(t("settings.keys.dismissSecret")),
+            ),
       forbidden
         ? undefined
         : settingsCard(
@@ -1746,23 +1748,25 @@ const SettingsWebhooksTab = Html.component({
             variant: "info",
             role: "none",
             class: "flex-col items-stretch gap-2 rounded-canvas border border-brand p-4 text-xs",
-          }).children(
-            h.span
-              .attrs({ role: "status", "aria-live": "polite" })
-              .class("font-medium text-brand-soft-foreground")
-              .children(t("settings.webhooks.secretBanner")),
-            h.code
-              .class(
-                "break-all rounded-control bg-canvas px-2.5 py-1.5 font-mono text-xs text-ink-primary",
-              )
-              .children(Redacted.value(model.revealedWebhookSecret)),
-            Button(h, {
-              variant: "pill",
-              size: "pill",
-              class: "self-start text-ink-primary",
-              onPress: WebhooksTabMsg.DismissedWebhookSecret(),
-            }).children(t("settings.keys.dismissSecret")),
-          ),
+          })
+            .key("revealed-webhook-secret")
+            .children(
+              h.span
+                .attrs({ role: "status", "aria-live": "polite" })
+                .class("font-medium text-brand-soft-foreground")
+                .children(t("settings.webhooks.secretBanner")),
+              h.code
+                .class(
+                  "break-all rounded-control bg-canvas px-2.5 py-1.5 font-mono text-xs text-ink-primary",
+                )
+                .children(Redacted.value(model.revealedWebhookSecret)),
+              Button(h, {
+                variant: "pill",
+                size: "pill",
+                class: "self-start text-ink-primary",
+                onPress: WebhooksTabMsg.DismissedWebhookSecret(),
+              }).children(t("settings.keys.dismissSecret")),
+            ),
       forbidden
         ? undefined
         : settingsCard(

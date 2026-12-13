@@ -22,6 +22,7 @@ import {
   AccordionRoot,
   AccordionTrigger,
   Alert,
+  AlertBanner,
   AlertDescription,
   AlertDialog,
   AlertDialogAction,
@@ -1653,6 +1654,80 @@ describe("peal-web complete UI kit behavioral contracts", () => {
         // Alert with role="none" omits live-region role on the outer box so secret tokens stay outside role="status"
         yield* play.expect(Locator.testId("secret-box")).toHaveAttribute("role", false);
         yield* play.expect(HtmlLocator.role("status")).toHaveText("Copy your secret now.");
+      }).pipe(Effect.provide(TestHost.layer())),
+  );
+
+  it.effect(
+    "keys AlertBanner so mounting and dismissing errors never remounts trailing unkeyed sibling subtrees",
+    () =>
+      Effect.gen(function* () {
+        let childInits = 0;
+
+        const ChildMsg = UiSchema.TaggedEnum({
+          UpdatedDraft: { value: Schema.String },
+        });
+        const StatefulChild = Html.component({
+          name: "StatefulDraftChild",
+          model: Schema.Struct({ draft: Schema.String }),
+          message: ChildMsg,
+        }).make({
+          init: () => {
+            childInits += 1;
+            return { draft: "" };
+          },
+          update: {
+            UpdatedDraft: ($, { value }) => $.evolve({ draft: value }),
+          },
+          view: (h, model) =>
+            Input(h, {
+              element: h.input.attr("aria-label", "Unsaved draft"),
+              props: { value: model.draft },
+              onUpdate: ({ value }) => ChildMsg.UpdatedDraft({ value }),
+            }),
+        });
+
+        const ParentMsg = UiSchema.TaggedEnum({
+          ShowError: {},
+          DismissError: {},
+        });
+        const Parent = Html.component({
+          name: "AlertBannerSiblingHarness",
+          model: Schema.Struct({ error: Schema.NullOr(Schema.String) }),
+          message: ParentMsg,
+        }).make({
+          init: () => ({ error: null }),
+          update: {
+            ShowError: ($) => $.evolve({ error: "Save failed." }),
+            DismissError: ($) => $.evolve({ error: null }),
+          },
+          view: (h, model) =>
+            h.div.children(
+              Button(h, { onPress: ParentMsg.ShowError() }).children("Trigger error"),
+              AlertBanner(h, {
+                message: model.error,
+                onDismiss: ParentMsg.DismissError(),
+              }),
+              // Deliberately unkeyed sibling <div> matching screen body layouts
+              h.div.children(StatefulChild(h, { key: "draft-child" })),
+            ),
+        });
+
+        const play = yield* HtmlPlay.make(Parent, {});
+        const draftInput = HtmlLocator.role("textbox", { name: "Unsaved draft" });
+        yield* play.type(draftInput, "Keep this draft");
+        expect(childInits).toBe(1);
+
+        // Showing AlertBanner must not remount the trailing unkeyed <div> or wipe unsaved child state
+        yield* play.click(HtmlLocator.role("button", { name: "Trigger error" }));
+        yield* play.expect(HtmlLocator.role("alert")).toHaveText("Save failed.");
+        yield* play.expect(draftInput).toHaveValue("Keep this draft");
+        expect(childInits).toBe(1);
+
+        // Dismissing AlertBanner must likewise preserve the trailing subtree
+        yield* play.click(HtmlLocator.role("button", { name: "Dismiss error" }));
+        yield* play.expect(HtmlLocator.role("alert")).toHaveCount(0);
+        yield* play.expect(draftInput).toHaveValue("Keep this draft");
+        expect(childInits).toBe(1);
       }).pipe(Effect.provide(TestHost.layer())),
   );
 
