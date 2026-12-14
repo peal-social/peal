@@ -273,6 +273,8 @@ const BlogsScreenModel = Schema.Struct({
   filterOpen: Schema.Boolean,
   displayOpen: Schema.Boolean,
   newArticleOpen: Schema.Boolean,
+  newArticleSeq: Schema.Int,
+  documentArticleId: Schema.NullOr(ArticleId),
   errorBanner: Schema.NullOr(Schema.String),
   handledDenial: Schema.NullOr(DenialTagSchema),
 });
@@ -306,6 +308,8 @@ const BlogsScreenMsg = UiSchema.TaggedEnum({
   ClosedInspector: {},
   OpenedNewArticle: {},
   ClosedNewArticle: {},
+  OpenedDocument: { articleId: ArticleId },
+  ClosedDocument: {},
   CreatedArticle: { articleId: ArticleId },
   DeletedArticleFromInspector: { articleId: ArticleId },
   TriggeredRowContextAction: { id: Schema.String, action: Schema.String },
@@ -374,6 +378,8 @@ export const BlogsScreen = Html.component({
     filterOpen: false,
     displayOpen: false,
     newArticleOpen: false,
+    newArticleSeq: 0,
+    documentArticleId: null,
     errorBanner: null,
     handledDenial: null,
   }),
@@ -418,6 +424,8 @@ export const BlogsScreen = Html.component({
     filterOpen: false,
     displayOpen: false,
     newArticleOpen: false,
+    newArticleSeq: 0,
+    documentArticleId: null,
     errorBanner: null,
     handledDenial: null,
   }),
@@ -594,9 +602,24 @@ export const BlogsScreen = Html.component({
     ClosedInspector: ($) => $.evolve({ inspectorOpen: false }),
 
     OpenedNewArticle: ($) =>
-      $.evolve({ newArticleOpen: true, filterOpen: false, displayOpen: false }),
+      $.evolve({
+        newArticleOpen: true,
+        newArticleSeq: (seq) => seq + 1,
+        filterOpen: false,
+        displayOpen: false,
+      }),
 
     ClosedNewArticle: ($) => $.evolve({ newArticleOpen: false }),
+
+    OpenedDocument: ($, { articleId }) =>
+      $.evolve({
+        documentArticleId: articleId,
+        activeId: articleId,
+        filterOpen: false,
+        displayOpen: false,
+      }),
+
+    ClosedDocument: ($) => $.evolve({ documentArticleId: null }),
 
     CreatedArticle: ($, { articleId }) =>
       $.evolve({
@@ -607,6 +630,8 @@ export const BlogsScreen = Html.component({
 
     DeletedArticleFromInspector: ($, { articleId }) =>
       $.evolve({
+        documentArticleId:
+          $.model.documentArticleId === articleId ? null : $.model.documentArticleId,
         inspectorOpen: $.model.activeId === articleId ? false : $.model.inspectorOpen,
         activeId: $.model.activeId === articleId ? null : $.model.activeId,
         selectedIds: $.model.selectedIds.filter((id) => id !== articleId),
@@ -966,6 +991,32 @@ export const BlogsScreen = Html.component({
             .children(icon(h, X, { class: "size-3" })),
       );
 
+    if (model.documentArticleId !== null) {
+      const docRow = allArticles.find((row) => row.articleId === model.documentArticleId);
+      const docSiteLabel =
+        docRow !== undefined
+          ? (siteLabels.get(docRow.socialAccountId) ?? platformMeta[docRow.platform].label)
+          : t("blogs.title");
+      return h.div.class("flex min-h-0 flex-1 flex-col overflow-hidden").children(
+        ArticleInspector(h, {
+          key: `article-document-${model.documentArticleId}`,
+          props: {
+            workspaceId: h.props.workspaceId,
+            articleId: model.documentArticleId,
+            siteLabel: docSiteLabel,
+            layout: "document",
+          },
+          onEmit: {
+            Deleted: ({ articleId }) => BlogsScreenMsg.DeletedArticleFromInspector({ articleId }),
+            WorkspaceRevoked: ({ workspaceId }) =>
+              BlogsScreenMsg.WorkspaceRevokedFromChild({ workspaceId }),
+            RequestedExpandDocument: () => undefined,
+            RequestedCloseDocument: () => BlogsScreenMsg.ClosedDocument(),
+          },
+        }),
+      );
+    }
+
     return h.div.class("flex min-h-0 flex-1 flex-col overflow-hidden").children(
       CollectionHeader(h, {
         title: t("blogs.title"),
@@ -1106,12 +1157,16 @@ export const BlogsScreen = Html.component({
                       siteLabel:
                         siteLabels.get(inspectedRow.socialAccountId) ??
                         platformMeta[inspectedRow.platform].label,
+                      layout: "inspector",
                     },
                     onEmit: {
                       Deleted: ({ articleId }) =>
                         BlogsScreenMsg.DeletedArticleFromInspector({ articleId }),
                       WorkspaceRevoked: ({ workspaceId }) =>
                         BlogsScreenMsg.WorkspaceRevokedFromChild({ workspaceId }),
+                      RequestedExpandDocument: ({ articleId }) =>
+                        BlogsScreenMsg.OpenedDocument({ articleId }),
+                      RequestedCloseDocument: () => undefined,
                     },
                   })
                 : h.p
@@ -1125,6 +1180,7 @@ export const BlogsScreen = Html.component({
         key: "blogs-new-article-dialog",
         props: {
           open: model.newArticleOpen,
+          openSeq: model.newArticleSeq,
           workspace: h.props.workspace,
           workspaceId: h.props.workspaceId,
           sites: siteOptions,

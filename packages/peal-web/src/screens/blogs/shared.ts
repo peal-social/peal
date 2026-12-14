@@ -276,7 +276,8 @@ export const markdownToBody = (markdown: string): Body => {
 export const buildArticleContent = (input: {
   readonly title: string;
   readonly excerpt: string;
-  readonly bodyMarkdown: string;
+  readonly body?: Body | undefined;
+  readonly bodyMarkdown?: string | undefined;
   readonly tagsRaw: string;
   readonly categoriesRaw: string;
   readonly siteStatus: SiteStatus;
@@ -288,7 +289,7 @@ export const buildArticleContent = (input: {
     input.siteStatus === "future" && !rules.takesFuture ? "publish" : input.siteStatus;
   return {
     title: input.title.trim(),
-    body: markdownToBody(input.bodyMarkdown),
+    body: input.body ?? markdownToBody(input.bodyMarkdown ?? ""),
     excerpt: trimmedExcerpt.length > 0 ? trimmedExcerpt : null,
     tags: parseTermList(input.tagsRaw),
     categories: rules.maxCategories > 0 ? parseTermList(input.categoriesRaw) : [],

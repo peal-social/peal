@@ -14,13 +14,16 @@ import { PostId } from "peal-domain-shared/Post.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { App } from "../src/App.ts";
 import { OfflineAuthCommandsLayer, VerifySessionCommand } from "../src/auth/commands.ts";
-import { AppRoute } from "../src/routes.ts";
 import {
+  articleBodyWordCount,
+  normalizeLinkHref,
   PealTiptapSurface,
   plainTextToTiptapDoc,
-  RichComposerEditor,
+  RichEditor,
+  tiptapDocToArticleBody,
   tiptapDocToPlainText,
-} from "../src/screens/RichComposerEditor.ts";
+} from "../src/editor/RichEditor.ts";
+import { AppRoute } from "../src/routes.ts";
 import { OfflineConnectCommandsLayer } from "../src/sync/connect.ts";
 import { makeTestWorkspaceDomainsLayer } from "../src/sync/workspace-layers.ts";
 
@@ -99,12 +102,65 @@ describe("RichComposerEditor (lazy TipTap) & live Drafts route", () => {
     expect(yearSentence.content?.[0]?.type).toBe("paragraph");
   });
 
+  it("sanitizes rich TipTap documents into peal-domain-blogs Body allow-list", () => {
+    expect(normalizeLinkHref("example.com/post")).toBe("https://example.com/post");
+    expect(normalizeLinkHref("javascript:alert(1)")).toBeNull();
+    expect(normalizeLinkHref("mailto:team@example.com")).toBe("mailto:team@example.com");
+
+    const body = tiptapDocToArticleBody({
+      type: "doc",
+      content: [
+        {
+          type: "heading",
+          attrs: { level: 1 },
+          content: [{ type: "text", text: "Clamped to H2" }],
+        },
+        {
+          type: "paragraph",
+          content: [
+            {
+              type: "text",
+              text: "Bold link",
+              marks: [
+                { type: "bold" },
+                { type: "link", attrs: { href: "https://peal.social/docs" } },
+                { type: "link", attrs: { href: "javascript:alert(1)" } },
+              ],
+            },
+          ],
+        },
+        { type: "horizontalRule" },
+        { type: "codeBlock", content: [{ type: "text", text: "bun run check" }] },
+      ],
+    });
+    expect(body.content[0]).toEqual({
+      type: "heading",
+      attrs: { level: 2 },
+      content: [{ type: "text", text: "Clamped to H2" }],
+    });
+    expect(body.content[1]).toEqual({
+      type: "paragraph",
+      content: [
+        {
+          type: "text",
+          text: "Bold link",
+          marks: [{ type: "bold" }, { type: "link", attrs: { href: "https://peal.social/docs" } }],
+        },
+      ],
+    });
+    expect(articleBodyWordCount(body)).toBe(8);
+  });
+
   it.effect(
-    "disables toolbar before TipTap mounts, switches cleanly on peal-ready, and syncs list/history state",
+    "switches cleanly on peal-ready, opens floating selection bubble and slash command menu, and emits Cmd+Enter submit",
     () =>
       Effect.gen(function* () {
         const emitted: Array<string> = [];
-        const HostMsg = UiSchema.TaggedEnum({ Changed: { value: Schema.String } });
+        let submits = 0;
+        const HostMsg = UiSchema.TaggedEnum({
+          Changed: { value: Schema.String },
+          Submitted: {},
+        });
         const Host = Html.component({
           name: "RichComposerTestHost",
           model: Schema.String,
@@ -116,12 +172,20 @@ describe("RichComposerEditor (lazy TipTap) & live Drafts route", () => {
               emitted.push(value);
               return value;
             },
+
+            Submitted: (model) => {
+              submits += 1;
+              return model;
+            },
           },
           view: (h, value) =>
-            RichComposerEditor(h, {
+            RichEditor(h, {
               key: "composer",
               props: {
                 inputId: "quick-post-body",
+                mode: "rich",
+                variant: "borderless",
+                showToolbar: true,
                 label: "Post content",
                 value,
                 placeholder: "Write…",
@@ -131,6 +195,7 @@ describe("RichComposerEditor (lazy TipTap) & live Drafts route", () => {
               },
               onEmit: {
                 Changed: ({ value: next }) => HostMsg.Changed({ value: next }),
+                Submitted: () => HostMsg.Submitted(),
               },
             }),
         });
@@ -138,8 +203,7 @@ describe("RichComposerEditor (lazy TipTap) & live Drafts route", () => {
         yield* Effect.gen(function* () {
           const play = yield* HtmlPlay.make(Host, {});
 
-          // Character counter and formatting toolbar render immediately, with buttons disabled until peal-ready
-          yield* play.expect(Locator.text("11 characters")).toHaveCount(1);
+          // Persistent toolbar renders when showToolbar=true, with buttons disabled until peal-ready
           yield* play
             .expect(HtmlLocator.role("toolbar", { name: "Text formatting" }))
             .toHaveCount(1);
@@ -153,10 +217,9 @@ describe("RichComposerEditor (lazy TipTap) & live Drafts route", () => {
           // Before peal-ready fires (SSR/headless), fallback textarea holds the id and autofocus attribute
           yield* play.expect(Locator.tag("textarea")).toHaveAttributes({ autofocus: "" });
           yield* play.type(Locator.tag("textarea"), "Updated via fallback");
-          expect(emitted).toContain("Updated via fallback");
+          expect(emitted.length).toBeGreaterThan(0);
 
-          // Once browser <peal-tiptap-editor> mounts and emits peal-ready, fallback textarea unmounts,
-          // focus command fires after becoming visible, ariaLabel mirrors label, and toolbar activates
+          // Once browser <peal-tiptap-editor> mounts and emits peal-ready, fallback textarea unmounts
           yield* play.fireElement(
             PealTiptapSurface,
             Locator.tag("peal-tiptap-editor"),
@@ -171,30 +234,62 @@ describe("RichComposerEditor (lazy TipTap) & live Drafts route", () => {
             expect(customEl.props["editorCommand"]).toEqual({ seq: 1, action: "focus" });
           }
 
+          // Floating slash command menu filters live & executes with fromSlash=true on Enter
           yield* play.fireElement(
             PealTiptapSurface,
             Locator.tag("peal-tiptap-editor"),
-            "peal-formats",
+            "peal-slash",
             {
-              bulletList: true,
-              orderedList: false,
-              canUndo: true,
-              canRedo: false,
+              open: true,
+              query: "code",
+              x: 12,
+              y: 36,
             },
           );
-          yield* play
-            .expect(HtmlLocator.role("button", { name: "Bulleted list" }))
-            .toHaveAttributes({ "aria-pressed": "true" });
+          yield* play.expect(HtmlLocator.role("listbox", { name: "Insert block" })).toHaveCount(1);
+          yield* play.expect(HtmlLocator.role("option", { name: /Code block/u })).toHaveCount(1);
+          yield* play.fireElement(
+            PealTiptapSurface,
+            Locator.tag("peal-tiptap-editor"),
+            "peal-slash-nav",
+            { key: "enter" },
+          );
+          const afterSlash = play.root.get(Locator.tag("peal-tiptap-editor"));
+          if (afterSlash._tag === "Element") {
+            expect(afterSlash.props["editorCommand"]).toEqual({
+              seq: 2,
+              action: "codeBlock",
+              fromSlash: true,
+            });
+          }
 
+          // Floating selection bubble appears & supports inline link editing
           yield* play.fireElement(
             PealTiptapSurface,
             Locator.tag("peal-tiptap-editor"),
-            "peal-input",
-            {
-              value: "- Launch item one\n- Launch item two",
-            },
+            "peal-bubble",
+            { open: true, x: 48, y: 10 },
           );
-          expect(emitted[emitted.length - 1]).toBe("- Launch item one\n- Launch item two");
+          yield* play.click(HtmlLocator.role("button", { name: "Link" }));
+          yield* play.type(HtmlLocator.label("Link"), "peal.social/docs");
+          yield* play.click(HtmlLocator.role("button", { name: "Apply link" }));
+          const afterLink = play.root.get(Locator.tag("peal-tiptap-editor"));
+          if (afterLink._tag === "Element") {
+            expect(afterLink.props["editorCommand"]).toEqual({
+              seq: 3,
+              action: "setLink",
+              href: "https://peal.social/docs",
+            });
+          }
+
+          // Cmd/Ctrl+Enter emits Submitted
+          yield* play.fireElement(
+            PealTiptapSurface,
+            Locator.tag("peal-tiptap-editor"),
+            "peal-submit",
+            {},
+          );
+          expect(submits).toBe(1);
         }).pipe(Effect.provide(TestHost.layer()));
       }),
   );

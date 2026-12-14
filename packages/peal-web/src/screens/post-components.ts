@@ -5,9 +5,9 @@ import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import { Command, Component, UiSchema } from "effect/ui";
+import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Check, Clock, Trash2, X } from "lucide";
+import { Check, Clock, Trash2 } from "lucide";
 import { RequestId } from "peal-domain-publishing/Approval/Request.id";
 import { type Listed, type PostRow } from "peal-domain-publishing/Post/PostIndex";
 import type { PostState, Written } from "peal-domain-publishing/Post/PostState";
@@ -22,6 +22,8 @@ import type { Entry as RosterEntry } from "peal-domain-social-accounts/Account/R
 import { Platform } from "peal-domain-social-accounts/Platform";
 import type { CollectionIcon } from "#collection/icons";
 import { parseFilters, type FacetSpec, type FilterRule } from "#collection/model";
+import { ComposerDialogShell } from "#editor/ComposerDialogShell";
+import { LazyRichEditor } from "#editor/lazy";
 import { ChannelMark } from "#lib/brand-logos";
 import { pad2 } from "#lib/calendar";
 import { cn } from "#lib/cn";
@@ -39,16 +41,6 @@ import {
 import { Alert } from "#ui/alert";
 import { Badge, BadgeDot } from "#ui/badge";
 import { Button } from "#ui/button";
-import {
-  Dialog,
-  DialogBackdrop,
-  DialogDescription,
-  DialogFooter,
-  DialogPopup,
-  DialogPortal,
-  DialogTitle,
-  DialogViewport,
-} from "#ui/dialog";
 import { Input } from "#ui/input";
 import { Separator } from "#ui/separator";
 import { Switch } from "#ui/switch";
@@ -166,6 +158,13 @@ export const detectBrowserTimeZone = (): TimeZone => {
   return TimeZone.make("UTC");
 };
 
+const BLOG_ONLY_PLATFORMS: ReadonlySet<string> = new Set([
+  "wordpress",
+  "wordpressCom",
+  "devto",
+  "hashnode",
+]);
+
 export const activeChannelsOfRoster = (
   roster: Readonly<Record<string, RosterEntry>>,
 ): ReadonlyArray<{
@@ -175,7 +174,12 @@ export const activeChannelsOfRoster = (
   readonly platform: Platform | null;
 }> =>
   Object.entries(roster)
-    .filter(([, entry]) => entry.status !== "disabled" && entry.status !== "pending")
+    .filter(
+      ([, entry]) =>
+        entry.status !== "disabled" &&
+        entry.status !== "pending" &&
+        !BLOG_ONLY_PLATFORMS.has(entry.platform),
+    )
     .map(([id]) => {
       const summary = channelSummaryOf(id, roster);
       return {
@@ -391,6 +395,7 @@ const QuickPostDialogProps = Schema.Struct({
 
 const QuickPostDialogModel = Schema.Struct({
   body: Schema.String,
+  expanded: Schema.Boolean,
   selectedChannelIds: Schema.Array(SocialAccountId),
   scheduleEnabled: Schema.Boolean,
   scheduleAt: Schema.String,
@@ -404,6 +409,7 @@ const QuickPostDialogModel = Schema.Struct({
 
 const QuickPostDialogMsg = UiSchema.TaggedEnum({
   Closed: {},
+  ToggledExpand: {},
   BodyChanged: { value: Schema.String },
   ToggledChannel: { id: SocialAccountId },
   ToggledSchedule: {},
@@ -449,6 +455,7 @@ const emptyQuickPostState = (
     options.canSchedule === true;
   return {
     body: "",
+    expanded: false,
     selectedChannelIds: [] as Array<SocialAccountId>,
     scheduleEnabled: hasPreset,
     scheduleAt: hasPreset ? options.defaultScheduleAt! : "",
@@ -461,14 +468,10 @@ const emptyQuickPostState = (
   };
 };
 
-const LazyRichComposerEditor = Component.lazy("RichComposerEditor", () =>
-  import("#screens/RichComposerEditor").then((module) => module.RichComposerEditor),
-);
-
 /**
  * Shared quick-composer dialog used by `PostsScreen` (List, Board, and Calendar views)
  * (optionally pre-filled with a civil date+time slot when opened from a day cell).
- * Loads TipTap lazily via `Component.lazy` only when the dialog opens.
+ * Built on the shared `ComposerDialogShell` + lazy-loaded `RichEditor`.
  */
 export const QuickPostDialog = Html.component({
   name: "QuickPostDialog",
@@ -486,6 +489,8 @@ export const QuickPostDialog = Html.component({
   update: {
     Closed: ($) =>
       $.set(emptyQuickPostState($.model.timeZone)).emit(QuickPostDialogEvents.RequestedClose()),
+
+    ToggledExpand: ($) => $.evolve({ expanded: (expanded) => !expanded }),
 
     BodyChanged: ($, { value }) => $.evolve({ body: value, error: null, errorField: null }),
 
@@ -773,196 +778,178 @@ export const QuickPostDialog = Html.component({
     const scheduleInvalid = model.error !== null && model.errorField === "schedule";
     const hasChannels = h.props.channels.length > 0;
 
-    return Dialog(h, {
+    return ComposerDialogShell(h, {
       key: `quick-post-dialog-${h.props.openSeq}`,
-      props: { open: h.props.open },
-      onEmit: {
-        RequestedOpen: () => undefined,
-        RequestedClose: () => (model.submitting ? undefined : QuickPostDialogMsg.Closed()),
-        Settled: () => undefined,
+      props: {
+        open: h.props.open,
+        openSeq: Math.trunc(h.props.openSeq),
+        expanded: model.expanded,
+        busy: model.submitting,
+        kind: "post",
+        title: t("posts.composer.title"),
       },
-      view: (dialog) =>
-        DialogPortal(h, dialog)?.children(
-          DialogBackdrop(h, dialog),
-          DialogViewport(h, dialog).children(
-            DialogPopup(h, dialog).children(
-              h.div.class("flex items-start justify-between gap-2").children(
-                h.div.children(
-                  DialogTitle(h, dialog).children(t("posts.composer.title")),
-                  DialogDescription(h, dialog).children(t("posts.composer.description")),
-                ),
-                Button(h, {
-                  variant: "pill-ghost",
-                  size: "icon-xs",
-                  props: { disabled: model.submitting },
-                  onPress: QuickPostDialogMsg.Closed(),
-                })
-                  .attr("aria-label", t("common.close"))
-                  .children(icon(h, X, { class: "size-3.5" })),
-              ),
-              h.form
-                .attrs({ novalidate: "" })
-                .class("mt-4 flex flex-col gap-3.5")
-                .on("submit", QuickPostDialogMsg.Submitted(), { preventDefault: true })
-                .children(
-                  LazyRichComposerEditor(h, {
-                    key: `rich-composer-${h.props.openSeq}`,
-                    props: {
-                      inputId: "quick-post-body",
-                      label: t("posts.composer.bodyLabel"),
-                      value: model.body,
-                      placeholder: t("posts.composer.bodyPlaceholder"),
-                      disabled: model.submitting,
-                      invalid: bodyInvalid,
-                      autofocus: true,
-                      ...(bodyInvalid ? { describedBy: "quick-post-error" } : {}),
-                    },
-                    onEmit: {
-                      Changed: ({ value }) => QuickPostDialogMsg.BodyChanged({ value }),
-                    },
-                    fallback: () =>
-                      h.div.class("flex flex-col gap-1.5").children(
-                        h.label
-                          .attrs({ for: "quick-post-body" })
-                          .class("text-xs font-medium text-ink-secondary")
-                          .children(t("posts.composer.bodyLabel")),
-                        dialog.initialFocus(
-                          Textarea(h, {
-                            value: model.body,
-                            rows: 4,
-                            placeholder: t("posts.composer.bodyPlaceholder"),
-                            disabled: model.submitting,
-                            invalid: bodyInvalid,
-                            onUpdate: ({ value }) => QuickPostDialogMsg.BodyChanged({ value }),
-                            class: "min-h-[146px]",
-                          }).attrs({
-                            id: "quick-post-body",
-                            "aria-describedby": bodyInvalid ? "quick-post-error" : undefined,
-                          }),
-                        ),
-                      ),
-                  }),
-                  h.div.class("flex flex-col gap-1.5").children(
-                    h.span
-                      .id("quick-post-channels-label")
-                      .class("text-xs font-medium text-ink-secondary")
-                      .children(t("posts.composer.channelsLabel")),
-                    !hasChannels
-                      ? h.p
-                          .class("m-0 text-xs text-ink-tertiary")
-                          .children(t("posts.composer.noChannels"))
-                      : h.div
-                          .attrs({
-                            role: "group",
-                            "aria-labelledby": "quick-post-channels-label",
-                            "aria-describedby": channelsInvalid ? "quick-post-error" : undefined,
-                          })
-                          .class("flex flex-wrap gap-1.5")
-                          .children(
-                            ...h.props.channels.map((channel) => {
-                              const selected = model.selectedChannelIds.includes(channel.id);
-                              return h.button
-                                .key(`composer-channel-${channel.id}`)
-                                .attrs({
-                                  type: "button",
-                                  "aria-pressed": selected ? "true" : "false",
-                                  disabled: model.submitting ? "" : undefined,
-                                })
-                                .class(
-                                  cn(
-                                    "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full px-2.5 " +
-                                      "text-xs font-medium transition-[background-color,box-shadow,color] duration-120 " +
-                                      "disabled:cursor-not-allowed disabled:opacity-50",
-                                    selected
-                                      ? "bg-surface-tab-active text-ink-primary shadow-pill-ring-active"
-                                      : "bg-surface-control text-ink-secondary shadow-pill-ring hover:bg-surface-active hover:text-ink-primary",
-                                  ),
-                                )
-                                .on("click", QuickPostDialogMsg.ToggledChannel({ id: channel.id }))
-                                .children(
-                                  ChannelMark(h, channel),
-                                  h.span.class("max-w-[160px] truncate").children(channel.label),
-                                  selected && icon(h, Check, { class: "size-3 text-brand" }),
-                                );
-                            }),
-                          ),
-                  ),
-                  h.div.class("flex flex-col gap-2").children(
-                    h.div.class("flex w-fit items-center gap-2 py-1").children(
-                      Switch(h, {
-                        size: "sm",
-                        element: h.button.id("quick-post-schedule-toggle"),
-                        props: {
-                          checked: model.scheduleEnabled,
-                          disabled: model.submitting || (!model.scheduleEnabled && !hasChannels),
-                        },
-                        onToggle: () => QuickPostDialogMsg.ToggledSchedule(),
-                      }),
-                      h.label
-                        .attrs({ for: "quick-post-schedule-toggle" })
-                        .class(
-                          cn(
-                            "text-ink-secondary inline-flex items-center gap-1.5 text-xs font-medium select-none",
-                            model.submitting || (!model.scheduleEnabled && !hasChannels)
-                              ? "cursor-not-allowed opacity-45"
-                              : "hover:text-ink-primary cursor-pointer",
-                          ),
-                        )
-                        .children(
-                          icon(h, Clock, { class: "size-3.5 text-ink-tertiary" }),
-                          t("posts.composer.scheduleToggle"),
-                        ),
-                    ),
-                    model.scheduleEnabled &&
-                      h.div.class("flex flex-col gap-1").children(
-                        h.label
-                          .attrs({ for: "quick-post-schedule-at" })
-                          .class("text-xs font-medium text-ink-secondary")
-                          .children(t("posts.composer.scheduleAtLabel")),
-                        Input(h, {
-                          element: h.input.attrs({
-                            id: "quick-post-schedule-at",
-                            type: "datetime-local",
-                            "aria-invalid": scheduleInvalid ? "true" : undefined,
-                            "aria-describedby": scheduleInvalid ? "quick-post-error" : undefined,
-                          }),
-                          props: { value: model.scheduleAt, disabled: model.submitting },
-                          onUpdate: ({ value }) => QuickPostDialogMsg.ScheduleAtChanged({ value }),
-                          class: "tabular-nums",
-                        }),
-                      ),
-                  ),
-                  model.error !== null &&
-                    Alert(h, {
-                      variant: "danger",
-                      role: "alert",
-                      class: "rounded-control border-0 px-3 py-2 text-xs break-words",
+      onEmit: {
+        RequestedClose: () => QuickPostDialogMsg.Closed(),
+        ToggledExpand: () => QuickPostDialogMsg.ToggledExpand(),
+      },
+      slots: {
+        body: h.div.class("flex flex-1 flex-col gap-3").children(
+          LazyRichEditor(h, {
+            key: `rich-composer-${h.props.openSeq}`,
+            props: {
+              inputId: "quick-post-body",
+              mode: "plain",
+              variant: "borderless",
+              label: t("posts.composer.bodyLabel"),
+              value: model.body,
+              placeholder: t("posts.composer.bodyPlaceholder"),
+              disabled: model.submitting,
+              invalid: bodyInvalid,
+              autofocus: true,
+              minHeightClass: model.expanded ? "min-h-[340px]" : "min-h-[120px]",
+              ...(bodyInvalid ? { describedBy: "quick-post-error" } : {}),
+            },
+            onEmit: {
+              Changed: ({ value }) => QuickPostDialogMsg.BodyChanged({ value }),
+              Submitted: () => QuickPostDialogMsg.Submitted(),
+            },
+            fallback: () =>
+              Textarea(h, {
+                variant: "embedded",
+                value: model.body,
+                rows: model.expanded ? 10 : 4,
+                placeholder: t("posts.composer.bodyPlaceholder"),
+                label: t("posts.composer.bodyLabel"),
+                disabled: model.submitting,
+                invalid: bodyInvalid,
+                onUpdate: ({ value }) => QuickPostDialogMsg.BodyChanged({ value }),
+                class: "min-h-[120px] border-0 bg-transparent px-0 text-[15px] leading-[24px]",
+              }).attrs({
+                id: "quick-post-body",
+                name: "quick-post-body",
+                autofocus: "",
+                "aria-describedby": bodyInvalid ? "quick-post-error" : undefined,
+              }),
+          }),
+          model.error !== null &&
+            Alert(h, {
+              variant: "danger",
+              role: "alert",
+              class: "rounded-control border-0 px-3 py-2 text-xs break-words",
+            })
+              .key("quick-post-error")
+              .id("quick-post-error")
+              .children(model.error),
+        ),
+        properties: h.div
+          .attrs({
+            role: "group",
+            "aria-label": t("posts.composer.channelsLabel"),
+            "aria-describedby": channelsInvalid ? "quick-post-error" : undefined,
+          })
+          .class("flex flex-wrap items-center gap-1.5")
+          .children(
+            ...(!hasChannels
+              ? [h.span.class("text-xs text-ink-tertiary").children(t("posts.composer.noChannels"))]
+              : h.props.channels.map((channel) => {
+                  const selected = model.selectedChannelIds.includes(channel.id);
+                  return h.button
+                    .key(`composer-channel-${channel.id}`)
+                    .attrs({
+                      type: "button",
+                      "aria-pressed": selected ? "true" : "false",
+                      disabled: model.submitting ? "" : undefined,
                     })
-                      .key("quick-post-error")
-                      .id("quick-post-error")
-                      .children(model.error),
-                  DialogFooter(h).children(
-                    Button(h, {
-                      variant: "secondary",
-                      size: "sm",
-                      props: { disabled: model.submitting },
-                      onPress: QuickPostDialogMsg.Closed(),
-                    }).children(t("common.cancel")),
-                    Button(h, {
-                      variant: "default",
-                      size: "sm",
-                      loading: model.submitting,
-                      props: { type: "submit" },
-                    }).children(
-                      model.scheduleEnabled
-                        ? t("posts.composer.scheduleButton")
-                        : t("posts.composer.saveDraft"),
-                    ),
-                  ),
+                    .class(
+                      cn(
+                        "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full px-2.5 " +
+                          "text-xs font-medium transition-[background-color,box-shadow,color] duration-120 " +
+                          "disabled:cursor-not-allowed disabled:opacity-50",
+                        selected
+                          ? "bg-surface-tab-active text-ink-primary shadow-pill-ring-active"
+                          : "bg-surface-control text-ink-secondary shadow-pill-ring hover:bg-surface-active hover:text-ink-primary",
+                      ),
+                    )
+                    .on("click", QuickPostDialogMsg.ToggledChannel({ id: channel.id }))
+                    .children(
+                      ChannelMark(h, channel),
+                      h.span.class("max-w-[140px] truncate").children(channel.label),
+                      selected && icon(h, Check, { class: "size-3 text-brand" }),
+                    );
+                })),
+            h.div
+              .key("quick-post-schedule-pill")
+              .class(
+                cn(
+                  "inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium " +
+                    "transition-[background-color,box-shadow,color] duration-120",
+                  model.scheduleEnabled
+                    ? "bg-surface-tab-active text-ink-primary shadow-pill-ring-active"
+                    : "bg-surface-control text-ink-secondary shadow-pill-ring",
                 ),
-            ),
+              )
+              .children(
+                Switch(h, {
+                  size: "sm",
+                  element: h.button.id("quick-post-schedule-toggle"),
+                  props: {
+                    checked: model.scheduleEnabled,
+                    disabled: model.submitting || (!model.scheduleEnabled && !hasChannels),
+                  },
+                  onToggle: () => QuickPostDialogMsg.ToggledSchedule(),
+                }),
+                h.label
+                  .attrs({ for: "quick-post-schedule-toggle" })
+                  .class(
+                    cn(
+                      "inline-flex items-center gap-1 select-none",
+                      model.submitting || (!model.scheduleEnabled && !hasChannels)
+                        ? "cursor-not-allowed opacity-45"
+                        : "cursor-pointer",
+                    ),
+                  )
+                  .children(
+                    icon(h, Clock, { class: "size-3 text-ink-tertiary" }),
+                    t("posts.composer.scheduleToggle"),
+                  ),
+              ),
+            model.scheduleEnabled &&
+              Input(h, {
+                element: h.input.attrs({
+                  id: "quick-post-schedule-at",
+                  name: "quick-post-schedule-at",
+                  type: "datetime-local",
+                  "aria-label": t("posts.composer.scheduleAtLabel"),
+                  "aria-invalid": scheduleInvalid ? "true" : undefined,
+                  "aria-describedby": scheduleInvalid ? "quick-post-error" : undefined,
+                }),
+                props: { value: model.scheduleAt, disabled: model.submitting },
+                onUpdate: ({ value }) => QuickPostDialogMsg.ScheduleAtChanged({ value }),
+                class: "h-7 w-auto rounded-full px-2.5 text-xs tabular-nums",
+              }),
           ),
-        ) ?? h.span.attr("aria-hidden", "true").class("hidden"),
+        footerLeft: h.span
+          .class("text-[11px] text-ink-tertiary tabular-nums")
+          .children(t("composer.charCount", { count: model.body.length })),
+        footerActions: h.div.class("flex items-center gap-1.5").children(
+          Button(h, {
+            variant: "pill-ghost",
+            size: "pill",
+            props: { disabled: model.submitting },
+            onPress: QuickPostDialogMsg.Closed(),
+          }).children(t("common.cancel")),
+          Button(h, {
+            variant: "default",
+            size: "pill",
+            loading: model.submitting,
+            onPress: QuickPostDialogMsg.Submitted(),
+          }).children(
+            model.scheduleEnabled
+              ? t("posts.composer.scheduleButton")
+              : t("posts.composer.saveDraft"),
+          ),
+        ),
+      },
     });
   },
 });
