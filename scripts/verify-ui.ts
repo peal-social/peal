@@ -60,8 +60,8 @@ const DEFAULT_ROUTES: readonly RouteCheck[] = [
   { id: "inbox", path: "/north-studio/inbox", checkMobile: false },
   { id: "analytics", path: "/north-studio/analytics", checkMobile: true },
   {
-    id: "analytics-posting",
-    path: "/north-studio/analytics?view=posting",
+    id: "analytics-audience",
+    path: "/north-studio/analytics?view=audience",
     checkMobile: false,
   },
   {
@@ -974,6 +974,38 @@ const runLayer2AnalyticsAndShortLinks = async (
   pageId: number,
   assertContract: AssertContract
 ) => {
+  // First verify pervasive Posts Insights sidebar lens (Cmd+Shift+I) on /posts
+  await spaNavigate(pageId, "/north-studio/posts", 550);
+
+  const postsLensRaw = evalPage(
+    pageId,
+    `async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const toggleBtn = document.querySelector('button[aria-label="Toggle Insights"]');
+      toggleBtn?.click();
+      await wait(240);
+      const lens = document.querySelector('[data-posts-insights-lens="true"]');
+      const hasChart = lens?.querySelector('svg[role="img"]') !== null;
+      const hasTable = lens?.querySelector('table') !== null;
+      const closeBtn = lens?.querySelector('button[aria-label="Close Insights"]');
+      closeBtn?.click();
+      await wait(160);
+      const closed = document.querySelector('[data-posts-insights-lens="true"]') === null;
+      return { opened: lens !== null && hasChart && hasTable, closed };
+    }`
+  );
+
+  const postsLensRes = parseEval(
+    postsLensRaw,
+    Schema.Struct({ opened: Schema.Boolean, closed: Schema.Boolean })
+  );
+
+  assertContract(
+    "L2:posts-pervasive-insights-sidebar-lens",
+    postsLensRes !== null && postsLensRes.opened && postsLensRes.closed,
+    postsLensRaw
+  );
+
   await spaNavigate(pageId, "/north-studio/analytics", 700);
 
   const analyticsRaw = evalPage(
@@ -981,32 +1013,21 @@ const runLayer2AnalyticsAndShortLinks = async (
     `async () => {
       const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       const hasFilterBtn = document.querySelector('button[aria-label="Filter"]') !== null;
-      const hasDisplayBtn = document.querySelector('button[aria-label="Display"]') !== null;
-      const noStandaloneRangeBtn = document.querySelector('button[aria-label="Date range"]') === null;
+      const hasExportMenuBtn = document.querySelector('button[aria-label="Insights options"]') !== null;
       const noHeaderBell = document.querySelector('main header button[aria-label*="notification"]') === null;
       const noShortLinksDefaultSwitch = document.querySelector('button[role="switch"][aria-label*="Shorten"]') === null;
       const tabTexts = [...document.querySelectorAll('main header button')].map((b) => b.textContent?.trim());
       const hasFourViews =
-        tabTexts.includes('Overview') &&
-        tabTexts.includes('Posting') &&
+        tabTexts.includes('Posts') &&
+        tabTexts.includes('Audience') &&
         tabTexts.includes('Inbox') &&
         tabTexts.includes('Short links');
-      const addWidgetBtn = document.querySelector('button[aria-label="New widget"]');
-      const widgetCards = document.querySelectorAll('[data-widget-id]').length;
-      const dragHandles = document.querySelectorAll('peal-widget-drag').length;
-      const resizeHandles = document.querySelectorAll('peal-widget-resize').length;
-      const resizeDirs = new Set([...document.querySelectorAll('peal-widget-resize')].map((el) => el.getAttribute('data-resize-dir')));
-      const areaSvg = document.querySelector('svg[role="img"][aria-label*="Views"]');
-      const areaPathCount = areaSvg ? areaSvg.querySelectorAll('path[d]').length : 0;
-      const sparklineCount = document.querySelectorAll('svg[aria-hidden="true"][viewBox="0 0 68 26"]').length;
-      const channelBar = document.querySelector('[role="img"][aria-label="Impressions per platform"]');
-      // Verify Display popover has no Grid/Stack layout switcher
-      document.querySelector('button[aria-label="Display"]')?.click();
-      await wait(180);
-      const displayHasLayoutTabs = document.querySelector('[role="tablist"][aria-label="Layout"]') !== null;
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-      await wait(140);
-      // Verify Date (5 presets, zero custom date inputs), Platform, Account live inside Filter popover
+      const heroVal = document.querySelector('[data-insights-hero-value="true"]')?.textContent?.trim() ?? '';
+      const chartSvg = document.querySelector('svg[role="img"][aria-label*="Impressions by Platform"]');
+      const stackedRects = chartSvg ? chartSvg.querySelectorAll('rect[data-slice-key]').length : 0;
+      const hasConfigRail = document.querySelector('[data-insights-rail="config"]') !== null;
+      const hasSummaryRow = [...document.querySelectorAll('table td')].some((td) => td.textContent?.includes('Across all platforms'));
+      // Verify Date (5 presets, zero custom date inputs), Platform, Account inside Filter popover
       document.querySelector('button[aria-label="Filter"]')?.click();
       await wait(180);
       const facetBtns = [...document.querySelectorAll('button')];
@@ -1022,102 +1043,54 @@ const runLayer2AnalyticsAndShortLinks = async (
         checkboxes.some((c) => c.textContent?.includes('1 year'));
       const noCustomDateInputs = document.querySelectorAll('input[type="date"]').length === 0;
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-      await wait(140);
-      // Verify KPIs omit widget filter button & typography scales up when resizing via keyboard
-      const firstKpi = document.querySelector('[data-widget-id="ov-kpi-impressions"]');
-      const kpiHasNoFilterBtn = firstKpi?.querySelector('button[aria-label^="Filter "]') === null;
-      const kpiSpanBefore = firstKpi?.querySelector('.font-semibold');
-      const fontSizeBefore = kpiSpanBefore ? parseFloat(getComputedStyle(kpiSpanBefore).fontSize) : 0;
-      const kpiEastHandle = firstKpi?.querySelector('peal-widget-resize[data-resize-dir="e"]');
-      kpiEastHandle?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
       await wait(160);
-      const kpiSpanAfter = firstKpi?.querySelector('.font-semibold');
-      const fontSizeAfter = kpiSpanAfter ? parseFloat(getComputedStyle(kpiSpanAfter).fontSize) : 0;
-      // Restore KPI back to compact 3-col span (press ArrowLeft 4 times from 12 -> 8 -> 6 -> 4 -> 3)
-      for (let i = 0; i < 4; i += 1) {
-        kpiEastHandle?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
-      }
-      await wait(160);
-      // Switch daily metric Views -> Reach -> Views via per-widget Filter button (Metric-only; no Chart type / global duplication)
-      const widgetFilterBtn = document.querySelector('button[aria-label="Filter Performance over time"]');
-      widgetFilterBtn?.click();
-      await wait(180);
-      const widgetFilterDialog = [...document.querySelectorAll('[role="dialog"]')].find((d) => d.getBoundingClientRect().width > 0);
-      const widgetFacetLabels = widgetFilterDialog
-        ? [...widgetFilterDialog.querySelectorAll('button')].map((b) => b.textContent?.trim() ?? '')
-        : [];
-      const widgetFilterDomainSpecific =
-        widgetFacetLabels.some((l) => l.startsWith('Metric')) &&
-        !widgetFacetLabels.some((l) => l.startsWith('Chart type')) &&
-        !widgetFacetLabels.some((l) => l.startsWith('Platform'));
-      const metricFacet = [...document.querySelectorAll('button')].find((b) => b.textContent?.trim().startsWith('Metric'));
-      metricFacet?.click();
-      await wait(160);
-      const reachOpt = [...document.querySelectorAll('[role="checkbox"]')].find((c) => c.textContent?.includes('Reach'));
-      reachOpt?.click();
-      await wait(160);
-      const reachSvg = document.querySelector('svg[role="img"][aria-label*="Reach"]');
-      const viewsOpt = [...document.querySelectorAll('[role="checkbox"]')].find((c) => c.textContent?.includes('Views'));
-      viewsOpt?.click();
+      // Verify clickable sortable pivot header toggles aria-pressed
+      const platformSortBtn = [...document.querySelectorAll('table th button')].find((b) => b.textContent?.includes('Platform'));
+      platformSortBtn?.click();
       await wait(140);
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-      await wait(140);
-      // Verify direct clickable sortable table header on Platform breakdown
-      const platformTableWidget = document.querySelector('[data-widget-id="ov-channel-breakdown"]');
-      const followersSortBtn = platformTableWidget
-        ? [...platformTableWidget.querySelectorAll('th button')].find((b) => b.textContent?.includes('Followers'))
-        : null;
-      followersSortBtn?.click();
-      await wait(140);
-      const tableSortedByFollowers = followersSortBtn?.getAttribute('aria-pressed') === 'true';
-      // Add widget via "+ New widget", check Configure/Rename/Duplicate/Delete menu, then delete it
-      addWidgetBtn?.click();
-      await wait(240);
-      const presetBtn = [...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent?.includes('Follower evolution'));
-      presetBtn?.click();
-      await wait(240);
-      const afterAddCards = document.querySelectorAll('[data-widget-id]').length;
-      const menuBtns = [...document.querySelectorAll('button[aria-label="Widget options"]')];
-      menuBtns.at(-1)?.click();
+      const sortedByPlatform = platformSortBtn?.getAttribute('aria-pressed') === 'true';
+      // Click first data row to morph right rail into Drill-down list, then close back to Config
+      const firstRowBtn = document.querySelector('table tbody tr:nth-child(2) td button');
+      firstRowBtn?.click();
+      await wait(200);
+      const morphedToDrilldown = document.querySelector('[data-insights-rail="drilldown"]') !== null;
+      const drillHeroVal = document.querySelector('[data-insights-hero-value="true"]')?.textContent?.trim() ?? '';
+      document.querySelector('button[aria-label="Close drill-down"]')?.click();
+      await wait(160);
+      const backToConfig = document.querySelector('[data-insights-rail="config"]') !== null;
+      // Check overflow menu has Copy link, Copy as Markdown, Export CSV
+      document.querySelector('button[aria-label="Insights options"]')?.click();
       await wait(180);
       const menuTexts = [...document.querySelectorAll('[role="menuitem"]')].map((m) => m.textContent?.trim() ?? '');
-      const hasConfigureAndRename =
-        menuTexts.some((t) => t.includes('Configure widget')) &&
-        menuTexts.some((t) => t.includes('Rename widget')) &&
-        menuTexts.some((t) => t.includes('Duplicate widget'));
-      const deleteItem = [...document.querySelectorAll('[role="menuitem"]')].find((m) => m.textContent?.includes('Delete widget'));
-      deleteItem?.click();
-      await wait(200);
-      const afterRemoveCards = document.querySelectorAll('[data-widget-id]').length;
-      // Switch to Short links view, verify zero settings switch, and open clicks inspector
+      const hasExportOptions =
+        menuTexts.some((t) => t.includes('Copy link')) &&
+        menuTexts.some((t) => t.includes('Copy as Markdown')) &&
+        menuTexts.some((t) => t.includes('Export CSV'));
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await wait(140);
+      // Switch to Short links view, click first short link to morph right rail into Daily clicks inspector
       const shortLinksTab = [...document.querySelectorAll('main header button')].find((b) => b.textContent?.trim() === 'Short links');
       shortLinksTab?.click();
       await wait(550);
       const shortLinksNoSwitch = document.querySelector('button[role="switch"][aria-label*="Shorten"]') === null;
-      const linkBtn = [...document.querySelectorAll('button')].find((b) => b.textContent?.includes('/l/Lnch42a'));
+      const linkBtn = [...document.querySelectorAll('table tbody button')].find((b) => b.textContent?.includes('/l/Lnch42a'));
       linkBtn?.click();
       await wait(450);
       const clicksSvg = document.querySelector('svg[role="img"][aria-label="Daily clicks for Lnch42a"]');
       const barRects = clicksSvg ? [...clicksSvg.querySelectorAll('rect')].filter((r) => r.getAttribute('fill') !== 'transparent').length : 0;
-      const closeBtn = document.querySelector('aside button[aria-label="Close details"]');
-      closeBtn?.click();
-      await wait(180);
-      // Switch back to Overview
-      const overviewTab = [...document.querySelectorAll('main header button')].find((b) => b.textContent?.trim() === 'Overview');
-      overviewTab?.click();
+      document.querySelector('button[aria-label="Close drill-down"]')?.click();
+      await wait(160);
+      // Switch back to Posts
+      const postsTab = [...document.querySelectorAll('main header button')].find((b) => b.textContent?.trim() === 'Posts');
+      postsTab?.click();
       await wait(200);
       return {
-        hasShellHeader: hasFilterBtn && hasDisplayBtn && noStandaloneRangeBtn && noHeaderBell && noShortLinksDefaultSwitch && shortLinksNoSwitch && hasFourViews && addWidgetBtn !== null,
-        gridOnlyDisplay: !displayHasLayoutTabs,
+        hasShellHeader: hasFilterBtn && hasExportMenuBtn && noHeaderBell && noShortLinksDefaultSwitch && shortLinksNoSwitch && hasFourViews,
         filterHasDatePlatformAccount: dateFacetBtn !== undefined && hasPlatformFacet && hasAccountFacet && hasAllFiveRanges && noCustomDateInputs,
-        widgetCards,
-        smoothDragAndEightResize: dragHandles === widgetCards && resizeHandles === widgetCards * 8 && resizeDirs.size === 8,
-        kpiScalesOnResize: fontSizeAfter > fontSizeBefore && kpiHasNoFilterBtn,
-        hasArea: areaSvg !== null && areaPathCount >= 2,
-        sparklineCount,
-        hasChannelCompare: channelBar !== null,
-        switchedReach: reachSvg !== null && widgetFilterDomainSpecific && tableSortedByFollowers,
-        addedAndRemovedWidget: hasConfigureAndRename && afterAddCards === widgetCards + 1 && afterRemoveCards === widgetCards,
+        hasInsightsCanvas: heroVal.length > 0 && chartSvg !== null && stackedRects > 0 && hasConfigRail && hasSummaryRow,
+        sortedByPlatform,
+        morphingDrilldown: morphedToDrilldown && drillHeroVal.length > 0 && drillHeroVal !== heroVal && backToConfig,
+        hasExportOptions,
         openedShortLinksInspector: clicksSvg !== null && barRects >= 3,
       };
     }`
@@ -1127,34 +1100,24 @@ const runLayer2AnalyticsAndShortLinks = async (
     analyticsRaw,
     Schema.Struct({
       hasShellHeader: Schema.Boolean,
-      gridOnlyDisplay: Schema.Boolean,
       filterHasDatePlatformAccount: Schema.Boolean,
-      widgetCards: Schema.Finite,
-      smoothDragAndEightResize: Schema.Boolean,
-      kpiScalesOnResize: Schema.Boolean,
-      hasArea: Schema.Boolean,
-      sparklineCount: Schema.Finite,
-      hasChannelCompare: Schema.Boolean,
-      switchedReach: Schema.Boolean,
-      addedAndRemovedWidget: Schema.Boolean,
+      hasInsightsCanvas: Schema.Boolean,
+      sortedByPlatform: Schema.Boolean,
+      morphingDrilldown: Schema.Boolean,
+      hasExportOptions: Schema.Boolean,
       openedShortLinksInspector: Schema.Boolean,
     })
   );
 
   assertContract(
-    "L2:analytics-svg-charts-and-metrics",
+    "L2:analytics-peal-insights-workbench",
     analyticsRes !== null &&
       analyticsRes.hasShellHeader &&
-      analyticsRes.gridOnlyDisplay &&
       analyticsRes.filterHasDatePlatformAccount &&
-      analyticsRes.widgetCards >= 9 &&
-      analyticsRes.smoothDragAndEightResize &&
-      analyticsRes.kpiScalesOnResize &&
-      analyticsRes.hasArea &&
-      analyticsRes.sparklineCount >= 2 &&
-      analyticsRes.hasChannelCompare &&
-      analyticsRes.switchedReach &&
-      analyticsRes.addedAndRemovedWidget &&
+      analyticsRes.hasInsightsCanvas &&
+      analyticsRes.sortedByPlatform &&
+      analyticsRes.morphingDrilldown &&
+      analyticsRes.hasExportOptions &&
       analyticsRes.openedShortLinksInspector,
     analyticsRaw
   );

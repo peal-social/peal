@@ -55,6 +55,13 @@ export interface YAxisScale {
  */
 export const computeYAxisTicks = (maxValue: number, intervals = 3): YAxisScale => {
   const safeMax = Math.max(1, maxValue);
+  if (safeMax <= intervals && Number.isInteger(safeMax)) {
+    const ticks: Array<number> = [];
+    for (let v = 0; v <= safeMax; v += 1) {
+      ticks.push(v);
+    }
+    return { max: safeMax, ticks };
+  }
   const rawStep = safeMax / Math.max(1, intervals);
   const magnitude = 10 ** Math.floor(Math.log10(rawStep));
   const normalized = rawStep / magnitude;
@@ -695,3 +702,485 @@ export const BarChart = Html.component({
       );
   },
 });
+
+export interface InsightsChartSegment {
+  readonly key: string;
+  readonly label: string;
+  readonly color: string;
+  readonly value: number;
+  readonly formatted: string;
+  readonly sharePct: number | null;
+}
+
+export interface InsightsChartSlice {
+  readonly key: string;
+  readonly label: string;
+  readonly color: string;
+  readonly total: number | null;
+  readonly formattedTotal: string;
+  readonly segments: ReadonlyArray<InsightsChartSegment>;
+}
+
+export interface InsightsChartLineSeries {
+  readonly key: string;
+  readonly label: string;
+  readonly color: string;
+  readonly values: ReadonlyArray<number | null>;
+}
+
+export interface InsightsChartOptions<Msg> {
+  readonly slices: ReadonlyArray<InsightsChartSlice>;
+  readonly lineSeries?: ReadonlyArray<InsightsChartLineSeries> | undefined;
+  readonly chartMode: "bars" | "line";
+  readonly logScale?: boolean | undefined;
+  readonly formatTick?: ((value: number) => string) | undefined;
+  readonly ariaLabel: string;
+  readonly emptyLabel: string;
+  readonly height?: number | undefined;
+  readonly compact?: boolean | undefined;
+  readonly isDateAxis?: boolean | undefined;
+  readonly hoveredSlice: string | null;
+  readonly hoveredSegment: string | null;
+  readonly selectedSlice: string | null;
+  readonly selectedSegment: string | null;
+  readonly onHover: (sliceKey: string | null, segmentKey: string | null) => Msg;
+  readonly onSelect: (sliceKey: string, segmentKey: string | null) => Msg;
+}
+
+export interface LogAxisScale {
+  readonly minLog: number;
+  readonly maxLog: number;
+  readonly ticks: ReadonlyArray<number>;
+}
+
+export const computeLogAxisTicks = (rawMax: number): LogAxisScale => {
+  const safeMax = Math.max(10, rawMax);
+  const maxExp = Math.max(1, Math.ceil(Math.log10(safeMax)));
+  const ticks: Array<number> = [];
+  for (let exp = 0; exp <= maxExp; exp += 1) {
+    ticks.push(10 ** exp);
+  }
+  return { minLog: 0, maxLog: maxExp, ticks };
+};
+
+const formatSharePct = (pct: number | null): string => {
+  if (pct === null) {
+    return "";
+  }
+  if (pct === 0 || pct === 100) {
+    return `${Math.round(pct)}%`;
+  }
+  return `${pct.toFixed(1)}%`;
+};
+
+/**
+ * Interactive stacked bar & multi-series line chart modeled for calm analytical
+ * workbenches: slim vertical columns, right-aligned Y-axis ticks, dashed
+ * hairlines, optional log scale, bidirectional table<->chart hover dimming,
+ * anchored share-% popover, and click-to-drill-down.
+ */
+export const InsightsStackedChart = <Msg>(h: Html.H<Msg>, options: InsightsChartOptions<Msg>) => {
+  const { slices, chartMode, compact = false, logScale = false, isDateAxis = false } = options;
+  if (slices.length === 0) {
+    return h.div
+      .class("flex min-h-[200px] items-center justify-center text-xs text-ink-tertiary")
+      .children(options.emptyLabel);
+  }
+
+  const height = options.height ?? (compact ? 200 : 300);
+  const width = compact ? 340 : 960;
+  const padLeft = 12;
+  const padRight = 46;
+  const padTop = 14;
+  const padBottom = 10;
+  const plotW = width - padLeft - padRight;
+  const plotH = height - padTop - padBottom;
+  const baselineY = padTop + plotH;
+
+  const formatTick = options.formatTick ?? formatCompactNumber;
+
+  const stackTotals = slices.map((slice) => {
+    if (chartMode === "line" && options.lineSeries !== undefined && options.lineSeries.length > 0) {
+      return 0;
+    }
+    const segSum = slice.segments.reduce((sum, s) => sum + Math.max(0, s.value), 0);
+    return Math.max(segSum, slice.total ?? 0);
+  });
+  const lineValues = (options.lineSeries ?? []).flatMap((series) =>
+    series.values.filter((v): v is number => v !== null && v > 0),
+  );
+  const rawMax = Math.max(1, ...stackTotals, ...lineValues);
+
+  const logAxis = logScale ? computeLogAxisTicks(rawMax) : null;
+  const linearAxis = logScale ? null : computeYAxisTicks(rawMax, compact ? 3 : 4);
+  const yTicks = logAxis !== null ? logAxis.ticks : (linearAxis?.ticks ?? [0, 1]);
+
+  const yOf = (value: number): number => {
+    if (logAxis !== null) {
+      const clamped = Math.max(1, value);
+      const ratio = (Math.log10(clamped) - logAxis.minLog) / Math.max(1, logAxis.maxLog);
+      return baselineY - Math.max(0, Math.min(1, ratio)) * plotH;
+    }
+    const maxVal = linearAxis?.max ?? 1;
+    return baselineY - (Math.max(0, value) / Math.max(1, maxVal)) * plotH;
+  };
+
+  const slotW = plotW / Math.max(1, slices.length);
+  const barW = Math.min(compact ? 10 : 12, Math.max(6, slotW * 0.24));
+
+  const focusSlice = options.selectedSlice ?? options.hoveredSlice;
+  const focusSegment =
+    options.selectedSlice !== null ? options.selectedSegment : options.hoveredSegment;
+  const hasFocus = focusSlice !== null || focusSegment !== null;
+
+  const hoveredSliceObj =
+    options.hoveredSlice === null
+      ? null
+      : (slices.find((s) => s.key === options.hoveredSlice) ?? null);
+  const hoveredSliceIdx =
+    hoveredSliceObj === null ? -1 : slices.findIndex((s) => s.key === hoveredSliceObj.key);
+
+  let maxVisibleLabels = compact ? 6 : 10;
+  if (isDateAxis) {
+    maxVisibleLabels = compact ? 3 : 5;
+  }
+  const labelStep =
+    slices.length <= maxVisibleLabels ? 1 : Math.ceil(slices.length / maxVisibleLabels);
+
+  const formatAxisSliceLabel = (label: string): string => {
+    if (!isDateAxis) {
+      return label;
+    }
+    if (/^\d{4}-\d{2}-\d{2}$/u.test(label)) {
+      return `${label.slice(5, 7)}/${label.slice(8, 10)}`;
+    }
+    return label;
+  };
+
+  const renderLinePlot = () => {
+    const seriesList: ReadonlyArray<InsightsChartLineSeries> =
+      options.lineSeries !== undefined && options.lineSeries.length > 0
+        ? options.lineSeries
+        : [
+            {
+              key: "total",
+              label: options.ariaLabel,
+              color: "var(--peal-accent)",
+              values: slices.map((s) => s.total),
+            },
+          ];
+
+    return seriesList.map((series, sIdx) => {
+      const coords: Array<ChartCoord & { readonly sliceIdx: number; readonly val: number }> = [];
+      for (let i = 0; i < slices.length; i += 1) {
+        const val = series.values[i];
+        if (val !== null && val !== undefined) {
+          coords.push({
+            x: padLeft + i * slotW + slotW / 2,
+            y: yOf(val),
+            sliceIdx: i,
+            val,
+          });
+        }
+      }
+      if (coords.length === 0) {
+        return null;
+      }
+      const lineD = buildSmoothPath(coords);
+      const isDimmed = focusSegment !== null && focusSegment !== series.key;
+      const singleSeriesArea =
+        seriesList.length === 1 && coords.length > 1
+          ? buildAreaPath(lineD, coords[0]!.x, coords[coords.length - 1]!.x, baselineY)
+          : "";
+      return h.el("g").children(
+        singleSeriesArea !== "" &&
+          h.el("path").attrs({
+            d: singleSeriesArea,
+            fill: series.color,
+            "fill-opacity": isDimmed ? "0.04" : "0.10",
+          }),
+        h.el("path").attrs({
+          d: lineD,
+          fill: "none",
+          stroke: series.color,
+          "stroke-width": isDimmed ? "1.25" : "1.75",
+          "stroke-opacity": isDimmed ? "0.28" : "0.95",
+          "stroke-linecap": "round",
+          "stroke-linejoin": "round",
+        }),
+        ...coords.map((pt) => {
+          const slice = slices[pt.sliceIdx]!;
+          const isActivePt =
+            (options.hoveredSlice === slice.key || options.selectedSlice === slice.key) &&
+            (focusSegment === null || focusSegment === series.key);
+          let pointRadius = "0";
+          if (isActivePt) {
+            pointRadius = "4";
+          } else if (coords.length <= 16) {
+            pointRadius = "2.25";
+          }
+          return h.el("circle").attrs({
+            cx: pt.x.toFixed(1),
+            cy: pt.y.toFixed(1),
+            r: pointRadius,
+            fill: isActivePt ? "var(--peal-canvas)" : series.color,
+            stroke: series.color,
+            "stroke-width": isActivePt ? "2" : "0",
+            "fill-opacity": isDimmed ? "0.28" : "1",
+            "data-series-idx": String(sIdx),
+          });
+        }),
+      );
+    });
+  };
+
+  const renderStackedBars = () =>
+    slices.map((slice, idx) => {
+      const cx = padLeft + idx * slotW + slotW / 2;
+      const x = cx - barW / 2;
+      const positiveSegments = slice.segments.filter((s) => s.value > 0);
+      const sliceTotal =
+        positiveSegments.length > 0
+          ? positiveSegments.reduce((sum, s) => sum + s.value, 0)
+          : Math.max(0, slice.total ?? 0);
+
+      if (sliceTotal <= 0) {
+        return null;
+      }
+
+      const topY = yOf(sliceTotal);
+      const totalBarH = Math.max(3, baselineY - topY);
+      const segmentsToDraw: ReadonlyArray<InsightsChartSegment> =
+        positiveSegments.length > 0
+          ? positiveSegments
+          : [
+              {
+                key: slice.key,
+                label: slice.label,
+                color: slice.color,
+                value: sliceTotal,
+                formatted: slice.formattedTotal,
+                sharePct: 100,
+              },
+            ];
+
+      let cursorY = baselineY;
+      const gap = segmentsToDraw.length > 1 ? 1 : 0;
+
+      return h.el("g").children(
+        ...segmentsToDraw.map((seg, segIdx) => {
+          const share = seg.value / Math.max(1, sliceTotal);
+          const rawSegH = share * totalBarH;
+          const isTop = segIdx === segmentsToDraw.length - 1;
+          const segH = isTop
+            ? Math.max(2, cursorY - topY)
+            : Math.max(2, Math.min(rawSegH, cursorY - topY));
+          const y = cursorY - segH;
+          cursorY = y - gap;
+
+          const segmentKeyForEvent = positiveSegments.length > 0 ? seg.key : null;
+          const matchesSlice = focusSlice === null || focusSlice === slice.key;
+          const matchesSeg = focusSegment === null || focusSegment === seg.key;
+          const dimmed = hasFocus && !(matchesSlice && matchesSeg);
+
+          return h
+            .el("rect")
+            .attrs({
+              x: x.toFixed(1),
+              y: y.toFixed(1),
+              width: barW.toFixed(1),
+              height: Math.max(2, segH).toFixed(1),
+              rx: isTop ? "2" : "0.5",
+              fill: seg.color,
+              "fill-opacity": dimmed ? "0.2" : "0.95",
+              class: "cursor-pointer transition-opacity duration-120",
+              "data-slice-key": slice.key,
+              "data-segment-key": seg.key,
+            })
+            .on("pointerenter", options.onHover(slice.key, segmentKeyForEvent))
+            .on("click", options.onSelect(slice.key, segmentKeyForEvent));
+        }),
+      );
+    });
+
+  const popoverLeftPct =
+    hoveredSliceIdx >= 0
+      ? Math.max(4, Math.min(62, ((hoveredSliceIdx + 0.5) / Math.max(1, slices.length)) * 100 + 3))
+      : 0;
+
+  return h.div
+    .class("relative flex flex-col select-none")
+    .on("pointerleave", options.onHover(null, null))
+    .children(
+      // Main SVG plot
+      h
+        .el("svg")
+        .attrs({
+          role: "img",
+          "aria-label": options.ariaLabel,
+          viewBox: `0 0 ${width} ${height}`,
+          class: "w-full overflow-visible",
+          style: `height:${height}px`,
+        })
+        .children(
+          // Dashed horizontal gridlines & right-aligned Y-axis labels
+          ...yTicks.map((tick, idx) => {
+            const y = yOf(tick);
+            return h.el("g").children(
+              h.el("line").attrs({
+                x1: String(padLeft),
+                y1: y.toFixed(1),
+                x2: String(width - padRight),
+                y2: y.toFixed(1),
+                stroke: "var(--peal-border-hairline)",
+                "stroke-width": "1",
+                "stroke-dasharray": idx === 0 ? undefined : "2 3",
+              }),
+              h
+                .el("text")
+                .attrs({
+                  x: String(width - padRight + 10),
+                  y: (y + 3.5).toFixed(1),
+                  "text-anchor": "start",
+                  fill: "var(--peal-ink-tertiary)",
+                  "font-size": "11",
+                  class: "tabular-nums",
+                })
+                .children(formatTick(tick)),
+            );
+          }),
+          // Transparent full-column hit zones for effortless hover & click
+          ...slices.map((slice, idx) =>
+            h
+              .el("rect")
+              .attrs({
+                x: (padLeft + idx * slotW).toFixed(1),
+                y: String(padTop),
+                width: slotW.toFixed(1),
+                height: String(plotH),
+                fill: "transparent",
+                class: "cursor-pointer",
+              })
+              .on("pointerenter", options.onHover(slice.key, null))
+              .on("click", options.onSelect(slice.key, null)),
+          ),
+          // Active plot layer (bars or smooth lines)
+          ...(chartMode === "line" ? renderLinePlot() : renderStackedBars()),
+        ),
+      // Floating cross-highlight popover anchored beside the hovered column
+      hoveredSliceObj !== null &&
+        h.div
+          .attrs({
+            role: "status",
+            "aria-live": "polite",
+          })
+          .class(
+            "pointer-events-none absolute top-10 z-20 min-w-[168px] max-w-[240px] rounded-control " +
+              "border-[0.5px] border-overlay bg-surface-overlay px-2.5 py-2 shadow-popover",
+          )
+          .style({ left: `${popoverLeftPct.toFixed(1)}%` })
+          .children(
+            hoveredSliceObj.segments.length > 0
+              ? h.div.class("flex flex-col gap-1").children(
+                  ...[...hoveredSliceObj.segments]
+                    .toReversed()
+                    .filter((seg) => seg.value > 0)
+                    .slice(0, 6)
+                    .map((seg) => {
+                      const activeRow =
+                        options.hoveredSegment !== null && options.hoveredSegment === seg.key;
+                      return h.div
+                        .class(
+                          cn(
+                            "flex items-center justify-between gap-3 text-[11px] tabular-nums",
+                            activeRow ? "text-ink-primary font-medium" : "text-ink-secondary",
+                          ),
+                        )
+                        .children(
+                          h.span
+                            .class("inline-flex min-w-0 items-center gap-1.5")
+                            .children(
+                              h.span
+                                .attr("aria-hidden", "true")
+                                .class("size-2 shrink-0 rounded-[2px]")
+                                .style({ backgroundColor: seg.color }),
+                              h.span.class("truncate").children(seg.label),
+                            ),
+                          h.span
+                            .class("inline-flex shrink-0 items-center gap-2")
+                            .children(
+                              h.span.children(seg.formatted),
+                              seg.sharePct !== null &&
+                                h.span
+                                  .class("w-10 text-right text-ink-tertiary")
+                                  .children(formatSharePct(seg.sharePct)),
+                            ),
+                        );
+                    }),
+                )
+              : h.div
+                  .class("flex items-center justify-between gap-3 text-[11px] tabular-nums")
+                  .children(
+                    h.span
+                      .class(
+                        "inline-flex min-w-0 items-center gap-1.5 font-medium text-ink-primary",
+                      )
+                      .children(
+                        h.span
+                          .attr("aria-hidden", "true")
+                          .class("size-2 shrink-0 rounded-full")
+                          .style({ backgroundColor: hoveredSliceObj.color }),
+                        h.span.class("truncate").children(hoveredSliceObj.label),
+                      ),
+                    h.span
+                      .class("shrink-0 font-semibold text-ink-primary")
+                      .children(hoveredSliceObj.formattedTotal),
+                  ),
+          ),
+      // X-axis label strip aligned cleanly under each column with active pill highlight
+      h.div
+        .class("mt-1.5 flex items-center")
+        .style({
+          paddingLeft: `${(padLeft / width) * 100}%`,
+          paddingRight: `${(padRight / width) * 100}%`,
+        })
+        .children(
+          ...slices.map((slice, idx) => {
+            const isHighlighted =
+              options.hoveredSlice === slice.key || options.selectedSlice === slice.key;
+            const visible = idx % labelStep === 0 || idx === slices.length - 1 || isHighlighted;
+            return h.div.class("flex min-w-0 flex-1 items-center justify-center").children(
+              visible &&
+                h.button
+                  .attrs({
+                    type: "button",
+                    "aria-label": `Chart slice: ${slice.label}`,
+                    "aria-pressed": options.selectedSlice === slice.key ? "true" : "false",
+                  })
+                  .class(
+                    cn(
+                      "rounded-control inline-flex max-w-full cursor-pointer items-center gap-1.5 px-1.5 py-0.5 " +
+                        "text-[11px] transition-colors duration-120",
+                      isHighlighted
+                        ? "bg-surface-active text-ink-primary font-medium"
+                        : "text-ink-tertiary hover:text-ink-secondary",
+                    ),
+                  )
+                  .on("pointerenter", options.onHover(slice.key, null))
+                  .on("click", options.onSelect(slice.key, null))
+                  .children(
+                    !compact &&
+                      !isDateAxis &&
+                      h.span
+                        .attr("aria-hidden", "true")
+                        .class("size-2 shrink-0 rounded-full")
+                        .style({ backgroundColor: slice.color }),
+                    h.span
+                      .class(isDateAxis ? "whitespace-nowrap tabular-nums" : "truncate")
+                      .children(formatAxisSliceLabel(slice.label)),
+                  ),
+            );
+          }),
+        ),
+    );
+};

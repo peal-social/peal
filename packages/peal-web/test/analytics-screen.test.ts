@@ -53,7 +53,7 @@ const makeSignedInAuthLayer = () =>
     ),
   );
 
-describe("AnalyticsScreen null-vs-zero semantics & live queries", () => {
+describe("AnalyticsScreen Peal Insights workbench", () => {
   it("computes period deltas ONLY when previousKept is true and both values are non-null positive", () => {
     expect(formatPeriodDelta(150, 100, true)).toEqual({ text: "+50%", positive: true });
     expect(formatPeriodDelta(80, 100, true)).toEqual({ text: "-20%", positive: false });
@@ -64,7 +64,7 @@ describe("AnalyticsScreen null-vs-zero semantics & live queries", () => {
   });
 
   it.effect(
-    "renders null metrics as '—' (never 0%), suppresses deltas when previousKept is false, blocks unsafe permalinks, switches Views/Reach, and filters by channel",
+    "renders Measure x Slice x Segment pivot table & stacked chart, drills down into underlying posts with safe permalink filtering, supports Audience + Date filter, and preserves null-vs-zero semantics",
     () =>
       Effect.gen(function* () {
         const when = DateTime.makeUnsafe("2026-12-10T10:00:00Z");
@@ -232,71 +232,44 @@ describe("AnalyticsScreen null-vs-zero semantics & live queries", () => {
           const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
 
           yield* play.expect(HtmlLocator.role("heading", { name: "Analytics" })).toHaveCount(1);
-          // Totals render across KPI + impressions bar + channel breakdown + published posts widgets, and previousKept=false suppresses +100% deltas
-          yield* play.expect(Locator.text("2,900")).toHaveCount(4);
+          // Hero + Across all platforms + Instagram row render 2,900; previousKept=false suppresses +100%
+          yield* play.expect(Locator.text("Across all platforms")).toHaveCount(1);
           yield* play.expect(Locator.text("+100%")).toHaveCount(0);
-          // Safe HTTPS permalink renders with distinct accessible label; javascript: permalink is stripped
+          yield* play
+            .expect(HtmlLocator.role("img", { name: "Impressions by Platform" }))
+            .toHaveCount(1);
+
+          // Click Instagram row to morph the right rail into live drill-down list
+          yield* play.click(HtmlLocator.role("button", { name: "Instagram" }));
+          // Safe HTTPS permalink renders; javascript: permalink is stripped
           yield* play
             .expect(HtmlLocator.role("link", { name: /Open post: Instagram POST-AN-/u }))
             .toHaveCount(1);
           yield* play.expect(HtmlLocator.role("link", { name: /POST-AN-2/u })).toHaveCount(0);
+          // Close drill-down back to Query Config rail
+          yield* play.click(HtmlLocator.role("button", { name: "Close drill-down" }));
 
-          // SVG trend chart renders Views and switches cleanly to Reach via its per-widget Filter button (Metric-only; KPIs omit Filter)
+          // Switch to Audience tab -> defaults to Views by Date (by day) line chart
+          yield* play.click(HtmlLocator.role("button", { name: "Audience" }));
           yield* play
-            .expect(HtmlLocator.role("button", { name: "Filter Impressions" }))
-            .toHaveCount(0);
-          yield* play.expect(HtmlLocator.role("img", { name: /Views: 2 days/u })).toHaveCount(1);
-          yield* play.click(HtmlLocator.role("button", { name: "Filter Performance over time" }));
-          yield* play.click(HtmlLocator.role("button", { name: /^Metric/u }));
-          yield* play.click(HtmlLocator.role("checkbox", { name: /Reach/u }));
-          yield* play.expect(HtmlLocator.role("img", { name: /Reach: 2 days/u })).toHaveCount(1);
+            .expect(HtmlLocator.role("img", { name: "Views by Date (by day)" }))
+            .toHaveCount(1);
+          yield* play.expect(Locator.text("3,000")).toHaveCount(2);
 
-          // Direct clickable column sorting on Platform breakdown table toggles sort column
-          yield* play.click(HtmlLocator.role("button", { name: "Followers" }));
-          yield* play
-            .expect(HtmlLocator.role("button", { name: "Followers" }))
-            .toHaveAttribute("aria-pressed", "true");
-
-          // Open "+ New widget" dialog, add a starter preset, and verify 8-direction resize handles
-          yield* play.click(HtmlLocator.role("button", { name: "New widget" }));
-          yield* play
-            .expect(HtmlLocator.role("heading", { name: "New analytics widget" }))
-            .toHaveCount(1);
-          yield* play.click(HtmlLocator.role("button", { name: "Top posts by impressions" }));
-          yield* play
-            .expect(HtmlLocator.role("heading", { name: "Top posts by impressions" }))
-            .toHaveCount(1);
-          yield* play
-            .expect(HtmlLocator.role("separator", { name: /Drag right edge to resize Top posts/u }))
-            .toHaveCount(1);
-          yield* play
-            .expect(
-              HtmlLocator.role("separator", { name: /Drag bottom edge to resize Top posts/u }),
-            )
-            .toHaveCount(1);
-
-          // Narrowing to Bluesky account via the shared Filter popover renders "—" instead of fabricating 0%
+          // Narrowing to Bluesky account via Filter renders "—" instead of fabricating 0%
           yield* play.click(HtmlLocator.role("button", { name: "Filter" }));
           yield* play.click(HtmlLocator.role("button", { name: "Account" }));
           yield* play.click(HtmlLocator.role("checkbox", { name: /ACC-BSKY/u }));
-          yield* play.expect(Locator.text("—")).toHaveCount(5);
+          yield* play.expect(Locator.text("—")).toHaveCount(2);
           yield* play.expect(Locator.text("0%")).toHaveCount(0);
-          yield* play.expect(Locator.text("0.00%")).toHaveCount(0);
-          yield* play
-            .expect(Locator.text("No daily account snapshots in this period."))
-            .toHaveCount(2);
-          yield* play
-            .expect(Locator.text("No tracked posts published during this range."))
-            .toHaveCount(2);
 
-          // Switching date range to 6 months inside Date filter issues a fresh Comparison query (5 presets, no custom picker)
+          // Switching date range to 6 months inside Date filter issues a fresh Comparison query
           const beforeCount = rangesRequested.length;
           yield* play.click(HtmlLocator.role("button", { name: "Filter" }));
           yield* play.click(HtmlLocator.role("button", { name: "Filter" }));
-          yield* play.click(HtmlLocator.role("button", { name: /^Date/u }));
+          yield* play.click(HtmlLocator.role("button", { name: "Date" }));
           yield* play.expect(HtmlLocator.role("checkbox", { name: /6 months/u })).toHaveCount(1);
           yield* play.expect(HtmlLocator.role("checkbox", { name: /1 year/u })).toHaveCount(1);
-          yield* play.expect(Locator.text("Custom range")).toHaveCount(0);
           yield* play.click(HtmlLocator.role("checkbox", { name: /6 months/u }));
           expect(rangesRequested.length).toBeGreaterThan(beforeCount);
         }).pipe(
@@ -311,7 +284,7 @@ describe("AnalyticsScreen null-vs-zero semantics & live queries", () => {
   );
 
   it.effect(
-    "renders Short Links widget on the unified canvas without workspace default toggle, blocks unsafe destination URLs, and opens per-day Clicks inspector",
+    "renders Short Links Insights without workspace toggle, blocks unsafe URLs, and morphs rail into per-day Clicks inspector on row click",
     () =>
       Effect.gen(function* () {
         const createdAt = DateTime.makeUnsafe("2026-12-10T10:00:00Z");
@@ -439,19 +412,12 @@ describe("AnalyticsScreen null-vs-zero semantics & live queries", () => {
         yield* Effect.gen(function* () {
           const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
 
-          // Short links view renders directly via ?view=short-links with KPI + bar chart + table widgets and zero settings toggle
-          yield* play.expect(HtmlLocator.role("heading", { name: "Short links" })).toHaveCount(1);
-          yield* play.expect(Locator.text("/l/Lnch42a")).toHaveCount(2);
-          yield* play.expect(Locator.text("/l/BadUrl9")).toHaveCount(1);
+          yield* play.expect(Locator.text("Across all short links")).toHaveCount(1);
           yield* play
             .expect(HtmlLocator.role("switch", { name: "Shorten links by default" }))
             .toHaveCount(0);
-          // Only the safe HTTPS destination gets an anchor link; javascript: is stripped
-          yield* play
-            .expect(HtmlLocator.role("link", { name: "Open destination URL" }))
-            .toHaveCount(1);
 
-          // Click a short link button to open SplitInspector with per-day Clicks chart
+          // Clicking /l/Lnch42a morphs right rail directly into per-day Clicks inspector
           yield* play.click(HtmlLocator.role("button", { name: "/l/Lnch42a" }));
           yield* play
             .expect(HtmlLocator.role("img", { name: "Daily clicks for Lnch42a" }))

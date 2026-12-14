@@ -57,6 +57,11 @@ import { formatShortDate } from "#lib/intl-cache";
 import { channelSummaryOf, shortEntityCode } from "#lib/platforms";
 import { AppRoute } from "#routes";
 import {
+  PostsInsightsLens,
+  type PostsLensSegment,
+  type PostsLensSlice,
+} from "#screens/analytics/PostsInsightsLens";
+import {
   activeChannelsOfRoster,
   buildPostFacets,
   channelOptionsOfPosts,
@@ -200,6 +205,11 @@ const PostsScreenModel = Schema.Struct({
   calDate: Schema.NullOr(Schema.String),
   filterOpen: Schema.Boolean,
   displayOpen: Schema.Boolean,
+  insightsOpen: Schema.Boolean,
+  insightsSlice: Schema.Literals(["status", "platform", "account"]),
+  insightsSegment: Schema.Literals(["none", "platform", "status"]),
+  insightsHoverSlice: Schema.NullOr(Schema.String),
+  insightsHoverSegment: Schema.NullOr(Schema.String),
   inspectorOpen: Schema.Boolean,
   composerOpen: Schema.Boolean,
   composerSeq: Schema.Finite,
@@ -231,6 +241,14 @@ const PostsScreenMsg = UiSchema.TaggedEnum({
   },
   SetFilterOpen: { open: Schema.Boolean },
   SetDisplayOpen: { open: Schema.Boolean },
+  ToggledInsights: {},
+  ChangedInsightsSlice: { slice: Schema.Literals(["status", "platform", "account"]) },
+  ChangedInsightsSegment: { segment: Schema.Literals(["none", "platform", "status"]) },
+  HoveredInsights: {
+    sliceKey: Schema.NullOr(Schema.String),
+    segmentKey: Schema.NullOr(Schema.String),
+  },
+  ExpandedInsightsToAnalytics: {},
   ToggledInspector: {},
   ClosedInspector: {},
   OpenedComposer: { defaultScheduleAt: Schema.optionalKey(Schema.NullOr(Schema.String)) },
@@ -499,6 +517,9 @@ export const PostsScreen = Html.component({
     ...model,
     filterOpen: false,
     displayOpen: false,
+    insightsOpen: false,
+    insightsHoverSlice: null,
+    insightsHoverSegment: null,
     composerOpen: false,
     composerDefaultScheduleAt: null,
     activeCalendarTitle: null,
@@ -550,6 +571,11 @@ export const PostsScreen = Html.component({
     calDate: normalizeDateParam(props.initialDate),
     filterOpen: false,
     displayOpen: false,
+    insightsOpen: false,
+    insightsSlice: "status",
+    insightsSegment: "platform",
+    insightsHoverSlice: null,
+    insightsHoverSegment: null,
     inspectorOpen: false,
     composerOpen: false,
     composerSeq: 0,
@@ -641,6 +667,41 @@ export const PostsScreen = Html.component({
     SetDisplayOpen: ($, { open }) =>
       $.evolve({ displayOpen: open, filterOpen: open ? false : $.model.filterOpen }),
 
+    ToggledInsights: ($) => {
+      const nextOpen = !$.model.insightsOpen;
+      const next = $.evolve({
+        insightsOpen: nextOpen,
+        insightsHoverSlice: null,
+        insightsHoverSegment: null,
+        ...(nextOpen ? { inspectorOpen: false } : {}),
+      });
+      return nextOpen && $.model.inspectorOpen
+        ? next.send(PostPreviewProvider, PostPreviewMessage.Cleared())
+        : next;
+    },
+
+    ChangedInsightsSlice: ($, { slice }) =>
+      $.evolve({ insightsSlice: slice, insightsHoverSlice: null, insightsHoverSegment: null }),
+
+    ChangedInsightsSegment: ($, { segment }) =>
+      $.evolve({ insightsSegment: segment, insightsHoverSlice: null, insightsHoverSegment: null }),
+
+    HoveredInsights: ($, { sliceKey, segmentKey }) =>
+      $.model.insightsHoverSlice === sliceKey && $.model.insightsHoverSegment === segmentKey
+        ? $.model
+        : $.evolve({ insightsHoverSlice: sliceKey, insightsHoverSegment: segmentKey }),
+
+    ExpandedInsightsToAnalytics: ($) =>
+      $.run(
+        Router.push(
+          AppRoute,
+          AppRoute.WorkspaceAnalytics({
+            params: { workspace: $.props.workspace },
+            search: {},
+          }),
+        ).pipe(Command.asNoop),
+      ),
+
     ToggledInspector: ($) => {
       const nextOpen = !$.model.inspectorOpen;
       if (!nextOpen) {
@@ -650,7 +711,7 @@ export const PostsScreen = Html.component({
         );
       }
       if ($.model.display.layout === "calendar") {
-        return $.evolve({ inspectorOpen: true });
+        return $.evolve({ inspectorOpen: true, insightsOpen: false });
       }
       const { rows, roster } = extractRowsAndRoster($.queries);
       const { flattened } = computePostsView($.model, rows, roster);
@@ -659,7 +720,7 @@ export const PostsScreen = Html.component({
           ? $.model.activeId
           : (flattened.visibleItemIds[0] ?? null);
       const targetRow = rows.find((row) => row.postId === targetId) ?? null;
-      const base = $.evolve({ inspectorOpen: true, activeId: targetId });
+      const base = $.evolve({ inspectorOpen: true, insightsOpen: false, activeId: targetId });
       return targetRow !== null
         ? base.send(PostPreviewProvider, PostPreviewMessage.SetPreview({ post: targetRow }))
         : base;
@@ -1185,22 +1246,27 @@ export const PostsScreen = Html.component({
         }
       } else if (model.selectedIds.length > 0) {
         escapeMessage = PostsScreenMsg.ClearedSelection();
+      } else if (model.insightsOpen) {
+        escapeMessage = PostsScreenMsg.ToggledInsights();
       }
     }
     return [
       HtmlSubscription.shortcuts(
-        collectionShortcuts<typeof PostsScreenMsg.Type>({
-          listEnabled: model.display.layout !== "calendar",
-          onStep: (delta) => PostsScreenMsg.SteppedRow({ delta }),
-          onExtendSelection: (delta) => PostsScreenMsg.ExtendedRowSelection({ delta }),
-          onSelectAll: PostsScreenMsg.SelectedAllVisible(),
-          onToggleSelect: PostsScreenMsg.ToggledActiveRowSelection(),
-          onOpenDetails: PostsScreenMsg.OpenedActiveRowInspector(),
-          onFilter: PostsScreenMsg.SetFilterOpen({ open: true }),
-          onCreate: PostsScreenMsg.OpenedComposer({}),
-          onToggleInspector: PostsScreenMsg.ToggledInspector(),
-          ...(escapeMessage === null ? {} : { onEscape: escapeMessage }),
-        }),
+        [
+          ...collectionShortcuts<typeof PostsScreenMsg.Type>({
+            listEnabled: model.display.layout !== "calendar",
+            onStep: (delta) => PostsScreenMsg.SteppedRow({ delta }),
+            onExtendSelection: (delta) => PostsScreenMsg.ExtendedRowSelection({ delta }),
+            onSelectAll: PostsScreenMsg.SelectedAllVisible(),
+            onToggleSelect: PostsScreenMsg.ToggledActiveRowSelection(),
+            onOpenDetails: PostsScreenMsg.OpenedActiveRowInspector(),
+            onFilter: PostsScreenMsg.SetFilterOpen({ open: true }),
+            onCreate: PostsScreenMsg.OpenedComposer({}),
+            onToggleInspector: PostsScreenMsg.ToggledInspector(),
+            ...(escapeMessage === null ? {} : { onEscape: escapeMessage }),
+          }),
+          { key: "Mod+Shift+i", message: PostsScreenMsg.ToggledInsights() },
+        ],
         { preventDefault: true },
       ),
     ];
@@ -1602,6 +1668,8 @@ export const PostsScreen = Html.component({
             ToggledProperty: ({ property }) => PostsScreenMsg.ToggledProperty({ property }),
           },
         }),
+        insightsOpen: model.insightsOpen,
+        onToggleInsights: PostsScreenMsg.ToggledInsights(),
         inspectorOpen: model.inspectorOpen,
         onToggleInspector: PostsScreenMsg.ToggledInspector(),
       }),
@@ -1674,6 +1742,23 @@ export const PostsScreen = Html.component({
               onClear: PostsScreenMsg.ClearedSelection(),
             }),
         ),
+        model.insightsOpen &&
+          PostsInsightsLens(h, {
+            posts: filteredPosts,
+            roster,
+            slice: model.insightsSlice,
+            segment: model.insightsSegment,
+            hoveredSlice: model.insightsHoverSlice,
+            hoveredSegment: model.insightsHoverSegment,
+            onChangeSlice: (slice: PostsLensSlice) =>
+              PostsScreenMsg.ChangedInsightsSlice({ slice }),
+            onChangeSegment: (segment: PostsLensSegment) =>
+              PostsScreenMsg.ChangedInsightsSegment({ segment }),
+            onHover: (sliceKey, segmentKey) =>
+              PostsScreenMsg.HoveredInsights({ sliceKey, segmentKey }),
+            onExpandToAnalytics: PostsScreenMsg.ExpandedInsightsToAnalytics(),
+            onClose: PostsScreenMsg.ToggledInsights(),
+          }),
         SplitInspector(h, {
           key: "posts-split-inspector",
           props: {
