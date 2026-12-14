@@ -9,14 +9,16 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
 import { Locator, TestHost } from "effect/ui/testing";
 import type { Belonging } from "peal-domain-access/Workspace/Belonging";
 import { Slug } from "peal-domain-access/Workspace/Slug.id";
+import { ContentType } from "peal-domain-media/Asset/Format";
 import type { PostRow } from "peal-domain-publishing/Post/PostIndex";
+import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { PostId } from "peal-domain-shared/Post.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { App } from "../src/App.ts";
 import { OfflineAuthCommandsLayer, VerifySessionCommand } from "../src/auth/commands.ts";
 import { evaluateBlogGuidance, evaluatePostGuidance } from "../src/editor/composer-rules.ts";
 import { ComposerPillPicker } from "../src/editor/ComposerPillPicker.ts";
-import { ComposerSplitButton } from "../src/editor/ComposerSplitButton.ts";
+import { ComposerRulesPopover } from "../src/editor/ComposerRulesPopover.ts";
 import {
   articleBodyWordCount,
   normalizeLinkHref,
@@ -419,7 +421,7 @@ describe("RichComposerEditor (lazy TipTap) & live Drafts route", () => {
   );
 
   it.effect(
-    "drives ComposerPillPicker (searchable multi-select + creatable tags with input reset) and ComposerSplitButton",
+    "drives ComposerPillPicker (searchable multi-select + creatable tags with input reset) and ComposerRulesPopover",
     () =>
       Effect.gen(function* () {
         const events: Array<string> = [];
@@ -429,6 +431,7 @@ describe("RichComposerEditor (lazy TipTap) & live Drafts route", () => {
           selectedPlatforms: Schema.Array(Schema.String),
           tagsOpen: Schema.Boolean,
           tags: Schema.Array(Schema.String),
+          rulesOpen: Schema.Boolean,
         });
         const HarnessMsg = UiSchema.TaggedEnum({
           SetPlatformsOpen: { open: Schema.Boolean },
@@ -436,8 +439,7 @@ describe("RichComposerEditor (lazy TipTap) & live Drafts route", () => {
           SetTagsOpen: { open: Schema.Boolean },
           ToggledTag: { id: Schema.String },
           AddedTag: { term: Schema.String },
-          PressedPrimary: {},
-          PickedSplit: { id: Schema.String },
+          SetRulesOpen: { open: Schema.Boolean },
         });
 
         const Harness = Html.component({
@@ -450,6 +452,7 @@ describe("RichComposerEditor (lazy TipTap) & live Drafts route", () => {
             selectedPlatforms: [],
             tagsOpen: false,
             tags: [],
+            rulesOpen: false,
           }),
           update: {
             SetPlatformsOpen: ($, { open }) => $.evolve({ platformsOpen: open }),
@@ -480,15 +483,7 @@ describe("RichComposerEditor (lazy TipTap) & live Drafts route", () => {
               });
             },
 
-            PressedPrimary: ($) => {
-              events.push("split:primary");
-              return $.model;
-            },
-
-            PickedSplit: ($, { id }) => {
-              events.push(`split:${id}`);
-              return $.model;
-            },
+            SetRulesOpen: ($, { open }) => $.evolve({ rulesOpen: open }),
           },
           view: (h, model) =>
             h.div.children(
@@ -543,16 +538,35 @@ describe("RichComposerEditor (lazy TipTap) & live Drafts route", () => {
                   AddedTerm: ({ term }) => HarnessMsg.AddedTag({ term }),
                 },
               }),
-              ComposerSplitButton(h, {
-                key: "test-split",
+              ComposerRulesPopover(h, {
+                key: "test-rules",
                 props: {
-                  primaryLabel: "Publish now",
-                  loading: false,
-                  items: [{ id: "draft", label: "Save draft" }],
+                  open: model.rulesOpen,
+                  triggerPlatform: "x",
+                  triggerText: "42/280",
+                  status: "warning",
+                  heading: "Platform constraints",
+                  items: [
+                    {
+                      id: "x",
+                      platform: "x",
+                      title: "X",
+                      metric: "42/280",
+                      status: "ok",
+                    },
+                    {
+                      id: "instagram",
+                      platform: "instagram",
+                      title: "Instagram",
+                      metric: "42/2200",
+                      detail: "Attach at least 1 image or video",
+                      status: "warning",
+                    },
+                  ],
                 },
                 onEmit: {
-                  PressedPrimary: () => HarnessMsg.PressedPrimary(),
-                  PickedItem: ({ id }) => HarnessMsg.PickedSplit({ id }),
+                  RequestedOpen: () => HarnessMsg.SetRulesOpen({ open: true }),
+                  RequestedClose: () => HarnessMsg.SetRulesOpen({ open: false }),
                 },
               }),
             ),
@@ -582,12 +596,10 @@ describe("RichComposerEditor (lazy TipTap) & live Drafts route", () => {
         });
         yield* play.expect(tagInput).toHaveValue("");
 
-        // 3. Split button fires primary CTA and opens menu for secondary option
-        yield* play.click(HtmlLocator.role("button", { name: "Publish now" }));
-        yield* play.click(HtmlLocator.role("button", { name: "More create options" }));
-        yield* play.click(HtmlLocator.role("menuitem", { name: "Save draft" }));
-        expect(events).toContain("split:primary");
-        expect(events).toContain("split:draft");
+        // 3. Calm rules pill opens floating constraints checklist
+        yield* play.click(HtmlLocator.role("button", { name: "Platform rules" }));
+        yield* play.expect(Locator.text("Platform constraints")).toHaveCount(1);
+        yield* play.expect(Locator.text("Attach at least 1 image or video")).toHaveCount(1);
       }).pipe(Effect.provide(TestHost.layer())),
   );
 
@@ -600,6 +612,12 @@ describe("RichComposerEditor (lazy TipTap) & live Drafts route", () => {
     expect(post.blocksSchedule).toBe(true);
     expect(post.notices.some((n) => n.id === "media-required")).toBe(true);
     expect(post.notices.some((n) => n.id === "forbidden-youtube")).toBe(true);
+
+    // Attaching media clears Instagram's media-required warning live
+    const withMedia = evaluatePostGuidance("Calm update", ["instagram"], true);
+    expect(withMedia.blocksSchedule).toBe(false);
+    expect(withMedia.notices).toEqual([]);
+    expect(withMedia.budgets[0]?.missingMedia).toBe(false);
 
     // Social: text exceeding X's 280 limit surfaces error notice & over flag
     const tooLong = evaluatePostGuidance("a".repeat(290), ["x", "linkedin"]);
@@ -638,7 +656,7 @@ describe("RichComposerEditor (lazy TipTap) & live Drafts route", () => {
     expect(hashnode.notices).toEqual([]);
   });
 
-  it.effect("drives ScheduleDateTimePicker calendar presets and time slot updates", () =>
+  it.effect("drives ScheduleDateTimePicker calendar grid and Peal TimeField updates", () =>
     Effect.gen(function* () {
       const picked: Array<string> = [];
 
@@ -687,10 +705,99 @@ describe("RichComposerEditor (lazy TipTap) & live Drafts route", () => {
       const play = yield* HtmlPlay.make(PickerHarness, {});
       yield* play.click(HtmlLocator.role("button", { name: "Publish time" }));
       yield* play.expect(HtmlLocator.role("grid")).toHaveCount(1);
-      yield* play.click(HtmlLocator.role("button", { name: "18:00" }));
+      const timeInput = HtmlLocator.role("textbox", { name: "Time" });
+      yield* play.type(timeInput, "18:00");
+      yield* play.fire(timeInput, "keydown", { key: "Enter" });
       expect(picked.at(-1)).toBe("2026-12-15T18:00");
-      yield* play.click(HtmlLocator.role("button", { name: "Tomorrow 9:00" }));
-      expect(picked.at(-1)).toMatch(/^\d{4}-\d{2}-\d{2}T09:00$/u);
     }).pipe(Effect.provide(TestHost.layer())),
+  );
+
+  it.effect(
+    "attaches workspace media in QuickPostDialog via ComposerMediaPicker and includes assetId in CreatePost",
+    () =>
+      Effect.gen(function* () {
+        const wsId = Schema.decodeSync(WorkspaceId)("ws-media-picker");
+        const assetId = Schema.decodeSync(MediaAssetId)("asset-hero-01");
+        const when = DateTime.makeUnsafe("2026-12-10T10:00:00Z");
+        const studio: Belonging = {
+          workspaceId: wsId,
+          name: "North Studio",
+          slug: Schema.decodeSync(Slug)("studio"),
+          role: "owner",
+          twoStepRequired: false,
+        };
+        const submittedMedia: Array<ReadonlyArray<MediaAssetId>> = [];
+        const domainsLayer = makeTestWorkspaceDomainsLayer({
+          accessClient: {
+            Workspaces: () => Effect.succeed({ workspaces: [studio] }),
+            BySlug: () => Effect.succeed(studio),
+          },
+          publishingClient: {
+            List: () => Effect.succeed({ entries: [], cursor: null }),
+            CreatePost: (input: {
+              readonly postId: PostId;
+              readonly content: {
+                readonly parts: ReadonlyArray<{ readonly media: ReadonlyArray<MediaAssetId> }>;
+              };
+            }) => {
+              submittedMedia.push(input.content.parts[0]?.media ?? []);
+              return Effect.succeed({
+                commandId: "cmd-create-media-post",
+                reply: undefined,
+                receipt: { stream: `Post/${input.postId}`, version: 1 },
+                commits: [{ stream: `Post/${input.postId}`, version: 1 }],
+              });
+            },
+          },
+          mediaClient: {
+            List: () =>
+              Effect.succeed({
+                entries: [
+                  {
+                    assetId,
+                    workspaceId: wsId,
+                    contentType: Schema.decodeSync(ContentType)("image/png"),
+                    byteSize: 4096,
+                    status: "ready",
+                    aiGenerated: false,
+                    createdAt: when,
+                  },
+                ],
+                cursor: null,
+              }),
+            Download: () =>
+              Effect.succeed({
+                assetId,
+                contentType: Schema.decodeSync(ContentType)("image/png"),
+                download: {
+                  method: "GET" as const,
+                  url: "https://cdn.example.com/asset-hero-01.png",
+                  headers: {},
+                  expiresAt: DateTime.makeUnsafe("2026-12-20T10:00:00Z"),
+                },
+              }),
+          },
+        });
+
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
+
+          yield* play.press("c");
+          yield* play.type(HtmlLocator.label("Post copy"), "Launch visual post");
+          yield* play.click(HtmlLocator.role("button", { name: "Attach media" }));
+          yield* play.expect(Locator.text("Upload from computer")).toHaveCount(1);
+          yield* play.click(HtmlLocator.role("button", { name: "ASSET-HE" }));
+          yield* play.expect(HtmlLocator.role("button", { name: "Remove media" })).toHaveCount(1);
+          yield* play.click(HtmlLocator.role("button", { name: "Save draft" }));
+          expect(submittedMedia).toEqual([[assetId]]);
+        }).pipe(
+          Effect.provide([
+            TestHost.layer(),
+            Router.memory({ routes: AppRoute, url: "/studio/posts" }),
+            makeSignedInAuthLayer(),
+            domainsLayer,
+          ]),
+        );
+      }),
   );
 });

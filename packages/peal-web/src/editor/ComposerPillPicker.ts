@@ -269,7 +269,7 @@ export const ComposerPillPicker = Html.component({
                 .class(
                   cn(
                     "inline-flex h-6 cursor-pointer items-center gap-1.5 rounded-full " +
-                      "border-[0.5px] px-2 text-[12px] leading-none font-medium whitespace-nowrap " +
+                      "border-[0.5px] px-2 text-[12px] leading-[1.35] font-medium whitespace-nowrap " +
                       "transition-[background-color,border-color,color] duration-120 " +
                       "disabled:cursor-not-allowed disabled:opacity-45",
                     hasSelection
@@ -283,7 +283,7 @@ export const ComposerPillPicker = Html.component({
             })
             .children(
               renderTriggerLeading(),
-              h.span.class("max-w-[160px] truncate").children(h.props.triggerLabel),
+              h.span.class("max-w-[160px] truncate leading-[1.35]").children(h.props.triggerLabel),
               h.props.maxSelected !== undefined &&
                 h.props.selectedIds.length > 0 &&
                 h.span

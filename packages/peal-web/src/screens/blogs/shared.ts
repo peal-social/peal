@@ -9,6 +9,7 @@ import type { Block, Body, Inline } from "peal-domain-blogs/Article/Body";
 import type { Content, SiteStatus } from "peal-domain-blogs/Article/Content";
 import { rulesOf, SitePlatform } from "peal-domain-blogs/Article/SiteRules";
 import { TimeZone } from "peal-domain-blogs/Schedule/TimeZone";
+import type { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import type { Platform } from "peal-domain-social-accounts/Platform";
 import { t, type MessageKey } from "#lib/i18n";
 import { formatDateTime, formatShortDate } from "#lib/intl-cache";
@@ -280,6 +281,7 @@ export const buildArticleContent = (input: {
   readonly bodyMarkdown?: string | undefined;
   readonly tagsRaw: string;
   readonly categoriesRaw: string;
+  readonly coverId?: MediaAssetId | null | undefined;
   readonly siteStatus: SiteStatus;
   readonly platform: SitePlatform;
 }): Content => {
@@ -293,7 +295,7 @@ export const buildArticleContent = (input: {
     excerpt: trimmedExcerpt.length > 0 ? trimmedExcerpt : null,
     tags: parseTermList(input.tagsRaw),
     categories: rules.maxCategories > 0 ? parseTermList(input.categoriesRaw) : [],
-    coverId: null,
+    coverId: input.coverId ?? null,
     siteStatus: normalizedStatus,
   };
 };
