@@ -1,7 +1,7 @@
 import * as Schema from "effect/Schema";
 import { UiSchema, type View } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { ArrowLeft, ChevronRight, PanelRight } from "lucide";
+import { ChevronRight, PanelRight } from "lucide";
 import { cn } from "#lib/cn";
 import { t } from "#lib/i18n";
 import { icon } from "#lib/icons";
@@ -68,7 +68,7 @@ export const StudioDocumentShell = Html.component({
               variant: "pill-ghost",
               size: "pill-compact",
               onPress: StudioDocumentShellMsg.RequestedBack(),
-            }).children(icon(h, ArrowLeft, { class: "size-3.5" }), h.props.backLabel),
+            }).children(h.props.backLabel),
             icon(h, ChevronRight, { class: "size-3 shrink-0 text-ink-tertiary" }),
             h.span
               .class("truncate text-[12.5px] font-medium text-ink-primary")

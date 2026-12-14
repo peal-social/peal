@@ -164,10 +164,12 @@ describe("RichComposerEditor (lazy TipTap) & live Drafts route", () => {
     () =>
       Effect.gen(function* () {
         const emitted: Array<string> = [];
+        const requestedMediaKinds: Array<string> = [];
         let submits = 0;
         const HostMsg = UiSchema.TaggedEnum({
           Changed: { value: Schema.String },
           Submitted: {},
+          RequestedMedia: { kind: Schema.String },
         });
         const Host = Html.component({
           name: "RichComposerTestHost",
@@ -183,6 +185,11 @@ describe("RichComposerEditor (lazy TipTap) & live Drafts route", () => {
 
             Submitted: (model) => {
               submits += 1;
+              return model;
+            },
+
+            RequestedMedia: (model, { kind }) => {
+              requestedMediaKinds.push(kind);
               return model;
             },
           },
@@ -204,6 +211,7 @@ describe("RichComposerEditor (lazy TipTap) & live Drafts route", () => {
               onEmit: {
                 Changed: ({ value: next }) => HostMsg.Changed({ value: next }),
                 Submitted: () => HostMsg.Submitted(),
+                RequestedMedia: ({ kind }) => HostMsg.RequestedMedia({ kind }),
               },
             }),
         });
@@ -289,6 +297,37 @@ describe("RichComposerEditor (lazy TipTap) & live Drafts route", () => {
               href: "https://peal.social/docs",
             });
           }
+
+          // Slash menu supports /image (Insert media) and /attach (Attach file) -> emits RequestedMedia
+          yield* play.fireElement(
+            PealTiptapSurface,
+            Locator.tag("peal-tiptap-editor"),
+            "peal-slash",
+            { open: true, query: "image", x: 16, y: 24 },
+          );
+          yield* play.expect(HtmlLocator.role("option", { name: /Insert media/u })).toHaveCount(1);
+          yield* play.fireElement(
+            PealTiptapSurface,
+            Locator.tag("peal-tiptap-editor"),
+            "peal-slash-nav",
+            { key: "enter" },
+          );
+          expect(requestedMediaKinds).toEqual(["media"]);
+
+          yield* play.fireElement(
+            PealTiptapSurface,
+            Locator.tag("peal-tiptap-editor"),
+            "peal-slash",
+            { open: true, query: "attach", x: 16, y: 24 },
+          );
+          yield* play.expect(HtmlLocator.role("option", { name: /Attach file/u })).toHaveCount(1);
+          yield* play.fireElement(
+            PealTiptapSurface,
+            Locator.tag("peal-tiptap-editor"),
+            "peal-slash-nav",
+            { key: "enter" },
+          );
+          expect(requestedMediaKinds).toEqual(["media", "file"]);
 
           // Cmd/Ctrl+Enter emits Submitted
           yield* play.fireElement(

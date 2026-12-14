@@ -1,4 +1,4 @@
-import { Editor, type JSONContent } from "@tiptap/core";
+import { Editor, Node, type JSONContent } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
@@ -13,11 +13,13 @@ import {
   Heading2,
   Heading3,
   Heading4,
+  Image as ImageIcon,
   Italic,
   Link2,
   List,
   ListOrdered,
   Minus,
+  Paperclip,
   Pilcrow,
   Quote,
   Redo2,
@@ -28,6 +30,7 @@ import {
 import { cn } from "#lib/cn";
 import { t, type MessageKey } from "#lib/i18n";
 import { icon } from "#lib/icons";
+import { shortEntityCode } from "#lib/platforms";
 import { Button } from "#ui/button";
 import { Input } from "#ui/input";
 import { Textarea } from "#ui/textarea";
@@ -75,6 +78,8 @@ const FormatActionSchema = Schema.Literals([
   "divider",
   "bulletList",
   "orderedList",
+  "insertMedia",
+  "attachFile",
   "setLink",
   "unsetLink",
   "undo",
@@ -82,6 +87,50 @@ const FormatActionSchema = Schema.Literals([
   "focus",
 ]);
 type FormatAction = typeof FormatActionSchema.Type;
+
+export const PendingEditorImageSchema = Schema.Struct({
+  seq: Schema.Int,
+  assetId: Schema.String,
+  alt: Schema.String,
+});
+type PendingEditorImage = typeof PendingEditorImageSchema.Type;
+
+/**
+ * Custom TipTap block node matching `peal-domain-blogs/Article/Body`'s
+ * `{ type: "image", attrs: { assetId, alt } }` allow-list so inline workspace
+ * media round-trips cleanly through the rich editor.
+ */
+const PealImageNode = Node.create({
+  name: "image",
+  group: "block",
+  atom: true,
+  selectable: true,
+  draggable: true,
+  addAttributes() {
+    return {
+      assetId: { default: null },
+      alt: { default: "" },
+    };
+  },
+  parseHTML() {
+    return [{ tag: "figure[data-peal-asset-id]" }];
+  },
+  renderHTML({ HTMLAttributes }) {
+    const assetId = Option.getOrElse(decodeString(HTMLAttributes["assetId"]), () => "");
+    const alt = Option.getOrElse(decodeString(HTMLAttributes["alt"]), () => "").trim();
+    const label = alt !== "" ? alt : shortEntityCode(assetId || "MEDIA");
+    return [
+      "figure",
+      {
+        "data-peal-asset-id": assetId,
+        class: "peal-tiptap-image-block",
+        contenteditable: "false",
+      },
+      ["span", { class: "peal-tiptap-image-badge" }, "Image"],
+      ["span", { class: "peal-tiptap-image-label" }, label],
+    ];
+  },
+});
 
 const FormatStateSchema = Schema.Struct({
   heading2: Schema.Boolean,
@@ -194,6 +243,22 @@ const SLASH_COMMANDS: ReadonlyArray<SlashCommandItem> = [
     keywords: "code snippet pre block",
     glyph: Code2,
     richOnly: true,
+  },
+  {
+    id: "insertMedia",
+    labelKey: "composer.toolbar.insertMedia",
+    hint: "/image",
+    keywords: "image photo picture media insert upload visual",
+    glyph: ImageIcon,
+    richOnly: false,
+  },
+  {
+    id: "attachFile",
+    labelKey: "composer.toolbar.attachFile",
+    hint: "/attach",
+    keywords: "attach file media upload cover video",
+    glyph: Paperclip,
+    richOnly: false,
   },
   {
     id: "divider",
@@ -376,6 +441,7 @@ export const ensureTiptapElementRegistered = (): boolean => {
     #invalid = false;
     #describedBy = "";
     #lastCommandSeq = 0;
+    #lastImageSeq = 0;
     #syncingFromProp = false;
     #lastFormats: FormatState | null = null;
     #lastBubble: OverlayState = closedOverlay;
@@ -537,6 +603,12 @@ export const ensureTiptapElementRegistered = (): boolean => {
         Match.when("orderedList", () => {
           chain.toggleOrderedList().run();
         }),
+        Match.when("insertMedia", () => {
+          chain.run();
+        }),
+        Match.when("attachFile", () => {
+          chain.run();
+        }),
         Match.when("setLink", () => {
           const href = cmd.href !== undefined ? normalizeLinkHref(cmd.href) : null;
           if (href !== null) {
@@ -554,6 +626,27 @@ export const ensureTiptapElementRegistered = (): boolean => {
         }),
         Match.orElse(() => {}),
       );
+      this.#emitFormats(editor);
+      this.#syncOverlays(editor);
+    }
+
+    set pendingImage(next: PendingEditorImage | null) {
+      if (next === null || next === undefined || next.seq <= this.#lastImageSeq) {
+        return;
+      }
+      this.#lastImageSeq = next.seq;
+      const editor = this.#editor;
+      if (editor === null || this.#disabled || this.#mode !== "rich") {
+        return;
+      }
+      editor
+        .chain()
+        .focus()
+        .insertContent({
+          type: "image",
+          attrs: { assetId: next.assetId, alt: next.alt },
+        })
+        .run();
       this.#emitFormats(editor);
       this.#syncOverlays(editor);
     }
@@ -587,9 +680,9 @@ export const ensureTiptapElementRegistered = (): boolean => {
       try {
         const editor = new Editor({
           element: host,
-          extensions: [
-            isRich
-              ? StarterKit.configure({
+          extensions: isRich
+            ? [
+                StarterKit.configure({
                   heading: { levels: [2, 3, 4] },
                   underline: false,
                   link: {
@@ -598,8 +691,11 @@ export const ensureTiptapElementRegistered = (): boolean => {
                     defaultProtocol: "https",
                     protocols: ["http", "https", "mailto"],
                   },
-                })
-              : StarterKit.configure({
+                }),
+                PealImageNode,
+              ]
+            : [
+                StarterKit.configure({
                   bold: false,
                   italic: false,
                   strike: false,
@@ -611,7 +707,7 @@ export const ensureTiptapElementRegistered = (): boolean => {
                   horizontalRule: false,
                   link: false,
                 }),
-          ],
+              ],
           content: parseEditorValue(this.#value, this.#mode),
           editable: !this.#disabled,
           editorProps: {
@@ -867,6 +963,7 @@ export const PealTiptapSurface = Html.customElement({
     invalid: Schema.Boolean,
     describedBy: Schema.String,
     editorCommand: EditorCommandSchema,
+    pendingImage: Schema.NullOr(PendingEditorImageSchema),
   },
   events: {
     "peal-ready": Schema.Struct({}),
@@ -892,6 +989,7 @@ const RichEditorProps = Schema.Struct({
   autofocus: Schema.optionalKey(Schema.Boolean),
   describedBy: Schema.optionalKey(Schema.String),
   minHeightClass: Schema.optionalKey(Schema.String),
+  pendingImage: Schema.optionalKey(Schema.NullOr(PendingEditorImageSchema)),
 });
 
 const RichEditorModel = Schema.Struct({
@@ -928,6 +1026,7 @@ const RichEditorMsg = UiSchema.TaggedEnum({
 const RichEditorEvents = UiSchema.TaggedEnum({
   Changed: { value: Schema.String },
   Submitted: {},
+  RequestedMedia: { kind: Schema.Literals(["media", "file"]) },
 });
 
 /**
@@ -1027,22 +1126,38 @@ export const RichEditor = Html.component({
         return $.evolve({ slash: closedSlash, slashIndex: 0 });
       }
       const nextSeq = $.model.commandSeq + 1;
-      return $.evolve({
+      const base = $.evolve({
         slash: closedSlash,
         slashIndex: 0,
         commandSeq: nextSeq,
         lastCommand: { seq: nextSeq, action: picked.id, fromSlash: true },
       });
+      if (picked.id === "insertMedia" || picked.id === "attachFile") {
+        return base.emit(
+          RichEditorEvents.RequestedMedia({
+            kind: picked.id === "insertMedia" ? "media" : "file",
+          }),
+        );
+      }
+      return base;
     },
 
     SlashPicked: ($, { action }) => {
       const nextSeq = $.model.commandSeq + 1;
-      return $.evolve({
+      const base = $.evolve({
         slash: closedSlash,
         slashIndex: 0,
         commandSeq: nextSeq,
         lastCommand: { seq: nextSeq, action, fromSlash: true },
       });
+      if (action === "insertMedia" || action === "attachFile") {
+        return base.emit(
+          RichEditorEvents.RequestedMedia({
+            kind: action === "insertMedia" ? "media" : "file",
+          }),
+        );
+      }
+      return base;
     },
 
     ToolbarAction: ($, { action }) => {
@@ -1272,6 +1387,7 @@ export const RichEditor = Html.component({
           .invalid(h.props.invalid)
           .describedBy(describedBy)
           .editorCommand(model.lastCommand)
+          .pendingImage(h.props.pendingImage ?? null)
           .on("peal-ready", () => RichEditorMsg.RichReady())
           .on("peal-input", ({ value }) => RichEditorMsg.ValueChanged({ value }))
           .on("peal-formats", (formats) => RichEditorMsg.FormatsUpdated({ formats }))

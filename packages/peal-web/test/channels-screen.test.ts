@@ -387,7 +387,7 @@ describe("peal-web live ChannelsScreen and ConnectCallbackScreen", () => {
           yield* play.click(
             Locator.inside(
               HtmlLocator.role("main"),
-              HtmlLocator.role("button", { name: "All channels" }),
+              HtmlLocator.role("button", { name: "All platforms" }),
             ),
           );
 
@@ -470,7 +470,7 @@ describe("peal-web live ChannelsScreen and ConnectCallbackScreen", () => {
           yield* play.click(
             Locator.inside(
               HtmlLocator.role("main"),
-              HtmlLocator.role("button", { name: "All channels" }),
+              HtmlLocator.role("button", { name: "All platforms" }),
             ),
           );
 
@@ -743,7 +743,14 @@ describe("peal-web live ChannelsScreen and ConnectCallbackScreen", () => {
           yield* play
             .expect(HtmlLocator.role("heading", { name: "Reconnect Studio Primary" }))
             .toHaveCount(1);
-          yield* play.expect(HtmlLocator.role("button", { name: "All platforms" })).toHaveCount(0);
+          yield* play
+            .expect(
+              Locator.inside(
+                HtmlLocator.role("dialog"),
+                HtmlLocator.role("button", { name: "All platforms" }),
+              ),
+            )
+            .toHaveCount(0);
           yield* play.type(
             HtmlLocator.label("App password or webhook secret"),
             "synthetic-reconnect-secret",
@@ -794,7 +801,7 @@ describe("peal-web live ChannelsScreen and ConnectCallbackScreen", () => {
           yield* play.click(
             Locator.inside(
               HtmlLocator.role("main"),
-              HtmlLocator.role("button", { name: "Connect channel" }),
+              HtmlLocator.role("button", { name: "Connect platform" }),
             ),
           );
           yield* play.click(HtmlLocator.role("button", { name: /Mastodon/u }));
