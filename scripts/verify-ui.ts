@@ -981,27 +981,37 @@ const runLayer2HomeScreen = async (
     pageId,
     `async () => {
       const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-      const hasActivity = document.querySelector('section[aria-label="Publishing activity — Last 7 days"]') !== null;
-      const hasQueue = document.querySelector('section[aria-label="Upcoming & needs attention"]') !== null;
-      const hasConnections = document.querySelector('section[aria-label="Connected platforms"]') !== null;
-      const hasIntegrations = document.querySelector('section[aria-label="Agent & API integrations"]') !== null;
-      const claudeBtn = [...document.querySelectorAll('section[aria-label="Agent & API integrations"] button')].find(
+      const hasGreeting = document.querySelector('#main-content header h2')?.textContent?.includes('Good ') ?? false;
+      const hasImpressions = document.querySelector('section[aria-label="Impressions"]') !== null;
+      const hasQuickstart = document.querySelector('section[aria-label="Quickstart"]') !== null;
+      const skillTab = document.querySelector('section[aria-label="Quickstart"] [role="tab"]:nth-child(2)');
+      skillTab?.click();
+      await wait(160);
+      const hasSkillCmd = document.querySelector('section[aria-label="Quickstart"]')?.textContent?.includes('npx skills add peal-social/peal') ?? false;
+      const mcpTab = document.querySelector('section[aria-label="Quickstart"] [role="tab"]:nth-child(1)');
+      mcpTab?.click();
+      await wait(160);
+      const exploreBtn = [...document.querySelectorAll('section[aria-label="Quickstart"] button')].find(
+        (b) => b.textContent?.includes('All 12 clients')
+      );
+      exploreBtn?.click();
+      await wait(240);
+      const hasDirectory = document.querySelector('[role="dialog"]')?.textContent?.includes('OpenClaw') ?? false;
+      const claudeBtn = [...document.querySelectorAll('[role="dialog"] button')].find(
         (b) => b.textContent?.trim() === 'Claude Code'
       );
       claudeBtn?.click();
-      await wait(240);
-      const dialog = document.querySelector('[role="dialog"]');
-      const hasSnippet = dialog?.textContent?.includes('claude mcp add --transport http peal') ?? false;
-      const backBtn = dialog?.querySelector('button[aria-label="Back to all integrations"]');
-      backBtn?.click();
       await wait(200);
-      const hasDirectory = document.querySelector('[role="dialog"]')?.textContent?.includes('OpenClaw') ?? false;
+      const hasSnippet = document.querySelector('[role="dialog"]')?.textContent?.includes('claude mcp add --transport http peal') ?? false;
+      const backBtn = document.querySelector('[role="dialog"] button[aria-label="Back to all integrations"]');
+      backBtn?.click();
+      await wait(180);
       const closeBtn = document.querySelector('[role="dialog"] button[aria-label="Close"]');
       closeBtn?.click();
-      await wait(200);
+      await wait(240);
       const closed = document.querySelector('[role="dialog"]') === null;
       return {
-        hasSections: hasActivity && hasQueue && hasConnections && hasIntegrations,
+        hasSections: hasGreeting && hasImpressions && hasQuickstart && hasSkillCmd,
         hasSnippet,
         hasDirectory,
         closed,

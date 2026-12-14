@@ -21,7 +21,11 @@ import { AppRoute } from "../src/routes.ts";
 import {
   FEATURED_INTEGRATIONS,
   findIntegrationById,
+  PEAL_AGENT_PROMPT,
+  PEAL_APP_PROMPT,
+  PEAL_CLI_INSTALL_CMD,
   PEAL_INTEGRATIONS,
+  PEAL_SKILL_INSTALL_CMD,
   resolveMcpEndpoint,
 } from "../src/screens/home/integrations.ts";
 import { OfflineConnectCommandsLayer } from "../src/sync/connect.ts";
@@ -51,7 +55,7 @@ const makeSignedInAuthLayer = () =>
         user: {
           id: "user-home",
           email: "alex@example.com",
-          name: "Alex",
+          name: "Alex Rivera",
           image: null,
           impersonatedBy: null,
         },
@@ -59,8 +63,8 @@ const makeSignedInAuthLayer = () =>
     ),
   );
 
-describe("HomeScreen workspace command center & integrations", () => {
-  it("exposes grounded integration catalog and provider MCP URLs", () => {
+describe("HomeScreen ultra-calm workspace hub & Quickstart", () => {
+  it("exposes grounded integration catalog, prompts, and provider MCP URLs", () => {
     expect(FEATURED_INTEGRATIONS).toHaveLength(6);
     expect(PEAL_INTEGRATIONS.length).toBeGreaterThanOrEqual(12);
     expect(resolveMcpEndpoint()).toBe("https://app.peal.social/api/mcp");
@@ -68,16 +72,20 @@ describe("HomeScreen workspace command center & integrations", () => {
     expect(findIntegrationById("claude-code")?.buildSnippet()).toContain(
       "claude mcp add --transport http peal",
     );
+    expect(PEAL_AGENT_PROMPT).toContain("/peal-api/mcp");
+    expect(PEAL_APP_PROMPT).toContain("@peal-social/sdk");
     expect(findIntegrationById("unknown")).toBeNull();
   });
 
   it.effect(
-    "renders 7-day publishing activity, upcoming queue, connected platforms, integrations directory modal, and inline API key creation",
+    "renders personalized greeting, 7D/30D/90D Impressions chart, 2x2 workspace tiles, Quickstart MCP/Skill/CLI + Prompt switcher, integrations modal, and inline API key creation",
     () =>
       Effect.gen(function* () {
         const today = DateTime.nowUnsafe();
         const todayDay = CalendarDay.make(DateTime.formatIsoDateUtc(today));
         const createdNames: Array<string> = [];
+        let analyticsCalls = 0;
+
         const createKeyLayer = CreateApiKeyCommand.toLayer(({ name }) => {
           createdNames.push(name);
           return Effect.succeed({
@@ -181,8 +189,9 @@ describe("HomeScreen workspace command center & integrations", () => {
             },
           },
           analyticsClient: {
-            Days: () =>
-              Effect.succeed({
+            Days: () => {
+              analyticsCalls += 1;
+              return Effect.succeed({
                 days: [
                   {
                     day: todayDay,
@@ -191,10 +200,11 @@ describe("HomeScreen workspace command center & integrations", () => {
                     followers: 1200,
                     views: 4200,
                     reach: 3100,
-                    posts: 1,
+                    posts: 2,
                   },
                 ],
-              }),
+              });
+            },
           },
           inboxClient: {
             Threads: () =>
@@ -215,38 +225,56 @@ describe("HomeScreen workspace command center & integrations", () => {
           ]),
         );
 
-        // 1. Left column: 7-day publishing activity chart, impressions badge, upcoming queue, and connected platforms
-        yield* play
-          .expect(HtmlLocator.role("img", { name: "Publishing activity over the last 7 days" }))
-          .toHaveCount(1);
-        yield* play.expect(Locator.text("4,200 impressions")).toHaveCount(1);
-        yield* play.expect(Locator.text("Upcoming launch thread for Q1")).toHaveCount(1);
-        yield* play.expect(Locator.text("Draft API changelog notes")).toHaveCount(1);
-        yield* play.expect(HtmlLocator.role("link", { name: "North Studio IG" })).toHaveCount(1);
-        yield* play
-          .expect(HtmlLocator.role("link", { name: /Company Page.*Reconnect/ }))
-          .toHaveCount(1);
+        // 1. Centered personalized greeting + summary
+        yield* play.expect(HtmlLocator.role("heading", { name: /, Alex$/ })).toHaveCount(1);
+        yield* play.expect(Locator.text("North Studio · 2 platforms connected")).toHaveCount(1);
 
-        // 2. Right column: Agent & API integrations card + copyable Skill/CLI/MCP + active key count
-        yield* play.expect(Locator.text("Agent & API integrations")).toHaveCount(1);
-        yield* play.expect(Locator.text("npx skills add peal-social/peal")).toHaveCount(1);
-        yield* play.expect(Locator.text("https://app.peal.social/api/mcp")).toHaveCount(1);
-        yield* play.expect(Locator.text("1 active key")).toHaveCount(1);
+        // 2. Left 50%: Impressions chart + 7D/30D/90D toggle + 2x2 workspace tiles
+        yield* play
+          .expect(HtmlLocator.role("img", { name: "Workspace impressions trend" }))
+          .toHaveCount(1);
+        const beforeRangeSwitch = analyticsCalls;
+        yield* play.click(HtmlLocator.role("button", { name: "30D" }));
+        expect(analyticsCalls).toBeGreaterThan(beforeRangeSwitch);
 
-        // 3. Clicking a client tile opens its focused setup modal; clicking back reveals all 12 integrations
-        yield* play.click(HtmlLocator.role("button", { name: "Claude Code" }));
+        yield* play.expect(Locator.text("Scheduled")).toHaveCount(1);
+        yield* play.expect(Locator.text("1 draft")).toHaveCount(1);
+        yield* play.expect(Locator.text("Inbox waiting")).toHaveCount(1);
+        yield* play.expect(Locator.text("All caught up")).toHaveCount(1);
+        yield* play.expect(Locator.text("Connected platforms")).toHaveCount(1);
+        yield* play.expect(Locator.text("1 needs reconnect")).toHaveCount(1);
+        yield* play.expect(Locator.text("1 active")).toHaveCount(1);
+
+        // 3. Right 50%: Quickstart MCP/Skill/CLI switcher + Prompt toggle
         yield* play
           .expect(
             Locator.text("claude mcp add --transport http peal https://app.peal.social/api/mcp"),
           )
           .toHaveCount(1);
-        yield* play.click(HtmlLocator.role("button", { name: "Back to all integrations" }));
+        yield* play.click(HtmlLocator.role("tab", { name: "Skill" }));
+        yield* play.expect(Locator.text(PEAL_SKILL_INSTALL_CMD)).toHaveCount(1);
+        yield* play.click(HtmlLocator.role("tab", { name: "CLI" }));
+        yield* play.expect(Locator.text(PEAL_CLI_INSTALL_CMD)).toHaveCount(1);
+        yield* play.click(HtmlLocator.role("tab", { name: "MCP" }));
+
+        yield* play.expect(Locator.text(PEAL_AGENT_PROMPT)).toHaveCount(1);
+        yield* play.click(HtmlLocator.role("button", { name: "Build into app" }));
+        yield* play.expect(Locator.text(PEAL_APP_PROMPT)).toHaveCount(1);
+
+        // 4. Explore integrations modal: shows all 12 clients & drills into Claude Code
+        yield* play.click(HtmlLocator.role("button", { name: /All 12 clients/ }));
         yield* play.expect(HtmlLocator.role("button", { name: "OpenClaw" })).toHaveCount(1);
         yield* play.expect(HtmlLocator.role("button", { name: "n8n" })).toHaveCount(1);
+        yield* play.click(HtmlLocator.role("button", { name: "Claude Code" }));
+        yield* play
+          .expect(Locator.text("Or install plugin & skill inside Claude Code"))
+          .toHaveCount(1);
+        yield* play.click(HtmlLocator.role("button", { name: "Back to all integrations" }));
+        yield* play.expect(HtmlLocator.role("button", { name: "Gemini CLI" })).toHaveCount(1);
         yield* play.click(HtmlLocator.role("button", { name: "Close" }));
 
-        // 4. Inline Create API key modal validates and reveals the one-time secret cleanly
-        yield* play.click(HtmlLocator.role("button", { name: "Create API key" }));
+        // 5. Inline Create API key modal validates and reveals the one-time secret cleanly
+        yield* play.click(HtmlLocator.role("button", { name: "New key" }));
         yield* play.type(HtmlLocator.label("Key name"), "Home Agent Key");
         yield* play.click(HtmlLocator.role("button", { name: "Create key" }));
         expect(createdNames).toEqual(["Home Agent Key"]);

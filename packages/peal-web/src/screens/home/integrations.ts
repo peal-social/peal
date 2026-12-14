@@ -3,6 +3,8 @@ import { HELP_LINKS } from "#lib/support";
 export const PEAL_DEFAULT_MCP_URL = "https://app.peal.social/api/mcp";
 export const PEAL_SKILL_INSTALL_CMD = "npx skills add peal-social/peal";
 export const PEAL_CLI_INSTALL_CMD = "curl -fsSL https://cli.peal.social/install.sh | sh";
+export const PEAL_AGENT_PROMPT = `Read ${HELP_LINKS.docs}/peal-api/mcp and connect the Peal MCP server to this workspace.`;
+export const PEAL_APP_PROMPT = `Read ${HELP_LINKS.docs}/peal-api/sdk, install @peal-social/sdk, and wire it with my Peal workspace API key.`;
 
 /**
  * Resolves the active Streamable HTTP MCP URL: uses the current HTTPS origin
@@ -41,6 +43,7 @@ export interface IntegrationSpec {
   readonly iconKind: IntegrationIconKind;
   readonly authKind: "oauth" | "api-key";
   readonly summary: string;
+  readonly quickstartHint?: string | undefined;
   readonly snippetLabel: string;
   readonly buildSnippet: () => string;
   readonly secondarySnippet?: {
@@ -63,6 +66,7 @@ export const PEAL_INTEGRATIONS: ReadonlyArray<IntegrationSpec> = [
     iconKind: "terminal",
     authKind: "oauth",
     summary: "Connect Peal over Streamable HTTP MCP or install the official Claude Code plugin.",
+    quickstartHint: "Run in your terminal, then run /mcp in Claude Code to sign in.",
     snippetLabel: "Add remote MCP server",
     buildSnippet: () => `claude mcp add --transport http peal ${resolveMcpEndpoint()}`,
     secondarySnippet: {
@@ -79,6 +83,7 @@ export const PEAL_INTEGRATIONS: ReadonlyArray<IntegrationSpec> = [
     iconKind: "code",
     authKind: "oauth",
     summary: "Install Peal from the Cursor plugin marketplace or add the remote MCP server.",
+    quickstartHint: "Add to .cursor/mcp.json, then approve Peal OAuth on first tool call.",
     snippetLabel: "Cursor MCP configuration (.cursor/mcp.json)",
     buildSnippet: () =>
       JSON.stringify(
@@ -102,6 +107,8 @@ export const PEAL_INTEGRATIONS: ReadonlyArray<IntegrationSpec> = [
     iconKind: "terminal",
     authKind: "oauth",
     summary: "Install the Peal Codex plugin or register the Streamable HTTP MCP server.",
+    quickstartHint:
+      "Installs the Peal skill for Codex; connect the MCP URL for live workspace actions.",
     snippetLabel: "Install Agent Skill for Codex",
     buildSnippet: () => PEAL_SKILL_INSTALL_CMD,
     secondarySnippet: {
@@ -119,6 +126,7 @@ export const PEAL_INTEGRATIONS: ReadonlyArray<IntegrationSpec> = [
     authKind: "oauth",
     summary:
       "Connect Peal via OAuth 2.1 in ChatGPT connectors to draft, schedule, and inspect analytics.",
+    quickstartHint: "Paste this URL under ChatGPT Connectors and sign in with OAuth 2.1.",
     snippetLabel: "Remote MCP endpoint",
     buildSnippet: () => resolveMcpEndpoint(),
     docsUrl: `${HELP_LINKS.docs}/peal-api/mcp`,
@@ -131,6 +139,7 @@ export const PEAL_INTEGRATIONS: ReadonlyArray<IntegrationSpec> = [
     iconKind: "sparkles",
     authKind: "oauth",
     summary: "Add Peal from the Claude Directory or connect the remote MCP server directly.",
+    quickstartHint: "Add this URL under Claude Integrations or install Peal from the directory.",
     snippetLabel: "Remote MCP endpoint",
     buildSnippet: () => resolveMcpEndpoint(),
     docsUrl: `${HELP_LINKS.docs}/peal-api/mcp`,
@@ -143,6 +152,7 @@ export const PEAL_INTEGRATIONS: ReadonlyArray<IntegrationSpec> = [
     iconKind: "bot",
     authKind: "oauth",
     summary: "Connect Hermes Agent with OAuth 2.1 and the full 129-tool safe Peal MCP catalog.",
+    quickstartHint: "Registers Peal with OAuth 2.1 and the full 129-tool safe catalog.",
     snippetLabel: "Register Peal MCP in Hermes",
     buildSnippet: () => `hermes mcp add peal --url "${resolveMcpEndpoint("hermes")}" --auth oauth`,
     docsUrl: `${HELP_LINKS.docs}/peal-api/mcp`,
