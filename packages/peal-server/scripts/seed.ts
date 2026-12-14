@@ -1162,6 +1162,318 @@ const seedPrimaryWorkspace = (person: {
           .pipe(Effect.ignore);
       }
     }).pipe(Effect.provide(browserClients));
+
+    // Seed synthetic Analytics snapshots (14-day series + tracked post metrics) & Short Links
+    const analyticsNow = yield* DateTime.now;
+    const dayAgo = (days: number): string =>
+      DateTime.formatIsoDateUtc(DateTime.subtract(analyticsNow, { days }));
+    const isoAgo = (days: number, hour = 14): string =>
+      `${dayAgo(days)}T${String(hour).padStart(2, "0")}:00:00.000Z`;
+
+    const accountSeries = [
+      {
+        socialAccountId: instagramId,
+        platform: "instagram" as const,
+        baseFollowers: 4820,
+        dailyGrowth: 14,
+        baseViews: 1920,
+        baseReach: 1380,
+        reportExposure: true,
+      },
+      {
+        socialAccountId: linkedinId,
+        platform: "linkedin" as const,
+        baseFollowers: 3140,
+        dailyGrowth: 11,
+        baseViews: 1480,
+        baseReach: 1120,
+        reportExposure: true,
+      },
+      {
+        socialAccountId: youtubeId,
+        platform: "youtube" as const,
+        baseFollowers: 2290,
+        dailyGrowth: 9,
+        baseViews: 2640,
+        baseReach: 1850,
+        reportExposure: true,
+      },
+      {
+        socialAccountId: xId,
+        platform: "x" as const,
+        baseFollowers: 1950,
+        dailyGrowth: 6,
+        baseViews: 940,
+        baseReach: 690,
+        reportExposure: true,
+      },
+      {
+        socialAccountId: mastodonId,
+        platform: "mastodon" as const,
+        baseFollowers: 1280,
+        dailyGrowth: 5,
+        baseViews: 610,
+        baseReach: 470,
+        reportExposure: true,
+      },
+      {
+        socialAccountId: blueskyId,
+        platform: "bluesky" as const,
+        baseFollowers: 1540,
+        dailyGrowth: 7,
+        baseViews: 0,
+        baseReach: 0,
+        reportExposure: false,
+      },
+    ];
+
+    const wave = [
+      0.84, 0.92, 1.05, 1.18, 1.12, 0.78, 0.74, 0.96, 1.08, 1.24, 1.31, 1.15, 0.89, 1.28,
+    ];
+
+    const seededAccounts = accountSeries.map((spec) => ({
+      socialAccountId: spec.socialAccountId,
+      platform: spec.platform,
+      days: wave.map((factor, idx) => {
+        const offset = wave.length - 1 - idx;
+        return {
+          day: dayAgo(offset),
+          followers: spec.baseFollowers + idx * spec.dailyGrowth,
+          following: 180,
+          posts: 32 + Math.floor(idx / 3),
+          views: spec.reportExposure ? Math.round(spec.baseViews * factor) : null,
+          reach: spec.reportExposure ? Math.round(spec.baseReach * factor) : null,
+        };
+      }),
+    }));
+
+    const seededPosts = [
+      {
+        targetId: "target-post-pub-launch-3",
+        postId: "post-pub-launch",
+        socialAccountId: linkedinId,
+        platform: "linkedin",
+        platformPostId: "seed-li-launch-1",
+        permalink: "https://linkedin.example/posts/north-studio-spring-release",
+        publishedAt: isoAgo(1, 10),
+        metrics: {
+          likes: 248,
+          comments: 34,
+          shares: 42,
+          quotes: 6,
+          impressions: 6420,
+          clicks: 318,
+          reach: 4890,
+          saves: 52,
+          views: 6910,
+        },
+      },
+      {
+        targetId: "target-post-pub-changelog-2",
+        postId: "post-pub-changelog",
+        socialAccountId: xId,
+        platform: "x",
+        platformPostId: "seed-x-changelog-42",
+        permalink: "https://x.example/northstudio/status/42001",
+        publishedAt: isoAgo(3, 15),
+        metrics: {
+          likes: 164,
+          comments: 19,
+          shares: 31,
+          quotes: 8,
+          impressions: 4180,
+          clicks: 204,
+          reach: 3120,
+          saves: 27,
+          views: 4410,
+        },
+      },
+      {
+        targetId: "target-post-pub-community-2",
+        postId: "post-pub-community",
+        socialAccountId: instagramId,
+        platform: "instagram",
+        platformPostId: "seed-ig-community-1",
+        permalink: "https://instagram.example/p/north-community",
+        publishedAt: isoAgo(5, 12),
+        metrics: {
+          likes: 412,
+          comments: 47,
+          shares: 29,
+          quotes: null,
+          impressions: 8240,
+          clicks: null,
+          reach: 6510,
+          saves: 118,
+          views: 8950,
+        },
+      },
+      {
+        targetId: "target-post-pub-recap-2",
+        postId: "post-pub-recap",
+        socialAccountId: youtubeId,
+        platform: "youtube",
+        platformPostId: "seed-yt-recap-1",
+        permalink: "https://youtube.example/watch?v=northrecap42",
+        publishedAt: isoAgo(8, 16),
+        metrics: {
+          likes: 326,
+          comments: 41,
+          shares: 37,
+          quotes: null,
+          impressions: 9680,
+          clicks: null,
+          reach: 7240,
+          saves: 84,
+          views: 10420,
+        },
+      },
+      {
+        targetId: "target-post-pub-launch-1",
+        postId: "post-pub-launch",
+        socialAccountId: mastodonId,
+        platform: "mastodon",
+        platformPostId: "seed-masto-launch-1",
+        permalink: "https://mastodon.example/@northstudio/11042",
+        publishedAt: isoAgo(10, 11),
+        metrics: {
+          likes: 138,
+          comments: 22,
+          shares: 46,
+          quotes: null,
+          impressions: 2740,
+          clicks: null,
+          reach: 2110,
+          saves: null,
+          views: 2890,
+        },
+      },
+      {
+        targetId: "target-post-pub-launch-2",
+        postId: "post-pub-launch",
+        socialAccountId: blueskyId,
+        platform: "bluesky",
+        platformPostId: "seed-bsky-launch-1",
+        permalink: "https://bsky.example/profile/northstudio/post/3l42",
+        publishedAt: isoAgo(11, 9),
+        metrics: {
+          likes: 112,
+          comments: 14,
+          shares: 28,
+          quotes: 5,
+          impressions: null,
+          clicks: null,
+          reach: null,
+          saves: null,
+          views: null,
+        },
+      },
+    ];
+
+    const analyticsRes = yield* postJson(
+      "/test/analytics/seed",
+      {},
+      {
+        workspaceId,
+        accounts: seededAccounts,
+        posts: seededPosts,
+      },
+    );
+    if (analyticsRes.status !== 204) {
+      return yield* ScriptFailed.make({
+        message: `POST /test/analytics/seed failed with status ${analyticsRes.status}`,
+      });
+    }
+
+    const shortLinksRes = yield* postJson(
+      "/test/short-links/seed",
+      {},
+      {
+        workspaceId,
+        links: [
+          {
+            code: "Lnch42a",
+            socialAccountId: linkedinId,
+            postId: "post-pub-launch",
+            targetId: "target-post-pub-launch-3",
+            part: 0,
+            destination: "https://northstudio.example/releases/spring-2026",
+            clicksByDay: [
+              { day: dayAgo(6), clicks: 12 },
+              { day: dayAgo(5), clicks: 24 },
+              { day: dayAgo(4), clicks: 19 },
+              { day: dayAgo(3), clicks: 31 },
+              { day: dayAgo(2), clicks: 27 },
+              { day: dayAgo(1), clicks: 38 },
+              { day: dayAgo(0), clicks: 22 },
+            ],
+          },
+          {
+            code: "Note42b",
+            socialAccountId: xId,
+            postId: "post-pub-changelog",
+            targetId: "target-post-pub-changelog-2",
+            part: 0,
+            destination: "https://northstudio.example/changelog/42",
+            clicksByDay: [
+              { day: dayAgo(5), clicks: 18 },
+              { day: dayAgo(4), clicks: 29 },
+              { day: dayAgo(3), clicks: 21 },
+              { day: dayAgo(2), clicks: 15 },
+              { day: dayAgo(1), clicks: 19 },
+              { day: dayAgo(0), clicks: 14 },
+            ],
+          },
+          {
+            code: "DocsApi",
+            socialAccountId: mastodonId,
+            postId: "post-pub-launch",
+            targetId: "target-post-pub-launch-1",
+            part: 0,
+            destination: "https://northstudio.example/docs/sdk-quickstart",
+            clicksByDay: [
+              { day: dayAgo(4), clicks: 11 },
+              { day: dayAgo(3), clicks: 16 },
+              { day: dayAgo(2), clicks: 22 },
+              { day: dayAgo(1), clicks: 18 },
+              { day: dayAgo(0), clicks: 13 },
+            ],
+          },
+          {
+            code: "Demo26c",
+            socialAccountId: youtubeId,
+            postId: "post-pub-recap",
+            targetId: "target-post-pub-recap-2",
+            part: 0,
+            destination: "https://northstudio.example/demos/architecture-walkthrough",
+            clicksByDay: [
+              { day: dayAgo(3), clicks: 9 },
+              { day: dayAgo(2), clicks: 14 },
+              { day: dayAgo(1), clicks: 25 },
+              { day: dayAgo(0), clicks: 19 },
+            ],
+          },
+          {
+            code: "SdkKit9",
+            socialAccountId: instagramId,
+            postId: "post-pub-community",
+            targetId: "target-post-pub-community-2",
+            part: 0,
+            destination: "https://northstudio.example/community/queue-templates",
+            clicksByDay: [
+              { day: dayAgo(2), clicks: 7 },
+              { day: dayAgo(1), clicks: 12 },
+              { day: dayAgo(0), clicks: 15 },
+            ],
+          },
+        ],
+      },
+    );
+    if (shortLinksRes.status !== 204) {
+      return yield* ScriptFailed.make({
+        message: `POST /test/short-links/seed failed with status ${shortLinksRes.status}`,
+      });
+    }
   });
 
 const seedSecondaryWorkspace = (person: {

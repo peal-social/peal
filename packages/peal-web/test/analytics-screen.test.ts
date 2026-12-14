@@ -3,6 +3,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import { Router } from "effect/ui";
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
 import { Locator, TestHost } from "effect/ui/testing";
@@ -13,6 +14,8 @@ import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { ShortCode } from "peal-domain-short-links/Link/Link.id";
+import { Part } from "peal-domain-short-links/Link/Part";
 import { App } from "../src/App.ts";
 import { OfflineAuthCommandsLayer, VerifySessionCommand } from "../src/auth/commands.ts";
 import { AppRoute } from "../src/routes.ts";
@@ -263,6 +266,120 @@ describe("AnalyticsScreen null-vs-zero semantics & live queries", () => {
           Effect.provide([
             TestHost.layer(),
             Router.memory({ routes: AppRoute, url: "/studio/analytics" }),
+            makeSignedInAuthLayer(),
+            domains,
+          ]),
+        );
+      }),
+  );
+
+  it.effect(
+    "renders Short Links sub-tab, blocks unsafe destination URLs, toggles workspace default, and opens per-day Clicks inspector",
+    () =>
+      Effect.gen(function* () {
+        const createdAt = DateTime.makeUnsafe("2026-12-10T10:00:00Z");
+        const chosenDefaults: Array<boolean> = [];
+        const codeGood = Schema.decodeSync(ShortCode)("Lnch42a");
+        const codeUnsafe = Schema.decodeSync(ShortCode)("BadUrl9");
+
+        const domains = makeTestWorkspaceDomainsLayer({
+          accessClient: {
+            Workspaces: () => Effect.succeed({ workspaces: [studio] }),
+            BySlug: () => Effect.succeed(studio),
+          },
+          shortLinksClient: {
+            List: () =>
+              Effect.succeed({
+                entries: [
+                  {
+                    code: codeGood,
+                    workspaceId: wsId,
+                    socialAccountId: accIg,
+                    postId: Schema.decodeSync(PostId)("post-an-1"),
+                    targetId: Schema.decodeSync(PostTargetId)("tgt-an-1"),
+                    part: Schema.decodeSync(Part)(0),
+                    destination: "https://northstudio.example/releases/spring",
+                    createdAt,
+                    disabled: false,
+                    clicks: 173,
+                  },
+                  {
+                    code: codeUnsafe,
+                    workspaceId: wsId,
+                    socialAccountId: accBsky,
+                    postId: Schema.decodeSync(PostId)("post-an-2"),
+                    targetId: Schema.decodeSync(PostTargetId)("tgt-an-2"),
+                    part: Schema.decodeSync(Part)(0),
+                    destination: "javascript:alert(1)",
+                    createdAt,
+                    disabled: true,
+                    clicks: 0,
+                  },
+                ],
+                cursor: null,
+              }),
+            ChooseDefault: (input: { readonly byDefault: boolean }) => {
+              chosenDefaults.push(input.byDefault);
+              return Effect.succeed({
+                commandId: "cmd-sl-default",
+                reply: { byDefault: input.byDefault },
+                receipt: { stream: "short-links", version: 1 },
+                commits: [],
+              });
+            },
+            Default: {
+              snapshot: () => Effect.succeed({ state: { byDefault: false }, cursor: 0 }),
+              watch: () => Stream.never,
+            },
+            Clicks: {
+              snapshot: () =>
+                Effect.succeed({
+                  state: {
+                    workspaceId: wsId,
+                    socialAccountId: accIg,
+                    postId: Schema.decodeSync(PostId)("post-an-1"),
+                    targetId: Schema.decodeSync(PostTargetId)("tgt-an-1"),
+                    part: Schema.decodeSync(Part)(0),
+                    destination: "https://northstudio.example/releases/spring",
+                    createdAt,
+                    disabled: false,
+                    days: {
+                      "2026-12-09": 81,
+                      "2026-12-10": 92,
+                    },
+                  },
+                  cursor: 0,
+                }),
+              watch: () => Stream.never,
+            },
+          },
+        });
+
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
+
+          // Short links sub-tab loads directly via ?view=short-links
+          yield* play.expect(Locator.text("Tracked short links")).toHaveCount(1);
+          yield* play.expect(Locator.text("/l/Lnch42a")).toHaveCount(2);
+          yield* play.expect(Locator.text("/l/BadUrl9")).toHaveCount(1);
+          // Only the safe HTTPS destination gets an anchor link; javascript: is stripped
+          yield* play
+            .expect(HtmlLocator.role("link", { name: "Open destination URL" }))
+            .toHaveCount(1);
+
+          // Toggle workspace default short links on
+          yield* play.click(HtmlLocator.role("switch", { name: "Shorten links by default" }));
+          expect(chosenDefaults).toEqual([true]);
+
+          // Click a short link button to open SplitInspector with per-day Clicks chart
+          yield* play.click(HtmlLocator.role("button", { name: "/l/Lnch42a" }));
+          yield* play
+            .expect(HtmlLocator.role("img", { name: "Daily clicks for Lnch42a" }))
+            .toHaveCount(1);
+        }).pipe(
+          Effect.provide([
+            TestHost.layer(),
+            Router.memory({ routes: AppRoute, url: "/studio/analytics?view=short-links" }),
             makeSignedInAuthLayer(),
             domains,
           ]),

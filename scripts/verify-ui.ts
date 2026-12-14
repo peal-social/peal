@@ -58,6 +58,12 @@ const DEFAULT_ROUTES: readonly RouteCheck[] = [
   { id: "connections", path: "/north-studio/channels", checkMobile: false },
   { id: "media", path: "/north-studio/media", checkMobile: false },
   { id: "inbox", path: "/north-studio/inbox", checkMobile: false },
+  { id: "analytics", path: "/north-studio/analytics", checkMobile: true },
+  {
+    id: "analytics-short-links",
+    path: "/north-studio/analytics?view=short-links",
+    checkMobile: false,
+  },
   { id: "settings-general", path: "/north-studio/settings", checkMobile: true },
   {
     id: "settings-publishing",
@@ -943,6 +949,100 @@ const runLayer2PanelsAndDialogs = async (
   );
 };
 
+const runLayer2AnalyticsAndShortLinks = async (
+  pageId: number,
+  assertContract: AssertContract
+) => {
+  await spaNavigate(pageId, "/north-studio/analytics", 700);
+
+  const analyticsRaw = evalPage(
+    pageId,
+    `async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const areaSvg = document.querySelector('svg[role="img"][aria-label*="Views"]');
+      const areaPathCount = areaSvg ? areaSvg.querySelectorAll('path[d]').length : 0;
+      const sparklineCount = document.querySelectorAll('svg[aria-hidden="true"][viewBox="0 0 68 26"]').length;
+      const channelBar = document.querySelector('[role="img"][aria-label="Channel impressions comparison"]');
+      const reachBtn = [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Reach');
+      reachBtn?.click();
+      await wait(160);
+      const reachSvg = document.querySelector('svg[role="img"][aria-label*="Reach"]');
+      const followersBtn = [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Followers');
+      followersBtn?.click();
+      await wait(160);
+      const followersSvg = document.querySelector('svg[role="img"][aria-label*="Followers"]');
+      return {
+        hasArea: areaSvg !== null && areaPathCount >= 2,
+        sparklineCount,
+        hasChannelCompare: channelBar !== null,
+        switchedReach: reachSvg !== null,
+        switchedFollowers: followersSvg !== null,
+      };
+    }`
+  );
+
+  const analyticsRes = parseEval(
+    analyticsRaw,
+    Schema.Struct({
+      hasArea: Schema.Boolean,
+      sparklineCount: Schema.Finite,
+      hasChannelCompare: Schema.Boolean,
+      switchedReach: Schema.Boolean,
+      switchedFollowers: Schema.Boolean,
+    })
+  );
+
+  assertContract(
+    "L2:analytics-svg-charts-and-metrics",
+    analyticsRes !== null &&
+      analyticsRes.hasArea &&
+      analyticsRes.sparklineCount >= 2 &&
+      analyticsRes.hasChannelCompare &&
+      analyticsRes.switchedReach &&
+      analyticsRes.switchedFollowers,
+    analyticsRaw
+  );
+
+  const shortLinksRaw = evalPage(
+    pageId,
+    `async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const tabBtn = [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Short links');
+      tabBtn?.click();
+      await wait(550);
+      const hasTopBars = document.querySelector('[role="img"][aria-label="Top short links by clicks"]') !== null;
+      const linkBtn = [...document.querySelectorAll('button')].find((b) => b.textContent?.includes('/l/Lnch42a'));
+      linkBtn?.click();
+      await wait(450);
+      const clicksSvg = document.querySelector('svg[role="img"][aria-label="Daily clicks for Lnch42a"]');
+      const barRects = clicksSvg ? [...clicksSvg.querySelectorAll('rect')].filter((r) => r.getAttribute('fill') !== 'transparent').length : 0;
+      const closeBtn = document.querySelector('aside button[aria-label="Close details"]');
+      closeBtn?.click();
+      await wait(180);
+      return {
+        hasTopBars,
+        openedInspector: clicksSvg !== null && barRects >= 3,
+      };
+    }`
+  );
+
+  const shortLinksRes = parseEval(
+    shortLinksRaw,
+    Schema.Struct({
+      hasTopBars: Schema.Boolean,
+      openedInspector: Schema.Boolean,
+    })
+  );
+
+  assertContract(
+    "L2:analytics-short-links-tab-and-clicks-inspector",
+    shortLinksRes !== null &&
+      shortLinksRes.hasTopBars &&
+      shortLinksRes.openedInspector,
+    shortLinksRaw
+  );
+};
+
 const runLayer2SettingsModals = async (
   pageId: number,
   assertContract: AssertContract
@@ -1730,6 +1830,7 @@ const main = async () => {
     runLayer1Geometry(pageId, assertContract);
     await runLayer2PopoversAndMenus(pageId, assertContract);
     await runLayer2PanelsAndDialogs(pageId, assertContract);
+    await runLayer2AnalyticsAndShortLinks(pageId, assertContract);
     await runLayer2SettingsModals(pageId, assertContract);
     await runLayer3KeyboardAndContrast(pageId, outDir, assertContract);
     await runLayer4DevTools(
