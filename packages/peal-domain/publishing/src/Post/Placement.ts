@@ -1,9 +1,10 @@
 import type * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import { requiresHumanConsent } from "peal-domain-shared/PlatformConsent";
 import type { PostId } from "peal-domain-shared/Post.id";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { AllowanceClaim } from "../Allowance/Claim.context.ts";
-import { admissionOf } from "../Approval/Admission.ts";
+import { admissionOf, isApplication } from "../Approval/Admission.ts";
 import type { Approvals } from "../Approval/ChooseApprovals.command.ts";
 import { requestIdOf } from "../Approval/Request.id.ts";
 import { subjectOf } from "../Approval/Subject.ts";
@@ -119,6 +120,22 @@ export const place = Effect.fn(function* (asked: Asked) {
   if (unknown.assetIds.length > 0) return yield* UnknownMedia.make({ assetIds: unknown.assetIds });
   const violations = violationsOf(asked.content, asked.targets, known);
   if (violations.length > 0) return yield* ContentRejected.make({ violations });
+  const needsHumanConsent = asked.targets.some(
+    (target) =>
+      requiresHumanConsent(target.options?.platform) ||
+      known.socialAccounts.some(
+        (account) =>
+          account.socialAccountId === target.socialAccountId &&
+          requiresHumanConsent(account.platform),
+      ),
+  );
+  const effectiveAdmission =
+    admission === "admitted" &&
+    needsHumanConsent &&
+    isApplication(actor.via) &&
+    asked.approvedSubject !== subject
+      ? ("held" as const)
+      : admission;
   const placed = yield* slotIn(asked);
   const schedule = scheduleOf(asked.when, asked.now, placed?.next);
   if (schedule === undefined) {
@@ -149,7 +166,7 @@ export const place = Effect.fn(function* (asked: Asked) {
   };
   const revision = asked.revision + 1;
   const postEvent =
-    admission === "admitted"
+    effectiveAdmission === "admitted"
       ? PostScheduled.make({
           schedule,
           revision,

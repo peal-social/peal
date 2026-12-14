@@ -1,5 +1,6 @@
 import { Story } from "@alchemy.run/domain/Story";
 import { assert, describe, it } from "@effect/vitest";
+import { PersonRequired } from "peal-domain-shared/PersonRequired.rejection";
 import {
   likedAs,
   moderatedAs,
@@ -18,7 +19,7 @@ import {
 import { ReactionPending } from "../src/Comment/ReactionPending.rejection.ts";
 import { ReactionUnavailable } from "../src/Comment/ReactionUnavailable.rejection.ts";
 import { CommentReactionRequested, ReactToComment } from "../src/Comment/ReactToComment.command.ts";
-import { CommentGone } from "../src/Comment/ReplyToComment.command.ts";
+import { CommentGone, ReplyToComment } from "../src/Comment/ReplyToComment.command.ts";
 import { Gate, ReplyRefused } from "../src/Gate.external.ts";
 import { Abilities } from "../src/SocialAccount/Abilities.query.ts";
 import { AccountFacts, type AccountFactsValue } from "../src/SocialAccount/AccountFacts.context.ts";
@@ -263,16 +264,27 @@ describe("post likes and unlikes", () => {
 
 describe("expanded moderation support and explicit YouTube statuses", () => {
   it.effect(
-    "YouTube sets published, heldForReview, and rejected statuses; rejects on non-YouTube",
+    "YouTube sets published, heldForReview, and rejected statuses in person; rejects API/MCP callers and non-YouTube",
     () =>
       makeStory().story(
         Story.clock("2026-11-30T12:30:00Z"),
-        as(answerer),
+        as(answerer, { _tag: "Session", secondFactor: false }),
         // Non-YouTube rejects explicit YouTube statuses.
         facts(known({ platform: "facebook", moderating: "available" })),
         Story.when(ModerateComment.make({ commentId: c1, action: "holdForReview" })),
         Story.rejected(ModerationUnavailable.make({ standing: "unsupported" })),
-        // YouTube allows holdForReview -> reject -> publish.
+        // YouTube rejects API key and OAuth/MCP callers for comment replies and moderation.
+        as(answerer, { _tag: "OAuth", clientId: "mcp-synthetic" }),
+        facts(known({ platform: "youtube", moderating: "available" })),
+        Story.when(ModerateComment.make({ commentId: c1, action: "holdForReview" })),
+        Story.rejected(PersonRequired.make()),
+        Story.when(ReplyToComment.make({ commentId: c1, text: "Thanks!" })),
+        Story.rejected(PersonRequired.make()),
+        as(answerer, { _tag: "ApiKey", keyId: "key-synthetic" }),
+        Story.when(ReplyToComment.make({ commentId: c1, text: "Thanks!" })),
+        Story.rejected(PersonRequired.make()),
+        // YouTube allows holdForReview -> reject -> publish in person.
+        as(answerer, { _tag: "Session", secondFactor: false }),
         facts(known({ platform: "youtube", moderating: "available" })),
         Story.when(ModerateComment.make({ commentId: c1, action: "holdForReview" })),
         Story.then(

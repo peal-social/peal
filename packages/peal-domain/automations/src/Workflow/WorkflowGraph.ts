@@ -1,6 +1,7 @@
 import * as Match from "effect/Match";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
+import { requiresHumanConsent } from "peal-domain-shared/PlatformConsent";
 import { parseDurationMs } from "../RuleSpec.ts";
 
 /** All 8 supported chat workflow trigger types. */
@@ -100,7 +101,7 @@ export const WorkflowSpec = Schema.Struct({
 });
 export type WorkflowSpec = typeof WorkflowSpec.Type;
 
-/** Platforms that support `reply_to_comment` nodes. */
+/** Platforms that support `reply_to_comment` nodes (filtered by `requiresHumanConsent` at validation time). */
 const commentPlatforms = new Set(["instagram", "facebook", "youtube", "tiktok", "x", "linkedin"]);
 
 /**
@@ -225,7 +226,11 @@ export const validateWorkflowGraph = (spec: WorkflowSpec): ReadonlyArray<string>
           }
         },
         reply_to_comment: () => {
-          if (platforms.length > 0 && !platforms.some((p) => commentPlatforms.has(p))) {
+          if (
+            platforms.length > 0 &&
+            (!platforms.some((p) => commentPlatforms.has(p)) ||
+              platforms.some(requiresHumanConsent))
+          ) {
             violations.push(
               `Node '${node.id}': reply_to_comment is not supported on platforms [${platforms.join(", ")}].`,
             );

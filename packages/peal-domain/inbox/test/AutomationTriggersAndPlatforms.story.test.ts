@@ -85,7 +85,7 @@ const conv2 = Conversation.ref(convId2);
 
 describe("Slice 4: Instagram story/live triggers & cross-platform public auto-reply", () => {
   it.effect(
-    "validates Instagram-only triggers, story trigger DM requirement, reply-only DM refusal across TikTok/Threads/LinkedIn/YouTube, and keeps X rejected",
+    "validates Instagram-only triggers, story trigger DM requirement, reply-only DM refusal across TikTok/Threads/LinkedIn, and keeps X and YouTube rejected",
     () => {
       const { story } = makeStory();
       return story(
@@ -165,17 +165,17 @@ describe("Slice 4: Instagram story/live triggers & cross-platform public auto-re
           }),
         ),
         Story.rejected(DmNotSupported.make({ platform: "linkedin" })),
+        // YouTube and X remain disallowed for automated comment replies
         Story.when(
           StartAutomation.make({
             automationId: a1,
             workspaceId: ws,
             scope: { _tag: "SocialAccount", socialAccountId: youtube },
             keywords: ["link"],
-            dm: { message: "DM on YouTube" },
+            commentReply: { variations: ["Reply on YouTube"] },
           }),
         ),
-        Story.rejected(DmNotSupported.make({ platform: "youtube" })),
-        // X remains disallowed
+        Story.rejected(AutomationNotPossible.make({ platform: "youtube" })),
         Story.when(
           StartAutomation.make({
             automationId: a1,
@@ -586,14 +586,13 @@ describe("Slice 4: Instagram story/live triggers & cross-platform public auto-re
   );
 
   it.effect(
-    "runs public-reply-only comment automations end-to-end on TikTok, Threads, LinkedIn, and YouTube via Delivery",
+    "runs public-reply-only comment automations end-to-end on TikTok, Threads, and LinkedIn via Delivery",
     () =>
       Effect.forEach(
         [
           ["tiktok", tiktok],
           ["threads", threads],
           ["linkedin", linkedin],
-          ["youtube", youtube],
         ] as const,
         ([platform, account]) => {
           const { story } = makeStory([

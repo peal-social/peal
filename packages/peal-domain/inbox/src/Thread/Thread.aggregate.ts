@@ -6,7 +6,7 @@ import * as Schema from "effect/Schema";
 import { PostId } from "peal-domain-shared/Post.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { memberActing } from "../Acting.ts";
+import { memberActing, requirePersonForPlatform } from "../Acting.ts";
 import { AttachmentNotSupported } from "../Comment/AttachmentNotSupported.rejection.ts";
 import { checkText, Reaction } from "../Comment/Comment.aggregate.ts";
 import { CommentId } from "../Comment/Comment.id.ts";
@@ -211,6 +211,7 @@ export class Thread extends Domain.Aggregate(
           return yield* ThreadNotFound.make({ threadId: cmd.threadId });
         if (actor._tag !== "Member" || actor.workspaceId !== s.workspaceId)
           return yield* ThreadNotFound.make({ threadId: cmd.threadId });
+        yield* requirePersonForPlatform(facts.platform, replyInInbox, s.workspaceId);
         if (facts.commenting !== "available")
           return yield* ReplyUnavailable.make({ standing: facts.commenting });
         const refused = checkText(cmd.text, facts.maxLength);

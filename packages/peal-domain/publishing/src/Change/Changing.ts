@@ -1,7 +1,10 @@
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
+import type { Credential } from "peal-domain-shared/Credential";
+import { requiresHumanConsent } from "peal-domain-shared/PlatformConsent";
 import type { UserId } from "peal-domain-shared/User.id";
+import { isApplication } from "../Approval/Admission.ts";
 import type { Written } from "../Post/PostState.ts";
 import type { Target } from "../Post/Target.ts";
 import {
@@ -36,13 +39,21 @@ import { ChangeRequested } from "./UnpublishTarget.command.ts";
 
 /**
  * Why the target cannot be changed now, if it cannot: not live there,
- * deleted already, another change under way, or a boost shows the post.
+ * deleted already, another change under way, a boost shows the post, or
+ * an application asked to change a platform that requires human consent.
  */
-export const refusalOf = (post: Written, target: Target): ChangeRefusal | undefined => {
+export const refusalOf = (
+  post: Written,
+  target: Target,
+  via?: Credential,
+): ChangeRefusal | undefined => {
   if (target.status._tag !== "Published") return "notPublished";
   if (target.removedAt !== undefined) return "alreadyRemoved";
   if (isPending(target.change)) return "changeInProgress";
   if ((post.holds ?? []).length > 0) return "boostRunning";
+  if (isApplication(via) && requiresHumanConsent(target.options?.platform)) {
+    return "approvalRequired";
+  }
   return undefined;
 };
 

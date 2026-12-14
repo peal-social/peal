@@ -360,7 +360,7 @@ export const platformProfiles: Readonly<Record<Platform, PlatformProfile>> = {
   },
   youtube: {
     analytics: {
-      en: "Video views, likes, comments, watch metrics, and channel subscriber counts",
+      en: "Video views, likes, comments, and channel subscriber counts",
       fr: "Vues vidéo, mentions J’aime, commentaires et abonnés de chaîne",
     },
     auth: {
@@ -369,13 +369,13 @@ export const platformProfiles: Readonly<Record<Platform, PlatformProfile>> = {
     },
     category: "social",
     inbox: {
-      en: "Video comments (subject to Google verification)",
-      fr: "Commentaires vidéo (soumis à vérification Google)",
+      en: "Video comments in PealCreative (in-person human replies only; automated replies disabled)",
+      fr: "Commentaires vidéo dans PealCreative (réponses humaines en personne uniquement ; réponses automatiques désactivées)",
     },
     name: "YouTube",
     notes: {
-      en: "Publishes standard videos and YouTube Shorts with resumable video uploads, title/description UTF-8 byte validation, and privacy scheduling.",
-      fr: "Publie vidéos classiques et YouTube Shorts avec upload résumable, validation octets UTF-8 et planification de visibilité.",
+      en: "Publishes standard videos and YouTube Shorts with resumable video uploads, title/description UTF-8 byte validation, and explicit visibility controls. Any YouTube post created via API or MCP requires explicit human approval in PealCreative before uploading.",
+      fr: "Publie vidéos classiques et YouTube Shorts avec upload résumable, validation octets UTF-8 et choix explicite de visibilité. Toute publication YouTube créée par API ou MCP requiert une approbation humaine explicite dans PealCreative avant la mise en ligne.",
     },
     platform: "youtube",
     slug: "youtube",

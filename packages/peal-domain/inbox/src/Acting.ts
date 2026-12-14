@@ -1,6 +1,7 @@
 import * as Effect from "effect/Effect";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
-import { memberWith, type Permission } from "peal-domain-shared/Permission";
+import { memberInPerson, memberWith, type Permission } from "peal-domain-shared/Permission";
+import { requiresHumanConsent } from "peal-domain-shared/PlatformConsent";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 
 /**
@@ -23,4 +24,15 @@ export const memberActing = Effect.fn(function* (
   }
 
   return actor;
+});
+
+/** Require an in-person session when `platform` mandates explicit per-action human consent. */
+export const requirePersonForPlatform = Effect.fn(function* (
+  platform: string,
+  permission: Permission,
+  workspaceId: WorkspaceId,
+) {
+  if (requiresHumanConsent(platform)) {
+    yield* memberInPerson(permission, workspaceId);
+  }
 });

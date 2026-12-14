@@ -246,6 +246,7 @@ describe("moderating a comment", () => {
       facts(known({ platform: "mastodon" })),
       Story.when(ModerateComment.make({ commentId: c1, action: "hide" })),
       Story.rejected(ModerationUnavailable.make({ standing: "unsupported" })),
+      as(answerer, { _tag: "Session", secondFactor: false }),
       facts(known({ platform: "youtube" })),
       Story.when(ModerateComment.make({ commentId: c1, action: "delete" })),
       Story.rejected(ModerationUnavailable.make({ standing: "unsupported" })),

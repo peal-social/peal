@@ -5,7 +5,7 @@ import * as Match from "effect/Match";
 import * as Schema from "effect/Schema";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { memberActing } from "../Acting.ts";
+import { memberActing, requirePersonForPlatform } from "../Acting.ts";
 import { MessagesOff } from "../Conversation/MessagesOff.rejection.ts";
 import { messagesActing } from "../Conversation/Messaging.ts";
 import { replyInInbox, sendMessages } from "../Permissions.ts";
@@ -497,6 +497,7 @@ export class Comment extends Domain.Aggregate(
         if (facts._tag !== "Known")
           return yield* CommentNotFound.make({ commentId: cmd.commentId });
         const actor = yield* ownComment(facts.workspaceId, cmd.commentId);
+        yield* requirePersonForPlatform(facts.platform, replyInInbox, facts.workspaceId);
         if (!facts.shown) return yield* CommentGone.make({ commentId: cmd.commentId });
         if (facts.replying !== "available")
           return yield* ReplyUnavailable.make({ standing: facts.replying });
@@ -677,6 +678,7 @@ export class Comment extends Domain.Aggregate(
         if (facts._tag !== "Known")
           return yield* CommentNotFound.make({ commentId: cmd.commentId });
         yield* ownComment(facts.workspaceId, cmd.commentId);
+        yield* requirePersonForPlatform(facts.platform, replyInInbox, facts.workspaceId);
         const now = moderatedAs(s);
         if (now === "deleted" || !facts.shown)
           return yield* CommentGone.make({ commentId: cmd.commentId });

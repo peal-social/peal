@@ -810,12 +810,21 @@ describe("the public comments API (/api/v1/inbox/comments)", () => {
         assert.strictEqual(ytLikePost.status, 409, JSON.stringify(ytLikePost.body));
         assert.strictEqual(ytLikePost.body.code, "reaction_unavailable");
 
-        // Set explicit YouTube moderation statuses: heldForReview -> rejected -> published.
-        const holdRes = yield* call(
+        // API keys cannot moderate or delete YouTube comments (in-person human consent required).
+        const apiKeyHoldRes = yield* call(
           HttpClientRequest.post(
             `/api/v1/inbox/comments/${ytThreadId}/${ytOther.id}/moderation`,
           ).pipe(HttpClientRequest.bodyJsonUnsafe({ status: "heldForReview" })),
           fullKey,
+        );
+        assert.strictEqual(apiKeyHoldRes.status, 403, JSON.stringify(apiKeyHoldRes.body));
+
+        // Set explicit YouTube moderation statuses in person: heldForReview -> published.
+        const holdRes = yield* call(
+          HttpClientRequest.post(
+            `/api/v1/inbox/comments/${ytThreadId}/${ytOther.id}/moderation`,
+          ).pipe(HttpClientRequest.bodyJsonUnsafe({ status: "heldForReview" })),
+          ownerHeaders,
         );
         assert.strictEqual(holdRes.status, 200, JSON.stringify(holdRes.body));
         assert.strictEqual(holdRes.body.moderationStatus, "heldForReview");
@@ -833,7 +842,7 @@ describe("the public comments API (/api/v1/inbox/comments)", () => {
           HttpClientRequest.post(
             `/api/v1/inbox/comments/${ytThreadId}/${ytOther.id}/moderation`,
           ).pipe(HttpClientRequest.bodyJsonUnsafe({ status: "published" })),
-          fullKey,
+          ownerHeaders,
         );
         assert.strictEqual(pubRes.status, 200, JSON.stringify(pubRes.body));
         assert.strictEqual(pubRes.body.moderationStatus, "published");
@@ -847,17 +856,17 @@ describe("the public comments API (/api/v1/inbox/comments)", () => {
           },
         );
 
-        // Delete enforcement: cannot delete someone else's YouTube comment, can delete own.
+        // Delete enforcement in person: cannot delete someone else's YouTube comment, can delete own.
         const delOther = yield* call(
           HttpClientRequest.delete(`/api/v1/inbox/comments/${ytThreadId}/${ytOther.id}`),
-          fullKey,
+          ownerHeaders,
         );
         assert.strictEqual(delOther.status, 409, JSON.stringify(delOther.body));
         assert.strictEqual(delOther.body.code, "moderation_unavailable");
 
         const delOwn = yield* call(
           HttpClientRequest.delete(`/api/v1/inbox/comments/${ytThreadId}/${ytOwn.id}`),
-          fullKey,
+          ownerHeaders,
         );
         assert.strictEqual(delOwn.status, 200, JSON.stringify(delOwn.body));
         assert.strictEqual(delOwn.body.action, "delete");

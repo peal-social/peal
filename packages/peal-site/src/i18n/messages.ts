@@ -70,12 +70,12 @@ const en = {
         },
         mcp: {
           link: "Connect an MCP client",
-          text: "Connect an AI assistant to one workspace. If you untick publishing on the consent page, it can still write drafts, and Peal refuses any call that would schedule or publish.",
+          text: "Connect an AI assistant to one workspace over OAuth 2.0. Untick publishing on the consent page to keep it draft-only; posts targeting YouTube always wait for explicit human approval in PealCreative, and YouTube comment replies stay in-person only.",
           title: "MCP server",
         },
         publish: {
           link: "API quickstart",
-          text: "Send one post to several channels in a single request, now or at a time you pick. Read it back to see where it went live on each one.",
+          text: "Send one post to several channels in a single request, now or at a time you pick. Posts targeting YouTube sent by an API key or application always wait for a member's explicit approval in PealCreative before uploading.",
           title: "Publishing API",
         },
         sdks: {
@@ -710,12 +710,12 @@ const fr: Messages = {
         },
         mcp: {
           link: "Connecter un client MCP",
-          text: "Connectez un assistant IA à un espace de travail. Si vous décochez la publication sur la page de consentement, il peut toujours écrire des brouillons, et Peal refuse tout appel qui programmerait ou publierait.",
+          text: "Connectez un assistant IA à un espace de travail via OAuth 2.0. Décochez la publication sur la page de consentement pour le limiter aux brouillons ; les publications visant YouTube attendent toujours une approbation humaine explicite dans PealCreative, et les réponses aux commentaires YouTube restent réservées aux sessions humaines.",
           title: "Serveur MCP",
         },
         publish: {
           link: "Démarrage rapide de l’API",
-          text: "Envoyez une publication sur plusieurs canaux en une seule requête, tout de suite ou à l’heure choisie. Relisez-la ensuite pour voir où elle est en ligne sur chacun.",
+          text: "Envoyez une publication sur plusieurs canaux en une seule requête, tout de suite ou à l’heure choisie. Les publications visant YouTube envoyées par une clé d’API ou une application attendent toujours l’approbation explicite d’un membre dans PealCreative avant la mise en ligne.",
           title: "API de publication",
         },
         sdks: {

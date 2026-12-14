@@ -451,8 +451,8 @@ describe("public REST API /api/v1/comment-automations", () => {
           quickReplies: [{ title: "More", payload: "MORE" }],
         });
 
-        // 11. Slice 4: Cross-platform public auto-reply (TikTok, Threads, LinkedIn, YouTube) + X rejected + IG triggers!
-        for (const platform of ["tiktok", "threads", "linkedin", "youtube"] as const) {
+        // 11. Slice 4: Cross-platform public auto-reply (TikTok, Threads, LinkedIn) + X & YouTube rejected + IG triggers!
+        for (const platform of ["tiktok", "threads", "linkedin"] as const) {
           const acc = yield* connectAccount(
             workspaceId,
             platform,
@@ -503,20 +503,27 @@ describe("public REST API /api/v1/comment-automations", () => {
           assert.deepStrictEqual(okRes.body.triggers, ["comment"]);
         }
 
-        // X remains refused with 400 automation_not_possible
-        const xAcc = yield* connectAccount(workspaceId, "x", "x-pub-auto", ownerHeaders);
-        const xRes = yield* call(
-          HttpClientRequest.post("/api/v1/comment-automations").pipe(
-            HttpClientRequest.bodyJsonUnsafe({
-              socialAccountId: xAcc,
-              keywords: ["link"],
-              commentReply: { variations: ["Reply on X"] },
-            }),
-          ),
-          auth,
-        );
-        assert.strictEqual(xRes.status, 400);
-        assert.strictEqual(xRes.body.code, "automation_not_possible");
+        // X and YouTube remain refused with 400 automation_not_possible
+        for (const disallowed of ["x", "youtube"] as const) {
+          const acc = yield* connectAccount(
+            workspaceId,
+            disallowed,
+            `${disallowed}-pub-auto`,
+            ownerHeaders,
+          );
+          const res = yield* call(
+            HttpClientRequest.post("/api/v1/comment-automations").pipe(
+              HttpClientRequest.bodyJsonUnsafe({
+                socialAccountId: acc,
+                keywords: ["link"],
+                commentReply: { variations: [`Reply on ${disallowed}`] },
+              }),
+            ),
+            auth,
+          );
+          assert.strictEqual(res.status, 400);
+          assert.strictEqual(res.body.code, "automation_not_possible");
+        }
       }).pipe(Effect.scoped, Effect.provide(served())),
     60_000,
   );
