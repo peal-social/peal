@@ -2,7 +2,6 @@ import { describe, expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { Router } from "effect/ui";
@@ -29,7 +28,6 @@ import {
   resolveMcpEndpoint,
 } from "../src/screens/home/integrations.ts";
 import { OfflineConnectCommandsLayer } from "../src/sync/connect.ts";
-import { CreateApiKeyCommand, OfflineWorkspaceRestCommandsLayer } from "../src/sync/rest.ts";
 import { makeTestWorkspaceDomainsLayer } from "../src/sync/workspace-layers.ts";
 
 const wsId = Schema.decodeSync(WorkspaceId)("ws-home-test");
@@ -78,23 +76,12 @@ describe("HomeScreen ultra-calm workspace hub & Quickstart", () => {
   });
 
   it.effect(
-    "renders personalized greeting, 7D/30D/90D Impressions chart, 2x2 workspace tiles, Quickstart MCP/Skill/CLI + Prompt switcher, integrations modal, and inline API key creation",
+    "renders personalized greeting, autopilot tagline, 7D/30D/90D Impressions chart, 2x2 workspace tiles, unified Quickstart Connect/Prompt blocks, and integrations modal without extra header CTAs",
     () =>
       Effect.gen(function* () {
         const today = DateTime.nowUnsafe();
         const todayDay = CalendarDay.make(DateTime.formatIsoDateUtc(today));
-        const createdNames: Array<string> = [];
         let analyticsCalls = 0;
-
-        const createKeyLayer = CreateApiKeyCommand.toLayer(({ name }) => {
-          createdNames.push(name);
-          return Effect.succeed({
-            _tag: "Created" as const,
-            keyId: "key_home0002",
-            start: "peal_live_se",
-            secret: Redacted.make("peal_live_secret_test_token_123"),
-          });
-        });
 
         const domains = makeTestWorkspaceDomainsLayer({
           accessClient: {
@@ -213,7 +200,6 @@ describe("HomeScreen ultra-calm workspace hub & Quickstart", () => {
                 nextCursor: null,
               }),
           },
-          restCommandsLayer: Layer.merge(OfflineWorkspaceRestCommandsLayer, createKeyLayer),
         });
 
         const play = yield* HtmlPlay.make(App, Router.props(AppRoute)).pipe(
@@ -225,9 +211,10 @@ describe("HomeScreen ultra-calm workspace hub & Quickstart", () => {
           ]),
         );
 
-        // 1. Centered personalized greeting + summary
+        // 1. Centered personalized greeting + autopilot tagline + calm header (no New post / New key buttons)
         yield* play.expect(HtmlLocator.role("heading", { name: /, Alex$/ })).toHaveCount(1);
-        yield* play.expect(Locator.text("North Studio · 2 platforms connected")).toHaveCount(1);
+        yield* play.expect(Locator.text("Let's run your marketing on autopilot")).toHaveCount(1);
+        yield* play.expect(HtmlLocator.role("button", { name: "New key" })).toHaveCount(0);
 
         // 2. Left 50%: Impressions chart + 7D/30D/90D toggle + 2x2 workspace tiles
         yield* play
@@ -245,7 +232,7 @@ describe("HomeScreen ultra-calm workspace hub & Quickstart", () => {
         yield* play.expect(Locator.text("1 needs reconnect")).toHaveCount(1);
         yield* play.expect(Locator.text("1 active")).toHaveCount(1);
 
-        // 3. Right 50%: Quickstart MCP/Skill/CLI switcher + Prompt toggle
+        // 3. Right 50%: Unified Step 1 (Connect) + Step 2 (Prompt) tabbed snippet blocks
         yield* play
           .expect(
             Locator.text("claude mcp add --transport http peal https://app.peal.social/api/mcp"),
@@ -258,10 +245,10 @@ describe("HomeScreen ultra-calm workspace hub & Quickstart", () => {
         yield* play.click(HtmlLocator.role("tab", { name: "MCP" }));
 
         yield* play.expect(Locator.text(PEAL_AGENT_PROMPT)).toHaveCount(1);
-        yield* play.click(HtmlLocator.role("button", { name: "Build into app" }));
+        yield* play.click(HtmlLocator.role("tab", { name: "Build into app" }));
         yield* play.expect(Locator.text(PEAL_APP_PROMPT)).toHaveCount(1);
 
-        // 4. Explore integrations modal: shows all 12 clients & drills into Claude Code
+        // 4. Step 3: Explore integrations modal shows all 12 clients & drills into Claude Code
         yield* play.click(HtmlLocator.role("button", { name: /All 12 clients/ }));
         yield* play.expect(HtmlLocator.role("button", { name: "OpenClaw" })).toHaveCount(1);
         yield* play.expect(HtmlLocator.role("button", { name: "n8n" })).toHaveCount(1);
@@ -272,13 +259,6 @@ describe("HomeScreen ultra-calm workspace hub & Quickstart", () => {
         yield* play.click(HtmlLocator.role("button", { name: "Back to all integrations" }));
         yield* play.expect(HtmlLocator.role("button", { name: "Gemini CLI" })).toHaveCount(1);
         yield* play.click(HtmlLocator.role("button", { name: "Close" }));
-
-        // 5. Inline Create API key modal validates and reveals the one-time secret cleanly
-        yield* play.click(HtmlLocator.role("button", { name: "New key" }));
-        yield* play.type(HtmlLocator.label("Key name"), "Home Agent Key");
-        yield* play.click(HtmlLocator.role("button", { name: "Create key" }));
-        expect(createdNames).toEqual(["Home Agent Key"]);
-        yield* play.expect(Locator.text("peal_live_secret_test_token_123")).toHaveCount(1);
       }),
   );
 });

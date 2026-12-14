@@ -1,5 +1,4 @@
 import * as Effect from "effect/Effect";
-import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -14,35 +13,26 @@ import {
   ExternalLink,
   Globe,
   Package,
-  Plus,
   Sparkles,
   Terminal,
   Workflow,
   X,
 } from "lucide";
-import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { t } from "#lib/i18n";
 import { icon } from "#lib/icons";
-import { defaultApiKeyPermissions } from "#screens/settings/ApiSettingsTab";
-import { AccessUI } from "#sync/domain";
-import { DenialTagSchema } from "#sync/refusals";
-import { CreateApiKeyCommand } from "#sync/rest";
-import { Alert } from "#ui/alert";
 import { Badge } from "#ui/badge";
 import { Button, buttonVariants } from "#ui/button";
 import {
   Dialog,
   DialogBackdrop,
   DialogDescription,
-  DialogFooter,
   DialogPopup,
   DialogPortal,
   DialogTitle,
   DialogViewport,
 } from "#ui/dialog";
-import { Input } from "#ui/input";
 import { Select, SelectItem, SelectPopup, SelectPositioner, SelectTrigger } from "#ui/select";
-import { ToastProvider, toastError, toastSuccess } from "#ui/toast";
+import { ToastProvider, toastSuccess } from "#ui/toast";
 import {
   FEATURED_INTEGRATIONS,
   findIntegrationById,
@@ -72,16 +62,11 @@ const CopyHomeTextCommand = Command.make(
     }),
 );
 
-const InvalidateHomeKeysCommand = Command.make("peal/home/InvalidateKeys", {}, () =>
-  AccessUI.Keys.invalidate(),
-);
-
 const QuickstartTabSchema = Schema.Literals(["mcp", "skill", "cli"]);
 const PromptModeSchema = Schema.Literals(["agent", "app"]);
 
 const HomeIntegrationsProps = Schema.Struct({
   workspace: Schema.String,
-  workspaceId: WorkspaceId,
 });
 
 const HomeIntegrationsModel = Schema.Struct({
@@ -92,10 +77,6 @@ const HomeIntegrationsModel = Schema.Struct({
   modalOpen: Schema.Boolean,
   selectedIntegrationId: Schema.NullOr(Schema.String),
   copiedId: Schema.NullOr(Schema.String),
-  createKeyOpen: Schema.Boolean,
-  keyNameDraft: Schema.String,
-  creatingKey: Schema.Boolean,
-  revealedKeySecret: Schema.NullOr(Schema.Redacted(Schema.String)),
 });
 
 const HomeIntegrationsMsg = UiSchema.TaggedEnum({
@@ -109,20 +90,6 @@ const HomeIntegrationsMsg = UiSchema.TaggedEnum({
   ClosedModal: {},
   RequestedCopy: { copyId: Schema.String, text: Schema.String },
   Copied: { copyId: Schema.String },
-  OpenedCreateKey: {},
-  ClosedCreateKey: {},
-  KeyNameChanged: { value: Schema.String },
-  SubmittedCreateKey: {},
-  KeyCreated: {
-    secret: Schema.NullOr(Schema.Redacted(Schema.String)),
-    error: Schema.NullOr(Schema.String),
-    denial: Schema.NullOr(DenialTagSchema),
-  },
-  DismissedKeySecret: {},
-});
-
-const HomeIntegrationsEvents = UiSchema.TaggedEnum({
-  DenialDetected: { tag: DenialTagSchema },
 });
 
 const iconByKind: Readonly<Record<IntegrationIconKind, typeof Terminal>> = {
@@ -136,10 +103,9 @@ const iconByKind: Readonly<Record<IntegrationIconKind, typeof Terminal>> = {
 };
 
 /**
- * Self-contained right-column `Quickstart` panel on `HomeScreen` (Concept E3).
- * Owns its own tab, MCP client selector, prompt switcher, directory dialog, and
- * inline API-key creation state so interactive flows never re-render the left
- * column's impressions chart or workspace metrics.
+ * Self-contained right-column `Quickstart` panel on `HomeScreen`.
+ * Unifies Step 1 (`Connect`: MCP/Skill/CLI) and Step 2 (`Prompt`: Add to agent / Build into app)
+ * onto the same tabbed snippet block component, paired with Step 3 (`Explore integrations` dialog).
  */
 export const HomeIntegrationsPanel = Html.component({
   name: "HomeIntegrationsPanel",
@@ -147,7 +113,6 @@ export const HomeIntegrationsPanel = Html.component({
   props: HomeIntegrationsProps,
   model: HomeIntegrationsModel,
   message: HomeIntegrationsMsg,
-  events: HomeIntegrationsEvents,
 }).make({
   init: () => ({
     quickstartTab: "mcp" as const,
@@ -157,10 +122,6 @@ export const HomeIntegrationsPanel = Html.component({
     modalOpen: false,
     selectedIntegrationId: null,
     copiedId: null,
-    createKeyOpen: false,
-    keyNameDraft: "",
-    creatingKey: false,
-    revealedKeySecret: null,
   }),
   update: {
     SelectedQuickstartTab: ($, { tab }) =>
@@ -193,61 +154,6 @@ export const HomeIntegrationsPanel = Html.component({
         ToastProvider,
         toastSuccess(`home-copy-${copyId}`, t("home.integrations.copied")),
       ),
-
-    OpenedCreateKey: ($) => $.evolve({ createKeyOpen: true, keyNameDraft: "" }),
-
-    ClosedCreateKey: ($) =>
-      $.model.creatingKey ? $.model : $.evolve({ createKeyOpen: false, keyNameDraft: "" }),
-
-    KeyNameChanged: ($, { value }) => $.evolve({ keyNameDraft: value }),
-
-    SubmittedCreateKey: ($) => {
-      if ($.model.creatingKey) {
-        return $.model;
-      }
-      const name = $.model.keyNameDraft.trim();
-      if (name === "") {
-        return $.send(ToastProvider, toastError("home-key-error", t("settings.keys.invalidName")));
-      }
-      return $.evolve({ creatingKey: true }).run(
-        CreateApiKeyCommand.make({
-          workspaceId: $.props.workspaceId,
-          name,
-          permissions: [...defaultApiKeyPermissions],
-          expiresAt: null,
-        }).pipe(
-          Command.map((res) =>
-            res._tag === "Created"
-              ? HomeIntegrationsMsg.KeyCreated({ secret: res.secret, error: null, denial: null })
-              : HomeIntegrationsMsg.KeyCreated({
-                  secret: null,
-                  error: res.message,
-                  denial: res.denial,
-                }),
-          ),
-        ),
-      );
-    },
-
-    KeyCreated: ($, { secret, error, denial }) => {
-      if (secret !== null) {
-        return $.evolve({
-          createKeyOpen: false,
-          creatingKey: false,
-          keyNameDraft: "",
-          revealedKeySecret: secret,
-        })
-          .send(ToastProvider, toastSuccess("home-key-created", t("settings.keys.secretBanner")))
-          .run(InvalidateHomeKeysCommand.make({}).pipe(Command.asNoop));
-      }
-      const base = $.evolve({ creatingKey: false });
-      if (denial !== null) {
-        return base.emit(HomeIntegrationsEvents.DenialDetected({ tag: denial }));
-      }
-      return error === null ? base : base.send(ToastProvider, toastError("home-key-error", error));
-    },
-
-    DismissedKeySecret: ($) => $.evolve({ revealedKeySecret: null }),
   },
   view: (h, model) => {
     const selectedMcpClient =
@@ -281,6 +187,111 @@ export const HomeIntegrationsPanel = Html.component({
 
     const agentClients = PEAL_INTEGRATIONS.filter((item) => item.category === "agents");
     const devClients = PEAL_INTEGRATIONS.filter((item) => item.category === "developer");
+
+    const renderStepEyebrow = (step: string, label: string) =>
+      h.div.class("flex items-center gap-1.5 text-xs font-medium text-ink-secondary").children(
+        h.span
+          .attr("aria-hidden", "true")
+          .class(
+            "inline-flex size-4 items-center justify-center rounded-[4px] " +
+              "border-[0.5px] border-hairline text-[10px] text-ink-tertiary tabular-nums",
+          )
+          .children(step),
+        label,
+      );
+
+    /**
+     * Unified tabbed snippet block shared by Step 1 (`Connect`) and Step 2 (`Prompt`)
+     * so header chrome, tab controls, copy action, and body rhythm stay identical.
+     */
+    const renderTabbedSnippetBlock = (options: {
+      readonly step: string;
+      readonly heading: string;
+      readonly tabListLabel: string;
+      readonly tabs: ReadonlyArray<{
+        readonly key: string;
+        readonly label: string;
+        readonly active: boolean;
+        readonly onSelect: typeof HomeIntegrationsMsg.Type;
+      }>;
+      readonly copyId: string;
+      readonly copyText: string;
+      readonly copyAriaLabel: string;
+      readonly showClientSelect?: boolean | undefined;
+      readonly mono?: boolean | undefined;
+      readonly content: string;
+      readonly hint?: string | undefined;
+    }) => {
+      const isCopied = model.copiedId === options.copyId;
+      return h.div.class("flex flex-col gap-2").children(
+        renderStepEyebrow(options.step, options.heading),
+        h.div
+          .class("overflow-hidden rounded-[8px] border-[0.5px] border-hairline bg-canvas")
+          .children(
+            h.div
+              .class(
+                "flex min-h-[38px] flex-wrap items-center justify-between gap-2 " +
+                  "border-b-[0.5px] border-hairline px-2.5 py-1.5",
+              )
+              .children(
+                h.div
+                  .attrs({ role: "tablist", "aria-label": options.tabListLabel })
+                  .class("flex items-center gap-0.5")
+                  .children(
+                    ...options.tabs.map((tab) =>
+                      h.button
+                        .key(tab.key)
+                        .attrs({
+                          type: "button",
+                          role: "tab",
+                          "aria-selected": tab.active ? "true" : "false",
+                        })
+                        .class(
+                          tab.active
+                            ? "cursor-pointer rounded-[5px] bg-surface-tab-active px-2 py-1 text-[11.5px] " +
+                                "font-medium text-ink-primary shadow-pill-ring-active"
+                            : "cursor-pointer rounded-[5px] px-2 py-1 text-[11.5px] text-ink-tertiary " +
+                                "transition-colors duration-120 hover:text-ink-primary",
+                        )
+                        .on("click", tab.onSelect)
+                        .children(tab.label),
+                    ),
+                  ),
+                h.div.class("flex items-center gap-1.5").children(
+                  Button(h, {
+                    variant: "ghost",
+                    size: "icon-xs",
+                    onPress: HomeIntegrationsMsg.RequestedCopy({
+                      copyId: options.copyId,
+                      text: options.copyText,
+                    }),
+                  })
+                    .attr("aria-label", options.copyAriaLabel)
+                    .children(icon(h, isCopied ? Check : Copy, { class: "size-3.5" })),
+                  options.showClientSelect === true && mcpClientSelect,
+                ),
+              ),
+            h.div
+              .class("flex flex-col gap-2 px-3 py-3")
+              .children(
+                options.mono === true
+                  ? h.pre
+                      .class(
+                        "m-0 max-h-[116px] overflow-x-auto overflow-y-auto whitespace-pre-wrap break-words " +
+                          "font-mono text-[11.5px] leading-relaxed text-ink-primary select-all",
+                      )
+                      .children(h.code.children(options.content))
+                  : h.p
+                      .class("m-0 text-xs leading-relaxed text-ink-secondary select-all")
+                      .children(options.content),
+                options.hint !== undefined &&
+                  h.p
+                    .class("m-0 text-[11px] leading-snug text-ink-tertiary")
+                    .children(options.hint),
+              ),
+          ),
+      );
+    };
 
     const renderIntegrationTile = (spec: IntegrationSpec) =>
       h.button
@@ -326,31 +337,59 @@ export const HomeIntegrationsPanel = Html.component({
       );
     };
 
-    const quickstartTabs: ReadonlyArray<{
-      readonly id: typeof QuickstartTabSchema.Type;
-      readonly label: string;
-    }> = [
-      { id: "mcp", label: t("home.quickstart.tabMcp") },
-      { id: "skill", label: t("home.quickstart.tabSkill") },
-      { id: "cli", label: t("home.quickstart.tabCli") },
-    ];
-
-    const promptModes: ReadonlyArray<{
-      readonly id: typeof PromptModeSchema.Type;
-      readonly label: string;
-    }> = [
-      { id: "agent", label: t("home.quickstart.promptAgent") },
-      { id: "app", label: t("home.quickstart.promptApp") },
-    ];
+    const mcpClientSelect =
+      model.quickstartTab === "mcp" &&
+      Select(h, {
+        key: "home-mcp-client-select",
+        props: {
+          open: model.clientSelectOpen,
+          value: selectedMcpClient.id,
+          side: "bottom",
+          align: "end",
+          sideOffset: 4,
+          items: FEATURED_INTEGRATIONS.map((item) => ({
+            value: item.id,
+            label: item.name,
+          })),
+        },
+        onEmit: {
+          RequestedOpen: () => HomeIntegrationsMsg.SetClientSelectOpen({ open: true }),
+          RequestedClose: () => HomeIntegrationsMsg.SetClientSelectOpen({ open: false }),
+          Picked: ({ value }) =>
+            Schema.is(Schema.String)(value)
+              ? HomeIntegrationsMsg.SelectedMcpClient({ id: value })
+              : undefined,
+          Settled: () => undefined,
+        },
+        view: (select) =>
+          h.div.class("inline-flex").children(
+            SelectTrigger(h, select, {
+              variant: "overlay",
+              size: "xs",
+              label: t("home.quickstart.clientLabel"),
+              class: "min-w-[116px] border-[0.5px] border-hairline",
+            }),
+            select.mounted &&
+              SelectPositioner(h, select).children(
+                SelectPopup(h, select, {
+                  label: t("home.quickstart.clientLabel"),
+                }).children(
+                  ...FEATURED_INTEGRATIONS.map((item) =>
+                    SelectItem(h, select, { value: item.id, label: item.name }),
+                  ),
+                ),
+              ),
+          ),
+      });
 
     return h.section
       .attr("aria-label", t("home.quickstart.title"))
       .class(
-        "flex h-full flex-col overflow-hidden rounded-row border-[0.5px] border-subtle " +
+        "peal-ai-card flex h-full flex-col overflow-hidden rounded-row border-[0.5px] border-subtle " +
           "bg-surface-subtle shadow-canvas",
       )
       .children(
-        // Header row: Quickstart + New key + Manage keys
+        // Header row: Quickstart + Manage keys
         h.div
           .class(
             "flex items-center justify-between gap-2 border-b-[0.5px] border-hairline px-4 py-3",
@@ -364,250 +403,79 @@ export const HomeIntegrationsPanel = Html.component({
                   .class("m-0 text-[13px] font-medium text-ink-primary")
                   .children(t("home.quickstart.title")),
               ),
-            h.div.class("flex items-center gap-1.5").children(
-              Button(h, {
-                variant: "ghost",
-                size: "sm",
-                class: "h-6 px-2 text-[11px]",
-                onPress: HomeIntegrationsMsg.OpenedCreateKey(),
-              }).children(icon(h, Plus, { class: "size-3" }), t("home.quickstart.newKey")),
-              h.a
-                .attrs({ href: `/${h.props.workspace}/settings?view=api` })
-                .class(
-                  "inline-flex h-6 items-center gap-1 rounded-control px-2 text-[11px] font-medium " +
-                    "text-ink-tertiary no-underline transition-colors duration-120 " +
-                    "hover:bg-surface-active/60 hover:text-ink-primary",
-                )
-                .children(
-                  t("home.quickstart.manageKeys"),
-                  icon(h, ArrowUpRight, { class: "size-3" }),
-                ),
-            ),
-          ),
-        // Card body: Step 1 (Code box) + Step 2 (Prompt) + Step 3 (Explore integrations)
-        h.div.class("flex flex-1 flex-col gap-4 p-4").children(
-          // Optional one-time revealed secret immediately after creating a key inline
-          model.revealedKeySecret !== null &&
-            Alert(h, { variant: "success" })
-              .key("home-revealed-key-secret")
+            h.a
+              .attrs({ href: `/${h.props.workspace}/settings?view=api` })
+              .class(
+                "inline-flex h-6 items-center gap-1 rounded-control px-2 text-[11px] font-medium " +
+                  "text-ink-tertiary no-underline transition-colors duration-120 " +
+                  "hover:bg-surface-active/60 hover:text-ink-primary",
+              )
               .children(
-                h.div.class("flex flex-col gap-2").children(
-                  h.div.class("flex items-center justify-between gap-2").children(
-                    h.span.class("text-xs font-medium").children(t("settings.keys.secretBanner")),
-                    Button(h, {
-                      variant: "ghost",
-                      size: "icon-xs",
-                      onPress: HomeIntegrationsMsg.DismissedKeySecret(),
-                    })
-                      .attr("aria-label", t("common.close"))
-                      .children(icon(h, X, { class: "size-3.5" })),
-                  ),
-                  h.div.class("flex items-center gap-2").children(
-                    h.code
-                      .class(
-                        "min-w-0 flex-1 truncate rounded-control border-[0.5px] border-hairline " +
-                          "bg-canvas px-2 py-1 font-mono text-[11px] text-ink-primary select-all",
-                      )
-                      .children(Redacted.value(model.revealedKeySecret)),
-                    Button(h, {
-                      variant: "secondary",
-                      size: "sm",
-                      onPress: HomeIntegrationsMsg.RequestedCopy({
-                        copyId: "revealed-key",
-                        text: Redacted.value(model.revealedKeySecret),
-                      }),
-                    }).children(
-                      icon(h, model.copiedId === "revealed-key" ? Check : Copy, {
-                        class: "size-3",
-                      }),
-                      t("home.integrations.copy"),
-                    ),
-                  ),
-                ),
-              ),
-          // Step 1: MCP / Skill / CLI tabbed command card
-          h.div
-            .class("overflow-hidden rounded-[8px] border-[0.5px] border-hairline bg-canvas")
-            .children(
-              h.div
-                .class(
-                  "flex flex-wrap items-center justify-between gap-2 border-b-[0.5px] border-hairline px-2.5 py-2",
-                )
-                .children(
-                  h.div
-                    .attrs({ role: "tablist", "aria-label": t("home.quickstart.title") })
-                    .class("flex items-center gap-0.5")
-                    .children(
-                      ...quickstartTabs.map((tab) => {
-                        const active = model.quickstartTab === tab.id;
-                        return h.button
-                          .key(`qs-tab-${tab.id}`)
-                          .attrs({
-                            type: "button",
-                            role: "tab",
-                            "aria-selected": active ? "true" : "false",
-                          })
-                          .class(
-                            active
-                              ? "cursor-pointer rounded-[5px] bg-surface-tab-active px-2 py-1 text-[11.5px] " +
-                                  "font-medium text-ink-primary shadow-pill-ring-active"
-                              : "cursor-pointer rounded-[5px] px-2 py-1 text-[11.5px] text-ink-tertiary " +
-                                  "transition-colors duration-120 hover:text-ink-primary",
-                          )
-                          .on("click", HomeIntegrationsMsg.SelectedQuickstartTab({ tab: tab.id }))
-                          .children(tab.label);
-                      }),
-                    ),
-                  h.div.class("flex items-center gap-1.5").children(
-                    Button(h, {
-                      variant: "ghost",
-                      size: "icon-xs",
-                      onPress: HomeIntegrationsMsg.RequestedCopy({
-                        copyId: activeCommand.copyId,
-                        text: activeCommand.code,
-                      }),
-                    })
-                      .attr("aria-label", t("home.integrations.copy"))
-                      .children(
-                        icon(h, model.copiedId === activeCommand.copyId ? Check : Copy, {
-                          class: "size-3.5",
-                        }),
-                      ),
-                    model.quickstartTab === "mcp" &&
-                      Select(h, {
-                        key: "home-mcp-client-select",
-                        props: {
-                          open: model.clientSelectOpen,
-                          value: selectedMcpClient.id,
-                          side: "bottom",
-                          align: "end",
-                          sideOffset: 4,
-                          items: FEATURED_INTEGRATIONS.map((item) => ({
-                            value: item.id,
-                            label: item.name,
-                          })),
-                        },
-                        onEmit: {
-                          RequestedOpen: () =>
-                            HomeIntegrationsMsg.SetClientSelectOpen({ open: true }),
-                          RequestedClose: () =>
-                            HomeIntegrationsMsg.SetClientSelectOpen({ open: false }),
-                          Picked: ({ value }) =>
-                            Schema.is(Schema.String)(value)
-                              ? HomeIntegrationsMsg.SelectedMcpClient({ id: value })
-                              : undefined,
-                          Settled: () => undefined,
-                        },
-                        view: (select) =>
-                          h.div.class("inline-flex").children(
-                            SelectTrigger(h, select, {
-                              variant: "overlay",
-                              size: "xs",
-                              label: t("home.quickstart.clientLabel"),
-                              class: "min-w-[116px] border-[0.5px] border-hairline",
-                            }),
-                            select.mounted &&
-                              SelectPositioner(h, select).children(
-                                SelectPopup(h, select, {
-                                  label: t("home.quickstart.clientLabel"),
-                                }).children(
-                                  ...FEATURED_INTEGRATIONS.map((item) =>
-                                    SelectItem(h, select, { value: item.id, label: item.name }),
-                                  ),
-                                ),
-                              ),
-                          ),
-                      }),
-                  ),
-                ),
-              h.div
-                .class("flex flex-col gap-2 px-3 py-3")
-                .children(
-                  h.pre
-                    .class(
-                      "m-0 max-h-[116px] overflow-x-auto overflow-y-auto whitespace-pre-wrap break-words " +
-                        "font-mono text-[11.5px] leading-relaxed text-ink-primary select-all",
-                    )
-                    .children(h.code.children(activeCommand.code)),
-                  h.p
-                    .class("m-0 text-[11px] leading-snug text-ink-tertiary")
-                    .children(activeCommand.hint),
-                ),
-            ),
-          // Step 2: Copyable Prompt box
-          h.div.class("flex flex-col gap-2").children(
-            h.div.class("flex items-center justify-between gap-2").children(
-              h.div
-                .class("flex items-center gap-1.5 text-xs font-medium text-ink-secondary")
-                .children(
-                  h.span
-                    .attr("aria-hidden", "true")
-                    .class(
-                      "inline-flex size-4 items-center justify-center rounded-[4px] " +
-                        "border-[0.5px] border-hairline text-[10px] text-ink-tertiary tabular-nums",
-                    )
-                    .children("2"),
-                  t("home.quickstart.promptHeading"),
-                ),
-              Button(h, {
-                variant: "secondary",
-                size: "sm",
-                class: "h-6 px-2.5 text-[11.5px]",
-                onPress: HomeIntegrationsMsg.RequestedCopy({
-                  copyId: promptCopyId,
-                  text: activePrompt,
-                }),
-              }).children(
-                icon(h, model.copiedId === promptCopyId ? Check : Copy, { class: "size-3" }),
-                model.copiedId === promptCopyId
-                  ? t("home.integrations.copied")
-                  : t("home.integrations.copy"),
-              ),
-            ),
-            h.div
-              .class("overflow-hidden rounded-[8px] border-[0.5px] border-hairline bg-canvas")
-              .children(
-                h.div
-                  .class("flex items-center gap-1 border-b-[0.5px] border-hairline px-2.5 py-1.5")
-                  .children(
-                    ...promptModes.map((mode) => {
-                      const active = model.promptMode === mode.id;
-                      return h.button
-                        .key(`prompt-mode-${mode.id}`)
-                        .attrs({
-                          type: "button",
-                          "aria-pressed": active ? "true" : "false",
-                        })
-                        .class(
-                          active
-                            ? "cursor-pointer rounded-[5px] bg-surface-tab-active px-2 py-0.5 text-[11px] " +
-                                "font-medium text-ink-primary"
-                            : "cursor-pointer rounded-[5px] px-2 py-0.5 text-[11px] text-ink-tertiary " +
-                                "transition-colors duration-120 hover:text-ink-primary",
-                        )
-                        .on("click", HomeIntegrationsMsg.SelectedPromptMode({ mode: mode.id }))
-                        .children(mode.label);
-                    }),
-                  ),
-                h.p
-                  .class("m-0 px-3 py-2.5 text-xs leading-relaxed text-ink-secondary select-all")
-                  .children(activePrompt),
+                t("home.quickstart.manageKeys"),
+                icon(h, ArrowUpRight, { class: "size-3" }),
               ),
           ),
+        // Unified Steps 1, 2, 3
+        h.div.class("flex flex-1 flex-col gap-3.5 p-4").children(
+          renderTabbedSnippetBlock({
+            step: "1",
+            heading: t("home.quickstart.connectHeading"),
+            tabListLabel: t("home.quickstart.connectHeading"),
+            tabs: [
+              {
+                key: "qs-tab-mcp",
+                label: t("home.quickstart.tabMcp"),
+                active: model.quickstartTab === "mcp",
+                onSelect: HomeIntegrationsMsg.SelectedQuickstartTab({ tab: "mcp" }),
+              },
+              {
+                key: "qs-tab-skill",
+                label: t("home.quickstart.tabSkill"),
+                active: model.quickstartTab === "skill",
+                onSelect: HomeIntegrationsMsg.SelectedQuickstartTab({ tab: "skill" }),
+              },
+              {
+                key: "qs-tab-cli",
+                label: t("home.quickstart.tabCli"),
+                active: model.quickstartTab === "cli",
+                onSelect: HomeIntegrationsMsg.SelectedQuickstartTab({ tab: "cli" }),
+              },
+            ],
+            copyId: activeCommand.copyId,
+            copyText: activeCommand.code,
+            copyAriaLabel: `${t("home.integrations.copy")} ${t("home.quickstart.connectHeading")}`,
+            showClientSelect: true,
+            mono: true,
+            content: activeCommand.code,
+            hint: activeCommand.hint,
+          }),
+          renderTabbedSnippetBlock({
+            step: "2",
+            heading: t("home.quickstart.promptHeading"),
+            tabListLabel: t("home.quickstart.promptHeading"),
+            tabs: [
+              {
+                key: "prompt-mode-agent",
+                label: t("home.quickstart.promptAgent"),
+                active: model.promptMode === "agent",
+                onSelect: HomeIntegrationsMsg.SelectedPromptMode({ mode: "agent" }),
+              },
+              {
+                key: "prompt-mode-app",
+                label: t("home.quickstart.promptApp"),
+                active: model.promptMode === "app",
+                onSelect: HomeIntegrationsMsg.SelectedPromptMode({ mode: "app" }),
+              },
+            ],
+            copyId: promptCopyId,
+            copyText: activePrompt,
+            copyAriaLabel: `${t("home.integrations.copy")} ${t("home.quickstart.promptHeading")}`,
+            mono: false,
+            content: activePrompt,
+          }),
           // Step 3: Explore integrations launcher
           h.div.class("mt-auto flex flex-col gap-2").children(
-            h.div
-              .class("flex items-center gap-1.5 text-xs font-medium text-ink-secondary")
-              .children(
-                h.span
-                  .attr("aria-hidden", "true")
-                  .class(
-                    "inline-flex size-4 items-center justify-center rounded-[4px] " +
-                      "border-[0.5px] border-hairline text-[10px] text-ink-tertiary tabular-nums",
-                  )
-                  .children("3"),
-                t("home.quickstart.exploreHeading"),
-              ),
+            renderStepEyebrow("3", t("home.quickstart.exploreHeading")),
             h.button
               .attrs({ type: "button" })
               .class(
@@ -750,68 +618,6 @@ export const HomeIntegrationsPanel = Html.component({
                               .children(...devClients.map(renderIntegrationTile)),
                           ),
                       ),
-                ),
-              ),
-            ) ?? h.span.attr("aria-hidden", "true").class("hidden"),
-        }),
-        // Create API key dialog
-        Dialog(h, {
-          key: "home-create-key-dialog",
-          props: { open: model.createKeyOpen },
-          onEmit: {
-            RequestedOpen: () => undefined,
-            RequestedClose: () => HomeIntegrationsMsg.ClosedCreateKey(),
-            Settled: () => undefined,
-          },
-          view: (dialog) =>
-            DialogPortal(h, dialog)?.children(
-              DialogBackdrop(h, dialog),
-              DialogViewport(h, dialog).children(
-                DialogPopup(h, dialog, { class: "max-w-[440px]" }).children(
-                  DialogTitle(h, dialog).children(t("home.integrations.createApiKey")),
-                  DialogDescription(h, dialog).children(t("home.integrations.apiKeySubtitle")),
-                  h.form
-                    .attrs({ novalidate: "" })
-                    .class("mt-4 flex flex-col gap-3")
-                    .on("submit", HomeIntegrationsMsg.SubmittedCreateKey(), {
-                      preventDefault: true,
-                    })
-                    .children(
-                      h.div.class("flex flex-col gap-1.5").children(
-                        h.label
-                          .attrs({ for: "home-key-name" })
-                          .class("text-xs font-medium text-ink-secondary")
-                          .children(t("settings.keys.nameLabel")),
-                        Input(h, {
-                          element: dialog.initialFocus(
-                            h.input.attrs({
-                              id: "home-key-name",
-                              type: "text",
-                              placeholder: t("settings.keys.namePlaceholder"),
-                            }),
-                          ),
-                          props: {
-                            value: model.keyNameDraft,
-                            disabled: model.creatingKey,
-                          },
-                          onUpdate: ({ value }) => HomeIntegrationsMsg.KeyNameChanged({ value }),
-                        }),
-                      ),
-                      DialogFooter(h).children(
-                        Button(h, {
-                          variant: "ghost",
-                          size: "sm",
-                          props: { disabled: model.creatingKey },
-                          onPress: HomeIntegrationsMsg.ClosedCreateKey(),
-                        }).children(t("common.cancel")),
-                        Button(h, {
-                          variant: "default",
-                          size: "sm",
-                          loading: model.creatingKey,
-                          props: { type: "submit", disabled: model.creatingKey },
-                        }).children(t("settings.keys.createButton")),
-                      ),
-                    ),
                 ),
               ),
             ) ?? h.span.attr("aria-hidden", "true").class("hidden"),

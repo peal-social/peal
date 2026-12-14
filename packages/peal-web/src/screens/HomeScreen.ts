@@ -12,10 +12,9 @@ import type { Entry as RosterEntry } from "peal-domain-social-accounts/Account/R
 import { AuthMessage, AuthProvider } from "#auth/AuthProvider";
 import { CollectionHeader } from "#collection/CollectionHeader";
 import { t } from "#lib/i18n";
-import { icon } from "#lib/icons";
+import { icon, PealMark } from "#lib/icons";
 import { AppRoute, sectionHref } from "#routes";
 import { formatCount, utcDayRangeFor } from "#screens/analytics/shared";
-import { ComposeUiMessage, ComposeUiProvider } from "#shell/providers";
 import {
   AccessUI,
   AnalyticsUI,
@@ -297,14 +296,11 @@ const firstNameOf = (name: string | null | undefined): string | null => {
   return first !== undefined && first !== "" ? first : null;
 };
 
-const pealMarkSvg = <Msg>(h: Html.H<Msg>) =>
+const pealMarkHero = <Msg>(h: Html.H<Msg>) =>
   h.span
     .attr("aria-hidden", "true")
-    .class(
-      "inline-flex size-7 items-center justify-center rounded-[7px] border-[0.5px] " +
-        "border-brand/35 bg-brand/15 text-[13px] font-semibold tracking-tight text-brand-text",
-    )
-    .children("P");
+    .class("peal-mark-halo inline-flex size-9 items-center justify-center rounded-[10px]")
+    .children(PealMark(h, { class: "size-5" }));
 
 const HomeScreenProps = Schema.Struct({
   workspace: Schema.String,
@@ -318,7 +314,6 @@ const HomeScreenModel = Schema.Struct({
 });
 
 const HomeScreenMsg = UiSchema.TaggedEnum({
-  RequestedCompose: {},
   DetectedDenial: { tag: DenialTagSchema },
 });
 
@@ -393,14 +388,6 @@ export const HomeScreen = Html.component({
     handledDenial: null,
   }),
   update: {
-    RequestedCompose: ($) =>
-      $.send(ComposeUiProvider, ComposeUiMessage.RequestCompose()).run(
-        Router.push(
-          AppRoute,
-          AppRoute.WorkspacePosts({ params: { workspace: $.props.workspace }, search: {} }),
-        ).pipe(Command.asNoop),
-      ),
-
     DetectedDenial: ($, { tag }) => {
       if ($.model.handledDenial === tag) {
         return $.model;
@@ -459,15 +446,6 @@ export const HomeScreen = Html.component({
         ? baseGreeting
         : t("home.greeting.named", { greeting: baseGreeting, name: firstName });
 
-    const platformsLabel =
-      totalPlatforms === 1
-        ? t("home.greeting.platformSingular")
-        : t("home.greeting.platformPlural", { count: totalPlatforms });
-    const greetingSubtitle = t("home.greeting.summary", {
-      workspace: h.props.workspaceName,
-      platforms: platformsLabel,
-    });
-
     const draftsText =
       draftCount === 1 ? t("home.tile.draftOne") : t("home.tile.drafts", { count: draftCount });
 
@@ -507,10 +485,6 @@ export const HomeScreen = Html.component({
     return h.div.class("flex min-h-0 flex-1 flex-col overflow-hidden").children(
       CollectionHeader(h, {
         title: t("home.title"),
-        primaryAction: {
-          label: t("posts.new"),
-          onPress: HomeScreenMsg.RequestedCompose(),
-        },
       }),
       h.div
         .class(
@@ -519,15 +493,22 @@ export const HomeScreen = Html.component({
         )
         .children(
           h.div.class("mx-auto flex w-full max-w-[860px] flex-col gap-7").children(
-            // Centered Peal emblem + personalized greeting
+            // Centered Peal prism emblem + personalized greeting + shimmering autopilot tagline
             h.header
-              .class("flex flex-col items-center gap-1.5 text-center")
+              .class("relative z-10 flex flex-col items-center gap-1.5 text-center")
               .children(
-                pealMarkSvg(h),
+                pealMarkHero(h),
                 h.h2
-                  .class("m-0 mt-1 text-2xl font-medium tracking-tight text-ink-primary")
+                  .class("m-0 mt-1.5 text-2xl font-medium tracking-tight text-ink-primary")
                   .children(greetingHeading),
-                h.p.class("m-0 text-[13px] text-ink-tertiary").children(greetingSubtitle),
+                h.p
+                  .class("m-0 text-[13px] text-ink-tertiary")
+                  .children(
+                    t("home.greeting.taglinePrefix"),
+                    h.span
+                      .class("peal-text-shimmer-brand font-medium")
+                      .children(t("home.greeting.taglineHighlight")),
+                  ),
               ),
             // Balanced 50/50 Bento
             h.div.class("grid grid-cols-1 items-stretch gap-4 desktop:grid-cols-2").children(
@@ -684,10 +665,6 @@ export const HomeScreen = Html.component({
                 key: "home-integrations-panel",
                 props: {
                   workspace: h.props.workspace,
-                  workspaceId: h.props.workspaceId,
-                },
-                onEmit: {
-                  DenialDetected: ({ tag }) => HomeScreenMsg.DetectedDenial({ tag }),
                 },
               }),
             ),

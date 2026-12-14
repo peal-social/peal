@@ -353,3 +353,107 @@
   color: var(--peal-ink-tertiary);
   pointer-events: none;
 }
+
+/* Peal brand shimmer & AI-ready subtle motion (matches marketing site's lavender-over-blue shimmer) */
+@property --peal-border-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@keyframes peal-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+
+@keyframes peal-border-loop {
+  to {
+    --peal-border-angle: 360deg;
+  }
+}
+
+.peal-text-shimmer-brand {
+  background-image: linear-gradient(
+    90deg,
+    var(--peal-accent-text) 30%,
+    var(--peal-lavender) 50%,
+    var(--peal-accent-text) 70%
+  );
+  background-size: 200% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  animation: peal-shimmer 2.6s linear infinite;
+}
+
+/* Whisper-subtle rotating prism hairline halo around PealMark on Home */
+.peal-mark-halo {
+  position: relative;
+  border: 1px solid transparent;
+  background:
+    linear-gradient(var(--peal-surface-subtle), var(--peal-surface-subtle)) padding-box,
+    conic-gradient(
+        from var(--peal-border-angle),
+        color-mix(in srgb, var(--peal-border-subtle) 90%, transparent) 0deg,
+        color-mix(in srgb, var(--peal-border-subtle) 90%, transparent) 200deg,
+        color-mix(in srgb, var(--peal-accent) 75%, transparent) 250deg,
+        color-mix(in srgb, var(--peal-lavender) 85%, transparent) 295deg,
+        color-mix(in srgb, var(--peal-sun) 65%, transparent) 325deg,
+        color-mix(in srgb, var(--peal-border-subtle) 90%, transparent) 360deg
+      )
+      border-box;
+  animation: peal-border-loop 6.5s linear infinite;
+}
+
+.peal-mark-halo::before {
+  content: "";
+  position: absolute;
+  inset: -14px;
+  z-index: -1;
+  border-radius: 9999px;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--peal-accent) 22%, transparent) 0%,
+    color-mix(in srgb, var(--peal-lavender) 12%, transparent) 45%,
+    transparent 72%
+  );
+  opacity: 0.7;
+  pointer-events: none;
+}
+
+:root:not(.dark) .peal-mark-halo::before {
+  opacity: 0.35;
+}
+
+/* Restrained AI-ready sheen on the Quickstart container on hover */
+.peal-ai-card {
+  transition:
+    border-color var(--peal-duration-normal) var(--peal-ease-out),
+    box-shadow var(--peal-duration-normal) var(--peal-ease-out);
+}
+
+.peal-ai-card:hover {
+  border-color: color-mix(in srgb, var(--peal-accent) 34%, var(--peal-border-subtle));
+  box-shadow:
+    var(--peal-shadow-canvas),
+    0 0 0 1px color-mix(in srgb, var(--peal-lavender) 12%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .peal-text-shimmer-brand {
+    animation: none;
+    background-image: none;
+    color: var(--peal-accent-text);
+  }
+
+  .peal-mark-halo {
+    animation: none;
+    background:
+      linear-gradient(var(--peal-surface-subtle), var(--peal-surface-subtle)) padding-box,
+      linear-gradient(var(--peal-border-subtle), var(--peal-border-subtle)) border-box;
+  }
+}
