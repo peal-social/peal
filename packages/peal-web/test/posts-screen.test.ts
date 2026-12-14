@@ -492,7 +492,8 @@ describe("peal-web WorkspaceGate and live PostsScreen", () => {
           yield* play.click(HtmlLocator.role("button", { name: "Channels" }));
           yield* play.click(HtmlLocator.role("checkbox", { name: "Instagram Main" }));
           yield* play.click(HtmlLocator.role("switch", { name: "Schedule for later" }));
-          yield* play.type(HtmlLocator.label("Publish time"), "2099-07-01T14:00");
+          yield* play.click(HtmlLocator.role("button", { name: "Publish time" }));
+          yield* play.click(HtmlLocator.role("button", { name: "Tomorrow 9:00" }));
 
           // First SchedulePost fails with ScheduleInPast -> alert displays, draft is NOT duplicated on retry
           yield* play.click(HtmlLocator.role("button", { name: "Schedule post" }));
@@ -959,7 +960,8 @@ describe("peal-web WorkspaceGate and live PostsScreen", () => {
           yield* play.click(HtmlLocator.role("button", { name: "Channels" }));
           yield* play.click(HtmlLocator.role("checkbox", { name: "Instagram Main" }));
           yield* play.click(HtmlLocator.role("switch", { name: "Schedule for later" }));
-          yield* play.type(HtmlLocator.label("Publish time"), "2099-07-01T14:00");
+          yield* play.click(HtmlLocator.role("button", { name: "Publish time" }));
+          yield* play.click(HtmlLocator.role("button", { name: "Tomorrow 9:00" }));
           yield* play.click(HtmlLocator.role("button", { name: "Schedule post" }));
           yield* play
             .expect(HtmlLocator.role("alert"))
@@ -989,7 +991,8 @@ describe("peal-web WorkspaceGate and live PostsScreen", () => {
           yield* play.click(HtmlLocator.role("button", { name: "Channels" }));
           yield* play.click(HtmlLocator.role("checkbox", { name: "Instagram Main" }));
           yield* play.click(HtmlLocator.role("switch", { name: "Schedule for later" }));
-          yield* play.type(HtmlLocator.label("Publish time"), "2099-07-01T14:00");
+          yield* play.click(HtmlLocator.role("button", { name: "Publish time" }));
+          yield* play.click(HtmlLocator.role("button", { name: "Tomorrow 9:00" }));
           yield* play.click(HtmlLocator.role("button", { name: "Schedule post" }));
           yield* play
             .expect(HtmlLocator.role("alert"))

@@ -7,7 +7,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Clock, Trash2 } from "lucide";
+import { AlertTriangle, Clock, Trash2 } from "lucide";
 import { RequestId } from "peal-domain-publishing/Approval/Request.id";
 import { type Listed, type PostRow } from "peal-domain-publishing/Post/PostIndex";
 import type { PostState, Written } from "peal-domain-publishing/Post/PostState";
@@ -22,11 +22,13 @@ import type { Entry as RosterEntry } from "peal-domain-social-accounts/Account/R
 import { Platform } from "peal-domain-social-accounts/Platform";
 import type { CollectionIcon } from "#collection/icons";
 import { parseFilters, type FacetSpec, type FilterRule } from "#collection/model";
+import { evaluatePostGuidance } from "#editor/composer-rules";
 import { ComposerDialogShell } from "#editor/ComposerDialogShell";
 import { ComposerPillPicker } from "#editor/ComposerPillPicker";
 import { ComposerSplitButton } from "#editor/ComposerSplitButton";
 import { LazyRichEditor } from "#editor/lazy";
-import { ChannelMark } from "#lib/brand-logos";
+import { ScheduleDateTimePicker } from "#editor/ScheduleDateTimePicker";
+import { ChannelMark, PlatformLogo } from "#lib/brand-logos";
 import { pad2 } from "#lib/calendar";
 import { cn } from "#lib/cn";
 import { t, type MessageKey } from "#lib/i18n";
@@ -43,7 +45,6 @@ import {
 import { Alert } from "#ui/alert";
 import { Badge, BadgeDot } from "#ui/badge";
 import { Button } from "#ui/button";
-import { Input } from "#ui/input";
 import { Separator } from "#ui/separator";
 import { Switch } from "#ui/switch";
 import { Textarea } from "#ui/textarea";
@@ -399,6 +400,7 @@ const QuickPostDialogModel = Schema.Struct({
   body: Schema.String,
   expanded: Schema.Boolean,
   platformsOpen: Schema.Boolean,
+  schedulePickerOpen: Schema.Boolean,
   selectedChannelIds: Schema.Array(SocialAccountId),
   scheduleEnabled: Schema.Boolean,
   scheduleAt: Schema.String,
@@ -414,6 +416,7 @@ const QuickPostDialogMsg = UiSchema.TaggedEnum({
   Closed: {},
   ToggledExpand: {},
   SetPlatformsOpen: { open: Schema.Boolean },
+  SetSchedulePickerOpen: { open: Schema.Boolean },
   BodyChanged: { value: Schema.String },
   ToggledChannel: { id: SocialAccountId },
   ToggledSchedule: {},
@@ -462,6 +465,7 @@ const emptyQuickPostState = (
     body: "",
     expanded: false,
     platformsOpen: false,
+    schedulePickerOpen: false,
     selectedChannelIds: [] as Array<SocialAccountId>,
     scheduleEnabled: hasPreset,
     scheduleAt: hasPreset ? options.defaultScheduleAt! : "",
@@ -498,7 +502,11 @@ export const QuickPostDialog = Html.component({
 
     ToggledExpand: ($) => $.evolve({ expanded: (expanded) => !expanded }),
 
-    SetPlatformsOpen: ($, { open }) => $.evolve({ platformsOpen: open }),
+    SetPlatformsOpen: ($, { open }) =>
+      $.evolve({ platformsOpen: open, ...(open ? { schedulePickerOpen: false } : {}) }),
+
+    SetSchedulePickerOpen: ($, { open }) =>
+      $.evolve({ schedulePickerOpen: open, ...(open ? { platformsOpen: false } : {}) }),
 
     BodyChanged: ($, { value }) => $.evolve({ body: value, error: null, errorField: null }),
 
@@ -824,6 +832,18 @@ export const QuickPostDialog = Html.component({
       platform: ch.platform,
     }));
 
+    const guidance = evaluatePostGuidance(
+      model.body,
+      selectedChannels.map((ch) => ch.platform),
+    );
+    const primaryNotice = guidance.notices[0] ?? null;
+    let budgetToneClass = "text-ink-tertiary";
+    if (guidance.tightest?.over === true) {
+      budgetToneClass = "text-danger-text";
+    } else if (guidance.tightest?.near === true) {
+      budgetToneClass = "text-warning-text";
+    }
+
     return ComposerDialogShell(h, {
       key: `quick-post-dialog-${h.props.openSeq}`,
       props: {
@@ -877,6 +897,26 @@ export const QuickPostDialog = Html.component({
                 "aria-describedby": bodyInvalid ? "quick-post-error" : undefined,
               }),
           }),
+          primaryNotice !== null &&
+            model.error === null &&
+            h.div
+              .key(`quick-post-rule-${primaryNotice.id}`)
+              .class(
+                cn(
+                  "rounded-control flex items-center gap-1.5 px-2.5 py-1.5 text-[11.5px] leading-snug",
+                  primaryNotice.severity === "error"
+                    ? "bg-danger-soft text-danger-text"
+                    : "bg-warning-soft text-warning-text",
+                ),
+              )
+              .children(
+                icon(h, AlertTriangle, { class: "size-3 shrink-0" }),
+                h.span.class("min-w-0 flex-1").children(primaryNotice.message),
+                guidance.notices.length > 1 &&
+                  h.span
+                    .class("shrink-0 text-[10.5px] opacity-80 tabular-nums")
+                    .children(`+${guidance.notices.length - 1}`),
+              ),
           model.error !== null &&
             Alert(h, {
               variant: "danger",
@@ -897,7 +937,6 @@ export const QuickPostDialog = Html.component({
               label: t("posts.composer.channelsLabel"),
               triggerLabel: platformsTriggerLabel,
               searchPlaceholder: t("composer.platformsSearch"),
-              sectionHeading: t("composer.platformsHeading"),
               emptyLabel: hasChannels
                 ? t("composer.platformsEmpty")
                 : t("posts.composer.noChannels"),
@@ -954,28 +993,50 @@ export const QuickPostDialog = Html.component({
                 ),
             ),
           model.scheduleEnabled &&
-            Input(h, {
-              element: h.input.attrs({
+            ScheduleDateTimePicker(h, {
+              key: "quick-post-schedule-picker",
+              props: {
                 id: "quick-post-schedule-at",
-                name: "quick-post-schedule-at",
-                type: "datetime-local",
-                "aria-label": t("posts.composer.scheduleAtLabel"),
-                "aria-invalid": scheduleInvalid ? "true" : undefined,
-                "aria-describedby": scheduleInvalid ? "quick-post-error" : undefined,
-              }),
-              props: { value: model.scheduleAt, disabled: model.submitting },
-              onUpdate: ({ value }) => QuickPostDialogMsg.ScheduleAtChanged({ value }),
-              class:
-                "h-6 w-auto rounded-full border-[0.5px] border-hairline bg-surface-overlay-control " +
-                "px-2 text-[11.5px] tabular-nums",
+                open: model.schedulePickerOpen,
+                value: model.scheduleAt,
+                label: t("posts.composer.scheduleAtLabel"),
+                variant: "pill",
+                disabled: model.submitting,
+                invalid: scheduleInvalid,
+                timeZoneLabel: model.timeZone,
+                ...(scheduleInvalid ? { describedBy: "quick-post-error" } : {}),
+              },
+              onEmit: {
+                RequestedOpen: () => QuickPostDialogMsg.SetSchedulePickerOpen({ open: true }),
+                RequestedClose: () => QuickPostDialogMsg.SetSchedulePickerOpen({ open: false }),
+                Changed: ({ value }) => QuickPostDialogMsg.ScheduleAtChanged({ value }),
+              },
             }),
         ),
         actions: h.div.class("flex items-center gap-2").children(
-          model.body.length > 0 &&
-            h.span
-              .key("quick-post-char-count")
-              .class("text-[11px] text-ink-tertiary tabular-nums")
-              .children(t("composer.charCount", { count: model.body.length })),
+          guidance.tightest !== null
+            ? h.span
+                .key("quick-post-budget")
+                .attrs({
+                  title: guidance.budgets
+                    .map((b) => `${b.label}: ${b.length}/${b.maximum}`)
+                    .join(" · "),
+                })
+                .class(
+                  cn(
+                    "inline-flex items-center gap-1 text-[11px] font-medium tabular-nums",
+                    budgetToneClass,
+                  ),
+                )
+                .children(
+                  PlatformLogo(h, guidance.tightest.platform, { class: "size-3 shrink-0" }),
+                  `${guidance.tightest.length}/${guidance.tightest.maximum}`,
+                )
+            : model.body.length > 0 &&
+                h.span
+                  .key("quick-post-char-count")
+                  .class("text-[11px] text-ink-tertiary tabular-nums")
+                  .children(t("composer.charCount", { count: model.body.length })),
           ComposerSplitButton(h, {
             key: "quick-post-submit-split",
             props: {

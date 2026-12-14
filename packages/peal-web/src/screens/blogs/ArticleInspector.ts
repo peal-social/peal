@@ -32,6 +32,7 @@ import {
   encodeArticleBodyJson,
 } from "#editor/body-codec";
 import { LazyRichEditor } from "#editor/lazy";
+import { ScheduleDateTimePicker } from "#editor/ScheduleDateTimePicker";
 import { PlatformLogo } from "#lib/brand-logos";
 import { cn } from "#lib/cn";
 import { t } from "#lib/i18n";
@@ -91,6 +92,7 @@ const ArticleInspectorModel = Schema.Struct({
   siteStatusSelectOpen: Schema.Boolean,
   editingLive: Schema.Boolean,
   scheduleOpen: Schema.Boolean,
+  schedulePickerOpen: Schema.Boolean,
   scheduleInput: Schema.String,
   pendingSchedule: PendingScheduleSchema,
   confirmDelete: Schema.Boolean,
@@ -117,6 +119,7 @@ const ArticleInspectorMsg = UiSchema.TaggedEnum({
   ChangedSiteStatus: { value: SiteStatus },
   ToggledEditLive: { open: Schema.Boolean },
   ToggledSchedule: { open: Schema.Boolean },
+  SetSchedulePickerOpen: { open: Schema.Boolean },
   ChangedScheduleInput: { value: Schema.String },
   ToggledConfirmDelete: { open: Schema.Boolean },
   RequestedExpandDocument: {},
@@ -313,6 +316,7 @@ export const ArticleInspector = Html.component({
     siteStatusSelectOpen: false,
     editingLive: false,
     scheduleOpen: false,
+    schedulePickerOpen: false,
     scheduleInput: defaultScheduleInput(),
     pendingSchedule: null,
     confirmDelete: false,
@@ -358,10 +362,13 @@ export const ArticleInspector = Html.component({
     ToggledSchedule: ($, { open }) =>
       $.evolve({
         scheduleOpen: open,
+        schedulePickerOpen: false,
         scheduleInput:
           open && $.model.scheduleInput === "" ? defaultScheduleInput() : $.model.scheduleInput,
         error: null,
       }),
+
+    SetSchedulePickerOpen: ($, { open }) => $.evolve({ schedulePickerOpen: open }),
 
     ChangedScheduleInput: ($, { value }) => $.evolve({ scheduleInput: value, error: null }),
 
@@ -1124,17 +1131,28 @@ export const ArticleInspector = Html.component({
                         .class("text-[11px] font-medium text-ink-secondary")
                         .children(t("blogs.inspector.scheduleAt")),
                       h.div.class("flex items-center gap-2").children(
-                        Input(h, {
-                          props: { value: model.scheduleInput },
-                          onUpdate: ({ value }) =>
-                            ArticleInspectorMsg.ChangedScheduleInput({ value }),
-                          class: "h-7 flex-1 text-xs",
-                        }).attrs({
-                          id: "blog-inspector-schedule-at",
-                          name: "scheduleAt",
-                          type: "datetime-local",
-                          "aria-label": t("blogs.inspector.scheduleAt"),
-                        }),
+                        h.div.class("min-w-0 flex-1").children(
+                          ScheduleDateTimePicker(h, {
+                            key: "blog-inspector-schedule-picker",
+                            props: {
+                              id: "blog-inspector-schedule-at",
+                              open: model.schedulePickerOpen,
+                              value: model.scheduleInput,
+                              label: t("blogs.inspector.scheduleAt"),
+                              variant: "field",
+                              disabled: model.busyAction === "schedule",
+                              timeZoneLabel: localBlogTimeZone(),
+                            },
+                            onEmit: {
+                              RequestedOpen: () =>
+                                ArticleInspectorMsg.SetSchedulePickerOpen({ open: true }),
+                              RequestedClose: () =>
+                                ArticleInspectorMsg.SetSchedulePickerOpen({ open: false }),
+                              Changed: ({ value }) =>
+                                ArticleInspectorMsg.ChangedScheduleInput({ value }),
+                            },
+                          }),
+                        ),
                         Button(h, {
                           variant: "default",
                           size: "sm",

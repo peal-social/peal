@@ -57,14 +57,21 @@ export const CalendarHeading = <Msg>(
   options: ClassOption = {},
 ) =>
   month
-    .heading(h.div.class(cn("text-ink-primary text-[13px] font-medium", options.class)))
+    .heading(
+      h.div.class(cn("text-ink-primary text-[13px] font-medium tracking-[-0.01em]", options.class)),
+    )
     .children(month.title);
 
 export const CalendarGrid = <Msg>(
   h: Html.H<Msg>,
   month: Pick<CalendarMonthParts, "grid">,
   options: ClassOption = {},
-) => month.grid(h.table.class(cn("border-collapse", options.class)));
+) => month.grid(h.table.class(cn("w-full border-collapse", options.class)));
+
+const isWeekendUtc = (date: DateTime.Utc): boolean => {
+  const day = DateTime.toDateUtc(date).getUTCDay();
+  return day === 0 || day === 6;
+};
 
 export const CalendarWeekday = <Msg>(
   h: Html.H<Msg>,
@@ -88,7 +95,7 @@ export const CalendarWeekday = <Msg>(
           ),
         ),
     })
-    .children(options.label);
+    .children(options.label.slice(0, 2));
 
 export const CalendarCell = <Msg>(
   h: Html.H<Msg>,
@@ -99,7 +106,13 @@ export const CalendarCell = <Msg>(
     date: options.date,
     element: h.td
       .key(`cell-${DateTime.formatIsoDateUtc(options.date)}`)
-      .class(cn("p-0.5 text-center align-middle", options.class)),
+      .class(
+        cn(
+          "p-0.5 text-center align-middle",
+          isWeekendUtc(options.date) && "bg-surface-subtle/50",
+          options.class,
+        ),
+      ),
   });
 
 export const CalendarDay = <Msg>(
@@ -118,16 +131,15 @@ export const CalendarDay = <Msg>(
         .key(`day-${DateTime.formatIsoDateUtc(options.date)}`)
         .class(
           cn(
-            "peal-motion-interactive rounded-control inline-flex size-7 cursor-pointer items-center justify-center " +
-              "text-ink-primary hover:bg-surface-active text-xs tabular-nums " +
-              "data-[today]:ring-brand data-[today]:font-semibold data-[today]:ring-1 data-[today]:ring-inset " +
-              "dark:data-[today]:ring-brand-soft-foreground " +
-              "data-[outside-month]:text-ink-tertiary " +
-              "data-[selected]:not-data-[in-range]:bg-brand data-[selected]:not-data-[in-range]:text-brand-foreground data-[selected]:not-data-[in-range]:font-medium " +
+            "peal-motion-interactive inline-flex size-7 cursor-pointer items-center justify-center rounded-full " +
+              "text-ink-primary hover:bg-surface-overlay-active text-[12px] font-[450] tabular-nums " +
+              "data-[today]:ring-control data-[today]:font-semibold data-[today]:ring-1 data-[today]:ring-inset " +
+              "data-[outside-month]:text-ink-quaternary " +
+              "data-[selected]:not-data-[in-range]:bg-brand data-[selected]:not-data-[in-range]:text-brand-foreground data-[selected]:not-data-[in-range]:font-medium data-[selected]:not-data-[in-range]:ring-0 " +
               "data-[in-range]:bg-brand-soft data-[in-range]:text-brand-soft-foreground data-[in-range]:rounded-none " +
-              "data-[range-start]:rounded-l-control data-[range-start]:bg-brand data-[range-start]:text-brand-foreground data-[range-start]:font-medium " +
-              "data-[range-end]:rounded-r-control data-[range-end]:bg-brand data-[range-end]:text-brand-foreground data-[range-end]:font-medium " +
-              "data-[disabled]:pointer-events-none data-[disabled]:opacity-35 " +
+              "data-[range-start]:bg-brand data-[range-start]:text-brand-foreground data-[range-start]:rounded-l-full data-[range-start]:font-medium " +
+              "data-[range-end]:bg-brand data-[range-end]:text-brand-foreground data-[range-end]:rounded-r-full data-[range-end]:font-medium " +
+              "data-[disabled]:pointer-events-none data-[disabled]:opacity-30 " +
               "data-[unavailable]:line-through data-[unavailable]:opacity-40",
             options.class,
           ),

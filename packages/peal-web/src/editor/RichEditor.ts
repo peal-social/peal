@@ -328,7 +328,7 @@ const detectSlashMatch = (
     return null;
   }
   const textBefore = $from.parent.textBetween(0, $from.parentOffset, "\n", "\0");
-  const match = /(?:^|\s)\/([a-z0-9]*)$/iu.exec(textBefore);
+  const match = /(?:^|\s)\/([\p{L}\p{N}-]*)$/iu.exec(textBefore);
   if (match === null) {
     return null;
   }
@@ -367,7 +367,9 @@ export const ensureTiptapElementRegistered = (): boolean => {
     #editor: Editor | null = null;
     #mode: EditorMode = "plain";
     #value = "";
+    #lastPropValue: string | null = null;
     #disabled = false;
+    #mountScheduled = false;
     #inputId = "quick-post-body";
     #editorLabel = t("posts.composer.bodyLabel");
     #placeholder = "";
@@ -402,6 +404,13 @@ export const ensureTiptapElementRegistered = (): boolean => {
 
     set value(next: string) {
       const normalized = Option.getOrElse(Schema.decodeOption(Schema.String)(next), () => "");
+      // Ignore redundant prop writes carrying the same parent value during local
+      // overlay/format re-renders so in-flight user keystrokes (e.g. `/`) are
+      // never overwritten before the parent receives `peal-input`.
+      if (this.#lastPropValue === normalized) {
+        return;
+      }
+      this.#lastPropValue = normalized;
       this.#value = normalized;
       if (this.#editor !== null && serializeEditorValue(this.#editor, this.#mode) !== normalized) {
         this.#syncingFromProp = true;
@@ -550,13 +559,23 @@ export const ensureTiptapElementRegistered = (): boolean => {
     }
 
     connectedCallback(): void {
-      if (this.#editor !== null) {
+      if (this.#editor !== null || this.#mountScheduled) {
         return;
       }
-      this.#mountEditor();
+      // Defer mount by one microtask so all initial properties (`mode`, `value`,
+      // `placeholder`) and Effect UI event listeners (`peal-ready`, `peal-slash`)
+      // are attached before TipTap initializes once with the final mode.
+      this.#mountScheduled = true;
+      queueMicrotask(() => {
+        this.#mountScheduled = false;
+        if (this.isConnected && this.#editor === null) {
+          this.#mountEditor();
+        }
+      });
     }
 
     disconnectedCallback(): void {
+      this.#mountScheduled = false;
       this.#destroyEditor();
     }
 
@@ -599,23 +618,29 @@ export const ensureTiptapElementRegistered = (): boolean => {
             attributes: this.#computeAttributes(),
             handleKeyDown: (_view, event) => {
               if (this.#lastSlash.open) {
-                if (event.key === "ArrowDown") {
+                const hasMatches =
+                  filterSlashCommands(this.#mode, this.#lastSlash.query).length > 0;
+                if (hasMatches && event.key === "ArrowDown") {
                   event.preventDefault();
+                  event.stopPropagation();
                   this.#emitSlashNav("down");
                   return true;
                 }
-                if (event.key === "ArrowUp") {
+                if (hasMatches && event.key === "ArrowUp") {
                   event.preventDefault();
+                  event.stopPropagation();
                   this.#emitSlashNav("up");
                   return true;
                 }
-                if (event.key === "Enter") {
+                if (hasMatches && event.key === "Enter") {
                   event.preventDefault();
+                  event.stopPropagation();
                   this.#emitSlashNav("enter");
                   return true;
                 }
                 if (event.key === "Escape") {
                   event.preventDefault();
+                  event.stopPropagation();
                   this.#slashRange = null;
                   this.#emitSlash(closedSlash);
                   this.#emitSlashNav("escape");
@@ -1102,7 +1127,7 @@ export const RichEditor = Html.component({
       h.props.minHeightClass ?? (variant === "document" ? "min-h-[380px]" : "min-h-[120px]");
 
     const surfaceClasses = cn(
-      "block w-full",
+      "block w-full flex-1",
       minHeightClass,
       variant === "borderless" && "peal-tiptap-borderless",
       variant === "document" && "peal-tiptap-borderless peal-tiptap-document",
@@ -1112,7 +1137,7 @@ export const RichEditor = Html.component({
     const editorCanvas = h.div
       .class(
         cn(
-          "relative",
+          "relative flex flex-1 flex-col",
           variant === "framed" &&
             cn(
               "rounded-control bg-canvas overflow-hidden border transition-[border-color,box-shadow] duration-120",
@@ -1287,15 +1312,19 @@ export const RichEditor = Html.component({
                           "aria-label": t("composer.toolbar.link"),
                           autofocus: "",
                         })
-                        .on("keydown", (event) => {
-                          if (event.key === "Enter") {
-                            return RichEditorMsg.AppliedLink();
-                          }
-                          if (event.key === "Escape") {
-                            return RichEditorMsg.ClosedLinkEditor();
-                          }
-                          return undefined;
-                        }),
+                        .on(
+                          "keydown",
+                          (event) => {
+                            if (event.key === "Enter") {
+                              return RichEditorMsg.AppliedLink();
+                            }
+                            if (event.key === "Escape") {
+                              return RichEditorMsg.ClosedLinkEditor();
+                            }
+                            return undefined;
+                          },
+                          { preventDefault: true },
+                        ),
                       Button(h, {
                         variant: "pill-active",
                         size: "icon-xs",
@@ -1432,8 +1461,8 @@ export const RichEditor = Html.component({
                           "flex h-8 w-full cursor-pointer items-center justify-between gap-2 " +
                             "rounded-control px-2.5 text-left text-[12.5px] transition-colors duration-100",
                           active
-                            ? "bg-surface-active text-ink-primary"
-                            : "text-ink-secondary hover:bg-surface-hover hover:text-ink-primary",
+                            ? "bg-surface-overlay-control text-ink-primary"
+                            : "text-ink-secondary hover:bg-surface-overlay-control hover:text-ink-primary",
                         ),
                       )
                       .on("mousedown", RichEditorMsg.SlashPicked({ action: item.id }), {
@@ -1472,7 +1501,7 @@ export const RichEditor = Html.component({
           }),
       );
 
-    return h.div.class("flex flex-col gap-1.5").children(
+    return h.div.class("flex flex-1 flex-col gap-1.5").children(
       variant === "framed" &&
         h.props.label !== undefined &&
         h.label

@@ -14,6 +14,7 @@ import { PostId } from "peal-domain-shared/Post.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { App } from "../src/App.ts";
 import { OfflineAuthCommandsLayer, VerifySessionCommand } from "../src/auth/commands.ts";
+import { evaluateBlogGuidance, evaluatePostGuidance } from "../src/editor/composer-rules.ts";
 import { ComposerPillPicker } from "../src/editor/ComposerPillPicker.ts";
 import { ComposerSplitButton } from "../src/editor/ComposerSplitButton.ts";
 import {
@@ -25,6 +26,7 @@ import {
   tiptapDocToArticleBody,
   tiptapDocToPlainText,
 } from "../src/editor/RichEditor.ts";
+import { ScheduleDateTimePicker } from "../src/editor/ScheduleDateTimePicker.ts";
 import { AppRoute } from "../src/routes.ts";
 import { OfflineConnectCommandsLayer } from "../src/sync/connect.ts";
 import { makeTestWorkspaceDomainsLayer } from "../src/sync/workspace-layers.ts";
@@ -502,7 +504,6 @@ describe("RichComposerEditor (lazy TipTap) & live Drafts route", () => {
                       ? "Platforms"
                       : `${model.selectedPlatforms.length} selected`,
                   searchPlaceholder: "Add platforms…",
-                  sectionHeading: "Workspace platforms",
                   shortcutHint: "P",
                   options: [
                     { id: "acc-x", label: "@northstudio", platform: "x" },
@@ -527,7 +528,6 @@ describe("RichComposerEditor (lazy TipTap) & live Drafts route", () => {
                   label: "Tags",
                   triggerLabel: model.tags.length === 0 ? "Tags" : model.tags.join(", "),
                   searchPlaceholder: "Add tags…",
-                  sectionHeading: "Article tags",
                   maxSelected: 4,
                   options: [
                     ...model.tags.map((term) => ({ id: term, label: term })),
@@ -589,5 +589,108 @@ describe("RichComposerEditor (lazy TipTap) & live Drafts route", () => {
         expect(events).toContain("split:primary");
         expect(events).toContain("split:draft");
       }).pipe(Effect.provide(TestHost.layer())),
+  );
+
+  it("evaluates domain-grounded post and blog composer rules per platform", () => {
+    // Social: X weighted links (23 chars) + YouTube forbidden chars + media-required platforms
+    const longUrl = "https://example.com/a/very/long/url/that/would/otherwise/exceed/limits/easily";
+    const post = evaluatePostGuidance(`Watch <demo> ${longUrl}`, ["x", "instagram", "youtube"]);
+    expect(post.tightest?.platform).toBe("x");
+    expect(post.tightest?.length).toBeLessThan(50);
+    expect(post.blocksSchedule).toBe(true);
+    expect(post.notices.some((n) => n.id === "media-required")).toBe(true);
+    expect(post.notices.some((n) => n.id === "forbidden-youtube")).toBe(true);
+
+    // Social: text exceeding X's 280 limit surfaces error notice & over flag
+    const tooLong = evaluatePostGuidance("a".repeat(290), ["x", "linkedin"]);
+    expect(tooLong.tightest?.platform).toBe("x");
+    expect(tooLong.tightest?.over).toBe(true);
+    expect(tooLong.notices.some((n) => n.id === "over-x")).toBe(true);
+
+    // Blog: DEV.to enforces 128-char title, max 4 alphanumeric-only tags, 0 categories
+    const devto = evaluateBlogGuidance({
+      platform: "devto",
+      title: "x".repeat(140),
+      excerpt: "Short summary",
+      tags: ["effect", "web-dev", "a", "b", "c"],
+      categories: [],
+    });
+    expect(devto.maxTitleLength).toBe(128);
+    expect(devto.maxCategories).toBe(0);
+    expect(devto.invalidTags).toEqual(["web-dev"]);
+    expect(devto.notices.map((n) => n.id)).toEqual([
+      "blog-title-too-long",
+      "blog-tags-over",
+      "blog-tags-invalid",
+    ]);
+
+    // Blog: Hashnode has takesFuture=false and 15-tag ceiling
+    const hashnode = evaluateBlogGuidance({
+      platform: "hashnode",
+      title: "Calm release notes",
+      excerpt: "",
+      tags: ["release-notes"],
+      categories: [],
+    });
+    expect(hashnode.takesFuture).toBe(false);
+    expect(hashnode.maxTags).toBe(15);
+    expect(hashnode.invalidTags).toEqual([]);
+    expect(hashnode.notices).toEqual([]);
+  });
+
+  it.effect("drives ScheduleDateTimePicker calendar presets and time slot updates", () =>
+    Effect.gen(function* () {
+      const picked: Array<string> = [];
+
+      const PickerHarnessModel = Schema.Struct({
+        open: Schema.Boolean,
+        value: Schema.String,
+      });
+      const PickerHarnessMsg = UiSchema.TaggedEnum({
+        SetOpen: { open: Schema.Boolean },
+        Changed: { value: Schema.String },
+      });
+
+      const PickerHarness = Html.component({
+        name: "SchedulePickerHarness",
+        model: PickerHarnessModel,
+        message: PickerHarnessMsg,
+      }).make({
+        init: () => ({ open: false, value: "2026-12-15T09:00" }),
+        update: {
+          SetOpen: ($, { open }) => $.evolve({ open }),
+
+          Changed: ($, { value }) => {
+            picked.push(value);
+            return $.evolve({ value });
+          },
+        },
+        view: (h, model) =>
+          ScheduleDateTimePicker(h, {
+            key: "test-schedule-picker",
+            props: {
+              id: "test-schedule",
+              open: model.open,
+              value: model.value,
+              label: "Publish time",
+              variant: "pill",
+              timeZoneLabel: "UTC",
+            },
+            onEmit: {
+              RequestedOpen: () => PickerHarnessMsg.SetOpen({ open: true }),
+              RequestedClose: () => PickerHarnessMsg.SetOpen({ open: false }),
+              Changed: ({ value }) => PickerHarnessMsg.Changed({ value }),
+            },
+          }),
+      });
+
+      const play = yield* HtmlPlay.make(PickerHarness, {});
+      yield* play.click(HtmlLocator.role("button", { name: "Publish time" }));
+      yield* play.expect(HtmlLocator.role("grid")).toHaveCount(1);
+      yield* play.click(HtmlLocator.role("button", { name: "18:00" }));
+      expect(picked.at(-1)).toBe("2026-12-15T18:00");
+      yield* play.click(HtmlLocator.role("button", { name: "Tomorrow 9:00" }));
+      expect(picked.at(-1)).toMatch(/^\d{4}-\d{2}-\d{2}T09:00$/u);
+    }).pipe(Effect.provide(TestHost.layer())),
   );
 });
