@@ -491,7 +491,7 @@ export const ComposerMediaPicker = Html.component({
     const isIconTrigger = h.props.triggerVariant === "icon";
     const ariaLabel =
       h.props.mode === "single" ? t("composer.media.coverLabel") : t("composer.media.label");
-    let triggerGlyph = isIconTrigger ? Paperclip : ImageIcon;
+    let triggerGlyph = isIconTrigger && h.props.mode === "multi" ? Paperclip : ImageIcon;
     if (uploading) {
       triggerGlyph = LoaderCircle;
     }

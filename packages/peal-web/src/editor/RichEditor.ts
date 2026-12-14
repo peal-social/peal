@@ -1,9 +1,10 @@
 import { Editor, Node, type JSONContent } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { UiSchema } from "effect/ui";
+import { UiSchema, type View } from "effect/ui";
 import { Html } from "effect/ui/html";
 import {
   Bold,
@@ -30,7 +31,8 @@ import {
 import { cn } from "#lib/cn";
 import { t, type MessageKey } from "#lib/i18n";
 import { icon } from "#lib/icons";
-import { shortEntityCode } from "#lib/platforms";
+import { shortEntityCode, webAddress } from "#lib/platforms";
+import { registerPendingUploadFile } from "#sync/rest";
 import { Button } from "#ui/button";
 import { Input } from "#ui/input";
 import { Textarea } from "#ui/textarea";
@@ -92,20 +94,81 @@ export const PendingEditorImageSchema = Schema.Struct({
   seq: Schema.Int,
   assetId: Schema.String,
   alt: Schema.String,
+  replacePos: Schema.optionalKey(Schema.Int),
 });
-type PendingEditorImage = typeof PendingEditorImageSchema.Type;
+export type PendingEditorImage = typeof PendingEditorImageSchema.Type;
+
+export const PendingEditorContentSchema = Schema.Struct({
+  seq: Schema.Int,
+  bodyJson: Schema.String,
+  mode: Schema.Literals(["insert", "replace"]),
+});
+export type PendingEditorContent = typeof PendingEditorContentSchema.Type;
+
+const MediaUrlMapSchema = Schema.Record(Schema.String, Schema.String);
+type MediaUrlMap = typeof MediaUrlMapSchema.Type;
+
+const DroppedFileEventSchema = Schema.Struct({
+  handle: Schema.String,
+  fileName: Schema.String,
+  contentType: Schema.String,
+  byteSize: Schema.Int,
+});
+
+const ImageActionEventSchema = Schema.Struct({
+  action: Schema.Literals(["replace"]),
+  assetId: Schema.String,
+  pos: Schema.Int,
+});
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+const makeInlineSvg = (paths: ReadonlyArray<string>): SVGSVGElement => {
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("width", "13");
+  svg.setAttribute("height", "13");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "1.75");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+  svg.setAttribute("aria-hidden", "true");
+  for (const d of paths) {
+    const path = document.createElementNS(SVG_NS, "path");
+    path.setAttribute("d", d);
+    svg.append(path);
+  }
+  return svg;
+};
+
+interface PealImageNodeOptions {
+  readonly getMediaUrl: (assetId: string) => string | undefined;
+  readonly isEditable: () => boolean;
+  readonly onReplaceImage: (assetId: string, pos: number) => void;
+  readonly registerRefresh: (el: HTMLElement, refresh: () => void) => void;
+}
 
 /**
- * Custom TipTap block node matching `peal-domain-blogs/Article/Body`'s
- * `{ type: "image", attrs: { assetId, alt } }` allow-list so inline workspace
- * media round-trips cleanly through the rich editor.
+ * True WYSIWYG TipTap image block node matching `peal-domain-blogs/Article/Body`'s
+ * `{ type: "image", attrs: { assetId, alt } }` allow-list. Renders the actual
+ * resolved image figure with a floating hover/selection action pill (edit alt
+ * text, replace, open full size, remove) and an inline editable caption bar.
  */
-const PealImageNode = Node.create({
+const PealImageNode = Node.create<PealImageNodeOptions>({
   name: "image",
   group: "block",
   atom: true,
   selectable: true,
   draggable: true,
+  addOptions() {
+    return {
+      getMediaUrl: () => undefined,
+      isEditable: () => true,
+      onReplaceImage: () => {},
+      registerRefresh: () => {},
+    };
+  },
   addAttributes() {
     return {
       assetId: { default: null },
@@ -123,12 +186,253 @@ const PealImageNode = Node.create({
       "figure",
       {
         "data-peal-asset-id": assetId,
-        class: "peal-tiptap-image-block",
+        class: "peal-tiptap-figure",
         contenteditable: "false",
       },
-      ["span", { class: "peal-tiptap-image-badge" }, "Image"],
-      ["span", { class: "peal-tiptap-image-label" }, label],
+      ["span", { class: "peal-tiptap-figure-fallback-label" }, label],
     ];
+  },
+  addNodeView() {
+    return ({ node: initialNode, editor, getPos }) => {
+      let currentNode = initialNode;
+      let editingAlt = false;
+      let loadFailed = false;
+      let loadedUrl = "";
+
+      const figure = document.createElement("figure");
+      figure.className = "peal-tiptap-figure";
+      figure.contentEditable = "false";
+
+      const frame = document.createElement("div");
+      frame.className = "peal-tiptap-figure-frame";
+
+      const skeleton = document.createElement("div");
+      skeleton.className = "peal-tiptap-figure-skeleton";
+      const skeletonLabel = document.createElement("span");
+      skeletonLabel.className = "peal-tiptap-figure-skeleton-label";
+      skeletonLabel.textContent = t("composer.image.loading");
+      skeleton.append(skeletonLabel);
+
+      const img = document.createElement("img");
+      img.className = "peal-tiptap-figure-img";
+      img.draggable = false;
+      img.loading = "lazy";
+      img.hidden = true;
+
+      const toolbar = document.createElement("div");
+      toolbar.className = "peal-tiptap-figure-toolbar";
+      toolbar.setAttribute("role", "toolbar");
+      toolbar.setAttribute("aria-label", t("composer.image.actionsLabel"));
+
+      const makeToolButton = (label: string, paths: ReadonlyArray<string>, onClick: () => void) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "peal-tiptap-figure-btn";
+        btn.setAttribute("aria-label", label);
+        btn.title = label;
+        btn.append(makeInlineSvg(paths));
+        btn.addEventListener("mousedown", (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+        });
+        btn.addEventListener("click", (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          onClick();
+        });
+        return btn;
+      };
+
+      const caption = document.createElement("figcaption");
+      caption.className = "peal-tiptap-figure-caption";
+
+      const altInput = document.createElement("input");
+      altInput.type = "text";
+      altInput.className = "peal-tiptap-figure-alt-input";
+      altInput.placeholder = t("composer.image.altPlaceholder");
+      altInput.setAttribute("aria-label", t("composer.image.editAlt"));
+
+      const commitAlt = () => {
+        const nextAlt = altInput.value.trim();
+        const prevAlt = Option.getOrElse(decodeString(currentNode.attrs["alt"]), () => "");
+        if (nextAlt !== prevAlt) {
+          const pos = getPos();
+          if (pos !== undefined) {
+            const tr = editor.state.tr.setNodeMarkup(pos, undefined, {
+              ...currentNode.attrs,
+              alt: nextAlt,
+            });
+            editor.view.dispatch(tr);
+          }
+        }
+        editingAlt = false;
+        syncView();
+      };
+
+      altInput.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter") {
+          ev.preventDefault();
+          commitAlt();
+          editor.commands.focus();
+        } else if (ev.key === "Escape") {
+          ev.preventDefault();
+          altInput.value = Option.getOrElse(decodeString(currentNode.attrs["alt"]), () => "");
+          editingAlt = false;
+          syncView();
+          editor.commands.focus();
+        }
+      });
+      altInput.addEventListener("blur", () => {
+        if (editingAlt) {
+          commitAlt();
+        }
+      });
+
+      const altBtn = makeToolButton(
+        t("composer.image.editAlt"),
+        ["M4 7V4h16v3", "M9 20h6", "M12 4v16"],
+        () => {
+          editingAlt = true;
+          syncView();
+          altInput.focus();
+          altInput.select();
+        },
+      );
+
+      const replaceBtn = makeToolButton(
+        t("composer.image.replace"),
+        [
+          "M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8",
+          "M21 3v5h-5",
+          "M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16",
+          "M8 16H3v5",
+        ],
+        () => {
+          const pos = getPos();
+          const assetId = Option.getOrElse(decodeString(currentNode.attrs["assetId"]), () => "");
+          if (pos !== undefined) {
+            this.options.onReplaceImage(assetId, pos);
+          }
+        },
+      );
+
+      const openBtn = makeToolButton(
+        t("composer.image.openFull"),
+        ["M15 3h6v6", "M10 14 21 3", "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"],
+        () => {
+          const assetId = Option.getOrElse(decodeString(currentNode.attrs["assetId"]), () => "");
+          const rawUrl = this.options.getMediaUrl(assetId);
+          const safeUrl = rawUrl !== undefined ? webAddress(rawUrl) : null;
+          if (safeUrl !== null) {
+            globalThis.window?.open(safeUrl, "_blank", "noopener,noreferrer");
+          }
+        },
+      );
+
+      const removeBtn = makeToolButton(
+        t("composer.image.remove"),
+        ["M3 6h18", "M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6", "M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"],
+        () => {
+          const pos = getPos();
+          if (pos !== undefined) {
+            const tr = editor.state.tr.delete(pos, pos + currentNode.nodeSize);
+            editor.view.dispatch(tr);
+            editor.commands.focus();
+          }
+        },
+      );
+      removeBtn.classList.add("peal-tiptap-figure-btn-danger");
+
+      toolbar.append(altBtn, replaceBtn, openBtn, removeBtn);
+      frame.append(skeleton, img, toolbar);
+      caption.append(altInput);
+      figure.append(frame, caption);
+
+      img.addEventListener("load", () => {
+        loadFailed = false;
+        img.hidden = false;
+        skeleton.hidden = true;
+      });
+      img.addEventListener("error", () => {
+        loadFailed = true;
+        img.hidden = true;
+        skeleton.hidden = false;
+        skeletonLabel.textContent = t("composer.image.unavailable");
+      });
+
+      const syncView = () => {
+        const assetId = Option.getOrElse(decodeString(currentNode.attrs["assetId"]), () => "");
+        const alt = Option.getOrElse(decodeString(currentNode.attrs["alt"]), () => "");
+        const editable = this.options.isEditable();
+        figure.setAttribute("data-peal-asset-id", assetId);
+        img.alt = alt || shortEntityCode(assetId || "MEDIA");
+        if (document.activeElement !== altInput) {
+          altInput.value = alt;
+        }
+        altInput.disabled = !editable;
+        toolbar.hidden = !editable;
+
+        const hasCaption = editingAlt || alt.trim() !== "";
+        caption.hidden = !hasCaption;
+
+        const resolvedRaw = this.options.getMediaUrl(assetId);
+        const safeUrl = resolvedRaw !== undefined ? webAddress(resolvedRaw) : null;
+        openBtn.hidden = safeUrl === null;
+
+        if (safeUrl !== null) {
+          if (loadedUrl !== safeUrl) {
+            loadedUrl = safeUrl;
+            loadFailed = false;
+            img.src = safeUrl;
+          }
+          if (!loadFailed) {
+            img.hidden = false;
+            skeleton.hidden = true;
+          }
+        } else {
+          loadedUrl = "";
+          img.hidden = true;
+          skeleton.hidden = false;
+          skeletonLabel.textContent = t("composer.image.loading");
+        }
+      };
+
+      this.options.registerRefresh(figure, syncView);
+      syncView();
+
+      return {
+        dom: figure,
+        update: (updatedNode) => {
+          if (updatedNode.type.name !== "image") {
+            return false;
+          }
+          currentNode = updatedNode;
+          syncView();
+          return true;
+        },
+        selectNode: () => {
+          figure.classList.add("ProseMirror-selectednode");
+          syncView();
+        },
+        deselectNode: () => {
+          figure.classList.remove("ProseMirror-selectednode");
+          editingAlt = false;
+          syncView();
+        },
+        stopEvent: (event) => {
+          const target = event.target;
+          if (
+            target instanceof globalThis.HTMLElement &&
+            (target.closest(".peal-tiptap-figure-toolbar") !== null ||
+              target.closest(".peal-tiptap-figure-caption") !== null)
+          ) {
+            return true;
+          }
+          return false;
+        },
+        ignoreMutation: () => true,
+      };
+    };
   },
 });
 
@@ -178,8 +482,11 @@ const EditorCommandSchema = Schema.NullOr(
 );
 type EditorCommand = typeof EditorCommandSchema.Type;
 
+type SlashGroup = "headings" | "lists" | "media" | "blocks";
+
 interface SlashCommandItem {
   readonly id: FormatAction;
+  readonly group: SlashGroup;
   readonly labelKey: MessageKey;
   readonly hint: string;
   readonly keywords: string;
@@ -190,6 +497,7 @@ interface SlashCommandItem {
 const SLASH_COMMANDS: ReadonlyArray<SlashCommandItem> = [
   {
     id: "heading2",
+    group: "headings",
     labelKey: "composer.toolbar.heading2",
     hint: "##",
     keywords: "h2 heading title section",
@@ -198,6 +506,7 @@ const SLASH_COMMANDS: ReadonlyArray<SlashCommandItem> = [
   },
   {
     id: "heading3",
+    group: "headings",
     labelKey: "composer.toolbar.heading3",
     hint: "###",
     keywords: "h3 heading subheading",
@@ -206,6 +515,7 @@ const SLASH_COMMANDS: ReadonlyArray<SlashCommandItem> = [
   },
   {
     id: "heading4",
+    group: "headings",
     labelKey: "composer.toolbar.heading4",
     hint: "####",
     keywords: "h4 heading small",
@@ -214,6 +524,7 @@ const SLASH_COMMANDS: ReadonlyArray<SlashCommandItem> = [
   },
   {
     id: "bulletList",
+    group: "lists",
     labelKey: "composer.toolbar.bulletList",
     hint: "-",
     keywords: "ul bullet list unordered",
@@ -222,6 +533,7 @@ const SLASH_COMMANDS: ReadonlyArray<SlashCommandItem> = [
   },
   {
     id: "orderedList",
+    group: "lists",
     labelKey: "composer.toolbar.orderedList",
     hint: "1.",
     keywords: "ol numbered ordered list",
@@ -229,7 +541,26 @@ const SLASH_COMMANDS: ReadonlyArray<SlashCommandItem> = [
     richOnly: false,
   },
   {
+    id: "insertMedia",
+    group: "media",
+    labelKey: "composer.toolbar.insertMedia",
+    hint: "",
+    keywords: "image photo picture media insert upload visual",
+    glyph: ImageIcon,
+    richOnly: true,
+  },
+  {
+    id: "attachFile",
+    group: "media",
+    labelKey: "composer.toolbar.attachFile",
+    hint: "",
+    keywords: "attach file files markdown md text pdf upload cover video",
+    glyph: Paperclip,
+    richOnly: true,
+  },
+  {
     id: "blockquote",
+    group: "blocks",
     labelKey: "composer.toolbar.blockquote",
     hint: ">",
     keywords: "quote blockquote callout",
@@ -238,6 +569,7 @@ const SLASH_COMMANDS: ReadonlyArray<SlashCommandItem> = [
   },
   {
     id: "codeBlock",
+    group: "blocks",
     labelKey: "composer.toolbar.codeBlock",
     hint: "```",
     keywords: "code snippet pre block",
@@ -245,23 +577,8 @@ const SLASH_COMMANDS: ReadonlyArray<SlashCommandItem> = [
     richOnly: true,
   },
   {
-    id: "insertMedia",
-    labelKey: "composer.toolbar.insertMedia",
-    hint: "/image",
-    keywords: "image photo picture media insert upload visual",
-    glyph: ImageIcon,
-    richOnly: false,
-  },
-  {
-    id: "attachFile",
-    labelKey: "composer.toolbar.attachFile",
-    hint: "/attach",
-    keywords: "attach file media upload cover video",
-    glyph: Paperclip,
-    richOnly: false,
-  },
-  {
     id: "divider",
+    group: "blocks",
     labelKey: "composer.toolbar.divider",
     hint: "---",
     keywords: "hr divider separator line rule",
@@ -270,6 +587,7 @@ const SLASH_COMMANDS: ReadonlyArray<SlashCommandItem> = [
   },
   {
     id: "paragraph",
+    group: "blocks",
     labelKey: "composer.toolbar.paragraph",
     hint: "p",
     keywords: "text paragraph body normal",
@@ -442,11 +760,16 @@ export const ensureTiptapElementRegistered = (): boolean => {
     #describedBy = "";
     #lastCommandSeq = 0;
     #lastImageSeq = 0;
+    #lastContentSeq = 0;
+    #mediaUrls: MediaUrlMap = {};
+    #imageRefreshers = new WeakMap<HTMLElement, () => void>();
     #syncingFromProp = false;
     #lastFormats: FormatState | null = null;
     #lastBubble: OverlayState = closedOverlay;
     #lastSlash: SlashState = closedSlash;
     #slashRange: { readonly from: number; readonly to: number } | null = null;
+    #dragDepth = 0;
+    #dragListenersBound = false;
 
     get mode(): EditorMode {
       return this.#mode;
@@ -630,6 +953,12 @@ export const ensureTiptapElementRegistered = (): boolean => {
       this.#syncOverlays(editor);
     }
 
+    set mediaUrls(next: MediaUrlMap | null | undefined) {
+      const normalized = next ?? {};
+      this.#mediaUrls = normalized;
+      this.#refreshImageViews();
+    }
+
     set pendingImage(next: PendingEditorImage | null) {
       if (next === null || next === undefined || next.seq <= this.#lastImageSeq) {
         return;
@@ -638,6 +967,23 @@ export const ensureTiptapElementRegistered = (): boolean => {
       const editor = this.#editor;
       if (editor === null || this.#disabled || this.#mode !== "rich") {
         return;
+      }
+      if (next.replacePos !== undefined) {
+        const existing = editor.state.doc.nodeAt(next.replacePos);
+        if (existing !== null && existing.type.name === "image") {
+          const tr = editor.state.tr.setNodeMarkup(next.replacePos, undefined, {
+            assetId: next.assetId,
+            alt:
+              next.alt !== ""
+                ? next.alt
+                : Option.getOrElse(decodeString(existing.attrs["alt"]), () => ""),
+          });
+          editor.view.dispatch(tr);
+          editor.commands.focus();
+          this.#emitFormats(editor);
+          this.#syncOverlays(editor);
+          return;
+        }
       }
       editor
         .chain()
@@ -651,7 +997,112 @@ export const ensureTiptapElementRegistered = (): boolean => {
       this.#syncOverlays(editor);
     }
 
+    set pendingContent(next: PendingEditorContent | null) {
+      if (next === null || next === undefined || next.seq <= this.#lastContentSeq) {
+        return;
+      }
+      this.#lastContentSeq = next.seq;
+      const editor = this.#editor;
+      if (editor === null || this.#disabled || this.#mode !== "rich") {
+        return;
+      }
+      const doc = articleBodyToTiptapDoc(decodeArticleBodyJson(next.bodyJson));
+      if (next.mode === "replace") {
+        editor.chain().focus().setContent(doc, { emitUpdate: true }).run();
+      } else {
+        const blocks = doc.content ?? [];
+        if (blocks.length > 0) {
+          editor.chain().focus().insertContent(blocks).run();
+        }
+      }
+      this.#emitFormats(editor);
+      this.#syncOverlays(editor);
+    }
+
+    #refreshImageViews(): void {
+      const figures = this.querySelectorAll<HTMLElement>("figure[data-peal-asset-id]");
+      for (const fig of figures) {
+        this.#imageRefreshers.get(fig)?.();
+      }
+    }
+
+    #dispatchFiles(files: FileList | null | undefined): boolean {
+      if (
+        this.#mode !== "rich" ||
+        this.#disabled ||
+        files === null ||
+        files === undefined ||
+        files.length === 0
+      ) {
+        return false;
+      }
+      const first = files[0];
+      if (first === undefined) {
+        return false;
+      }
+      const handle = SecureRandom.uuidV4Unsafe();
+      registerPendingUploadFile(handle, first);
+      this.dispatchEvent(
+        new CustomEvent("peal-file-dropped", {
+          detail: {
+            handle,
+            fileName: first.name || "attachment",
+            contentType: first.type || "application/octet-stream",
+            byteSize: first.size,
+          },
+          bubbles: false,
+        }),
+      );
+      return true;
+    }
+
+    #onDragEnter = (event: DragEvent): void => {
+      if (this.#mode !== "rich" || this.#disabled) {
+        return;
+      }
+      const types = event.dataTransfer?.types;
+      if (types === undefined || !Array.from(types).includes("Files")) {
+        return;
+      }
+      event.preventDefault();
+      this.#dragDepth += 1;
+      this.setAttribute("data-drag-over", "true");
+    };
+
+    #onDragOver = (event: DragEvent): void => {
+      if (this.#mode !== "rich" || this.#disabled) {
+        return;
+      }
+      const types = event.dataTransfer?.types;
+      if (types === undefined || !Array.from(types).includes("Files")) {
+        return;
+      }
+      event.preventDefault();
+      if (event.dataTransfer !== null) {
+        event.dataTransfer.dropEffect = "copy";
+      }
+    };
+
+    #onDragLeave = (): void => {
+      this.#dragDepth = Math.max(0, this.#dragDepth - 1);
+      if (this.#dragDepth === 0) {
+        this.removeAttribute("data-drag-over");
+      }
+    };
+
+    #onDropClear = (): void => {
+      this.#dragDepth = 0;
+      this.removeAttribute("data-drag-over");
+    };
+
     connectedCallback(): void {
+      if (!this.#dragListenersBound) {
+        this.#dragListenersBound = true;
+        this.addEventListener("dragenter", this.#onDragEnter);
+        this.addEventListener("dragover", this.#onDragOver);
+        this.addEventListener("dragleave", this.#onDragLeave);
+        this.addEventListener("drop", this.#onDropClear);
+      }
       if (this.#editor !== null || this.#mountScheduled) {
         return;
       }
@@ -669,6 +1120,15 @@ export const ensureTiptapElementRegistered = (): boolean => {
 
     disconnectedCallback(): void {
       this.#mountScheduled = false;
+      this.#dragDepth = 0;
+      this.removeAttribute("data-drag-over");
+      if (this.#dragListenersBound) {
+        this.#dragListenersBound = false;
+        this.removeEventListener("dragenter", this.#onDragEnter);
+        this.removeEventListener("dragover", this.#onDragOver);
+        this.removeEventListener("dragleave", this.#onDragLeave);
+        this.removeEventListener("drop", this.#onDropClear);
+      }
       this.#destroyEditor();
     }
 
@@ -692,7 +1152,21 @@ export const ensureTiptapElementRegistered = (): boolean => {
                     protocols: ["http", "https", "mailto"],
                   },
                 }),
-                PealImageNode,
+                PealImageNode.configure({
+                  getMediaUrl: (assetId) => this.#mediaUrls[assetId],
+                  isEditable: () => !this.#disabled,
+                  onReplaceImage: (assetId, pos) => {
+                    this.dispatchEvent(
+                      new CustomEvent("peal-image-action", {
+                        detail: { action: "replace", assetId, pos },
+                        bubbles: false,
+                      }),
+                    );
+                  },
+                  registerRefresh: (el, refresh) => {
+                    this.#imageRefreshers.set(el, refresh);
+                  },
+                }),
               ]
             : [
                 StarterKit.configure({
@@ -712,6 +1186,22 @@ export const ensureTiptapElementRegistered = (): boolean => {
           editable: !this.#disabled,
           editorProps: {
             attributes: this.#computeAttributes(),
+            handleDrop: (_view, event) => {
+              this.#dragDepth = 0;
+              this.removeAttribute("data-drag-over");
+              if (this.#dispatchFiles(event.dataTransfer?.files)) {
+                event.preventDefault();
+                return true;
+              }
+              return false;
+            },
+            handlePaste: (_view, event) => {
+              if (this.#dispatchFiles(event.clipboardData?.files)) {
+                event.preventDefault();
+                return true;
+              }
+              return false;
+            },
             handleKeyDown: (_view, event) => {
               if (this.#lastSlash.open) {
                 const hasMatches =
@@ -963,7 +1453,9 @@ export const PealTiptapSurface = Html.customElement({
     invalid: Schema.Boolean,
     describedBy: Schema.String,
     editorCommand: EditorCommandSchema,
+    mediaUrls: MediaUrlMapSchema,
     pendingImage: Schema.NullOr(PendingEditorImageSchema),
+    pendingContent: Schema.NullOr(PendingEditorContentSchema),
   },
   events: {
     "peal-ready": Schema.Struct({}),
@@ -973,6 +1465,8 @@ export const PealTiptapSurface = Html.customElement({
     "peal-slash": SlashStateSchema,
     "peal-slash-nav": Schema.Struct({ key: SlashNavKeySchema }),
     "peal-submit": Schema.Struct({}),
+    "peal-file-dropped": DroppedFileEventSchema,
+    "peal-image-action": ImageActionEventSchema,
   },
 });
 
@@ -989,7 +1483,9 @@ const RichEditorProps = Schema.Struct({
   autofocus: Schema.optionalKey(Schema.Boolean),
   describedBy: Schema.optionalKey(Schema.String),
   minHeightClass: Schema.optionalKey(Schema.String),
+  mediaUrls: Schema.optionalKey(MediaUrlMapSchema),
   pendingImage: Schema.optionalKey(Schema.NullOr(PendingEditorImageSchema)),
+  pendingContent: Schema.optionalKey(Schema.NullOr(PendingEditorContentSchema)),
 });
 
 const RichEditorModel = Schema.Struct({
@@ -1020,6 +1516,8 @@ const RichEditorMsg = UiSchema.TaggedEnum({
   RemovedLink: {},
   ClosedLinkEditor: {},
   SubmittedShortcut: {},
+  FileDropped: DroppedFileEventSchema.fields,
+  ImageActionRequested: ImageActionEventSchema.fields,
   Noop: {},
 });
 
@@ -1027,6 +1525,8 @@ const RichEditorEvents = UiSchema.TaggedEnum({
   Changed: { value: Schema.String },
   Submitted: {},
   RequestedMedia: { kind: Schema.Literals(["media", "file"]) },
+  RequestedReplaceImage: { assetId: Schema.String, pos: Schema.Int },
+  DroppedFile: DroppedFileEventSchema.fields,
 });
 
 /**
@@ -1203,6 +1703,11 @@ export const RichEditor = Html.component({
     ClosedLinkEditor: ($) => $.evolve({ linkEditorOpen: false, linkInput: "" }),
 
     SubmittedShortcut: ($) => $.emit(RichEditorEvents.Submitted()),
+
+    FileDropped: ($, detail) => $.emit(RichEditorEvents.DroppedFile(detail)),
+
+    ImageActionRequested: ($, { assetId, pos }) =>
+      $.emit(RichEditorEvents.RequestedReplaceImage({ assetId, pos })),
 
     Noop: ($) => $.model,
   },
@@ -1387,14 +1892,18 @@ export const RichEditor = Html.component({
           .invalid(h.props.invalid)
           .describedBy(describedBy)
           .editorCommand(model.lastCommand)
+          .mediaUrls(h.props.mediaUrls ?? {})
           .pendingImage(h.props.pendingImage ?? null)
+          .pendingContent(h.props.pendingContent ?? null)
           .on("peal-ready", () => RichEditorMsg.RichReady())
           .on("peal-input", ({ value }) => RichEditorMsg.ValueChanged({ value }))
           .on("peal-formats", (formats) => RichEditorMsg.FormatsUpdated({ formats }))
           .on("peal-bubble", (bubble) => RichEditorMsg.BubbleUpdated({ bubble }))
           .on("peal-slash", (slash) => RichEditorMsg.SlashUpdated({ slash }))
           .on("peal-slash-nav", ({ key }) => RichEditorMsg.SlashNavPressed({ key }))
-          .on("peal-submit", () => RichEditorMsg.SubmittedShortcut()),
+          .on("peal-submit", () => RichEditorMsg.SubmittedShortcut())
+          .on("peal-file-dropped", (detail) => RichEditorMsg.FileDropped(detail))
+          .on("peal-image-action", (detail) => RichEditorMsg.ImageActionRequested(detail)),
 
         // Floating selection formatting bubble toolbar
         model.richMounted &&
@@ -1553,7 +2062,7 @@ export const RichEditor = Html.component({
               top: `${model.slash.y}px`,
             })
             .class(
-              "fixed z-[80] flex max-h-[288px] w-[236px] flex-col overflow-y-auto " +
+              "fixed z-[80] flex max-h-[340px] w-[240px] flex-col overflow-y-auto " +
                 "rounded-[10px] border-[0.5px] border-overlay bg-surface-overlay p-1 shadow-popover",
             )
             .children(
@@ -1563,37 +2072,53 @@ export const RichEditor = Html.component({
                       .class("px-2.5 py-2 text-xs text-ink-tertiary")
                       .children(t("composer.slash.empty")),
                   ]
-                : slashItems.map((item, idx) => {
-                    const active = idx === model.slashIndex;
-                    return h.button
-                      .key(`slash-${item.id}`)
-                      .attrs({
-                        type: "button",
-                        role: "option",
-                        "aria-selected": active ? "true" : "false",
-                      })
-                      .class(
-                        cn(
-                          "flex h-8 w-full cursor-pointer items-center justify-between gap-2 " +
-                            "rounded-control px-2.5 text-left text-[12.5px] transition-colors duration-100",
-                          active
-                            ? "bg-surface-overlay-control text-ink-primary"
-                            : "text-ink-secondary hover:bg-surface-overlay-control hover:text-ink-primary",
-                        ),
-                      )
-                      .on("mousedown", RichEditorMsg.SlashPicked({ action: item.id }), {
-                        preventDefault: true,
-                      })
-                      .children(
-                        h.span
-                          .class("flex items-center gap-2")
-                          .children(
-                            icon(h, item.glyph, { class: "size-3.5 shrink-0 text-ink-tertiary" }),
-                            h.span.children(t(item.labelKey)),
+                : slashItems.flatMap(
+                    (item, idx): ReadonlyArray<View.Content<typeof RichEditorMsg.Type>> => {
+                      const active = idx === model.slashIndex;
+                      const prev = idx > 0 ? slashItems[idx - 1] : undefined;
+                      const needsDivider = prev !== undefined && prev.group !== item.group;
+                      const row = h.button
+                        .key(`slash-${item.id}`)
+                        .attrs({
+                          type: "button",
+                          role: "option",
+                          "aria-selected": active ? "true" : "false",
+                        })
+                        .class(
+                          cn(
+                            "flex h-8 w-full cursor-pointer items-center justify-between gap-2 " +
+                              "rounded-control px-2.5 text-left text-[12.5px] transition-colors duration-100",
+                            active
+                              ? "bg-surface-overlay-control text-ink-primary"
+                              : "text-ink-secondary hover:bg-surface-overlay-control hover:text-ink-primary",
                           ),
-                        h.span.class("font-mono text-[11px] text-ink-tertiary").children(item.hint),
-                      );
-                  })),
+                        )
+                        .on("mousedown", RichEditorMsg.SlashPicked({ action: item.id }), {
+                          preventDefault: true,
+                        })
+                        .children(
+                          h.span
+                            .class("flex items-center gap-2")
+                            .children(
+                              icon(h, item.glyph, { class: "size-3.5 shrink-0 text-ink-tertiary" }),
+                              h.span.children(t(item.labelKey)),
+                            ),
+                          item.hint !== "" &&
+                            h.span
+                              .class("font-mono text-[11px] text-ink-tertiary")
+                              .children(item.hint),
+                        );
+                      return needsDivider
+                        ? [
+                            h.div
+                              .key(`slash-div-${item.group}`)
+                              .attr("aria-hidden", "true")
+                              .class("my-1 border-t-[0.5px] border-hairline"),
+                            row,
+                          ]
+                        : [row];
+                    },
+                  )),
             ),
 
         !model.richMounted &&

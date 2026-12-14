@@ -1156,7 +1156,9 @@ export const QuickPostDialog = Html.component({
             onEmit: {
               Changed: ({ value }) => QuickPostDialogMsg.BodyChanged({ value }),
               Submitted: () => QuickPostDialogMsg.Submitted(),
-              RequestedMedia: () => QuickPostDialogMsg.SetMediaPickerOpen({ open: true }),
+              RequestedMedia: () => undefined,
+              RequestedReplaceImage: () => undefined,
+              DroppedFile: () => undefined,
             },
             fallback: () =>
               Textarea(h, {

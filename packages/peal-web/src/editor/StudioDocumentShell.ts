@@ -28,10 +28,10 @@ const StudioDocumentShellEvents = UiSchema.TaggedEnum({
  * Shared fullscreen document & post composer shell.
  *
  * Anatomy:
- * - Single `44px` calm breadcrumb header (`← Posts | Blogs › title`) with optional
+ * - Single `44px` calm breadcrumb header (`Posts | Blogs › title`) with optional
  *   status badge, right-aligned compact actions, and a `PanelRight` properties toggle.
  * - Open two-column workspace on `bg-canvas` (zero heavy outer form cards):
- *   - Left: generous centered writing canvas (`max-w-[700px]`).
+ *   - Left: generous centered writing canvas (`max-w-[740px]`).
  *   - Right: collapsible `272px` calm Properties column (stacks cleanly below on mobile).
  */
 export const StudioDocumentShell = Html.component({
@@ -102,7 +102,7 @@ export const StudioDocumentShell = Html.component({
             .children(
               h.div
                 .class(
-                  "mx-auto flex w-full max-w-[700px] flex-col px-6 py-7 tablet:px-12 tablet:py-9",
+                  "mx-auto flex w-full max-w-[740px] flex-col px-6 py-7 tablet:px-12 tablet:py-9",
                 )
                 .children(h.slots.canvas),
             ),
