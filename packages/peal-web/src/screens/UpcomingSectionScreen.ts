@@ -4,7 +4,6 @@ import { CollectionHeader } from "#collection/CollectionHeader";
 import { t, type MessageKey } from "#lib/i18n";
 import { icon } from "#lib/icons";
 import { sectionHref } from "#routes";
-import { NotificationsPopover } from "#shell/NotificationsPopover";
 import { sectionSpecById } from "#shell/sections";
 import { buttonVariants } from "#ui/button";
 import { Empty } from "#ui/empty";
@@ -42,10 +41,6 @@ export const UpcomingSectionScreen = Html.component({
     return h.div.class("flex min-h-0 flex-1 flex-col overflow-hidden").children(
       CollectionHeader(h, {
         title,
-        notificationsControl: NotificationsPopover(h, {
-          key: "upcoming-notifications",
-          props: { workspace: h.props.workspace },
-        }),
       }),
       h.div.class("flex min-h-0 flex-1 items-center justify-center p-6").children(
         Empty(h, {

@@ -481,6 +481,9 @@ const WorkspaceShellViewInner = Html.component({
                 workspace: h.props.workspaceSlug,
                 workspaceId: h.props.workspaceId,
                 ...(h.props.sectionView === undefined ? {} : { initialView: h.props.sectionView }),
+                ...(h.props.sectionFilter === undefined
+                  ? {}
+                  : { initialFilter: h.props.sectionFilter }),
               },
               onEmit: onWorkspaceRevoked,
             }),

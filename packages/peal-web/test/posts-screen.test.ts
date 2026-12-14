@@ -459,6 +459,23 @@ describe("peal-web WorkspaceGate and live PostsScreen", () => {
             .toHaveCount(1);
           yield* play.expect(HtmlLocator.role("button", { name: "Approve post" })).toHaveCount(1);
 
+          // 3b. Toggle Insights reuses the exact same SplitInspector shell (complementary aside, expand action, shared Close details)
+          yield* play.click(HtmlLocator.role("button", { name: "Toggle Insights" }));
+          const insightsAside = HtmlLocator.role("complementary", { name: "Insights" });
+          yield* play.expect(insightsAside).toHaveCount(1);
+          yield* play
+            .expect(
+              Locator.inside(
+                insightsAside,
+                HtmlLocator.role("button", { name: "Open full Insights" }),
+              ),
+            )
+            .toHaveCount(1);
+          yield* play.click(
+            Locator.inside(insightsAside, HtmlLocator.role("button", { name: "Close details" })),
+          );
+          yield* play.expect(insightsAside).toHaveCount(0);
+
           // 4. Open QuickPostDialog via + New post inside <main>, validate empty submit, then create + schedule
           yield* play.click(
             Locator.inside(

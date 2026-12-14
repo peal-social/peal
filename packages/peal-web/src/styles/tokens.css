@@ -54,6 +54,7 @@
   --peal-success: #1c8c54;
   --peal-success-soft: color-mix(in srgb, #1c8c54 12%, transparent);
   --peal-success-text: #11663b;
+  --peal-info: #0284c7;
 
   /* Signature 0.5px rings & elevation shadows (Light) */
   --peal-shadow-canvas:
@@ -85,7 +86,7 @@
   --peal-agent-sidebar-width: 244px;
   --peal-header-row-1: 44px;
   --peal-header-row-2: 43.5px;
-  --peal-inspector-width: 420px;
+  --peal-inspector-width: 440px;
 
   /* Motion — unified curves & durations shared across shell chrome and UI kit */
   --peal-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -165,6 +166,7 @@
   --peal-success: #36b37e;
   --peal-success-soft: color-mix(in srgb, #36b37e 18%, transparent);
   --peal-success-text: #5ee1a8;
+  --peal-info: #38bdf8;
 
   /* Signature 0.5px rings & elevation shadows (Dark) */
   --peal-shadow-canvas: 0 0.5px 1px 1px rgb(0 0 0 / 0.3);

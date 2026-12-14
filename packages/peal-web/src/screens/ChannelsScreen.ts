@@ -80,7 +80,6 @@ import {
 } from "#lib/platforms";
 import { AppRoute } from "#routes";
 import { renderChooseAccountsList } from "#screens/connect-choose";
-import { NotificationsPopover } from "#shell/NotificationsPopover";
 import { ShellUiMessage, ShellUiProvider } from "#shell/providers";
 import {
   ChooseConnectAccountsCommand,
@@ -2657,10 +2656,6 @@ export const ChannelsScreen = Html.component({
         count: filteredRows.length,
         favorite: model.favorite,
         onToggleFavorite: ChannelsScreenMsg.ToggledFavorite(),
-        notificationsControl: NotificationsPopover(h, {
-          key: "channels-notifications",
-          props: { workspace: h.props.workspace },
-        }),
         primaryAction: {
           label: t("channels.connect"),
           onPress: ChannelsScreenMsg.OpenedConnect({ reconnectTarget: null }),
@@ -2713,7 +2708,7 @@ export const ChannelsScreen = Html.component({
         class: "mx-2 mt-1.5",
       }),
       // Main list/board body + collapsible split inspector
-      h.div.class("flex min-h-0 flex-1 overflow-hidden").children(
+      h.div.class("relative flex min-h-0 flex-1 overflow-hidden").children(
         h.div.class("relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden").children(
           ActiveFilterCard(h, {
             key: "channels-active-filters",

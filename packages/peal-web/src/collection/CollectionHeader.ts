@@ -1,7 +1,7 @@
 import * as Schema from "effect/Schema";
 import { UiSchema, type View } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Bell, ChevronDown, PanelRight, Plus, Star } from "lucide";
+import { BarChart3, ChevronDown, PanelRight, Plus, Star } from "lucide";
 import { cn } from "#lib/cn";
 import { t } from "#lib/i18n";
 import { icon } from "#lib/icons";
@@ -94,32 +94,30 @@ const MobileViewSelect = Html.component({
   },
 });
 
-export interface CollectionHeaderOptions<Msg, R = never> {
+export interface CollectionHeaderOptions<Msg> {
   readonly title: string;
   readonly count?: number | undefined;
   readonly desktopSidebarToggle?: boolean | undefined;
   readonly favorite?: boolean | undefined;
   readonly onToggleFavorite?: Msg | undefined;
-  readonly notificationsControl?: View.Content<Msg, R> | undefined;
-  readonly onNotifications?: Msg | undefined;
   readonly primaryAction?: { readonly label: string; readonly onPress: Msg } | undefined;
+  readonly trailingAction?: View.Content<Msg> | undefined;
   readonly tabs?: ReadonlyArray<{ readonly id: string; readonly label: string }> | undefined;
   readonly activeTab?: string | undefined;
   readonly onSelectTab?: ((id: string) => Msg) | undefined;
   readonly filterControl?: View.Content<Msg> | undefined;
   readonly displayControl?: View.Content<Msg> | undefined;
+  readonly insightsOpen?: boolean | undefined;
+  readonly onToggleInsights?: Msg | undefined;
   readonly inspectorOpen?: boolean | undefined;
   readonly onToggleInspector?: Msg | undefined;
 }
 
 /**
  * Standardized two-tier `87.5px` (`44px` Row 1 + `43.5px` Row 2) collection
- * header shared across Posts, Inbox, Channels, and Media screens.
+ * header shared across Posts, Inbox, Channels, Media, and Analytics screens.
  */
-export const CollectionHeader = <Msg, R = never>(
-  h: Html.H<Msg>,
-  options: CollectionHeaderOptions<Msg, R>,
-) => {
+export const CollectionHeader = <Msg>(h: Html.H<Msg>, options: CollectionHeaderOptions<Msg>) => {
   const { primaryAction } = options;
   const tabs = options.tabs ?? [];
   const collapseTabsOnMobile = tabs.length > 2 && options.onSelectTab !== undefined;
@@ -174,20 +172,7 @@ export const CollectionHeader = <Msg, R = never>(
                 }),
             ),
             h.div.class("flex shrink-0 items-center gap-1").children(
-              options.notificationsControl !== undefined
-                ? options.notificationsControl
-                : options.onNotifications !== undefined &&
-                    TooltipButton(h, {
-                      key: "header-notifications-btn",
-                      props: {
-                        label: t("nav.notifications"),
-                        side: "bottom",
-                        variant: "pill-ghost",
-                        size: "icon-pill",
-                      },
-                      onEmit: { Pressed: () => options.onNotifications },
-                      slots: { icon: icon(h, Bell) },
-                    }),
+              options.trailingAction,
               primaryAction !== undefined &&
                 Button(h, {
                   variant: "pill-ghost",
@@ -235,6 +220,24 @@ export const CollectionHeader = <Msg, R = never>(
           h.div.class("flex shrink-0 items-center gap-1.5").children(
             options.filterControl,
             options.displayControl,
+            options.onToggleInsights !== undefined &&
+              TooltipButton(h, {
+                key: "header-insights-btn",
+                props: {
+                  label: t("analytics.lens.toggle"),
+                  tooltipLabel:
+                    options.insightsOpen === true
+                      ? t("analytics.lens.close")
+                      : t("analytics.insights"),
+                  keys: ["⌘", "⇧", "I"],
+                  side: "bottom",
+                  variant: options.insightsOpen === true ? "pill-active" : "pill",
+                  size: "icon-pill",
+                  pressed: options.insightsOpen === true,
+                },
+                onEmit: { Pressed: () => options.onToggleInsights },
+                slots: { icon: icon(h, BarChart3) },
+              }),
             options.onToggleInspector !== undefined &&
               TooltipButton(h, {
                 key: "header-inspector-btn",

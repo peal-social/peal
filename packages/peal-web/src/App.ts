@@ -90,7 +90,8 @@ const AppContent = Html.component({
         route._tag === "WorkspaceBlogs" ||
         route._tag === "WorkspaceChannels" ||
         route._tag === "WorkspaceInbox" ||
-        route._tag === "WorkspaceMedia"
+        route._tag === "WorkspaceMedia" ||
+        route._tag === "WorkspaceAnalytics"
           ? route.search.filter
           : undefined;
       const sectionLayout = route._tag === "WorkspacePosts" ? route.search.layout : undefined;

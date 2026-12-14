@@ -372,8 +372,27 @@ export const makeTestWorkspaceDomainsLayer = (options?: {
 
   const defaultShortLinksClient = {
     List: () => Effect.succeed({ entries: [], cursor: null }),
+    ChooseDefault: () => Effect.void,
     Default: {
       snapshot: () => Effect.succeed({ state: { byDefault: false }, cursor: 0 }),
+      watch: () => Stream.never,
+    },
+    Clicks: {
+      snapshot: () =>
+        Effect.succeed({
+          state: {
+            workspaceId: null,
+            socialAccountId: null,
+            postId: null,
+            targetId: null,
+            part: null,
+            destination: null,
+            createdAt: null,
+            disabled: false,
+            days: {},
+          },
+          cursor: 0,
+        }),
       watch: () => Stream.never,
     },
   };

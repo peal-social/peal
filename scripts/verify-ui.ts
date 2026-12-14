@@ -58,6 +58,22 @@ const DEFAULT_ROUTES: readonly RouteCheck[] = [
   { id: "connections", path: "/north-studio/channels", checkMobile: false },
   { id: "media", path: "/north-studio/media", checkMobile: false },
   { id: "inbox", path: "/north-studio/inbox", checkMobile: false },
+  { id: "analytics", path: "/north-studio/analytics", checkMobile: true },
+  {
+    id: "analytics-audience",
+    path: "/north-studio/analytics?view=audience",
+    checkMobile: false,
+  },
+  {
+    id: "analytics-inbox",
+    path: "/north-studio/analytics?view=inbox",
+    checkMobile: false,
+  },
+  {
+    id: "analytics-short-links",
+    path: "/north-studio/analytics?view=short-links",
+    checkMobile: false,
+  },
   { id: "settings-general", path: "/north-studio/settings", checkMobile: true },
   {
     id: "settings-publishing",
@@ -689,13 +705,24 @@ const runLayer2PopoversAndMenus = async (
         return { name, ok: inViewport && nearTrigger, inViewport, nearTrigger };
       };
       const results = [
-        await checkMenu('bell', '#header-notifications-trigger', '[role="dialog"]'),
         await checkMenu('workspace-menu', 'button[aria-label="Workspace menu"]', '[role="menu"]'),
         await checkMenu('account-menu', 'button[aria-label="Account menu"]', '[role="menu"]'),
         await checkMenu('help-menu', 'button[aria-label="Help and resources"]', '[role="menu"]'),
         await checkMenu('sidebar-options', 'button[aria-label="Sidebar options"]', '[role="menu"]'),
       ];
-      return { allOk: results.every((r) => r.ok), results };
+      // Verify global notifications live inside Account menu (no standalone Bell button in headers/rail)
+      const noHeaderBell = document.querySelector('#header-notifications-trigger') === null;
+      const accBtn = document.querySelector('button[aria-label="Account menu"]');
+      accBtn?.click();
+      await wait(180);
+      const notifItem = [...document.querySelectorAll('[role="menuitem"]')].find((m) => m.textContent?.includes('Notifications'));
+      notifItem?.click();
+      await wait(240);
+      const notifDialog = [...document.querySelectorAll('[role="dialog"]')].find((d) => d.getBoundingClientRect().width > 0);
+      const notifOk = noHeaderBell && notifDialog !== undefined;
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await wait(160);
+      return { allOk: results.every((r) => r.ok) && notifOk, results, notifOk };
     }`
   );
 
@@ -940,6 +967,209 @@ const runLayer2PanelsAndDialogs = async (
     "L2:two-pane-preferences-modal",
     prefsRes !== null && prefsRes.hasTabs && prefsRes.switchesCount > 0,
     prefsRaw
+  );
+};
+
+const runLayer2AnalyticsAndShortLinks = async (
+  pageId: number,
+  assertContract: AssertContract
+) => {
+  // First verify pervasive Posts Insights lens reuses the shared SplitInspector shell (desktop + below-laptop drawer)
+  await spaNavigate(pageId, "/north-studio/posts", 550);
+
+  const postsLensRaw = evalPage(
+    pageId,
+    `async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const toggleBtn = document.querySelector('button[aria-label="Toggle Insights"]');
+      toggleBtn?.click();
+      await wait(260);
+      const asides = [...document.querySelectorAll('aside')];
+      const aside = asides[0] ?? null;
+      const lens = document.querySelector('[data-posts-insights-lens="true"]');
+      const sharedShell = asides.length === 1 && aside !== null && aside.contains(lens);
+      const hasExpand = aside?.querySelector('button[aria-label="Open full Insights"]') !== null;
+      const hasChart = lens?.querySelector('svg[role="img"]') !== null;
+      const hasTable = lens?.querySelector('table') !== null;
+      return { opened: sharedShell && hasExpand && hasChart && hasTable };
+    }`
+  );
+
+  // Resize below laptop (1080x800) while open -> SplitInspector must switch to modal Drawer with working nested Select
+  runCdt(["resize_page", String(pageId), "1080", "800"]);
+  await Bun.sleep(360);
+
+  const postsLensDrawerRaw = evalPage(
+    pageId,
+    `async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const dialog = document.querySelector('[role="dialog"]');
+      const lens = document.querySelector('[data-posts-insights-lens="true"]');
+      const noInlineAside = document.querySelectorAll('main aside').length === 0;
+      const inDrawer = dialog !== null && dialog.contains(lens) && noInlineAside;
+      const sliceBtn = dialog?.querySelector('button[aria-label="Slice"]');
+      sliceBtn?.click();
+      await wait(200);
+      const platformOpt = [...document.querySelectorAll('[role="option"]')].find(
+        (el) => el.textContent?.trim() === 'Platform'
+      );
+      platformOpt?.click();
+      await wait(200);
+      const selectWorked =
+        document.querySelector('[role="dialog"]') !== null &&
+        document.querySelector('[role="dialog"] button[aria-label="Slice"]')?.textContent?.trim() === 'Platform';
+      const closeBtn = document.querySelector('[role="dialog"] button[aria-label="Close details"]');
+      closeBtn?.click();
+      await wait(240);
+      const closed =
+        document.querySelector('[data-posts-insights-lens="true"]') === null &&
+        document.querySelector('[role="dialog"]') === null;
+      return { inDrawer, selectWorked, closed };
+    }`
+  );
+
+  runCdt(["resize_page", String(pageId), "1440", "900"]);
+  await Bun.sleep(240);
+
+  const postsLensRes = parseEval(
+    postsLensRaw,
+    Schema.Struct({ opened: Schema.Boolean })
+  );
+
+  const postsLensDrawerRes = parseEval(
+    postsLensDrawerRaw,
+    Schema.Struct({
+      inDrawer: Schema.Boolean,
+      selectWorked: Schema.Boolean,
+      closed: Schema.Boolean,
+    })
+  );
+
+  assertContract(
+    "L2:posts-pervasive-insights-sidebar-lens",
+    postsLensRes !== null &&
+      postsLensRes.opened &&
+      postsLensDrawerRes !== null &&
+      postsLensDrawerRes.inDrawer &&
+      postsLensDrawerRes.selectWorked &&
+      postsLensDrawerRes.closed,
+    `${postsLensRaw} | ${postsLensDrawerRaw}`
+  );
+
+  await spaNavigate(pageId, "/north-studio/analytics", 700);
+
+  const analyticsRaw = evalPage(
+    pageId,
+    `async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const hasFilterBtn = document.querySelector('button[aria-label="Filter"]') !== null;
+      const hasExportMenuBtn = document.querySelector('button[aria-label="Insights options"]') !== null;
+      const noHeaderBell = document.querySelector('main header button[aria-label*="notification"]') === null;
+      const noShortLinksDefaultSwitch = document.querySelector('button[role="switch"][aria-label*="Shorten"]') === null;
+      const tabTexts = [...document.querySelectorAll('main header button')].map((b) => b.textContent?.trim());
+      const hasFourViews =
+        tabTexts.includes('Posts') &&
+        tabTexts.includes('Audience') &&
+        tabTexts.includes('Inbox') &&
+        tabTexts.includes('Short links');
+      const heroVal = document.querySelector('[data-insights-hero-value="true"]')?.textContent?.trim() ?? '';
+      const chartSvg = document.querySelector('svg[role="img"][aria-label*="Impressions by Platform"]');
+      const stackedRects = chartSvg ? chartSvg.querySelectorAll('rect[data-slice-key]').length : 0;
+      const hasConfigRail = document.querySelector('[data-insights-rail="config"]') !== null;
+      const hasSummaryRow = [...document.querySelectorAll('table td')].some((td) => td.textContent?.includes('Across all platforms'));
+      // Verify Date (5 presets, zero custom date inputs), Platform, Account inside Filter popover
+      document.querySelector('button[aria-label="Filter"]')?.click();
+      await wait(180);
+      const facetBtns = [...document.querySelectorAll('button')];
+      const dateFacetBtn = facetBtns.find((b) => b.textContent?.trim().startsWith('Date'));
+      const hasPlatformFacet = facetBtns.some((b) => b.textContent?.trim().startsWith('Platform'));
+      const hasAccountFacet = facetBtns.some((b) => b.textContent?.trim().startsWith('Account'));
+      dateFacetBtn?.click();
+      await wait(160);
+      const checkboxes = [...document.querySelectorAll('[role="checkbox"]')];
+      const hasAllFiveRanges =
+        checkboxes.length === 5 &&
+        checkboxes.some((c) => c.textContent?.includes('6 months')) &&
+        checkboxes.some((c) => c.textContent?.includes('1 year'));
+      const noCustomDateInputs = document.querySelectorAll('input[type="date"]').length === 0;
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await wait(160);
+      // Verify clickable sortable pivot header toggles aria-pressed
+      const platformSortBtn = [...document.querySelectorAll('table th button')].find((b) => b.textContent?.includes('Platform'));
+      platformSortBtn?.click();
+      await wait(140);
+      const sortedByPlatform = platformSortBtn?.getAttribute('aria-pressed') === 'true';
+      // Click first data row to morph right rail into Drill-down list, then close back to Config
+      const firstRowBtn = document.querySelector('table tbody tr:nth-child(2) td button');
+      firstRowBtn?.click();
+      await wait(200);
+      const morphedToDrilldown = document.querySelector('[data-insights-rail="drilldown"]') !== null;
+      const drillHeroVal = document.querySelector('[data-insights-hero-value="true"]')?.textContent?.trim() ?? '';
+      document.querySelector('button[aria-label="Close drill-down"]')?.click();
+      await wait(160);
+      const backToConfig = document.querySelector('[data-insights-rail="config"]') !== null;
+      // Check overflow menu has Copy link, Copy as Markdown, Export CSV
+      document.querySelector('button[aria-label="Insights options"]')?.click();
+      await wait(180);
+      const menuTexts = [...document.querySelectorAll('[role="menuitem"]')].map((m) => m.textContent?.trim() ?? '');
+      const hasExportOptions =
+        menuTexts.some((t) => t.includes('Copy link')) &&
+        menuTexts.some((t) => t.includes('Copy as Markdown')) &&
+        menuTexts.some((t) => t.includes('Export CSV'));
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await wait(140);
+      // Switch to Short links view, click first short link to morph right rail into Daily clicks inspector
+      const shortLinksTab = [...document.querySelectorAll('main header button')].find((b) => b.textContent?.trim() === 'Short links');
+      shortLinksTab?.click();
+      await wait(550);
+      const shortLinksNoSwitch = document.querySelector('button[role="switch"][aria-label*="Shorten"]') === null;
+      const linkBtn = [...document.querySelectorAll('table tbody button')].find((b) => b.textContent?.includes('/l/Lnch42a'));
+      linkBtn?.click();
+      await wait(450);
+      const clicksSvg = document.querySelector('svg[role="img"][aria-label="Daily clicks for Lnch42a"]');
+      const barRects = clicksSvg ? [...clicksSvg.querySelectorAll('rect')].filter((r) => r.getAttribute('fill') !== 'transparent').length : 0;
+      document.querySelector('button[aria-label="Close drill-down"]')?.click();
+      await wait(160);
+      // Switch back to Posts
+      const postsTab = [...document.querySelectorAll('main header button')].find((b) => b.textContent?.trim() === 'Posts');
+      postsTab?.click();
+      await wait(200);
+      return {
+        hasShellHeader: hasFilterBtn && hasExportMenuBtn && noHeaderBell && noShortLinksDefaultSwitch && shortLinksNoSwitch && hasFourViews,
+        filterHasDatePlatformAccount: dateFacetBtn !== undefined && hasPlatformFacet && hasAccountFacet && hasAllFiveRanges && noCustomDateInputs,
+        hasInsightsCanvas: heroVal.length > 0 && chartSvg !== null && stackedRects > 0 && hasConfigRail && hasSummaryRow,
+        sortedByPlatform,
+        morphingDrilldown: morphedToDrilldown && drillHeroVal.length > 0 && drillHeroVal !== heroVal && backToConfig,
+        hasExportOptions,
+        openedShortLinksInspector: clicksSvg !== null && barRects >= 3,
+      };
+    }`
+  );
+
+  const analyticsRes = parseEval(
+    analyticsRaw,
+    Schema.Struct({
+      hasShellHeader: Schema.Boolean,
+      filterHasDatePlatformAccount: Schema.Boolean,
+      hasInsightsCanvas: Schema.Boolean,
+      sortedByPlatform: Schema.Boolean,
+      morphingDrilldown: Schema.Boolean,
+      hasExportOptions: Schema.Boolean,
+      openedShortLinksInspector: Schema.Boolean,
+    })
+  );
+
+  assertContract(
+    "L2:analytics-peal-insights-workbench",
+    analyticsRes !== null &&
+      analyticsRes.hasShellHeader &&
+      analyticsRes.filterHasDatePlatformAccount &&
+      analyticsRes.hasInsightsCanvas &&
+      analyticsRes.sortedByPlatform &&
+      analyticsRes.morphingDrilldown &&
+      analyticsRes.hasExportOptions &&
+      analyticsRes.openedShortLinksInspector,
+    analyticsRaw
   );
 };
 
@@ -1730,6 +1960,7 @@ const main = async () => {
     runLayer1Geometry(pageId, assertContract);
     await runLayer2PopoversAndMenus(pageId, assertContract);
     await runLayer2PanelsAndDialogs(pageId, assertContract);
+    await runLayer2AnalyticsAndShortLinks(pageId, assertContract);
     await runLayer2SettingsModals(pageId, assertContract);
     await runLayer3KeyboardAndContrast(pageId, outDir, assertContract);
     await runLayer4DevTools(

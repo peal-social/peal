@@ -984,7 +984,7 @@ describe("peal-web InboxScreen (Comments, Messages, Reviews, & Zero-IDB Privacy)
         );
 
         yield* Effect.gen(function* () {
-          // Drawer mode (`(width > 1024px)` = false)
+          // Drawer mode (`DESKTOP_SPLIT_QUERY` = false)
           const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
 
           // 1. Load more failure alert on Inbox list

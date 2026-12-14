@@ -40,12 +40,17 @@ const viewportAlign: Readonly<Record<DrawerSide, string>> = {
 export const DrawerViewport = <Msg>(
   h: Html.H<Msg>,
   drawer: DrawerParts,
-  options: ClassOption & { readonly side?: DrawerSide | undefined } = {},
+  options: ClassOption & {
+    readonly side?: DrawerSide | undefined;
+    readonly inPlace?: boolean | undefined;
+  } = {},
 ) =>
   drawer.viewport(
     h.div.class(
       cn(
-        "fixed inset-0 z-50 flex outline-none",
+        options.inPlace
+          ? "pointer-events-none absolute inset-0 z-30 flex outline-none"
+          : "fixed inset-0 z-50 flex outline-none",
         viewportAlign[options.side ?? "right"],
         options.class,
       ),
@@ -58,7 +63,7 @@ const popupBySide: Readonly<Record<DrawerSide, string>> = {
     "data-[starting-style]:-translate-x-full data-[ending-style]:-translate-x-full " +
     "data-[swiping]:duration-0 [transform:translateX(var(--drawer-swipe-movement-x,0px))]",
   right:
-    "h-full w-[min(420px,100vw)] border-l-[0.5px] border-hairline bg-surface-subtle " +
+    "h-full w-[min(440px,100vw)] border-l-[0.5px] border-hairline bg-surface-subtle " +
     "data-[starting-style]:translate-x-full data-[ending-style]:translate-x-full " +
     "data-[swiping]:duration-0 [transform:translateX(var(--drawer-swipe-movement-x,0px))]",
   bottom:

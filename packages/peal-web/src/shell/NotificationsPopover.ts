@@ -5,7 +5,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Bell, CheckCheck, Settings } from "lucide";
+import { CheckCheck, Settings } from "lucide";
 import type { Kind } from "peal-domain-notifications/Notice/Kind";
 import { NoticeId } from "peal-domain-notifications/Notice/Notice.id";
 import { UserId } from "peal-domain-shared/User.id";
@@ -16,11 +16,8 @@ import { icon } from "#lib/icons";
 import { formatDateTime } from "#lib/intl-cache";
 import { ShellUiMessage, ShellUiProvider } from "#shell/providers";
 import { NotificationsUI } from "#sync/domain";
-import { Button, buttonVariants } from "#ui/button";
-import { Popover, PopoverPopup, PopoverPortal, PopoverPositioner } from "#ui/popover";
-import { PopoverTriggerTooltip, resetSuppressedTooltipSub } from "#ui/tooltip";
-
-const TRIGGER_ID = "header-notifications-trigger";
+import { Button } from "#ui/button";
+import { Dialog, DialogBackdrop, DialogPopup, DialogPortal, DialogViewport } from "#ui/dialog";
 
 const noticeSummary = (kind: Kind): string =>
   Match.value(kind).pipe(
@@ -262,22 +259,12 @@ const NotificationsFeed = Html.component({
   },
 });
 
-const SignedInPopoverProps = Schema.Struct({
-  userId: UserId,
-  workspace: Schema.String,
-});
-
-const PopoverMsg = UiSchema.TaggedEnum({
-  SetOpen: { open: Schema.Boolean },
-  SetTipOpen: { open: Schema.Boolean },
-});
-
-const SignedInNotificationsPopover = Html.component({
-  name: "SignedInNotificationsPopover",
+const SignedInUnreadDot = Html.component({
+  name: "SignedInUnreadDot",
   restore: false,
-  props: SignedInPopoverProps,
-  model: Schema.Struct({ open: Schema.Boolean, tipOpen: Schema.Boolean }),
-  message: PopoverMsg,
+  props: Schema.Struct({ userId: UserId }),
+  model: Schema.Null,
+  message: Schema.Never,
   queries: {
     unread: {
       query: NotificationsUI.Unread,
@@ -286,103 +273,33 @@ const SignedInNotificationsPopover = Html.component({
     },
   },
 }).make({
-  init: () => ({ open: false, tipOpen: false }),
-  update: {
-    SetOpen: ($, { open }) =>
-      $.model.open === open ? $.model : $.evolve({ open, tipOpen: false }),
-
-    SetTipOpen: ($, { open }) => ($.model.tipOpen === open ? $.model : $.evolve({ tipOpen: open })),
-  },
-  subscriptions: ({ model }) =>
-    resetSuppressedTooltipSub(model.tipOpen, model.open, PopoverMsg.SetTipOpen({ open: false })),
-  view: (h, model) => {
+  init: () => null,
+  update: ($) => $.model,
+  view: (h) => {
     const unreadCount = Option.getOrElse(
       Option.map(AsyncResult.value(h.queries.unread), (value) => value.count),
       () => 0,
     );
-    const label =
-      unreadCount > 0
-        ? t("notifications.unreadBadge", { count: unreadCount })
-        : t("notifications.title");
-
-    return PopoverTriggerTooltip(h, {
-      key: "notifications-tooltip",
-      open: model.tipOpen,
-      popoverOpen: model.open,
-      label: t("notifications.title"),
-      side: "bottom",
-      onTipOpenChange: (open) => PopoverMsg.SetTipOpen({ open }),
-      renderPopover: (tooltip) =>
-        Popover(h, {
-          key: "notifications-popover",
-          props: {
-            open: model.open,
-            modal: "trap-focus",
-            side: "bottom",
-            align: "end",
-            sideOffset: 6,
-          },
-          onEmit: {
-            RequestedOpen: () => PopoverMsg.SetOpen({ open: true }),
-            RequestedClose: () => PopoverMsg.SetOpen({ open: false }),
-            Settled: () => undefined,
-          },
-          view: (popover) =>
-            h.span.class("inline-flex").children(
-              popover
-                .trigger({
-                  element: tooltip
-                    .trigger(h.button.attrs({ type: "button", "aria-label": label }))
-                    .id(TRIGGER_ID)
-                    .class(
-                      buttonVariants({
-                        variant: model.open ? "pill-active" : "pill-ghost",
-                        size: "icon-pill",
-                      }),
-                    ),
-                })
-                .children(
-                  h.span
-                    .class("relative inline-flex items-center justify-center")
-                    .children(
-                      icon(h, Bell),
-                      unreadCount > 0 &&
-                        h.span
-                          .attr("aria-hidden", "true")
-                          .class("absolute -top-0.5 -right-0.5 size-1.5 rounded-full bg-brand"),
-                    ),
-                ),
-              PopoverPortal(h, popover)?.children(
-                PopoverPositioner(h, popover).children(
-                  PopoverPopup(h, popover, {
-                    class: "w-[340px] max-w-[calc(100vw-24px)] p-0",
-                  }).children(
-                    NotificationsFeed(h, {
-                      key: "notifications-feed",
-                      props: {
-                        userId: h.props.userId,
-                      },
-                      onEmit: {
-                        Closed: () => PopoverMsg.SetOpen({ open: false }),
-                      },
-                    }),
-                  ),
-                ),
-              ),
-            ),
-        }),
-    });
+    if (unreadCount <= 0) {
+      return h.span.attr("aria-hidden", "true").class("hidden");
+    }
+    const label = t("notifications.unreadBadge", { count: unreadCount });
+    return h.span
+      .attrs({ role: "status", "aria-label": label, title: label })
+      .class(
+        "pointer-events-none absolute top-0.5 right-0.5 size-2 rounded-full bg-brand ring-2 ring-chrome",
+      );
   },
 });
 
 /**
- * Header Row 1 Bell notifications control backed by `peal-domain-notifications`.
- * Renders nothing when signed out so anonymous surfaces never trigger session queries.
+ * Isolated unread notification indicator rendered directly on the signed-in
+ * user's rail avatar (zero separate Bell icon needed in headers or rail).
  */
-export const NotificationsPopover = Html.component({
-  name: "NotificationsPopover",
+export const NotificationsUnreadDot = Html.component({
+  name: "NotificationsUnreadDot",
   restore: false,
-  props: Schema.Struct({ workspace: Schema.String }),
+  props: Schema.Struct({}),
   model: Schema.Null,
   message: Schema.Never,
   reads: {
@@ -396,12 +313,70 @@ export const NotificationsPopover = Html.component({
     if (authUser === null) {
       return h.span.attr("aria-hidden", "true").class("hidden");
     }
-    return SignedInNotificationsPopover(h, {
-      key: `notifications-popover-${authUser.id}`,
-      props: {
-        userId: UserId.make(authUser.id),
-        workspace: h.props.workspace,
+    return SignedInUnreadDot(h, {
+      key: `notifications-unread-dot-${authUser.id}`,
+      props: { userId: UserId.make(authUser.id) },
+    });
+  },
+});
+
+const NotificationsSheetMsg = UiSchema.TaggedEnum({
+  Closed: {},
+});
+
+const NotificationsSheetEvents = UiSchema.TaggedEnum({
+  Closed: {},
+});
+
+/**
+ * Global notifications sheet opened from the user avatar's Account menu.
+ */
+export const NotificationsPopover = Html.component({
+  name: "NotificationsPopover",
+  restore: false,
+  props: Schema.Struct({ open: Schema.Boolean }),
+  model: Schema.Null,
+  message: NotificationsSheetMsg,
+  events: NotificationsSheetEvents,
+  reads: {
+    auth: { provider: AuthProvider, optional: true },
+  },
+}).make({
+  init: () => null,
+  update: {
+    Closed: ($) => $.emit(NotificationsSheetEvents.Closed()),
+  },
+  view: (h) => {
+    const authUser = h.reads.auth?.status === "signed-in" ? h.reads.auth.user : null;
+    if (authUser === null) {
+      return h.span.attr("aria-hidden", "true").class("hidden");
+    }
+    return Dialog(h, {
+      key: `notifications-dialog-${authUser.id}`,
+      props: { open: h.props.open },
+      onEmit: {
+        RequestedOpen: () => undefined,
+        RequestedClose: () => NotificationsSheetMsg.Closed(),
+        Settled: () => undefined,
       },
+      view: (dialog) =>
+        DialogPortal(h, dialog)?.children(
+          DialogBackdrop(h, dialog, { class: "bg-transparent backdrop-blur-none" }),
+          DialogViewport(h, dialog, { align: "right" }).children(
+            DialogPopup(h, dialog, {
+              variant: "sheet-right",
+              class: "w-[360px] max-w-[calc(100vw-24px)] p-0",
+            }).children(
+              NotificationsFeed(h, {
+                key: "notifications-feed",
+                props: { userId: UserId.make(authUser.id) },
+                onEmit: {
+                  Closed: () => NotificationsSheetMsg.Closed(),
+                },
+              }),
+            ),
+          ),
+        ) ?? h.span.attr("aria-hidden", "true").class("hidden"),
     });
   },
 });
