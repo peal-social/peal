@@ -938,7 +938,7 @@ export const PostsPreviewScreen = Html.component({
         onToggleInspector: PostsPreviewMsg.ToggledInspector(),
       }),
       // Body below header: List / Board pane + collapsible Desktop Inset SplitInspector
-      h.div.class("flex min-h-0 flex-1 overflow-hidden").children(
+      h.div.class("relative flex min-h-0 flex-1 overflow-hidden").children(
         h.div.class("relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden").children(
           ActiveFilterCard(h, {
             key: "posts-active-filters",

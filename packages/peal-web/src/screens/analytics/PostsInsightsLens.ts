@@ -254,48 +254,64 @@ export const PostsInsightsLens = Html.component({
 
     return h.div
       .attrs({ "data-posts-insights-lens": "true" })
-      .class("flex flex-col")
+      .class("@container flex flex-col")
       .children(
-        // Compact 2-column Slice / Segment selector strip
-        h.div.class("grid grid-cols-2 gap-2 px-4 pt-2 pb-2.5").children(
-          h.div.class("flex flex-col gap-1").children(
-            h.span.class("text-[11px] text-ink-tertiary").children(t("analytics.rail.slice")),
-            InsightsSelect(h, {
-              key: `posts-lens-slice-${slice}`,
-              props: {
-                label: t("analytics.rail.slice"),
-                value: slice,
-                items: [...sliceItems],
-                align: "start",
-                triggerClass: "h-[30px] w-full min-w-0",
-              },
-              onEmit: {
-                Changed: ({ value }) =>
-                  value === "status" || value === "platform" || value === "account"
-                    ? PostsInsightsLensMsg.ChangedSlice({ slice: value })
-                    : undefined,
-              },
-            }),
-          ),
-          h.div.class("flex flex-col gap-1").children(
-            h.span.class("text-[11px] text-ink-tertiary").children(t("analytics.rail.segment")),
-            InsightsSelect(h, {
-              key: `posts-lens-segment-${slice}-${effectiveSegment}`,
-              props: {
-                label: t("analytics.rail.segment"),
-                value: effectiveSegment,
-                items: [...segmentItems],
-                align: "end",
-                triggerClass: "h-[30px] w-full min-w-0",
-              },
-              onEmit: {
-                Changed: ({ value }) =>
-                  value === "none" || value === "platform" || value === "status"
-                    ? PostsInsightsLensMsg.ChangedSegment({ segment: value })
-                    : undefined,
-              },
-            }),
-          ),
+        // Adaptive Slice / Segment controls: horizontal label+select rows when narrow, 2-col grid at >= 380px
+        h.div.class("grid grid-cols-1 gap-2 px-4 pt-2 pb-2.5 @[380px]:grid-cols-2").children(
+          h.div
+            .class(
+              "flex items-center justify-between gap-3 @[380px]:flex-col @[380px]:items-stretch @[380px]:gap-1",
+            )
+            .children(
+              h.span
+                .class(
+                  "shrink-0 text-xs text-ink-secondary @[380px]:text-[11px] @[380px]:text-ink-tertiary",
+                )
+                .children(t("analytics.rail.slice")),
+              InsightsSelect(h, {
+                key: `posts-lens-slice-${slice}`,
+                props: {
+                  label: t("analytics.rail.slice"),
+                  value: slice,
+                  items: [...sliceItems],
+                  align: "start",
+                  triggerClass: "h-[30px] w-[176px] min-w-0 @[380px]:w-full",
+                },
+                onEmit: {
+                  Changed: ({ value }) =>
+                    value === "status" || value === "platform" || value === "account"
+                      ? PostsInsightsLensMsg.ChangedSlice({ slice: value })
+                      : undefined,
+                },
+              }),
+            ),
+          h.div
+            .class(
+              "flex items-center justify-between gap-3 @[380px]:flex-col @[380px]:items-stretch @[380px]:gap-1",
+            )
+            .children(
+              h.span
+                .class(
+                  "shrink-0 text-xs text-ink-secondary @[380px]:text-[11px] @[380px]:text-ink-tertiary",
+                )
+                .children(t("analytics.rail.segment")),
+              InsightsSelect(h, {
+                key: `posts-lens-segment-${slice}-${effectiveSegment}`,
+                props: {
+                  label: t("analytics.rail.segment"),
+                  value: effectiveSegment,
+                  items: [...segmentItems],
+                  align: "end",
+                  triggerClass: "h-[30px] w-[176px] min-w-0 @[380px]:w-full",
+                },
+                onEmit: {
+                  Changed: ({ value }) =>
+                    value === "none" || value === "platform" || value === "status"
+                      ? PostsInsightsLensMsg.ChangedSegment({ segment: value })
+                      : undefined,
+                },
+              }),
+            ),
         ),
         // Compact synced stacked bar chart
         h.div.class("px-3 pb-3").children(

@@ -1780,7 +1780,7 @@ export const PostsScreen = Html.component({
         class: "mx-2 mt-1.5",
       }),
       // Main list / board / calendar body + collapsible split inspector
-      h.div.class("flex min-h-0 flex-1 overflow-hidden").children(
+      h.div.class("relative flex min-h-0 flex-1 overflow-hidden").children(
         h.div.class("relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden").children(
           ActiveFilterCard(h, {
             key: "posts-active-filters",
