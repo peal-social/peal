@@ -486,12 +486,14 @@ describe("BlogsScreen live workflows", () => {
           yield* play.click(HtmlLocator.role("button", { name: "Clear selection" }));
           yield* play.expect(Locator.text("1 selected")).toHaveCount(0);
 
-          // Open Draft in SplitInspector -> toggle Preview -> edit -> Save draft -> Publish now
+          // Open Draft in SplitInspector -> expand to full-canvas document editor -> back -> edit -> Save draft -> Publish now
           yield* play.click(HtmlLocator.role("button", { name: /Q1 architecture draft/u }));
-          yield* play.expect(HtmlLocator.role("button", { name: "Preview" })).toHaveCount(1);
-          yield* play.click(HtmlLocator.role("button", { name: "Preview" }));
-          yield* play.expect(Locator.text("Initial draft body.")).toHaveCount(1);
-          yield* play.click(HtmlLocator.role("button", { name: "Write" }));
+          yield* play
+            .expect(HtmlLocator.role("button", { name: "Open full editor" }))
+            .toHaveCount(1);
+          yield* play.click(HtmlLocator.role("button", { name: "Open full editor" }));
+          yield* play.expect(HtmlLocator.role("button", { name: "Blogs" })).toHaveCount(1);
+          yield* play.click(HtmlLocator.role("button", { name: "Blogs" }));
           yield* play.type(HtmlLocator.label("Title"), "Q1 architecture v2");
           yield* play.click(HtmlLocator.role("button", { name: "Save draft" }));
           expect(editedTitles).toContain("Q1 architecture v2");
@@ -533,7 +535,7 @@ describe("BlogsScreen live workflows", () => {
           yield* play.click(HtmlLocator.role("button", { name: "New article" }));
           yield* play.expect(HtmlLocator.role("heading", { name: "New article" })).toHaveCount(1);
           yield* play.type(HtmlLocator.label("Title"), "Spring launch post");
-          yield* play.type(HtmlLocator.label("Body (Markdown)"), "Fresh draft from dialog.");
+          yield* play.type(HtmlLocator.label("Body"), "Fresh draft from dialog.");
           yield* play.click(HtmlLocator.role("button", { name: "Save draft" }));
           expect(createdTitles).toEqual(["Spring launch post"]);
         }).pipe(

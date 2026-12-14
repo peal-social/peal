@@ -15,6 +15,7 @@
   ],
   "imports": {
     "#ui/*": "./src/ui/*.ts",
+    "#editor/*": "./src/editor/*.ts",
     "#lib/*": "./src/lib/*.ts",
     "#shell/*": "./src/shell/*.ts",
     "#collection/*": "./src/collection/*.ts",
