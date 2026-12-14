@@ -1,7 +1,6 @@
 import * as Schema from "effect/Schema";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Folder, Send, Tag } from "lucide";
 import { ArticleId } from "peal-domain-blogs/Article/Article.id";
 import { SiteStatus } from "peal-domain-blogs/Article/Content";
 import { rulesOf, SitePlatform } from "peal-domain-blogs/Article/SiteRules";
@@ -15,27 +14,27 @@ import {
   encodeArticleBodyJson,
 } from "#editor/body-codec";
 import { ComposerDialogShell } from "#editor/ComposerDialogShell";
+import { ComposerPillPicker } from "#editor/ComposerPillPicker";
+import { ComposerSplitButton } from "#editor/ComposerSplitButton";
 import { LazyRichEditor } from "#editor/lazy";
-import { PlatformLogo } from "#lib/brand-logos";
 import { cn } from "#lib/cn";
 import { t } from "#lib/i18n";
-import { icon } from "#lib/icons";
+import { platformMeta } from "#lib/platforms";
 import { sectionHref } from "#routes";
 import { BlogsUI } from "#sync/domain";
 import { DenialTagSchema, extractDenialTagFromFailure } from "#sync/refusals";
 import { Alert } from "#ui/alert";
 import { Button, buttonVariants } from "#ui/button";
 import { Input } from "#ui/input";
-import { Select, SelectItem, SelectPopup, SelectPositioner, SelectTrigger } from "#ui/select";
 import { Textarea } from "#ui/textarea";
 import { ToastProvider, toastSuccess } from "#ui/toast";
 import {
   buildArticleContent,
   decodeBlogDomainFailure,
   formatBlogDomainError,
+  formatTermList,
   localBlogTimeZone,
   makeArticleId,
-  parseTermList,
 } from "./shared.ts";
 
 export const BlogSiteOptionSchema = Schema.Struct({
@@ -45,9 +44,24 @@ export const BlogSiteOptionSchema = Schema.Struct({
 });
 export type BlogSiteOption = typeof BlogSiteOptionSchema.Type;
 
-const isString = Schema.is(Schema.String);
 const isSiteStatus = Schema.is(SiteStatus);
 const emptyBodyJson = encodeArticleBodyJson(EMPTY_ARTICLE_BODY);
+
+const SUGGESTED_TAGS: ReadonlyArray<string> = [
+  "engineering",
+  "release",
+  "changelog",
+  "product",
+  "tutorial",
+  "design",
+];
+
+const SUGGESTED_CATEGORIES: ReadonlyArray<string> = [
+  "Product",
+  "Engineering",
+  "Changelog",
+  "Playbooks",
+];
 
 const NewArticleDialogProps = Schema.Struct({
   open: Schema.Boolean,
@@ -60,31 +74,35 @@ const NewArticleDialogProps = Schema.Struct({
 const NewArticleDialogModel = Schema.Struct({
   expanded: Schema.Boolean,
   selectedSiteId: Schema.NullOr(SocialAccountId),
-  siteSelectOpen: Schema.Boolean,
+  sitePickerOpen: Schema.Boolean,
+  deliveryPickerOpen: Schema.Boolean,
+  tagsPickerOpen: Schema.Boolean,
+  categoriesPickerOpen: Schema.Boolean,
   title: Schema.String,
   excerpt: Schema.String,
   bodyJson: Schema.String,
-  tagsRaw: Schema.String,
-  categoriesRaw: Schema.String,
-  metaOpen: Schema.Boolean,
+  tags: Schema.Array(Schema.String),
+  categories: Schema.Array(Schema.String),
   siteStatus: SiteStatus,
-  siteStatusSelectOpen: Schema.Boolean,
   submittingMode: Schema.NullOr(Schema.Literals(["draft", "publish"])),
   error: Schema.NullOr(Schema.String),
 });
 
 const NewArticleDialogMsg = UiSchema.TaggedEnum({
   ToggledExpand: {},
-  ToggledMeta: {},
-  SetSiteSelectOpen: { open: Schema.Boolean },
+  SetSitePickerOpen: { open: Schema.Boolean },
   SelectedSite: { id: SocialAccountId },
+  SetDeliveryPickerOpen: { open: Schema.Boolean },
+  ChangedSiteStatus: { value: SiteStatus },
+  SetTagsPickerOpen: { open: Schema.Boolean },
+  ToggledTag: { tag: Schema.String },
+  AddedTag: { tag: Schema.String },
+  SetCategoriesPickerOpen: { open: Schema.Boolean },
+  ToggledCategory: { category: Schema.String },
+  AddedCategory: { category: Schema.String },
   ChangedTitle: { value: Schema.String },
   ChangedExcerpt: { value: Schema.String },
   ChangedBodyJson: { value: Schema.String },
-  ChangedTags: { value: Schema.String },
-  ChangedCategories: { value: Schema.String },
-  SetSiteStatusSelectOpen: { open: Schema.Boolean },
-  ChangedSiteStatus: { value: SiteStatus },
   Submitted: { publishNow: Schema.Boolean },
   CreatedDraftForPublish: { articleId: ArticleId },
   Succeeded: { articleId: ArticleId, publishNow: Schema.Boolean },
@@ -104,23 +122,36 @@ const NewArticleDialogEvents = UiSchema.TaggedEnum({
 const emptyModel = (sites: ReadonlyArray<BlogSiteOption>): typeof NewArticleDialogModel.Type => ({
   expanded: false,
   selectedSiteId: sites[0]?.accountId ?? null,
-  siteSelectOpen: false,
+  sitePickerOpen: false,
+  deliveryPickerOpen: false,
+  tagsPickerOpen: false,
+  categoriesPickerOpen: false,
   title: "",
   excerpt: "",
   bodyJson: emptyBodyJson,
-  tagsRaw: "",
-  categoriesRaw: "",
-  metaOpen: false,
+  tags: [],
+  categories: [],
   siteStatus: "publish",
-  siteStatusSelectOpen: false,
   submittingMode: null,
   error: null,
 });
 
+const toggleTerm = (list: ReadonlyArray<string>, term: string): Array<string> =>
+  list.includes(term) ? list.filter((item) => item !== term) : [...list, term];
+
+const addUniqueTerm = (list: ReadonlyArray<string>, term: string): Array<string> => {
+  const clean = term.trim();
+  if (clean === "" || list.some((item) => item.toLowerCase() === clean.toLowerCase())) {
+    return [...list];
+  }
+  return [...list, clean];
+};
+
 /**
- * Calm modal composer for creating a new long-form blog article on any connected
- * WordPress, WordPress.com, DEV, or Hashnode site. Shares `ComposerDialogShell`
- * and `LazyRichEditor` with `+ New post`.
+ * Double-frame modal composer for creating a new long-form blog article on any
+ * connected WordPress, WordPress.com, DEV, or Hashnode site. Shares
+ * `ComposerDialogShell`, `ComposerPillPicker`, `ComposerSplitButton`, and
+ * `LazyRichEditor` with `+ New post`.
  */
 export const NewArticleDialog = Html.component({
   name: "NewArticleDialog",
@@ -134,27 +165,60 @@ export const NewArticleDialog = Html.component({
   update: {
     ToggledExpand: ($) => $.evolve({ expanded: (expanded) => !expanded }),
 
-    ToggledMeta: ($) => $.evolve({ metaOpen: (open) => !open }),
-
-    SetSiteSelectOpen: ($, { open }) => $.evolve({ siteSelectOpen: open }),
+    SetSitePickerOpen: ($, { open }) =>
+      $.evolve({
+        sitePickerOpen: open,
+        ...(open
+          ? { deliveryPickerOpen: false, tagsPickerOpen: false, categoriesPickerOpen: false }
+          : {}),
+      }),
 
     SelectedSite: ($, { id }) =>
-      $.evolve({ selectedSiteId: id, siteSelectOpen: false, error: null }),
+      $.evolve({ selectedSiteId: id, sitePickerOpen: false, error: null }),
+
+    SetDeliveryPickerOpen: ($, { open }) =>
+      $.evolve({
+        deliveryPickerOpen: open,
+        ...(open
+          ? { sitePickerOpen: false, tagsPickerOpen: false, categoriesPickerOpen: false }
+          : {}),
+      }),
+
+    ChangedSiteStatus: ($, { value }) => $.evolve({ siteStatus: value, deliveryPickerOpen: false }),
+
+    SetTagsPickerOpen: ($, { open }) =>
+      $.evolve({
+        tagsPickerOpen: open,
+        ...(open
+          ? { sitePickerOpen: false, deliveryPickerOpen: false, categoriesPickerOpen: false }
+          : {}),
+      }),
+
+    ToggledTag: ($, { tag }) =>
+      $.evolve({ tags: (current) => toggleTerm(current, tag), error: null }),
+
+    AddedTag: ($, { tag }) =>
+      $.evolve({ tags: (current) => addUniqueTerm(current, tag), error: null }),
+
+    SetCategoriesPickerOpen: ($, { open }) =>
+      $.evolve({
+        categoriesPickerOpen: open,
+        ...(open
+          ? { sitePickerOpen: false, deliveryPickerOpen: false, tagsPickerOpen: false }
+          : {}),
+      }),
+
+    ToggledCategory: ($, { category }) =>
+      $.evolve({ categories: (current) => toggleTerm(current, category), error: null }),
+
+    AddedCategory: ($, { category }) =>
+      $.evolve({ categories: (current) => addUniqueTerm(current, category), error: null }),
 
     ChangedTitle: ($, { value }) => $.evolve({ title: value, error: null }),
 
     ChangedExcerpt: ($, { value }) => $.evolve({ excerpt: value, error: null }),
 
     ChangedBodyJson: ($, { value }) => $.evolve({ bodyJson: value, error: null }),
-
-    ChangedTags: ($, { value }) => $.evolve({ tagsRaw: value, error: null }),
-
-    ChangedCategories: ($, { value }) => $.evolve({ categoriesRaw: value, error: null }),
-
-    SetSiteStatusSelectOpen: ($, { open }) => $.evolve({ siteStatusSelectOpen: open }),
-
-    ChangedSiteStatus: ($, { value }) =>
-      $.evolve({ siteStatus: value, siteStatusSelectOpen: false }),
 
     Submitted: ($, { publishNow }) => {
       if ($.model.submittingMode !== null) {
@@ -173,8 +237,8 @@ export const NewArticleDialog = Html.component({
         title: $.model.title,
         excerpt: $.model.excerpt,
         body: decodeArticleBodyJson($.model.bodyJson),
-        tagsRaw: $.model.tagsRaw,
-        categoriesRaw: $.model.categoriesRaw,
+        tagsRaw: formatTermList($.model.tags),
+        categoriesRaw: formatTermList($.model.categories),
         siteStatus: $.model.siteStatus,
         platform: site.platform,
       });
@@ -259,36 +323,45 @@ export const NewArticleDialog = Html.component({
       h.props.sites.find((item) => item.accountId === model.selectedSiteId) ?? h.props.sites[0];
     const rules = selectedSite !== undefined ? rulesOf[selectedSite.platform] : null;
     const busy = model.submittingMode !== null;
-    const parsedTags = parseTermList(model.tagsRaw);
-    const parsedCategories = parseTermList(model.categoriesRaw);
     const wordCount = articleBodyWordCount(decodeArticleBodyJson(model.bodyJson));
     const supportsCategories = rules !== null && rules.maxCategories > 0;
 
-    const siteItems = h.props.sites.map((site) => ({
-      value: site.accountId,
+    const siteOptions = h.props.sites.map((site) => ({
+      id: site.accountId,
       label: site.label,
+      sublabel: platformMeta[site.platform].label,
+      platform: site.platform,
     }));
 
-    const siteStatusItems = [
-      { value: "publish", label: t("blogs.inspector.siteStatus.publish") },
-      { value: "draft", label: t("blogs.inspector.siteStatus.draft") },
+    const deliveryOptions = [
+      { id: "publish", label: t("blogs.inspector.siteStatus.publish") },
+      { id: "draft", label: t("blogs.inspector.siteStatus.draft") },
       ...(rules?.takesFuture === true
-        ? [{ value: "future", label: t("blogs.inspector.siteStatus.future") }]
+        ? [{ id: "future", label: t("blogs.inspector.siteStatus.future") }]
         : []),
     ];
+    const deliveryLabel =
+      deliveryOptions.find((opt) => opt.id === model.siteStatus)?.label ??
+      t("blogs.inspector.siteStatus.publish");
 
-    let tagsPillLabel = t("blogs.inspector.field.tags");
-    if (parsedTags.length === 1) {
-      tagsPillLabel = t("blogs.editor.tagOne");
-    } else if (parsedTags.length > 1) {
-      tagsPillLabel = t("blogs.editor.tagsCount", { count: parsedTags.length });
+    const allTagTerms = [...new Set([...model.tags, ...SUGGESTED_TAGS])];
+    const tagOptions = allTagTerms.map((term) => ({ id: term, label: term }));
+    let tagsTriggerLabel = t("blogs.inspector.field.tags");
+    if (model.tags.length === 1 && model.tags[0] !== undefined) {
+      tagsTriggerLabel = model.tags[0];
+    } else if (model.tags.length > 1) {
+      tagsTriggerLabel = t("blogs.editor.tagsCount", { count: model.tags.length });
     }
 
-    let catsPillLabel = t("blogs.inspector.field.categories");
-    if (parsedCategories.length === 1) {
-      catsPillLabel = t("blogs.editor.categoryOne");
-    } else if (parsedCategories.length > 1) {
-      catsPillLabel = t("blogs.editor.categoriesCount", { count: parsedCategories.length });
+    const allCategoryTerms = [...new Set([...model.categories, ...SUGGESTED_CATEGORIES])];
+    const categoryOptions = allCategoryTerms.map((term) => ({ id: term, label: term }));
+    let categoriesTriggerLabel = t("blogs.inspector.field.categories");
+    if (model.categories.length === 1 && model.categories[0] !== undefined) {
+      categoriesTriggerLabel = model.categories[0];
+    } else if (model.categories.length > 1) {
+      categoriesTriggerLabel = t("blogs.editor.categoriesCount", {
+        count: model.categories.length,
+      });
     }
 
     const wordsLabel =
@@ -326,7 +399,7 @@ export const NewArticleDialog = Html.component({
                 )
             : h.div
                 .key("new-article-canvas")
-                .class("flex flex-1 flex-col gap-1.5")
+                .class("flex flex-1 flex-col gap-1")
                 .children(
                   model.error !== null &&
                     Alert(h, { variant: "danger" })
@@ -340,9 +413,9 @@ export const NewArticleDialog = Html.component({
                       props: { value: model.title, disabled: busy },
                       onUpdate: ({ value }) => NewArticleDialogMsg.ChangedTitle({ value }),
                       class:
-                        "h-auto flex-1 border-0 bg-transparent px-0 py-0.5 text-[18px] font-semibold " +
-                        "leading-[28px] tracking-tight text-ink-primary shadow-none " +
-                        "placeholder:text-ink-tertiary focus-visible:border-0 focus-visible:outline-none",
+                        "h-auto flex-1 border-0 bg-transparent px-0 py-0.5 text-[18px] leading-[28px] " +
+                        "font-semibold tracking-tight text-ink-primary placeholder:text-ink-tertiary shadow-none " +
+                        "focus-visible:border-0 focus-visible:outline-none",
                     }).attrs({
                       id: "new-article-title",
                       name: "title",
@@ -371,7 +444,7 @@ export const NewArticleDialog = Html.component({
                     onUpdate: ({ value }) => NewArticleDialogMsg.ChangedExcerpt({ value }),
                     class:
                       "h-auto border-0 bg-transparent px-0 py-0.5 text-[13px] leading-[20px] " +
-                      "text-ink-secondary shadow-none placeholder:text-ink-tertiary/80 " +
+                      "text-ink-secondary placeholder:text-ink-tertiary/80 shadow-none " +
                       "focus-visible:border-0 focus-visible:outline-none",
                   }).attrs({
                     id: "new-article-excerpt",
@@ -392,7 +465,7 @@ export const NewArticleDialog = Html.component({
                       placeholder: t("blogs.editor.placeholder"),
                       disabled: busy,
                       invalid: false,
-                      minHeightClass: model.expanded ? "min-h-[380px]" : "min-h-[160px]",
+                      minHeightClass: model.expanded ? "min-h-[380px]" : "min-h-[112px]",
                     },
                     onEmit: {
                       Changed: ({ value }) => NewArticleDialogMsg.ChangedBodyJson({ value }),
@@ -402,244 +475,161 @@ export const NewArticleDialog = Html.component({
                       Textarea(h, {
                         variant: "embedded",
                         value: "",
-                        rows: 6,
+                        rows: 5,
                         placeholder: t("blogs.editor.placeholder"),
                         label: t("blogs.inspector.field.body"),
                         class:
-                          "min-h-[160px] border-0 bg-transparent px-0 text-[15px] leading-[24px]",
+                          "min-h-[112px] border-0 bg-transparent px-0 text-[15px] leading-[24px]",
                         onUpdate: ({ value }) => NewArticleDialogMsg.ChangedBodyJson({ value }),
                       }).attrs({ id: "new-article-body", name: "body" }),
                   }),
-
-                  // Optional compact inline Tags / Categories drawer when toggled via pills
-                  model.metaOpen &&
-                    h.div
-                      .key("new-article-meta-row")
-                      .class(
-                        "mt-2 grid grid-cols-1 gap-2 rounded-[10px] border-[0.5px] border-hairline " +
-                          "bg-canvas/60 p-2.5 tablet:grid-cols-2",
-                      )
-                      .children(
-                        h.div.class("flex flex-col gap-1").children(
-                          h.div
-                            .class("flex items-center justify-between text-[11px]")
-                            .children(
-                              h.label
-                                .attr("for", "new-article-tags")
-                                .class("font-medium text-ink-secondary")
-                                .children(t("blogs.inspector.field.tags")),
-                              rules !== null &&
-                                h.span
-                                  .class(
-                                    cn(
-                                      "tabular-nums",
-                                      parsedTags.length > rules.maxTags
-                                        ? "text-danger-text"
-                                        : "text-ink-tertiary",
-                                    ),
-                                  )
-                                  .children(`${parsedTags.length}/${rules.maxTags}`),
-                            ),
-                          Input(h, {
-                            props: { value: model.tagsRaw, disabled: busy },
-                            onUpdate: ({ value }) => NewArticleDialogMsg.ChangedTags({ value }),
-                            class: "h-7 text-xs",
-                          }).attrs({
-                            id: "new-article-tags",
-                            name: "tags",
-                            placeholder: t("blogs.inspector.field.tagsPlaceholder"),
-                            "aria-label": t("blogs.inspector.field.tags"),
-                          }),
-                        ),
-                        supportsCategories &&
-                          h.div
-                            .key("new-article-cats")
-                            .class("flex flex-col gap-1")
-                            .children(
-                              h.div
-                                .class("flex items-center justify-between text-[11px]")
-                                .children(
-                                  h.label
-                                    .attr("for", "new-article-categories")
-                                    .class("font-medium text-ink-secondary")
-                                    .children(t("blogs.inspector.field.categories")),
-                                  h.span
-                                    .class(
-                                      cn(
-                                        "tabular-nums",
-                                        parsedCategories.length > rules.maxCategories
-                                          ? "text-danger-text"
-                                          : "text-ink-tertiary",
-                                      ),
-                                    )
-                                    .children(`${parsedCategories.length}/${rules.maxCategories}`),
-                                ),
-                              Input(h, {
-                                props: { value: model.categoriesRaw, disabled: busy },
-                                onUpdate: ({ value }) =>
-                                  NewArticleDialogMsg.ChangedCategories({ value }),
-                                class: "h-7 text-xs",
-                              }).attrs({
-                                id: "new-article-categories",
-                                name: "categories",
-                                placeholder: t("blogs.inspector.field.categoriesPlaceholder"),
-                                "aria-label": t("blogs.inspector.field.categories"),
-                              }),
-                            ),
-                      ),
                 ),
 
         properties:
           h.props.sites.length === 0
             ? undefined
             : h.div.class("flex flex-wrap items-center gap-1.5").children(
-                Select(h, {
-                  key: "new-article-site-select",
+                ComposerPillPicker(h, {
+                  key: "new-article-site-picker",
                   props: {
-                    open: model.siteSelectOpen,
-                    value: selectedSite?.accountId ?? "",
-                    side: "top",
-                    align: "start",
-                    sideOffset: 4,
-                    items: siteItems,
+                    open: model.sitePickerOpen,
+                    mode: "single",
+                    iconKind: "site",
+                    label: t("blogs.inspector.field.site"),
+                    triggerLabel: selectedSite?.label ?? t("blogs.inspector.field.site"),
+                    searchPlaceholder: t("composer.sitesSearch"),
+                    sectionHeading: t("composer.sitesHeading"),
+                    options: siteOptions,
+                    selectedIds: selectedSite !== undefined ? [selectedSite.accountId] : [],
+                    disabled: busy,
                   },
                   onEmit: {
-                    RequestedOpen: () => NewArticleDialogMsg.SetSiteSelectOpen({ open: true }),
-                    RequestedClose: () => NewArticleDialogMsg.SetSiteSelectOpen({ open: false }),
-                    Picked: ({ value }) =>
-                      isString(value)
-                        ? NewArticleDialogMsg.SelectedSite({
-                            id: SocialAccountId.make(value),
-                          })
-                        : undefined,
-                    Settled: () => undefined,
+                    RequestedOpen: () => NewArticleDialogMsg.SetSitePickerOpen({ open: true }),
+                    RequestedClose: () => NewArticleDialogMsg.SetSitePickerOpen({ open: false }),
+                    Picked: ({ id }) =>
+                      NewArticleDialogMsg.SelectedSite({ id: SocialAccountId.make(id) }),
+                    Toggled: () => undefined,
+                    AddedTerm: () => undefined,
                   },
-                  view: (select) =>
-                    h.div.class("inline-flex").children(
-                      SelectTrigger(h, select, {
-                        variant: "field",
-                        size: "xs",
-                        label: t("blogs.inspector.field.site"),
-                        class:
-                          "h-7 rounded-full border-0 bg-surface-control px-2.5 text-xs " +
-                          "shadow-pill-ring hover:bg-surface-active",
-                        leading:
-                          selectedSite !== undefined
-                            ? PlatformLogo(h, selectedSite.platform, { class: "size-3 shrink-0" })
-                            : undefined,
-                      }),
-                      select.mounted &&
-                        SelectPositioner(h, select).children(
-                          SelectPopup(h, select, {
-                            label: t("blogs.inspector.field.site"),
-                          }).children(
-                            ...h.props.sites.map((site) =>
-                              SelectItem(h, select, {
-                                value: site.accountId,
-                                label: site.label,
-                                leading: PlatformLogo(h, site.platform, {
-                                  class: "size-3.5 shrink-0",
-                                }),
-                              }),
-                            ),
-                          ),
-                        ),
-                    ),
                 }),
 
-                Select(h, {
-                  key: "new-article-status-select",
+                ComposerPillPicker(h, {
+                  key: "new-article-delivery-picker",
                   props: {
-                    open: model.siteStatusSelectOpen,
-                    value: model.siteStatus,
-                    side: "top",
-                    align: "start",
-                    sideOffset: 4,
-                    items: siteStatusItems,
+                    open: model.deliveryPickerOpen,
+                    mode: "single",
+                    iconKind: "delivery",
+                    label: t("blogs.inspector.field.siteStatus"),
+                    triggerLabel: deliveryLabel,
+                    searchPlaceholder: t("blogs.inspector.field.siteStatus"),
+                    sectionHeading: t("composer.deliveryHeading"),
+                    options: deliveryOptions,
+                    selectedIds: [model.siteStatus],
+                    disabled: busy,
                   },
                   onEmit: {
-                    RequestedOpen: () =>
-                      NewArticleDialogMsg.SetSiteStatusSelectOpen({ open: true }),
+                    RequestedOpen: () => NewArticleDialogMsg.SetDeliveryPickerOpen({ open: true }),
                     RequestedClose: () =>
-                      NewArticleDialogMsg.SetSiteStatusSelectOpen({ open: false }),
-                    Picked: ({ value }) =>
-                      isSiteStatus(value)
-                        ? NewArticleDialogMsg.ChangedSiteStatus({ value })
+                      NewArticleDialogMsg.SetDeliveryPickerOpen({ open: false }),
+                    Picked: ({ id }) =>
+                      isSiteStatus(id)
+                        ? NewArticleDialogMsg.ChangedSiteStatus({ value: id })
                         : undefined,
-                    Settled: () => undefined,
+                    Toggled: () => undefined,
+                    AddedTerm: () => undefined,
                   },
-                  view: (select) =>
-                    h.div.class("inline-flex").children(
-                      SelectTrigger(h, select, {
-                        variant: "field",
-                        size: "xs",
-                        label: t("blogs.inspector.field.siteStatus"),
-                        class:
-                          "h-7 rounded-full border-0 bg-surface-control px-2.5 text-xs " +
-                          "shadow-pill-ring hover:bg-surface-active",
-                      }),
-                      select.mounted &&
-                        SelectPositioner(h, select).children(
-                          SelectPopup(h, select, {
-                            label: t("blogs.inspector.field.siteStatus"),
-                          }).children(
-                            ...siteStatusItems.map((item) =>
-                              SelectItem(h, select, {
-                                value: item.value,
-                                label: item.label,
-                              }),
-                            ),
-                          ),
-                        ),
-                    ),
                 }),
 
-                Button(h, {
-                  variant: model.metaOpen || parsedTags.length > 0 ? "pill-active" : "pill",
-                  size: "pill",
-                  onPress: NewArticleDialogMsg.ToggledMeta(),
-                })
-                  .attr("aria-expanded", model.metaOpen ? "true" : "false")
-                  .children(icon(h, Tag, { class: "size-3 text-ink-tertiary" }), tagsPillLabel),
+                ComposerPillPicker(h, {
+                  key: "new-article-tags-picker",
+                  props: {
+                    open: model.tagsPickerOpen,
+                    mode: "tags",
+                    iconKind: "tags",
+                    label: t("blogs.inspector.field.tags"),
+                    triggerLabel: tagsTriggerLabel,
+                    searchPlaceholder: t("composer.tagsSearch"),
+                    sectionHeading: t("composer.tagsHeading"),
+                    shortcutHint: "L",
+                    options: tagOptions,
+                    selectedIds: [...model.tags],
+                    ...(rules !== null ? { maxSelected: rules.maxTags } : {}),
+                    disabled: busy,
+                  },
+                  onEmit: {
+                    RequestedOpen: () => NewArticleDialogMsg.SetTagsPickerOpen({ open: true }),
+                    RequestedClose: () => NewArticleDialogMsg.SetTagsPickerOpen({ open: false }),
+                    Toggled: ({ id }) => NewArticleDialogMsg.ToggledTag({ tag: id }),
+                    AddedTerm: ({ term }) => NewArticleDialogMsg.AddedTag({ tag: term }),
+                    Picked: () => undefined,
+                  },
+                }),
 
                 supportsCategories &&
-                  Button(h, {
-                    variant: model.metaOpen || parsedCategories.length > 0 ? "pill-active" : "pill",
-                    size: "pill",
-                    onPress: NewArticleDialogMsg.ToggledMeta(),
-                  })
-                    .key("new-article-cats-pill")
-                    .attr("aria-expanded", model.metaOpen ? "true" : "false")
-                    .children(
-                      icon(h, Folder, { class: "size-3 text-ink-tertiary" }),
-                      catsPillLabel,
-                    ),
+                  ComposerPillPicker(h, {
+                    key: "new-article-categories-picker",
+                    props: {
+                      open: model.categoriesPickerOpen,
+                      mode: "tags",
+                      iconKind: "categories",
+                      label: t("blogs.inspector.field.categories"),
+                      triggerLabel: categoriesTriggerLabel,
+                      searchPlaceholder: t("composer.categoriesSearch"),
+                      sectionHeading: t("composer.categoriesHeading"),
+                      options: categoryOptions,
+                      selectedIds: [...model.categories],
+                      maxSelected: rules.maxCategories,
+                      disabled: busy,
+                    },
+                    onEmit: {
+                      RequestedOpen: () =>
+                        NewArticleDialogMsg.SetCategoriesPickerOpen({ open: true }),
+                      RequestedClose: () =>
+                        NewArticleDialogMsg.SetCategoriesPickerOpen({ open: false }),
+                      Toggled: ({ id }) => NewArticleDialogMsg.ToggledCategory({ category: id }),
+                      AddedTerm: ({ term }) =>
+                        NewArticleDialogMsg.AddedCategory({ category: term }),
+                      Picked: () => undefined,
+                    },
+                  }),
               ),
 
-        footerLeft: h.span.class("text-[11px] text-ink-tertiary tabular-nums").children(wordsLabel),
-
-        footerActions:
+        actions:
           h.props.sites.length === 0
             ? Button(h, {
                 variant: "pill-ghost",
-                size: "pill",
+                size: "pill-compact",
                 onPress: NewArticleDialogMsg.Closed(),
               }).children(t("common.close"))
-            : h.div.class("flex items-center gap-1.5").children(
+            : h.div.class("flex items-center gap-2").children(
+                wordCount > 0 &&
+                  h.span
+                    .key("new-article-word-count")
+                    .class("text-[11px] text-ink-tertiary tabular-nums")
+                    .children(wordsLabel),
                 Button(h, {
                   variant: "pill-ghost",
-                  size: "pill",
+                  size: "pill-compact",
                   loading: model.submittingMode === "draft",
                   props: { disabled: busy },
                   onPress: NewArticleDialogMsg.Submitted({ publishNow: false }),
                 }).children(t("blogs.dialog.createDraft")),
-                Button(h, {
-                  variant: "default",
-                  size: "pill",
-                  loading: model.submittingMode === "publish",
-                  props: { disabled: busy },
-                  onPress: NewArticleDialogMsg.Submitted({ publishNow: true }),
-                }).children(icon(h, Send, { class: "size-3" }), t("blogs.dialog.createAndPublish")),
+                ComposerSplitButton(h, {
+                  key: "new-article-publish-split",
+                  props: {
+                    primaryLabel: t("blogs.dialog.createAndPublish"),
+                    loading: model.submittingMode === "publish",
+                    disabled: busy,
+                    items: [{ id: "draft", label: t("blogs.dialog.createDraft") }],
+                  },
+                  onEmit: {
+                    PressedPrimary: () => NewArticleDialogMsg.Submitted({ publishNow: true }),
+                    PickedItem: ({ id }) =>
+                      id === "draft"
+                        ? NewArticleDialogMsg.Submitted({ publishNow: false })
+                        : undefined,
+                  },
+                }),
               ),
       },
     });
