@@ -134,7 +134,7 @@ In a pull request body, the note comes last, after the
 
 ## Licence
 
-Peal is open source under the [GNU AGPL v3](../LICENSE.md)
+Peal is open source under the [GNU AGPL v3](../LICENSE)
 (`AGPL-3.0-only`), with a few packages under Apache 2.0 or MIT (the README's
 [Licensing](../README.md#licensing) section has the table). Peal, the
 copyright holder named in the [`NOTICE`](../NOTICE), also sells the same code

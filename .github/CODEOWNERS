@@ -15,7 +15,7 @@
 /.github/                           @maximebrmd
 
 # Licensing and legal texts.
-/LICENSE.md                         @maximebrmd
+/LICENSE                            @maximebrmd
 /**/LICENSE                         @maximebrmd
 /**/NOTICE                          @maximebrmd
 /packages/peal-site/src/content/legal/ @maximebrmd
