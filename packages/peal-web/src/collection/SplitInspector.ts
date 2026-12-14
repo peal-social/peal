@@ -27,10 +27,12 @@ const InspectorTabSchema = Schema.Struct({
 const SplitInspectorProps = Schema.Struct({
   open: Schema.Boolean,
   title: Schema.String,
+  ariaLabel: Schema.optionalKey(Schema.String),
   subtitle: Schema.optionalKey(Schema.String),
   tabs: Schema.optionalKey(Schema.Array(InspectorTabSchema)),
   activeTab: Schema.optionalKey(Schema.String),
   flushBody: Schema.optionalKey(Schema.Boolean),
+  metricHeader: Schema.optionalKey(Schema.Boolean),
 });
 
 const SplitInspectorMsg = UiSchema.TaggedEnum({
@@ -102,23 +104,35 @@ export const SplitInspector = Html.component({
   ],
   view: (h, model) => {
     const tabs = h.props.tabs ?? [];
+    const metricHeader = h.props.metricHeader === true;
+    const accessibleLabel = h.props.ariaLabel ?? h.props.title;
 
     const renderHeader = (titleNode: View.Content<typeof SplitInspectorMsg.Type>) =>
       h.div
         .class(
-          "flex shrink-0 flex-col gap-2 border-b-[0.5px] border-hairline px-3.5 py-2.5 select-none",
+          metricHeader
+            ? "flex shrink-0 flex-col gap-2 px-4 pt-3.5 pb-1 select-none"
+            : "flex shrink-0 flex-col gap-2 border-b-[0.5px] border-hairline px-3.5 py-2.5 select-none",
         )
         .children(
           h.div.class("flex items-center justify-between gap-2").children(
-            h.div
-              .class("min-w-0 flex-1")
-              .children(
-                titleNode,
-                h.props.subtitle !== undefined &&
-                  h.p
-                    .class("m-0 mt-0.5 truncate text-[11px] text-ink-tertiary")
-                    .children(h.props.subtitle),
-              ),
+            metricHeader
+              ? h.div
+                  .class("flex min-w-0 flex-1 items-baseline gap-1.5")
+                  .children(
+                    titleNode,
+                    h.props.subtitle !== undefined &&
+                      h.span.class("truncate text-xs text-ink-tertiary").children(h.props.subtitle),
+                  )
+              : h.div
+                  .class("min-w-0 flex-1")
+                  .children(
+                    titleNode,
+                    h.props.subtitle !== undefined &&
+                      h.p
+                        .class("m-0 mt-0.5 truncate text-[11px] text-ink-tertiary")
+                        .children(h.props.subtitle),
+                  ),
             h.div.class("flex shrink-0 items-center gap-0.5").children(
               h.slots.headerActions,
               Button(h, {
@@ -179,7 +193,7 @@ export const SplitInspector = Html.component({
               h.div
                 .attr("data-resize-continuous", "")
                 .class(
-                  "flex min-h-0 min-w-0 max-w-[min(614px,calc(100%-360px))] shrink-0 items-stretch overflow-hidden " +
+                  "flex min-h-0 min-w-0 max-w-[min(654px,calc(100%-360px))] shrink-0 items-stretch overflow-hidden " +
                     "w-[var(--collapsible-panel-width)] " +
                     "transition-[width,opacity,translate] duration-[var(--peal-duration-layout)] ease-[var(--peal-ease-layout)] " +
                     "data-[starting-style]:w-0 data-[starting-style]:translate-x-2 data-[starting-style]:opacity-0 " +
@@ -190,9 +204,9 @@ export const SplitInspector = Html.component({
               ResizeHandle(h, {
                 cssVar: "--peal-inspector-width",
                 storageKey: "peal.inspectorWidth",
-                minWidth: 300,
-                maxWidth: 600,
-                defaultWidth: 420,
+                minWidth: 320,
+                maxWidth: 640,
+                defaultWidth: 440,
                 collapseThreshold: 140,
                 growDirection: "left",
                 label: t("nav.resizeInspector"),
@@ -200,15 +214,19 @@ export const SplitInspector = Html.component({
                 class: "-mr-[3px]",
               }),
               h.aside
-                .attr("aria-label", h.props.title)
+                .attr("aria-label", accessibleLabel)
                 .class(
-                  "mr-2 mb-2 flex min-w-0 w-[var(--peal-inspector-width,420px)] max-w-[calc(100%-10px)] flex-initial flex-col overflow-hidden " +
+                  "mr-2 mb-2 flex min-w-0 w-[var(--peal-inspector-width,440px)] max-w-[calc(100%-10px)] flex-initial flex-col overflow-hidden " +
                     "rounded-row border-[0.5px] border-subtle bg-surface-subtle shadow-canvas",
                 )
                 .children(
                   renderHeader(
                     h.h2
-                      .class("m-0 truncate text-[13px] font-medium text-ink-primary")
+                      .class(
+                        metricHeader
+                          ? "m-0 text-[18px] leading-none font-medium text-ink-primary tabular-nums"
+                          : "m-0 truncate text-[13px] font-medium text-ink-primary",
+                      )
                       .children(h.props.title),
                   ),
                   renderBody(false),
@@ -238,11 +256,15 @@ export const SplitInspector = Html.component({
               side: "right",
               class:
                 "w-full tablet:my-2 tablet:mr-2 tablet:h-[calc(100%-16px)] " +
-                "tablet:w-[min(420px,calc(100vw-48px))] tablet:rounded-canvas " +
+                "tablet:w-[min(440px,calc(100vw-48px))] tablet:rounded-canvas " +
                 "tablet:border-[0.5px] tablet:border-subtle",
             }).children(
               renderHeader(
-                DrawerTitle(h, drawer, { class: "truncate text-[13px]" }).children(h.props.title),
+                DrawerTitle(h, drawer, {
+                  class: metricHeader
+                    ? "text-[18px] leading-none font-medium tabular-nums"
+                    : "truncate text-[13px]",
+                }).children(h.props.title),
               ),
               renderBody(true),
             ),

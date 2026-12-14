@@ -58,7 +58,7 @@ const popupBySide: Readonly<Record<DrawerSide, string>> = {
     "data-[starting-style]:-translate-x-full data-[ending-style]:-translate-x-full " +
     "data-[swiping]:duration-0 [transform:translateX(var(--drawer-swipe-movement-x,0px))]",
   right:
-    "h-full w-[min(420px,100vw)] border-l-[0.5px] border-hairline bg-surface-subtle " +
+    "h-full w-[min(440px,100vw)] border-l-[0.5px] border-hairline bg-surface-subtle " +
     "data-[starting-style]:translate-x-full data-[ending-style]:translate-x-full " +
     "data-[swiping]:duration-0 [transform:translateX(var(--drawer-swipe-movement-x,0px))]",
   bottom:

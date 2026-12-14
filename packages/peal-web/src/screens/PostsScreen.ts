@@ -61,6 +61,7 @@ import { AppRoute } from "#routes";
 import {
   buildPostsInsightsLensPivot,
   PostsInsightsLens,
+  toPostsLensPivot,
   type PostsLensSegment,
   type PostsLensSlice,
 } from "#screens/analytics/PostsInsightsLens";
@@ -211,8 +212,6 @@ const PostsScreenModel = Schema.Struct({
   insightsOpen: Schema.Boolean,
   insightsSlice: Schema.Literals(["status", "platform", "account"]),
   insightsSegment: Schema.Literals(["none", "platform", "status"]),
-  insightsHoverSlice: Schema.NullOr(Schema.String),
-  insightsHoverSegment: Schema.NullOr(Schema.String),
   inspectorOpen: Schema.Boolean,
   composerOpen: Schema.Boolean,
   composerSeq: Schema.Finite,
@@ -247,10 +246,6 @@ const PostsScreenMsg = UiSchema.TaggedEnum({
   ToggledInsights: {},
   ChangedInsightsSlice: { slice: Schema.Literals(["status", "platform", "account"]) },
   ChangedInsightsSegment: { segment: Schema.Literals(["none", "platform", "status"]) },
-  HoveredInsights: {
-    sliceKey: Schema.NullOr(Schema.String),
-    segmentKey: Schema.NullOr(Schema.String),
-  },
   ExpandedInsightsToAnalytics: {},
   ToggledInspector: {},
   ClosedInspector: {},
@@ -521,8 +516,6 @@ export const PostsScreen = Html.component({
     filterOpen: false,
     displayOpen: false,
     insightsOpen: false,
-    insightsHoverSlice: null,
-    insightsHoverSegment: null,
     composerOpen: false,
     composerDefaultScheduleAt: null,
     activeCalendarTitle: null,
@@ -577,8 +570,6 @@ export const PostsScreen = Html.component({
     insightsOpen: false,
     insightsSlice: "status",
     insightsSegment: "platform",
-    insightsHoverSlice: null,
-    insightsHoverSegment: null,
     inspectorOpen: false,
     composerOpen: false,
     composerSeq: 0,
@@ -674,8 +665,6 @@ export const PostsScreen = Html.component({
       const nextOpen = !$.model.insightsOpen;
       const next = $.evolve({
         insightsOpen: nextOpen,
-        insightsHoverSlice: null,
-        insightsHoverSegment: null,
         ...(nextOpen ? { inspectorOpen: false } : {}),
       });
       return nextOpen && $.model.inspectorOpen
@@ -683,16 +672,9 @@ export const PostsScreen = Html.component({
         : next;
     },
 
-    ChangedInsightsSlice: ($, { slice }) =>
-      $.evolve({ insightsSlice: slice, insightsHoverSlice: null, insightsHoverSegment: null }),
+    ChangedInsightsSlice: ($, { slice }) => $.evolve({ insightsSlice: slice }),
 
-    ChangedInsightsSegment: ($, { segment }) =>
-      $.evolve({ insightsSegment: segment, insightsHoverSlice: null, insightsHoverSegment: null }),
-
-    HoveredInsights: ($, { sliceKey, segmentKey }) =>
-      $.model.insightsHoverSlice === sliceKey && $.model.insightsHoverSegment === segmentKey
-        ? $.model
-        : $.evolve({ insightsHoverSlice: sliceKey, insightsHoverSegment: segmentKey }),
+    ChangedInsightsSegment: ($, { segment }) => $.evolve({ insightsSegment: segment }),
 
     ExpandedInsightsToAnalytics: ($) =>
       $.run(
@@ -733,8 +715,6 @@ export const PostsScreen = Html.component({
       $.evolve({
         inspectorOpen: false,
         insightsOpen: false,
-        insightsHoverSlice: null,
-        insightsHoverSegment: null,
         activeCalendarTitle: null,
       }).send(PostPreviewProvider, PostPreviewMessage.Cleared()),
 
@@ -1613,9 +1593,11 @@ export const PostsScreen = Html.component({
           )
         : null;
 
+      let panelTitle = inspectorTitle;
       let panelSubtitle: string | undefined;
       if (lensPivot !== null) {
-        panelSubtitle = `${lensPivot.heroFormatted} ${lensPivot.unitLabel}`;
+        panelTitle = lensPivot.heroFormatted;
+        panelSubtitle = lensPivot.unitLabel;
       } else if (resolvedInspectedPostId !== undefined) {
         panelSubtitle = shortPostCode(resolvedInspectedPostId);
       }
@@ -1623,17 +1605,19 @@ export const PostsScreen = Html.component({
       let panelBody;
       if (lensPivot !== null) {
         panelBody = PostsInsightsLens(h, {
-          pivot: lensPivot,
-          slice: model.insightsSlice,
-          segment: model.insightsSegment,
-          hoveredSlice: model.insightsHoverSlice,
-          hoveredSegment: model.insightsHoverSegment,
-          onChangeSlice: (slice: PostsLensSlice) => PostsScreenMsg.ChangedInsightsSlice({ slice }),
-          onChangeSegment: (segment: PostsLensSegment) =>
-            PostsScreenMsg.ChangedInsightsSegment({ segment }),
-          onHover: (sliceKey, segmentKey) =>
-            PostsScreenMsg.HoveredInsights({ sliceKey, segmentKey }),
-          onExpandToAnalytics: PostsScreenMsg.ExpandedInsightsToAnalytics(),
+          key: "posts-insights-lens",
+          props: {
+            pivot: toPostsLensPivot(lensPivot),
+            slice: model.insightsSlice,
+            segment: model.insightsSegment,
+          },
+          onEmit: {
+            ChangedSlice: ({ slice }: { readonly slice: PostsLensSlice }) =>
+              PostsScreenMsg.ChangedInsightsSlice({ slice }),
+            ChangedSegment: ({ segment }: { readonly segment: PostsLensSegment }) =>
+              PostsScreenMsg.ChangedInsightsSegment({ segment }),
+            ExpandedToAnalytics: () => PostsScreenMsg.ExpandedInsightsToAnalytics(),
+          },
         });
       } else if (!model.inspectorOpen || resolvedInspectedPostId === undefined) {
         panelBody = h.p
@@ -1683,7 +1667,8 @@ export const PostsScreen = Html.component({
         key: "posts-split-inspector",
         props: {
           open: model.inspectorOpen || showingInsights,
-          title: showingInsights ? t("analytics.insights") : inspectorTitle,
+          title: panelTitle,
+          ...(showingInsights ? { ariaLabel: t("analytics.insights"), metricHeader: true } : {}),
           ...(panelSubtitle === undefined ? {} : { subtitle: panelSubtitle }),
           ...(showingInsights ? { flushBody: true } : {}),
         },

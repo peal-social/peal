@@ -256,7 +256,7 @@ export const InsightsRail = <Msg>(h: Html.H<Msg>, options: InsightsRailOptions<M
               .attrs({ type: "button" })
               .class(
                 "flex w-full cursor-pointer items-center justify-between gap-2 px-4 py-2.5 text-left " +
-                  "transition-colors duration-120 hover:bg-surface-hover",
+                  "transition-colors duration-120 hover:bg-surface-active/60",
               )
               .on("click", options.onInspectShortLink(link.code))
               .children(
@@ -387,7 +387,7 @@ export const InsightsRail = <Msg>(h: Html.H<Msg>, options: InsightsRailOptions<M
           const title = `${plat.label} ${code}`;
           return h.div
             .class(
-              "flex flex-col gap-1.5 px-4 py-2.5 transition-colors duration-120 hover:bg-surface-hover/50",
+              "flex flex-col gap-1.5 px-4 py-2.5 transition-colors duration-120 hover:bg-surface-active/50",
             )
             .children(
               h.div.class("flex items-center justify-between gap-2").children(
@@ -555,7 +555,7 @@ export const InsightsRail = <Msg>(h: Html.H<Msg>, options: InsightsRailOptions<M
                         "rounded-control flex items-center gap-2 border-[0.5px] px-2.5 py-1.5 text-xs transition-colors",
                         checked
                           ? "border-brand/50 bg-brand-soft/20 text-ink-primary"
-                          : "border-subtle bg-surface-control text-ink-secondary hover:bg-surface-hover",
+                          : "border-subtle bg-surface-control text-ink-secondary hover:bg-surface-active/60",
                       ),
                     )
                     .children(

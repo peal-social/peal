@@ -86,7 +86,7 @@
   --peal-agent-sidebar-width: 244px;
   --peal-header-row-1: 44px;
   --peal-header-row-2: 43.5px;
-  --peal-inspector-width: 420px;
+  --peal-inspector-width: 440px;
 
   /* Motion — unified curves & durations shared across shell chrome and UI kit */
   --peal-ease-out: cubic-bezier(0.23, 1, 0.32, 1);

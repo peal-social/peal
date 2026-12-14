@@ -52,7 +52,7 @@ const renderSortHeaderButton = <Msg>(
     .class(
       cn(
         "rounded-control inline-flex max-w-full cursor-pointer items-center gap-1.5 px-1 py-0.5 " +
-          "hover:bg-surface-hover hover:text-ink-primary text-xs font-medium transition-colors duration-120",
+          "hover:bg-surface-active/60 hover:text-ink-primary text-xs font-medium transition-colors duration-120",
         right && "flex-row-reverse",
         active ? "text-ink-primary" : "text-ink-tertiary",
       ),
@@ -83,22 +83,32 @@ export const InsightsPivotTable = <Msg>(
   const { pivot, compact = false } = options;
   const showTotalCol = !pivot.isPercent || pivot.columns.length === 0;
 
+  const surfaceBg = compact ? "bg-surface-subtle" : "bg-canvas";
+
   return TableContainer(h, {
-    class:
-      "min-h-0 flex-1 overflow-auto rounded-none border-0 border-t-[0.5px] border-hairline bg-canvas",
+    class: cn(
+      "border-hairline min-h-0 flex-1 overflow-auto rounded-none border-0 border-t-[0.5px]",
+      compact ? "bg-transparent" : "bg-canvas",
+    ),
   })
     .on("pointerleave", options.onHover(null, null))
     .children(
       Table(h, { class: "w-full border-collapse text-xs" }).children(
         TableHeader(h).children(
           TableRow(h, {
-            class:
-              "border-b-[0.5px] border-hairline bg-surface-subtle/50 hover:bg-surface-subtle/50",
+            class: cn(
+              "border-hairline border-b-[0.5px]",
+              compact
+                ? "bg-surface-subtle hover:bg-surface-subtle"
+                : "bg-surface-subtle/50 hover:bg-surface-subtle/50",
+            ),
           }).children(
             TableHead(h, {
               class: cn(
-                "bg-surface-subtle/90 sticky left-0 z-10 h-9 text-left",
-                compact ? "min-w-[128px] px-3" : "min-w-[200px] px-5",
+                "sticky left-0 z-10 h-9 text-left",
+                compact
+                  ? "bg-surface-subtle min-w-[128px] px-3.5"
+                  : "bg-surface-subtle/90 min-w-[200px] px-5",
               ),
             }).children(
               renderSortHeaderButton(h, {
@@ -146,17 +156,19 @@ export const InsightsPivotTable = <Msg>(
         TableBody(h).children(
           // Sticky aggregate summary row ("Across all platforms")
           TableRow(h, {
-            class:
-              "h-[38px] cursor-pointer border-b-[0.5px] border-hairline bg-canvas " +
-              "transition-colors duration-120 hover:bg-surface-hover/60",
+            class: cn(
+              "border-hairline hover:bg-surface-active/50 h-[38px] cursor-pointer border-b-[0.5px] transition-colors duration-120",
+              surfaceBg,
+            ),
           })
             .on("pointerenter", options.onHover(null, null))
             .on("click", options.onClearSelection)
             .children(
               TableCell(h, {
                 class: cn(
-                  "bg-canvas text-ink-primary sticky left-0 z-10 font-medium",
-                  compact ? "px-3 py-2" : "px-5 py-2",
+                  "text-ink-primary sticky left-0 z-10 font-medium",
+                  surfaceBg,
+                  compact ? "px-3.5 py-2" : "px-5 py-2",
                 ),
               }).children(h.span.class("truncate").children(pivot.acrossAllLabel)),
               showTotalCol &&
@@ -180,11 +192,14 @@ export const InsightsPivotTable = <Msg>(
             const rowSelected =
               options.selectedSlice === row.key && options.selectedSegment === null;
             const rowHovered = options.hoveredSlice === row.key;
-            let rowStateClass = "hover:bg-surface-hover/40";
+            let rowStateClass = "hover:bg-surface-active/40";
+            let stickyStateClass = surfaceBg;
             if (rowSelected) {
               rowStateClass = "bg-brand-soft/25";
+              stickyStateClass = "bg-brand-soft/25";
             } else if (rowHovered) {
-              rowStateClass = "bg-surface-hover/50";
+              rowStateClass = "bg-surface-active/50";
+              stickyStateClass = "bg-surface-active";
             }
             return TableRow(h, {
               class: cn(
@@ -194,9 +209,9 @@ export const InsightsPivotTable = <Msg>(
             }).children(
               TableCell(h, {
                 class: cn(
-                  "bg-canvas sticky left-0 z-10 cursor-pointer",
-                  rowSelected && "bg-brand-soft/25",
-                  compact ? "px-3 py-2" : "px-5 py-2",
+                  "sticky left-0 z-10 cursor-pointer transition-colors duration-120",
+                  stickyStateClass,
+                  compact ? "px-3.5 py-2" : "px-5 py-2",
                 ),
               })
                 .on("pointerenter", options.onHover(row.key, null))
@@ -241,14 +256,14 @@ export const InsightsPivotTable = <Msg>(
                   options.hoveredSlice === row.key && options.hoveredSegment === col.key;
                 const isZero = cell === undefined || cell.value === null || cell.value === 0;
                 let cellStateClass =
-                  "text-ink-secondary hover:bg-surface-hover/70 hover:text-ink-primary";
+                  "text-ink-secondary hover:bg-surface-active/70 hover:text-ink-primary";
                 if (cellSelected) {
                   cellStateClass =
                     "bg-brand-soft/35 text-ink-primary ring-brand font-medium ring-1 ring-inset";
                 } else if (cellHovered) {
-                  cellStateClass = "bg-surface-active/70 text-ink-primary";
+                  cellStateClass = "bg-surface-active/80 text-ink-primary font-medium";
                 } else if (isZero) {
-                  cellStateClass = "text-ink-quaternary hover:bg-surface-hover/70";
+                  cellStateClass = "text-ink-quaternary hover:bg-surface-active/60";
                 }
                 return TableCell(h, {
                   class: cn(

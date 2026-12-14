@@ -12,10 +12,8 @@ import {
   type InsightsPivotResult,
 } from "../src/screens/analytics/engine.ts";
 import {
-  AreaLineChart,
   BarChart,
   InsightsStackedChart,
-  Sparkline,
   buildAreaPath,
   buildSmoothPath,
   computeLogAxisTicks,
@@ -118,7 +116,7 @@ describe("#ui/chart & Insights engine pure math", () => {
 });
 
 describe("#ui/chart interactive components", () => {
-  it.effect("renders InsightsStackedChart, AreaLineChart, BarChart, and Sparkline cleanly", () =>
+  it.effect("renders InsightsStackedChart (bars + line crosshair) and BarChart cleanly", () =>
     Effect.gen(function* () {
       const ChartShowcase = Html.component({
         name: "ChartShowcase",
@@ -131,7 +129,6 @@ describe("#ui/chart interactive components", () => {
         update: {},
         view: (h) =>
           h.div.children(
-            Sparkline(h, { values: [10, 20, 15, 35] }),
             InsightsStackedChart(h, {
               slices: [
                 {
@@ -159,6 +156,23 @@ describe("#ui/chart interactive components", () => {
                     },
                   ],
                 },
+                {
+                  key: "linkedin",
+                  label: "LinkedIn",
+                  color: "#0a66c2",
+                  total: 3_100,
+                  formattedTotal: "3,100",
+                  segments: [
+                    {
+                      key: "likes",
+                      label: "Likes",
+                      color: "#415eee",
+                      value: 3_100,
+                      formatted: "3,100",
+                      sharePct: 100,
+                    },
+                  ],
+                },
               ],
               chartMode: "bars",
               ariaLabel: "Impressions by Platform",
@@ -170,30 +184,47 @@ describe("#ui/chart interactive components", () => {
               onHover: () => undefined as never,
               onSelect: () => undefined as never,
             }),
-            AreaLineChart(h, {
-              key: "area-demo",
-              props: {
-                points: [
-                  { label: "2026-12-01", value: 400 },
-                  { label: "2026-12-02", value: 950 },
-                  { label: "2026-12-03", value: 720 },
-                ],
-                ariaLabel: "Views: 3 days",
-                seriesLabel: "Views",
-                emptyLabel: "No data",
-              },
+            InsightsStackedChart(h, {
+              slices: [
+                {
+                  key: "2026-12-01",
+                  label: "2026-12-01",
+                  color: "#415eee",
+                  total: 400,
+                  formattedTotal: "400",
+                  segments: [],
+                },
+                {
+                  key: "2026-12-02",
+                  label: "2026-12-02",
+                  color: "#415eee",
+                  total: 950,
+                  formattedTotal: "950",
+                  segments: [],
+                },
+              ],
+              lineSeries: [{ key: "views", label: "Views", color: "#415eee", values: [400, 950] }],
+              chartMode: "line",
+              isDateAxis: true,
+              ariaLabel: "Views by Date",
+              emptyLabel: "No data",
+              hoveredSlice: "2026-12-02",
+              hoveredSegment: null,
+              selectedSlice: null,
+              selectedSegment: null,
+              onHover: () => undefined as never,
+              onSelect: () => undefined as never,
             }),
             BarChart(h, {
-              key: "bar-h-demo",
+              key: "bar-v-demo",
               props: {
                 items: [
-                  { id: "ig", label: "Instagram", value: 8200, detail: "412 engagements" },
-                  { id: "li", label: "LinkedIn", value: 6400, detail: "248 engagements" },
+                  { id: "d1", label: "12-01", value: 42 },
+                  { id: "d2", label: "12-02", value: 88 },
                 ],
-                ariaLabel: "Platform impressions",
-                valueLabel: "Impressions",
-                emptyLabel: "No platforms",
-                orientation: "horizontal",
+                ariaLabel: "Daily short link clicks",
+                valueLabel: "Clicks",
+                emptyLabel: "No clicks",
               },
             }),
           ),
@@ -205,8 +236,10 @@ describe("#ui/chart interactive components", () => {
         .expect(HtmlLocator.role("img", { name: "Impressions by Platform" }))
         .toHaveCount(1);
       yield* play.expect(Locator.text("72.8%")).toHaveCount(1);
-      yield* play.expect(HtmlLocator.role("img", { name: "Views: 3 days" })).toHaveCount(1);
-      yield* play.expect(HtmlLocator.role("img", { name: "Platform impressions" })).toHaveCount(1);
+      yield* play.expect(HtmlLocator.role("img", { name: "Views by Date" })).toHaveCount(1);
+      yield* play
+        .expect(HtmlLocator.role("img", { name: "Daily short link clicks" }))
+        .toHaveCount(1);
     }).pipe(Effect.provide(TestHost.layer())),
   );
 });

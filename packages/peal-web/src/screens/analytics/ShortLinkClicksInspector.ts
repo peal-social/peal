@@ -187,7 +187,6 @@ export const ShortLinkClicksInspector = Html.component({
             ariaLabel: t("analytics.shortLinks.inspectorClicksLabel", { code: h.props.code }),
             valueLabel: t("analytics.shortLinks.col.clicks"),
             emptyLabel: t("analytics.shortLinks.inspectorClicksEmpty"),
-            orientation: "vertical",
             height: 148,
           },
         }),
