@@ -959,24 +959,40 @@ const runLayer2AnalyticsAndShortLinks = async (
     pageId,
     `async () => {
       const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const hasFilterBtn = document.querySelector('button[aria-label="Filter"]') !== null;
+      const hasDisplayBtn = document.querySelector('button[aria-label="Display"]') !== null;
+      const hasRangeBtn = document.querySelector('button[aria-label="Date range"]') !== null;
+      const addChartBtn = document.querySelector('button[aria-label="New chart"]');
+      const draggableCards = document.querySelectorAll('[draggable="true"]').length;
       const areaSvg = document.querySelector('svg[role="img"][aria-label*="Views"]');
       const areaPathCount = areaSvg ? areaSvg.querySelectorAll('path[d]').length : 0;
       const sparklineCount = document.querySelectorAll('svg[aria-hidden="true"][viewBox="0 0 68 26"]').length;
-      const channelBar = document.querySelector('[role="img"][aria-label="Channel impressions comparison"]');
+      const channelBar = document.querySelector('[role="img"][aria-label="Impressions by channel"]');
       const reachBtn = [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Reach');
       reachBtn?.click();
       await wait(160);
       const reachSvg = document.querySelector('svg[role="img"][aria-label*="Reach"]');
-      const followersBtn = [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Followers');
-      followersBtn?.click();
-      await wait(160);
-      const followersSvg = document.querySelector('svg[role="img"][aria-label*="Followers"]');
+      const viewsBtn = [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Views');
+      viewsBtn?.click();
+      await wait(140);
+      addChartBtn?.click();
+      await wait(240);
+      const presetBtn = [...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent?.includes('Follower growth'));
+      presetBtn?.click();
+      await wait(240);
+      const afterAddCards = document.querySelectorAll('[draggable="true"]').length;
+      const removeBtns = [...document.querySelectorAll('button[aria-label="Remove chart"]')];
+      removeBtns.at(-1)?.click();
+      await wait(200);
+      const afterRemoveCards = document.querySelectorAll('[draggable="true"]').length;
       return {
+        hasShellHeader: hasFilterBtn && hasDisplayBtn && hasRangeBtn && addChartBtn !== null,
+        draggableCards,
         hasArea: areaSvg !== null && areaPathCount >= 2,
         sparklineCount,
         hasChannelCompare: channelBar !== null,
         switchedReach: reachSvg !== null,
-        switchedFollowers: followersSvg !== null,
+        addedAndRemovedChart: afterAddCards === draggableCards + 1 && afterRemoveCards === draggableCards,
       };
     }`
   );
@@ -984,22 +1000,26 @@ const runLayer2AnalyticsAndShortLinks = async (
   const analyticsRes = parseEval(
     analyticsRaw,
     Schema.Struct({
+      hasShellHeader: Schema.Boolean,
+      draggableCards: Schema.Finite,
       hasArea: Schema.Boolean,
       sparklineCount: Schema.Finite,
       hasChannelCompare: Schema.Boolean,
       switchedReach: Schema.Boolean,
-      switchedFollowers: Schema.Boolean,
+      addedAndRemovedChart: Schema.Boolean,
     })
   );
 
   assertContract(
     "L2:analytics-svg-charts-and-metrics",
     analyticsRes !== null &&
+      analyticsRes.hasShellHeader &&
+      analyticsRes.draggableCards >= 3 &&
       analyticsRes.hasArea &&
       analyticsRes.sparklineCount >= 2 &&
       analyticsRes.hasChannelCompare &&
       analyticsRes.switchedReach &&
-      analyticsRes.switchedFollowers,
+      analyticsRes.addedAndRemovedChart,
     analyticsRaw
   );
 

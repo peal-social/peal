@@ -232,8 +232,8 @@ describe("AnalyticsScreen null-vs-zero semantics & live queries", () => {
           const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
 
           yield* play.expect(HtmlLocator.role("heading", { name: "Analytics" })).toHaveCount(1);
-          // Totals render and previousKept=false suppresses +100% delta badges
-          yield* play.expect(Locator.text("2,900")).toHaveCount(3);
+          // Totals render (KPI + impressions bar + channel table + posts table) and previousKept=false suppresses +100% deltas
+          yield* play.expect(Locator.text("2,900")).toHaveCount(4);
           yield* play.expect(Locator.text("+100%")).toHaveCount(0);
           // Safe HTTPS permalink renders with distinct accessible label; javascript: permalink is stripped
           yield* play
@@ -246,21 +246,34 @@ describe("AnalyticsScreen null-vs-zero semantics & live queries", () => {
           yield* play.click(HtmlLocator.role("button", { name: "Reach" }));
           yield* play.expect(HtmlLocator.role("img", { name: /Reach: 2 days/u })).toHaveCount(1);
 
-          // Narrowing to Bluesky channel (all null exposure) renders "—" instead of fabricating 0%
-          yield* play.click(HtmlLocator.role("button", { name: /ACC-BSKY/u }));
+          // Open "+ New chart" dialog, add a starter preset, and remove it cleanly
+          yield* play.click(HtmlLocator.role("button", { name: "New chart" }));
+          yield* play
+            .expect(HtmlLocator.role("heading", { name: "New analytics chart" }))
+            .toHaveCount(1);
+          yield* play.click(HtmlLocator.role("button", { name: "Top posts by impressions" }));
+          yield* play
+            .expect(HtmlLocator.role("heading", { name: "Top posts by impressions" }))
+            .toHaveCount(1);
+
+          // Narrowing to Bluesky channel via the shared Filter popover renders "—" instead of fabricating 0%
+          yield* play.click(HtmlLocator.role("button", { name: "Filter" }));
+          yield* play.click(HtmlLocator.role("button", { name: "Channel" }));
+          yield* play.click(HtmlLocator.role("checkbox", { name: /ACC-BSKY/u }));
           yield* play.expect(Locator.text("—")).toHaveCount(5);
           yield* play.expect(Locator.text("0%")).toHaveCount(0);
           yield* play.expect(Locator.text("0.00%")).toHaveCount(0);
           yield* play
             .expect(Locator.text("No daily account snapshots in this period."))
-            .toHaveCount(1);
+            .toHaveCount(2);
           yield* play
             .expect(Locator.text("No tracked posts published during this range."))
-            .toHaveCount(1);
+            .toHaveCount(2);
 
-          // Switching range to 7 days issues a fresh Comparison query
+          // Switching date range to 7 days via the shared range menu issues a fresh Comparison query
           const beforeCount = rangesRequested.length;
-          yield* play.click(HtmlLocator.role("button", { name: "7 days" }));
+          yield* play.click(HtmlLocator.role("button", { name: "Date range" }));
+          yield* play.click(HtmlLocator.role("menuitem", { name: "7 days" }));
           expect(rangesRequested.length).toBeGreaterThan(beforeCount);
         }).pipe(
           Effect.provide([

@@ -94,6 +94,7 @@ export const AppRoute = Route.union(
       params: workspaceParam,
       search: {
         view: Schema.optionalKey(Schema.String),
+        filter: Schema.optionalKey(Schema.String),
       },
     }),
     WorkspaceAds: Route.make("/:workspace/ads", {

@@ -5,6 +5,12 @@ import { Html } from "effect/ui/html";
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
 import { Locator, TestHost } from "effect/ui/testing";
 import {
+  defaultDashboardWidgets,
+  isDefaultDashboard,
+  reorderWidgets,
+  stepWidget,
+} from "../src/screens/analytics/dashboard.ts";
+import {
   AreaLineChart,
   BarChart,
   Sparkline,
@@ -57,6 +63,19 @@ describe("#ui/chart pure math & geometry", () => {
     const area = buildAreaPath(curve, 0, 150, 120);
     expect(area.endsWith("L150.0 120.0 L0.0 120.0 Z")).toBe(true);
     expect(buildAreaPath("", 0, 150, 120)).toBe("");
+  });
+
+  it("reorders and steps analytics dashboard widgets cleanly", () => {
+    const defaults = defaultDashboardWidgets();
+    expect(isDefaultDashboard(defaults)).toBe(true);
+    expect(defaults.length).toBe(3);
+
+    const moved = reorderWidgets(defaults, defaults[2]!.id, 0);
+    expect(moved.map((w) => w.id)).toEqual([defaults[2]!.id, defaults[0]!.id, defaults[1]!.id]);
+    expect(isDefaultDashboard(moved)).toBe(false);
+
+    const stepped = stepWidget(moved, defaults[2]!.id, 1);
+    expect(stepped.map((w) => w.id)).toEqual([defaults[0]!.id, defaults[2]!.id, defaults[1]!.id]);
   });
 });
 

@@ -1,12 +1,20 @@
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
-import { engagementOf } from "peal-domain-analytics/Metrics";
-import type { SocialAccountDayRow, SocialAccountLine } from "peal-domain-analytics/Snapshots";
+import { engagementOf, engagementRateOf } from "peal-domain-analytics/Metrics";
+import { Platform as AnalyticsPlatform } from "peal-domain-analytics/Platform";
+import type {
+  PostRow,
+  SocialAccountDayRow,
+  SocialAccountLine,
+  Totals,
+} from "peal-domain-analytics/Snapshots";
 import { CalendarDay } from "peal-domain-shared/CalendarDay";
 import type { Entry as RosterEntry } from "peal-domain-social-accounts/Account/Roster.view";
+import type { FilterRule } from "#collection/model";
 import { t } from "#lib/i18n";
-import { channelSummaryOf, platformMetaOf } from "#lib/platforms";
+import { channelSummaryOf, platformMetaOf, shortEntityCode } from "#lib/platforms";
 import type { ChartBarItem, ChartPoint } from "#ui/chart";
+import type { AnalyticsChartMetric } from "./dashboard.ts";
 
 export const RangeKeySchema = Schema.Literals(["7d", "30d", "90d"]);
 export type RangeKey = typeof RangeKeySchema.Type;
@@ -96,6 +104,27 @@ export const formatPeriodDelta = (
   return { text: `${pct > 0 ? "+" : ""}${pct}%`, positive: pct > 0 };
 };
 
+const sumNullable = (values: ReadonlyArray<number | null>): number | null =>
+  values.some((v) => v !== null) ? values.reduce<number>((sum, v) => sum + (v ?? 0), 0) : null;
+
+/**
+ * Rolls up `Totals` across a filtered subset of social accounts while strictly
+ * preserving null-vs-zero semantics (a nullable field stays `null` if no
+ * selected account reported it).
+ */
+export const aggregateAccountTotals = (accounts: ReadonlyArray<SocialAccountLine>): Totals => ({
+  posts: accounts.reduce((sum, a) => sum + a.totals.posts, 0),
+  likes: accounts.reduce((sum, a) => sum + a.totals.likes, 0),
+  comments: accounts.reduce((sum, a) => sum + a.totals.comments, 0),
+  shares: accounts.reduce((sum, a) => sum + a.totals.shares, 0),
+  quotes: sumNullable(accounts.map((a) => a.totals.quotes)),
+  impressions: sumNullable(accounts.map((a) => a.totals.impressions)),
+  clicks: sumNullable(accounts.map((a) => a.totals.clicks)),
+  reach: sumNullable(accounts.map((a) => a.totals.reach)),
+  saves: sumNullable(accounts.map((a) => a.totals.saves)),
+  views: sumNullable(accounts.map((a) => a.totals.views)),
+});
+
 export interface DailyPoint {
   readonly day: string;
   readonly value: number | null;
@@ -128,35 +157,192 @@ export const aggregateDailyMetric = (
 export const toAreaChartPoints = (points: ReadonlyArray<DailyPoint>): ReadonlyArray<ChartPoint> =>
   points.flatMap((pt) => (pt.value === null ? [] : [{ label: pt.day, value: pt.value }]));
 
+export const toDailyBarItems = (
+  points: ReadonlyArray<DailyPoint>,
+  color: string,
+): ReadonlyArray<ChartBarItem> =>
+  points.flatMap((pt) =>
+    pt.value === null
+      ? []
+      : [
+          {
+            id: pt.day,
+            label: pt.day.slice(5),
+            value: pt.value,
+            color,
+          },
+        ],
+  );
+
 export const sparklineSeriesOf = (
   rows: ReadonlyArray<SocialAccountDayRow>,
   metric: ChartMetric,
 ): ReadonlyArray<number> =>
   aggregateDailyMetric(rows, metric).flatMap((pt) => (pt.value === null ? [] : [pt.value]));
 
+const channelMetricValueOf = (
+  account: SocialAccountLine,
+  metric: AnalyticsChartMetric,
+): number | null => {
+  if (metric === "impressions") {
+    return account.totals.impressions;
+  }
+  if (metric === "engagement") {
+    return engagementOf(account.totals);
+  }
+  if (metric === "followers") {
+    return account.followers;
+  }
+  if (metric === "posts") {
+    return account.totals.posts;
+  }
+  if (metric === "reach") {
+    return account.totals.reach;
+  }
+  return account.totals.views;
+};
+
 /**
- * Builds ranked horizontal bar items for channels that actually reported
- * impressions (never fabricating `0` for null channels).
+ * Builds ranked bar items for channels that reported a positive value for
+ * `metric` (never fabricating `0` for null channels).
  */
-export const buildChannelComparisonBars = (
+export const buildChannelMetricBars = (
   accounts: ReadonlyArray<SocialAccountLine>,
   roster: Readonly<Record<string, RosterEntry>>,
-): ReadonlyArray<ChartBarItem> =>
-  accounts
-    .filter((acc) => acc.totals.impressions !== null && acc.totals.impressions > 0)
-    .toSorted((a, b) => (b.totals.impressions ?? 0) - (a.totals.impressions ?? 0))
-    .map((acc) => {
-      const summary = channelSummaryOf(acc.socialAccountId, roster);
-      const platform = platformMetaOf(acc.platform);
-      const eng = engagementOf(acc.totals);
+  metric: AnalyticsChartMetric,
+): ReadonlyArray<ChartBarItem> => {
+  const scored: Array<{ readonly account: SocialAccountLine; readonly value: number }> = [];
+  for (const account of accounts) {
+    const val = channelMetricValueOf(account, metric);
+    if (val !== null && val > 0) {
+      scored.push({ account, value: val });
+    }
+  }
+  return scored
+    .toSorted((a, b) => b.value - a.value)
+    .map(({ account, value }) => {
+      const summary = channelSummaryOf(account.socialAccountId, roster);
+      const platform = platformMetaOf(account.platform);
+      const eng = engagementOf(account.totals);
       return {
-        id: acc.socialAccountId,
+        id: account.socialAccountId,
         label: summary.label,
-        value: acc.totals.impressions ?? 0,
+        value,
         color: platform.color,
-        detail: `${eng.toLocaleString("en-US")} ${t("analytics.channels.engagement").toLowerCase()}`,
+        detail:
+          metric === "engagement"
+            ? `${account.totals.posts} ${t("analytics.channels.posts").toLowerCase()}`
+            : `${eng.toLocaleString("en-US")} ${t("analytics.channels.engagement").toLowerCase()}`,
       };
     });
+};
+
+export const buildPostMetricBars = (
+  posts: ReadonlyArray<PostRow>,
+  metric: AnalyticsChartMetric,
+): ReadonlyArray<ChartBarItem> => {
+  const scored: Array<{ readonly row: PostRow; readonly value: number }> = [];
+  for (const row of posts) {
+    if (row.latest === null) {
+      continue;
+    }
+    const val = metric === "engagement" ? engagementOf(row.latest) : row.latest.impressions;
+    if (val !== null && val > 0) {
+      scored.push({ row, value: val });
+    }
+  }
+  return scored
+    .toSorted((a, b) => b.value - a.value)
+    .slice(0, 6)
+    .map(({ row, value }) => {
+      const platform = platformMetaOf(row.platform);
+      const code = shortEntityCode(row.postId ?? row.targetId);
+      return {
+        id: row.targetId,
+        label: `${platform.label} ${code}`,
+        value,
+        color: platform.color,
+      };
+    });
+};
+
+export const sortPublishedPosts = (
+  posts: ReadonlyArray<PostRow>,
+  orderBy: string,
+  direction: "asc" | "desc",
+): ReadonlyArray<PostRow> => {
+  const dir = direction === "asc" ? 1 : -1;
+  const metricOf = (row: PostRow): number => {
+    if (orderBy === "impressions") {
+      return row.latest?.impressions ?? -1;
+    }
+    if (orderBy === "engagement") {
+      return row.latest === null ? -1 : engagementOf(row.latest);
+    }
+    if (orderBy === "rate") {
+      return row.latest === null ? -1 : (engagementRateOf(row.latest) ?? -1);
+    }
+    return DateTime.toEpochMillis(row.publishedAt);
+  };
+  return [...posts].toSorted((a, b) => (metricOf(a) - metricOf(b)) * dir);
+};
+
+const isAnalyticsPlatform = Schema.is(AnalyticsPlatform);
+
+const safeDecodeSegment = (raw: string): string => {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return "";
+  }
+};
+
+/**
+ * Parses `?filter=` URL rules for Analytics (`channel` dynamic IDs and
+ * `platform` literals) so shareable links survive initial boot before
+ * `AnalyticsUI.Comparison` and `SocialAccountsUI.Roster` resolve.
+ */
+export const parseAnalyticsUrlFilters = (
+  raw: string | null | undefined,
+): ReadonlyArray<FilterRule> => {
+  if (raw === null || raw === undefined || raw.trim() === "") {
+    return [];
+  }
+  const rules: Array<FilterRule> = [];
+  const seenFacets = new Set<string>();
+  for (const rawSegment of raw.split(";")) {
+    const segment = rawSegment.trim();
+    const pieces = segment.split(":");
+    if (pieces.length !== 3) {
+      continue;
+    }
+    const [facet, op, rawValues] = pieces;
+    if (
+      (facet !== "channel" && facet !== "platform") ||
+      seenFacets.has(facet) ||
+      (op !== "is" && op !== "is_not") ||
+      rawValues === undefined
+    ) {
+      continue;
+    }
+    const values: Array<string> = [];
+    for (const part of rawValues.split(",")) {
+      const decoded = safeDecodeSegment(part.trim());
+      if (decoded === "" || values.includes(decoded)) {
+        continue;
+      }
+      if (facet === "platform" && !isAnalyticsPlatform(decoded)) {
+        continue;
+      }
+      values.push(decoded);
+    }
+    if (values.length > 0) {
+      seenFacets.add(facet);
+      rules.push({ facet, operator: op, values });
+    }
+  }
+  return rules;
+};
 
 export const shortLinkPath = (code: string): string => `/l/${code}`;
 

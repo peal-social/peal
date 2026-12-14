@@ -106,6 +106,7 @@ export interface CollectionHeaderOptions<Msg, R = never> {
   readonly tabs?: ReadonlyArray<{ readonly id: string; readonly label: string }> | undefined;
   readonly activeTab?: string | undefined;
   readonly onSelectTab?: ((id: string) => Msg) | undefined;
+  readonly extraControls?: View.Content<Msg> | undefined;
   readonly filterControl?: View.Content<Msg> | undefined;
   readonly displayControl?: View.Content<Msg> | undefined;
   readonly inspectorOpen?: boolean | undefined;
@@ -233,6 +234,7 @@ export const CollectionHeader = <Msg, R = never>(
               ),
           ),
           h.div.class("flex shrink-0 items-center gap-1.5").children(
+            options.extraControls,
             options.filterControl,
             options.displayControl,
             options.onToggleInspector !== undefined &&
