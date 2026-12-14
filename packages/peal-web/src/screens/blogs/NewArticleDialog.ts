@@ -1,6 +1,8 @@
+import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
+import { AlertTriangle } from "lucide";
 import { ArticleId } from "peal-domain-blogs/Article/Article.id";
 import { SiteStatus } from "peal-domain-blogs/Article/Content";
 import { rulesOf, SitePlatform } from "peal-domain-blogs/Article/SiteRules";
@@ -8,17 +10,24 @@ import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { AuthMessage, AuthProvider } from "#auth/AuthProvider";
 import {
+  articleBodyPlainText,
   articleBodyWordCount,
   decodeArticleBodyJson,
   EMPTY_ARTICLE_BODY,
   encodeArticleBodyJson,
+  plainTextToTiptapDoc,
+  tiptapDocToArticleBody,
 } from "#editor/body-codec";
+import { evaluateBlogGuidance } from "#editor/composer-rules";
 import { ComposerDialogShell } from "#editor/ComposerDialogShell";
 import { ComposerPillPicker } from "#editor/ComposerPillPicker";
 import { ComposerSplitButton } from "#editor/ComposerSplitButton";
 import { LazyRichEditor } from "#editor/lazy";
+import { ScheduleDateTimePicker } from "#editor/ScheduleDateTimePicker";
+import { pad2 } from "#lib/calendar";
 import { cn } from "#lib/cn";
 import { t } from "#lib/i18n";
+import { icon } from "#lib/icons";
 import { platformMeta } from "#lib/platforms";
 import { sectionHref } from "#routes";
 import { BlogsUI } from "#sync/domain";
@@ -46,6 +55,15 @@ export type BlogSiteOption = typeof BlogSiteOptionSchema.Type;
 
 const isSiteStatus = Schema.is(SiteStatus);
 const emptyBodyJson = encodeArticleBodyJson(EMPTY_ARTICLE_BODY);
+
+const defaultArticleScheduleAt = (): string => {
+  const target = DateTime.setZone(
+    DateTime.add(DateTime.nowUnsafe(), { days: 1 }),
+    DateTime.zoneMakeLocal(),
+  );
+  const parts = DateTime.toParts(target);
+  return `${parts.year}-${pad2(parts.month)}-${pad2(parts.day)}T09:00`;
+};
 
 const SUGGESTED_TAGS: ReadonlyArray<string> = [
   "engineering",
@@ -76,6 +94,7 @@ const NewArticleDialogModel = Schema.Struct({
   selectedSiteId: Schema.NullOr(SocialAccountId),
   sitePickerOpen: Schema.Boolean,
   deliveryPickerOpen: Schema.Boolean,
+  schedulePickerOpen: Schema.Boolean,
   tagsPickerOpen: Schema.Boolean,
   categoriesPickerOpen: Schema.Boolean,
   title: Schema.String,
@@ -84,6 +103,7 @@ const NewArticleDialogModel = Schema.Struct({
   tags: Schema.Array(Schema.String),
   categories: Schema.Array(Schema.String),
   siteStatus: SiteStatus,
+  scheduleAt: Schema.String,
   submittingMode: Schema.NullOr(Schema.Literals(["draft", "publish"])),
   error: Schema.NullOr(Schema.String),
 });
@@ -94,6 +114,8 @@ const NewArticleDialogMsg = UiSchema.TaggedEnum({
   SelectedSite: { id: SocialAccountId },
   SetDeliveryPickerOpen: { open: Schema.Boolean },
   ChangedSiteStatus: { value: SiteStatus },
+  SetSchedulePickerOpen: { open: Schema.Boolean },
+  ChangedScheduleAt: { value: Schema.String },
   SetTagsPickerOpen: { open: Schema.Boolean },
   ToggledTag: { tag: Schema.String },
   AddedTag: { tag: Schema.String },
@@ -124,6 +146,7 @@ const emptyModel = (sites: ReadonlyArray<BlogSiteOption>): typeof NewArticleDial
   selectedSiteId: sites[0]?.accountId ?? null,
   sitePickerOpen: false,
   deliveryPickerOpen: false,
+  schedulePickerOpen: false,
   tagsPickerOpen: false,
   categoriesPickerOpen: false,
   title: "",
@@ -132,6 +155,7 @@ const emptyModel = (sites: ReadonlyArray<BlogSiteOption>): typeof NewArticleDial
   tags: [],
   categories: [],
   siteStatus: "publish",
+  scheduleAt: "",
   submittingMode: null,
   error: null,
 });
@@ -169,28 +193,77 @@ export const NewArticleDialog = Html.component({
       $.evolve({
         sitePickerOpen: open,
         ...(open
-          ? { deliveryPickerOpen: false, tagsPickerOpen: false, categoriesPickerOpen: false }
+          ? {
+              deliveryPickerOpen: false,
+              schedulePickerOpen: false,
+              tagsPickerOpen: false,
+              categoriesPickerOpen: false,
+            }
           : {}),
       }),
 
-    SelectedSite: ($, { id }) =>
-      $.evolve({ selectedSiteId: id, sitePickerOpen: false, error: null }),
+    SelectedSite: ($, { id }) => {
+      const nextSite = $.props.sites.find((item) => item.accountId === id);
+      const nextTakesFuture =
+        nextSite !== undefined ? rulesOf[nextSite.platform].takesFuture : true;
+      return $.evolve({
+        selectedSiteId: id,
+        sitePickerOpen: false,
+        siteStatus:
+          !nextTakesFuture && $.model.siteStatus === "future" ? "publish" : $.model.siteStatus,
+        error: null,
+      });
+    },
 
     SetDeliveryPickerOpen: ($, { open }) =>
       $.evolve({
         deliveryPickerOpen: open,
         ...(open
-          ? { sitePickerOpen: false, tagsPickerOpen: false, categoriesPickerOpen: false }
+          ? {
+              sitePickerOpen: false,
+              schedulePickerOpen: false,
+              tagsPickerOpen: false,
+              categoriesPickerOpen: false,
+            }
           : {}),
       }),
 
-    ChangedSiteStatus: ($, { value }) => $.evolve({ siteStatus: value, deliveryPickerOpen: false }),
+    ChangedSiteStatus: ($, { value }) =>
+      $.evolve({
+        siteStatus: value,
+        deliveryPickerOpen: false,
+        scheduleAt:
+          value === "future" && $.model.scheduleAt === ""
+            ? defaultArticleScheduleAt()
+            : $.model.scheduleAt,
+        error: null,
+      }),
+
+    SetSchedulePickerOpen: ($, { open }) =>
+      $.evolve({
+        schedulePickerOpen: open,
+        ...(open
+          ? {
+              sitePickerOpen: false,
+              deliveryPickerOpen: false,
+              tagsPickerOpen: false,
+              categoriesPickerOpen: false,
+            }
+          : {}),
+      }),
+
+    ChangedScheduleAt: ($, { value }) => $.evolve({ scheduleAt: value, error: null }),
 
     SetTagsPickerOpen: ($, { open }) =>
       $.evolve({
         tagsPickerOpen: open,
         ...(open
-          ? { sitePickerOpen: false, deliveryPickerOpen: false, categoriesPickerOpen: false }
+          ? {
+              sitePickerOpen: false,
+              deliveryPickerOpen: false,
+              schedulePickerOpen: false,
+              categoriesPickerOpen: false,
+            }
           : {}),
       }),
 
@@ -204,7 +277,12 @@ export const NewArticleDialog = Html.component({
       $.evolve({
         categoriesPickerOpen: open,
         ...(open
-          ? { sitePickerOpen: false, deliveryPickerOpen: false, tagsPickerOpen: false }
+          ? {
+              sitePickerOpen: false,
+              deliveryPickerOpen: false,
+              schedulePickerOpen: false,
+              tagsPickerOpen: false,
+            }
           : {}),
       }),
 
@@ -231,6 +309,13 @@ export const NewArticleDialog = Html.component({
       }
       if ($.model.title.trim() === "") {
         return $.evolve({ error: t("blogs.error.rejected") });
+      }
+      if (publishNow && $.model.siteStatus === "future") {
+        const parsedMs = Date.parse($.model.scheduleAt);
+        const nowMs = DateTime.toEpochMillis(DateTime.nowUnsafe());
+        if (!Number.isFinite(parsedMs) || parsedMs <= nowMs) {
+          return $.evolve({ error: t("blogs.error.scheduleRequired") });
+        }
       }
       const articleId = ArticleId.make(makeArticleId());
       const content = buildArticleContent({
@@ -269,13 +354,20 @@ export const NewArticleDialog = Html.component({
       );
     },
 
-    CreatedDraftForPublish: ($, { articleId }) =>
-      $.run(
+    CreatedDraftForPublish: ($, { articleId }) => {
+      const timeZone = localBlogTimeZone();
+      const parsedMs =
+        $.model.siteStatus === "future" ? Date.parse($.model.scheduleAt) : Number.NaN;
+      const when =
+        $.model.siteStatus === "future" && Number.isFinite(parsedMs)
+          ? ({ _tag: "Instant", at: DateTime.makeUnsafe(parsedMs), timeZone } as const)
+          : ({ _tag: "Now", timeZone } as const);
+      return $.run(
         Command.match(
           BlogsUI.ScheduleArticle.make({
             input: {
               articleId,
-              when: { _tag: "Now", timeZone: localBlogTimeZone() },
+              when,
             },
           }),
           {
@@ -289,7 +381,8 @@ export const NewArticleDialog = Html.component({
             },
           },
         ),
-      ),
+      );
+    },
 
     Succeeded: ($, { articleId, publishNow }) =>
       $.set(emptyModel($.props.sites))
@@ -322,9 +415,21 @@ export const NewArticleDialog = Html.component({
     const selectedSite =
       h.props.sites.find((item) => item.accountId === model.selectedSiteId) ?? h.props.sites[0];
     const rules = selectedSite !== undefined ? rulesOf[selectedSite.platform] : null;
+    const guidance =
+      selectedSite !== undefined
+        ? evaluateBlogGuidance({
+            platform: selectedSite.platform,
+            title: model.title,
+            excerpt: model.excerpt,
+            tags: model.tags,
+            categories: model.categories,
+          })
+        : null;
+    const primaryNotice = guidance?.notices[0] ?? null;
     const busy = model.submittingMode !== null;
     const wordCount = articleBodyWordCount(decodeArticleBodyJson(model.bodyJson));
     const supportsCategories = rules !== null && rules.maxCategories > 0;
+    const schedulingFuture = model.siteStatus === "future" && rules?.takesFuture === true;
 
     const siteOptions = h.props.sites.map((site) => ({
       id: site.accountId,
@@ -439,19 +544,34 @@ export const NewArticleDialog = Html.component({
                   ),
 
                   // Subtle borderless excerpt
-                  Input(h, {
-                    props: { value: model.excerpt, disabled: busy },
-                    onUpdate: ({ value }) => NewArticleDialogMsg.ChangedExcerpt({ value }),
-                    class:
-                      "h-auto border-0 bg-transparent px-0 py-0.5 text-[13px] leading-[20px] " +
-                      "text-ink-secondary placeholder:text-ink-tertiary/80 shadow-none " +
-                      "focus-visible:border-0 focus-visible:outline-none",
-                  }).attrs({
-                    id: "new-article-excerpt",
-                    name: "excerpt",
-                    placeholder: t("blogs.editor.excerptPlaceholder"),
-                    "aria-label": t("blogs.inspector.field.excerpt"),
-                  }),
+                  h.div.class("flex items-center gap-2").children(
+                    Input(h, {
+                      props: { value: model.excerpt, disabled: busy },
+                      onUpdate: ({ value }) => NewArticleDialogMsg.ChangedExcerpt({ value }),
+                      class:
+                        "h-auto flex-1 border-0 bg-transparent px-0 py-0.5 text-[13px] leading-[20px] " +
+                        "text-ink-secondary placeholder:text-ink-tertiary/80 shadow-none " +
+                        "focus-visible:border-0 focus-visible:outline-none",
+                    }).attrs({
+                      id: "new-article-excerpt",
+                      name: "excerpt",
+                      placeholder: t("blogs.editor.excerptPlaceholder"),
+                      "aria-label": t("blogs.inspector.field.excerpt"),
+                    }),
+                    guidance !== null &&
+                      model.excerpt.length > Math.floor(guidance.maxExcerptLength * 0.75) &&
+                      h.span
+                        .key("new-article-excerpt-count")
+                        .class(
+                          cn(
+                            "shrink-0 text-[11px] tabular-nums",
+                            model.excerpt.length > guidance.maxExcerptLength
+                              ? "text-danger-text"
+                              : "text-ink-tertiary",
+                          ),
+                        )
+                        .children(`${model.excerpt.length}/${guidance.maxExcerptLength}`),
+                  ),
 
                   // Rich TipTap ProseMirror body canvas
                   LazyRichEditor(h, {
@@ -474,15 +594,38 @@ export const NewArticleDialog = Html.component({
                     fallback: () =>
                       Textarea(h, {
                         variant: "embedded",
-                        value: "",
+                        value: articleBodyPlainText(decodeArticleBodyJson(model.bodyJson)),
                         rows: 5,
                         placeholder: t("blogs.editor.placeholder"),
                         label: t("blogs.inspector.field.body"),
                         class:
                           "min-h-[112px] border-0 bg-transparent px-0 text-[15px] leading-[24px]",
-                        onUpdate: ({ value }) => NewArticleDialogMsg.ChangedBodyJson({ value }),
+                        onUpdate: ({ value }) =>
+                          NewArticleDialogMsg.ChangedBodyJson({
+                            value: encodeArticleBodyJson(
+                              tiptapDocToArticleBody(plainTextToTiptapDoc(value)),
+                            ),
+                          }),
                       }).attrs({ id: "new-article-body", name: "body" }),
                   }),
+
+                  primaryNotice !== null &&
+                    model.error === null &&
+                    h.div
+                      .key(`new-article-rule-${primaryNotice.id}`)
+                      .class(
+                        "flex items-center gap-1.5 rounded-control bg-danger-soft px-2.5 py-1.5 " +
+                          "text-[11.5px] leading-snug text-danger-text",
+                      )
+                      .children(
+                        icon(h, AlertTriangle, { class: "size-3 shrink-0" }),
+                        h.span.class("min-w-0 flex-1").children(primaryNotice.message),
+                        guidance !== null &&
+                          guidance.notices.length > 1 &&
+                          h.span
+                            .class("shrink-0 text-[10.5px] opacity-80 tabular-nums")
+                            .children(`+${guidance.notices.length - 1}`),
+                      ),
                 ),
 
         properties:
@@ -498,7 +641,6 @@ export const NewArticleDialog = Html.component({
                     label: t("blogs.inspector.field.site"),
                     triggerLabel: selectedSite?.label ?? t("blogs.inspector.field.site"),
                     searchPlaceholder: t("composer.sitesSearch"),
-                    sectionHeading: t("composer.sitesHeading"),
                     options: siteOptions,
                     selectedIds: selectedSite !== undefined ? [selectedSite.accountId] : [],
                     disabled: busy,
@@ -521,8 +663,10 @@ export const NewArticleDialog = Html.component({
                     iconKind: "delivery",
                     label: t("blogs.inspector.field.siteStatus"),
                     triggerLabel: deliveryLabel,
-                    searchPlaceholder: t("blogs.inspector.field.siteStatus"),
-                    sectionHeading: t("composer.deliveryHeading"),
+                    searchPlaceholder: t("composer.deliverySearch"),
+                    ...(selectedSite?.platform === "hashnode"
+                      ? { hint: t("composer.rule.hashnodeNoFuture") }
+                      : {}),
                     options: deliveryOptions,
                     selectedIds: [model.siteStatus],
                     disabled: busy,
@@ -540,6 +684,27 @@ export const NewArticleDialog = Html.component({
                   },
                 }),
 
+                schedulingFuture &&
+                  ScheduleDateTimePicker(h, {
+                    key: "new-article-schedule-picker",
+                    props: {
+                      id: "new-article-schedule-at",
+                      open: model.schedulePickerOpen,
+                      value: model.scheduleAt,
+                      label: t("blogs.inspector.scheduleAt"),
+                      variant: "pill",
+                      disabled: busy,
+                      timeZoneLabel: localBlogTimeZone(),
+                    },
+                    onEmit: {
+                      RequestedOpen: () =>
+                        NewArticleDialogMsg.SetSchedulePickerOpen({ open: true }),
+                      RequestedClose: () =>
+                        NewArticleDialogMsg.SetSchedulePickerOpen({ open: false }),
+                      Changed: ({ value }) => NewArticleDialogMsg.ChangedScheduleAt({ value }),
+                    },
+                  }),
+
                 ComposerPillPicker(h, {
                   key: "new-article-tags-picker",
                   props: {
@@ -549,10 +714,13 @@ export const NewArticleDialog = Html.component({
                     label: t("blogs.inspector.field.tags"),
                     triggerLabel: tagsTriggerLabel,
                     searchPlaceholder: t("composer.tagsSearch"),
-                    sectionHeading: t("composer.tagsHeading"),
                     shortcutHint: "L",
                     options: tagOptions,
                     selectedIds: [...model.tags],
+                    ...(guidance !== null && guidance.invalidTags.length > 0
+                      ? { invalidIds: [...guidance.invalidTags] }
+                      : {}),
+                    ...(guidance?.tagHint !== undefined ? { hint: guidance.tagHint } : {}),
                     ...(rules !== null ? { maxSelected: rules.maxTags } : {}),
                     disabled: busy,
                   },
@@ -575,7 +743,6 @@ export const NewArticleDialog = Html.component({
                       label: t("blogs.inspector.field.categories"),
                       triggerLabel: categoriesTriggerLabel,
                       searchPlaceholder: t("composer.categoriesSearch"),
-                      sectionHeading: t("composer.categoriesHeading"),
                       options: categoryOptions,
                       selectedIds: [...model.categories],
                       maxSelected: rules.maxCategories,
@@ -617,7 +784,9 @@ export const NewArticleDialog = Html.component({
                 ComposerSplitButton(h, {
                   key: "new-article-publish-split",
                   props: {
-                    primaryLabel: t("blogs.dialog.createAndPublish"),
+                    primaryLabel: schedulingFuture
+                      ? t("composer.schedule.articleCta")
+                      : t("blogs.dialog.createAndPublish"),
                     loading: model.submittingMode === "publish",
                     disabled: busy,
                     items: [{ id: "draft", label: t("blogs.dialog.createDraft") }],

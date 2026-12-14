@@ -35,11 +35,12 @@ const ComposerPillPickerProps = Schema.Struct({
   label: Schema.String,
   triggerLabel: Schema.String,
   searchPlaceholder: Schema.String,
-  sectionHeading: Schema.String,
   emptyLabel: Schema.optionalKey(Schema.String),
+  hint: Schema.optionalKey(Schema.String),
   shortcutHint: Schema.optionalKey(Schema.String),
   options: Schema.Array(PillPickerOptionSchema),
   selectedIds: Schema.Array(Schema.String),
+  invalidIds: Schema.optionalKey(Schema.Array(Schema.String)),
   maxSelected: Schema.optionalKey(Schema.Int),
   disabled: Schema.optionalKey(Schema.Boolean),
   invalid: Schema.optionalKey(Schema.Boolean),
@@ -190,6 +191,8 @@ export const ComposerPillPicker = Html.component({
   },
   view: (h, model) => {
     const selectedSet = new Set(h.props.selectedIds);
+    const invalidSet = new Set(h.props.invalidIds ?? []);
+    const hasInvalidSelection = (h.props.invalidIds?.length ?? 0) > 0;
     const selectedOptions = h.props.options.filter((opt) => selectedSet.has(opt.id));
     const filtered = filterOptions(h.props.options, model.query);
     const trimmed = model.query.trim();
@@ -273,7 +276,7 @@ export const ComposerPillPicker = Html.component({
                       ? "border-hairline bg-surface-overlay-control text-ink-primary hover:bg-surface-overlay-active"
                       : "border-hairline bg-surface-overlay-control text-ink-secondary hover:bg-surface-overlay-active hover:text-ink-primary",
                     h.props.open && "border-brand/60 bg-surface-overlay-active text-ink-primary",
-                    (h.props.invalid === true || isOverLimit) &&
+                    (h.props.invalid === true || isOverLimit || hasInvalidSelection) &&
                       "border-danger-text/70 text-danger-text",
                   ),
                 ),
@@ -337,32 +340,25 @@ export const ComposerPillPicker = Html.component({
                           }
                           return undefined;
                         }),
-                      h.props.shortcutHint !== undefined &&
-                        Kbd(h, { class: "text-[10px]" }).children(h.props.shortcutHint),
-                    ),
-
-                  // Section heading + optional max limit
-                  h.div
-                    .class(
-                      "flex items-center justify-between px-3 pt-2 pb-1 text-[11px] font-medium",
-                    )
-                    .children(
-                      h.span.class("text-ink-tertiary").children(h.props.sectionHeading),
                       h.props.maxSelected !== undefined &&
                         h.span
                           .class(
                             cn(
-                              "tabular-nums",
-                              isOverLimit ? "text-danger-text" : "text-ink-tertiary",
+                              "shrink-0 text-[11px] font-medium tabular-nums",
+                              isOverLimit || hasInvalidSelection
+                                ? "text-danger-text"
+                                : "text-ink-tertiary",
                             ),
                           )
                           .children(`${h.props.selectedIds.length}/${h.props.maxSelected}`),
+                      h.props.shortcutHint !== undefined &&
+                        Kbd(h, { class: "text-[10px]" }).children(h.props.shortcutHint),
                     ),
 
                   // Option list
                   h.div
-                    .attrs({ role: "group", "aria-label": h.props.sectionHeading })
-                    .class("flex max-h-[224px] flex-col overflow-y-auto px-1 pb-1.5")
+                    .attrs({ role: "group", "aria-label": h.props.label })
+                    .class("flex max-h-[232px] flex-col overflow-y-auto p-1")
                     .children(
                       ...(filtered.length === 0 && !canCreate
                         ? [
@@ -415,7 +411,12 @@ export const ComposerPillPicker = Html.component({
                                       ),
                                   renderOptionLeading(opt),
                                   h.span
-                                    .class("min-w-0 flex-1 truncate font-[450]")
+                                    .class(
+                                      cn(
+                                        "min-w-0 flex-1 truncate font-[450]",
+                                        invalidSet.has(opt.id) && "text-danger-text",
+                                      ),
+                                    )
                                     .children(opt.label),
                                   opt.sublabel !== undefined &&
                                     h.span
@@ -448,6 +449,18 @@ export const ComposerPillPicker = Html.component({
                                 ),
                           ]),
                     ),
+                  h.props.hint !== undefined &&
+                    h.div
+                      .key("pill-picker-hint")
+                      .class(
+                        cn(
+                          "border-hairline border-t-[0.5px] px-3 py-1.5 text-[11px] leading-snug",
+                          hasInvalidSelection || isOverLimit
+                            ? "text-danger-text"
+                            : "text-ink-tertiary",
+                        ),
+                      )
+                      .children(h.props.hint),
                 ),
               ),
             ),
