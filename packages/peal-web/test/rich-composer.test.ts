@@ -14,6 +14,8 @@ import { PostId } from "peal-domain-shared/Post.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { App } from "../src/App.ts";
 import { OfflineAuthCommandsLayer, VerifySessionCommand } from "../src/auth/commands.ts";
+import { ComposerPillPicker } from "../src/editor/ComposerPillPicker.ts";
+import { ComposerSplitButton } from "../src/editor/ComposerSplitButton.ts";
 import {
   articleBodyWordCount,
   normalizeLinkHref,
@@ -412,5 +414,180 @@ describe("RichComposerEditor (lazy TipTap) & live Drafts route", () => {
           ]),
         );
       }),
+  );
+
+  it.effect(
+    "drives ComposerPillPicker (searchable multi-select + creatable tags with input reset) and ComposerSplitButton",
+    () =>
+      Effect.gen(function* () {
+        const events: Array<string> = [];
+
+        const HarnessModel = Schema.Struct({
+          platformsOpen: Schema.Boolean,
+          selectedPlatforms: Schema.Array(Schema.String),
+          tagsOpen: Schema.Boolean,
+          tags: Schema.Array(Schema.String),
+        });
+        const HarnessMsg = UiSchema.TaggedEnum({
+          SetPlatformsOpen: { open: Schema.Boolean },
+          ToggledPlatform: { id: Schema.String },
+          SetTagsOpen: { open: Schema.Boolean },
+          ToggledTag: { id: Schema.String },
+          AddedTag: { term: Schema.String },
+          PressedPrimary: {},
+          PickedSplit: { id: Schema.String },
+        });
+
+        const Harness = Html.component({
+          name: "ComposerControlsHarness",
+          model: HarnessModel,
+          message: HarnessMsg,
+        }).make({
+          init: () => ({
+            platformsOpen: false,
+            selectedPlatforms: [],
+            tagsOpen: false,
+            tags: [],
+          }),
+          update: {
+            SetPlatformsOpen: ($, { open }) => $.evolve({ platformsOpen: open }),
+
+            ToggledPlatform: ($, { id }) => {
+              events.push(`toggle:${id}`);
+              const exists = $.model.selectedPlatforms.includes(id);
+              return $.evolve({
+                selectedPlatforms: exists
+                  ? $.model.selectedPlatforms.filter((item) => item !== id)
+                  : [...$.model.selectedPlatforms, id],
+              });
+            },
+
+            SetTagsOpen: ($, { open }) => $.evolve({ tagsOpen: open }),
+
+            ToggledTag: ($, { id }) => {
+              const exists = $.model.tags.includes(id);
+              return $.evolve({
+                tags: exists ? $.model.tags.filter((item) => item !== id) : [...$.model.tags, id],
+              });
+            },
+
+            AddedTag: ($, { term }) => {
+              events.push(`add-tag:${term}`);
+              return $.evolve({
+                tags: $.model.tags.includes(term) ? $.model.tags : [...$.model.tags, term],
+              });
+            },
+
+            PressedPrimary: ($) => {
+              events.push("split:primary");
+              return $.model;
+            },
+
+            PickedSplit: ($, { id }) => {
+              events.push(`split:${id}`);
+              return $.model;
+            },
+          },
+          view: (h, model) =>
+            h.div.children(
+              ComposerPillPicker(h, {
+                key: "test-platforms",
+                props: {
+                  open: model.platformsOpen,
+                  mode: "multi",
+                  iconKind: "platforms",
+                  label: "Platforms",
+                  triggerLabel:
+                    model.selectedPlatforms.length === 0
+                      ? "Platforms"
+                      : `${model.selectedPlatforms.length} selected`,
+                  searchPlaceholder: "Add platforms…",
+                  sectionHeading: "Workspace platforms",
+                  shortcutHint: "P",
+                  options: [
+                    { id: "acc-x", label: "@northstudio", platform: "x" },
+                    { id: "acc-bsky", label: "Product Updates", platform: "bluesky" },
+                  ],
+                  selectedIds: model.selectedPlatforms,
+                },
+                onEmit: {
+                  RequestedOpen: () => HarnessMsg.SetPlatformsOpen({ open: true }),
+                  RequestedClose: () => HarnessMsg.SetPlatformsOpen({ open: false }),
+                  Toggled: ({ id }) => HarnessMsg.ToggledPlatform({ id }),
+                  Picked: () => undefined,
+                  AddedTerm: () => undefined,
+                },
+              }),
+              ComposerPillPicker(h, {
+                key: "test-tags",
+                props: {
+                  open: model.tagsOpen,
+                  mode: "tags",
+                  iconKind: "tags",
+                  label: "Tags",
+                  triggerLabel: model.tags.length === 0 ? "Tags" : model.tags.join(", "),
+                  searchPlaceholder: "Add tags…",
+                  sectionHeading: "Article tags",
+                  maxSelected: 4,
+                  options: [
+                    ...model.tags.map((term) => ({ id: term, label: term })),
+                    { id: "engineering", label: "engineering" },
+                  ].filter((opt, idx, arr) => arr.findIndex((o) => o.id === opt.id) === idx),
+                  selectedIds: model.tags,
+                },
+                onEmit: {
+                  RequestedOpen: () => HarnessMsg.SetTagsOpen({ open: true }),
+                  RequestedClose: () => HarnessMsg.SetTagsOpen({ open: false }),
+                  Toggled: ({ id }) => HarnessMsg.ToggledTag({ id }),
+                  Picked: () => undefined,
+                  AddedTerm: ({ term }) => HarnessMsg.AddedTag({ term }),
+                },
+              }),
+              ComposerSplitButton(h, {
+                key: "test-split",
+                props: {
+                  primaryLabel: "Publish now",
+                  loading: false,
+                  items: [{ id: "draft", label: "Save draft" }],
+                },
+                onEmit: {
+                  PressedPrimary: () => HarnessMsg.PressedPrimary(),
+                  PickedItem: ({ id }) => HarnessMsg.PickedSplit({ id }),
+                },
+              }),
+            ),
+        });
+
+        const play = yield* HtmlPlay.make(Harness, {});
+
+        // 1. Multi-select Platforms pill filters by platform key and toggles checkboxes
+        yield* play.click(HtmlLocator.role("button", { name: "Platforms" }));
+        yield* play.expect(HtmlLocator.role("checkbox", { name: "@northstudio" })).toHaveCount(1);
+        yield* play.type(HtmlLocator.role("textbox", { name: "Add platforms…" }), "bluesky");
+        yield* play.expect(HtmlLocator.role("checkbox", { name: "@northstudio" })).toHaveCount(0);
+        yield* play
+          .expect(HtmlLocator.role("checkbox", { name: "Product Updates" }))
+          .toHaveCount(1);
+        yield* play.click(HtmlLocator.role("checkbox", { name: "Product Updates" }));
+        expect(events).toContain("toggle:acc-bsky");
+
+        // 2. Creatable Tags pill creates a custom term on Enter and clears the search value prop
+        yield* play.click(HtmlLocator.role("button", { name: "Tags" }));
+        const tagInput = HtmlLocator.role("textbox", { name: "Add tags…" });
+        yield* play.type(tagInput, "effect");
+        yield* play.fire(tagInput, "keydown", { key: "Enter" });
+        expect(events).toContain("add-tag:effect");
+        yield* play.expect(HtmlLocator.role("checkbox", { name: "effect" })).toHaveAttributes({
+          "aria-checked": "true",
+        });
+        yield* play.expect(tagInput).toHaveValue("");
+
+        // 3. Split button fires primary CTA and opens menu for secondary option
+        yield* play.click(HtmlLocator.role("button", { name: "Publish now" }));
+        yield* play.click(HtmlLocator.role("button", { name: "More create options" }));
+        yield* play.click(HtmlLocator.role("menuitem", { name: "Save draft" }));
+        expect(events).toContain("split:primary");
+        expect(events).toContain("split:draft");
+      }).pipe(Effect.provide(TestHost.layer())),
   );
 });

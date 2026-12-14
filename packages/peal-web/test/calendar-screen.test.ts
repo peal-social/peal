@@ -450,7 +450,8 @@ describe("peal-web Posts Calendar view (inside Display popover & /calendar redir
             HtmlLocator.role("textbox", { name: "Post copy" }),
             "Scheduled right from Calendar",
           );
-          yield* play.click(HtmlLocator.role("button", { name: "North Bluesky" }));
+          yield* play.click(HtmlLocator.role("button", { name: "Channels" }));
+          yield* play.click(HtmlLocator.role("checkbox", { name: "North Bluesky" }));
           yield* play.click(HtmlLocator.role("button", { name: "Schedule post" }));
 
           // Post is created, scheduled on 2026-06-15, and appears on the calendar!
@@ -717,7 +718,7 @@ describe("peal-web Posts Calendar view (inside Display popover & /calendar redir
 
           yield* play.press("c");
           yield* play.expect(HtmlLocator.role("textbox", { name: "Post copy" })).toHaveCount(1);
-          yield* play.click(HtmlLocator.role("button", { name: "Cancel" }));
+          yield* play.click(HtmlLocator.role("button", { name: "Close" }));
           yield* play.expect(HtmlLocator.role("textbox", { name: "Post copy" })).toHaveCount(0);
 
           // Delete finished post from inspector -> closes inspector cleanly!
