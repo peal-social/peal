@@ -8,11 +8,10 @@ import { sectionSpecById } from "#shell/sections";
 import { buttonVariants } from "#ui/button";
 import { Empty } from "#ui/empty";
 
-const UpcomingKindSchema = Schema.Literals(["home", "blogs", "ads", "automations"]);
+const UpcomingKindSchema = Schema.Literals(["blogs", "ads", "automations"]);
 type UpcomingKind = typeof UpcomingKindSchema.Type;
 
 const descriptionKeyByKind: Readonly<Record<UpcomingKind, MessageKey>> = {
-  home: "upcoming.home.description",
   blogs: "upcoming.blogs.description",
   ads: "upcoming.ads.description",
   automations: "upcoming.automations.description",

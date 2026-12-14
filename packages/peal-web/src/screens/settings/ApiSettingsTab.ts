@@ -55,7 +55,7 @@ import { Input } from "#ui/input";
 import { ToastProvider, toastError } from "#ui/toast";
 import { Toggle } from "#ui/toggle";
 
-const defaultApiKeyPermissions: ReadonlyArray<string> = [
+export const defaultApiKeyPermissions: ReadonlyArray<string> = [
   readPosts,
   createPosts,
   updatePosts,

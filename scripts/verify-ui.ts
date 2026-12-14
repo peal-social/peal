@@ -54,6 +54,7 @@ interface DevToolsToolArgs {
 type AssertContract = (label: string, ok: boolean, detail: string) => void;
 
 const DEFAULT_ROUTES: readonly RouteCheck[] = [
+  { id: "home", path: "/north-studio", checkMobile: true },
   { id: "posts", path: "/north-studio/posts", checkMobile: true },
   { id: "connections", path: "/north-studio/channels", checkMobile: false },
   { id: "media", path: "/north-studio/media", checkMobile: false },
@@ -970,6 +971,65 @@ const runLayer2PanelsAndDialogs = async (
   );
 };
 
+const runLayer2HomeScreen = async (
+  pageId: number,
+  assertContract: AssertContract
+) => {
+  await spaNavigate(pageId, "/north-studio", 600);
+
+  const homeRaw = evalPage(
+    pageId,
+    `async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const hasActivity = document.querySelector('section[aria-label="Publishing activity — Last 7 days"]') !== null;
+      const hasQueue = document.querySelector('section[aria-label="Upcoming & needs attention"]') !== null;
+      const hasConnections = document.querySelector('section[aria-label="Connected platforms"]') !== null;
+      const hasIntegrations = document.querySelector('section[aria-label="Agent & API integrations"]') !== null;
+      const claudeBtn = [...document.querySelectorAll('section[aria-label="Agent & API integrations"] button')].find(
+        (b) => b.textContent?.trim() === 'Claude Code'
+      );
+      claudeBtn?.click();
+      await wait(240);
+      const dialog = document.querySelector('[role="dialog"]');
+      const hasSnippet = dialog?.textContent?.includes('claude mcp add --transport http peal') ?? false;
+      const backBtn = dialog?.querySelector('button[aria-label="Back to all integrations"]');
+      backBtn?.click();
+      await wait(200);
+      const hasDirectory = document.querySelector('[role="dialog"]')?.textContent?.includes('OpenClaw') ?? false;
+      const closeBtn = document.querySelector('[role="dialog"] button[aria-label="Close"]');
+      closeBtn?.click();
+      await wait(200);
+      const closed = document.querySelector('[role="dialog"]') === null;
+      return {
+        hasSections: hasActivity && hasQueue && hasConnections && hasIntegrations,
+        hasSnippet,
+        hasDirectory,
+        closed,
+      };
+    }`
+  );
+
+  const homeRes = parseEval(
+    homeRaw,
+    Schema.Struct({
+      hasSections: Schema.Boolean,
+      hasSnippet: Schema.Boolean,
+      hasDirectory: Schema.Boolean,
+      closed: Schema.Boolean,
+    })
+  );
+
+  assertContract(
+    "L2:home-command-center-and-integrations",
+    homeRes !== null &&
+      homeRes.hasSections &&
+      homeRes.hasSnippet &&
+      homeRes.hasDirectory &&
+      homeRes.closed,
+    homeRaw
+  );
+};
+
 const runLayer2AnalyticsAndShortLinks = async (
   pageId: number,
   assertContract: AssertContract
@@ -1020,7 +1080,7 @@ const runLayer2AnalyticsAndShortLinks = async (
         document.querySelector('[role="dialog"] button[aria-label="Slice"]')?.textContent?.trim() === 'Platform';
       const closeBtn = document.querySelector('[role="dialog"] button[aria-label="Close details"]');
       closeBtn?.click();
-      await wait(240);
+      await wait(360);
       const closed =
         document.querySelector('[data-posts-insights-lens="true"]') === null &&
         document.querySelector('[role="dialog"]') === null;
@@ -1960,6 +2020,7 @@ const main = async () => {
     runLayer1Geometry(pageId, assertContract);
     await runLayer2PopoversAndMenus(pageId, assertContract);
     await runLayer2PanelsAndDialogs(pageId, assertContract);
+    await runLayer2HomeScreen(pageId, assertContract);
     await runLayer2AnalyticsAndShortLinks(pageId, assertContract);
     await runLayer2SettingsModals(pageId, assertContract);
     await runLayer3KeyboardAndContrast(pageId, outDir, assertContract);
