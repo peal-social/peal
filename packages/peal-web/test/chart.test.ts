@@ -68,14 +68,22 @@ describe("#ui/chart pure math & geometry", () => {
   it("reorders and steps analytics dashboard widgets cleanly", () => {
     const defaults = defaultDashboardWidgets();
     expect(isDefaultDashboard(defaults)).toBe(true);
-    expect(defaults.length).toBe(3);
+    expect(defaults.length).toBe(10);
 
     const moved = reorderWidgets(defaults, defaults[2]!.id, 0);
-    expect(moved.map((w) => w.id)).toEqual([defaults[2]!.id, defaults[0]!.id, defaults[1]!.id]);
+    expect(moved.slice(0, 3).map((w) => w.id)).toEqual([
+      defaults[2]!.id,
+      defaults[0]!.id,
+      defaults[1]!.id,
+    ]);
     expect(isDefaultDashboard(moved)).toBe(false);
 
     const stepped = stepWidget(moved, defaults[2]!.id, 1);
-    expect(stepped.map((w) => w.id)).toEqual([defaults[0]!.id, defaults[2]!.id, defaults[1]!.id]);
+    expect(stepped.slice(0, 3).map((w) => w.id)).toEqual([
+      defaults[0]!.id,
+      defaults[2]!.id,
+      defaults[1]!.id,
+    ]);
   });
 });
 

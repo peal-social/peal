@@ -232,7 +232,7 @@ describe("AnalyticsScreen null-vs-zero semantics & live queries", () => {
           const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
 
           yield* play.expect(HtmlLocator.role("heading", { name: "Analytics" })).toHaveCount(1);
-          // Totals render (KPI + impressions bar + channel table + posts table) and previousKept=false suppresses +100% deltas
+          // Totals render across KPI + impressions bar + channel breakdown + published posts widgets, and previousKept=false suppresses +100% deltas
           yield* play.expect(Locator.text("2,900")).toHaveCount(4);
           yield* play.expect(Locator.text("+100%")).toHaveCount(0);
           // Safe HTTPS permalink renders with distinct accessible label; javascript: permalink is stripped
@@ -248,10 +248,10 @@ describe("AnalyticsScreen null-vs-zero semantics & live queries", () => {
           yield* play.click(HtmlLocator.role("checkbox", { name: /Reach/u }));
           yield* play.expect(HtmlLocator.role("img", { name: /Reach: 2 days/u })).toHaveCount(1);
 
-          // Open "+ New chart" dialog, add a starter preset, rename it via triple-dots menu, and verify resize handles
-          yield* play.click(HtmlLocator.role("button", { name: "New chart" }));
+          // Open "+ New widget" dialog, add a starter preset, and verify 8-direction resize handles
+          yield* play.click(HtmlLocator.role("button", { name: "New widget" }));
           yield* play
-            .expect(HtmlLocator.role("heading", { name: "New analytics chart" }))
+            .expect(HtmlLocator.role("heading", { name: "New analytics widget" }))
             .toHaveCount(1);
           yield* play.click(HtmlLocator.role("button", { name: "Top posts by impressions" }));
           yield* play
@@ -260,10 +260,15 @@ describe("AnalyticsScreen null-vs-zero semantics & live queries", () => {
           yield* play
             .expect(HtmlLocator.role("separator", { name: /Drag right edge to resize Top posts/u }))
             .toHaveCount(1);
+          yield* play
+            .expect(
+              HtmlLocator.role("separator", { name: /Drag bottom edge to resize Top posts/u }),
+            )
+            .toHaveCount(1);
 
-          // Narrowing to Bluesky channel via the shared Filter popover renders "—" instead of fabricating 0%
+          // Narrowing to Bluesky account via the shared Filter popover renders "—" instead of fabricating 0%
           yield* play.click(HtmlLocator.role("button", { name: "Filter" }));
-          yield* play.click(HtmlLocator.role("button", { name: "Channel" }));
+          yield* play.click(HtmlLocator.role("button", { name: "Account" }));
           yield* play.click(HtmlLocator.role("checkbox", { name: /ACC-BSKY/u }));
           yield* play.expect(Locator.text("—")).toHaveCount(5);
           yield* play.expect(Locator.text("0%")).toHaveCount(0);
@@ -275,13 +280,15 @@ describe("AnalyticsScreen null-vs-zero semantics & live queries", () => {
             .expect(Locator.text("No tracked posts published during this range."))
             .toHaveCount(2);
 
-          // Switching date range to 7 days inside Filter issues a fresh Comparison query
+          // Switching date range to 6 months inside Date filter issues a fresh Comparison query
           const beforeCount = rangesRequested.length;
-          // Close the open Channel filter submenu, then reopen Filter to choose Date range
           yield* play.click(HtmlLocator.role("button", { name: "Filter" }));
           yield* play.click(HtmlLocator.role("button", { name: "Filter" }));
-          yield* play.click(HtmlLocator.role("button", { name: /^Date range/u }));
-          yield* play.click(HtmlLocator.role("checkbox", { name: /7 days/u }));
+          yield* play.click(HtmlLocator.role("button", { name: /^Date/u }));
+          yield* play.expect(HtmlLocator.role("checkbox", { name: /6 months/u })).toHaveCount(1);
+          yield* play.expect(HtmlLocator.role("checkbox", { name: /1 year/u })).toHaveCount(1);
+          yield* play.expect(Locator.text("Custom range")).toHaveCount(1);
+          yield* play.click(HtmlLocator.role("checkbox", { name: /6 months/u }));
           expect(rangesRequested.length).toBeGreaterThan(beforeCount);
         }).pipe(
           Effect.provide([
@@ -295,11 +302,10 @@ describe("AnalyticsScreen null-vs-zero semantics & live queries", () => {
   );
 
   it.effect(
-    "renders Short Links sub-tab, blocks unsafe destination URLs, toggles workspace default, and opens per-day Clicks inspector",
+    "renders Short Links widget on the unified canvas without workspace default toggle, blocks unsafe destination URLs, and opens per-day Clicks inspector",
     () =>
       Effect.gen(function* () {
         const createdAt = DateTime.makeUnsafe("2026-12-10T10:00:00Z");
-        const chosenDefaults: Array<boolean> = [];
         const codeGood = Schema.decodeSync(ShortCode)("Lnch42a");
         const codeUnsafe = Schema.decodeSync(ShortCode)("BadUrl9");
 
@@ -307,6 +313,64 @@ describe("AnalyticsScreen null-vs-zero semantics & live queries", () => {
           accessClient: {
             Workspaces: () => Effect.succeed({ workspaces: [studio] }),
             BySlug: () => Effect.succeed(studio),
+          },
+          analyticsClient: {
+            Comparison: () =>
+              Effect.succeed({
+                current: {
+                  totals: {
+                    posts: 1,
+                    likes: 10,
+                    comments: 2,
+                    shares: 1,
+                    quotes: null,
+                    impressions: 500,
+                    clicks: 20,
+                    reach: 400,
+                    saves: null,
+                    views: 500,
+                  },
+                  socialAccounts: [
+                    {
+                      socialAccountId: accIg,
+                      platform: "instagram",
+                      followers: 1200,
+                      totals: {
+                        posts: 1,
+                        likes: 10,
+                        comments: 2,
+                        shares: 1,
+                        quotes: null,
+                        impressions: 500,
+                        clicks: 20,
+                        reach: 400,
+                        saves: null,
+                        views: 500,
+                      },
+                    },
+                  ],
+                },
+                previousRange: {
+                  from: CalendarDay.make("2026-10-15"),
+                  to: CalendarDay.make("2026-11-13"),
+                },
+                previous: {
+                  totals: {
+                    posts: 0,
+                    likes: 0,
+                    comments: 0,
+                    shares: 0,
+                    quotes: null,
+                    impressions: null,
+                    clicks: null,
+                    reach: null,
+                    saves: null,
+                    views: null,
+                  },
+                  socialAccounts: [],
+                },
+                previousKept: false,
+              }),
           },
           shortLinksClient: {
             List: () =>
@@ -339,19 +403,6 @@ describe("AnalyticsScreen null-vs-zero semantics & live queries", () => {
                 ],
                 cursor: null,
               }),
-            ChooseDefault: (input: { readonly byDefault: boolean }) => {
-              chosenDefaults.push(input.byDefault);
-              return Effect.succeed({
-                commandId: "cmd-sl-default",
-                reply: { byDefault: input.byDefault },
-                receipt: { stream: "short-links", version: 1 },
-                commits: [],
-              });
-            },
-            Default: {
-              snapshot: () => Effect.succeed({ state: { byDefault: false }, cursor: 0 }),
-              watch: () => Stream.never,
-            },
             Clicks: {
               snapshot: () =>
                 Effect.succeed({
@@ -379,18 +430,17 @@ describe("AnalyticsScreen null-vs-zero semantics & live queries", () => {
         yield* Effect.gen(function* () {
           const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
 
-          // Short links sub-tab loads directly via ?view=short-links
-          yield* play.expect(Locator.text("Tracked short links")).toHaveCount(1);
-          yield* play.expect(Locator.text("/l/Lnch42a")).toHaveCount(2);
+          // Short links widget renders directly on the unified Analytics canvas without tabs or settings toggle
+          yield* play.expect(HtmlLocator.role("heading", { name: "Short links" })).toHaveCount(1);
+          yield* play.expect(Locator.text("/l/Lnch42a")).toHaveCount(1);
           yield* play.expect(Locator.text("/l/BadUrl9")).toHaveCount(1);
+          yield* play
+            .expect(HtmlLocator.role("switch", { name: "Shorten links by default" }))
+            .toHaveCount(0);
           // Only the safe HTTPS destination gets an anchor link; javascript: is stripped
           yield* play
             .expect(HtmlLocator.role("link", { name: "Open destination URL" }))
             .toHaveCount(1);
-
-          // Toggle workspace default short links on
-          yield* play.click(HtmlLocator.role("switch", { name: "Shorten links by default" }));
-          expect(chosenDefaults).toEqual([true]);
 
           // Click a short link button to open SplitInspector with per-day Clicks chart
           yield* play.click(HtmlLocator.role("button", { name: "/l/Lnch42a" }));
@@ -400,7 +450,7 @@ describe("AnalyticsScreen null-vs-zero semantics & live queries", () => {
         }).pipe(
           Effect.provide([
             TestHost.layer(),
-            Router.memory({ routes: AppRoute, url: "/studio/analytics?view=short-links" }),
+            Router.memory({ routes: AppRoute, url: "/studio/analytics" }),
             makeSignedInAuthLayer(),
             domains,
           ]),

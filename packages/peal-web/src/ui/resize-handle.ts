@@ -650,53 +650,149 @@ export const ResizeHandle = <Msg>(
   return options.onSnap === undefined ? withCollapse : withCollapse.on("peal-snap", options.onSnap);
 };
 
-export const CARD_EDGE_RESIZE_TAG = "peal-card-edge-resize";
+export const WIDGET_RESIZE_TAG = "peal-widget-resize";
 
-export const ensureCardEdgeResizeRegistered = (): boolean => {
+export const WidgetResizeDirectionSchema = Schema.Literals([
+  "n",
+  "s",
+  "e",
+  "w",
+  "ne",
+  "nw",
+  "se",
+  "sw",
+]);
+export type WidgetResizeDirection = typeof WidgetResizeDirectionSchema.Type;
+
+export const WidgetColSpanSchema = Schema.Literals([3, 4, 6, 8, 12]);
+export type WidgetColSpan = typeof WidgetColSpanSchema.Type;
+
+export const WidgetRowSpanSchema = Schema.Literals([1, 2, 3, 4]);
+export type WidgetRowSpan = typeof WidgetRowSpanSchema.Type;
+
+const WIDGET_COL_STEPS: ReadonlyArray<WidgetColSpan> = [3, 4, 6, 8, 12];
+const WIDGET_ROW_STEPS: ReadonlyArray<WidgetRowSpan> = [1, 2, 3, 4];
+const ALL_WIDGET_DIRECTIONS: ReadonlyArray<WidgetResizeDirection> = [
+  "n",
+  "s",
+  "e",
+  "w",
+  "nw",
+  "ne",
+  "sw",
+  "se",
+];
+
+const isWidgetDirection = Schema.is(WidgetResizeDirectionSchema);
+const isWidgetColSpan = Schema.is(WidgetColSpanSchema);
+const isWidgetRowSpan = Schema.is(WidgetRowSpanSchema);
+
+const horizontalAxisOf = (dir: WidgetResizeDirection): -1 | 0 | 1 => {
+  if (dir === "e" || dir === "ne" || dir === "se") {
+    return 1;
+  }
+  if (dir === "w" || dir === "nw" || dir === "sw") {
+    return -1;
+  }
+  return 0;
+};
+
+const verticalAxisOf = (dir: WidgetResizeDirection): -1 | 0 | 1 => {
+  if (dir === "s" || dir === "se" || dir === "sw") {
+    return 1;
+  }
+  if (dir === "n" || dir === "ne" || dir === "nw") {
+    return -1;
+  }
+  return 0;
+};
+
+const stepColSpan = (current: WidgetColSpan, delta: number): WidgetColSpan => {
+  const idx = WIDGET_COL_STEPS.indexOf(current);
+  const nextIdx = clamp((idx === -1 ? 2 : idx) + delta, 0, WIDGET_COL_STEPS.length - 1);
+  return WIDGET_COL_STEPS[nextIdx] ?? current;
+};
+
+const stepRowSpan = (current: WidgetRowSpan, delta: number): WidgetRowSpan => {
+  const idx = WIDGET_ROW_STEPS.indexOf(current);
+  const nextIdx = clamp((idx === -1 ? 1 : idx) + delta, 0, WIDGET_ROW_STEPS.length - 1);
+  return WIDGET_ROW_STEPS[nextIdx] ?? current;
+};
+
+export const ensureWidgetResizeRegistered = (): boolean => {
   if (globalThis.customElements === undefined || globalThis.HTMLElement === undefined) {
     return false;
   }
-  if (globalThis.customElements.get(CARD_EDGE_RESIZE_TAG) !== undefined) {
+  if (globalThis.customElements.get(WIDGET_RESIZE_TAG) !== undefined) {
     return true;
   }
 
-  class PealCardEdgeResizeElement extends globalThis.HTMLElement {
-    #side: "left" | "right" = "right";
-    #expanded = false;
-    #threshold = 48;
+  class PealWidgetResizeElement extends globalThis.HTMLElement {
+    #direction: WidgetResizeDirection = "se";
+    #colSpan: WidgetColSpan = 6;
+    #rowSpan: WidgetRowSpan = 2;
+    #stepX = 64;
+    #stepY = 68;
     #dragging = false;
     #pointerId: number | null = null;
     #startX = 0;
+    #startY = 0;
+    #startColSpan: WidgetColSpan = 6;
+    #startRowSpan: WidgetRowSpan = 2;
+    #dragChanged = false;
+    #windowListenersBound = false;
 
-    set side(value: "left" | "right") {
-      this.#side = value === "left" ? "left" : "right";
+    set direction(value: WidgetResizeDirection) {
+      if (isWidgetDirection(value)) {
+        this.#direction = value;
+      }
     }
 
-    get side(): "left" | "right" {
-      return this.#side;
+    get direction(): WidgetResizeDirection {
+      return this.#direction;
     }
 
-    set expanded(value: boolean) {
-      this.#expanded = value === true;
+    set colSpan(value: WidgetColSpan) {
+      if (isWidgetColSpan(value)) {
+        this.#colSpan = value;
+      }
     }
 
-    get expanded(): boolean {
-      return this.#expanded;
+    get colSpan(): WidgetColSpan {
+      return this.#colSpan;
     }
 
-    set threshold(value: number) {
-      this.#threshold = Number.isFinite(value) && value > 8 ? value : 48;
+    set rowSpan(value: WidgetRowSpan) {
+      if (isWidgetRowSpan(value)) {
+        this.#rowSpan = value;
+      }
     }
 
-    get threshold(): number {
-      return this.#threshold;
+    get rowSpan(): WidgetRowSpan {
+      return this.#rowSpan;
+    }
+
+    set stepX(value: number) {
+      this.#stepX = Number.isFinite(value) && value > 12 ? value : 64;
+    }
+
+    get stepX(): number {
+      return this.#stepX;
+    }
+
+    set stepY(value: number) {
+      this.#stepY = Number.isFinite(value) && value > 12 ? value : 68;
+    }
+
+    get stepY(): number {
+      return this.#stepY;
     }
 
     connectedCallback(): void {
       this.addEventListener("pointerdown", this.#onPointerDown);
       this.addEventListener("pointermove", this.#onPointerMove);
       this.addEventListener("pointerup", this.#onPointerUp);
-      this.addEventListener("pointercancel", this.#onPointerUp);
+      this.addEventListener("pointercancel", this.#onPointerCancel);
       this.addEventListener("lostpointercapture", this.#onPointerUp);
       this.addEventListener("dblclick", this.#onDoubleClick);
       this.addEventListener("keydown", this.#onKeyDown);
@@ -704,36 +800,67 @@ export const ensureCardEdgeResizeRegistered = (): boolean => {
     }
 
     disconnectedCallback(): void {
-      this.#stopDrag();
+      this.#stopDrag(false);
       this.removeEventListener("pointerdown", this.#onPointerDown);
       this.removeEventListener("pointermove", this.#onPointerMove);
       this.removeEventListener("pointerup", this.#onPointerUp);
-      this.removeEventListener("pointercancel", this.#onPointerUp);
+      this.removeEventListener("pointercancel", this.#onPointerCancel);
       this.removeEventListener("lostpointercapture", this.#onPointerUp);
       this.removeEventListener("dblclick", this.#onDoubleClick);
       this.removeEventListener("keydown", this.#onKeyDown);
       this.removeEventListener("dragstart", this.#onDragStart);
     }
 
-    #emitSnap(nextExpanded: boolean): void {
-      if (this.#expanded === nextExpanded) {
+    #bindWindowListeners(): void {
+      const win = this.ownerDocument?.defaultView;
+      if (win === null || win === undefined || this.#windowListenersBound) {
         return;
       }
-      this.#expanded = nextExpanded;
+      this.#windowListenersBound = true;
+      win.addEventListener("pointermove", this.#onPointerMove);
+      win.addEventListener("pointerup", this.#onPointerUp);
+      win.addEventListener("pointercancel", this.#onPointerCancel);
+      win.addEventListener("blur", this.#onWindowBlur);
+    }
+
+    #unbindWindowListeners(): void {
+      if (!this.#windowListenersBound) {
+        return;
+      }
+      this.#windowListenersBound = false;
+      const win = this.ownerDocument?.defaultView;
+      if (win !== null && win !== undefined) {
+        win.removeEventListener("pointermove", this.#onPointerMove);
+        win.removeEventListener("pointerup", this.#onPointerUp);
+        win.removeEventListener("pointercancel", this.#onPointerCancel);
+        win.removeEventListener("blur", this.#onWindowBlur);
+      }
+    }
+
+    #emitResize(nextCol: WidgetColSpan, nextRow: WidgetRowSpan, commit: boolean): void {
+      this.#colSpan = nextCol;
+      this.#rowSpan = nextRow;
       const CustomEventCtor =
         this.ownerDocument?.defaultView?.CustomEvent ?? globalThis.CustomEvent;
       if (CustomEventCtor !== undefined) {
         this.dispatchEvent(
-          new CustomEventCtor("peal-edge-snap", { detail: { expanded: nextExpanded } }),
+          new CustomEventCtor("peal-widget-resize", {
+            detail: { colSpan: nextCol, rowSpan: nextRow, commit },
+          }),
         );
       }
     }
 
-    #stopDrag(): void {
+    #stopDrag(commit: boolean): void {
       if (!this.#dragging) {
         return;
       }
+      const changed = this.#dragChanged;
+      const finalCol = this.#colSpan;
+      const finalRow = this.#rowSpan;
       this.#dragging = false;
+      this.#dragChanged = false;
+      this.#unbindWindowListeners();
       this.removeAttribute("data-dragging");
       if (this.#pointerId !== null) {
         try {
@@ -745,6 +872,9 @@ export const ensureCardEdgeResizeRegistered = (): boolean => {
         }
       }
       this.#pointerId = null;
+      if (commit && changed) {
+        this.#emitResize(finalCol, finalRow, true);
+      }
     }
 
     #onDragStart = (event: DragEvent): void => {
@@ -759,13 +889,22 @@ export const ensureCardEdgeResizeRegistered = (): boolean => {
       event.preventDefault();
       event.stopPropagation();
       this.#dragging = true;
+      this.#dragChanged = false;
       this.#pointerId = event.pointerId;
       this.#startX = event.clientX;
+      this.#startY = event.clientY;
+      this.#startColSpan = this.#colSpan;
+      this.#startRowSpan = this.#rowSpan;
       this.setAttribute("data-dragging", "true");
+      let captured = false;
       try {
         this.setPointerCapture(event.pointerId);
+        captured = true;
       } catch {
         // Ignore capture failures in synthetic test hosts.
+      }
+      if (!captured) {
+        this.#bindWindowListeners();
       }
     };
 
@@ -773,104 +912,200 @@ export const ensureCardEdgeResizeRegistered = (): boolean => {
       if (!this.#dragging || event.pointerId !== this.#pointerId) {
         return;
       }
-      const deltaX = event.clientX - this.#startX;
-      const outward = this.#side === "right" ? deltaX : -deltaX;
-      if (!this.#expanded && outward >= this.#threshold) {
-        this.#startX = event.clientX;
-        this.#emitSnap(true);
-      } else if (this.#expanded && outward <= -this.#threshold) {
-        this.#startX = event.clientX;
-        this.#emitSnap(false);
+      const hAxis = horizontalAxisOf(this.#direction);
+      const vAxis = verticalAxisOf(this.#direction);
+      const stepsX =
+        hAxis === 0 ? 0 : Math.trunc(((event.clientX - this.#startX) * hAxis) / this.#stepX);
+      const stepsY =
+        vAxis === 0 ? 0 : Math.trunc(((event.clientY - this.#startY) * vAxis) / this.#stepY);
+      const nextCol = hAxis === 0 ? this.#colSpan : stepColSpan(this.#startColSpan, stepsX);
+      const nextRow = vAxis === 0 ? this.#rowSpan : stepRowSpan(this.#startRowSpan, stepsY);
+      if (nextCol !== this.#colSpan || nextRow !== this.#rowSpan) {
+        this.#dragChanged = true;
+        this.#emitResize(nextCol, nextRow, false);
       }
     };
 
     #onPointerUp = (): void => {
-      this.#stopDrag();
+      this.#stopDrag(true);
     };
+
+    #onPointerCancel = (): void => {
+      if (this.#dragging && this.#dragChanged) {
+        this.#emitResize(this.#startColSpan, this.#startRowSpan, false);
+      }
+      this.#stopDrag(false);
+    };
+
+    #onWindowBlur = (): void => {
+      this.#stopDrag(true);
+    };
+
+    #toggleSizeForAxes(hAxis: -1 | 0 | 1, vAxis: -1 | 0 | 1) {
+      let nextCol: WidgetColSpan = this.#colSpan;
+      if (hAxis !== 0) {
+        nextCol = this.#colSpan === 12 ? 6 : 12;
+      }
+      let nextRow: WidgetRowSpan = this.#rowSpan;
+      if (vAxis !== 0) {
+        nextRow = this.#rowSpan >= 3 ? 2 : 3;
+      }
+      return { nextCol, nextRow };
+    }
 
     #onDoubleClick = (event: MouseEvent): void => {
       event.preventDefault();
       event.stopPropagation();
-      this.#emitSnap(!this.#expanded);
+      const { nextCol, nextRow } = this.#toggleSizeForAxes(
+        horizontalAxisOf(this.#direction),
+        verticalAxisOf(this.#direction),
+      );
+      if (nextCol !== this.#colSpan || nextRow !== this.#rowSpan) {
+        this.#emitResize(nextCol, nextRow, true);
+      }
     };
 
     #onKeyDown = (event: KeyboardEvent): void => {
-      const expandKey = this.#side === "right" ? "ArrowRight" : "ArrowLeft";
-      const shrinkKey = this.#side === "right" ? "ArrowLeft" : "ArrowRight";
-      if (event.key === expandKey && !this.#expanded) {
-        event.preventDefault();
-        this.#emitSnap(true);
-      } else if (event.key === shrinkKey && this.#expanded) {
-        event.preventDefault();
-        this.#emitSnap(false);
+      const hAxis = horizontalAxisOf(this.#direction);
+      const vAxis = verticalAxisOf(this.#direction);
+      let nextCol = this.#colSpan;
+      let nextRow = this.#rowSpan;
+      if (hAxis !== 0 && event.key === "ArrowRight") {
+        nextCol = stepColSpan(this.#colSpan, hAxis);
+      } else if (hAxis !== 0 && event.key === "ArrowLeft") {
+        nextCol = stepColSpan(this.#colSpan, -hAxis);
+      } else if (vAxis !== 0 && event.key === "ArrowDown") {
+        nextRow = stepRowSpan(this.#rowSpan, vAxis);
+      } else if (vAxis !== 0 && event.key === "ArrowUp") {
+        nextRow = stepRowSpan(this.#rowSpan, -vAxis);
       } else if (event.key === "Enter" || event.key === " ") {
-        event.preventDefault();
-        this.#emitSnap(!this.#expanded);
+        const toggled = this.#toggleSizeForAxes(hAxis, vAxis);
+        nextCol = toggled.nextCol;
+        nextRow = toggled.nextRow;
+      } else {
+        return;
+      }
+      event.preventDefault();
+      if (nextCol !== this.#colSpan || nextRow !== this.#rowSpan) {
+        this.#emitResize(nextCol, nextRow, true);
       }
     };
   }
 
-  globalThis.customElements.define(CARD_EDGE_RESIZE_TAG, PealCardEdgeResizeElement);
+  globalThis.customElements.define(WIDGET_RESIZE_TAG, PealWidgetResizeElement);
   return true;
 };
 
-export const CardEdgeResizeSurface = Html.customElement({
-  tag: CARD_EDGE_RESIZE_TAG,
+export const WidgetResizeSurface = Html.customElement({
+  tag: WIDGET_RESIZE_TAG,
   properties: {
-    side: Schema.Literals(["left", "right"]),
-    expanded: Schema.Boolean,
-    threshold: Schema.Finite,
+    direction: WidgetResizeDirectionSchema,
+    colSpan: WidgetColSpanSchema,
+    rowSpan: WidgetRowSpanSchema,
+    stepX: Schema.Finite,
+    stepY: Schema.Finite,
   },
   events: {
-    "peal-edge-snap": Schema.Struct({ expanded: Schema.Boolean }),
+    "peal-widget-resize": Schema.Struct({
+      colSpan: WidgetColSpanSchema,
+      rowSpan: WidgetRowSpanSchema,
+      commit: Schema.Boolean,
+    }),
   },
 });
 
+const widgetHandleClasses = (dir: WidgetResizeDirection): string => {
+  const base =
+    "group/wresize absolute z-20 hidden desktop:flex touch-none items-center justify-center " +
+    "select-none focus-visible:outline-none";
+  if (dir === "n") {
+    return `${base} -top-1 right-3 left-3 h-2.5 cursor-ns-resize`;
+  }
+  if (dir === "s") {
+    return `${base} right-3 -bottom-1 left-3 h-2.5 cursor-ns-resize`;
+  }
+  if (dir === "w") {
+    return `${base} top-3 bottom-3 -left-1 w-2.5 cursor-ew-resize`;
+  }
+  if (dir === "e") {
+    return `${base} top-3 -right-1 bottom-3 w-2.5 cursor-ew-resize`;
+  }
+  if (dir === "nw") {
+    return `${base} z-30 -top-1 -left-1 size-3.5 cursor-nwse-resize`;
+  }
+  if (dir === "ne") {
+    return `${base} z-30 -top-1 -right-1 size-3.5 cursor-nesw-resize`;
+  }
+  if (dir === "sw") {
+    return `${base} z-30 -bottom-1 -left-1 size-3.5 cursor-nesw-resize`;
+  }
+  return `${base} z-30 -right-1 -bottom-1 size-3.5 cursor-nwse-resize`;
+};
+
+const widgetHandleIndicatorClasses = (dir: WidgetResizeDirection): string => {
+  const active =
+    "opacity-0 transition-[background-color,border-color,opacity,width,height] duration-150 " +
+    "ease-[var(--peal-ease-out)] group-hover/wresize:opacity-80 " +
+    "group-focus-visible/wresize:opacity-100 group-data-[dragging=true]/wresize:opacity-100";
+  if (dir === "n" || dir === "s") {
+    return `${active} h-[3px] w-10 rounded-full bg-control group-focus-visible/wresize:bg-brand group-data-[dragging=true]/wresize:w-14 group-data-[dragging=true]/wresize:bg-brand`;
+  }
+  if (dir === "e" || dir === "w") {
+    return `${active} h-8 w-[3px] rounded-full bg-control group-focus-visible/wresize:bg-brand group-data-[dragging=true]/wresize:h-12 group-data-[dragging=true]/wresize:bg-brand`;
+  }
+  const cornerBorders: Readonly<Record<"nw" | "ne" | "sw" | "se", string>> = {
+    nw: "border-t-2 border-l-2 rounded-tl-[5px]",
+    ne: "border-t-2 border-r-2 rounded-tr-[5px]",
+    sw: "border-b-2 border-l-2 rounded-bl-[5px]",
+    se: "border-b-2 border-r-2 rounded-br-[5px]",
+  };
+  return `${active} size-2.5 border-control ${cornerBorders[dir]} group-hover/wresize:border-brand group-focus-visible/wresize:border-brand group-data-[dragging=true]/wresize:border-brand`;
+};
+
 /**
- * Interactive left/right edge drag-to-resize handle for dashboard widget cards.
- * Dragging either edge outward expands the card across both columns; dragging
- * inward shrinks it back to half width (double-click or Enter also toggles).
+ * Mounts all 8 directional drag-to-resize handles (top, right, bottom, left,
+ * and all 4 corners) around a dashboard widget card.
  */
-export const CardEdgeResizeHandle = <Msg>(
+export const WidgetResizeHandles = <Msg>(
   h: Html.H<Msg>,
   options: {
-    readonly side: "left" | "right";
-    readonly expanded: boolean;
-    readonly label: string;
-    readonly threshold?: number | undefined;
-    readonly onSnap: (event: { readonly expanded: boolean }) => Msg;
+    readonly colSpan: WidgetColSpan;
+    readonly rowSpan: WidgetRowSpan;
+    readonly labelFor: (dir: WidgetResizeDirection) => string;
+    readonly onResize: (event: {
+      readonly colSpan: WidgetColSpan;
+      readonly rowSpan: WidgetRowSpan;
+      readonly commit: boolean;
+    }) => Msg;
   },
 ) => {
-  ensureCardEdgeResizeRegistered();
-  return CardEdgeResizeSurface(h)
-    .attrs({
-      role: "separator",
-      "aria-orientation": "vertical",
-      "aria-label": options.label,
-      "aria-valuenow": options.expanded ? "2" : "1",
-      "aria-valuemin": "1",
-      "aria-valuemax": "2",
-      tabindex: "0",
-    })
-    .side(options.side)
-    .expanded(options.expanded)
-    .threshold(options.threshold ?? 48)
-    .class(
-      cn(
-        "group/edge absolute top-2 bottom-2 z-20 hidden w-2.5 cursor-ew-resize touch-none " +
-          "desktop:flex items-center justify-center select-none focus-visible:outline-none",
-        options.side === "left" ? "-left-1" : "-right-1",
-      ),
-    )
-    .on("peal-edge-snap", options.onSnap)
-    .children(
-      h.span
-        .attr("aria-hidden", "true")
-        .class(
-          "h-8 w-[3px] rounded-full bg-control opacity-0 transition-[background-color,height,opacity] " +
-            "duration-150 ease-[var(--peal-ease-out)] " +
-            "group-hover/edge:opacity-80 group-focus-visible/edge:h-10 group-focus-visible/edge:bg-brand group-focus-visible/edge:opacity-100 " +
-            "group-data-[dragging=true]/edge:h-12 group-data-[dragging=true]/edge:bg-brand group-data-[dragging=true]/edge:opacity-100",
-        ),
-    );
+  ensureWidgetResizeRegistered();
+  return ALL_WIDGET_DIRECTIONS.map((dir) => {
+    const keyboardPrimary = dir === "e" || dir === "s";
+    const vertical = dir === "n" || dir === "s";
+    return WidgetResizeSurface(h)
+      .key(`wresize-${dir}`)
+      .attrs({
+        "data-resize-dir": dir,
+        "aria-label": options.labelFor(dir),
+        ...(keyboardPrimary
+          ? {
+              role: "separator",
+              "aria-orientation": vertical ? "horizontal" : "vertical",
+              "aria-valuenow": String(vertical ? options.rowSpan : options.colSpan),
+              "aria-valuemin": String(vertical ? 1 : 3),
+              "aria-valuemax": String(vertical ? 4 : 12),
+              tabindex: "0",
+            }
+          : { tabindex: "-1" }),
+      })
+      .direction(dir)
+      .colSpan(options.colSpan)
+      .rowSpan(options.rowSpan)
+      .stepX(64)
+      .stepY(68)
+      .class(widgetHandleClasses(dir))
+      .on("peal-widget-resize", options.onResize)
+      .children(h.span.attr("aria-hidden", "true").class(widgetHandleIndicatorClasses(dir)));
+  });
 };

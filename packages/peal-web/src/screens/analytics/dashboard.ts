@@ -2,14 +2,33 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { Command } from "effect/ui";
+import { Platform as AnalyticsPlatform } from "peal-domain-analytics/Platform";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { t } from "#lib/i18n";
+import {
+  type WidgetColSpan,
+  WidgetColSpanSchema,
+  type WidgetRowSpan,
+  WidgetRowSpanSchema,
+} from "#ui/resize-handle";
 
-export const AnalyticsChartKindSchema = Schema.Literals(["area", "bar-horizontal", "bar-vertical"]);
+export const AnalyticsChartKindSchema = Schema.Literals([
+  "kpi",
+  "area",
+  "bar-horizontal",
+  "bar-vertical",
+  "table",
+]);
 export type AnalyticsChartKind = typeof AnalyticsChartKindSchema.Type;
 
-export const AnalyticsChartDimensionSchema = Schema.Literals(["daily", "channel", "post"]);
+export const AnalyticsChartDimensionSchema = Schema.Literals([
+  "kpi",
+  "daily",
+  "channel",
+  "post",
+  "short-links",
+]);
 export type AnalyticsChartDimension = typeof AnalyticsChartDimensionSchema.Type;
 
 export const AnalyticsChartMetricSchema = Schema.Literals([
@@ -18,12 +37,10 @@ export const AnalyticsChartMetricSchema = Schema.Literals([
   "followers",
   "impressions",
   "engagement",
+  "engagement-rate",
   "posts",
 ]);
 export type AnalyticsChartMetric = typeof AnalyticsChartMetricSchema.Type;
-
-export const AnalyticsWidgetSpanSchema = Schema.Literals(["half", "full"]);
-export type AnalyticsWidgetSpan = typeof AnalyticsWidgetSpanSchema.Type;
 
 export const AnalyticsWidgetSchema = Schema.Struct({
   id: Schema.String,
@@ -31,8 +48,10 @@ export const AnalyticsWidgetSchema = Schema.Struct({
   kind: AnalyticsChartKindSchema,
   dimension: AnalyticsChartDimensionSchema,
   metric: AnalyticsChartMetricSchema,
-  span: AnalyticsWidgetSpanSchema,
+  colSpan: WidgetColSpanSchema,
+  rowSpan: WidgetRowSpanSchema,
   channelId: Schema.NullOr(SocialAccountId),
+  platform: Schema.NullOr(AnalyticsPlatform),
 });
 export type AnalyticsWidget = typeof AnalyticsWidgetSchema.Type;
 
@@ -49,18 +68,65 @@ export interface ChartPresetSpec {
   readonly kind: AnalyticsChartKind;
   readonly dimension: AnalyticsChartDimension;
   readonly metric: AnalyticsChartMetric;
-  readonly span: AnalyticsWidgetSpan;
+  readonly colSpan: WidgetColSpan;
+  readonly rowSpan: WidgetRowSpan;
 }
 
 export const defaultDashboardWidgets = (): ReadonlyArray<AnalyticsWidget> => [
+  {
+    id: "default-kpi-impressions",
+    title: t("analytics.kpi.impressions"),
+    kind: "kpi",
+    dimension: "kpi",
+    metric: "impressions",
+    colSpan: 3,
+    rowSpan: 1,
+    channelId: null,
+    platform: null,
+  },
+  {
+    id: "default-kpi-reach",
+    title: t("analytics.kpi.reach"),
+    kind: "kpi",
+    dimension: "kpi",
+    metric: "reach",
+    colSpan: 3,
+    rowSpan: 1,
+    channelId: null,
+    platform: null,
+  },
+  {
+    id: "default-kpi-engagement",
+    title: t("analytics.kpi.engagement"),
+    kind: "kpi",
+    dimension: "kpi",
+    metric: "engagement",
+    colSpan: 3,
+    rowSpan: 1,
+    channelId: null,
+    platform: null,
+  },
+  {
+    id: "default-kpi-rate",
+    title: t("analytics.kpi.engagementRate"),
+    kind: "kpi",
+    dimension: "kpi",
+    metric: "engagement-rate",
+    colSpan: 3,
+    rowSpan: 1,
+    channelId: null,
+    platform: null,
+  },
   {
     id: "default-daily-views",
     title: t("analytics.widget.dailyViews"),
     kind: "area",
     dimension: "daily",
     metric: "views",
-    span: "full",
+    colSpan: 12,
+    rowSpan: 2,
     channelId: null,
+    platform: null,
   },
   {
     id: "default-channel-impressions",
@@ -68,8 +134,10 @@ export const defaultDashboardWidgets = (): ReadonlyArray<AnalyticsWidget> => [
     kind: "bar-horizontal",
     dimension: "channel",
     metric: "impressions",
-    span: "half",
+    colSpan: 6,
+    rowSpan: 2,
     channelId: null,
+    platform: null,
   },
   {
     id: "default-channel-engagement",
@@ -77,19 +145,91 @@ export const defaultDashboardWidgets = (): ReadonlyArray<AnalyticsWidget> => [
     kind: "bar-horizontal",
     dimension: "channel",
     metric: "engagement",
-    span: "half",
+    colSpan: 6,
+    rowSpan: 2,
     channelId: null,
+    platform: null,
+  },
+  {
+    id: "default-channel-breakdown",
+    title: t("analytics.widget.channelBreakdown"),
+    kind: "table",
+    dimension: "channel",
+    metric: "impressions",
+    colSpan: 12,
+    rowSpan: 2,
+    channelId: null,
+    platform: null,
+  },
+  {
+    id: "default-published-posts",
+    title: t("analytics.widget.publishedPosts"),
+    kind: "table",
+    dimension: "post",
+    metric: "impressions",
+    colSpan: 12,
+    rowSpan: 2,
+    channelId: null,
+    platform: null,
+  },
+  {
+    id: "default-short-links",
+    title: t("analytics.widget.shortLinks"),
+    kind: "table",
+    dimension: "short-links",
+    metric: "posts",
+    colSpan: 12,
+    rowSpan: 2,
+    channelId: null,
+    platform: null,
   },
 ];
 
 export const chartPresets = (): ReadonlyArray<ChartPresetSpec> => [
+  {
+    presetId: "kpi-posts",
+    title: t("analytics.kpi.posts"),
+    kind: "kpi",
+    dimension: "kpi",
+    metric: "posts",
+    colSpan: 3,
+    rowSpan: 1,
+  },
+  {
+    presetId: "kpi-impressions",
+    title: t("analytics.kpi.impressions"),
+    kind: "kpi",
+    dimension: "kpi",
+    metric: "impressions",
+    colSpan: 3,
+    rowSpan: 1,
+  },
+  {
+    presetId: "kpi-reach",
+    title: t("analytics.kpi.reach"),
+    kind: "kpi",
+    dimension: "kpi",
+    metric: "reach",
+    colSpan: 3,
+    rowSpan: 1,
+  },
+  {
+    presetId: "kpi-engagement",
+    title: t("analytics.kpi.engagement"),
+    kind: "kpi",
+    dimension: "kpi",
+    metric: "engagement",
+    colSpan: 3,
+    rowSpan: 1,
+  },
   {
     presetId: "daily-views",
     title: t("analytics.widget.dailyViews"),
     kind: "area",
     dimension: "daily",
     metric: "views",
-    span: "full",
+    colSpan: 12,
+    rowSpan: 2,
   },
   {
     presetId: "daily-reach",
@@ -97,7 +237,8 @@ export const chartPresets = (): ReadonlyArray<ChartPresetSpec> => [
     kind: "area",
     dimension: "daily",
     metric: "reach",
-    span: "half",
+    colSpan: 6,
+    rowSpan: 2,
   },
   {
     presetId: "follower-growth",
@@ -105,15 +246,8 @@ export const chartPresets = (): ReadonlyArray<ChartPresetSpec> => [
     kind: "area",
     dimension: "daily",
     metric: "followers",
-    span: "half",
-  },
-  {
-    presetId: "daily-views-bars",
-    title: t("analytics.widget.dailyViewsBars"),
-    kind: "bar-vertical",
-    dimension: "daily",
-    metric: "views",
-    span: "half",
+    colSpan: 6,
+    rowSpan: 2,
   },
   {
     presetId: "channel-impressions",
@@ -121,7 +255,8 @@ export const chartPresets = (): ReadonlyArray<ChartPresetSpec> => [
     kind: "bar-horizontal",
     dimension: "channel",
     metric: "impressions",
-    span: "half",
+    colSpan: 6,
+    rowSpan: 2,
   },
   {
     presetId: "channel-engagement",
@@ -129,15 +264,26 @@ export const chartPresets = (): ReadonlyArray<ChartPresetSpec> => [
     kind: "bar-horizontal",
     dimension: "channel",
     metric: "engagement",
-    span: "half",
+    colSpan: 6,
+    rowSpan: 2,
   },
   {
-    presetId: "channel-followers",
-    title: t("analytics.widget.channelFollowers"),
-    kind: "bar-horizontal",
+    presetId: "channel-breakdown",
+    title: t("analytics.widget.channelBreakdown"),
+    kind: "table",
     dimension: "channel",
-    metric: "followers",
-    span: "half",
+    metric: "impressions",
+    colSpan: 12,
+    rowSpan: 2,
+  },
+  {
+    presetId: "published-posts",
+    title: t("analytics.widget.publishedPosts"),
+    kind: "table",
+    dimension: "post",
+    metric: "impressions",
+    colSpan: 12,
+    rowSpan: 2,
   },
   {
     presetId: "top-posts-impressions",
@@ -145,42 +291,73 @@ export const chartPresets = (): ReadonlyArray<ChartPresetSpec> => [
     kind: "bar-horizontal",
     dimension: "post",
     metric: "impressions",
-    span: "half",
+    colSpan: 6,
+    rowSpan: 2,
   },
   {
-    presetId: "top-posts-engagement",
-    title: t("analytics.widget.topPostsEngagement"),
-    kind: "bar-horizontal",
-    dimension: "post",
-    metric: "engagement",
-    span: "half",
+    presetId: "short-links",
+    title: t("analytics.widget.shortLinks"),
+    kind: "table",
+    dimension: "short-links",
+    metric: "posts",
+    colSpan: 12,
+    rowSpan: 2,
   },
 ];
 
 export const validMetricsForDimension = (
   dimension: AnalyticsChartDimension,
 ): ReadonlyArray<AnalyticsChartMetric> => {
+  if (dimension === "kpi") {
+    return ["impressions", "reach", "engagement", "engagement-rate", "posts"];
+  }
   if (dimension === "daily") {
     return ["views", "reach", "followers"];
   }
   if (dimension === "channel") {
     return ["impressions", "engagement", "followers", "posts"];
   }
-  return ["impressions", "engagement"];
+  if (dimension === "post") {
+    return ["impressions", "engagement", "engagement-rate"];
+  }
+  return ["posts"];
 };
 
 export const validKindsForDimension = (
   dimension: AnalyticsChartDimension,
-): ReadonlyArray<AnalyticsChartKind> =>
-  dimension === "daily" ? ["area", "bar-vertical"] : ["bar-horizontal", "bar-vertical"];
+): ReadonlyArray<AnalyticsChartKind> => {
+  if (dimension === "kpi") {
+    return ["kpi"];
+  }
+  if (dimension === "daily") {
+    return ["area", "bar-vertical"];
+  }
+  if (dimension === "short-links") {
+    return ["table"];
+  }
+  return ["bar-horizontal", "bar-vertical", "table"];
+};
+
+export const defaultRowSpanForKind = (kind: AnalyticsChartKind): WidgetRowSpan =>
+  kind === "kpi" ? 1 : 2;
 
 export const defaultTitleForChart = (
   dimension: AnalyticsChartDimension,
   metric: AnalyticsChartMetric,
+  kind?: AnalyticsChartKind,
 ): string => {
-  const match = chartPresets().find((p) => p.dimension === dimension && p.metric === metric);
+  const match = chartPresets().find(
+    (p) =>
+      p.dimension === dimension && p.metric === metric && (kind === undefined || p.kind === kind),
+  );
   if (match !== undefined) {
     return match.title;
+  }
+  if (dimension === "kpi") {
+    return metricLabelOf(metric);
+  }
+  if (dimension === "short-links") {
+    return t("analytics.widget.shortLinks");
   }
   return `${metricLabelOf(metric)} · ${dimensionLabelOf(dimension)}`;
 };
@@ -192,6 +369,7 @@ export const metricLabelOf = (metric: AnalyticsChartMetric): string => {
     followers: t("analytics.dialog.metricFollowers"),
     impressions: t("analytics.dialog.metricImpressions"),
     engagement: t("analytics.dialog.metricEngagement"),
+    "engagement-rate": t("analytics.dialog.metricEngagementRate"),
     posts: t("analytics.dialog.metricPosts"),
   };
   return labels[metric];
@@ -199,20 +377,35 @@ export const metricLabelOf = (metric: AnalyticsChartMetric): string => {
 
 export const dimensionLabelOf = (dimension: AnalyticsChartDimension): string => {
   const labels: Readonly<Record<AnalyticsChartDimension, string>> = {
+    kpi: t("analytics.dialog.dimKpi"),
     daily: t("analytics.dialog.dimDaily"),
     channel: t("analytics.dialog.dimChannel"),
     post: t("analytics.dialog.dimPost"),
+    "short-links": t("analytics.dialog.dimShortLinks"),
   };
   return labels[dimension];
 };
 
 export const kindLabelOf = (kind: AnalyticsChartKind): string => {
   const labels: Readonly<Record<AnalyticsChartKind, string>> = {
+    kpi: t("analytics.dialog.kindKpi"),
     area: t("analytics.dialog.kindArea"),
     "bar-horizontal": t("analytics.dialog.kindBarHorizontal"),
     "bar-vertical": t("analytics.dialog.kindBarVertical"),
+    table: t("analytics.dialog.kindTable"),
   };
   return labels[kind];
+};
+
+export const colSpanLabelOf = (colSpan: WidgetColSpan): string => {
+  const labels: Readonly<Record<WidgetColSpan, string>> = {
+    3: t("analytics.dialog.widthQuarter"),
+    4: t("analytics.dialog.widthThird"),
+    6: t("analytics.dialog.widthHalf"),
+    8: t("analytics.dialog.widthTwoThirds"),
+    12: t("analytics.dialog.widthFull"),
+  };
+  return labels[colSpan];
 };
 
 export const metricColorOf = (metric: AnalyticsChartMetric): string => {
@@ -222,7 +415,7 @@ export const metricColorOf = (metric: AnalyticsChartMetric): string => {
   if (metric === "followers") {
     return "var(--peal-info)";
   }
-  if (metric === "engagement") {
+  if (metric === "engagement" || metric === "engagement-rate") {
     return "var(--peal-warning)";
   }
   return "var(--peal-accent)";
@@ -272,17 +465,20 @@ export const isDefaultDashboard = (widgets: ReadonlyArray<AnalyticsWidget>): boo
     return (
       def !== undefined &&
       w.id === def.id &&
+      w.title === def.title &&
       w.kind === def.kind &&
       w.dimension === def.dimension &&
       w.metric === def.metric &&
-      w.span === def.span &&
-      w.channelId === def.channelId
+      w.colSpan === def.colSpan &&
+      w.rowSpan === def.rowSpan &&
+      w.channelId === def.channelId &&
+      w.platform === def.platform
     );
   });
 };
 
 const storageKeyOf = (workspaceId: WorkspaceId): string =>
-  `peal.analytics.dashboard.${workspaceId}`;
+  `peal.analytics.dashboard.v2.${workspaceId}`;
 
 export const readStoredDashboard = (workspaceId: WorkspaceId): ReadonlyArray<AnalyticsWidget> => {
   try {

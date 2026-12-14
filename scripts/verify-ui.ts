@@ -59,11 +59,6 @@ const DEFAULT_ROUTES: readonly RouteCheck[] = [
   { id: "media", path: "/north-studio/media", checkMobile: false },
   { id: "inbox", path: "/north-studio/inbox", checkMobile: false },
   { id: "analytics", path: "/north-studio/analytics", checkMobile: true },
-  {
-    id: "analytics-short-links",
-    path: "/north-studio/analytics?view=short-links",
-    checkMobile: false,
-  },
   { id: "settings-general", path: "/north-studio/settings", checkMobile: true },
   {
     id: "settings-publishing",
@@ -974,26 +969,38 @@ const runLayer2AnalyticsAndShortLinks = async (
       const hasDisplayBtn = document.querySelector('button[aria-label="Display"]') !== null;
       const noStandaloneRangeBtn = document.querySelector('button[aria-label="Date range"]') === null;
       const noHeaderBell = document.querySelector('main header button[aria-label*="notification"]') === null;
-      const addChartBtn = document.querySelector('button[aria-label="New chart"]');
+      const noShortLinksDefaultSwitch = document.querySelector('button[role="switch"][aria-label*="Shorten"]') === null;
+      const addWidgetBtn = document.querySelector('button[aria-label="New widget"]');
       const draggableCards = document.querySelectorAll('[draggable="true"]').length;
-      const edgeHandles = document.querySelectorAll('peal-card-edge-resize').length;
+      const resizeHandles = document.querySelectorAll('peal-widget-resize').length;
+      const resizeDirs = new Set([...document.querySelectorAll('peal-widget-resize')].map((el) => el.getAttribute('data-resize-dir')));
       const areaSvg = document.querySelector('svg[role="img"][aria-label*="Views"]');
       const areaPathCount = areaSvg ? areaSvg.querySelectorAll('path[d]').length : 0;
       const sparklineCount = document.querySelectorAll('svg[aria-hidden="true"][viewBox="0 0 68 26"]').length;
-      const channelBar = document.querySelector('[role="img"][aria-label="Impressions by channel"]');
+      const channelBar = document.querySelector('[role="img"][aria-label="Impressions by account"]');
       // Verify Display popover has no Grid/Stack layout switcher
       document.querySelector('button[aria-label="Display"]')?.click();
       await wait(180);
       const displayHasLayoutTabs = document.querySelector('[role="tablist"][aria-label="Layout"]') !== null;
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       await wait(140);
-      // Verify Date range lives inside Filter popover
+      // Verify Date (with 6 months, 1 year, Custom range), Platform, Account live inside Filter popover
       document.querySelector('button[aria-label="Filter"]')?.click();
       await wait(180);
-      const filterHasDateRange = [...document.querySelectorAll('button')].some((b) => b.textContent?.trim().startsWith('Date range'));
+      const facetBtns = [...document.querySelectorAll('button')];
+      const dateFacetBtn = facetBtns.find((b) => b.textContent?.trim().startsWith('Date'));
+      const hasPlatformFacet = facetBtns.some((b) => b.textContent?.trim().startsWith('Platform'));
+      const hasAccountFacet = facetBtns.some((b) => b.textContent?.trim().startsWith('Account'));
+      dateFacetBtn?.click();
+      await wait(160);
+      const checkboxes = [...document.querySelectorAll('[role="checkbox"]')];
+      const has6mAnd1y =
+        checkboxes.some((c) => c.textContent?.includes('6 months')) &&
+        checkboxes.some((c) => c.textContent?.includes('1 year'));
+      const hasDateInputs = document.querySelectorAll('input[type="date"]').length === 2;
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       await wait(140);
-      // Switch daily metric Views -> Reach -> Views via per-widget Filter button (same pattern as top Filter)
+      // Switch daily metric Views -> Reach -> Views via per-widget Filter button
       const widgetFilterBtn = document.querySelector('button[aria-label="Filter Daily views"]');
       widgetFilterBtn?.click();
       await wait(180);
@@ -1009,8 +1016,8 @@ const runLayer2AnalyticsAndShortLinks = async (
       await wait(140);
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       await wait(140);
-      // Add chart via "+ New chart", then delete it via triple-dots menu
-      addChartBtn?.click();
+      // Add widget via "+ New widget", then delete it via triple-dots menu
+      addWidgetBtn?.click();
       await wait(240);
       const presetBtn = [...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent?.includes('Follower growth'));
       presetBtn?.click();
@@ -1024,61 +1031,7 @@ const runLayer2AnalyticsAndShortLinks = async (
       deleteItem?.click();
       await wait(200);
       const afterRemoveCards = document.querySelectorAll('[draggable="true"]').length;
-      return {
-        hasShellHeader: hasFilterBtn && hasDisplayBtn && noStandaloneRangeBtn && noHeaderBell && addChartBtn !== null,
-        gridOnlyDisplay: !displayHasLayoutTabs,
-        filterHasDateRange,
-        draggableCards,
-        edgeHandles,
-        hasArea: areaSvg !== null && areaPathCount >= 2,
-        sparklineCount,
-        hasChannelCompare: channelBar !== null,
-        switchedReach: reachSvg !== null,
-        addedAndRemovedChart: hasRenameItem && afterAddCards === draggableCards + 1 && afterRemoveCards === draggableCards,
-      };
-    }`
-  );
-
-  const analyticsRes = parseEval(
-    analyticsRaw,
-    Schema.Struct({
-      hasShellHeader: Schema.Boolean,
-      gridOnlyDisplay: Schema.Boolean,
-      filterHasDateRange: Schema.Boolean,
-      draggableCards: Schema.Finite,
-      edgeHandles: Schema.Finite,
-      hasArea: Schema.Boolean,
-      sparklineCount: Schema.Finite,
-      hasChannelCompare: Schema.Boolean,
-      switchedReach: Schema.Boolean,
-      addedAndRemovedChart: Schema.Boolean,
-    })
-  );
-
-  assertContract(
-    "L2:analytics-svg-charts-and-metrics",
-    analyticsRes !== null &&
-      analyticsRes.hasShellHeader &&
-      analyticsRes.gridOnlyDisplay &&
-      analyticsRes.filterHasDateRange &&
-      analyticsRes.draggableCards >= 3 &&
-      analyticsRes.edgeHandles >= 6 &&
-      analyticsRes.hasArea &&
-      analyticsRes.sparklineCount >= 2 &&
-      analyticsRes.hasChannelCompare &&
-      analyticsRes.switchedReach &&
-      analyticsRes.addedAndRemovedChart,
-    analyticsRaw
-  );
-
-  const shortLinksRaw = evalPage(
-    pageId,
-    `async () => {
-      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-      const tabBtn = [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Short links');
-      tabBtn?.click();
-      await wait(550);
-      const hasTopBars = document.querySelector('[role="img"][aria-label="Top short links by clicks"]') !== null;
+      // Open Short links widget row clicks inspector right on the unified canvas
       const linkBtn = [...document.querySelectorAll('button')].find((b) => b.textContent?.includes('/l/Lnch42a'));
       linkBtn?.click();
       await wait(450);
@@ -1088,26 +1041,53 @@ const runLayer2AnalyticsAndShortLinks = async (
       closeBtn?.click();
       await wait(180);
       return {
-        hasTopBars,
-        openedInspector: clicksSvg !== null && barRects >= 3,
+        hasShellHeader: hasFilterBtn && hasDisplayBtn && noStandaloneRangeBtn && noHeaderBell && noShortLinksDefaultSwitch && addWidgetBtn !== null,
+        gridOnlyDisplay: !displayHasLayoutTabs,
+        filterHasDatePlatformAccount: dateFacetBtn !== undefined && hasPlatformFacet && hasAccountFacet && has6mAnd1y && hasDateInputs,
+        draggableCards,
+        allEightResizeDirections: resizeHandles === draggableCards * 8 && resizeDirs.size === 8,
+        hasArea: areaSvg !== null && areaPathCount >= 2,
+        sparklineCount,
+        hasChannelCompare: channelBar !== null,
+        switchedReach: reachSvg !== null,
+        addedAndRemovedWidget: hasRenameItem && afterAddCards === draggableCards + 1 && afterRemoveCards === draggableCards,
+        openedShortLinksInspector: clicksSvg !== null && barRects >= 3,
       };
     }`
   );
 
-  const shortLinksRes = parseEval(
-    shortLinksRaw,
+  const analyticsRes = parseEval(
+    analyticsRaw,
     Schema.Struct({
-      hasTopBars: Schema.Boolean,
-      openedInspector: Schema.Boolean,
+      hasShellHeader: Schema.Boolean,
+      gridOnlyDisplay: Schema.Boolean,
+      filterHasDatePlatformAccount: Schema.Boolean,
+      draggableCards: Schema.Finite,
+      allEightResizeDirections: Schema.Boolean,
+      hasArea: Schema.Boolean,
+      sparklineCount: Schema.Finite,
+      hasChannelCompare: Schema.Boolean,
+      switchedReach: Schema.Boolean,
+      addedAndRemovedWidget: Schema.Boolean,
+      openedShortLinksInspector: Schema.Boolean,
     })
   );
 
   assertContract(
-    "L2:analytics-short-links-tab-and-clicks-inspector",
-    shortLinksRes !== null &&
-      shortLinksRes.hasTopBars &&
-      shortLinksRes.openedInspector,
-    shortLinksRaw
+    "L2:analytics-svg-charts-and-metrics",
+    analyticsRes !== null &&
+      analyticsRes.hasShellHeader &&
+      analyticsRes.gridOnlyDisplay &&
+      analyticsRes.filterHasDatePlatformAccount &&
+      analyticsRes.draggableCards >= 9 &&
+      analyticsRes.allEightResizeDirections &&
+      analyticsRes.hasArea &&
+      analyticsRes.sparklineCount >= 2 &&
+      analyticsRes.hasChannelCompare &&
+      analyticsRes.switchedReach &&
+      analyticsRes.addedAndRemovedWidget &&
+      analyticsRes.openedShortLinksInspector,
+    analyticsRaw
   );
 };
 

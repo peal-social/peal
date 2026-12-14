@@ -13,7 +13,6 @@ import type { ListedLink } from "peal-domain-short-links/Clicks/LinkIndex";
 import { ShortCode } from "peal-domain-short-links/Link/Link.id";
 import type { Entry as RosterEntry } from "peal-domain-social-accounts/Account/Roster.view";
 import { AuthMessage, AuthProvider } from "#auth/AuthProvider";
-import { SplitInspector } from "#collection/SplitInspector";
 import { cn } from "#lib/cn";
 import { t } from "#lib/i18n";
 import { icon } from "#lib/icons";
@@ -23,17 +22,13 @@ import { ShortLinksUI } from "#sync/domain";
 import {
   DenialTagSchema,
   extractInfiniteQueryDenialTag,
-  extractQueryDenialTag,
   isRejectionQueryCause,
 } from "#sync/refusals";
 import { Badge, BadgeDot } from "#ui/badge";
 import { Button } from "#ui/button";
 import { Card } from "#ui/card";
 import { BarChart, type ChartBarItem } from "#ui/chart";
-import { Empty } from "#ui/empty";
-import { EmptyAnalyticsIllustration } from "#ui/empty-illustrations";
 import { AlertBanner } from "#ui/feedback";
-import { Switch } from "#ui/switch";
 import {
   Table,
   TableBody,
@@ -43,7 +38,7 @@ import {
   TableHeader,
   TableRow,
 } from "#ui/table";
-import { ToastProvider, toastError, toastSuccess } from "#ui/toast";
+import { ToastProvider, toastSuccess } from "#ui/toast";
 import { shortLinkFullUrl, shortLinkPath } from "./shared.ts";
 
 const CopyShortLinkCommand = Command.make(
@@ -64,6 +59,15 @@ const CopyShortLinkCommand = Command.make(
     }),
 );
 
+export const SelectedShortLinkSchema = Schema.Struct({
+  code: ShortCode,
+  socialAccountId: SocialAccountId,
+  destination: Schema.String,
+  createdAtMs: Schema.Finite,
+  disabled: Schema.Boolean,
+});
+export type SelectedShortLink = typeof SelectedShortLinkSchema.Type;
+
 const ClicksInspectorProps = Schema.Struct({
   code: ShortCode,
   channelLabel: Schema.String,
@@ -78,7 +82,11 @@ const ClicksInspectorMsg = UiSchema.TaggedEnum({
   Copied: {},
 });
 
-const ShortLinkClicksInspector = Html.component({
+/**
+ * Right-pane click inspector rendered inside `SplitInspector` when a user
+ * selects a tracked short link inside the Short links analytics widget.
+ */
+export const ShortLinkClicksInspector = Html.component({
   name: "ShortLinkClicksInspector",
   restore: false,
   props: ClicksInspectorProps,
@@ -217,29 +225,36 @@ const RosterSummarySchema = Schema.Struct({
   color: Schema.String,
 });
 
-const ShortLinksTabProps = Schema.Struct({
+export type RosterSummary = typeof RosterSummarySchema.Type;
+
+export const buildRosterSummaryMap = (roster: Readonly<Record<string, RosterEntry>>) => {
+  const out: Record<string, RosterSummary> = {};
+  for (const id of Object.keys(roster)) {
+    const summary = channelSummaryOf(id, roster);
+    out[id] = { label: summary.label, color: summary.color };
+  }
+  return out;
+};
+
+const ShortLinksWidgetProps = Schema.Struct({
   workspaceId: WorkspaceId,
   from: CalendarDay,
   to: CalendarDay,
   selectedAccountId: Schema.NullOr(SocialAccountId),
+  selectedCode: Schema.NullOr(ShortCode),
   rosterMap: Schema.Record(Schema.String, RosterSummarySchema),
 });
 
-const ShortLinksTabModel = Schema.Struct({
-  selectedCode: Schema.NullOr(ShortCode),
+const ShortLinksWidgetModel = Schema.Struct({
   copiedCode: Schema.NullOr(ShortCode),
-  savingDefault: Schema.Boolean,
   errorBanner: Schema.NullOr(Schema.String),
   handledDenial: Schema.NullOr(DenialTagSchema),
 });
 
-const ShortLinksTabMsg = UiSchema.TaggedEnum({
-  SelectedLink: { code: Schema.NullOr(ShortCode) },
+const ShortLinksWidgetMsg = UiSchema.TaggedEnum({
+  SelectLink: { link: SelectedShortLinkSchema },
   CopyLink: { code: ShortCode },
   CopiedLink: { code: ShortCode },
-  ToggledDefault: { byDefault: Schema.Boolean },
-  DefaultSaved: { byDefault: Schema.Boolean },
-  DefaultFailed: { message: Schema.String },
   LoadMore: {},
   DetectedDenial: { tag: DenialTagSchema },
   PermissionDenied: {},
@@ -247,14 +262,15 @@ const ShortLinksTabMsg = UiSchema.TaggedEnum({
   DismissedError: {},
 });
 
-const ShortLinksTabEvents = UiSchema.TaggedEnum({
+const ShortLinksWidgetEvents = UiSchema.TaggedEnum({
+  SelectedLink: { link: SelectedShortLinkSchema },
   WorkspaceRevoked: { workspaceId: WorkspaceId },
 });
 
 const renderShortLinkRow = (
-  h: Html.H<typeof ShortLinksTabMsg.Type>,
+  h: Html.H<typeof ShortLinksWidgetMsg.Type>,
   link: ListedLink,
-  rosterMap: Readonly<Record<string, { readonly label: string; readonly color: string }>>,
+  rosterMap: Readonly<Record<string, RosterSummary>>,
   selectedCode: ShortCode | null,
   copiedCode: ShortCode | null,
 ) => {
@@ -265,6 +281,7 @@ const renderShortLinkRow = (
   const safeDest = webAddress(link.destination);
   const selected = selectedCode === link.code;
   const copied = copiedCode === link.code;
+  const createdAtMs = DateTime.toEpochMillis(link.createdAt);
 
   return TableRow(h, {
     class: cn(selected && "bg-surface-active"),
@@ -283,7 +300,18 @@ const renderShortLinkRow = (
                 "font-mono text-xs font-medium text-ink-primary transition-colors duration-120 " +
                 "hover:bg-surface-hover",
             )
-            .on("click", ShortLinksTabMsg.SelectedLink({ code: link.code }))
+            .on(
+              "click",
+              ShortLinksWidgetMsg.SelectLink({
+                link: {
+                  code: link.code,
+                  socialAccountId: link.socialAccountId,
+                  destination: link.destination,
+                  createdAtMs,
+                  disabled: link.disabled,
+                },
+              }),
+            )
             .children(
               icon(h, Link2, { class: "size-3.5 shrink-0 text-ink-tertiary" }),
               shortLinkPath(link.code),
@@ -320,13 +348,13 @@ const renderShortLinkRow = (
         link.clicks.toLocaleString("en-US"),
       ),
       TableCell(h, { class: "px-2 text-xs text-ink-secondary tabular-nums" }).children(
-        formatShortDate(DateTime.toEpochMillis(link.createdAt)),
+        formatShortDate(createdAtMs),
       ),
       TableCell(h, { class: "pr-0 pl-2 text-right" }).children(
         Button(h, {
           variant: "pill-ghost",
           size: "icon-xs",
-          onPress: ShortLinksTabMsg.CopyLink({ code: link.code }),
+          onPress: ShortLinksWidgetMsg.CopyLink({ code: link.code }),
         })
           .attr("aria-label", t("analytics.shortLinks.copy"))
           .children(icon(h, copied ? Check : Copy, { class: "size-3.5" })),
@@ -334,28 +362,18 @@ const renderShortLinkRow = (
     );
 };
 
-export type RosterSummary = typeof RosterSummarySchema.Type;
-
-export const buildRosterSummaryMap = (roster: Readonly<Record<string, RosterEntry>>) => {
-  const out: Record<string, RosterSummary> = {};
-  for (const id of Object.keys(roster)) {
-    const summary = channelSummaryOf(id, roster);
-    out[id] = { label: summary.label, color: summary.color };
-  }
-  return out;
-};
-
 /**
- * Live Short Links sub-tab inside Analytics backed by `ShortLinksUI.List`,
- * `ShortLinksUI.Default`, `ShortLinksUI.ChooseDefault`, and `ShortLinksUI.Clicks`.
+ * Self-contained Short Links widget body mounted inside the shared Analytics
+ * `ChartWidgetCard` shell. Selecting a row opens `ShortLinkClicksInspector` in
+ * the screen's `SplitInspector`. Workspace default shortening lives in Settings.
  */
-export const ShortLinksTab = Html.component({
-  name: "ShortLinksTab",
+export const ShortLinksWidgetBody = Html.component({
+  name: "ShortLinksWidgetBody",
   restore: false,
-  props: ShortLinksTabProps,
-  model: ShortLinksTabModel,
-  message: ShortLinksTabMsg,
-  events: ShortLinksTabEvents,
+  props: ShortLinksWidgetProps,
+  model: ShortLinksWidgetModel,
+  message: ShortLinksWidgetMsg,
+  events: ShortLinksWidgetEvents,
   queries: {
     links: {
       query: ShortLinksUI.List,
@@ -370,46 +388,31 @@ export const ShortLinksTab = Html.component({
       onChange: (result) => {
         const denial = extractInfiniteQueryDenialTag(result);
         if (denial !== null) {
-          return ShortLinksTabMsg.DetectedDenial({ tag: denial });
+          return ShortLinksWidgetMsg.DetectedDenial({ tag: denial });
         }
         if (AsyncResult.isFailure(result)) {
           if (isRejectionQueryCause(result.cause, "MissingPermission")) {
-            return ShortLinksTabMsg.PermissionDenied();
+            return ShortLinksWidgetMsg.PermissionDenied();
           }
           return undefined;
         }
-        return ShortLinksTabMsg.QueryRecovered();
-      },
-    },
-    setting: {
-      query: ShortLinksUI.Default,
-      args: ({ props }) => ({ key: props.workspaceId }),
-      restore: false,
-      onChange: (result) => {
-        if (!AsyncResult.isFailure(result)) {
-          return undefined;
-        }
-        const denial = extractQueryDenialTag(result.cause);
-        return denial === null ? undefined : ShortLinksTabMsg.DetectedDenial({ tag: denial });
+        return ShortLinksWidgetMsg.QueryRecovered();
       },
     },
   },
 }).make({
   init: () => ({
-    selectedCode: null,
     copiedCode: null,
-    savingDefault: false,
     errorBanner: null,
     handledDenial: null,
   }),
   update: {
-    SelectedLink: ($, { code }) =>
-      $.evolve({ selectedCode: $.model.selectedCode === code ? null : code }),
+    SelectLink: ($, { link }) => $.emit(ShortLinksWidgetEvents.SelectedLink({ link })),
 
     CopyLink: ($, { code }) =>
       $.run(
         CopyShortLinkCommand.make({ code }).pipe(
-          Command.map(() => ShortLinksTabMsg.CopiedLink({ code })),
+          Command.map(() => ShortLinksWidgetMsg.CopiedLink({ code })),
         ),
       ),
 
@@ -417,38 +420,6 @@ export const ShortLinksTab = Html.component({
       $.evolve({ copiedCode: code }).send(
         ToastProvider,
         toastSuccess(`short-link-copy-${code}`, t("analytics.shortLinks.copied")),
-      ),
-
-    ToggledDefault: ($, { byDefault }) =>
-      $.evolve({ savingDefault: true, errorBanner: null }).run(
-        ShortLinksUI.ChooseDefault.make({
-          input: { workspaceId: $.props.workspaceId, byDefault },
-        }).pipe(
-          Command.match({
-            onSuccess: () => ShortLinksTabMsg.DefaultSaved({ byDefault }),
-            onFailure: () =>
-              ShortLinksTabMsg.DefaultFailed({
-                message: t("analytics.shortLinks.error.toggle"),
-              }),
-          }),
-        ),
-      ),
-
-    DefaultSaved: ($, { byDefault }) =>
-      $.evolve({ savingDefault: false }).send(
-        ToastProvider,
-        toastSuccess(
-          "short-links-default",
-          byDefault
-            ? t("analytics.shortLinks.defaultEnabled")
-            : t("analytics.shortLinks.defaultDisabled"),
-        ),
-      ),
-
-    DefaultFailed: ($, { message }) =>
-      $.evolve({ savingDefault: false, errorBanner: message }).send(
-        ToastProvider,
-        toastError("short-links-default-err", message),
       ),
 
     LoadMore: ($) => $.loadMore("links"),
@@ -463,7 +434,7 @@ export const ShortLinksTab = Html.component({
       const next = $.evolve({ handledDenial: tag });
       return tag === "Unauthorized"
         ? next.send(AuthProvider, AuthMessage.SignOutRequested())
-        : next.emit(ShortLinksTabEvents.WorkspaceRevoked({ workspaceId: $.props.workspaceId }));
+        : next.emit(ShortLinksWidgetEvents.WorkspaceRevoked({ workspaceId: $.props.workspaceId }));
     },
 
     PermissionDenied: ($) => $.evolve({ errorBanner: t("analytics.error.permission") }),
@@ -476,224 +447,69 @@ export const ShortLinksTab = Html.component({
   view: (h, model) => {
     const linksRes = h.queries.links;
     const linksPage = Option.getOrUndefined(AsyncResult.value(linksRes));
-    const entries = linksPage?.items ?? [];
-    const loading = linksRes._tag === "Initial" && linksRes.waiting;
-    const failed = AsyncResult.isFailure(linksRes) && linksPage === undefined;
+    const items: ReadonlyArray<ListedLink> = linksPage?.items ?? [];
+    const hasMore = linksPage?.more._tag === "Available";
+    const loadingMore = linksPage?.more._tag === "Loading";
+    const loadingInitial = linksRes._tag === "Initial" && linksRes.waiting;
+    const loadFailed = AsyncResult.isFailure(linksRes) && linksPage === undefined;
+    const alertText =
+      model.errorBanner ?? (loadFailed ? t("analytics.shortLinks.error.load") : null);
 
-    const settingSnap = Option.getOrUndefined(AsyncResult.value(h.queries.setting));
-    const byDefault =
-      settingSnap === undefined
-        ? false
-        : Option.getOrElse(settingSnap.state, () => ({ byDefault: false })).byDefault;
-
-    const totalClicks = entries.reduce((sum, item) => sum + item.clicks, 0);
-    const alertText = model.errorBanner ?? (failed ? t("analytics.shortLinks.error.load") : null);
-    const selectedLink =
-      model.selectedCode === null
-        ? null
-        : (entries.find((item) => item.code === model.selectedCode) ?? null);
-    const selectedChannel =
-      selectedLink === null
-        ? { label: "", color: "var(--peal-accent)" }
-        : (h.props.rosterMap[selectedLink.socialAccountId] ?? {
-            label: selectedLink.socialAccountId.slice(0, 8),
-            color: "var(--peal-accent)",
-          });
-
-    const topLinkBars: ReadonlyArray<ChartBarItem> = entries
-      .filter((item) => item.clicks > 0)
-      .toSorted((a, b) => b.clicks - a.clicks)
-      .slice(0, 6)
-      .map((item) => ({
-        id: item.code,
-        label: shortLinkPath(item.code),
-        value: item.clicks,
-        color: h.props.rosterMap[item.socialAccountId]?.color ?? "var(--peal-accent)",
-        detail: item.destination,
-      }));
-
-    const renderMainContent = () => {
-      if (loading) {
-        return h.div
-          .attrs({ role: "status", "aria-live": "polite" })
-          .class("flex flex-1 items-center justify-center p-8 text-xs text-ink-tertiary")
-          .children(t("analytics.shortLinks.loading"));
-      }
-      if (entries.length === 0) {
-        return Empty(h, {
-          illustration: EmptyAnalyticsIllustration(h),
-          title: t("analytics.shortLinks.emptyTitle"),
-          description: t("analytics.shortLinks.emptyDescription"),
-        });
-      }
-
-      return h.div.class("flex flex-col gap-4").children(
-        topLinkBars.length > 0 &&
-          Card(h, { class: "flex flex-col gap-2 rounded-control p-3 shadow-none" }).children(
-            h.h2
-              .class("m-0 text-[13px] font-medium text-ink-primary")
-              .children(t("analytics.shortLinks.topLinksTitle")),
-            BarChart(h, {
-              key: "short-links-top-bars",
-              props: {
-                items: [...topLinkBars],
-                ariaLabel: t("analytics.shortLinks.topLinksLabel"),
-                valueLabel: t("analytics.shortLinks.col.clicks"),
-                emptyLabel: t("analytics.shortLinks.emptyTitle"),
-                orientation: "horizontal",
-              },
-            }),
-          ),
-        Card(h, { class: "flex flex-col gap-2 rounded-control p-3 shadow-none" }).children(
-          h.h2
-            .class("m-0 text-[13px] font-medium text-ink-primary")
-            .children(t("analytics.shortLinks.tableTitle")),
-          TableContainer(h, {
-            label: t("analytics.shortLinks.tableTitle"),
-            class: "rounded-none border-0 bg-transparent",
-          }).children(
-            Table(h, { class: "text-xs" }).children(
-              TableHeader(h).children(
-                TableRow(h, { class: "hover:bg-transparent" }).children(
-                  TableHead(h, { class: "h-7 px-0 pr-3" }).children(
-                    t("analytics.shortLinks.col.link"),
-                  ),
-                  TableHead(h, { class: "h-7 px-2" }).children(
-                    t("analytics.shortLinks.col.destination"),
-                  ),
-                  TableHead(h, { class: "h-7 px-2" }).children(
-                    t("analytics.shortLinks.col.status"),
-                  ),
-                  TableHead(h, { class: "h-7 px-2 text-right" }).children(
-                    t("analytics.shortLinks.col.clicks"),
-                  ),
-                  TableHead(h, { class: "h-7 px-2" }).children(
-                    t("analytics.shortLinks.col.created"),
-                  ),
-                  TableHead(h, { class: "h-7 pr-0 pl-2 text-right" }),
-                ),
-              ),
-              TableBody(h).children(
-                ...entries.map((link) =>
-                  renderShortLinkRow(
-                    h,
-                    link,
-                    h.props.rosterMap,
-                    model.selectedCode,
-                    model.copiedCode,
-                  ),
-                ),
-              ),
-            ),
-          ),
-          linksPage?.more._tag === "Available" &&
-            h.div.class("flex justify-center pt-1").children(
-              Button(h, {
-                variant: "secondary",
-                size: "sm",
-                onPress: ShortLinksTabMsg.LoadMore(),
-              }).children(t("analytics.shortLinks.loadMore")),
-            ),
-        ),
-      );
-    };
-
-    return h.div.class("flex min-h-0 flex-1 items-stretch overflow-hidden").children(
-      h.div
-        .class(
-          "flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-3 py-3 " +
-            "pb-[calc(5.5rem+env(safe-area-inset-bottom))] tablet:pb-6",
-        )
-        .children(
-          AlertBanner(h, {
-            key: "short-links-alert",
-            message: alertText,
-            onDismiss: model.errorBanner === null ? undefined : ShortLinksTabMsg.DismissedError(),
-          }),
-          // Summary metrics + workspace default toggle
-          Card(h, {
-            class:
-              "flex flex-row flex-wrap items-center justify-between gap-4 rounded-control bg-surface-subtle p-3 shadow-none",
-          }).children(
-            h.div
-              .class("flex items-center gap-6")
-              .children(
-                h.div
-                  .class("flex flex-col gap-0.5")
-                  .children(
-                    h.span
-                      .class("text-[11px] font-medium text-ink-tertiary")
-                      .children(t("analytics.shortLinks.activeCount")),
-                    h.span
-                      .class(
-                        "text-lg font-semibold tracking-[-0.02em] text-ink-primary tabular-nums",
-                      )
-                      .children(entries.length.toLocaleString("en-US")),
-                  ),
-                h.div
-                  .class("flex flex-col gap-0.5")
-                  .children(
-                    h.span
-                      .class("text-[11px] font-medium text-ink-tertiary")
-                      .children(t("analytics.shortLinks.totalClicks")),
-                    h.span
-                      .class(
-                        "text-lg font-semibold tracking-[-0.02em] text-ink-primary tabular-nums",
-                      )
-                      .children(totalClicks.toLocaleString("en-US")),
-                  ),
-              ),
-            h.div.class("flex items-center gap-3").children(
-              h.div
-                .class("flex flex-col")
-                .children(
-                  h.span
-                    .class("text-xs font-medium text-ink-primary")
-                    .children(t("analytics.shortLinks.defaultToggle")),
-                  h.span
-                    .class("text-[11px] text-ink-tertiary")
-                    .children(t("analytics.shortLinks.defaultDescription")),
-                ),
-              Switch(h, {
-                props: {
-                  checked: byDefault,
-                  disabled: model.savingDefault,
-                },
-                label: t("analytics.shortLinks.defaultToggle"),
-                onToggle: ({ checked }) => ShortLinksTabMsg.ToggledDefault({ byDefault: checked }),
-              }),
-            ),
-          ),
-          renderMainContent(),
-        ),
-      SplitInspector(h, {
-        key: "short-links-inspector",
-        props: {
-          open: selectedLink !== null,
-          title: selectedLink === null ? "" : shortLinkPath(selectedLink.code),
-          ...(selectedLink === null ? {} : { subtitle: selectedLink.destination }),
-        },
-        onEmit: {
-          RequestedClose: () => ShortLinksTabMsg.SelectedLink({ code: null }),
-          SelectedTab: () => undefined,
-        },
-        slots: {
-          body:
-            selectedLink === null
-              ? undefined
-              : ShortLinkClicksInspector(h, {
-                  key: `sl-clicks-${selectedLink.code}`,
-                  props: {
-                    code: selectedLink.code,
-                    channelLabel: selectedChannel.label,
-                    channelColor: selectedChannel.color,
-                    fallbackDestination: selectedLink.destination,
-                    fallbackCreatedMs: DateTime.toEpochMillis(selectedLink.createdAt),
-                    fallbackDisabled: selectedLink.disabled,
-                  },
-                }),
-        },
+    return h.div.class("flex flex-1 flex-col gap-2.5").children(
+      AlertBanner(h, {
+        key: "short-links-alert",
+        message: alertText,
+        onDismiss: model.errorBanner === null ? undefined : ShortLinksWidgetMsg.DismissedError(),
       }),
+      loadingInitial &&
+        h.div
+          .class("py-6 text-center text-xs text-ink-tertiary")
+          .children(t("analytics.shortLinks.loading")),
+      !loadingInitial &&
+        items.length === 0 &&
+        h.p
+          .class("m-0 py-6 text-center text-xs text-ink-tertiary")
+          .children(t("analytics.shortLinks.emptyDescription")),
+      items.length > 0 &&
+        TableContainer(h, { class: "overflow-x-auto border-0" }).children(
+          Table(h).children(
+            TableHeader(h).children(
+              TableRow(h).children(
+                TableHead(h, { class: "px-0 pr-3" }).children(t("analytics.shortLinks.col.link")),
+                TableHead(h, { class: "px-2" }).children(t("analytics.shortLinks.col.destination")),
+                TableHead(h, { class: "px-2" }).children(t("analytics.shortLinks.col.status")),
+                TableHead(h, { class: "px-2 text-right" }).children(
+                  t("analytics.shortLinks.col.clicks"),
+                ),
+                TableHead(h, { class: "px-2" }).children(t("analytics.shortLinks.col.created")),
+                TableHead(h, { class: "pr-0 pl-2 text-right" }).children(""),
+              ),
+            ),
+            TableBody(h).children(
+              ...items.map((link) =>
+                renderShortLinkRow(
+                  h,
+                  link,
+                  h.props.rosterMap,
+                  h.props.selectedCode,
+                  model.copiedCode,
+                ),
+              ),
+            ),
+          ),
+        ),
+      hasMore &&
+        h.div.class("flex justify-center pt-1").children(
+          Button(h, {
+            variant: "secondary",
+            size: "sm",
+            onPress: ShortLinksWidgetMsg.LoadMore(),
+          })
+            .prop("disabled", loadingMore)
+            .children(
+              loadingMore ? t("analytics.shortLinks.loading") : t("analytics.shortLinks.loadMore"),
+            ),
+        ),
     );
   },
 });
