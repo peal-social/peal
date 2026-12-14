@@ -12,6 +12,7 @@ import { RequestId } from "peal-domain-publishing/Approval/Request.id";
 import { type Listed, type PostRow } from "peal-domain-publishing/Post/PostIndex";
 import type { PostState, Written } from "peal-domain-publishing/Post/PostState";
 import type { Status as TargetStatus } from "peal-domain-publishing/Post/Target";
+import { Violation } from "peal-domain-publishing/Rules/Violation";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
@@ -23,21 +24,31 @@ import type { Entry as RosterEntry } from "peal-domain-social-accounts/Account/R
 import { Platform } from "peal-domain-social-accounts/Platform";
 import type { CollectionIcon } from "#collection/icons";
 import { parseFilters, type FacetSpec, type FilterRule } from "#collection/model";
-import { evaluatePostGuidance } from "#editor/composer-rules";
+import {
+  buildPostRuleItems,
+  buildTargetOptionsForPlatform,
+  EMPTY_REQUIRED_PLATFORM_OPTIONS,
+  evaluatePostGuidance,
+  formatPublishingViolation,
+  RequiredPlatformOptionsSchema,
+  sameRequiredPlatformOptions,
+  summarizeRuleStatus,
+  type AttachedMediaMeta,
+} from "#editor/composer-rules";
 import { ComposerDialogShell } from "#editor/ComposerDialogShell";
 import { ComposerMediaPicker, ComposerMediaStrip } from "#editor/ComposerMediaPicker";
 import { ComposerPillPicker } from "#editor/ComposerPillPicker";
-import { ComposerRulesPopover, type ComposerRuleItem } from "#editor/ComposerRulesPopover";
+import { ComposerRulesPopover } from "#editor/ComposerRulesPopover";
 import { LazyRichEditor } from "#editor/lazy";
+import { PlatformRequiredFields } from "#editor/PlatformRequiredFields";
 import { ScheduleDateTimePicker } from "#editor/ScheduleDateTimePicker";
 import { ChannelMark } from "#lib/brand-logos";
 import { pad2 } from "#lib/calendar";
-import { cn } from "#lib/cn";
 import { t, type MessageKey } from "#lib/i18n";
 import { icon } from "#lib/icons";
 import { formatDateTime, formatShortDate } from "#lib/intl-cache";
 import { channelSummaryOf, shortEntityCode } from "#lib/platforms";
-import { PostPreviewProvider, PublishingUI } from "#sync/domain";
+import { MediaUI, PostPreviewProvider, PublishingUI } from "#sync/domain";
 import {
   DenialTagSchema,
   extractDenialTagFromFailure,
@@ -48,7 +59,6 @@ import { Alert } from "#ui/alert";
 import { Badge, BadgeDot } from "#ui/badge";
 import { Button } from "#ui/button";
 import { Separator } from "#ui/separator";
-import { Switch } from "#ui/switch";
 import { Textarea } from "#ui/textarea";
 
 export const statusOrder: ReadonlyArray<Listed> = [
@@ -118,11 +128,20 @@ const PostRejectionTagSchema = Schema.Literals([
   "NoSocialAccounts",
   "ScheduleInPast",
   "EmptyPart",
+  "PlanLimitReached",
+  "UnknownMedia",
 ]);
 type PostRejectionTag = typeof PostRejectionTagSchema.Type;
 
+const ContentRejectedFailureSchema = Schema.TaggedStruct("Rejected", {
+  rejection: Schema.TaggedStruct("ContentRejected", {
+    violations: Schema.Array(Violation),
+  }),
+});
+
 const PostFailureSchema = Schema.Union([
   Schema.TaggedStruct("Denied", {}),
+  ContentRejectedFailureSchema,
   Schema.TaggedStruct("Rejected", {
     rejection: Schema.Struct({ _tag: PostRejectionTagSchema }),
   }),
@@ -137,6 +156,8 @@ const postRejectionMessages = {
   NoSocialAccounts: t("posts.composer.missingChannels"),
   ScheduleInPast: t("posts.composer.invalidSchedule"),
   EmptyPart: t("posts.composer.emptyBody"),
+  PlanLimitReached: t("posts.composer.planLimitReached"),
+  UnknownMedia: t("posts.composer.unknownMedia"),
 } satisfies Record<PostRejectionTag, string>;
 
 export const formatPostDomainError = <E>(failure: E): string => {
@@ -146,7 +167,15 @@ export const formatPostDomainError = <E>(failure: E): string => {
   }
   return Match.valueTags(decoded.value, {
     Denied: () => t("posts.error.permission"),
-    Rejected: ({ rejection }) => postRejectionMessages[rejection._tag],
+    Rejected: ({ rejection }) => {
+      if (rejection._tag === "ContentRejected") {
+        const first = rejection.violations[0];
+        return first !== undefined
+          ? formatPublishingViolation(first)
+          : t("composer.rules.fixBeforeSend");
+      }
+      return postRejectionMessages[rejection._tag];
+    },
   });
 };
 
@@ -389,10 +418,15 @@ export const RosterSummarySchema = Schema.Struct({
   platform: Schema.NullOr(Platform),
 });
 
+export const PostDeliveryModeSchema = Schema.Literals(["publish", "schedule", "draft"]);
+export type PostDeliveryMode = typeof PostDeliveryModeSchema.Type;
+const isPostDeliveryMode = Schema.is(PostDeliveryModeSchema);
+
 const DraftSnapshotSchema = Schema.Struct({
   body: Schema.String,
   channelIds: Schema.Array(SocialAccountId),
   mediaAssetIds: Schema.Array(MediaAssetId),
+  platformOptions: RequiredPlatformOptionsSchema,
 });
 
 const ComposerErrorFieldSchema = Schema.Literals(["body", "channels", "schedule", "general"]);
@@ -409,12 +443,14 @@ const QuickPostDialogModel = Schema.Struct({
   body: Schema.String,
   expanded: Schema.Boolean,
   platformsOpen: Schema.Boolean,
+  deliveryPickerOpen: Schema.Boolean,
   mediaPickerOpen: Schema.Boolean,
   schedulePickerOpen: Schema.Boolean,
   rulesOpen: Schema.Boolean,
   selectedChannelIds: Schema.Array(SocialAccountId),
   mediaAssetIds: Schema.Array(MediaAssetId),
-  scheduleEnabled: Schema.Boolean,
+  platformOptions: RequiredPlatformOptionsSchema,
+  deliveryMode: PostDeliveryModeSchema,
   scheduleAt: Schema.String,
   timeZone: TimeZone,
   submitting: Schema.Boolean,
@@ -428,6 +464,7 @@ const QuickPostDialogMsg = UiSchema.TaggedEnum({
   Closed: {},
   ToggledExpand: {},
   SetPlatformsOpen: { open: Schema.Boolean },
+  SetDeliveryPickerOpen: { open: Schema.Boolean },
   SetMediaPickerOpen: { open: Schema.Boolean },
   SetSchedulePickerOpen: { open: Schema.Boolean },
   SetRulesOpen: { open: Schema.Boolean },
@@ -435,7 +472,8 @@ const QuickPostDialogMsg = UiSchema.TaggedEnum({
   ToggledChannel: { id: SocialAccountId },
   ToggledMediaAsset: { assetId: MediaAssetId },
   RemovedMediaAsset: { assetId: MediaAssetId },
-  ToggledSchedule: {},
+  ChangedPlatformOptions: { value: RequiredPlatformOptionsSchema },
+  ChangedDeliveryMode: { mode: PostDeliveryModeSchema },
   DefaultScheduleLoaded: { dateTimeLocal: Schema.String, timeZone: TimeZone },
   ScheduleAtChanged: { value: Schema.String },
   Submitted: {},
@@ -451,6 +489,7 @@ const QuickPostDialogMsg = UiSchema.TaggedEnum({
     body: Schema.String,
     channelIds: Schema.Array(SocialAccountId),
     mediaAssetIds: Schema.Array(MediaAssetId),
+    platformOptions: RequiredPlatformOptionsSchema,
   },
   ScheduledSucceeded: { postId: PostId },
   Failed: {
@@ -470,23 +509,30 @@ const emptyQuickPostState = (
   timeZone: TimeZone,
   options?: {
     readonly defaultScheduleAt?: string | undefined;
-    readonly canSchedule?: boolean | undefined;
+    readonly canPublish?: boolean | undefined;
   },
 ) => {
+  const canPublish = options?.canPublish === true;
   const hasPreset =
-    options?.defaultScheduleAt !== undefined &&
-    options.defaultScheduleAt !== "" &&
-    options.canSchedule === true;
+    options?.defaultScheduleAt !== undefined && options.defaultScheduleAt !== "" && canPublish;
+  let deliveryMode: PostDeliveryMode = "draft";
+  if (hasPreset) {
+    deliveryMode = "schedule";
+  } else if (canPublish) {
+    deliveryMode = "publish";
+  }
   return {
     body: "",
     expanded: false,
     platformsOpen: false,
+    deliveryPickerOpen: false,
     mediaPickerOpen: false,
     schedulePickerOpen: false,
     rulesOpen: false,
     selectedChannelIds: [] as Array<SocialAccountId>,
     mediaAssetIds: [] as Array<MediaAssetId>,
-    scheduleEnabled: hasPreset,
+    platformOptions: EMPTY_REQUIRED_PLATFORM_OPTIONS,
+    deliveryMode,
     scheduleAt: hasPreset ? options.defaultScheduleAt! : "",
     timeZone,
     submitting: false,
@@ -497,10 +543,30 @@ const emptyQuickPostState = (
   };
 };
 
+const attachedMediaMetaOf = (
+  mediaAssetIds: ReadonlyArray<MediaAssetId>,
+  mediaRows: ReadonlyArray<{
+    readonly assetId: MediaAssetId;
+    readonly contentType: string;
+    readonly byteSize: number;
+  }>,
+): ReadonlyArray<AttachedMediaMeta> => {
+  const byId = new Map(mediaRows.map((row) => [row.assetId, row] as const));
+  const out: Array<AttachedMediaMeta> = [];
+  for (const id of mediaAssetIds) {
+    const row = byId.get(id);
+    if (row !== undefined) {
+      out.push({ assetId: row.assetId, contentType: row.contentType, byteSize: row.byteSize });
+    }
+  }
+  return out;
+};
+
 /**
  * Shared quick-composer dialog used by `PostsScreen` (List, Board, and Calendar views)
  * (optionally pre-filled with a civil date+time slot when opened from a day cell).
- * Built on the shared `ComposerDialogShell` + lazy-loaded `RichEditor`.
+ * Built on the shared `ComposerDialogShell` + lazy-loaded `RichEditor` with unified
+ * `Publish` / `Schedule` / `Draft` delivery modes and quiet top-right `Save draft`.
  */
 export const QuickPostDialog = Html.component({
   name: "QuickPostDialog",
@@ -509,41 +575,91 @@ export const QuickPostDialog = Html.component({
   model: QuickPostDialogModel,
   message: QuickPostDialogMsg,
   events: QuickPostDialogEvents,
+  queries: {
+    mediaList: {
+      query: MediaUI.List,
+      args: () => ({ input: {} }),
+      restore: false,
+    },
+  },
 }).make({
   init: ({ props }) =>
     emptyQuickPostState(TimeZone.make("UTC"), {
       defaultScheduleAt: props.defaultScheduleAt,
-      canSchedule: props.channels.length > 0,
+      canPublish: props.channels.length > 0,
     }),
   update: {
     Closed: ($) =>
-      $.set(emptyQuickPostState($.model.timeZone)).emit(QuickPostDialogEvents.RequestedClose()),
+      $.set(
+        emptyQuickPostState($.model.timeZone, {
+          canPublish: $.props.channels.length > 0,
+        }),
+      ).emit(QuickPostDialogEvents.RequestedClose()),
 
     ToggledExpand: ($) => $.evolve({ expanded: (expanded) => !expanded }),
 
     SetPlatformsOpen: ($, { open }) =>
       $.evolve({
         platformsOpen: open,
-        ...(open ? { mediaPickerOpen: false, schedulePickerOpen: false, rulesOpen: false } : {}),
+        ...(open
+          ? {
+              deliveryPickerOpen: false,
+              mediaPickerOpen: false,
+              schedulePickerOpen: false,
+              rulesOpen: false,
+            }
+          : {}),
+      }),
+
+    SetDeliveryPickerOpen: ($, { open }) =>
+      $.evolve({
+        deliveryPickerOpen: open,
+        ...(open
+          ? {
+              platformsOpen: false,
+              mediaPickerOpen: false,
+              schedulePickerOpen: false,
+              rulesOpen: false,
+            }
+          : {}),
       }),
 
     SetMediaPickerOpen: ($, { open }) =>
       $.evolve({
         mediaPickerOpen: open,
-        ...(open ? { platformsOpen: false, schedulePickerOpen: false, rulesOpen: false } : {}),
+        ...(open
+          ? {
+              platformsOpen: false,
+              deliveryPickerOpen: false,
+              schedulePickerOpen: false,
+              rulesOpen: false,
+            }
+          : {}),
       }),
 
     SetSchedulePickerOpen: ($, { open }) =>
       $.evolve({
         schedulePickerOpen: open,
-        ...(open ? { platformsOpen: false, mediaPickerOpen: false, rulesOpen: false } : {}),
+        ...(open
+          ? {
+              platformsOpen: false,
+              deliveryPickerOpen: false,
+              mediaPickerOpen: false,
+              rulesOpen: false,
+            }
+          : {}),
       }),
 
     SetRulesOpen: ($, { open }) =>
       $.evolve({
         rulesOpen: open,
         ...(open
-          ? { platformsOpen: false, mediaPickerOpen: false, schedulePickerOpen: false }
+          ? {
+              platformsOpen: false,
+              deliveryPickerOpen: false,
+              mediaPickerOpen: false,
+              schedulePickerOpen: false,
+            }
           : {}),
       }),
 
@@ -574,13 +690,20 @@ export const QuickPostDialog = Html.component({
         errorField: null,
       }),
 
-    ToggledSchedule: ($) => {
-      if (!$.model.scheduleEnabled && $.props.channels.length === 0) {
+    ChangedPlatformOptions: ($, { value }) =>
+      $.evolve({ platformOptions: value, error: null, errorField: null }),
+
+    ChangedDeliveryMode: ($, { mode }) => {
+      if (mode !== "draft" && $.props.channels.length === 0) {
         return $.model;
       }
-      const nextEnabled = !$.model.scheduleEnabled;
-      const base = $.evolve({ scheduleEnabled: nextEnabled, error: null, errorField: null });
-      if (!nextEnabled || $.model.scheduleAt !== "") {
+      const base = $.evolve({
+        deliveryMode: mode,
+        deliveryPickerOpen: false,
+        error: null,
+        errorField: null,
+      });
+      if (mode !== "schedule" || $.model.scheduleAt !== "") {
         return base;
       }
       return base.run(
@@ -605,15 +728,17 @@ export const QuickPostDialog = Html.component({
       if ($.model.submitting) {
         return $.model;
       }
+      const targetDelivery = $.model.deliveryMode;
       const trimmed = $.model.body.trim();
-      if (trimmed === "") {
+      if (trimmed === "" && $.model.mediaAssetIds.length === 0) {
         return $.evolve({ error: t("posts.composer.emptyBody"), errorField: "body" });
       }
       const activeChannelIds = new Set($.props.channels.map((channel) => channel.id));
       const selectedChannelIds = $.model.selectedChannelIds.filter((id) =>
         activeChannelIds.has(id),
       );
-      if ($.model.scheduleEnabled) {
+
+      if (targetDelivery !== "draft") {
         if (selectedChannelIds.length === 0) {
           return $.evolve({
             selectedChannelIds,
@@ -621,11 +746,36 @@ export const QuickPostDialog = Html.component({
             errorField: "channels",
           });
         }
-        if (parseWallClockInput($.model.scheduleAt) === null) {
+        if (targetDelivery === "schedule" && parseWallClockInput($.model.scheduleAt) === null) {
           return $.evolve({
             selectedChannelIds,
             error: t("posts.composer.invalidSchedule"),
             errorField: "schedule",
+          });
+        }
+        const selectedChannels = $.props.channels.filter((ch) =>
+          selectedChannelIds.includes(ch.id),
+        );
+        const mediaPage = Option.getOrUndefined(AsyncResult.value($.queries.mediaList));
+        const mediaFiles = attachedMediaMetaOf($.model.mediaAssetIds, mediaPage?.items ?? []);
+        const guidance = evaluatePostGuidance(
+          trimmed,
+          selectedChannels.map((ch) => ch.platform),
+          { count: $.model.mediaAssetIds.length, files: mediaFiles },
+          $.model.platformOptions,
+        );
+        if (guidance.blocksSchedule) {
+          const firstBlocking = guidance.budgets.find((b) => b.blocking);
+          const firstIssue =
+            firstBlocking?.issues[0] ??
+            guidance.notices[0]?.message ??
+            t("composer.rules.fixBeforeSend");
+          return $.evolve({
+            selectedChannelIds,
+            rulesOpen: true,
+            error:
+              firstBlocking !== undefined ? `${firstBlocking.label}: ${firstIssue}` : firstIssue,
+            errorField: "general",
           });
         }
       }
@@ -637,7 +787,8 @@ export const QuickPostDialog = Html.component({
           snapshot === null ||
           snapshot.body !== trimmed ||
           !sameStringSet(snapshot.channelIds, selectedChannelIds) ||
-          !sameStringSet(snapshot.mediaAssetIds, $.model.mediaAssetIds);
+          !sameStringSet(snapshot.mediaAssetIds, $.model.mediaAssetIds) ||
+          !sameRequiredPlatformOptions(snapshot.platformOptions, $.model.platformOptions);
 
         if (dirty) {
           return $.evolve({
@@ -661,15 +812,37 @@ export const QuickPostDialog = Html.component({
           );
         }
 
-        if (!$.model.scheduleEnabled) {
-          return $.set(emptyQuickPostState($.model.timeZone))
+        if (targetDelivery === "draft") {
+          return $.set(
+            emptyQuickPostState($.model.timeZone, {
+              canPublish: $.props.channels.length > 0,
+            }),
+          )
             .emit(QuickPostDialogEvents.CreatedPost({ postId: existingId }))
             .emit(QuickPostDialogEvents.RequestedClose());
         }
 
-        const parsed = parseWallClockInput($.model.scheduleAt);
-        if (parsed === null) {
-          return $.evolve({ error: t("posts.composer.invalidSchedule"), errorField: "schedule" });
+        let when:
+          | { readonly _tag: "Now"; readonly timeZone: TimeZone }
+          | {
+              readonly _tag: "WallClock";
+              readonly date: LocalDate;
+              readonly time: LocalTime;
+              readonly timeZone: TimeZone;
+            };
+        if (targetDelivery === "publish") {
+          when = { _tag: "Now", timeZone: $.model.timeZone };
+        } else {
+          const parsed = parseWallClockInput($.model.scheduleAt);
+          if (parsed === null) {
+            return $.evolve({ error: t("posts.composer.invalidSchedule"), errorField: "schedule" });
+          }
+          when = {
+            _tag: "WallClock",
+            date: parsed.date,
+            time: parsed.time,
+            timeZone: $.model.timeZone,
+          };
         }
 
         return $.evolve({
@@ -682,12 +855,7 @@ export const QuickPostDialog = Html.component({
             input: {
               postId: existingId,
               workspaceId: $.props.workspaceId,
-              when: {
-                _tag: "WallClock",
-                date: parsed.date,
-                time: parsed.time,
-                timeZone: $.model.timeZone,
-              },
+              when,
               queueId: null,
             },
           }).pipe(
@@ -730,15 +898,23 @@ export const QuickPostDialog = Html.component({
 
     PreparedIdentifiers: ($, { postId, targetIds, timeZone, editingExisting }) => {
       const trimmed = $.model.body.trim();
-      const activeChannelIds = new Set($.props.channels.map((channel) => channel.id));
+      const channelById = new Map($.props.channels.map((ch) => [ch.id, ch] as const));
       const channelIds = $.model.selectedChannelIds
-        .filter((id) => activeChannelIds.has(id))
+        .filter((id) => channelById.has(id))
         .slice(0, targetIds.length);
-      const targets = channelIds.map((socialAccountId, index) => ({
-        targetId: targetIds[index]!,
-        socialAccountId,
-      }));
+      const targets = channelIds.map((socialAccountId, index) => {
+        const options = buildTargetOptionsForPlatform(
+          channelById.get(socialAccountId)?.platform ?? null,
+          $.model.platformOptions,
+        );
+        return {
+          targetId: targetIds[index]!,
+          socialAccountId,
+          ...(options !== undefined ? { options } : {}),
+        };
+      });
       const mediaAssetIds = [...$.model.mediaAssetIds];
+      const platformOptions = $.model.platformOptions;
       const content = {
         parts: [{ text: trimmed, media: mediaAssetIds, delaySeconds: 0 }],
       };
@@ -753,6 +929,7 @@ export const QuickPostDialog = Html.component({
                   body: trimmed,
                   channelIds,
                   mediaAssetIds,
+                  platformOptions,
                 }),
               onFailure: (failure) =>
                 QuickPostDialogMsg.Failed({
@@ -773,6 +950,7 @@ export const QuickPostDialog = Html.component({
                   body: trimmed,
                   channelIds,
                   mediaAssetIds,
+                  platformOptions,
                 }),
               onFailure: (failure) =>
                 QuickPostDialogMsg.Failed({
@@ -786,36 +964,56 @@ export const QuickPostDialog = Html.component({
       return $.evolve({ timeZone }).run(cmd);
     },
 
-    DraftSavedSucceeded: ($, { postId, timeZone, body, channelIds, mediaAssetIds }) => {
-      if (!$.model.scheduleEnabled) {
-        return $.set(emptyQuickPostState(timeZone))
+    DraftSavedSucceeded: (
+      $,
+      { postId, timeZone, body, channelIds, mediaAssetIds, platformOptions },
+    ) => {
+      if ($.model.deliveryMode === "draft") {
+        return $.set(
+          emptyQuickPostState(timeZone, {
+            canPublish: $.props.channels.length > 0,
+          }),
+        )
           .emit(QuickPostDialogEvents.CreatedPost({ postId }))
           .emit(QuickPostDialogEvents.RequestedClose());
       }
-      const parsed = parseWallClockInput($.model.scheduleAt);
-      if (parsed === null) {
-        return $.evolve({
-          submitting: false,
-          createdPostId: postId,
-          createdSnapshot: { body, channelIds, mediaAssetIds },
-          error: t("posts.composer.invalidSchedule"),
-          errorField: "schedule",
-        });
+      let when:
+        | { readonly _tag: "Now"; readonly timeZone: TimeZone }
+        | {
+            readonly _tag: "WallClock";
+            readonly date: LocalDate;
+            readonly time: LocalTime;
+            readonly timeZone: TimeZone;
+          };
+      if ($.model.deliveryMode === "publish") {
+        when = { _tag: "Now", timeZone };
+      } else {
+        const parsed = parseWallClockInput($.model.scheduleAt);
+        if (parsed === null) {
+          return $.evolve({
+            submitting: false,
+            createdPostId: postId,
+            createdSnapshot: { body, channelIds, mediaAssetIds, platformOptions },
+            error: t("posts.composer.invalidSchedule"),
+            errorField: "schedule",
+          });
+        }
+        when = {
+          _tag: "WallClock",
+          date: parsed.date,
+          time: parsed.time,
+          timeZone,
+        };
       }
       return $.evolve({
         createdPostId: postId,
-        createdSnapshot: { body, channelIds, mediaAssetIds },
+        createdSnapshot: { body, channelIds, mediaAssetIds, platformOptions },
       }).run(
         PublishingUI.SchedulePost.make({
           input: {
             postId,
             workspaceId: $.props.workspaceId,
-            when: {
-              _tag: "WallClock",
-              date: parsed.date,
-              time: parsed.time,
-              timeZone,
-            },
+            when,
             queueId: null,
           },
         }).pipe(
@@ -836,7 +1034,11 @@ export const QuickPostDialog = Html.component({
     },
 
     ScheduledSucceeded: ($, { postId }) =>
-      $.set(emptyQuickPostState($.model.timeZone))
+      $.set(
+        emptyQuickPostState($.model.timeZone, {
+          canPublish: $.props.channels.length > 0,
+        }),
+      )
         .emit(QuickPostDialogEvents.CreatedPost({ postId }))
         .emit(QuickPostDialogEvents.RequestedClose()),
 
@@ -871,46 +1073,34 @@ export const QuickPostDialog = Html.component({
       platform: ch.platform,
     }));
 
+    const mediaPage = Option.getOrUndefined(AsyncResult.value(h.queries.mediaList));
+    const mediaFiles = attachedMediaMetaOf(model.mediaAssetIds, mediaPage?.items ?? []);
     const hasMedia = model.mediaAssetIds.length > 0;
     const guidance = evaluatePostGuidance(
       model.body,
       selectedChannels.map((ch) => ch.platform),
-      hasMedia,
+      { count: model.mediaAssetIds.length, files: mediaFiles },
+      model.platformOptions,
     );
-    const ruleItems: Array<ComposerRuleItem> = guidance.budgets.map((budget) => {
-      let itemStatus: "ok" | "warning" | "error" = "ok";
-      if (budget.over || budget.issues.some((msg) => msg !== t("composer.rules.mediaNeeded"))) {
-        itemStatus = "error";
-      } else if (budget.missingMedia || budget.near) {
-        itemStatus = "warning";
-      }
-      let detail: string | undefined;
-      if (budget.issues.length > 0) {
-        detail = budget.issues.join(" · ");
-      } else if (budget.mediaRequired && hasMedia) {
-        detail = t("composer.rules.mediaAttached");
-      }
-      return {
-        id: budget.platform,
-        platform: budget.platform,
-        title: budget.label,
-        metric: `${budget.length}/${budget.maximum}`,
-        ...(detail !== undefined ? { detail } : {}),
-        status: itemStatus,
-      };
-    });
-    let rulesStatus: "ok" | "warning" | "error" = "ok";
-    if (ruleItems.some((item) => item.status === "error")) {
-      rulesStatus = "error";
-    } else if (ruleItems.some((item) => item.status === "warning")) {
-      rulesStatus = "warning";
-    }
+    const ruleItems = buildPostRuleItems(guidance, hasMedia);
+    const rulesStatus = summarizeRuleStatus(ruleItems);
 
-    let tightCountTone = "text-ink-tertiary";
-    if (rulesStatus === "error") {
-      tightCountTone = "text-danger-text";
-    } else if (rulesStatus === "warning") {
-      tightCountTone = "text-warning-text";
+    const deliveryOptions = hasChannels
+      ? [
+          { id: "publish", label: t("composer.delivery.publish"), platform: null },
+          { id: "schedule", label: t("composer.delivery.schedule"), platform: null },
+          { id: "draft", label: t("composer.delivery.draft"), platform: null },
+        ]
+      : [{ id: "draft", label: t("composer.delivery.draft"), platform: null }];
+
+    let deliveryTriggerLabel = t("composer.delivery.draft");
+    let primaryCtaLabel = t("posts.composer.saveDraft");
+    if (model.deliveryMode === "publish") {
+      deliveryTriggerLabel = t("composer.delivery.publish");
+      primaryCtaLabel = t("posts.composer.publishNow");
+    } else if (model.deliveryMode === "schedule") {
+      deliveryTriggerLabel = t("composer.delivery.schedule");
+      primaryCtaLabel = t("posts.composer.scheduleButton");
     }
 
     return ComposerDialogShell(h, {
@@ -989,6 +1179,13 @@ export const QuickPostDialog = Html.component({
             assetIds: model.mediaAssetIds,
             onRemove: (assetId) => QuickPostDialogMsg.RemovedMediaAsset({ assetId }),
           }),
+          PlatformRequiredFields(h, {
+            platforms: selectedChannels.map((ch) => ch.platform),
+            value: model.platformOptions,
+            disabled: model.submitting,
+            idPrefix: "quick-post",
+            onChange: (value) => QuickPostDialogMsg.ChangedPlatformOptions({ value }),
+          }),
           model.error !== null &&
             Alert(h, {
               variant: "danger",
@@ -1028,42 +1225,32 @@ export const QuickPostDialog = Html.component({
               AddedTerm: () => undefined,
             },
           }),
-          h.div
-            .key("quick-post-schedule-pill")
-            .class(
-              cn(
-                "border-hairline inline-flex h-6 items-center gap-1.5 rounded-full border-[0.5px] px-2 " +
-                  "text-[12px] leading-[1.35] font-medium transition-[background-color,color] duration-120",
-                model.scheduleEnabled
-                  ? "bg-surface-overlay-active text-ink-primary"
-                  : "bg-surface-overlay-control text-ink-secondary hover:bg-surface-overlay-active hover:text-ink-primary",
-              ),
-            )
-            .children(
-              Switch(h, {
-                size: "sm",
-                element: h.button
-                  .id("quick-post-schedule-toggle")
-                  .attr("aria-label", t("posts.composer.scheduleToggle")),
-                props: {
-                  checked: model.scheduleEnabled,
-                  disabled: model.submitting || (!model.scheduleEnabled && !hasChannels),
-                },
-                onToggle: () => QuickPostDialogMsg.ToggledSchedule(),
-              }),
-              h.label
-                .attrs({ for: "quick-post-schedule-toggle" })
-                .class(
-                  cn(
-                    "inline-flex items-center leading-[1.35] select-none",
-                    model.submitting || (!model.scheduleEnabled && !hasChannels)
-                      ? "cursor-not-allowed opacity-45"
-                      : "cursor-pointer",
-                  ),
-                )
-                .children(t("composer.delivery.schedule")),
-            ),
-          model.scheduleEnabled &&
+          ComposerPillPicker(h, {
+            key: "quick-post-delivery-picker",
+            props: {
+              open: model.deliveryPickerOpen,
+              mode: "single",
+              iconKind: "delivery",
+              label: t("posts.composer.deliveryLabel"),
+              triggerLabel: deliveryTriggerLabel,
+              searchPlaceholder: t("composer.deliverySearch"),
+              ...(!hasChannels ? { hint: t("posts.composer.noChannels") } : {}),
+              options: deliveryOptions,
+              selectedIds: [model.deliveryMode],
+              disabled: model.submitting,
+            },
+            onEmit: {
+              RequestedOpen: () => QuickPostDialogMsg.SetDeliveryPickerOpen({ open: true }),
+              RequestedClose: () => QuickPostDialogMsg.SetDeliveryPickerOpen({ open: false }),
+              Picked: ({ id }) =>
+                isPostDeliveryMode(id)
+                  ? QuickPostDialogMsg.ChangedDeliveryMode({ mode: id })
+                  : undefined,
+              Toggled: () => undefined,
+              AddedTerm: () => undefined,
+            },
+          }),
+          model.deliveryMode === "schedule" &&
             ScheduleDateTimePicker(h, {
               key: "quick-post-schedule-picker",
               props: {
@@ -1085,11 +1272,6 @@ export const QuickPostDialog = Html.component({
             }),
         ),
         actions: h.div.class("flex items-center gap-1.5").children(
-          guidance.tightest !== null &&
-            h.span
-              .key("quick-post-tight-count")
-              .class(cn("text-[11px] font-medium tabular-nums", tightCountTone))
-              .children(`${guidance.tightest.length}/${guidance.tightest.maximum}`),
           ComposerMediaPicker(h, {
             key: "quick-post-media-picker",
             props: {
@@ -1115,11 +1297,7 @@ export const QuickPostDialog = Html.component({
             loading: model.submitting,
             props: { disabled: model.submitting },
             onPress: QuickPostDialogMsg.Submitted(),
-          }).children(
-            model.scheduleEnabled
-              ? t("posts.composer.scheduleButton")
-              : t("posts.composer.saveDraft"),
-          ),
+          }).children(primaryCtaLabel),
         ),
       },
     });
