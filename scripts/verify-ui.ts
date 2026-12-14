@@ -992,13 +992,15 @@ const runLayer2HomeScreen = async (
       mcpTab?.click();
       await wait(160);
       const exploreBtn = [...document.querySelectorAll('section[aria-label="Quickstart"] button')].find(
-        (b) => b.textContent?.includes('All 12 clients')
+        (b) => b.textContent?.includes('All 15 clients')
       );
       exploreBtn?.click();
       await wait(240);
-      const hasDirectory = document.querySelector('[role="dialog"]')?.textContent?.includes('OpenClaw') ?? false;
+      const hasDirectory =
+        (document.querySelector('[role="dialog"]')?.textContent?.includes('OpenClaw') ?? false) &&
+        (document.querySelector('[role="dialog"]')?.textContent?.includes('Grok Bot') ?? false);
       const claudeBtn = [...document.querySelectorAll('[role="dialog"] button')].find(
-        (b) => b.textContent?.trim() === 'Claude Code'
+        (b) => b.textContent?.trim() === 'Claude'
       );
       claudeBtn?.click();
       await wait(200);

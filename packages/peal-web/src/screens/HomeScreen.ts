@@ -431,12 +431,14 @@ export const HomeScreen = Html.component({
     const threadsPage = Option.getOrUndefined(AsyncResult.value(h.queries.threads));
     const unansweredThreads = (threadsPage?.items ?? []).filter((row) => row.unanswered > 0).length;
     const keysSnap = Option.getOrUndefined(AsyncResult.value(h.queries.keys));
-    const activeKeyCount =
+    const activeKeys =
       keysSnap === undefined
-        ? 0
+        ? []
         : Object.values(Option.getOrElse(keysSnap.state, () => ({ keys: {} })).keys).filter(
             (item) => item.revokedAt === null,
-          ).length;
+          );
+    const activeKeyCount = activeKeys.length;
+    const activeKeyStart = activeKeys[0]?.start ?? null;
 
     let scheduledCount = 0;
     let draftCount = 0;
@@ -685,6 +687,8 @@ export const HomeScreen = Html.component({
                 key: "home-integrations-panel",
                 props: {
                   workspace: h.props.workspace,
+                  workspaceId: h.props.workspaceId,
+                  activeKeyStart,
                 },
               }),
             ),

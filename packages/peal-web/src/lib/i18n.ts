@@ -176,6 +176,9 @@ const en = {
   "home.tile.apiKeysEmpty": "No keys yet",
   "home.tile.apiKeysHint": "Create or rotate key",
   "home.quickstart.title": "Quickstart",
+  "home.quickstart.apiKeyHeading": "Copy your API key",
+  "home.quickstart.apiKeyCopied": "API key copied",
+  "home.quickstart.apiKeyFallbackError": "Create an API key in Settings to copy its secret.",
   "home.quickstart.connectHeading": "Connect",
   "home.quickstart.manageKeys": "Manage keys",
   "home.quickstart.tabMcp": "MCP",
@@ -192,8 +195,6 @@ const en = {
   "home.integrations.copied": "Copied to clipboard",
   "home.integrations.copy": "Copy",
   "home.integrations.modalTitle": "Integrations",
-  "home.integrations.modalDescription":
-    "Pick a client or developer tool to connect your Peal workspace via OAuth 2.1 or an API key.",
   "home.integrations.category.agents": "AI agents & editors",
   "home.integrations.category.developer": "Workflows & developer tools",
   "home.integrations.backToAll": "Back to all integrations",

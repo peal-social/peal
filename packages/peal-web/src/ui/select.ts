@@ -1,4 +1,4 @@
-import type { Component } from "effect/ui";
+import type { Component, View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { makeSelect, Select } from "effect/ui/kit";
 import { Check, ChevronDown } from "lucide";
@@ -69,6 +69,7 @@ export const SelectTrigger = <Msg, R = never>(
   options: ClassOption & {
     readonly element?: ButtonBuilder<Msg, R> | undefined;
     readonly label?: string | undefined;
+    readonly leading?: View.Input<Msg, R> | undefined;
     readonly variant?: SelectTriggerVariant | undefined;
     readonly size?: SelectTriggerSize | undefined;
   } = {},
@@ -90,7 +91,9 @@ export const SelectTrigger = <Msg, R = never>(
         ),
     )
     .children(
-      select.value(h.span.class("min-w-0 truncate text-left")),
+      h.span
+        .class("flex min-w-0 items-center gap-1.5")
+        .children(options.leading, select.value(h.span.class("min-w-0 truncate text-left"))),
       select
         .icon(h.span.class("inline-flex shrink-0 text-ink-tertiary"))
         .children(icon(h, ChevronDown, { class: "size-3" })),
@@ -120,10 +123,14 @@ export const SelectPopup = <Msg>(
       ),
   );
 
-export const SelectItem = <Msg>(
+export const SelectItem = <Msg, R = never>(
   h: Html.H<Msg>,
   select: SelectParts,
-  options: ClassOption & { readonly value: string; readonly label: string },
+  options: ClassOption & {
+    readonly value: string;
+    readonly label: string;
+    readonly leading?: View.Input<Msg, R> | undefined;
+  },
 ) =>
   select
     .item({
@@ -131,6 +138,7 @@ export const SelectItem = <Msg>(
       element: h.div.class(cn(optionItemClass, options.class)),
     })
     .children(
+      options.leading,
       select.itemText(h.div.class("min-w-0 flex-1 truncate")).children(options.label),
       select
         .itemIndicator({

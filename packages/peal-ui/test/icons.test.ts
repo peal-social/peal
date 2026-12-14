@@ -31,6 +31,23 @@ describe("peal-ui/icons single source of truth", () => {
     }
   });
 
+  it("keeps one dedicated TypeScript icon module per SVG mark", () => {
+    for (const dir of ["platforms", "clients"]) {
+      const svgs = listSvgs(dir);
+      const tsFiles = readdirSync(path.join(iconsRoot, dir))
+        .filter((entry) => entry.endsWith(".ts"))
+        .toSorted();
+      expect(tsFiles.length).toBeGreaterThan(0);
+      for (const file of svgs) {
+        if (file === "hermes-light.svg" || file === "hermes-dark.svg") {
+          expect(tsFiles).toContain("hermes.ts");
+        } else {
+          expect(tsFiles).toContain(file.replace(/\.svg$/u, ".ts"));
+        }
+      }
+    }
+  });
+
   it("derives peal/pixel-mark.svg directly from the exact 6 triangles of peal/mark.svg using square rects", () => {
     const markSvg = readIcon("peal/mark.svg");
     for (const facet of PEAL_MARK_FACETS) {

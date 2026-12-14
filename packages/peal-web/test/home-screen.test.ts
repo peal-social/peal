@@ -65,13 +65,20 @@ const makeSignedInAuthLayer = () =>
 
 describe("HomeScreen ultra-calm workspace hub & Quickstart", () => {
   it("exposes grounded integration catalog, prompts, and provider MCP URLs", () => {
-    expect(FEATURED_INTEGRATIONS).toHaveLength(6);
-    expect(PEAL_INTEGRATIONS.length).toBeGreaterThanOrEqual(12);
+    expect(FEATURED_INTEGRATIONS).toHaveLength(12);
+    expect(PEAL_INTEGRATIONS).toHaveLength(15);
     expect(resolveMcpEndpoint()).toBe("https://app.peal.social/api/mcp");
     expect(resolveMcpEndpoint("hermes")).toBe("https://app.peal.social/api/mcp?provider=hermes");
-    expect(findIntegrationById("claude-code")?.buildSnippet()).toContain(
+    expect(findIntegrationById("claude")?.buildSnippet()).toContain(
       "claude mcp add --transport http peal",
     );
+    expect(findIntegrationById("claude-duet")).not.toBeNull();
+    expect(findIntegrationById("grok-bot")).not.toBeNull();
+    expect(findIntegrationById("openai-dots")).not.toBeNull();
+    expect(findIntegrationById("muse")).not.toBeNull();
+    expect(findIntegrationById("gemini")).not.toBeNull();
+    expect(findIntegrationById("antigravity")).not.toBeNull();
+    expect(findIntegrationById("vscode")).toBeNull();
     expect(PEAL_AGENT_PROMPT).toContain("/peal-api/mcp");
     expect(PEAL_APP_PROMPT).toContain("@peal-social/sdk");
     expect(findIntegrationById("unknown")).toBeNull();
@@ -235,7 +242,9 @@ describe("HomeScreen ultra-calm workspace hub & Quickstart", () => {
         yield* play.expect(Locator.text("1 needs reconnect")).toHaveCount(1);
         yield* play.expect(Locator.text("1 active")).toHaveCount(1);
 
-        // 3. Right 50%: Unified Step 1 (Connect) + Step 2 (Prompt) tabbed snippet blocks
+        // 3. Right 50%: Step 1 (Copy API key), Step 2 (Connect), Step 3 (Prompt)
+        yield* play.expect(Locator.text("Copy your API key")).toHaveCount(1);
+        yield* play.expect(Locator.text(`peal_live_ab${"•".repeat(20)}`)).toHaveCount(1);
         yield* play
           .expect(
             Locator.text("claude mcp add --transport http peal https://app.peal.social/api/mcp"),
@@ -251,16 +260,23 @@ describe("HomeScreen ultra-calm workspace hub & Quickstart", () => {
         yield* play.click(HtmlLocator.role("tab", { name: "Build into app" }));
         yield* play.expect(Locator.text(PEAL_APP_PROMPT)).toHaveCount(1);
 
-        // 4. Step 3: Explore integrations modal shows all 12 clients & drills into Claude Code
-        yield* play.click(HtmlLocator.role("button", { name: /All 12 clients/ }));
+        // 4. Step 4: Explore integrations modal shows unified Claude, Gemini, Antigravity, Claude Duet, Grok Bot, OpenAI Dots, Muse & n8n
+        yield* play.click(HtmlLocator.role("button", { name: /All 15 clients/ }));
+        yield* play.expect(HtmlLocator.role("button", { name: "Claude Duet" })).toHaveCount(1);
+        yield* play.expect(HtmlLocator.role("button", { name: "Grok Bot" })).toHaveCount(1);
+        yield* play.expect(HtmlLocator.role("button", { name: "OpenAI Dots" })).toHaveCount(1);
+        yield* play.expect(HtmlLocator.role("button", { name: "Muse" })).toHaveCount(1);
+        yield* play.expect(HtmlLocator.role("button", { name: "Gemini" })).toHaveCount(1);
+        yield* play.expect(HtmlLocator.role("button", { name: "Antigravity" })).toHaveCount(1);
         yield* play.expect(HtmlLocator.role("button", { name: "OpenClaw" })).toHaveCount(1);
         yield* play.expect(HtmlLocator.role("button", { name: "n8n" })).toHaveCount(1);
-        yield* play.click(HtmlLocator.role("button", { name: "Claude Code" }));
+        yield* play.expect(HtmlLocator.role("button", { name: "VS Code" })).toHaveCount(0);
+        yield* play.click(HtmlLocator.role("button", { name: "Claude" }));
         yield* play
-          .expect(Locator.text("Or install plugin & skill inside Claude Code"))
+          .expect(Locator.text("Or connect in Claude web / Desktop & plugin"))
           .toHaveCount(1);
         yield* play.click(HtmlLocator.role("button", { name: "Back to all integrations" }));
-        yield* play.expect(HtmlLocator.role("button", { name: "Gemini CLI" })).toHaveCount(1);
+        yield* play.expect(HtmlLocator.role("button", { name: "Antigravity" })).toHaveCount(1);
         yield* play.click(HtmlLocator.role("button", { name: "Close" }));
       }),
   );

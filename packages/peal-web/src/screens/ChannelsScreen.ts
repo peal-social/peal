@@ -2595,46 +2595,50 @@ export const ChannelsScreen = Html.component({
             row.entry.status === "disabled" ||
             model.display.groupBy !== "status";
 
-          return rowH.div.class("flex min-w-0 flex-1 items-center justify-between gap-2").children(
-            rowH.div.class("flex min-w-0 flex-1 items-center gap-2").children(
-              rowH.span
-                .attr("aria-hidden", "true")
-                .class("inline-flex w-4 shrink-0 items-center justify-center")
-                .children(PlatformLogo(rowH, row.entry.platform, { class: "size-3.5" })),
-              !showStatusPill && rowH.span.class("sr-only").children(status.label),
-              rowH.span
-                .class("min-w-0 truncate text-[13px] font-medium text-ink-primary")
-                .children(title),
-              visibleProps.has("handle") &&
-                handle !== "" &&
-                handle !== title &&
-                rowH.span
-                  .class("hidden min-w-0 truncate text-xs text-ink-tertiary tablet:inline")
-                  .children(handle),
-            ),
-            rowH.div
-              .class("flex shrink-0 items-center gap-2")
-              .children(
-                showStatusPill &&
-                  Badge(rowH, { variant: status.badgeVariant }).children(status.label),
-                visibleProps.has("platform") &&
+          return rowH.div
+            .class("flex min-w-0 flex-1 items-center justify-between gap-2")
+            .children(
+              rowH.div
+                .class("flex min-w-0 flex-1 items-center gap-2")
+                .children(
                   rowH.span
-                    .class("hidden tablet:inline-flex")
-                    .children(
-                      Badge(rowH).children(
-                        PlatformLogo(rowH, row.entry.platform, { class: "size-3" }),
-                        rowH.span.class("max-w-[140px] truncate").children(meta.label),
+                    .attr("aria-hidden", "true")
+                    .class("inline-flex w-4 shrink-0 items-center justify-center")
+                    .children(BadgeDot(rowH, status.color)),
+                  !showStatusPill && rowH.span.class("sr-only").children(status.label),
+                  rowH.span
+                    .class("min-w-0 truncate text-[13px] font-medium text-ink-primary")
+                    .children(title),
+                  visibleProps.has("handle") &&
+                    handle !== "" &&
+                    handle !== title &&
+                    rowH.span
+                      .class("hidden min-w-0 truncate text-xs text-ink-tertiary tablet:inline")
+                      .children(handle),
+                ),
+              rowH.div
+                .class("flex shrink-0 items-center gap-2")
+                .children(
+                  showStatusPill &&
+                    Badge(rowH, { variant: status.badgeVariant }).children(status.label),
+                  visibleProps.has("platform") &&
+                    rowH.span
+                      .class("hidden tablet:inline-flex")
+                      .children(
+                        Badge(rowH).children(
+                          PlatformLogo(rowH, row.entry.platform, { class: "size-3" }),
+                          rowH.span.class("max-w-[140px] truncate").children(meta.label),
+                        ),
                       ),
-                    ),
-                visibleProps.has("date") &&
-                  row.entry.connectedAt !== null &&
-                  rowH.span
-                    .class(
-                      "min-w-[3rem] shrink-0 whitespace-nowrap text-right text-xs text-ink-tertiary tabular-nums",
-                    )
-                    .children(formatShortDate(DateTime.toEpochMillis(row.entry.connectedAt))),
-              ),
-          );
+                  visibleProps.has("date") &&
+                    row.entry.connectedAt !== null &&
+                    rowH.span
+                      .class(
+                        "min-w-[3rem] shrink-0 whitespace-nowrap text-right text-xs text-ink-tertiary tabular-nums",
+                      )
+                      .children(formatShortDate(DateTime.toEpochMillis(row.entry.connectedAt))),
+                ),
+            );
         },
       });
     };
