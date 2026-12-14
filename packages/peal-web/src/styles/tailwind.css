@@ -378,34 +378,38 @@
   }
 }
 
-/* Tri-color Peal brand shimmer weaving Blue, Lavender, and Sun Yellow seamlessly */
+/* Tri-color Peal brand shimmer: Blue & Lavender dominate with a brief forward Sun Yellow glint */
 .peal-text-shimmer-brand {
   background-image: linear-gradient(
     90deg,
     #415eee 0%,
-    #7b5ee6 17%,
-    #c98a00 33%,
-    #415eee 50%,
-    #7b5ee6 67%,
-    #c98a00 83%,
+    #7b5ee6 16.67%,
+    #415eee 33.33%,
+    #7b5ee6 45%,
+    #c98a00 50%,
+    #7b5ee6 55%,
+    #415eee 66.67%,
+    #7b5ee6 83.33%,
     #415eee 100%
   );
-  background-size: 200% 100%;
+  background-size: 300% 100%;
   background-clip: text;
   -webkit-background-clip: text;
   color: transparent;
-  animation: peal-shimmer 4.5s linear infinite;
+  animation: peal-shimmer 5.5s linear infinite;
 }
 
 .dark .peal-text-shimmer-brand {
   background-image: linear-gradient(
     90deg,
     #6b84ff 0%,
-    #b9a6ff 17%,
-    #ffca00 33%,
-    #6b84ff 50%,
-    #b9a6ff 67%,
-    #ffca00 83%,
+    #b9a6ff 16.67%,
+    #6b84ff 33.33%,
+    #b9a6ff 45%,
+    #ffca00 50%,
+    #b9a6ff 55%,
+    #6b84ff 66.67%,
+    #b9a6ff 83.33%,
     #6b84ff 100%
   );
 }

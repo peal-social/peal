@@ -271,10 +271,10 @@ export const HomeIntegrationsPanel = Html.component({
                       })
                       .class(
                         tab.active
-                          ? "relative z-10 cursor-pointer rounded-[5px] px-2 py-1 text-[11.5px] " +
-                              "font-medium text-ink-primary transition-colors duration-150"
-                          : "relative z-10 cursor-pointer rounded-[5px] px-2 py-1 text-[11.5px] " +
-                              "text-ink-tertiary transition-colors duration-150 hover:text-ink-primary",
+                          ? "relative z-10 cursor-pointer rounded-[5px] px-2.5 py-1 text-[11.5px] " +
+                              "font-medium text-ink-primary transition-colors duration-200 motion-reduce:transition-none"
+                          : "relative z-10 cursor-pointer rounded-[5px] px-2.5 py-1 text-[11.5px] " +
+                              "font-medium text-ink-tertiary transition-colors duration-200 hover:text-ink-primary motion-reduce:transition-none",
                       )
                       .on("click", tab.onSelect)
                       .children(tab.label),
@@ -296,9 +296,9 @@ export const HomeIntegrationsPanel = Html.component({
                       .class(
                         clientSelectVisible
                           ? "flex max-w-[180px] items-center opacity-100 " +
-                              "transition-[max-width,opacity] duration-220 ease-out"
+                              "transition-[max-width,opacity] duration-200 ease-out motion-reduce:transition-none"
                           : "pointer-events-none flex max-w-0 items-center overflow-hidden opacity-0 " +
-                              "transition-[max-width,opacity] duration-220 ease-out",
+                              "transition-[max-width,opacity] duration-200 ease-out motion-reduce:transition-none",
                       )
                       .children(mcpClientSelect),
                 ),
@@ -314,11 +314,11 @@ export const HomeIntegrationsPanel = Html.component({
                   .class(
                     tab.active
                       ? "col-start-1 row-start-1 flex flex-col justify-center gap-2 " +
-                          "opacity-100 translate-y-0 blur-0 " +
-                          "transition-[opacity,translate,filter] duration-220 ease-out motion-reduce:transition-none"
+                          "translate-y-0 opacity-100 blur-none " +
+                          "transition-[opacity,translate,filter] duration-300 ease-out motion-reduce:transition-none"
                       : "pointer-events-none col-start-1 row-start-1 flex flex-col justify-center gap-2 " +
-                          "opacity-0 translate-y-1 blur-[2px] select-none " +
-                          "transition-[opacity,translate,filter] duration-180 ease-out motion-reduce:transition-none",
+                          "translate-y-1 opacity-0 blur-[2px] select-none " +
+                          "transition-[opacity,translate,filter] duration-150 ease-out motion-reduce:transition-none",
                   )
                   .children(
                     h.div

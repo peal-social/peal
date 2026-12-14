@@ -20,6 +20,8 @@ const registerSlidingTabs = (): void => {
     #mutationObserver: MutationObserver | null = null;
     #resizeObserver: ResizeObserver | null = null;
     #hasMeasured = false;
+    #lastX = -1;
+    #lastW = -1;
 
     constructor() {
       super();
@@ -44,9 +46,8 @@ const registerSlidingTabs = (): void => {
           opacity: 0;
           will-change: transform, width;
           transition:
-            transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
-            width 240ms cubic-bezier(0.22, 1, 0.36, 1),
-            height 240ms cubic-bezier(0.22, 1, 0.36, 1),
+            transform 280ms cubic-bezier(0.22, 1, 0.36, 1),
+            width 280ms cubic-bezier(0.22, 1, 0.36, 1),
             opacity 160ms ease-out;
         }
         ::slotted([role="tab"]) {
@@ -84,8 +85,14 @@ const registerSlidingTabs = (): void => {
       });
 
       if (typeof globalThis.ResizeObserver !== "undefined") {
+        let lastHostWidth = this.getBoundingClientRect().width;
         this.#resizeObserver = new globalThis.ResizeObserver(() => {
-          this.#sync(false);
+          const nextWidth = this.getBoundingClientRect().width;
+          // Only re-snap on real container resize (> 2px), never cancel an active tab glide.
+          if (Math.abs(nextWidth - lastHostWidth) > 2) {
+            lastHostWidth = nextWidth;
+            this.#sync(false);
+          }
         });
         this.#resizeObserver.observe(this);
       }
@@ -97,6 +104,8 @@ const registerSlidingTabs = (): void => {
       this.#resizeObserver?.disconnect();
       this.#resizeObserver = null;
       this.#hasMeasured = false;
+      this.#lastX = -1;
+      this.#lastW = -1;
     }
 
     #sync(animate: boolean): void {
@@ -117,13 +126,22 @@ const registerSlidingTabs = (): void => {
         return;
       }
 
-      const x = tabRect.left - hostRect.left;
-      const y = tabRect.top - hostRect.top;
+      const x = Math.round((tabRect.left - hostRect.left) * 100) / 100;
+      const y = Math.round((tabRect.top - hostRect.top) * 100) / 100;
+      const w = Math.round(tabRect.width * 100) / 100;
+      const h = Math.round(tabRect.height * 100) / 100;
+
+      if (this.#hasMeasured && x === this.#lastX && w === this.#lastW) {
+        return;
+      }
+
       const shouldAnimate = animate && this.#hasMeasured && !prefersReducedMotion();
 
-      pill.style.transition = shouldAnimate ? "" : "none";
-      pill.style.width = `${tabRect.width}px`;
-      pill.style.height = `${tabRect.height}px`;
+      if (!shouldAnimate) {
+        pill.style.transition = "none";
+      }
+      pill.style.width = `${w}px`;
+      pill.style.height = `${h}px`;
       pill.style.transform = `translate3d(${x}px, ${y}px, 0)`;
       pill.style.opacity = "1";
 
@@ -131,6 +149,9 @@ const registerSlidingTabs = (): void => {
         pill.getBoundingClientRect();
         pill.style.transition = "";
       }
+
+      this.#lastX = x;
+      this.#lastW = w;
       this.#hasMeasured = true;
     }
   }
