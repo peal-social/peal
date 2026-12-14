@@ -2,13 +2,16 @@ import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
+import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
+import { ArrowDown, ArrowUp } from "lucide";
 import type { ConversationRow } from "peal-domain-inbox/Conversation/ConversationStore";
 import type { ReviewRow } from "peal-domain-inbox/Review/Reviews.query";
 import type { ThreadRow } from "peal-domain-inbox/Thread/ThreadIndex";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { cn } from "#lib/cn";
 import { t } from "#lib/i18n";
+import { icon } from "#lib/icons";
 import { formatShortDate } from "#lib/intl-cache";
 import { InboxUI } from "#sync/domain";
 import { Badge, BadgeDot } from "#ui/badge";
@@ -31,10 +34,12 @@ import {
 import {
   AnalyticsChartKindSchema,
   AnalyticsChartMetricSchema,
+  type SortDirection,
+  SortDirectionSchema,
   metricColorOf,
   metricLabelOf,
 } from "./dashboard.ts";
-import { RosterSummarySchema, type RosterSummary } from "./ShortLinksTab.ts";
+import { RosterSummarySchema, type RosterSummary } from "./shared.ts";
 
 const EMPTY_THREADS: ReadonlyArray<ThreadRow> = [];
 const EMPTY_CONVERSATIONS: ReadonlyArray<ConversationRow> = [];
@@ -54,6 +59,48 @@ export const kpiValueTextClass = (colSpan: WidgetColSpan, rowSpan: WidgetRowSpan
   return colSpan >= 6 ? "text-3xl" : "text-2xl";
 };
 
+/**
+ * Shared clickable sortable table column header used across all Analytics table
+ * widgets (`Platform breakdown`, `Top performing posts`, `Active comment threads`,
+ * and `Short links`).
+ */
+export const renderSortableTableHead = <Msg>(
+  h: Html.H<Msg>,
+  options: {
+    readonly label: string;
+    readonly column: string;
+    readonly activeSort: string;
+    readonly sortDir: SortDirection;
+    readonly align?: "left" | "right" | undefined;
+    readonly class?: string | undefined;
+    readonly onSort: Msg;
+  },
+) => {
+  const active = options.activeSort === options.column;
+  const right = options.align === "right";
+  const sortIcon = options.sortDir === "asc" ? ArrowUp : ArrowDown;
+  return TableHead(h, { class: cn(right && "text-right", options.class) }).children(
+    h.button
+      .attrs({
+        type: "button",
+        "aria-pressed": active ? "true" : "false",
+      })
+      .class(
+        cn(
+          "rounded-control inline-flex cursor-pointer items-center gap-1 px-1 py-0.5 text-[11px] " +
+            "hover:bg-surface-hover hover:text-ink-primary font-medium transition-colors duration-120",
+          right && "flex-row-reverse",
+          active ? "text-ink-primary" : "text-ink-tertiary",
+        ),
+      )
+      .on("click", options.onSort)
+      .children(
+        options.label,
+        active && icon(h, sortIcon, { class: "size-3 shrink-0 text-brand-text" }),
+      ),
+  );
+};
+
 const InboxWidgetProps = Schema.Struct({
   widgetId: Schema.String,
   title: Schema.String,
@@ -63,7 +110,18 @@ const InboxWidgetProps = Schema.Struct({
   rowSpan: WidgetRowSpanSchema,
   selectedAccountId: Schema.NullOr(SocialAccountId),
   selectedPlatform: Schema.NullOr(Schema.String),
+  sortBy: Schema.String,
+  sortDir: SortDirectionSchema,
+  filterValue: Schema.NullOr(Schema.String),
   rosterMap: Schema.Record(Schema.String, RosterSummarySchema),
+});
+
+const InboxWidgetMsg = UiSchema.TaggedEnum({
+  ClickedSort: { column: Schema.String },
+});
+
+const InboxWidgetEvents = UiSchema.TaggedEnum({
+  SortRequested: { column: Schema.String },
 });
 
 const chartHeightForRow = (rowSpan: WidgetRowSpan): number => {
@@ -82,15 +140,15 @@ const chartHeightForRow = (rowSpan: WidgetRowSpan): number => {
 /**
  * Memory-only Inbox analytics widget body backed by `InboxUI.Threads`,
  * `InboxUI.Conversations`, and `InboxUI.Reviews` (`restore: false` to honor
- * zero-IDB Inbox privacy). Deduplicates queries cleanly across multiple Inbox
- * widgets on the Overview and Inbox analytics views.
+ * zero-IDB Inbox privacy).
  */
 export const InboxWidgetBody = Html.component({
   name: "InboxWidgetBody",
   restore: false,
   props: InboxWidgetProps,
   model: Schema.Null,
-  message: Schema.Never,
+  message: InboxWidgetMsg,
+  events: InboxWidgetEvents,
   queries: {
     threads: {
       query: InboxUI.Threads,
@@ -116,7 +174,9 @@ export const InboxWidgetBody = Html.component({
   },
 }).make({
   init: () => null,
-  update: {},
+  update: {
+    ClickedSort: ($, { column }) => $.emit(InboxWidgetEvents.SortRequested({ column })),
+  },
   view: (h) => {
     const threadsPage = Option.getOrUndefined(AsyncResult.value(h.queries.threads));
     const convPage = Option.getOrUndefined(AsyncResult.value(h.queries.conversations));
@@ -164,29 +224,76 @@ export const InboxWidgetBody = Html.component({
     }
 
     if (h.props.kind === "table") {
-      if (threads.length === 0) {
+      const stateFilter = h.props.filterValue;
+      const filteredThreads = threads.filter((tr) => {
+        if (stateFilter === "unanswered") {
+          return tr.unanswered > 0;
+        }
+        if (stateFilter === "open") {
+          return tr.openComments > 0;
+        }
+        return true;
+      });
+      if (filteredThreads.length === 0) {
         return h.p
           .class("m-0 py-6 text-center text-xs text-ink-tertiary")
           .children(t("analytics.inbox.empty"));
       }
-      const sorted = [...threads].toSorted(
-        (a, b) => b.unanswered - a.unanswered || b.openComments - a.openComments,
-      );
+      const dir = h.props.sortDir === "asc" ? 1 : -1;
+      const sortVal = (row: ThreadRow): number => {
+        if (h.props.sortBy === "comments") {
+          return row.comments;
+        }
+        if (h.props.sortBy === "open") {
+          return row.openComments;
+        }
+        if (h.props.sortBy === "lastActivity") {
+          return DateTime.toEpochMillis(row.lastCommentAt ?? row.publishedAt);
+        }
+        return row.unanswered;
+      };
+      const sorted = [...filteredThreads].toSorted((a, b) => (sortVal(a) - sortVal(b)) * dir);
       return TableContainer(h, { class: "min-h-0 flex-1 overflow-auto border-0" }).children(
         Table(h).children(
           TableHeader(h).children(
             TableRow(h).children(
               TableHead(h, { class: "px-0 pr-3" }).children(t("analytics.inbox.col.account")),
-              TableHead(h, { class: "px-2 text-right" }).children(
-                t("analytics.inbox.col.comments"),
-              ),
-              TableHead(h, { class: "px-2 text-right" }).children(t("analytics.inbox.col.open")),
-              TableHead(h, { class: "px-2 text-right" }).children(
-                t("analytics.inbox.col.unanswered"),
-              ),
-              TableHead(h, { class: "pr-0 pl-2 text-right" }).children(
-                t("analytics.inbox.col.lastActivity"),
-              ),
+              renderSortableTableHead(h, {
+                label: t("analytics.inbox.col.comments"),
+                column: "comments",
+                activeSort: h.props.sortBy,
+                sortDir: h.props.sortDir,
+                align: "right",
+                class: "px-2",
+                onSort: InboxWidgetMsg.ClickedSort({ column: "comments" }),
+              }),
+              renderSortableTableHead(h, {
+                label: t("analytics.inbox.col.open"),
+                column: "open",
+                activeSort: h.props.sortBy,
+                sortDir: h.props.sortDir,
+                align: "right",
+                class: "px-2",
+                onSort: InboxWidgetMsg.ClickedSort({ column: "open" }),
+              }),
+              renderSortableTableHead(h, {
+                label: t("analytics.inbox.col.unanswered"),
+                column: "unanswered",
+                activeSort: h.props.sortBy,
+                sortDir: h.props.sortDir,
+                align: "right",
+                class: "px-2",
+                onSort: InboxWidgetMsg.ClickedSort({ column: "unanswered" }),
+              }),
+              renderSortableTableHead(h, {
+                label: t("analytics.inbox.col.lastActivity"),
+                column: "lastActivity",
+                activeSort: h.props.sortBy,
+                sortDir: h.props.sortDir,
+                align: "right",
+                class: "pr-0 pl-2",
+                onSort: InboxWidgetMsg.ClickedSort({ column: "lastActivity" }),
+              }),
             ),
           ),
           TableBody(h).children(
@@ -221,7 +328,7 @@ export const InboxWidgetBody = Html.component({
       );
     }
 
-    // Horizontal / vertical bar chart by account
+    // Horizontal / vertical bar chart per platform/account
     const totalsByAccount = new Map<string, number>();
     const bump = (accountId: string, amount: number) => {
       if (amount <= 0) {

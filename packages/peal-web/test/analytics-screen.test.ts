@@ -241,12 +241,21 @@ describe("AnalyticsScreen null-vs-zero semantics & live queries", () => {
             .toHaveCount(1);
           yield* play.expect(HtmlLocator.role("link", { name: /POST-AN-2/u })).toHaveCount(0);
 
-          // SVG trend chart renders Views and switches cleanly to Reach via its per-widget Filter button
+          // SVG trend chart renders Views and switches cleanly to Reach via its per-widget Filter button (Metric-only; KPIs omit Filter)
+          yield* play
+            .expect(HtmlLocator.role("button", { name: "Filter Impressions" }))
+            .toHaveCount(0);
           yield* play.expect(HtmlLocator.role("img", { name: /Views: 2 days/u })).toHaveCount(1);
-          yield* play.click(HtmlLocator.role("button", { name: "Filter Daily views" }));
+          yield* play.click(HtmlLocator.role("button", { name: "Filter Performance over time" }));
           yield* play.click(HtmlLocator.role("button", { name: /^Metric/u }));
           yield* play.click(HtmlLocator.role("checkbox", { name: /Reach/u }));
           yield* play.expect(HtmlLocator.role("img", { name: /Reach: 2 days/u })).toHaveCount(1);
+
+          // Direct clickable column sorting on Platform breakdown table toggles sort column
+          yield* play.click(HtmlLocator.role("button", { name: "Followers" }));
+          yield* play
+            .expect(HtmlLocator.role("button", { name: "Followers" }))
+            .toHaveAttribute("aria-pressed", "true");
 
           // Open "+ New widget" dialog, add a starter preset, and verify 8-direction resize handles
           yield* play.click(HtmlLocator.role("button", { name: "New widget" }));
@@ -270,7 +279,7 @@ describe("AnalyticsScreen null-vs-zero semantics & live queries", () => {
           yield* play.click(HtmlLocator.role("button", { name: "Filter" }));
           yield* play.click(HtmlLocator.role("button", { name: "Account" }));
           yield* play.click(HtmlLocator.role("checkbox", { name: /ACC-BSKY/u }));
-          yield* play.expect(Locator.text("—")).toHaveCount(4);
+          yield* play.expect(Locator.text("—")).toHaveCount(5);
           yield* play.expect(Locator.text("0%")).toHaveCount(0);
           yield* play.expect(Locator.text("0.00%")).toHaveCount(0);
           yield* play

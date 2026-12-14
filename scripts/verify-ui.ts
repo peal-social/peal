@@ -60,6 +60,11 @@ const DEFAULT_ROUTES: readonly RouteCheck[] = [
   { id: "inbox", path: "/north-studio/inbox", checkMobile: false },
   { id: "analytics", path: "/north-studio/analytics", checkMobile: true },
   {
+    id: "analytics-posting",
+    path: "/north-studio/analytics?view=posting",
+    checkMobile: false,
+  },
+  {
     id: "analytics-inbox",
     path: "/north-studio/analytics?view=inbox",
     checkMobile: false,
@@ -994,7 +999,7 @@ const runLayer2AnalyticsAndShortLinks = async (
       const areaSvg = document.querySelector('svg[role="img"][aria-label*="Views"]');
       const areaPathCount = areaSvg ? areaSvg.querySelectorAll('path[d]').length : 0;
       const sparklineCount = document.querySelectorAll('svg[aria-hidden="true"][viewBox="0 0 68 26"]').length;
-      const channelBar = document.querySelector('[role="img"][aria-label="Impressions by account"]');
+      const channelBar = document.querySelector('[role="img"][aria-label="Impressions per platform"]');
       // Verify Display popover has no Grid/Stack layout switcher
       document.querySelector('button[aria-label="Display"]')?.click();
       await wait(180);
@@ -1018,8 +1023,9 @@ const runLayer2AnalyticsAndShortLinks = async (
       const noCustomDateInputs = document.querySelectorAll('input[type="date"]').length === 0;
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       await wait(140);
-      // Verify KPI typography scales up when resizing a KPI widget via keyboard on right edge
+      // Verify KPIs omit widget filter button & typography scales up when resizing via keyboard
       const firstKpi = document.querySelector('[data-widget-id="ov-kpi-impressions"]');
+      const kpiHasNoFilterBtn = firstKpi?.querySelector('button[aria-label^="Filter "]') === null;
       const kpiSpanBefore = firstKpi?.querySelector('.font-semibold');
       const fontSizeBefore = kpiSpanBefore ? parseFloat(getComputedStyle(kpiSpanBefore).fontSize) : 0;
       const kpiEastHandle = firstKpi?.querySelector('peal-widget-resize[data-resize-dir="e"]');
@@ -1027,15 +1033,23 @@ const runLayer2AnalyticsAndShortLinks = async (
       await wait(160);
       const kpiSpanAfter = firstKpi?.querySelector('.font-semibold');
       const fontSizeAfter = kpiSpanAfter ? parseFloat(getComputedStyle(kpiSpanAfter).fontSize) : 0;
-      // Restore KPI back to compact 3-col span (press ArrowLeft twice from 12 -> 8 -> 6 -> 4 -> 3)
+      // Restore KPI back to compact 3-col span (press ArrowLeft 4 times from 12 -> 8 -> 6 -> 4 -> 3)
       for (let i = 0; i < 4; i += 1) {
         kpiEastHandle?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
       }
       await wait(160);
-      // Switch daily metric Views -> Reach -> Views via per-widget Filter button
-      const widgetFilterBtn = document.querySelector('button[aria-label="Filter Daily views"]');
+      // Switch daily metric Views -> Reach -> Views via per-widget Filter button (Metric-only; no Chart type / global duplication)
+      const widgetFilterBtn = document.querySelector('button[aria-label="Filter Performance over time"]');
       widgetFilterBtn?.click();
       await wait(180);
+      const widgetFilterDialog = [...document.querySelectorAll('[role="dialog"]')].find((d) => d.getBoundingClientRect().width > 0);
+      const widgetFacetLabels = widgetFilterDialog
+        ? [...widgetFilterDialog.querySelectorAll('button')].map((b) => b.textContent?.trim() ?? '')
+        : [];
+      const widgetFilterDomainSpecific =
+        widgetFacetLabels.some((l) => l.startsWith('Metric')) &&
+        !widgetFacetLabels.some((l) => l.startsWith('Chart type')) &&
+        !widgetFacetLabels.some((l) => l.startsWith('Platform'));
       const metricFacet = [...document.querySelectorAll('button')].find((b) => b.textContent?.trim().startsWith('Metric'));
       metricFacet?.click();
       await wait(160);
@@ -1048,17 +1062,29 @@ const runLayer2AnalyticsAndShortLinks = async (
       await wait(140);
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       await wait(140);
-      // Add widget via "+ New widget", then delete it via triple-dots menu
+      // Verify direct clickable sortable table header on Platform breakdown
+      const platformTableWidget = document.querySelector('[data-widget-id="ov-channel-breakdown"]');
+      const followersSortBtn = platformTableWidget
+        ? [...platformTableWidget.querySelectorAll('th button')].find((b) => b.textContent?.includes('Followers'))
+        : null;
+      followersSortBtn?.click();
+      await wait(140);
+      const tableSortedByFollowers = followersSortBtn?.getAttribute('aria-pressed') === 'true';
+      // Add widget via "+ New widget", check Configure/Rename/Duplicate/Delete menu, then delete it
       addWidgetBtn?.click();
       await wait(240);
-      const presetBtn = [...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent?.includes('Follower growth'));
+      const presetBtn = [...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent?.includes('Follower evolution'));
       presetBtn?.click();
       await wait(240);
       const afterAddCards = document.querySelectorAll('[data-widget-id]').length;
       const menuBtns = [...document.querySelectorAll('button[aria-label="Widget options"]')];
       menuBtns.at(-1)?.click();
       await wait(180);
-      const hasRenameItem = [...document.querySelectorAll('[role="menuitem"]')].some((m) => m.textContent?.includes('Rename widget'));
+      const menuTexts = [...document.querySelectorAll('[role="menuitem"]')].map((m) => m.textContent?.trim() ?? '');
+      const hasConfigureAndRename =
+        menuTexts.some((t) => t.includes('Configure widget')) &&
+        menuTexts.some((t) => t.includes('Rename widget')) &&
+        menuTexts.some((t) => t.includes('Duplicate widget'));
       const deleteItem = [...document.querySelectorAll('[role="menuitem"]')].find((m) => m.textContent?.includes('Delete widget'));
       deleteItem?.click();
       await wait(200);
@@ -1086,12 +1112,12 @@ const runLayer2AnalyticsAndShortLinks = async (
         filterHasDatePlatformAccount: dateFacetBtn !== undefined && hasPlatformFacet && hasAccountFacet && hasAllFiveRanges && noCustomDateInputs,
         widgetCards,
         smoothDragAndEightResize: dragHandles === widgetCards && resizeHandles === widgetCards * 8 && resizeDirs.size === 8,
-        kpiScalesOnResize: fontSizeAfter > fontSizeBefore,
+        kpiScalesOnResize: fontSizeAfter > fontSizeBefore && kpiHasNoFilterBtn,
         hasArea: areaSvg !== null && areaPathCount >= 2,
         sparklineCount,
         hasChannelCompare: channelBar !== null,
-        switchedReach: reachSvg !== null,
-        addedAndRemovedWidget: hasRenameItem && afterAddCards === widgetCards + 1 && afterRemoveCards === widgetCards,
+        switchedReach: reachSvg !== null && widgetFilterDomainSpecific && tableSortedByFollowers,
+        addedAndRemovedWidget: hasConfigureAndRename && afterAddCards === widgetCards + 1 && afterRemoveCards === widgetCards,
         openedShortLinksInspector: clicksSvg !== null && barRects >= 3,
       };
     }`

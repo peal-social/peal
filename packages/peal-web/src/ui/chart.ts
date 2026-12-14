@@ -223,6 +223,7 @@ const AreaLineChartProps = Schema.Struct({
   emptyLabel: Schema.String,
   color: Schema.optionalKey(Schema.String),
   height: Schema.optionalKey(Schema.Finite),
+  summaryMode: Schema.optionalKey(Schema.Literals(["sum", "latest"])),
 });
 
 const ChartHoverMsg = UiSchema.TaggedEnum({
@@ -291,7 +292,10 @@ export const AreaLineChart = Html.component({
         : [0, Math.floor((points.length - 1) / 2), points.length - 1];
 
     const gradId = h.id("area-grad");
-    const totalSum = points.reduce((sum, p) => sum + p.value, 0);
+    const summaryValue =
+      h.props.summaryMode === "latest"
+        ? points[points.length - 1]!.value
+        : points.reduce((sum, p) => sum + p.value, 0);
     const bandWidth = points.length === 1 ? plotW : Math.max(8, plotW / points.length);
 
     return h.div
@@ -328,7 +332,7 @@ export const AreaLineChart = Html.component({
                     h.span.children(seriesLabel),
                     h.span
                       .class("font-medium text-ink-secondary tabular-nums")
-                      .children(totalSum.toLocaleString("en-US")),
+                      .children(summaryValue.toLocaleString("en-US")),
                   ),
             h.span
               .class("text-[11px] text-ink-tertiary tabular-nums")

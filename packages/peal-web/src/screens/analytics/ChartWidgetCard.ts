@@ -1,6 +1,16 @@
 import * as DateTime from "effect/DateTime";
 import type { Html } from "effect/ui/html";
-import { Check, ExternalLink, GripVertical, MoreHorizontal, Pencil, Trash2, X } from "lucide";
+import {
+  Check,
+  Copy,
+  ExternalLink,
+  GripVertical,
+  MoreHorizontal,
+  Pencil,
+  SlidersHorizontal,
+  Trash2,
+  X,
+} from "lucide";
 import { engagementOf, engagementRateOf } from "peal-domain-analytics/Metrics";
 import type {
   PostRow,
@@ -44,33 +54,36 @@ import {
 } from "#ui/table";
 import {
   type AnalyticsWidget,
-  kindLabelOf,
+  type SortDirection,
   metricColorOf,
   metricLabelOf,
-  validKindsForDimension,
   validMetricsForDimension,
 } from "./dashboard.ts";
-import { InboxWidgetBody, kpiValueTextClass } from "./InboxAnalyticsWidget.ts";
+import {
+  InboxWidgetBody,
+  kpiValueTextClass,
+  renderSortableTableHead,
+} from "./InboxAnalyticsWidget.ts";
 import {
   type ChartMetric,
   type PeriodDelta,
+  type RosterSummary,
   aggregateAccountTotals,
   aggregateDailyMetric,
   buildChannelMetricBars,
+  buildEngagementBreakdownBars,
   buildPostMetricBars,
   formatCount,
   formatPeriodDelta,
   formatRate,
+  sortAccountsTable,
   sortPublishedPosts,
   sparklineSeriesOf,
   toAreaChartPoints,
   toDailyBarItems,
+  totalFollowersOf,
 } from "./shared.ts";
-import {
-  type RosterSummary,
-  type SelectedShortLink,
-  ShortLinksWidgetBody,
-} from "./ShortLinksTab.ts";
+import { type SelectedShortLink, ShortLinksWidgetBody } from "./ShortLinksTab.ts";
 
 const COL_SPAN_CLASS: Readonly<Record<WidgetColSpan, string>> = {
   3: "desktop:col-span-3",
@@ -118,15 +131,76 @@ const toDailyMetric = (metric: AnalyticsWidget["metric"]): ChartMetric => {
   return "views";
 };
 
-const buildWidgetFilterFacets = (
-  widget: AnalyticsWidget,
-  accounts: ReadonlyArray<SocialAccountLine>,
-  roster: Readonly<Record<string, RosterEntry>>,
-): ReadonlyArray<FilterFacetView> => {
-  const facets: Array<FilterFacetView> = [];
+/**
+ * Strictly domain-specific per-widget filters:
+ * - Multi-metric chart widgets: metric selector only (no global filter duplication, no chart-type selector).
+ * - Active comment threads table: Thread state (Unanswered only / Open only).
+ * - Short links table: Link status (Active / Disabled).
+ * - KPIs, Engagement breakdown, Platform breakdown, and Top performing posts: no widget filter button
+ *   (tables have direct column sorting; full widget customization lives in `⋯ -> Configure widget`).
+ */
+const buildWidgetFilterFacets = (widget: AnalyticsWidget): ReadonlyArray<FilterFacetView> => {
+  if (widget.kind === "kpi" || widget.dimension === "engagement") {
+    return [];
+  }
+  if (widget.kind === "table") {
+    if (widget.dimension === "inbox") {
+      return [
+        {
+          id: "state",
+          label: t("analytics.filter.threadState"),
+          icon: "status",
+          options: [
+            {
+              value: "unanswered",
+              label: t("analytics.filter.threadUnanswered"),
+              count: widget.filterValue === "unanswered" ? 1 : 0,
+            },
+            {
+              value: "open",
+              label: t("analytics.filter.threadOpen"),
+              count: widget.filterValue === "open" ? 1 : 0,
+            },
+          ],
+        },
+      ];
+    }
+    if (widget.dimension === "short-links") {
+      return [
+        {
+          id: "status",
+          label: t("analytics.filter.status"),
+          icon: "status",
+          options: [
+            {
+              value: "active",
+              label: t("analytics.shortLinks.statusActive"),
+              color: "var(--peal-success)",
+              count: widget.filterValue === "active" ? 1 : 0,
+            },
+            {
+              value: "disabled",
+              label: t("analytics.shortLinks.statusDisabled"),
+              color: "var(--peal-danger)",
+              count: widget.filterValue === "disabled" ? 1 : 0,
+            },
+          ],
+        },
+      ];
+    }
+    return [];
+  }
+
+  // Non-KPI, non-table charts: metric switcher only when multiple metrics exist
+  if (widget.dimension === "short-links") {
+    return [];
+  }
   const validMetrics = validMetricsForDimension(widget.dimension);
-  if (validMetrics.length > 1) {
-    facets.push({
+  if (validMetrics.length <= 1) {
+    return [];
+  }
+  return [
+    {
       id: "metric",
       label: t("analytics.dialog.fieldMetric"),
       icon: "sparkles",
@@ -135,81 +209,30 @@ const buildWidgetFilterFacets = (
         label: metricLabelOf(m),
         count: widget.metric === m ? 1 : 0,
       })),
-    });
-  }
-  const validKinds = validKindsForDimension(widget.dimension);
-  if (validKinds.length > 1) {
-    facets.push({
-      id: "kind",
-      label: t("analytics.dialog.fieldKind"),
-      icon: "board",
-      options: validKinds.map((k) => ({
-        value: k,
-        label: kindLabelOf(k),
-        count: widget.kind === k ? 1 : 0,
-      })),
-    });
-  }
-  const seenPlatforms = new Set<string>();
-  const platformOptions: Array<{
-    readonly value: string;
-    readonly label: string;
-    readonly color: string;
-    readonly count: number;
-  }> = [];
-  for (const acc of accounts) {
-    if (!seenPlatforms.has(acc.platform)) {
-      seenPlatforms.add(acc.platform);
-      const meta = platformMetaOf(acc.platform);
-      platformOptions.push({
-        value: acc.platform,
-        label: meta.label,
-        color: meta.color,
-        count: accounts.filter((a) => a.platform === acc.platform).length,
-      });
-    }
-  }
-  if (platformOptions.length > 1) {
-    facets.push({
-      id: "platform",
-      label: t("analytics.filter.platform"),
-      icon: "tag",
-      options: platformOptions,
-    });
-  }
-  if (accounts.length > 0) {
-    facets.push({
-      id: "channel",
-      label: t("analytics.filter.channel"),
-      icon: "channel",
-      options: accounts.map((acc) => {
-        const summary = channelSummaryOf(acc.socialAccountId, roster);
-        return {
-          value: acc.socialAccountId,
-          label: summary.label,
-          color: summary.color,
-          count: acc.totals.posts,
-        };
-      }),
-    });
-  }
-  return facets;
+    },
+  ];
 };
 
-const buildWidgetFilterRules = (widget: AnalyticsWidget): ReadonlyArray<FilterRule> => [
-  ...(validMetricsForDimension(widget.dimension).length > 1
-    ? [{ facet: "metric", operator: "is" as const, values: [widget.metric] }]
-    : []),
-  ...(validKindsForDimension(widget.dimension).length > 1
-    ? [{ facet: "kind", operator: "is" as const, values: [widget.kind] }]
-    : []),
-  ...(widget.platform === null
-    ? []
-    : [{ facet: "platform", operator: "is" as const, values: [widget.platform] }]),
-  ...(widget.channelId === null
-    ? []
-    : [{ facet: "channel", operator: "is" as const, values: [widget.channelId] }]),
-];
+const buildWidgetFilterRules = (widget: AnalyticsWidget): ReadonlyArray<FilterRule> => {
+  if (widget.kind === "table") {
+    if (widget.dimension === "inbox" && widget.filterValue !== undefined) {
+      return [{ facet: "state", operator: "is", values: [widget.filterValue] }];
+    }
+    if (widget.dimension === "short-links" && widget.filterValue !== undefined) {
+      return [{ facet: "status", operator: "is", values: [widget.filterValue] }];
+    }
+    return [];
+  }
+  if (
+    widget.kind !== "kpi" &&
+    widget.dimension !== "engagement" &&
+    widget.dimension !== "short-links" &&
+    validMetricsForDimension(widget.dimension).length > 1
+  ) {
+    return [{ facet: "metric", operator: "is", values: [widget.metric] }];
+  }
+  return [];
+};
 
 const renderKpiBody = <Msg>(
   h: Html.H<Msg>,
@@ -242,6 +265,14 @@ const renderKpiBody = <Msg>(
     valueText = formatCount(current.reach);
     delta = formatPeriodDelta(current.reach, previous.reach, options.previousKept);
     sparkline = options.showSparklines ? sparklineSeriesOf(options.days, "reach") : undefined;
+  } else if (widget.metric === "followers") {
+    valueText = formatCount(totalFollowersOf(options.accounts));
+    delta = formatPeriodDelta(
+      totalFollowersOf(options.accounts),
+      totalFollowersOf(options.previousAccounts),
+      options.previousKept,
+    );
+    sparkline = options.showSparklines ? sparklineSeriesOf(options.days, "followers") : undefined;
   } else if (widget.metric === "engagement") {
     valueText = formatCount(currentEng);
     delta = formatPeriodDelta(currentEng, previousEng, options.previousKept);
@@ -263,7 +294,6 @@ const renderKpiBody = <Msg>(
   const sparkValues = sparkline !== undefined && sparkline.length >= 2 ? sparkline : null;
   const sparkColor = metricColorOf(widget.metric);
 
-  // Tall KPI cards (`rowSpan >= 2`) stack the large number above a full-bleed fluid sparkline
   if (widget.rowSpan >= 2) {
     const sparkHeightCls = widget.rowSpan >= 3 ? "h-32" : "h-20";
     return h.div
@@ -283,7 +313,6 @@ const renderKpiBody = <Msg>(
       );
   }
 
-  // Single-row KPI cards scale value + sparkline width smoothly with colSpan
   const wideRowSpark = widget.colSpan >= 6;
   return h.div
     .class("mt-auto flex items-end justify-between gap-3 pt-1")
@@ -304,12 +333,18 @@ const renderKpiBody = <Msg>(
     );
 };
 
-const renderChannelTableBody = <Msg>(
+const renderPlatformTableBody = <Msg>(
   h: Html.H<Msg>,
-  accounts: ReadonlyArray<SocialAccountLine>,
-  roster: Readonly<Record<string, RosterEntry>>,
+  options: {
+    readonly accounts: ReadonlyArray<SocialAccountLine>;
+    readonly roster: Readonly<Record<string, RosterEntry>>;
+    readonly sortBy: string;
+    readonly sortDir: SortDirection;
+    readonly onSort: (column: string) => Msg;
+  },
 ) => {
-  if (accounts.length === 0) {
+  const sorted = sortAccountsTable(options.accounts, options.sortBy, options.sortDir);
+  if (sorted.length === 0) {
     return h.p
       .class("m-0 py-6 text-center text-xs text-ink-tertiary")
       .children(t("analytics.chartEmpty"));
@@ -319,17 +354,47 @@ const renderChannelTableBody = <Msg>(
       TableHeader(h).children(
         TableRow(h).children(
           TableHead(h, { class: "px-0 pr-3" }).children(t("analytics.channels.channel")),
-          TableHead(h, { class: "px-2 text-right" }).children(t("analytics.channels.followers")),
-          TableHead(h, { class: "px-2 text-right" }).children(t("analytics.channels.posts")),
-          TableHead(h, { class: "px-2 text-right" }).children(t("analytics.channels.impressions")),
-          TableHead(h, { class: "pr-0 pl-2 text-right" }).children(
-            t("analytics.channels.engagement"),
-          ),
+          renderSortableTableHead(h, {
+            label: t("analytics.channels.followers"),
+            column: "followers",
+            activeSort: options.sortBy,
+            sortDir: options.sortDir,
+            align: "right",
+            class: "px-2",
+            onSort: options.onSort("followers"),
+          }),
+          renderSortableTableHead(h, {
+            label: t("analytics.channels.posts"),
+            column: "posts",
+            activeSort: options.sortBy,
+            sortDir: options.sortDir,
+            align: "right",
+            class: "px-2",
+            onSort: options.onSort("posts"),
+          }),
+          renderSortableTableHead(h, {
+            label: t("analytics.channels.impressions"),
+            column: "impressions",
+            activeSort: options.sortBy,
+            sortDir: options.sortDir,
+            align: "right",
+            class: "px-2",
+            onSort: options.onSort("impressions"),
+          }),
+          renderSortableTableHead(h, {
+            label: t("analytics.channels.engagement"),
+            column: "engagement",
+            activeSort: options.sortBy,
+            sortDir: options.sortDir,
+            align: "right",
+            class: "pr-0 pl-2",
+            onSort: options.onSort("engagement"),
+          }),
         ),
       ),
       TableBody(h).children(
-        ...accounts.map((acc) => {
-          const summary = channelSummaryOf(acc.socialAccountId, roster);
+        ...sorted.map((acc) => {
+          const summary = channelSummaryOf(acc.socialAccountId, options.roster);
           return TableRow(h)
             .key(`ch-${acc.socialAccountId}`)
             .children(
@@ -359,13 +424,14 @@ const renderPublishedPostsTableBody = <Msg>(
   h: Html.H<Msg>,
   options: {
     readonly posts: ReadonlyArray<PostRow>;
-    readonly orderBy: string;
-    readonly orderDirection: "asc" | "desc";
+    readonly sortBy: string;
+    readonly sortDir: SortDirection;
     readonly roster: Readonly<Record<string, RosterEntry>>;
+    readonly onSort: (column: string) => Msg;
     readonly onOpenPost: (postId: PostId) => Msg;
   },
 ) => {
-  const sorted = sortPublishedPosts(options.posts, options.orderBy, options.orderDirection);
+  const sorted = sortPublishedPosts(options.posts, options.sortBy, options.sortDir);
   if (sorted.length === 0) {
     return h.p
       .class("m-0 py-6 text-center text-xs text-ink-tertiary")
@@ -376,10 +442,42 @@ const renderPublishedPostsTableBody = <Msg>(
       TableHeader(h).children(
         TableRow(h).children(
           TableHead(h, { class: "px-0 pr-3" }).children(t("analytics.posts.post")),
-          TableHead(h, { class: "px-2" }).children(t("analytics.posts.published")),
-          TableHead(h, { class: "px-2 text-right" }).children(t("analytics.posts.impressions")),
-          TableHead(h, { class: "px-2 text-right" }).children(t("analytics.posts.engagement")),
-          TableHead(h, { class: "pr-0 pl-2 text-right" }).children(t("analytics.posts.rate")),
+          renderSortableTableHead(h, {
+            label: t("analytics.posts.published"),
+            column: "published",
+            activeSort: options.sortBy,
+            sortDir: options.sortDir,
+            align: "left",
+            class: "px-2",
+            onSort: options.onSort("published"),
+          }),
+          renderSortableTableHead(h, {
+            label: t("analytics.posts.impressions"),
+            column: "impressions",
+            activeSort: options.sortBy,
+            sortDir: options.sortDir,
+            align: "right",
+            class: "px-2",
+            onSort: options.onSort("impressions"),
+          }),
+          renderSortableTableHead(h, {
+            label: t("analytics.posts.engagement"),
+            column: "engagement",
+            activeSort: options.sortBy,
+            sortDir: options.sortDir,
+            align: "right",
+            class: "px-2",
+            onSort: options.onSort("engagement"),
+          }),
+          renderSortableTableHead(h, {
+            label: t("analytics.posts.rate"),
+            column: "rate",
+            activeSort: options.sortBy,
+            sortDir: options.sortDir,
+            align: "right",
+            class: "pr-0 pl-2",
+            onSort: options.onSort("rate"),
+          }),
         ),
       ),
       TableBody(h).children(
@@ -456,8 +554,6 @@ export interface ChartWidgetCardOptions<Msg> {
   readonly renaming: boolean;
   readonly renameDraft: string;
   readonly showSparklines: boolean;
-  readonly orderBy: string;
-  readonly orderDirection: "asc" | "desc";
   readonly accounts: ReadonlyArray<SocialAccountLine>;
   readonly previousAccounts: ReadonlyArray<SocialAccountLine>;
   readonly previousKept: boolean;
@@ -471,8 +567,11 @@ export interface ChartWidgetCardOptions<Msg> {
   readonly onReorder: (sourceId: string, targetIndex: number, commit: boolean) => Msg;
   readonly onSetFilterOpen: (open: boolean) => Msg;
   readonly onToggleWidgetFilter: (facet: string, value: string) => Msg;
+  readonly onSortTable: (column: string) => Msg;
   readonly onResize: (colSpan: WidgetColSpan, rowSpan: WidgetRowSpan, commit: boolean) => Msg;
   readonly onSetMenuOpen: (open: boolean) => Msg;
+  readonly onConfigure: Msg;
+  readonly onDuplicate: Msg;
   readonly onStartRename: Msg;
   readonly onUpdateRenameDraft: (value: string) => Msg;
   readonly onCommitRename: Msg;
@@ -484,11 +583,10 @@ export interface ChartWidgetCardOptions<Msg> {
 }
 
 /**
- * Unified customizable Analytics widget shell (KPI cards, daily trend charts,
- * account comparisons, channel breakdown table, published posts table, Inbox
- * widgets, and Short links widgets) with smooth pointer-based drag-to-reorder,
- * grid-calibrated 8-direction drag-to-resize, per-widget `FilterMenuPopover`,
- * and `⋯` Rename / Delete menu.
+ * Unified customizable Analytics widget shell with pointer drag-to-reorder,
+ * calibrated 8-direction resize, domain-specific widget filters, direct
+ * clickable column sorting on table widgets, and `⋯` Configure / Rename /
+ * Duplicate / Delete menu.
  */
 export const ChartWidgetCard = <Msg>(h: Html.H<Msg>, options: ChartWidgetCardOptions<Msg>) => {
   const { widget } = options;
@@ -532,11 +630,12 @@ export const ChartWidgetCard = <Msg>(h: Html.H<Msg>, options: ChartWidgetCardOpt
   const pinnedChannel =
     widget.channelId === null ? null : channelSummaryOf(widget.channelId, options.roster);
   const pinnedPlatform = widget.platform === null ? null : platformMetaOf(widget.platform);
-  const widgetFacets = buildWidgetFilterFacets(widget, options.accounts, options.roster);
+  const widgetFacets = buildWidgetFilterFacets(widget);
   const widgetRules = buildWidgetFilterRules(widget);
-  const customFilterCount =
-    (widget.channelId === null ? 0 : 1) + (widget.platform === null ? 0 : 1);
+  const activeFilterBadgeCount =
+    widget.kind === "table" && widget.filterValue !== undefined ? 1 : 0;
   const chartHeight = chartHeightForRowSpan(widget.rowSpan);
+  const sortDir: SortDirection = widget.sortDir ?? "desc";
 
   const renderWidgetBody = () => {
     if (widget.dimension === "kpi") {
@@ -547,6 +646,23 @@ export const ChartWidgetCard = <Msg>(h: Html.H<Msg>, options: ChartWidgetCardOpt
         previousKept: options.previousKept,
         days: scopedDays,
         showSparklines: options.showSparklines,
+      });
+    }
+
+    if (widget.dimension === "engagement") {
+      const totals = aggregateAccountTotals(scopedAccounts);
+      const bars = buildEngagementBreakdownBars(totals);
+      return BarChart(h, {
+        key: `widget-eng-breakdown-${widget.id}-${widget.kind}-${widget.rowSpan}`,
+        props: {
+          items: [...bars],
+          ariaLabel: widget.title,
+          valueLabel: t("analytics.dialog.metricEngagement"),
+          emptyLabel: t("analytics.chartEmpty"),
+          orientation: widget.kind === "bar-vertical" ? "vertical" : "horizontal",
+          color,
+          height: chartHeight,
+        },
       });
     }
 
@@ -562,7 +678,13 @@ export const ChartWidgetCard = <Msg>(h: Html.H<Msg>, options: ChartWidgetCardOpt
           rowSpan: widget.rowSpan,
           selectedAccountId: widget.channelId ?? options.globalSingleAccountId,
           selectedPlatform: widget.platform ?? options.globalSinglePlatform,
+          sortBy: widget.sortBy ?? "unanswered",
+          sortDir,
+          filterValue: widget.filterValue ?? null,
           rosterMap: { ...options.rosterMap },
+        },
+        onEmit: {
+          SortRequested: ({ column }) => options.onSortTable(column),
         },
       });
     }
@@ -580,26 +702,36 @@ export const ChartWidgetCard = <Msg>(h: Html.H<Msg>, options: ChartWidgetCardOpt
           to: options.to,
           selectedAccountId: widget.channelId ?? options.globalSingleAccountId,
           selectedCode: options.selectedShortLinkCode,
+          sortBy: widget.sortBy ?? "clicks",
+          sortDir,
+          filterValue: widget.filterValue ?? null,
           rosterMap: { ...options.rosterMap },
         },
         onEmit: {
           SelectedLink: ({ link }) => options.onSelectShortLink(link),
+          SortRequested: ({ column }) => options.onSortTable(column),
           WorkspaceRevoked: ({ workspaceId }) => options.onWorkspaceRevoked(workspaceId),
         },
       });
     }
 
     if (widget.dimension === "channel" && widget.kind === "table") {
-      return renderChannelTableBody(h, scopedAccounts, options.roster);
+      return renderPlatformTableBody(h, {
+        accounts: scopedAccounts,
+        roster: options.roster,
+        sortBy: widget.sortBy ?? "impressions",
+        sortDir,
+        onSort: options.onSortTable,
+      });
     }
 
     if (widget.dimension === "post" && widget.kind === "table") {
-      const effectiveOrderBy = widget.metric === "engagement-rate" ? "rate" : widget.metric;
       return renderPublishedPostsTableBody(h, {
         posts: scopedPosts,
-        orderBy: effectiveOrderBy,
-        orderDirection: options.orderDirection,
+        sortBy: widget.sortBy ?? "impressions",
+        sortDir,
         roster: options.roster,
+        onSort: options.onSortTable,
         onOpenPost: options.onOpenPost,
       });
     }
@@ -637,6 +769,7 @@ export const ChartWidgetCard = <Msg>(h: Html.H<Msg>, options: ChartWidgetCardOpt
           emptyLabel: t("analytics.chartEmpty"),
           color,
           height: chartHeight,
+          summaryMode: dailyMetric === "followers" ? "latest" : "sum",
         },
       });
     }
@@ -734,7 +867,6 @@ export const ChartWidgetCard = <Msg>(h: Html.H<Msg>, options: ChartWidgetCardOpt
       ),
     )
     .children(
-      // All 8 calibrated directional edge & corner drag-to-resize handles (N, S, E, W, NW, NE, SW, SE)
       ...WidgetResizeHandles(h, {
         colSpan: widget.colSpan,
         rowSpan: widget.rowSpan,
@@ -745,7 +877,6 @@ export const ChartWidgetCard = <Msg>(h: Html.H<Msg>, options: ChartWidgetCardOpt
           }),
         onResize: ({ colSpan, rowSpan, commit }) => options.onResize(colSpan, rowSpan, commit),
       }),
-      // Crisp floating grid-footprint badge visible ONLY while actively resizing
       h.span
         .attr("aria-hidden", "true")
         .class(
@@ -785,7 +916,6 @@ export const ChartWidgetCard = <Msg>(h: Html.H<Msg>, options: ChartWidgetCardOpt
               .children(icon(h, GripVertical, { class: "size-3.5" })),
             renderTitle(),
           ),
-          // Uniform circular pill controls matching top header Filter / Display design
           h.div.class("flex shrink-0 items-center gap-1").children(
             widgetFacets.length > 0 &&
               FilterMenuPopover(h, {
@@ -796,7 +926,7 @@ export const ChartWidgetCard = <Msg>(h: Html.H<Msg>, options: ChartWidgetCardOpt
                   rules: [...widgetRules],
                   triggerMode: "header",
                   triggerLabel: t("analytics.widget.filter", { title: widget.title }),
-                  badgeCount: customFilterCount,
+                  badgeCount: activeFilterBadgeCount,
                 },
                 onEmit: {
                   RequestedOpen: () => options.onSetFilterOpen(true),
@@ -812,7 +942,9 @@ export const ChartWidgetCard = <Msg>(h: Html.H<Msg>, options: ChartWidgetCardOpt
                 align: "end",
                 sideOffset: 6,
                 items: [
+                  { value: "configure", label: t("analytics.widget.configure") },
                   { value: "rename", label: t("analytics.widget.rename") },
+                  { value: "duplicate", label: t("analytics.widget.duplicate") },
                   { value: "delete", label: t("analytics.widget.delete") },
                 ],
               },
@@ -822,8 +954,14 @@ export const ChartWidgetCard = <Msg>(h: Html.H<Msg>, options: ChartWidgetCardOpt
                 RequestedClose: () => options.onSetMenuOpen(false),
                 RequestedQuery: () => undefined,
                 Picked: ({ value }) => {
+                  if (value === "configure") {
+                    return options.onConfigure;
+                  }
                   if (value === "rename") {
                     return options.onStartRename;
+                  }
+                  if (value === "duplicate") {
+                    return options.onDuplicate;
                   }
                   if (value === "delete") {
                     return options.onRemove;
@@ -842,10 +980,18 @@ export const ChartWidgetCard = <Msg>(h: Html.H<Msg>, options: ChartWidgetCardOpt
                     .children(icon(h, MoreHorizontal, { class: "size-3.5" })),
                   menu.mounted &&
                     MenuPositioner(h, menu).children(
-                      MenuPopup(h, menu, { class: "min-w-[164px]" }).children(
+                      MenuPopup(h, menu, { class: "min-w-[176px]" }).children(
+                        MenuItem(h, menu, { value: "configure" }).children(
+                          icon(h, SlidersHorizontal, { class: "size-3.5 text-ink-tertiary" }),
+                          t("analytics.widget.configure"),
+                        ),
                         MenuItem(h, menu, { value: "rename" }).children(
                           icon(h, Pencil, { class: "size-3.5 text-ink-tertiary" }),
                           t("analytics.widget.rename"),
+                        ),
+                        MenuItem(h, menu, { value: "duplicate" }).children(
+                          icon(h, Copy, { class: "size-3.5 text-ink-tertiary" }),
+                          t("analytics.widget.duplicate"),
                         ),
                         MenuItem(h, menu, { value: "delete", variant: "destructive" }).children(
                           icon(h, Trash2, { class: "size-3.5" }),

@@ -2,7 +2,18 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Activity, BarChart3, Inbox, Link2, Plus, RotateCcw, Table2, TrendingUp, X } from "lucide";
+import {
+  Activity,
+  BarChart3,
+  Check,
+  Inbox,
+  Link2,
+  Plus,
+  RotateCcw,
+  Table2,
+  TrendingUp,
+  X,
+} from "lucide";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { cn } from "#lib/cn";
 import { t } from "#lib/i18n";
@@ -55,6 +66,7 @@ const AddChartDialogProps = Schema.Struct({
   customized: Schema.Boolean,
   channels: Schema.Array(ChannelOptionSchema),
   nextSeq: Schema.Int,
+  editingWidget: Schema.NullOr(AnalyticsWidgetSchema),
 });
 
 const AddChartDialogModel = Schema.Struct({
@@ -93,18 +105,30 @@ const AddChartDialogMsg = UiSchema.TaggedEnum({
 const AddChartDialogEvents = UiSchema.TaggedEnum({
   Closed: {},
   AddedWidget: { widget: AnalyticsWidgetSchema },
+  UpdatedWidget: { widget: AnalyticsWidgetSchema },
   ResetDefaults: {},
 });
 
-const initialBuilderModel = (): typeof AddChartDialogModel.Type => ({
-  title: "",
-  dimension: "daily",
-  kind: "area",
-  metric: "reach",
-  colSpan: 6,
-  channelId: null,
-  openSelect: null,
-});
+const initialBuilderModel = (editing: AnalyticsWidget | null): typeof AddChartDialogModel.Type =>
+  editing !== null
+    ? {
+        title: editing.title,
+        dimension: editing.dimension,
+        kind: editing.kind,
+        metric: editing.metric,
+        colSpan: editing.colSpan,
+        channelId: editing.channelId,
+        openSelect: null,
+      }
+    : {
+        title: "",
+        dimension: "daily",
+        kind: "area",
+        metric: "reach",
+        colSpan: 6,
+        channelId: null,
+        openSelect: null,
+      };
 
 const presetIconFor = (kind: AnalyticsChartKind, dimension: AnalyticsWidget["dimension"]) => {
   if (dimension === "short-links") {
@@ -176,8 +200,8 @@ const renderBuilderSelect = (
   );
 
 /**
- * Calm modal for adding starter preset widgets (KPIs, charts, breakdown tables,
- * short links) or building a custom widget on the unified Analytics canvas.
+ * Unified modal for adding starter preset widgets OR configuring an existing
+ * widget (data source, metric, visualization, width, optional account pin).
  */
 export const AddChartDialog = Html.component({
   name: "AddChartDialog",
@@ -187,9 +211,9 @@ export const AddChartDialog = Html.component({
   message: AddChartDialogMsg,
   events: AddChartDialogEvents,
 }).make({
-  init: () => initialBuilderModel(),
+  init: ({ props }) => initialBuilderModel(props.editingWidget),
   update: {
-    Closed: ($) => $.set(initialBuilderModel()).emit(AddChartDialogEvents.Closed()),
+    Closed: ($) => $.set(initialBuilderModel(null)).emit(AddChartDialogEvents.Closed()),
 
     PickedPreset: ($, { title, kind, dimension, metric, colSpan, rowSpan }) => {
       const widget: AnalyticsWidget = {
@@ -203,7 +227,7 @@ export const AddChartDialog = Html.component({
         channelId: null,
         platform: null,
       };
-      return $.set(initialBuilderModel()).emit(AddChartDialogEvents.AddedWidget({ widget }));
+      return $.set(initialBuilderModel(null)).emit(AddChartDialogEvents.AddedWidget({ widget }));
     },
 
     UpdatedTitle: ($, { value }) => $.evolve({ title: value }),
@@ -241,11 +265,28 @@ export const AddChartDialog = Html.component({
     SetOpenSelect: ($, { select }) => $.evolve({ openSelect: select }),
 
     SubmittedCustom: ($) => {
+      const editing = $.props.editingWidget;
       const trimmed = $.model.title.trim();
       const title =
         trimmed.length > 0
           ? trimmed
           : defaultTitleForChart($.model.dimension, $.model.metric, $.model.kind);
+      if (editing !== null) {
+        const updated: AnalyticsWidget = {
+          ...editing,
+          title,
+          kind: $.model.kind,
+          dimension: $.model.dimension,
+          metric: $.model.metric,
+          colSpan: $.model.colSpan,
+          rowSpan:
+            editing.kind !== $.model.kind ? defaultRowSpanForKind($.model.kind) : editing.rowSpan,
+          channelId: $.model.channelId,
+        };
+        return $.set(initialBuilderModel(null)).emit(
+          AddChartDialogEvents.UpdatedWidget({ widget: updated }),
+        );
+      }
       const widget: AnalyticsWidget = {
         id: `widget-${$.props.nextSeq}-${$.model.dimension}-${$.model.metric}`,
         title,
@@ -257,12 +298,15 @@ export const AddChartDialog = Html.component({
         channelId: $.model.channelId,
         platform: null,
       };
-      return $.set(initialBuilderModel()).emit(AddChartDialogEvents.AddedWidget({ widget }));
+      return $.set(initialBuilderModel(null)).emit(AddChartDialogEvents.AddedWidget({ widget }));
     },
 
-    RequestedReset: ($) => $.set(initialBuilderModel()).emit(AddChartDialogEvents.ResetDefaults()),
+    RequestedReset: ($) =>
+      $.set(initialBuilderModel(null)).emit(AddChartDialogEvents.ResetDefaults()),
   },
   view: (h, model) => {
+    const editing = h.props.editingWidget;
+    const isEditing = editing !== null;
     const presets = chartPresets();
     const metrics = validMetricsForDimension(model.dimension);
     const kinds = validKindsForDimension(model.dimension);
@@ -288,8 +332,14 @@ export const AddChartDialog = Html.component({
                 h.div
                   .class("flex flex-col gap-0.5")
                   .children(
-                    DialogTitle(h, dialog).children(t("analytics.dialog.title")),
-                    DialogDescription(h, dialog).children(t("analytics.dialog.description")),
+                    DialogTitle(h, dialog).children(
+                      isEditing ? t("analytics.dialog.editTitle") : t("analytics.dialog.title"),
+                    ),
+                    DialogDescription(h, dialog).children(
+                      isEditing
+                        ? t("analytics.dialog.editDescription")
+                        : t("analytics.dialog.description"),
+                    ),
                   ),
                 Button(h, {
                   variant: "pill-ghost",
@@ -300,55 +350,58 @@ export const AddChartDialog = Html.component({
                   .children(icon(h, X, { class: "size-3.5" })),
               ),
               h.div.class("mt-4 flex flex-col gap-4").children(
-                // Starter preset grid
-                h.div.class("flex flex-col gap-2").children(
-                  h.span
-                    .class("text-[11px] font-medium text-ink-tertiary")
-                    .children(t("analytics.dialog.presets")),
-                  h.div
-                    .class(
-                      "grid max-h-[208px] grid-cols-1 gap-1.5 overflow-y-auto tablet:grid-cols-3",
-                    )
-                    .children(
-                      ...presets.map((preset) =>
-                        h.button
-                          .key(`preset-${preset.presetId}`)
-                          .attrs({ type: "button" })
-                          .class(
-                            cn(
-                              "rounded-control flex cursor-pointer items-center gap-2 border-[0.5px] " +
-                                "border-hairline bg-surface-overlay-control/60 px-2.5 py-2 text-left " +
-                                "hover:border-subtle hover:bg-surface-overlay-active transition-colors duration-120",
+                !isEditing &&
+                  h.div.class("flex flex-col gap-2").children(
+                    h.span
+                      .class("text-[11px] font-medium text-ink-tertiary")
+                      .children(t("analytics.dialog.presets")),
+                    h.div
+                      .class(
+                        "grid max-h-[208px] grid-cols-1 gap-1.5 overflow-y-auto tablet:grid-cols-3",
+                      )
+                      .children(
+                        ...presets.map((preset) =>
+                          h.button
+                            .key(`preset-${preset.presetId}`)
+                            .attrs({ type: "button" })
+                            .class(
+                              cn(
+                                "rounded-control flex cursor-pointer items-center gap-2 border-[0.5px] " +
+                                  "border-hairline bg-surface-overlay-control/60 px-2.5 py-2 text-left " +
+                                  "hover:border-subtle hover:bg-surface-overlay-active transition-colors duration-120",
+                              ),
+                            )
+                            .on(
+                              "click",
+                              AddChartDialogMsg.PickedPreset({
+                                title: preset.title,
+                                kind: preset.kind,
+                                dimension: preset.dimension,
+                                metric: preset.metric,
+                                colSpan: preset.colSpan,
+                                rowSpan: preset.rowSpan,
+                              }),
+                            )
+                            .children(
+                              icon(h, presetIconFor(preset.kind, preset.dimension), {
+                                class: "size-3.5 shrink-0 text-ink-tertiary",
+                              }),
+                              h.span
+                                .class(
+                                  "min-w-0 flex-1 truncate text-xs font-medium text-ink-primary",
+                                )
+                                .children(preset.title),
                             ),
-                          )
-                          .on(
-                            "click",
-                            AddChartDialogMsg.PickedPreset({
-                              title: preset.title,
-                              kind: preset.kind,
-                              dimension: preset.dimension,
-                              metric: preset.metric,
-                              colSpan: preset.colSpan,
-                              rowSpan: preset.rowSpan,
-                            }),
-                          )
-                          .children(
-                            icon(h, presetIconFor(preset.kind, preset.dimension), {
-                              class: "size-3.5 shrink-0 text-ink-tertiary",
-                            }),
-                            h.span
-                              .class("min-w-0 flex-1 truncate text-xs font-medium text-ink-primary")
-                              .children(preset.title),
-                          ),
+                        ),
                       ),
-                    ),
-                ),
-                Separator(h),
-                // Custom widget builder
+                  ),
+                !isEditing && Separator(h),
+                // Custom / Configure widget form
                 h.div.class("flex flex-col gap-3").children(
-                  h.span
-                    .class("text-[11px] font-medium text-ink-tertiary")
-                    .children(t("analytics.dialog.custom")),
+                  !isEditing &&
+                    h.span
+                      .class("text-[11px] font-medium text-ink-tertiary")
+                      .children(t("analytics.dialog.custom")),
                   h.div.class("flex flex-col gap-1").children(
                     h.label
                       .attrs({ for: "analytics-chart-title" })
@@ -377,7 +430,15 @@ export const AddChartDialog = Html.component({
                       open: model.openSelect === "dimension",
                       value: model.dimension,
                       items: (
-                        ["kpi", "daily", "channel", "post", "inbox", "short-links"] as const
+                        [
+                          "kpi",
+                          "daily",
+                          "channel",
+                          "engagement",
+                          "post",
+                          "inbox",
+                          "short-links",
+                        ] as const
                       ).map((dim) => ({
                         value: dim,
                         label: dimensionLabelOf(dim),
@@ -471,7 +532,8 @@ export const AddChartDialog = Html.component({
               ),
               DialogFooter(h, { class: "mt-5 flex items-center justify-between gap-2" }).children(
                 h.div.children(
-                  h.props.customized &&
+                  !isEditing &&
+                    h.props.customized &&
                     Button(h, {
                       variant: "pill-ghost",
                       size: "sm",
@@ -491,7 +553,10 @@ export const AddChartDialog = Html.component({
                     variant: "default",
                     size: "sm",
                     onPress: AddChartDialogMsg.SubmittedCustom(),
-                  }).children(icon(h, Plus, { class: "size-3.5" }), t("analytics.dialog.add")),
+                  }).children(
+                    icon(h, isEditing ? Check : Plus, { class: "size-3.5" }),
+                    isEditing ? t("analytics.dialog.save") : t("analytics.dialog.add"),
+                  ),
                 ),
               ),
             ),

@@ -299,6 +299,78 @@ export const sortPublishedPosts = (
   return [...posts].toSorted((a, b) => (metricOf(a) - metricOf(b)) * dir);
 };
 
+export const sortAccountsTable = (
+  accounts: ReadonlyArray<SocialAccountLine>,
+  orderBy: string,
+  direction: "asc" | "desc",
+): ReadonlyArray<SocialAccountLine> => {
+  const dir = direction === "asc" ? 1 : -1;
+  const metricOf = (acc: SocialAccountLine): number => {
+    if (orderBy === "followers") {
+      return acc.followers ?? -1;
+    }
+    if (orderBy === "posts") {
+      return acc.totals.posts;
+    }
+    if (orderBy === "engagement") {
+      return engagementOf(acc.totals);
+    }
+    return acc.totals.impressions ?? -1;
+  };
+  return [...accounts].toSorted((a, b) => (metricOf(a) - metricOf(b)) * dir);
+};
+
+/**
+ * Breaks down real aggregate `Totals` into Likes, Comments, Shares, and Saves
+ * bars (omitting zero/null categories so the chart never fabricates data).
+ */
+export const buildEngagementBreakdownBars = (totals: Totals): ReadonlyArray<ChartBarItem> => {
+  const entries: ReadonlyArray<{
+    readonly id: string;
+    readonly label: string;
+    readonly value: number;
+    readonly color: string;
+  }> = [
+    {
+      id: "likes",
+      label: t("analytics.breakdown.likes"),
+      value: totals.likes,
+      color: "var(--peal-accent)",
+    },
+    {
+      id: "comments",
+      label: t("analytics.breakdown.comments"),
+      value: totals.comments,
+      color: "var(--peal-info)",
+    },
+    {
+      id: "shares",
+      label: t("analytics.breakdown.shares"),
+      value: totals.shares,
+      color: "var(--peal-success)",
+    },
+    ...(totals.saves !== null && totals.saves > 0
+      ? [
+          {
+            id: "saves",
+            label: t("analytics.breakdown.saves"),
+            value: totals.saves,
+            color: "var(--peal-warning)",
+          },
+        ]
+      : []),
+  ];
+  return entries.filter((e) => e.value > 0).toSorted((a, b) => b.value - a.value);
+};
+
+export const totalFollowersOf = (accounts: ReadonlyArray<SocialAccountLine>): number | null => {
+  const reported = accounts.filter((a) => a.followers !== null);
+  if (reported.length === 0) {
+    return null;
+  }
+  return reported.reduce((sum, a) => sum + (a.followers ?? 0), 0);
+};
+
 const isAnalyticsPlatform = Schema.is(AnalyticsPlatform);
 
 const safeDecodeSegment = (raw: string): string => {
@@ -371,6 +443,22 @@ export const rangeFromFilterRules = (
   const rangeRule = rules.find((rule) => rule.facet === "range" && rule.operator === "is");
   const raw = rangeRule?.values[0];
   return raw !== undefined && isRangeKey(raw) ? raw : fallback;
+};
+
+export const RosterSummarySchema = Schema.Struct({
+  label: Schema.String,
+  color: Schema.String,
+});
+
+export type RosterSummary = typeof RosterSummarySchema.Type;
+
+export const buildRosterSummaryMap = (roster: Readonly<Record<string, RosterEntry>>) => {
+  const out: Record<string, RosterSummary> = {};
+  for (const id of Object.keys(roster)) {
+    const summary = channelSummaryOf(id, roster);
+    out[id] = { label: summary.label, color: summary.color };
+  }
+  return out;
 };
 
 export const shortLinkPath = (code: string): string => `/l/${code}`;

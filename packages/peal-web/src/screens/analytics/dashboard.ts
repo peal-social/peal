@@ -27,6 +27,7 @@ export const AnalyticsChartDimensionSchema = Schema.Literals([
   "kpi",
   "daily",
   "channel",
+  "engagement",
   "post",
   "inbox",
   "short-links",
@@ -47,8 +48,12 @@ export const AnalyticsChartMetricSchema = Schema.Literals([
   "waiting-reviews",
   "short-links-count",
   "short-links-clicks",
+  "short-links-avg-clicks",
 ]);
 export type AnalyticsChartMetric = typeof AnalyticsChartMetricSchema.Type;
+
+export const SortDirectionSchema = Schema.Literals(["asc", "desc"]);
+export type SortDirection = typeof SortDirectionSchema.Type;
 
 export const AnalyticsWidgetSchema = Schema.Struct({
   id: Schema.String,
@@ -60,6 +65,9 @@ export const AnalyticsWidgetSchema = Schema.Struct({
   rowSpan: WidgetRowSpanSchema,
   channelId: Schema.NullOr(SocialAccountId),
   platform: Schema.NullOr(AnalyticsPlatform),
+  sortBy: Schema.optionalKey(Schema.String),
+  sortDir: Schema.optionalKey(SortDirectionSchema),
+  filterValue: Schema.optionalKey(Schema.String),
 });
 export type AnalyticsWidget = typeof AnalyticsWidgetSchema.Type;
 
@@ -105,17 +113,6 @@ export const defaultDashboardWidgets = (
 ): ReadonlyArray<AnalyticsWidget> => {
   if (view === "posting") {
     return [
-      makeDefaultWidget("post-kpi-posts", t("analytics.kpi.posts"), "kpi", "kpi", "posts", 3, 1),
-      makeDefaultWidget(
-        "post-kpi-impressions",
-        t("analytics.kpi.impressions"),
-        "kpi",
-        "kpi",
-        "impressions",
-        3,
-        1,
-      ),
-      makeDefaultWidget("post-kpi-reach", t("analytics.kpi.reach"), "kpi", "kpi", "reach", 3, 1),
       makeDefaultWidget(
         "post-kpi-rate",
         t("analytics.kpi.engagementRate"),
@@ -125,13 +122,33 @@ export const defaultDashboardWidgets = (
         3,
         1,
       ),
+      makeDefaultWidget("post-kpi-reach", t("analytics.kpi.reach"), "kpi", "kpi", "reach", 3, 1),
+      makeDefaultWidget(
+        "post-kpi-followers",
+        t("analytics.kpi.followers"),
+        "kpi",
+        "kpi",
+        "followers",
+        3,
+        1,
+      ),
+      makeDefaultWidget("post-kpi-posts", t("analytics.kpi.posts"), "kpi", "kpi", "posts", 3, 1),
+      makeDefaultWidget(
+        "post-channel-posts",
+        t("analytics.widget.channelPosts"),
+        "bar-horizontal",
+        "channel",
+        "posts",
+        6,
+        2,
+      ),
       makeDefaultWidget(
         "post-daily-views",
         t("analytics.widget.dailyViews"),
         "area",
         "daily",
         "views",
-        12,
+        6,
         2,
       ),
       makeDefaultWidget(
@@ -144,21 +161,12 @@ export const defaultDashboardWidgets = (
         2,
       ),
       makeDefaultWidget(
-        "post-channel-engagement",
-        t("analytics.widget.channelEngagement"),
-        "bar-horizontal",
-        "channel",
-        "engagement",
+        "post-follower-evolution",
+        t("analytics.widget.followerGrowth"),
+        "area",
+        "daily",
+        "followers",
         6,
-        2,
-      ),
-      makeDefaultWidget(
-        "post-channel-breakdown",
-        t("analytics.widget.channelBreakdown"),
-        "table",
-        "channel",
-        "impressions",
-        12,
         2,
       ),
       makeDefaultWidget(
@@ -249,7 +257,7 @@ export const defaultDashboardWidgets = (
         "kpi",
         "short-links",
         "short-links-count",
-        6,
+        4,
         1,
       ),
       makeDefaultWidget(
@@ -258,7 +266,16 @@ export const defaultDashboardWidgets = (
         "kpi",
         "short-links",
         "short-links-clicks",
-        6,
+        4,
+        1,
+      ),
+      makeDefaultWidget(
+        "sl-kpi-avg",
+        t("analytics.widget.shortLinksAvgClicks"),
+        "kpi",
+        "short-links",
+        "short-links-avg-clicks",
+        4,
         1,
       ),
       makeDefaultWidget(
@@ -282,7 +299,7 @@ export const defaultDashboardWidgets = (
     ];
   }
 
-  // Overview: mixed Posting + Inbox summary view
+  // Overview: mixed Posting + Inbox executive summary
   return [
     makeDefaultWidget(
       "ov-kpi-impressions",
@@ -295,11 +312,11 @@ export const defaultDashboardWidgets = (
     ),
     makeDefaultWidget("ov-kpi-reach", t("analytics.kpi.reach"), "kpi", "kpi", "reach", 3, 1),
     makeDefaultWidget(
-      "ov-kpi-engagement",
-      t("analytics.kpi.engagement"),
+      "ov-kpi-followers",
+      t("analytics.kpi.followers"),
       "kpi",
       "kpi",
-      "engagement",
+      "followers",
       3,
       1,
     ),
@@ -331,11 +348,11 @@ export const defaultDashboardWidgets = (
       2,
     ),
     makeDefaultWidget(
-      "ov-inbox-activity",
-      t("analytics.widget.inboxActivity"),
+      "ov-engagement-breakdown",
+      t("analytics.widget.engagementBreakdown"),
       "bar-horizontal",
-      "inbox",
-      "unanswered",
+      "engagement",
+      "engagement",
       6,
       2,
     ),
@@ -380,6 +397,15 @@ export const chartPresets = (): ReadonlyArray<ChartPresetSpec> => [
     rowSpan: 1,
   },
   {
+    presetId: "kpi-followers",
+    title: t("analytics.kpi.followers"),
+    kind: "kpi",
+    dimension: "kpi",
+    metric: "followers",
+    colSpan: 3,
+    rowSpan: 1,
+  },
+  {
     presetId: "kpi-posts",
     title: t("analytics.kpi.posts"),
     kind: "kpi",
@@ -412,6 +438,15 @@ export const chartPresets = (): ReadonlyArray<ChartPresetSpec> => [
     kind: "bar-horizontal",
     dimension: "channel",
     metric: "impressions",
+    colSpan: 6,
+    rowSpan: 2,
+  },
+  {
+    presetId: "engagement-breakdown",
+    title: t("analytics.widget.engagementBreakdown"),
+    kind: "bar-horizontal",
+    dimension: "engagement",
+    metric: "engagement",
     colSpan: 6,
     rowSpan: 2,
   },
@@ -475,7 +510,7 @@ export const validMetricsForDimension = (
   dimension: AnalyticsChartDimension,
 ): ReadonlyArray<AnalyticsChartMetric> => {
   if (dimension === "kpi") {
-    return ["impressions", "reach", "engagement", "engagement-rate", "posts"];
+    return ["impressions", "reach", "followers", "engagement", "engagement-rate", "posts"];
   }
   if (dimension === "daily") {
     return ["views", "reach", "followers"];
@@ -483,13 +518,16 @@ export const validMetricsForDimension = (
   if (dimension === "channel") {
     return ["impressions", "engagement", "followers", "posts"];
   }
+  if (dimension === "engagement") {
+    return ["engagement"];
+  }
   if (dimension === "post") {
     return ["impressions", "engagement", "engagement-rate"];
   }
   if (dimension === "inbox") {
     return ["unanswered", "unread", "open-threads", "waiting-reviews"];
   }
-  return ["short-links-clicks", "short-links-count"];
+  return ["short-links-clicks", "short-links-count", "short-links-avg-clicks"];
 };
 
 export const validKindsForDimension = (
@@ -500,6 +538,9 @@ export const validKindsForDimension = (
   }
   if (dimension === "daily") {
     return ["area", "bar-vertical"];
+  }
+  if (dimension === "engagement") {
+    return ["bar-horizontal", "bar-vertical"];
   }
   if (dimension === "inbox") {
     return ["kpi", "bar-horizontal", "bar-vertical", "table"];
@@ -528,6 +569,9 @@ export const defaultTitleForChart = (
   if (dimension === "kpi" || kind === "kpi") {
     return metricLabelOf(metric);
   }
+  if (dimension === "engagement") {
+    return t("analytics.widget.engagementBreakdown");
+  }
   if (dimension === "short-links") {
     return kind === "bar-horizontal"
       ? t("analytics.widget.topShortLinks")
@@ -551,6 +595,7 @@ export const metricLabelOf = (metric: AnalyticsChartMetric): string => {
     "waiting-reviews": t("analytics.dialog.metricWaitingReviews"),
     "short-links-count": t("analytics.dialog.metricShortLinks"),
     "short-links-clicks": t("analytics.dialog.metricShortLinkClicks"),
+    "short-links-avg-clicks": t("analytics.dialog.metricShortLinkAvgClicks"),
   };
   return labels[metric];
 };
@@ -560,6 +605,7 @@ export const dimensionLabelOf = (dimension: AnalyticsChartDimension): string => 
     kpi: t("analytics.dialog.dimKpi"),
     daily: t("analytics.dialog.dimDaily"),
     channel: t("analytics.dialog.dimChannel"),
+    engagement: t("analytics.dialog.dimEngagement"),
     post: t("analytics.dialog.dimPost"),
     inbox: t("analytics.dialog.dimInbox"),
     "short-links": t("analytics.dialog.dimShortLinks"),
@@ -661,13 +707,16 @@ export const isDefaultDashboard = (
       w.colSpan === def.colSpan &&
       w.rowSpan === def.rowSpan &&
       w.channelId === def.channelId &&
-      w.platform === def.platform
+      w.platform === def.platform &&
+      w.sortBy === def.sortBy &&
+      w.sortDir === def.sortDir &&
+      w.filterValue === def.filterValue
     );
   });
 };
 
 const storageKeyOf = (workspaceId: WorkspaceId, view: AnalyticsViewTab): string =>
-  `peal.analytics.dashboard.v3.${workspaceId}.${view}`;
+  `peal.analytics.dashboard.v4.${workspaceId}.${view}`;
 
 export const readStoredDashboard = (
   workspaceId: WorkspaceId,

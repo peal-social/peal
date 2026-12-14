@@ -5,14 +5,12 @@ import * as Schema from "effect/Schema";
 import { Command, Router, UiSchema } from "effect/ui";
 import { Html, HtmlSubscription } from "effect/ui/html";
 import { Plus, RotateCcw } from "lucide";
-import { Platform as AnalyticsPlatform } from "peal-domain-analytics/Platform";
 import type {
   PostRow,
   SocialAccountDayRow,
   SocialAccountLine,
 } from "peal-domain-analytics/Snapshots";
 import type { PostId } from "peal-domain-shared/Post.id";
-import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import type { Entry as RosterEntry } from "peal-domain-social-accounts/Account/Roster.view";
 import { AuthMessage, AuthProvider } from "#auth/AuthProvider";
@@ -53,7 +51,6 @@ import { ToastProvider, toastSuccess } from "#ui/toast";
 import { AddChartDialog } from "./analytics/AddChartDialog.ts";
 import { ChartWidgetCard } from "./analytics/ChartWidgetCard.ts";
 import {
-  AnalyticsChartKindSchema,
   AnalyticsChartMetricSchema,
   type AnalyticsWidget,
   AnalyticsWidgetSchema,
@@ -62,7 +59,6 @@ import {
   isDefaultDashboard,
   readStoredDashboard,
   reorderWidgets,
-  validKindsForDimension,
   validMetricsForDimension,
 } from "./analytics/dashboard.ts";
 import {
@@ -70,6 +66,7 @@ import {
   AnalyticsViewTabSchema,
   type RangeKey,
   RangeKeySchema,
+  buildRosterSummaryMap,
   isRangeKey,
   parseAnalyticsUrlFilters,
   parseAnalyticsView,
@@ -82,7 +79,6 @@ import {
   type SelectedShortLink,
   SelectedShortLinkSchema,
   ShortLinkClicksInspector,
-  buildRosterSummaryMap,
 } from "./analytics/ShortLinksTab.ts";
 
 export { formatPeriodDelta } from "./analytics/shared.ts";
@@ -109,13 +105,6 @@ const analyticsViewTabs: ReadonlyArray<{ readonly id: AnalyticsViewTab; readonly
     { id: "short-links", label: t("analytics.tab.shortLinks") },
   ];
 
-const analyticsSortOptions = [
-  { id: "impressions", label: t("analytics.sort.impressions") },
-  { id: "engagement", label: t("analytics.sort.engagement") },
-  { id: "rate", label: t("analytics.sort.rate") },
-  { id: "published", label: t("analytics.sort.published") },
-];
-
 const analyticsPropertyOptions = [{ id: "sparklines", label: t("analytics.prop.sparklines") }];
 
 const AnalyticsScreenProps = Schema.Struct({
@@ -136,6 +125,7 @@ const AnalyticsScreenModel = Schema.Struct({
   filterOpen: Schema.Boolean,
   displayOpen: Schema.Boolean,
   addChartOpen: Schema.Boolean,
+  editingWidgetId: Schema.NullOr(Schema.String),
   openFilterWidgetId: Schema.NullOr(Schema.String),
   openMenuWidgetId: Schema.NullOr(Schema.String),
   renamingWidgetId: Schema.NullOr(Schema.String),
@@ -157,12 +147,14 @@ const AnalyticsScreenMsg = UiSchema.TaggedEnum({
   ToggledFilterOperator: { facet: Schema.String },
   RemovedFilterFacet: { facet: Schema.String },
   ClearedFilters: {},
-  ChangedOrderBy: { orderBy: Schema.String },
-  ToggledOrderDirection: {},
   ToggledProperty: { property: Schema.String },
   SetAddChartOpen: { open: Schema.Boolean },
+  StartedConfigureWidget: { id: Schema.String },
   AddedWidget: { widget: AnalyticsWidgetSchema },
+  UpdatedWidget: { widget: AnalyticsWidgetSchema },
+  DuplicatedWidget: { id: Schema.String },
   RemovedWidget: { id: Schema.String },
+  SortedWidgetTable: { id: Schema.String, column: Schema.String },
   ResizedWidget: {
     id: Schema.String,
     colSpan: WidgetColSpanSchema,
@@ -331,6 +323,20 @@ const accountFilterFacetsForApply = (
   },
 ];
 
+const clearWidgetFilterValue = (widget: AnalyticsWidget): AnalyticsWidget => ({
+  id: widget.id,
+  title: widget.title,
+  kind: widget.kind,
+  dimension: widget.dimension,
+  metric: widget.metric,
+  colSpan: widget.colSpan,
+  rowSpan: widget.rowSpan,
+  channelId: widget.channelId,
+  platform: widget.platform,
+  ...(widget.sortBy === undefined ? {} : { sortBy: widget.sortBy }),
+  ...(widget.sortDir === undefined ? {} : { sortDir: widget.sortDir }),
+});
+
 const updateWidgetFromFilter = (
   widget: AnalyticsWidget,
   facet: string,
@@ -345,34 +351,32 @@ const updateWidgetFromFilter = (
       return { ...widget, metric: decoded.value };
     }
   }
-  if (facet === "kind") {
-    const decoded = Schema.decodeUnknownOption(AnalyticsChartKindSchema)(value);
-    if (
-      Option.isSome(decoded) &&
-      validKindsForDimension(widget.dimension).includes(decoded.value)
-    ) {
-      return { ...widget, kind: decoded.value };
-    }
-  }
-  if (facet === "platform") {
-    const decoded = Schema.decodeUnknownOption(AnalyticsPlatform)(value);
-    if (Option.isSome(decoded)) {
-      return {
-        ...widget,
-        platform: widget.platform === decoded.value ? null : decoded.value,
-      };
-    }
-  }
-  if (facet === "channel") {
-    const decoded = Schema.decodeOption(SocialAccountId)(value);
-    if (Option.isSome(decoded)) {
-      return {
-        ...widget,
-        channelId: widget.channelId === decoded.value ? null : decoded.value,
-      };
-    }
+  if (
+    (facet === "state" && widget.dimension === "inbox" && widget.kind === "table") ||
+    (facet === "status" && widget.dimension === "short-links" && widget.kind === "table")
+  ) {
+    return widget.filterValue === value
+      ? clearWidgetFilterValue(widget)
+      : { ...widget, filterValue: value };
   }
   return widget;
+};
+
+const defaultTableSortColumn = (widget: AnalyticsWidget): string => {
+  if (widget.dimension === "inbox") {
+    return "lastActivity";
+  }
+  if (widget.dimension === "short-links") {
+    return "clicks";
+  }
+  return "impressions";
+};
+
+const toggleWidgetTableSort = (widget: AnalyticsWidget, column: string): AnalyticsWidget => {
+  const currentCol = widget.sortBy ?? defaultTableSortColumn(widget);
+  const currentDir = widget.sortDir ?? "desc";
+  const nextDir = currentCol === column && currentDir === "desc" ? "asc" : "desc";
+  return { ...widget, sortBy: column, sortDir: nextDir };
 };
 
 /**
@@ -463,6 +467,7 @@ export const AnalyticsScreen = Html.component({
       filterOpen: false,
       displayOpen: false,
       addChartOpen: false,
+      editingWidgetId: null,
       openFilterWidgetId: null,
       openMenuWidgetId: null,
       renamingWidgetId: null,
@@ -510,6 +515,7 @@ export const AnalyticsScreen = Html.component({
         nextWidgetSeq: tabChanged ? nextWidgets.length + 1 : $.model.nextWidgetSeq,
         ...(tabChanged
           ? {
+              editingWidgetId: null,
               openFilterWidgetId: null,
               openMenuWidgetId: null,
               renamingWidgetId: null,
@@ -528,6 +534,7 @@ export const AnalyticsScreen = Html.component({
         tab,
         widgets: nextWidgets,
         nextWidgetSeq: nextWidgets.length + 1,
+        editingWidgetId: null,
         openFilterWidgetId: null,
         openMenuWidgetId: null,
         renamingWidgetId: null,
@@ -578,16 +585,6 @@ export const AnalyticsScreen = Html.component({
         replaceAnalyticsUrl($.props.workspace, $.model.tab, []),
       ),
 
-    ChangedOrderBy: ($, { orderBy }) => $.evolve({ display: { ...$.model.display, orderBy } }),
-
-    ToggledOrderDirection: ($) =>
-      $.evolve({
-        display: {
-          ...$.model.display,
-          orderDirection: $.model.display.orderDirection === "asc" ? "desc" : "asc",
-        },
-      }),
-
     ToggledProperty: ($, { property }) =>
       $.evolve({
         display: {
@@ -599,7 +596,18 @@ export const AnalyticsScreen = Html.component({
     SetAddChartOpen: ($, { open }) =>
       $.evolve({
         addChartOpen: open,
+        editingWidgetId: null,
         ...(open ? { filterOpen: false, displayOpen: false, openMenuWidgetId: null } : {}),
+      }),
+
+    StartedConfigureWidget: ($, { id }) =>
+      $.evolve({
+        addChartOpen: true,
+        editingWidgetId: id,
+        filterOpen: false,
+        displayOpen: false,
+        openMenuWidgetId: null,
+        openFilterWidgetId: null,
       }),
 
     AddedWidget: ($, { widget }) => {
@@ -608,6 +616,7 @@ export const AnalyticsScreen = Html.component({
         widgets: nextWidgets,
         nextWidgetSeq: $.model.nextWidgetSeq + 1,
         addChartOpen: false,
+        editingWidgetId: null,
       })
         .run(
           PersistAnalyticsDashboardCommand.make({
@@ -619,10 +628,66 @@ export const AnalyticsScreen = Html.component({
         .send(ToastProvider, toastSuccess(`widget-add-${widget.id}`, t("analytics.widget.added")));
     },
 
+    UpdatedWidget: ($, { widget }) => {
+      const nextWidgets = $.model.widgets.map((w) => (w.id === widget.id ? widget : w));
+      return $.evolve({
+        widgets: nextWidgets,
+        addChartOpen: false,
+        editingWidgetId: null,
+      })
+        .run(
+          PersistAnalyticsDashboardCommand.make({
+            workspaceId: $.props.workspaceId,
+            view: $.model.tab,
+            widgets: nextWidgets,
+          }).pipe(Command.asNoop),
+        )
+        .send(
+          ToastProvider,
+          toastSuccess(`widget-update-${widget.id}`, t("analytics.widget.updated")),
+        );
+    },
+
+    DuplicatedWidget: ($, { id }) => {
+      const idx = $.model.widgets.findIndex((w) => w.id === id);
+      const source = idx >= 0 ? $.model.widgets[idx] : undefined;
+      if (source === undefined) {
+        return $.model;
+      }
+      const copyId = `widget-${$.model.nextWidgetSeq}`;
+      const copy: AnalyticsWidget = {
+        ...source,
+        id: copyId,
+        title: `${source.title} (copy)`,
+      };
+      const nextWidgets = [
+        ...$.model.widgets.slice(0, idx + 1),
+        copy,
+        ...$.model.widgets.slice(idx + 1),
+      ];
+      return $.evolve({
+        widgets: nextWidgets,
+        nextWidgetSeq: $.model.nextWidgetSeq + 1,
+        openMenuWidgetId: null,
+      })
+        .run(
+          PersistAnalyticsDashboardCommand.make({
+            workspaceId: $.props.workspaceId,
+            view: $.model.tab,
+            widgets: nextWidgets,
+          }).pipe(Command.asNoop),
+        )
+        .send(
+          ToastProvider,
+          toastSuccess(`widget-dup-${copyId}`, t("analytics.widget.duplicated")),
+        );
+    },
+
     RemovedWidget: ($, { id }) => {
       const nextWidgets = $.model.widgets.filter((w) => w.id !== id);
       return $.evolve({
         widgets: nextWidgets,
+        editingWidgetId: $.model.editingWidgetId === id ? null : $.model.editingWidgetId,
         openMenuWidgetId: $.model.openMenuWidgetId === id ? null : $.model.openMenuWidgetId,
         openFilterWidgetId: $.model.openFilterWidgetId === id ? null : $.model.openFilterWidgetId,
         renamingWidgetId: $.model.renamingWidgetId === id ? null : $.model.renamingWidgetId,
@@ -635,6 +700,19 @@ export const AnalyticsScreen = Html.component({
           }).pipe(Command.asNoop),
         )
         .send(ToastProvider, toastSuccess(`widget-rm-${id}`, t("analytics.widget.removed")));
+    },
+
+    SortedWidgetTable: ($, { id, column }) => {
+      const nextWidgets = $.model.widgets.map((w) =>
+        w.id === id ? toggleWidgetTableSort(w, column) : w,
+      );
+      return $.evolve({ widgets: nextWidgets }).run(
+        PersistAnalyticsDashboardCommand.make({
+          workspaceId: $.props.workspaceId,
+          view: $.model.tab,
+          widgets: nextWidgets,
+        }).pipe(Command.asNoop),
+      );
     },
 
     ResizedWidget: ($, { id, colSpan, rowSpan, commit }) => {
@@ -750,6 +828,7 @@ export const AnalyticsScreen = Html.component({
       return $.evolve({
         widgets: nextWidgets,
         addChartOpen: false,
+        editingWidgetId: null,
         openMenuWidgetId: null,
         openFilterWidgetId: null,
         renamingWidgetId: null,
@@ -876,6 +955,10 @@ export const AnalyticsScreen = Html.component({
       id: acc.socialAccountId,
       label: channelSummaryOf(acc.socialAccountId, roster).label,
     }));
+    const editingWidget =
+      model.editingWidgetId === null
+        ? null
+        : (model.widgets.find((w) => w.id === model.editingWidgetId) ?? null);
 
     const selectedShortLink = model.selectedShortLink;
     const selectedShortLinkChannel =
@@ -959,8 +1042,6 @@ export const AnalyticsScreen = Html.component({
                   renaming: model.renamingWidgetId === widget.id,
                   renameDraft: model.renamingWidgetId === widget.id ? model.renameDraft : "",
                   showSparklines,
-                  orderBy: model.display.orderBy,
-                  orderDirection: model.display.orderDirection,
                   accounts: filteredAccounts,
                   previousAccounts: filteredPreviousAccounts,
                   previousKept,
@@ -977,10 +1058,14 @@ export const AnalyticsScreen = Html.component({
                     AnalyticsScreenMsg.SetWidgetFilterOpen({ id: widget.id, open }),
                   onToggleWidgetFilter: (facet, value) =>
                     AnalyticsScreenMsg.ToggledWidgetFilter({ id: widget.id, facet, value }),
+                  onSortTable: (column) =>
+                    AnalyticsScreenMsg.SortedWidgetTable({ id: widget.id, column }),
                   onResize: (colSpan: WidgetColSpan, rowSpan: WidgetRowSpan, commit: boolean) =>
                     AnalyticsScreenMsg.ResizedWidget({ id: widget.id, colSpan, rowSpan, commit }),
                   onSetMenuOpen: (open) =>
                     AnalyticsScreenMsg.SetWidgetMenuOpen({ id: widget.id, open }),
+                  onConfigure: AnalyticsScreenMsg.StartedConfigureWidget({ id: widget.id }),
+                  onDuplicate: AnalyticsScreenMsg.DuplicatedWidget({ id: widget.id }),
                   onStartRename: AnalyticsScreenMsg.StartedRenameWidget({
                     id: widget.id,
                     currentTitle: widget.title,
@@ -1046,7 +1131,7 @@ export const AnalyticsScreen = Html.component({
             display: model.display,
             layouts: [],
             groupOptions: [],
-            sortOptions: analyticsSortOptions,
+            sortOptions: [],
             propertyOptions: analyticsPropertyOptions,
           },
           onEmit: {
@@ -1054,8 +1139,8 @@ export const AnalyticsScreen = Html.component({
             RequestedClose: () => AnalyticsScreenMsg.SetDisplayOpen({ open: false }),
             ChangedLayout: () => undefined,
             ChangedGroupBy: () => undefined,
-            ChangedOrderBy: ({ orderBy }) => AnalyticsScreenMsg.ChangedOrderBy({ orderBy }),
-            ToggledOrderDirection: () => AnalyticsScreenMsg.ToggledOrderDirection(),
+            ChangedOrderBy: () => undefined,
+            ToggledOrderDirection: () => undefined,
             SetShowEmptyGroups: () => undefined,
             ToggledProperty: ({ property }) => AnalyticsScreenMsg.ToggledProperty({ property }),
           },
@@ -1104,16 +1189,18 @@ export const AnalyticsScreen = Html.component({
         }),
       ),
       AddChartDialog(h, {
-        key: "analytics-add-chart-dialog",
+        key: `analytics-add-chart-dialog-${model.editingWidgetId ?? "new"}`,
         props: {
           open: model.addChartOpen,
           customized: isCustomized,
           channels: dialogChannels,
           nextSeq: model.nextWidgetSeq,
+          editingWidget,
         },
         onEmit: {
           Closed: () => AnalyticsScreenMsg.SetAddChartOpen({ open: false }),
           AddedWidget: ({ widget }) => AnalyticsScreenMsg.AddedWidget({ widget }),
+          UpdatedWidget: ({ widget }) => AnalyticsScreenMsg.UpdatedWidget({ widget }),
           ResetDefaults: () => AnalyticsScreenMsg.ResetWidgets(),
         },
       }),

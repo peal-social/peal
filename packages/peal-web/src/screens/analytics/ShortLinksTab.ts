@@ -11,13 +11,12 @@ import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import type { ListedLink } from "peal-domain-short-links/Clicks/LinkIndex";
 import { ShortCode } from "peal-domain-short-links/Link/Link.id";
-import type { Entry as RosterEntry } from "peal-domain-social-accounts/Account/Roster.view";
 import { AuthMessage, AuthProvider } from "#auth/AuthProvider";
 import { cn } from "#lib/cn";
 import { t } from "#lib/i18n";
 import { icon } from "#lib/icons";
 import { formatShortDate } from "#lib/intl-cache";
-import { channelSummaryOf, webAddress } from "#lib/platforms";
+import { webAddress } from "#lib/platforms";
 import { ShortLinksUI } from "#sync/domain";
 import {
   DenialTagSchema,
@@ -40,8 +39,18 @@ import {
   TableRow,
 } from "#ui/table";
 import { ToastProvider, toastSuccess } from "#ui/toast";
-import { AnalyticsChartKindSchema, AnalyticsChartMetricSchema } from "./dashboard.ts";
-import { shortLinkFullUrl, shortLinkPath } from "./shared.ts";
+import {
+  AnalyticsChartKindSchema,
+  AnalyticsChartMetricSchema,
+  SortDirectionSchema,
+} from "./dashboard.ts";
+import { renderSortableTableHead } from "./InboxAnalyticsWidget.ts";
+import {
+  type RosterSummary,
+  RosterSummarySchema,
+  shortLinkFullUrl,
+  shortLinkPath,
+} from "./shared.ts";
 
 const CopyShortLinkCommand = Command.make(
   "peal/analytics/CopyShortLink",
@@ -222,21 +231,7 @@ export const ShortLinkClicksInspector = Html.component({
   },
 });
 
-export const RosterSummarySchema = Schema.Struct({
-  label: Schema.String,
-  color: Schema.String,
-});
-
-export type RosterSummary = typeof RosterSummarySchema.Type;
-
-export const buildRosterSummaryMap = (roster: Readonly<Record<string, RosterEntry>>) => {
-  const out: Record<string, RosterSummary> = {};
-  for (const id of Object.keys(roster)) {
-    const summary = channelSummaryOf(id, roster);
-    out[id] = { label: summary.label, color: summary.color };
-  }
-  return out;
-};
+export { type RosterSummary, RosterSummarySchema };
 
 const ShortLinksWidgetProps = Schema.Struct({
   workspaceId: WorkspaceId,
@@ -248,6 +243,9 @@ const ShortLinksWidgetProps = Schema.Struct({
   to: CalendarDay,
   selectedAccountId: Schema.NullOr(SocialAccountId),
   selectedCode: Schema.NullOr(ShortCode),
+  sortBy: Schema.String,
+  sortDir: SortDirectionSchema,
+  filterValue: Schema.NullOr(Schema.String),
   rosterMap: Schema.Record(Schema.String, RosterSummarySchema),
 });
 
@@ -261,6 +259,7 @@ const ShortLinksWidgetMsg = UiSchema.TaggedEnum({
   SelectLink: { link: SelectedShortLinkSchema },
   CopyLink: { code: ShortCode },
   CopiedLink: { code: ShortCode },
+  ClickedSort: { column: Schema.String },
   LoadMore: {},
   DetectedDenial: { tag: DenialTagSchema },
   PermissionDenied: {},
@@ -270,6 +269,7 @@ const ShortLinksWidgetMsg = UiSchema.TaggedEnum({
 
 const ShortLinksWidgetEvents = UiSchema.TaggedEnum({
   SelectedLink: { link: SelectedShortLinkSchema },
+  SortRequested: { column: Schema.String },
   WorkspaceRevoked: { workspaceId: WorkspaceId },
 });
 
@@ -428,6 +428,8 @@ export const ShortLinksWidgetBody = Html.component({
         toastSuccess(`short-link-copy-${code}`, t("analytics.shortLinks.copied")),
       ),
 
+    ClickedSort: ($, { column }) => $.emit(ShortLinksWidgetEvents.SortRequested({ column })),
+
     LoadMore: ($) => $.loadMore("links"),
 
     DetectedDenial: ($, { tag }) => {
@@ -462,10 +464,16 @@ export const ShortLinksWidgetBody = Html.component({
       model.errorBanner ?? (loadFailed ? t("analytics.shortLinks.error.load") : null);
 
     if (h.props.kind === "kpi") {
-      const value =
-        h.props.metric === "short-links-count"
-          ? items.length
-          : items.reduce((sum, item) => sum + item.clicks, 0);
+      const totalClicks = items.reduce((sum, item) => sum + item.clicks, 0);
+      let displayValue = totalClicks.toLocaleString("en-US");
+      if (h.props.metric === "short-links-count") {
+        displayValue = items.length.toLocaleString("en-US");
+      } else if (h.props.metric === "short-links-avg-clicks") {
+        displayValue =
+          items.length === 0
+            ? t("analytics.notReported")
+            : Math.round(totalClicks / items.length).toLocaleString("en-US");
+      }
       let sizeCls = h.props.colSpan >= 6 ? "text-3xl" : "text-2xl";
       if (h.props.rowSpan >= 3) {
         sizeCls = h.props.colSpan >= 8 ? "text-5xl" : "text-4xl";
@@ -482,7 +490,7 @@ export const ShortLinksWidgetBody = Html.component({
                 sizeCls,
               ),
             )
-            .children(value.toLocaleString("en-US")),
+            .children(displayValue),
         );
     }
 
@@ -511,6 +519,23 @@ export const ShortLinksWidgetBody = Html.component({
       });
     }
 
+    const statusFilter = h.props.filterValue;
+    const visibleItems = items.filter((item) => {
+      if (statusFilter === "active") {
+        return !item.disabled;
+      }
+      if (statusFilter === "disabled") {
+        return item.disabled;
+      }
+      return true;
+    });
+    const dir = h.props.sortDir === "asc" ? 1 : -1;
+    const sortedItems = [...visibleItems].toSorted((a, b) => {
+      const av = h.props.sortBy === "created" ? DateTime.toEpochMillis(a.createdAt) : a.clicks;
+      const bv = h.props.sortBy === "created" ? DateTime.toEpochMillis(b.createdAt) : b.clicks;
+      return (av - bv) * dir;
+    });
+
     return h.div.class("flex min-h-0 flex-1 flex-col gap-2.5").children(
       AlertBanner(h, {
         key: "short-links-alert",
@@ -522,27 +547,41 @@ export const ShortLinksWidgetBody = Html.component({
           .class("py-6 text-center text-xs text-ink-tertiary")
           .children(t("analytics.shortLinks.loading")),
       !loadingInitial &&
-        items.length === 0 &&
+        sortedItems.length === 0 &&
         h.p
           .class("m-0 py-6 text-center text-xs text-ink-tertiary")
           .children(t("analytics.shortLinks.emptyDescription")),
-      items.length > 0 &&
-        TableContainer(h, { class: "overflow-x-auto border-0" }).children(
+      sortedItems.length > 0 &&
+        TableContainer(h, { class: "min-h-0 flex-1 overflow-auto border-0" }).children(
           Table(h).children(
             TableHeader(h).children(
               TableRow(h).children(
                 TableHead(h, { class: "px-0 pr-3" }).children(t("analytics.shortLinks.col.link")),
                 TableHead(h, { class: "px-2" }).children(t("analytics.shortLinks.col.destination")),
                 TableHead(h, { class: "px-2" }).children(t("analytics.shortLinks.col.status")),
-                TableHead(h, { class: "px-2 text-right" }).children(
-                  t("analytics.shortLinks.col.clicks"),
-                ),
-                TableHead(h, { class: "px-2" }).children(t("analytics.shortLinks.col.created")),
+                renderSortableTableHead(h, {
+                  label: t("analytics.shortLinks.col.clicks"),
+                  column: "clicks",
+                  activeSort: h.props.sortBy,
+                  sortDir: h.props.sortDir,
+                  align: "right",
+                  class: "px-2",
+                  onSort: ShortLinksWidgetMsg.ClickedSort({ column: "clicks" }),
+                }),
+                renderSortableTableHead(h, {
+                  label: t("analytics.shortLinks.col.created"),
+                  column: "created",
+                  activeSort: h.props.sortBy,
+                  sortDir: h.props.sortDir,
+                  align: "left",
+                  class: "px-2",
+                  onSort: ShortLinksWidgetMsg.ClickedSort({ column: "created" }),
+                }),
                 TableHead(h, { class: "pr-0 pl-2 text-right" }).children(""),
               ),
             ),
             TableBody(h).children(
-              ...items.map((link) =>
+              ...sortedItems.map((link) =>
                 renderShortLinkRow(
                   h,
                   link,
