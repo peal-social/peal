@@ -76,6 +76,21 @@ export default defineConfig(({ mode }) => {
       cssMinify: "lightningcss",
       modulePreload: { polyfill: false },
       sourcemap: "hidden",
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              {
+                name: "vendor-tiptap",
+                test: /node_modules\/(@tiptap|prosemirror|orderedmap|rope-sequence|w3c-keyname)/u,
+              },
+              { name: "vendor-lucide", test: /node_modules\/lucide/u },
+              { name: "vendor-effect", test: /node_modules\/effect/u },
+              { name: "vendor-search", test: /node_modules\/fuzzysort/u },
+            ],
+          },
+        },
+      },
     },
     server: {
       port: 3001,

@@ -49,6 +49,7 @@ import {
 import {
   isHomeWorkspaceSection,
   sectionSpecById,
+  sidebarGroupLabelKey,
   type SidebarConfig,
   type SidebarGroupId,
   type WorkspaceSectionSpec,
@@ -119,25 +120,27 @@ const FocusExpandSidebarButtonCommand = Command.make(
       if (typeof globalThis.document === "undefined") {
         return;
       }
-      const focusIfDropped = () => {
-        const doc = globalThis.document;
-        const active = doc.activeElement;
-        const focusLost =
-          active === null ||
-          active === doc.body ||
-          (active instanceof globalThis.Element && active.closest("[inert]") !== null);
-        if (!focusLost) {
-          return;
-        }
+      const doc = globalThis.document;
+      const activeBefore = doc.activeElement;
+      // Only rescue focus onto the expand button when keyboard focus was inside
+      // the collapsing inline sidebar; never hijack focus or pop its tooltip
+      // when the user pressed `[` while browsing `<main>`.
+      const wasInCollapsingSidebar =
+        activeBefore instanceof globalThis.Element &&
+        activeBefore.closest("[data-collapsed]") !== null;
+      if (!wasInCollapsingSidebar) {
+        return;
+      }
+      const focusExpand = () => {
         const el = doc.getElementById(EXPAND_SIDEBAR_TRIGGER_ID);
         if (el instanceof globalThis.HTMLElement) {
           el.focus();
         }
       };
       if (globalThis.requestAnimationFrame !== undefined) {
-        globalThis.requestAnimationFrame(focusIfDropped);
+        globalThis.requestAnimationFrame(focusExpand);
       } else {
-        focusIfDropped();
+        focusExpand();
       }
     }),
 );
@@ -234,15 +237,13 @@ export const DesktopRail = Html.component({
 
     PickedAccountMenu: ($, { value }) => {
       const closed = $.evolve({ openMenu: "none" });
-      if (value === "preferences" || value === "notifications") {
-        return closed.run(
-          Router.push(
-            AppRoute,
-            AppRoute.WorkspaceSettings({
-              params: { workspace: $.props.workspace },
-              search: { view: value },
-            }),
-          ).pipe(Command.asNoop),
+      if (value === "preferences") {
+        return closed.send(ShellUiProvider, ShellUiMessage.OpenPreferences({ tab: "appearance" }));
+      }
+      if (value === "notifications") {
+        return closed.send(
+          ShellUiProvider,
+          ShellUiMessage.OpenPreferences({ tab: "notifications" }),
         );
       }
       if (value === "sign-out") {
@@ -390,7 +391,7 @@ export const DesktopRail = Html.component({
                     .attr("aria-label", t("nav.workspaceMenu"))
                     .class(
                       cn(
-                        "rounded-control inline-flex h-8 cursor-pointer items-center justify-center gap-0.5 px-1 " +
+                        "group rounded-control relative inline-flex h-8 w-10 cursor-pointer items-center justify-center " +
                           "transition-[background-color,scale] duration-150 ease-[var(--peal-ease-out)] active:scale-[0.96]",
                         model.openMenu === "workspace"
                           ? "bg-surface-active"
@@ -406,7 +407,14 @@ export const DesktopRail = Html.component({
                         "bg-brand text-[10px] font-semibold tracking-tight text-brand-foreground shadow-xs",
                     )
                     .children(workspaceMonogram),
-                  icon(h, ChevronDown, { class: "size-2.5 shrink-0 text-ink-tertiary" }),
+                  icon(h, ChevronDown, {
+                    class: cn(
+                      "text-ink-tertiary absolute right-0.5 size-2.5 shrink-0 transition-opacity duration-150",
+                      model.openMenu === "workspace"
+                        ? "opacity-100"
+                        : "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100",
+                    ),
+                  }),
                 ),
               menu.mounted &&
                 MenuPositioner(h, menu).children(
@@ -807,17 +815,17 @@ const renderSidebarList = <Msg>(
   const renderGroup = (entry: (typeof visibleGroups)[number], visibleIdx: number) => {
     const { groupId, groupIdx, visibleSpecs } = entry;
 
-    // Top Personal section sits directly under "Home" without an extra heading;
-    // Workspace (or Personal when moved below Workspace) renders as a collapsible group.
-    if (groupId === "personal" && groupIdx === 0) {
+    // Top Overview section sits directly under "Home" without an extra heading;
+    // Content, Growth & Ops (or Overview when moved down) render as collapsible groups.
+    if (groupId === "overview" && groupIdx === 0) {
       return h.div
-        .key(`${options.keyPrefix}-group-personal`)
+        .key(`${options.keyPrefix}-group-overview`)
         .class("flex flex-col gap-0.5")
         .children(...visibleSpecs.map(navRow));
     }
 
     const collapsed = options.collapsedSections.includes(groupId);
-    const label = groupId === "personal" ? t("nav.personal") : t("nav.workspace");
+    const label = t(sidebarGroupLabelKey(groupId));
 
     return Collapsible(h, {
       key: `${options.keyPrefix}-${groupId}-group`,
@@ -848,7 +856,7 @@ const renderSidebarList = <Msg>(
     });
   };
 
-  return h.div.class("flex flex-1 flex-col overflow-y-auto px-3 pb-3").children(
+  return h.div.class("flex min-h-0 flex-1 flex-col px-3 pb-3").children(
     // Header row aligned on the exact y=20.5px baseline of `<main>` Header Row 1
     h.div
       .class(
@@ -881,7 +889,9 @@ const renderSidebarList = <Msg>(
             ),
         }),
       ),
-    ...visibleGroups.map(renderGroup),
+    h.div
+      .class("flex min-h-0 flex-1 flex-col overflow-y-auto")
+      .children(...visibleGroups.map(renderGroup)),
   );
 };
 

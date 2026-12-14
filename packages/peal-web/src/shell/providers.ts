@@ -3,6 +3,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { Command, Component, UiSchema } from "effect/ui";
 import { PersistTheme, readDocumentTheme, ThemeModeSchema } from "#lib/theme";
+import { WorkspaceSectionSchema } from "#routes";
 import {
   DEFAULT_SIDEBAR_CONFIG,
   normalizeSidebarConfig,
@@ -137,6 +138,10 @@ export const ThemeProvider = Component.define({
   },
 });
 
+export const PreferencesTabSchema = Schema.Literals(["appearance", "notifications", "interface"]);
+
+export type PreferencesTab = typeof PreferencesTabSchema.Type;
+
 export const ShellUiMessage = UiSchema.TaggedEnum({
   SetMobileDrawerOpen: { open: Schema.Boolean },
   ToggleMobileDrawer: {},
@@ -152,11 +157,17 @@ export const ShellUiMessage = UiSchema.TaggedEnum({
   OpenPalette: {},
   ClosePalette: {},
   TogglePalette: {},
+  OpenHelpMenu: {},
+  CloseHelpMenu: {},
+  ToggleHelpMenu: {},
   OpenShortcuts: {},
   CloseShortcuts: {},
   ToggleShortcuts: {},
   OpenCustomizeSidebar: {},
   CloseCustomizeSidebar: {},
+  OpenPreferences: { tab: Schema.optionalKey(PreferencesTabSchema) },
+  SetPreferencesTab: { tab: PreferencesTabSchema },
+  ClosePreferences: {},
   UpdateSidebarConfig: { config: SidebarConfigSchema },
   ResetSidebarConfig: {},
   ToggleSection: { section: Schema.String },
@@ -170,8 +181,11 @@ const ShellUiModel = Schema.Struct({
   railExpanded: Schema.Boolean,
   paletteOpen: Schema.Boolean,
   paletteOpenSeq: Schema.Finite,
+  helpMenuOpen: Schema.Boolean,
   shortcutsOpen: Schema.Boolean,
   customizeSidebarOpen: Schema.Boolean,
+  preferencesOpen: Schema.Boolean,
+  preferencesTab: PreferencesTabSchema,
   sidebarConfig: SidebarConfigSchema,
   collapsedSections: Schema.Array(Schema.String),
 });
@@ -204,11 +218,17 @@ export const ShellUiProvider = Component.define({
       "OpenPalette",
       "ClosePalette",
       "TogglePalette",
+      "OpenHelpMenu",
+      "CloseHelpMenu",
+      "ToggleHelpMenu",
       "OpenShortcuts",
       "CloseShortcuts",
       "ToggleShortcuts",
       "OpenCustomizeSidebar",
       "CloseCustomizeSidebar",
+      "OpenPreferences",
+      "SetPreferencesTab",
+      "ClosePreferences",
       "UpdateSidebarConfig",
       "ResetSidebarConfig",
       "ToggleSection",
@@ -223,8 +243,11 @@ export const ShellUiProvider = Component.define({
     railExpanded: readBooleanStorage(RAIL_EXPANDED_STORAGE_KEY),
     paletteOpen: false,
     paletteOpenSeq: 0,
+    helpMenuOpen: false,
     shortcutsOpen: false,
     customizeSidebarOpen: false,
+    preferencesOpen: false,
+    preferencesTab: "appearance",
     sidebarConfig: readSidebarConfig(),
     collapsedSections: [],
   }),
@@ -238,8 +261,10 @@ export const ShellUiProvider = Component.define({
         ...(open
           ? {
               paletteOpen: false,
+              helpMenuOpen: false,
               shortcutsOpen: false,
               customizeSidebarOpen: false,
+              preferencesOpen: false,
               desktopSidebarPeeking: false,
               peekSuppressed: false,
             }
@@ -257,8 +282,10 @@ export const ShellUiProvider = Component.define({
       $.evolve({
         mobileDrawerOpen: (open) => !open,
         paletteOpen: false,
+        helpMenuOpen: false,
         shortcutsOpen: false,
         customizeSidebarOpen: false,
+        preferencesOpen: false,
         desktopSidebarPeeking: false,
         peekSuppressed: false,
       }).run(
@@ -373,8 +400,10 @@ export const ShellUiProvider = Component.define({
         paletteOpen: true,
         paletteOpenSeq: (seq) => seq + 1,
         mobileDrawerOpen: false,
+        helpMenuOpen: false,
         shortcutsOpen: false,
         customizeSidebarOpen: false,
+        preferencesOpen: false,
         desktopSidebarPeeking: false,
         peekSuppressed: false,
       }).run(
@@ -391,8 +420,44 @@ export const ShellUiProvider = Component.define({
             paletteOpen: true,
             paletteOpenSeq: (seq) => seq + 1,
             mobileDrawerOpen: false,
+            helpMenuOpen: false,
             shortcutsOpen: false,
             customizeSidebarOpen: false,
+            preferencesOpen: false,
+            desktopSidebarPeeking: false,
+            peekSuppressed: false,
+          }).run(
+            Command.interrupt(DelayPeekHideCommand),
+            Command.interrupt(DelayPeekSuppressionReleaseCommand),
+          ),
+
+    OpenHelpMenu: ($) =>
+      $.evolve({
+        helpMenuOpen: true,
+        paletteOpen: false,
+        mobileDrawerOpen: false,
+        shortcutsOpen: false,
+        customizeSidebarOpen: false,
+        preferencesOpen: false,
+        desktopSidebarPeeking: false,
+        peekSuppressed: false,
+      }).run(
+        Command.interrupt(DelayPeekHideCommand),
+        Command.interrupt(DelayPeekSuppressionReleaseCommand),
+      ),
+
+    CloseHelpMenu: ($) => $.evolve({ helpMenuOpen: false }),
+
+    ToggleHelpMenu: ($) =>
+      $.model.helpMenuOpen
+        ? $.evolve({ helpMenuOpen: false })
+        : $.evolve({
+            helpMenuOpen: true,
+            paletteOpen: false,
+            mobileDrawerOpen: false,
+            shortcutsOpen: false,
+            customizeSidebarOpen: false,
+            preferencesOpen: false,
             desktopSidebarPeeking: false,
             peekSuppressed: false,
           }).run(
@@ -404,8 +469,10 @@ export const ShellUiProvider = Component.define({
       $.evolve({
         shortcutsOpen: true,
         paletteOpen: false,
+        helpMenuOpen: false,
         mobileDrawerOpen: false,
         customizeSidebarOpen: false,
+        preferencesOpen: false,
         desktopSidebarPeeking: false,
         peekSuppressed: false,
       }).run(
@@ -421,8 +488,10 @@ export const ShellUiProvider = Component.define({
         : $.evolve({
             shortcutsOpen: true,
             paletteOpen: false,
+            helpMenuOpen: false,
             mobileDrawerOpen: false,
             customizeSidebarOpen: false,
+            preferencesOpen: false,
             desktopSidebarPeeking: false,
             peekSuppressed: false,
           }).run(
@@ -434,7 +503,9 @@ export const ShellUiProvider = Component.define({
       $.evolve({
         customizeSidebarOpen: true,
         paletteOpen: false,
+        helpMenuOpen: false,
         shortcutsOpen: false,
+        preferencesOpen: false,
         mobileDrawerOpen: false,
         desktopSidebarPeeking: false,
         peekSuppressed: false,
@@ -444,6 +515,27 @@ export const ShellUiProvider = Component.define({
       ),
 
     CloseCustomizeSidebar: ($) => $.evolve({ customizeSidebarOpen: false }),
+
+    OpenPreferences: ($, { tab }) =>
+      $.evolve({
+        preferencesOpen: true,
+        preferencesTab: tab ?? $.model.preferencesTab,
+        paletteOpen: false,
+        helpMenuOpen: false,
+        shortcutsOpen: false,
+        customizeSidebarOpen: false,
+        mobileDrawerOpen: false,
+        desktopSidebarPeeking: false,
+        peekSuppressed: false,
+      }).run(
+        Command.interrupt(DelayPeekHideCommand),
+        Command.interrupt(DelayPeekSuppressionReleaseCommand),
+      ),
+
+    SetPreferencesTab: ($, { tab }) =>
+      $.model.preferencesTab === tab ? $.model : $.evolve({ preferencesTab: tab }),
+
+    ClosePreferences: ($) => $.evolve({ preferencesOpen: false }),
 
     UpdateSidebarConfig: ($, { config }) => {
       const normalized = normalizeSidebarConfig(config);
@@ -492,5 +584,73 @@ export const ComposeUiProvider = Component.define({
     RequestCompose: ($) => $.evolve({ pendingOpen: true }),
 
     Consumed: ($) => $.evolve({ pendingOpen: false }),
+  },
+});
+
+export const SelectionActionSpecSchema = Schema.Struct({
+  id: Schema.String,
+  label: Schema.String,
+  destructive: Schema.optionalKey(Schema.Boolean),
+  shortcut: Schema.optionalKey(Schema.Array(Schema.String)),
+});
+
+export type SelectionActionSpec = typeof SelectionActionSpecSchema.Type;
+
+export const SelectionContextSchema = Schema.Struct({
+  section: WorkspaceSectionSchema,
+  groupLabel: Schema.String,
+  count: Schema.Finite,
+  actions: Schema.Array(SelectionActionSpecSchema),
+});
+
+export type SelectionContext = typeof SelectionContextSchema.Type;
+
+export const SelectionActionsMessage = UiSchema.TaggedEnum({
+  SetContext: { context: Schema.NullOr(SelectionContextSchema) },
+  TriggerAction: { actionId: Schema.String },
+  ConsumeAction: {},
+});
+
+/**
+ * Dedicated zero-blast-radius provider linking active collection selections
+ * (`SelectionBar` `⌘ Actions` & `⌘K` Command Palette) to the active screen's
+ * bulk mutations without ever re-rendering unrelated shell chrome or screens.
+ */
+export const SelectionActionsProvider = Component.define({
+  name: "SelectionActionsProvider",
+  restore: false,
+  model: Schema.Struct({
+    context: Schema.NullOr(SelectionContextSchema),
+    pendingAction: Schema.NullOr(
+      Schema.Struct({
+        seq: Schema.Finite,
+        actionId: Schema.String,
+      }),
+    ),
+    seq: Schema.Finite,
+  }),
+  message: SelectionActionsMessage,
+  shares: {
+    value: ({ model }) => ({
+      context: model.context,
+      pendingAction: model.pendingAction,
+    }),
+    receives: ["SetContext", "TriggerAction", "ConsumeAction"],
+  },
+}).make({
+  init: () => ({ context: null, pendingAction: null, seq: 0 }),
+  update: {
+    SetContext: ($, { context }) => $.evolve({ context }),
+
+    TriggerAction: ($, { actionId }) => {
+      const nextSeq = $.model.seq + 1;
+      return $.evolve({
+        seq: nextSeq,
+        pendingAction: { seq: nextSeq, actionId },
+      });
+    },
+
+    ConsumeAction: ($) =>
+      $.model.pendingAction === null ? $.model : $.evolve({ pendingAction: null }),
   },
 });

@@ -75,15 +75,19 @@ const AppContent = Html.component({
       const activeSection = activeSectionOf(route) ?? "posts";
       const sectionView =
         route._tag === "WorkspacePosts" ||
+        route._tag === "WorkspaceBlogs" ||
         route._tag === "WorkspaceChannels" ||
         route._tag === "WorkspaceInbox" ||
         route._tag === "WorkspaceMedia" ||
         route._tag === "WorkspaceAnalytics" ||
+        route._tag === "WorkspaceAds" ||
+        route._tag === "WorkspaceAutomations" ||
         route._tag === "WorkspaceSettings"
           ? route.search.view
           : undefined;
       const sectionFilter =
         route._tag === "WorkspacePosts" ||
+        route._tag === "WorkspaceBlogs" ||
         route._tag === "WorkspaceChannels" ||
         route._tag === "WorkspaceInbox" ||
         route._tag === "WorkspaceMedia"
@@ -134,10 +138,13 @@ const AppContent = Html.component({
           }),
         WorkspaceHome: renderWorkspace,
         WorkspacePosts: renderWorkspace,
+        WorkspaceBlogs: renderWorkspace,
         WorkspaceInbox: renderWorkspace,
         WorkspaceChannels: renderWorkspace,
         WorkspaceMedia: renderWorkspace,
         WorkspaceAnalytics: renderWorkspace,
+        WorkspaceAds: renderWorkspace,
+        WorkspaceAutomations: renderWorkspace,
         WorkspaceAgent: renderWorkspace,
         WorkspaceSettings: renderWorkspace,
       }),

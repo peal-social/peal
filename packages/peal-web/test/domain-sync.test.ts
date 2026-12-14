@@ -15,6 +15,7 @@ import { TestHost } from "effect/ui/testing";
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
 import { MemberApi as AgentApi } from "peal-domain-agent/MemberApi.api";
 import { MemberApi as AnalyticsApi } from "peal-domain-analytics/MemberApi.api";
+import { MemberApi as AuditLogsApi } from "peal-domain-audit-logs/MemberApi.api";
 import { MemberApi as BillingApi } from "peal-domain-billing/MemberApi.api";
 import { CommentId } from "peal-domain-inbox/Comment/Comment.id";
 import type { CommentRow } from "peal-domain-inbox/Comment/CommentStore";
@@ -35,6 +36,7 @@ import { workspaceHeader } from "peal-domain-shared/Session.middleware";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { MemberApi as ShortLinksApi } from "peal-domain-short-links/MemberApi.api";
 import type { DetailsState as AccountDetailsState } from "peal-domain-social-accounts/Account/Details.view";
 import type { Entry as RosterEntry } from "peal-domain-social-accounts/Account/Roster.view";
 import { MemberApi as SocialAccountsApi } from "peal-domain-social-accounts/MemberApi.api";
@@ -43,6 +45,7 @@ import {
   AccessUI,
   AgentUI,
   AnalyticsUI,
+  AuditLogsUI,
   BillingUI,
   headersForAccessOperation,
   InboxUI,
@@ -50,6 +53,7 @@ import {
   NotificationsUI,
   PERSISTED_DOMAIN_ALLOWLIST,
   PublishingUI,
+  ShortLinksUI,
   SocialAccountsUI,
   WebhooksUI,
 } from "../src/sync/domain.ts";
@@ -64,7 +68,9 @@ type DomainUi =
   | typeof AnalyticsUI
   | typeof WebhooksUI
   | typeof NotificationsUI
-  | typeof BillingUI;
+  | typeof BillingUI
+  | typeof ShortLinksUI
+  | typeof AuditLogsUI;
 
 const QueryDefMeta = Schema.Struct({
   persist: Schema.optional(Schema.Boolean),
@@ -171,6 +177,8 @@ describe("peal-web Alchemy Domain persistence allowlist, headers, & optimistic p
       ["webhooks", WebhooksApi.serves, WebhooksUI],
       ["notifications", NotificationsApi.serves, NotificationsUI],
       ["billing", BillingApi.serves, BillingUI],
+      ["short-links", ShortLinksApi.serves, ShortLinksUI],
+      ["audit-logs", AuditLogsApi.serves, AuditLogsUI],
     ];
     for (const [domainName, serves, ui] of nonPersistedDomains) {
       expect(domainName in PERSISTED_DOMAIN_ALLOWLIST).toBe(false);
@@ -203,6 +211,13 @@ describe("peal-web Alchemy Domain persistence allowlist, headers, & optimistic p
       NotificationsUI.Choices,
       BillingUI.Billed,
       BillingUI.Standing,
+      ShortLinksUI.Default,
+      PublishingUI.Shelf,
+      PublishingUI.Approvals,
+      PublishingUI.TagCard,
+      PublishingUI.Timetable,
+      PublishingUI.SignatureCard,
+      PublishingUI.SetCard,
     ];
     for (const view of mountedViews) {
       const idleMs = queryDefIdleMs(view);

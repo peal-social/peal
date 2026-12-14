@@ -354,8 +354,8 @@ describe("peal-web live ChannelsScreen and ConnectCallbackScreen", () => {
 
           // 1. Renders all 3 channels with WCAG 1.4.1 non-color badges on reconnectNeeded & disabled rows
           yield* play
-            .expect(HtmlLocator.role("heading", { name: "Channels" }))
-            .toHaveText("Channels");
+            .expect(HtmlLocator.role("heading", { name: "Connections" }))
+            .toHaveText("Connections");
           yield* play
             .expect(
               Locator.inside(
@@ -860,7 +860,8 @@ describe("peal-web live ChannelsScreen and ConnectCallbackScreen", () => {
         yield* Effect.gen(function* () {
           const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
           yield* play.click(HtmlLocator.role("checkbox", { name: "Select Studio Primary" }));
-          yield* play.click(HtmlLocator.role("button", { name: "Disable" }));
+          yield* play.click(HtmlLocator.role("button", { name: "Actions" }));
+          yield* play.click(HtmlLocator.role("option", { name: "Disable" }));
           yield* Effect.yieldNow;
           expect(backend.entries.has(ws1Key)).toBe(false);
           expect(backend.entries.has(ws2Key)).toBe(true);

@@ -5,12 +5,14 @@ import { t } from "#lib/i18n";
 import { WorkspaceSectionSchema } from "#routes";
 import { CommandPaletteIsland } from "#shell/CommandPalette";
 import { CustomizeSidebarDialog } from "#shell/CustomizeSidebarDialog";
+import { HelpDialog } from "#shell/HelpDialog";
 import {
   DesktopRail,
   DesktopSidebar,
   MobileBottomDock,
   TabletSidebarDrawer,
 } from "#shell/Navigation";
+import { PreferencesDialog } from "#shell/PreferencesDialog";
 import { WorkspaceSummarySchema } from "#shell/providers";
 import { isHomeWorkspaceSection } from "#shell/sections";
 import { ShortcutSheet } from "#shell/ShortcutSheet";
@@ -93,7 +95,9 @@ export const AppShell = Html.component({
         },
       }),
       ShortcutSheet(h, { key: "shortcut-sheet" }),
+      HelpDialog(h, { key: "help-dialog", props: { workspace: h.props.workspace } }),
       CustomizeSidebarDialog(h, { key: "customize-sidebar-dialog" }),
+      PreferencesDialog(h, { key: "preferences-dialog" }),
       isSettingsMode
         ? h.div
             .class("relative flex min-w-0 flex-1 flex-col overflow-hidden bg-chrome")

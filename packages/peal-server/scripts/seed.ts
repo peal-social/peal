@@ -41,7 +41,10 @@ import { MemberApi as InboxApi } from "peal-domain-inbox/MemberApi.api";
 import { ThreadId } from "peal-domain-inbox/Thread/Thread.id";
 import { MemberApi as MediaApi } from "peal-domain-media/MemberApi.api";
 import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
+import { QueueId } from "peal-domain-publishing/Queue/Slot.id";
 import { TimeZone } from "peal-domain-publishing/Schedule/TimeZone";
+import { SocialAccountSetId } from "peal-domain-publishing/Set/SocialAccountSet.id";
+import { SignatureId } from "peal-domain-publishing/Signature/Signature.id";
 import { type Colour } from "peal-domain-publishing/Tag/CreateTag.command";
 import { TagId } from "peal-domain-publishing/Tag/Tag.id";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
@@ -51,6 +54,7 @@ import { type Role } from "peal-domain-shared/Role";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { MemberApi as ShortLinksApi } from "peal-domain-short-links/MemberApi.api";
 import { Label } from "peal-domain-social-accounts/Account/Profile";
 import { MemberApi as SocialAccountsApi } from "peal-domain-social-accounts/MemberApi.api";
 import { type Platform } from "peal-domain-social-accounts/Platform";
@@ -424,6 +428,9 @@ const seedPrimaryWorkspace = (person: {
     const browserClients = Layer.mergeAll(
       AccessApi.layerClient.pipe(Layer.provide(Domain.protocolHttp(`${baseUrl}/rpc/access`))),
       AgentApi.layerClient.pipe(Layer.provide(Domain.protocolHttp(`${baseUrl}/rpc/agent`))),
+      ShortLinksApi.layerClient.pipe(
+        Layer.provide(Domain.protocolHttp(`${baseUrl}/rpc/short-links`)),
+      ),
     ).pipe(Layer.provide(asBrowser(browserHeaders)));
 
     // Customize channel labels + disable one channel so Disabled filter has data
@@ -574,6 +581,51 @@ const seedPrimaryWorkspace = (person: {
           )
           .pipe(Effect.ignore);
       }
+
+      // Seed Publishing queue, signature, and connection set
+      yield* publishing
+        .CreateQueue(
+          {
+            queueId: QueueId.make("que-weekday-morning"),
+            workspaceId,
+            name: "Weekday Morning",
+            isDefault: true,
+            week: [
+              { day: "monday", time: { hour: 9, minute: 0 } },
+              { day: "wednesday", time: { hour: 9, minute: 0 } },
+              { day: "friday", time: { hour: 9, minute: 0 } },
+            ],
+            timeZone: utcZone,
+            socialAccountIds: [mastodonId, blueskyId, linkedinId],
+          },
+          { headers: keyHeaders },
+        )
+        .pipe(Effect.ignore);
+      yield* publishing
+        .CreateSignature(
+          {
+            signatureId: SignatureId.make("sig-changelog-footer"),
+            workspaceId,
+            name: "Changelog Footer",
+            text: "Read the full release notes at peal.social",
+            scope: { _tag: "workspace" },
+            isDefault: true,
+          },
+          { headers: keyHeaders },
+        )
+        .pipe(Effect.ignore);
+      yield* publishing
+        .CreateSocialAccountSet(
+          {
+            setId: SocialAccountSetId.make("set-core-launch"),
+            workspaceId,
+            name: "Core Launch Channels",
+            socialAccountIds: [mastodonId, blueskyId, linkedinId],
+            options: [],
+          },
+          { headers: keyHeaders },
+        )
+        .pipe(Effect.ignore);
 
       // 1. Published posts (4 posts -> triggers Analytics tracking + Inbox threads + Webhooks)
       const publishedSpecs: ReadonlyArray<{
@@ -1033,10 +1085,15 @@ const seedPrimaryWorkspace = (person: {
       }
     }).pipe(Effect.provide(domainClients));
 
-    // Seed Team Invitations + Agent Skills using owner browser session
+    // Seed Team Invitations + Agent Skills + Short Links default using owner browser session
     yield* Effect.gen(function* () {
       const access = yield* AccessApi.Client;
       const agent = yield* AgentApi.Client;
+      const shortLinks = yield* ShortLinksApi.Client;
+
+      yield* shortLinks
+        .ChooseDefault({ workspaceId, byDefault: true }, { consistency: "strong" })
+        .pipe(Effect.ignore);
 
       const invites: ReadonlyArray<{
         readonly id: string;

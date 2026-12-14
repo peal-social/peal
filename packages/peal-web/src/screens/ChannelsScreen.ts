@@ -58,6 +58,14 @@ import {
   type GroupSpec,
   type SortSpec,
 } from "#collection/model";
+import {
+  collectionShortcuts,
+  extendSelectionStep,
+  selectAllVisibleIds,
+  SelectionActionsBridge,
+  selectRangeIds,
+  toggleSelectedId,
+} from "#collection/selection";
 import { SplitInspector } from "#collection/SplitInspector";
 import { cn } from "#lib/cn";
 import { t } from "#lib/i18n";
@@ -72,6 +80,7 @@ import {
 } from "#lib/platforms";
 import { AppRoute } from "#routes";
 import { renderChooseAccountsList } from "#screens/connect-choose";
+import { NotificationsPopover } from "#shell/NotificationsPopover";
 import { ShellUiMessage, ShellUiProvider } from "#shell/providers";
 import {
   ChooseConnectAccountsCommand,
@@ -1571,6 +1580,9 @@ const ChannelsScreenMsg = UiSchema.TaggedEnum({
   ToggledGroup: { groupId: Schema.String },
   ActivatedRow: { id: Schema.String },
   ToggledSelectRow: { id: Schema.String },
+  SelectedRowRange: { id: Schema.String },
+  SelectedAllVisible: {},
+  ExtendedRowSelection: { delta: Schema.Literals([-1, 1]) },
   ClearedSelection: {},
   SteppedRow: { delta: Schema.Literals([-1, 1]) },
   ToggledActiveRowSelection: {},
@@ -2009,8 +2021,49 @@ export const ChannelsScreen = Html.component({
 
     ToggledSelectRow: ($, { id }) =>
       $.evolve({
-        selectedIds: (selected) => [...toggleArrayValue(selected, id)],
+        activeId: id,
+        selectedIds: (selected) => toggleSelectedId(selected, id),
       }),
+
+    SelectedRowRange: ($, { id }) => {
+      const rows = extractChannelRows($.queries.roster);
+      const { flattened } = computeChannelsView($.model, rows);
+      return $.evolve({
+        activeId: id,
+        selectedIds: (selected) =>
+          selectRangeIds(flattened.visibleItemIds, selected, $.model.activeId, id),
+      });
+    },
+
+    SelectedAllVisible: ($) => {
+      const rows = extractChannelRows($.queries.roster);
+      const { flattened } = computeChannelsView($.model, rows);
+      if (flattened.visibleItemIds.length === 0) {
+        return $.model;
+      }
+      return $.evolve({
+        selectedIds: selectAllVisibleIds(flattened.visibleItemIds),
+      });
+    },
+
+    ExtendedRowSelection: ($, { delta }) => {
+      const rows = extractChannelRows($.queries.roster);
+      const { flattened } = computeChannelsView($.model, rows);
+      const extended = extendSelectionStep(
+        flattened.visibleItemIds,
+        $.model.selectedIds,
+        $.model.activeId,
+        delta,
+      );
+      if (extended.activeId === null) {
+        return $.model;
+      }
+      return $.evolve({
+        activeId: extended.activeId,
+        selectedIds: extended.selectedIds,
+        scrollSeq: (seq) => seq + 1,
+      });
+    },
 
     ClearedSelection: ($) => $.evolve({ selectedIds: [] }),
 
@@ -2341,25 +2394,21 @@ export const ChannelsScreen = Html.component({
     }
     const anyOverlayOpen = model.filterOpen || model.displayOpen;
     return [
-      HtmlSubscription.keySequences(
-        [
-          { key: "j", message: ChannelsScreenMsg.SteppedRow({ delta: 1 }) },
-          { key: "k", message: ChannelsScreenMsg.SteppedRow({ delta: -1 }) },
-          { key: "x", message: ChannelsScreenMsg.ToggledActiveRowSelection() },
-          { key: "o", message: ChannelsScreenMsg.OpenedActiveRowInspector() },
-          { key: "c", message: ChannelsScreenMsg.OpenedConnect({ reconnectTarget: null }) },
-          { key: "f", message: ChannelsScreenMsg.SetFilterOpen({ open: !model.filterOpen }) },
-          {
-            key: "i",
-            mod: true,
-            whileModal: model.inspectorOpen && !anyOverlayOpen,
-            whileTyping: true,
-            message: ChannelsScreenMsg.ToggledInspector(),
-          },
+      HtmlSubscription.shortcuts(
+        collectionShortcuts<typeof ChannelsScreenMsg.Type>({
+          onStep: (delta) => ChannelsScreenMsg.SteppedRow({ delta }),
+          onExtendSelection: (delta) => ChannelsScreenMsg.ExtendedRowSelection({ delta }),
+          onSelectAll: ChannelsScreenMsg.SelectedAllVisible(),
+          onToggleSelect: ChannelsScreenMsg.ToggledActiveRowSelection(),
+          onOpenDetails: ChannelsScreenMsg.OpenedActiveRowInspector(),
+          onCreate: ChannelsScreenMsg.OpenedConnect({ reconnectTarget: null }),
+          onFilter: ChannelsScreenMsg.SetFilterOpen({ open: !model.filterOpen }),
+          onToggleInspector: ChannelsScreenMsg.ToggledInspector(),
+          inspectorWhileModal: model.inspectorOpen && !anyOverlayOpen,
           ...(model.selectedIds.length > 0 && !anyOverlayOpen
-            ? [{ key: "Escape", message: ChannelsScreenMsg.ClearedSelection() }]
-            : []),
-        ],
+            ? { onEscape: ChannelsScreenMsg.ClearedSelection() }
+            : {}),
+        }),
         { preventDefault: true },
       ),
     ];
@@ -2529,6 +2578,7 @@ export const ChannelsScreen = Html.component({
         onQuickAddInGroup: () => ChannelsScreenMsg.OpenedConnect({ reconnectTarget: null }),
         onActivateRow: (id) => ChannelsScreenMsg.ActivatedRow({ id }),
         onToggleSelectRow: (id) => ChannelsScreenMsg.ToggledSelectRow({ id }),
+        onSelectRowRange: (id) => ChannelsScreenMsg.SelectedRowRange({ id }),
         contextActions: rowContextActions,
         onContextAction: (id, action) => ChannelsScreenMsg.PickedContextAction({ id, action }),
         footer: FilteredFooter(h, {
@@ -2607,7 +2657,10 @@ export const ChannelsScreen = Html.component({
         count: filteredRows.length,
         favorite: model.favorite,
         onToggleFavorite: ChannelsScreenMsg.ToggledFavorite(),
-        onNotifications: ChannelsScreenMsg.OpenedPalette(),
+        notificationsControl: NotificationsPopover(h, {
+          key: "channels-notifications",
+          props: { workspace: h.props.workspace },
+        }),
         primaryAction: {
           label: t("channels.connect"),
           onPress: ChannelsScreenMsg.OpenedConnect({ reconnectTarget: null }),
@@ -2677,27 +2730,62 @@ export const ChannelsScreen = Html.component({
             },
           }),
           renderCollectionBody(),
+          SelectionActionsBridge(h, {
+            key: "channels-selection-actions-bridge",
+            props: {
+              context:
+                visibleSelected.length === 0
+                  ? null
+                  : {
+                      section: "channels",
+                      count: visibleSelected.length,
+                      groupLabel: t("collection.selection.channelsGroup", {
+                        count: visibleSelected.length,
+                      }),
+                      actions: [
+                        {
+                          id: "disable",
+                          label: t("channels.action.disable"),
+                        },
+                        {
+                          id: "enable",
+                          label: t("channels.action.enable"),
+                        },
+                        {
+                          id: "disconnect",
+                          label: t("channels.action.disconnect"),
+                          destructive: true,
+                        },
+                        {
+                          id: "clear",
+                          label: t("collection.selection.clear"),
+                          shortcut: ["Esc"],
+                        },
+                      ],
+                    },
+            },
+            onEmit: {
+              Triggered: ({ actionId }) => {
+                if (actionId === "disable") {
+                  return ChannelsScreenMsg.DisabledSelected();
+                }
+                if (actionId === "enable") {
+                  return ChannelsScreenMsg.EnabledSelected();
+                }
+                if (actionId === "disconnect") {
+                  return ChannelsScreenMsg.DisconnectedSelected();
+                }
+                if (actionId === "clear") {
+                  return ChannelsScreenMsg.ClearedSelection();
+                }
+                return undefined;
+              },
+            },
+          }),
           SelectionBar(h, {
             count: visibleSelected.length,
+            onOpenActions: ChannelsScreenMsg.OpenedPalette(),
             onClear: ChannelsScreenMsg.ClearedSelection(),
-            actions: [
-              {
-                id: "disable",
-                label: t("channels.action.disable"),
-                onPress: ChannelsScreenMsg.DisabledSelected(),
-              },
-              {
-                id: "enable",
-                label: t("channels.action.enable"),
-                onPress: ChannelsScreenMsg.EnabledSelected(),
-              },
-              {
-                id: "disconnect",
-                label: t("channels.action.disconnect"),
-                destructive: true,
-                onPress: ChannelsScreenMsg.DisconnectedSelected(),
-              },
-            ],
           }),
         ),
         SplitInspector(h, {

@@ -47,6 +47,7 @@ import { CollectionHeader } from "#collection/CollectionHeader";
 import {
   CollectionList,
   flattenGroupedRows,
+  SelectionBar,
   stepActiveItemId,
   type ContextAction,
 } from "#collection/CollectionList";
@@ -73,6 +74,14 @@ import {
   type GroupSpec,
   type SortSpec,
 } from "#collection/model";
+import {
+  collectionShortcuts,
+  extendSelectionStep,
+  selectAllVisibleIds,
+  SelectionActionsBridge,
+  selectRangeIds,
+  toggleSelectedId,
+} from "#collection/selection";
 import { SplitInspector } from "#collection/SplitInspector";
 import { cn } from "#lib/cn";
 import { t, type MessageKey } from "#lib/i18n";
@@ -80,6 +89,8 @@ import { icon } from "#lib/icons";
 import { formatDateTime, formatShortDate } from "#lib/intl-cache";
 import { channelSummaryOf, formatHandle, platformMeta, shortEntityCode } from "#lib/platforms";
 import { AppRoute } from "#routes";
+import { NotificationsPopover } from "#shell/NotificationsPopover";
+import { ShellUiMessage, ShellUiProvider } from "#shell/providers";
 import { InboxUI, SocialAccountsUI } from "#sync/domain";
 import {
   DenialTagSchema,
@@ -1683,6 +1694,7 @@ const InboxScreenModel = Schema.Struct({
   collapsedGroups: Schema.Array(Schema.String),
   activeId: Schema.NullOr(Schema.String),
   scrollSeq: Schema.Finite,
+  selectedIds: Schema.Array(Schema.String),
   nowMs: Schema.NullOr(Schema.Finite),
   pendingActions: Schema.Array(PendingInboxActionSchema),
   pendingActionSeq: Schema.Finite,
@@ -1717,9 +1729,17 @@ const InboxScreenMsg = UiSchema.TaggedEnum({
   ToggledProperty: { property: Schema.String },
   ToggledGroup: { groupId: Schema.String },
   ActivatedRow: { id: Schema.String },
+  ToggledSelectRow: { id: Schema.String },
+  SelectedRowRange: { id: Schema.String },
+  SelectedAllVisible: {},
+  ExtendedRowSelection: { delta: Schema.Literals([1, -1]) },
+  ClearedSelection: {},
   SteppedRow: { delta: Schema.Literals([1, -1]) },
+  ToggledActiveRowSelection: {},
   OpenedActiveRowInspector: {},
   PickedContextAction: { id: Schema.String, action: Schema.String },
+  TriggeredBulkAction: { action: Schema.Literals(["markRead", "archive", "reopen"]) },
+  OpenedPalette: {},
   LoadedMore: {},
   RequestedReplyComment: { commentId: CommentId, text: Schema.String },
   RequestedArchiveComment: { commentId: CommentId },
@@ -2175,6 +2195,7 @@ export const InboxScreen = Html.component({
       collapsedGroups: [],
       activeId: null,
       scrollSeq: 0,
+      selectedIds: [],
       nowMs: null,
       pendingActions: [],
       pendingActionSeq: 0,
@@ -2201,6 +2222,7 @@ export const InboxScreen = Html.component({
         activeTab: nextTab,
         rules: [...nextRules],
         activeId: null,
+        selectedIds: [],
         inspectorOpen: false,
         collapsedGroups: [],
         errorBanner: null,
@@ -2219,7 +2241,9 @@ export const InboxScreen = Html.component({
       return $.evolve({
         activeTab: nextTab,
         rules: [...nextRules],
-        ...(sameTab ? {} : { activeId: null, inspectorOpen: false, collapsedGroups: [] }),
+        ...(sameTab
+          ? {}
+          : { activeId: null, selectedIds: [], inspectorOpen: false, collapsedGroups: [] }),
       });
     },
 
@@ -2309,6 +2333,54 @@ export const InboxScreen = Html.component({
     ActivatedRow: ($, { id }) =>
       $.evolve({ activeId: id, inspectorOpen: true, filterOpen: false, displayOpen: false }),
 
+    ToggledSelectRow: ($, { id }) =>
+      $.evolve({
+        activeId: id,
+        selectedIds: (selected) => toggleSelectedId(selected, id),
+      }),
+
+    SelectedRowRange: ($, { id }) => {
+      const { items, roster } = extractInboxItemsAndRoster($.model.activeTab, $.queries);
+      const { flattened } = computeInboxView($.model, items, roster);
+      return $.evolve({
+        activeId: id,
+        selectedIds: (selected) =>
+          selectRangeIds(flattened.visibleItemIds, selected, $.model.activeId, id),
+      });
+    },
+
+    SelectedAllVisible: ($) => {
+      const { items, roster } = extractInboxItemsAndRoster($.model.activeTab, $.queries);
+      const { flattened } = computeInboxView($.model, items, roster);
+      if (flattened.visibleItemIds.length === 0) {
+        return $.model;
+      }
+      return $.evolve({
+        selectedIds: selectAllVisibleIds(flattened.visibleItemIds),
+      });
+    },
+
+    ExtendedRowSelection: ($, { delta }) => {
+      const { items, roster } = extractInboxItemsAndRoster($.model.activeTab, $.queries);
+      const { flattened } = computeInboxView($.model, items, roster);
+      const extended = extendSelectionStep(
+        flattened.visibleItemIds,
+        $.model.selectedIds,
+        $.model.activeId,
+        delta,
+      );
+      if (extended.activeId === null) {
+        return $.model;
+      }
+      return $.evolve({
+        activeId: extended.activeId,
+        selectedIds: extended.selectedIds,
+        scrollSeq: (seq) => seq + 1,
+      });
+    },
+
+    ClearedSelection: ($) => $.evolve({ selectedIds: [] }),
+
     SteppedRow: ($, { delta }) => {
       const { items, roster } = extractInboxItemsAndRoster($.model.activeTab, $.queries);
       const { flattened } = computeInboxView($.model, items, roster);
@@ -2317,6 +2389,22 @@ export const InboxScreen = Html.component({
         return $.model;
       }
       return $.evolve({ activeId: nextId, scrollSeq: (seq) => seq + 1 });
+    },
+
+    ToggledActiveRowSelection: ($) => {
+      const { items, roster } = extractInboxItemsAndRoster($.model.activeTab, $.queries);
+      const { flattened } = computeInboxView($.model, items, roster);
+      const targetId =
+        $.model.activeId !== null && flattened.visibleItemIds.includes($.model.activeId)
+          ? $.model.activeId
+          : (flattened.visibleItemIds[0] ?? null);
+      if (targetId === null) {
+        return $.model;
+      }
+      return $.evolve({
+        activeId: targetId,
+        selectedIds: (selected) => toggleSelectedId(selected, targetId),
+      });
     },
 
     OpenedActiveRowInspector: ($) => {
@@ -2331,6 +2419,133 @@ export const InboxScreen = Html.component({
       }
       return $.evolve({ activeId: targetId, inspectorOpen: true });
     },
+
+    TriggeredBulkAction: ($, { action }) => {
+      const { items, roster } = extractInboxItemsAndRoster($.model.activeTab, $.queries);
+      const { flattened } = computeInboxView($.model, items, roster);
+      const visibleSet = new Set(flattened.visibleItemIds);
+      const targetIds = $.model.selectedIds.filter((id) => visibleSet.has(id));
+      if (targetIds.length === 0) {
+        return $.evolve({ selectedIds: [] });
+      }
+      let nextSeq = $.model.pendingActionSeq;
+      let pendingActions = [...$.model.pendingActions];
+      const nextBase = {
+        selectedIds: [] as Array<string>,
+        errorBanner: null as string | null,
+      };
+      if ($.model.activeTab === "messages" && action === "markRead") {
+        const queuedTargets: Array<{
+          readonly conversationId: ConversationId;
+          readonly pending: typeof PendingInboxActionSchema.Type;
+        }> = [];
+        for (const id of targetIds) {
+          const queued = enqueuePendingAction(
+            { pendingActions, pendingActionSeq: nextSeq },
+            id,
+            "markRead",
+          );
+          if (queued !== null) {
+            nextSeq = queued.seq;
+            pendingActions = queued.pendingActions;
+            queuedTargets.push({
+              conversationId: ConversationId.make(id),
+              pending: queued.pending,
+            });
+          }
+        }
+        return $.evolve({ ...nextBase, pendingActionSeq: nextSeq, pendingActions }).run(
+          ...queuedTargets.map(({ conversationId, pending }) =>
+            matchInboxMutation(
+              InboxUI.MarkConversationRead.make({ input: { conversationId } }),
+              pending,
+            ),
+          ),
+        );
+      }
+      if ($.model.activeTab === "messages" && (action === "archive" || action === "reopen")) {
+        const nextStatus: ConversationStatus = action === "archive" ? "archived" : "active";
+        const kind = action === "archive" ? "archiveConversation" : "reopenConversation";
+        const queuedTargets: Array<{
+          readonly conversationId: ConversationId;
+          readonly pending: typeof PendingInboxActionSchema.Type;
+        }> = [];
+        for (const id of targetIds) {
+          const queued = enqueuePendingAction(
+            { pendingActions, pendingActionSeq: nextSeq },
+            id,
+            kind,
+          );
+          if (queued !== null) {
+            nextSeq = queued.seq;
+            pendingActions = queued.pendingActions;
+            queuedTargets.push({
+              conversationId: ConversationId.make(id),
+              pending: queued.pending,
+            });
+          }
+        }
+        return $.evolve({ ...nextBase, pendingActionSeq: nextSeq, pendingActions }).run(
+          ...queuedTargets.map(({ conversationId, pending }) =>
+            matchInboxMutation(
+              InboxUI.SetConversationStatus.make({
+                input: { conversationId, status: nextStatus },
+              }),
+              pending,
+            ),
+          ),
+        );
+      }
+      if ($.model.activeTab === "reviews" && action === "archive") {
+        const queuedTargets: Array<{
+          readonly reviewId: ReviewId;
+          readonly pending: typeof PendingInboxActionSchema.Type;
+        }> = [];
+        for (const id of targetIds) {
+          const queued = enqueuePendingAction(
+            { pendingActions, pendingActionSeq: nextSeq },
+            id,
+            "archiveReview",
+          );
+          if (queued !== null) {
+            nextSeq = queued.seq;
+            pendingActions = queued.pendingActions;
+            queuedTargets.push({ reviewId: ReviewId.make(id), pending: queued.pending });
+          }
+        }
+        return $.evolve({ ...nextBase, pendingActionSeq: nextSeq, pendingActions }).run(
+          ...queuedTargets.map(({ reviewId, pending }) =>
+            matchInboxMutation(InboxUI.ArchiveReview.make({ input: { reviewId } }), pending),
+          ),
+        );
+      }
+      if ($.model.activeTab === "reviews" && action === "reopen") {
+        const queuedTargets: Array<{
+          readonly reviewId: ReviewId;
+          readonly pending: typeof PendingInboxActionSchema.Type;
+        }> = [];
+        for (const id of targetIds) {
+          const queued = enqueuePendingAction(
+            { pendingActions, pendingActionSeq: nextSeq },
+            id,
+            "openReview",
+          );
+          if (queued !== null) {
+            nextSeq = queued.seq;
+            pendingActions = queued.pendingActions;
+            queuedTargets.push({ reviewId: ReviewId.make(id), pending: queued.pending });
+          }
+        }
+        return $.evolve({ ...nextBase, pendingActionSeq: nextSeq, pendingActions }).run(
+          ...queuedTargets.map(({ reviewId, pending }) =>
+            matchInboxMutation(InboxUI.OpenReview.make({ input: { reviewId } }), pending),
+          ),
+        );
+      }
+      return $.evolve(nextBase);
+    },
+
+    OpenedPalette: ($) => $.send(ShellUiProvider, ShellUiMessage.OpenPalette()),
 
     PickedContextAction: ($, { id, action }) => {
       if (action === "inspect") {
@@ -2669,6 +2884,9 @@ export const InboxScreen = Html.component({
       if ($.model.filterOpen || $.model.displayOpen) {
         return $.evolve({ filterOpen: false, displayOpen: false });
       }
+      if ($.model.selectedIds.length > 0) {
+        return $.evolve({ selectedIds: [] });
+      }
       if ($.model.inspectorOpen) {
         return $.evolve({ inspectorOpen: false });
       }
@@ -2690,23 +2908,22 @@ export const InboxScreen = Html.component({
     },
   },
   subscriptions: ({ model }) => [
-    HtmlSubscription.keySequences(
-      [
-        { key: "j", message: InboxScreenMsg.SteppedRow({ delta: 1 }) },
-        { key: "k", message: InboxScreenMsg.SteppedRow({ delta: -1 }) },
-        { key: "o", message: InboxScreenMsg.OpenedActiveRowInspector() },
-        { key: "f", message: InboxScreenMsg.SetFilterOpen({ open: true }) },
-        {
-          key: "i",
-          mod: true,
-          whileModal: model.inspectorOpen && !model.filterOpen && !model.displayOpen,
-          whileTyping: true,
-          message: InboxScreenMsg.ToggledInspector(),
-        },
-        ...(model.inspectorOpen && !model.filterOpen && !model.displayOpen
-          ? [{ key: "Escape", message: InboxScreenMsg.PressedEscape() }]
-          : []),
-      ],
+    HtmlSubscription.shortcuts(
+      collectionShortcuts<typeof InboxScreenMsg.Type>({
+        onStep: (delta) => InboxScreenMsg.SteppedRow({ delta }),
+        onExtendSelection: (delta) => InboxScreenMsg.ExtendedRowSelection({ delta }),
+        onSelectAll: InboxScreenMsg.SelectedAllVisible(),
+        onToggleSelect: InboxScreenMsg.ToggledActiveRowSelection(),
+        onOpenDetails: InboxScreenMsg.OpenedActiveRowInspector(),
+        onFilter: InboxScreenMsg.SetFilterOpen({ open: true }),
+        onToggleInspector: InboxScreenMsg.ToggledInspector(),
+        inspectorWhileModal: model.inspectorOpen && !model.filterOpen && !model.displayOpen,
+        ...((model.selectedIds.length > 0 || model.inspectorOpen) &&
+        !model.filterOpen &&
+        !model.displayOpen
+          ? { onEscape: InboxScreenMsg.PressedEscape() }
+          : {}),
+      }),
       { preventDefault: true },
     ),
   ],
@@ -2748,6 +2965,7 @@ export const InboxScreen = Html.component({
     const facetViews = buildFacetViews(items, model.rules, facets);
     const visibleProps = new Set(model.display.properties);
     const visibleIdSet = new Set(flattened.visibleItemIds);
+    const visibleSelected = model.selectedIds.filter((id) => visibleIdSet.has(id));
     const activeItemId =
       model.activeId !== null && visibleIdSet.has(model.activeId)
         ? model.activeId
@@ -3119,13 +3337,15 @@ export const InboxScreen = Html.component({
         key: `inbox-list-${model.activeTab}`,
         flattened,
         activeId: activeItemId,
-        selectedIds: [],
+        selectedIds: visibleSelected,
         scrollSeq: model.scrollSeq,
         listLabel: t("inbox.title"),
         getRowLabel: (item) => itemTitleOf(item, roster),
         renderRow: (_h, item) => renderRow(item),
         onToggleGroup: (groupId) => InboxScreenMsg.ToggledGroup({ groupId }),
         onActivateRow: (id) => InboxScreenMsg.ActivatedRow({ id }),
+        onToggleSelectRow: (id) => InboxScreenMsg.ToggledSelectRow({ id }),
+        onSelectRowRange: (id) => InboxScreenMsg.SelectedRowRange({ id }),
         contextActions: contextActionsForTab,
         onContextAction: (id, action) => InboxScreenMsg.PickedContextAction({ id, action }),
         footer: listFooter,
@@ -3149,6 +3369,10 @@ export const InboxScreen = Html.component({
         desktopSidebarToggle: false,
         favorite: model.favorite,
         onToggleFavorite: InboxScreenMsg.ToggledFavorite(),
+        notificationsControl: NotificationsPopover(h, {
+          key: "inbox-notifications",
+          props: { workspace: h.props.workspace },
+        }),
         tabs,
         activeTab: model.activeTab,
         onSelectTab: (id) => InboxScreenMsg.SelectedTab({ id }),
@@ -3206,9 +3430,66 @@ export const InboxScreen = Html.component({
         },
       }),
       h.div.class("relative flex min-h-0 flex-1 overflow-hidden").children(
-        h.div
-          .class("flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden")
-          .children(renderMainContent()),
+        h.div.class("relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden").children(
+          renderMainContent(),
+          SelectionActionsBridge(h, {
+            key: "inbox-selection-actions-bridge",
+            props: {
+              context:
+                visibleSelected.length === 0
+                  ? null
+                  : {
+                      section: "inbox",
+                      count: visibleSelected.length,
+                      groupLabel: t("collection.selection.inboxGroup", {
+                        count: visibleSelected.length,
+                      }),
+                      actions: [
+                        ...(visibleSelected.length === 1
+                          ? [{ id: "inspect", label: t("inbox.action.inspect") }]
+                          : []),
+                        ...(model.activeTab === "messages"
+                          ? [
+                              { id: "markRead", label: t("inbox.messages.markRead") },
+                              { id: "archive", label: t("inbox.messages.archive") },
+                              { id: "reopen", label: t("inbox.messages.reopen") },
+                            ]
+                          : []),
+                        ...(model.activeTab === "reviews"
+                          ? [
+                              { id: "archive", label: t("inbox.reviews.archive") },
+                              { id: "reopen", label: t("inbox.reviews.reopen") },
+                            ]
+                          : []),
+                        {
+                          id: "clear",
+                          label: t("collection.selection.clear"),
+                          shortcut: ["Esc"],
+                        },
+                      ],
+                    },
+            },
+            onEmit: {
+              Triggered: ({ actionId }) => {
+                if (actionId === "inspect" && visibleSelected.length === 1) {
+                  return InboxScreenMsg.ActivatedRow({ id: visibleSelected[0]! });
+                }
+                if (actionId === "markRead" || actionId === "archive" || actionId === "reopen") {
+                  return InboxScreenMsg.TriggeredBulkAction({ action: actionId });
+                }
+                if (actionId === "clear") {
+                  return InboxScreenMsg.ClearedSelection();
+                }
+                return undefined;
+              },
+            },
+          }),
+          SelectionBar(h, {
+            count: visibleSelected.length,
+            onOpenActions: InboxScreenMsg.OpenedPalette(),
+            onClear: InboxScreenMsg.ClearedSelection(),
+          }),
+        ),
         SplitInspector(h, {
           key: "inbox-inspector",
           props: {

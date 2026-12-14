@@ -7,7 +7,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { Command, Router, Subscription, UiSchema } from "effect/ui";
-import { Html } from "effect/ui/html";
+import { Html, HtmlSubscription } from "effect/ui/html";
 import { ExternalLink, FileText, Film, Image, Music, Trash2, Upload, X } from "lucide";
 import type { AssetRow, Listed } from "peal-domain-media/Asset/AssetIndex";
 import { kindOf, type Kind } from "peal-domain-media/Asset/Format";
@@ -16,7 +16,13 @@ import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { AuthMessage, AuthProvider } from "#auth/AuthProvider";
 import { CollectionHeader } from "#collection/CollectionHeader";
-import { CollectionList, flattenGroupedRows, type ContextAction } from "#collection/CollectionList";
+import {
+  CollectionList,
+  flattenGroupedRows,
+  SelectionBar,
+  stepActiveItemId,
+  type ContextAction,
+} from "#collection/CollectionList";
 import { DisplayPopover } from "#collection/DisplayPopover";
 import {
   ActiveFilterCard,
@@ -41,6 +47,14 @@ import {
   type GroupSpec,
   type SortSpec,
 } from "#collection/model";
+import {
+  collectionShortcuts,
+  extendSelectionStep,
+  selectAllVisibleIds,
+  SelectionActionsBridge,
+  selectRangeIds,
+  toggleSelectedId,
+} from "#collection/selection";
 import { SplitInspector } from "#collection/SplitInspector";
 import { t } from "#lib/i18n";
 import { icon } from "#lib/icons";
@@ -48,6 +62,7 @@ import { formatDateTime, formatShortDate } from "#lib/intl-cache";
 import { shortEntityCode, webAddress } from "#lib/platforms";
 import { UrlSearchSync } from "#lib/url-search-sync";
 import { AppRoute } from "#routes";
+import { NotificationsPopover } from "#shell/NotificationsPopover";
 import { ShellUiMessage, ShellUiProvider } from "#shell/providers";
 import { MediaUI } from "#sync/domain";
 import {
@@ -1187,6 +1202,8 @@ const MediaScreenModel = Schema.Struct({
   display: CollectionDisplaySchema,
   collapsedGroups: Schema.Array(Schema.String),
   activeId: Schema.NullOr(Schema.String),
+  scrollSeq: Schema.Finite,
+  selectedIds: Schema.Array(Schema.String),
   errorBanner: Schema.NullOr(Schema.String),
   handledDenial: Schema.NullOr(DenialTagSchema),
 });
@@ -1216,10 +1233,26 @@ const MediaScreenMsg = UiSchema.TaggedEnum({
   ToggledProperty: { property: Schema.String },
   ToggledGroup: { groupId: Schema.String },
   ActivatedRow: { id: Schema.String },
+  ToggledSelectRow: { id: Schema.String },
+  SelectedRowRange: { id: Schema.String },
+  SelectedAllVisible: {},
+  ExtendedRowSelection: { delta: Schema.Literals([1, -1]) },
+  ClearedSelection: {},
+  SteppedRow: { delta: Schema.Literals([1, -1]) },
+  ToggledActiveRowSelection: {},
+  OpenedActiveRowInspector: {},
   PickedContextAction: { id: Schema.String, action: Schema.String },
+  DeletedSelected: {},
+  BulkDeleteSettled: {
+    assetId: MediaAssetId,
+    ok: Schema.Boolean,
+    error: Schema.NullOr(Schema.String),
+    denial: Schema.NullOr(DenialTagSchema),
+  },
   LoadedMore: {},
   DeletedAsset: { assetId: MediaAssetId },
   CancelledInspectorDelete: {},
+  PressedEscape: {},
   DetectedDenial: { tag: DenialTagSchema },
   ListRecovered: {},
   DismissedError: {},
@@ -1317,6 +1350,8 @@ export const MediaScreen = Html.component({
     },
     collapsedGroups: [],
     activeId: null,
+    scrollSeq: 0,
+    selectedIds: [],
     errorBanner: null,
     handledDenial: null,
   }),
@@ -1334,7 +1369,7 @@ export const MediaScreen = Html.component({
 
     SelectedTab: ($, { id }) => {
       const nextTab = normalizeMediaTab(id);
-      return $.evolve({ activeTab: nextTab }).run(
+      return $.evolve({ activeTab: nextTab, selectedIds: [] }).run(
         syncMediaUrl($.props.workspace, nextTab, $.model.rules),
       );
     },
@@ -1404,6 +1439,141 @@ export const MediaScreen = Html.component({
     ActivatedRow: ($, { id }) =>
       $.evolve({ activeId: id, inspectorOpen: true, confirmDeleteAssetId: null }),
 
+    ToggledSelectRow: ($, { id }) =>
+      $.evolve({
+        activeId: id,
+        selectedIds: (selected) => toggleSelectedId(selected, id),
+      }),
+
+    SelectedRowRange: ($, { id }) => {
+      const listVal = Option.getOrUndefined(AsyncResult.value($.queries.list));
+      const rows = listVal?.items ?? [];
+      const filteredRows = applyFilters(rows, $.model.rules, mediaFacets);
+      const groups = groupAndSortItems(filteredRows, {
+        display: $.model.display,
+        groups: mediaGroups,
+        sorts: mediaSorts,
+      });
+      const flattened = flattenGroupedRows(groups, $.model.collapsedGroups, (row) => row.assetId);
+      return $.evolve({
+        activeId: id,
+        selectedIds: (selected) =>
+          selectRangeIds(flattened.visibleItemIds, selected, $.model.activeId, id),
+      });
+    },
+
+    SelectedAllVisible: ($) => {
+      const listVal = Option.getOrUndefined(AsyncResult.value($.queries.list));
+      const rows = listVal?.items ?? [];
+      const filteredRows = applyFilters(rows, $.model.rules, mediaFacets);
+      const groups = groupAndSortItems(filteredRows, {
+        display: $.model.display,
+        groups: mediaGroups,
+        sorts: mediaSorts,
+      });
+      const flattened = flattenGroupedRows(groups, $.model.collapsedGroups, (row) => row.assetId);
+      if (flattened.visibleItemIds.length === 0) {
+        return $.model;
+      }
+      return $.evolve({
+        selectedIds: selectAllVisibleIds(flattened.visibleItemIds),
+      });
+    },
+
+    ExtendedRowSelection: ($, { delta }) => {
+      const listVal = Option.getOrUndefined(AsyncResult.value($.queries.list));
+      const rows = listVal?.items ?? [];
+      const filteredRows = applyFilters(rows, $.model.rules, mediaFacets);
+      const groups = groupAndSortItems(filteredRows, {
+        display: $.model.display,
+        groups: mediaGroups,
+        sorts: mediaSorts,
+      });
+      const flattened = flattenGroupedRows(groups, $.model.collapsedGroups, (row) => row.assetId);
+      const extended = extendSelectionStep(
+        flattened.visibleItemIds,
+        $.model.selectedIds,
+        $.model.activeId,
+        delta,
+      );
+      if (extended.activeId === null) {
+        return $.model;
+      }
+      return $.evolve({
+        activeId: extended.activeId,
+        selectedIds: extended.selectedIds,
+        scrollSeq: (seq) => seq + 1,
+        confirmDeleteAssetId: null,
+      });
+    },
+
+    ClearedSelection: ($) => $.evolve({ selectedIds: [] }),
+
+    SteppedRow: ($, { delta }) => {
+      const listVal = Option.getOrUndefined(AsyncResult.value($.queries.list));
+      const rows = listVal?.items ?? [];
+      const filteredRows = applyFilters(rows, $.model.rules, mediaFacets);
+      const groups = groupAndSortItems(filteredRows, {
+        display: $.model.display,
+        groups: mediaGroups,
+        sorts: mediaSorts,
+      });
+      const flattened = flattenGroupedRows(groups, $.model.collapsedGroups, (row) => row.assetId);
+      const next = stepActiveItemId(flattened.visibleItemIds, $.model.activeId, delta);
+      if (next === null || next === $.model.activeId) {
+        return $.model;
+      }
+      return $.evolve({
+        activeId: next,
+        scrollSeq: (seq) => seq + 1,
+        confirmDeleteAssetId: null,
+      });
+    },
+
+    ToggledActiveRowSelection: ($) => {
+      const listVal = Option.getOrUndefined(AsyncResult.value($.queries.list));
+      const rows = listVal?.items ?? [];
+      const filteredRows = applyFilters(rows, $.model.rules, mediaFacets);
+      const groups = groupAndSortItems(filteredRows, {
+        display: $.model.display,
+        groups: mediaGroups,
+        sorts: mediaSorts,
+      });
+      const flattened = flattenGroupedRows(groups, $.model.collapsedGroups, (row) => row.assetId);
+      const target =
+        $.model.activeId !== null && flattened.visibleItemIds.includes($.model.activeId)
+          ? $.model.activeId
+          : (flattened.visibleItemIds[0] ?? null);
+      if (target === null) {
+        return $.model;
+      }
+      return $.evolve({
+        activeId: target,
+        selectedIds: (selected) => toggleSelectedId(selected, target),
+      });
+    },
+
+    OpenedActiveRowInspector: ($) => {
+      const listVal = Option.getOrUndefined(AsyncResult.value($.queries.list));
+      const rows = listVal?.items ?? [];
+      const filteredRows = applyFilters(rows, $.model.rules, mediaFacets);
+      const groups = groupAndSortItems(filteredRows, {
+        display: $.model.display,
+        groups: mediaGroups,
+        sorts: mediaSorts,
+      });
+      const flattened = flattenGroupedRows(groups, $.model.collapsedGroups, (row) => row.assetId);
+      const target =
+        $.model.activeId !== null && flattened.visibleItemIds.includes($.model.activeId)
+          ? $.model.activeId
+          : (flattened.visibleItemIds[0] ?? null);
+      return $.evolve({
+        activeId: target,
+        inspectorOpen: true,
+        confirmDeleteAssetId: null,
+      });
+    },
+
     PickedContextAction: ($, { id, action }) => {
       if (action === "inspect") {
         return $.evolve({ activeId: id, inspectorOpen: true, confirmDeleteAssetId: null });
@@ -1414,6 +1584,73 @@ export const MediaScreen = Html.component({
       return $.model;
     },
 
+    DeletedSelected: ($) => {
+      const listVal = Option.getOrUndefined(AsyncResult.value($.queries.list));
+      const rows = listVal?.items ?? [];
+      const filteredRows = applyFilters(rows, $.model.rules, mediaFacets);
+      const groups = groupAndSortItems(filteredRows, {
+        display: $.model.display,
+        groups: mediaGroups,
+        sorts: mediaSorts,
+      });
+      const flattened = flattenGroupedRows(groups, $.model.collapsedGroups, (row) => row.assetId);
+      const visibleSet = new Set(flattened.visibleItemIds);
+      const ids = $.model.selectedIds.filter((id) => visibleSet.has(id));
+      if (ids.length === 0) {
+        return $.evolve({ selectedIds: [] });
+      }
+      const next = $.evolve({ selectedIds: [], errorBanner: null });
+      const commands = ids.map((id) => {
+        const assetId = MediaAssetId.make(id);
+        return MediaUI.DeleteAsset.make({
+          input: { assetId, workspaceId: $.props.workspaceId },
+        }).pipe(
+          Command.match({
+            onSuccess: () =>
+              MediaScreenMsg.BulkDeleteSettled({
+                assetId,
+                ok: true,
+                error: null,
+                denial: null,
+              }),
+            onFailure: (failure) =>
+              MediaScreenMsg.BulkDeleteSettled({
+                assetId,
+                ok: false,
+                error: formatMediaError(failure),
+                denial: extractDenialTagFromFailure(failure),
+              }),
+          }),
+        );
+      });
+      return next.run(...commands);
+    },
+
+    BulkDeleteSettled: ($, { assetId, ok, error, denial }) => {
+      if (denial !== null) {
+        if (denial === "SecondStepRequired") {
+          return $.evolve({ errorBanner: t("common.secondStepRequired") });
+        }
+        if ($.model.handledDenial === denial) {
+          return $.model;
+        }
+        const next = $.evolve({ handledDenial: denial });
+        return denial === "Unauthorized"
+          ? next.send(AuthProvider, AuthMessage.SignOutRequested())
+          : next.emit(MediaScreenEvents.WorkspaceRevoked({ workspaceId: $.props.workspaceId }));
+      }
+      if (!ok) {
+        return $.evolve({ errorBanner: error });
+      }
+      return $.evolve({
+        activeId: $.model.activeId === assetId ? null : $.model.activeId,
+        inspectorOpen: $.model.activeId === assetId ? false : $.model.inspectorOpen,
+        confirmDeleteAssetId:
+          $.model.confirmDeleteAssetId === assetId ? null : $.model.confirmDeleteAssetId,
+        selectedIds: (cur) => cur.filter((id) => id !== assetId),
+      });
+    },
+
     LoadedMore: ($) => $.loadMore("list"),
 
     DeletedAsset: ($, { assetId }) =>
@@ -1422,9 +1659,20 @@ export const MediaScreen = Html.component({
         inspectorOpen: $.model.activeId === assetId ? false : $.model.inspectorOpen,
         confirmDeleteAssetId:
           $.model.confirmDeleteAssetId === assetId ? null : $.model.confirmDeleteAssetId,
+        selectedIds: (cur) => cur.filter((id) => id !== assetId),
       }),
 
     CancelledInspectorDelete: ($) => $.evolve({ confirmDeleteAssetId: null }),
+
+    PressedEscape: ($) => {
+      if ($.model.selectedIds.length > 0) {
+        return $.evolve({ selectedIds: [] });
+      }
+      if ($.model.inspectorOpen) {
+        return $.evolve({ inspectorOpen: false, confirmDeleteAssetId: null });
+      }
+      return $.model;
+    },
 
     DetectedDenial: ($, { tag }) => {
       if (tag === "SecondStepRequired") {
@@ -1446,6 +1694,31 @@ export const MediaScreen = Html.component({
 
     OpenedPalette: ($) => $.send(ShellUiProvider, ShellUiMessage.OpenPalette()),
   },
+  subscriptions: ({ model }) => {
+    if (model.uploadOpen) {
+      return [];
+    }
+    const anyOverlayOpen = model.filterOpen || model.displayOpen;
+    return [
+      HtmlSubscription.shortcuts(
+        collectionShortcuts<typeof MediaScreenMsg.Type>({
+          onStep: (delta) => MediaScreenMsg.SteppedRow({ delta }),
+          onExtendSelection: (delta) => MediaScreenMsg.ExtendedRowSelection({ delta }),
+          onSelectAll: MediaScreenMsg.SelectedAllVisible(),
+          onToggleSelect: MediaScreenMsg.ToggledActiveRowSelection(),
+          onOpenDetails: MediaScreenMsg.OpenedActiveRowInspector(),
+          onFilter: MediaScreenMsg.SetFilterOpen({ open: true }),
+          onCreate: MediaScreenMsg.OpenedUpload(),
+          onToggleInspector: MediaScreenMsg.ToggledInspector(),
+          inspectorWhileModal: model.inspectorOpen && !anyOverlayOpen,
+          ...((model.selectedIds.length > 0 || model.inspectorOpen) && !anyOverlayOpen
+            ? { onEscape: MediaScreenMsg.PressedEscape() }
+            : {}),
+        }),
+        { preventDefault: true },
+      ),
+    ];
+  },
   view: (h, model) => {
     const listRes = h.queries.list;
     const listVal = Option.getOrUndefined(AsyncResult.value(listRes));
@@ -1464,6 +1737,8 @@ export const MediaScreen = Html.component({
       sorts: mediaSorts,
     });
     const flattened = flattenGroupedRows(groups, model.collapsedGroups, (row) => row.assetId);
+    const visibleIdSet = new Set(flattened.visibleItemIds);
+    const visibleSelected = model.selectedIds.filter((id) => visibleIdSet.has(id));
     const facetViews = buildFacetViews(rows, model.rules, mediaFacets);
     const visibleProps = new Set(model.display.properties);
     const activeId =
@@ -1539,11 +1814,14 @@ export const MediaScreen = Html.component({
         key: "media-list",
         flattened,
         activeId,
-        selectedIds: [],
+        selectedIds: visibleSelected,
+        scrollSeq: model.scrollSeq,
         listLabel: t("media.title"),
         getRowLabel: (row) => `${shortEntityCode(row.assetId)} ${row.contentType}`,
         onToggleGroup: (groupId) => MediaScreenMsg.ToggledGroup({ groupId }),
         onActivateRow: (id) => MediaScreenMsg.ActivatedRow({ id }),
+        onToggleSelectRow: (id) => MediaScreenMsg.ToggledSelectRow({ id }),
+        onSelectRowRange: (id) => MediaScreenMsg.SelectedRowRange({ id }),
         contextActions: mediaContextActions,
         onContextAction: (id, action) => MediaScreenMsg.PickedContextAction({ id, action }),
         footer: renderFooter(),
@@ -1600,7 +1878,10 @@ export const MediaScreen = Html.component({
         count: filteredRows.length,
         favorite: model.favorite,
         onToggleFavorite: MediaScreenMsg.ToggledFavorite(),
-        onNotifications: MediaScreenMsg.OpenedPalette(),
+        notificationsControl: NotificationsPopover(h, {
+          key: "media-notifications",
+          props: { workspace: h.props.workspace },
+        }),
         primaryAction: {
           label: t("media.upload"),
           onPress: MediaScreenMsg.OpenedUpload(),
@@ -1649,7 +1930,7 @@ export const MediaScreen = Html.component({
       usedBytes !== null &&
         h.div
           .class(
-            "flex items-center justify-between border-b-[0.5px] border-hairline px-3 py-1.5 text-[11px] text-ink-tertiary",
+            "mb-1.5 flex items-center justify-between border-b-[0.5px] border-hairline px-3.5 py-1.5 text-[11px] text-ink-tertiary",
           )
           .children(
             h.span
@@ -1675,7 +1956,58 @@ export const MediaScreen = Html.component({
         },
       }),
       h.div.class("relative flex min-h-0 flex-1 overflow-hidden").children(
-        h.div.class("relative flex min-h-0 min-w-0 flex-1 flex-col").children(renderListContent()),
+        h.div.class("relative flex min-h-0 min-w-0 flex-1 flex-col").children(
+          renderListContent(),
+          SelectionActionsBridge(h, {
+            key: "media-selection-actions-bridge",
+            props: {
+              context:
+                visibleSelected.length === 0
+                  ? null
+                  : {
+                      section: "media",
+                      count: visibleSelected.length,
+                      groupLabel: t("collection.selection.mediaGroup", {
+                        count: visibleSelected.length,
+                      }),
+                      actions: [
+                        ...(visibleSelected.length === 1
+                          ? [{ id: "inspect", label: t("media.action.inspect") }]
+                          : []),
+                        {
+                          id: "delete",
+                          label: t("media.action.delete"),
+                          destructive: true,
+                        },
+                        {
+                          id: "clear",
+                          label: t("collection.selection.clear"),
+                          shortcut: ["Esc"],
+                        },
+                      ],
+                    },
+            },
+            onEmit: {
+              Triggered: ({ actionId }) => {
+                if (actionId === "inspect" && visibleSelected.length === 1) {
+                  return MediaScreenMsg.ActivatedRow({ id: visibleSelected[0]! });
+                }
+                if (actionId === "delete") {
+                  return MediaScreenMsg.DeletedSelected();
+                }
+                if (actionId === "clear") {
+                  return MediaScreenMsg.ClearedSelection();
+                }
+                return undefined;
+              },
+            },
+          }),
+          SelectionBar(h, {
+            count: visibleSelected.length,
+            onOpenActions: MediaScreenMsg.OpenedPalette(),
+            onClear: MediaScreenMsg.ClearedSelection(),
+          }),
+        ),
         SplitInspector(h, {
           key: "media-inspector",
           props: {

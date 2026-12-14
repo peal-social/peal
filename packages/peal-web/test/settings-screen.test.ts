@@ -476,37 +476,30 @@ describe("SettingsScreen live tabs (General, Members, API keys, Webhooks, Notifi
           // WorkspaceUpdated invalidated AccessUI.Workspaces so switcher refreshes
           expect(workspacesCalls).toBeGreaterThan(beforeWsCalls);
 
-          // 1b. Settings search finds Preferences via "appea" -> Light/Dark theme picker + Customize sidebar dialog
+          // 1b. Settings search finds Publishing via "approv" and Audit log via "audit" (Preferences lives in the shell popup, not Settings)
           const searchInput = HtmlLocator.role("searchbox", { name: "Search settings…" });
-          yield* play.type(searchInput, "appea");
-          yield* play.click(HtmlLocator.role("button", { name: /Preferences/u }));
-          yield* play.expect(HtmlLocator.role("heading", { name: "Preferences" })).toHaveCount(1);
+          yield* play.type(searchInput, "approv");
+          yield* play.expect(HtmlLocator.role("button", { name: /Publishing/u })).toHaveCount(1);
+          yield* play.expect(HtmlLocator.role("button", { name: /Preferences/u })).toHaveCount(0);
+          yield* play.click(HtmlLocator.role("button", { name: /Publishing/u }));
+          yield* play.expect(HtmlLocator.role("heading", { name: "Publishing" })).toHaveCount(1);
           yield* play.expect(searchInput).toHaveValue("");
-          const lightBtn = HtmlLocator.role("button", { name: "Light" });
-          const darkBtn = HtmlLocator.role("button", { name: "Dark" });
-          yield* play.click(lightBtn);
-          yield* play.expect(lightBtn).toHaveAttribute("aria-pressed", "true");
-          yield* play.expect(darkBtn).toHaveAttribute("aria-pressed", "false");
-          yield* play.click(darkBtn);
-          yield* play.expect(darkBtn).toHaveAttribute("aria-pressed", "true");
-          yield* play.expect(lightBtn).toHaveAttribute("aria-pressed", "false");
-          yield* play.click(HtmlLocator.role("button", { name: "Customize…" }));
-          yield* play
-            .expect(HtmlLocator.role("dialog", { name: "Customize sidebar" }))
-            .toHaveCount(1);
-          yield* play.click(HtmlLocator.role("button", { name: "Done" }));
-          yield* play
-            .expect(HtmlLocator.role("dialog", { name: "Customize sidebar" }))
-            .toHaveCount(0);
           expect(directoryRequests).toBe(0);
 
-          // 2. Members tab: directory loads lazily, custom #ui/select updates invite & member roles, Invite sends inv_-prefixed id, 2-step member removal works
+          // 2. Members tab: directory loads lazily, search filters members, Invite modal sends inv_-prefixed id, 2-step member removal works
           yield* play.click(HtmlLocator.role("tab", { name: "Members" }));
           expect(directoryRequests).toBe(1);
           expect(keysReads).toBe(0);
           yield* play.expect(Locator.text("Alex Owner")).toHaveCount(1);
           yield* play.expect(Locator.text("2FA on")).toHaveCount(1);
-          yield* play.click(HtmlLocator.role("combobox", { name: "Role" }));
+          yield* play.click(HtmlLocator.role("button", { name: "Invite" }));
+          yield* play
+            .expect(HtmlLocator.role("dialog", { name: "Invite a teammate" }))
+            .toHaveCount(1);
+          const inviteDialog = HtmlLocator.role("dialog", { name: "Invite a teammate" });
+          yield* play.click(
+            Locator.inside(inviteDialog, HtmlLocator.role("combobox", { name: "Role" })),
+          );
           yield* play.click(HtmlLocator.role("option", { name: "Admin" }));
           yield* play.type(HtmlLocator.label("Email address"), "teammate@example.com");
           yield* play.click(HtmlLocator.role("button", { name: "Send invite" }));
@@ -528,8 +521,9 @@ describe("SettingsScreen live tabs (General, Members, API keys, Webhooks, Notifi
           yield* play.click(HtmlLocator.role("button", { name: "Confirm remove" }));
           expect(removedUserId).toBe(teammateId);
 
-          // 3. API keys tab: creates key with valid domain permission constants, reveals once, revokes cleanly
-          yield* play.click(HtmlLocator.role("tab", { name: "API keys" }));
+          // 3. Unified API tab: creates API key via modal, reveals once, revokes cleanly, then validates/creates/tests/deletes webhook via modal
+          yield* play.click(HtmlLocator.role("tab", { name: "API" }));
+          yield* play.click(HtmlLocator.role("button", { name: "New API key" }));
           yield* play.type(HtmlLocator.label("Key name"), "CI Runner");
           yield* play.click(HtmlLocator.role("button", { name: "Create key" }));
           expect(createdKeyRequests).toEqual([wsId]);
@@ -540,9 +534,7 @@ describe("SettingsScreen live tabs (General, Members, API keys, Webhooks, Notifi
           yield* play.click(HtmlLocator.role("button", { name: "Confirm revoke" }));
           expect(revokedKeyId).toBe("key_synthetic01");
 
-          // 4. Webhooks tab: rejects bare "https://", sends test, creates endpoint, and deletes endpoint
-          yield* play.click(HtmlLocator.role("tab", { name: "Webhooks" }));
-          yield* play.expect(Locator.text("peal_live_abc_synthetic_secret_once")).toHaveCount(0);
+          yield* play.click(HtmlLocator.role("button", { name: "New webhook" }));
           yield* play.type(HtmlLocator.label("Endpoint URL"), "https://");
           yield* play.click(HtmlLocator.role("button", { name: "Create endpoint" }));
           yield* play
@@ -555,31 +547,24 @@ describe("SettingsScreen live tabs (General, Members, API keys, Webhooks, Notifi
             .toHaveCount(1);
           expect(createdWebhookRequests).toEqual([]);
 
-          yield* play.click(HtmlLocator.role("button", { name: "Send test" }));
-          expect(sentTestEndpoint).toBe(epId);
           yield* play.type(HtmlLocator.label("Endpoint URL"), "https://hooks.example.com/new");
           yield* play.click(HtmlLocator.role("button", { name: "Create endpoint" }));
           expect(createdWebhookRequests).toEqual([wsId]);
           yield* play.expect(Locator.text("whsec_synthetic_once_secret")).toHaveCount(1);
 
+          yield* play.click(HtmlLocator.role("button", { name: "Send test" }));
+          expect(sentTestEndpoint).toBe(epId);
+
           yield* play.click(HtmlLocator.role("button", { name: "Delete" }));
           yield* play.click(HtmlLocator.role("button", { name: "Confirm delete" }));
           expect(deletedWebhookId).toBe(epId);
 
-          // 5. Notifications tab: toggles everyPost preference
-          yield* play.click(HtmlLocator.role("tab", { name: "Notifications" }));
-          yield* play.click(
-            HtmlLocator.role("switch", {
-              name: "Receive notices for every workspace post (not only your own)",
-            }),
-          );
-          expect(prefEveryPost).toBe(true);
-
-          // 6. Billing tab: shows localized plan & standing labels (not raw internal enum strings)
+          // 4. Billing tab: shows localized plan & standing labels (not raw internal enum strings)
           yield* play.click(HtmlLocator.role("tab", { name: "Billing" }));
           yield* play.expect(Locator.text("Pro")).toHaveCount(1);
           yield* play.expect(Locator.text("Pay as you go")).toHaveCount(1);
           yield* play.expect(Locator.text("5")).toHaveCount(1);
+          expect(prefEveryPost).toBe(false);
         }).pipe(
           Effect.provide([
             TestHost.layer(),
@@ -634,15 +619,15 @@ describe("SettingsScreen live tabs (General, Members, API keys, Webhooks, Notifi
           const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
           yield* play.expect(HtmlLocator.role("heading", { name: "General" })).toHaveCount(1);
 
-          // Keys tab renders clear permission notice and hides creation form
-          yield* play.click(HtmlLocator.role("tab", { name: "API keys" }));
+          // Unified API tab renders clear permission notice for forbidden Keys section and hides New API key button
+          yield* play.click(HtmlLocator.role("tab", { name: "API" }));
           yield* play
             .expect(Locator.text("You don't have permission to change this setting."))
             .toHaveCount(1);
-          yield* play.expect(HtmlLocator.role("button", { name: "Create key" })).toHaveCount(0);
+          yield* play.expect(HtmlLocator.role("button", { name: "New API key" })).toHaveCount(0);
 
-          // Webhooks tab translates Forbidden + reason:"secondStepRequired" into a high-priority 2FA toast (not generic permission error)
-          yield* play.click(HtmlLocator.role("tab", { name: "Webhooks" }));
+          // Webhooks dialog translates Forbidden + reason:"secondStepRequired" into a high-priority 2FA toast
+          yield* play.click(HtmlLocator.role("button", { name: "New webhook" }));
           yield* play.type(HtmlLocator.label("Endpoint URL"), "https://hooks.example.com/2fa");
           yield* play.click(HtmlLocator.role("button", { name: "Create endpoint" }));
           yield* play
@@ -665,7 +650,7 @@ describe("SettingsScreen live tabs (General, Members, API keys, Webhooks, Notifi
   );
 
   it.effect(
-    "deep-links ?view=preferences with zero domain reads, supports multi-word search/focus/skip-link, clears search on external URL sync, and flips tab orientation across viewport breakpoints",
+    "falls back ?view=preferences to General, supports multi-word search/focus/skip-link, clears search on external URL sync, and flips tab orientation across viewport breakpoints",
     () =>
       Effect.gen(function* () {
         let membersReads = 0;
@@ -746,25 +731,15 @@ describe("SettingsScreen live tabs (General, Members, API keys, Webhooks, Notifi
           yield* TestMediaQueries.set(DESKTOP_SIDEBAR_QUERY, true);
           const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
 
-          // 1. Direct deep-link ?view=preferences mounts zero domain streams (including AccessUI.Members)
-          yield* play.expect(HtmlLocator.role("heading", { name: "Preferences" })).toHaveCount(1);
-          expect(membersReads).toBe(0);
+          // 1. Legacy ?view=preferences falls back cleanly to General (Preferences lives in the shell popup)
+          yield* play.expect(HtmlLocator.role("heading", { name: "General" })).toHaveCount(1);
+          expect(membersReads).toBe(1);
           expect(keysReads).toBe(0);
           expect(webhooksReads).toBe(0);
           expect(notificationsReads).toBe(0);
           expect(billingBilledReads).toBe(0);
 
-          // 2. "View shortcuts" opens the Keyboard shortcuts dialog cleanly
-          yield* play.click(HtmlLocator.role("button", { name: "View shortcuts" }));
-          yield* play
-            .expect(HtmlLocator.role("dialog", { name: "Keyboard shortcuts" }))
-            .toHaveCount(1);
-          yield* play.click(HtmlLocator.role("button", { name: "Close" }));
-          yield* play
-            .expect(HtmlLocator.role("dialog", { name: "Keyboard shortcuts" }))
-            .toHaveCount(0);
-
-          // 3. "Skip to content" focuses <main> and <nav aria-label="Settings"> sits outside <main>
+          // 2. "Skip to content" focuses <main> and <nav aria-label="Settings"> sits outside <main>
           yield* play
             .expect(
               Locator.inside(
@@ -776,7 +751,7 @@ describe("SettingsScreen live tabs (General, Members, API keys, Webhooks, Notifi
           yield* play.click(HtmlLocator.role("link", { name: "Skip to content" }));
           yield* play.expect(HtmlLocator.role("main")).toBeFocused();
 
-          // 4. Desktop vs narrow viewport toggles tablist orientation (vertical <-> horizontal)
+          // 3. Desktop vs narrow viewport toggles tablist orientation (vertical <-> horizontal)
           const tablist = HtmlLocator.role("tablist", { name: "Settings" });
           yield* play.expect(tablist).toHaveAttributes({
             "aria-orientation": "vertical",
@@ -792,11 +767,7 @@ describe("SettingsScreen live tabs (General, Members, API keys, Webhooks, Notifi
             "data-orientation": "vertical",
           });
 
-          // 5. Switch to General, verify empty/whitespace Enter does NOT jump back to Preferences
-          yield* play.click(HtmlLocator.role("tab", { name: "General" }));
-          yield* play.expect(HtmlLocator.role("heading", { name: "General" })).toHaveCount(1);
-          expect(membersReads).toBe(1);
-
+          // 4. Empty/whitespace Enter keeps active tab cleanly
           const searchInput = HtmlLocator.role("searchbox", { name: "Search settings…" });
           const searchForm = Locator.inside(
             HtmlLocator.role("navigation", { name: "Settings" }),
@@ -814,7 +785,7 @@ describe("SettingsScreen live tabs (General, Members, API keys, Webhooks, Notifi
           yield* play.expect(searchInput).toHaveValue("");
           yield* play.expect(searchInput).toBeFocused();
 
-          // 6. Unmatched query announces live status; clicking Clear search restores focus to searchbox
+          // 5. Unmatched query announces live status; clicking Clear search restores focus to searchbox
           yield* play.type(searchInput, "zzzznotfound");
           yield* play
             .expect(
@@ -828,40 +799,42 @@ describe("SettingsScreen live tabs (General, Members, API keys, Webhooks, Notifi
           yield* play.expect(searchInput).toHaveValue("");
           yield* play.expect(searchInput).toBeFocused();
 
-          // 7. Multi-word query ("dark theme") matches Preferences; Enter submits, clears search, and focuses <main>
-          yield* play.type(searchInput, "dark theme");
+          // 6. Multi-word query ("audit log") matches Audit log; Enter submits, clears search, and focuses <main>
+          yield* play.type(searchInput, "audit log");
           yield* play
             .expect(HtmlLocator.role("region", { name: "Matching settings" }))
             .toHaveCount(1);
-          yield* play.expect(HtmlLocator.role("button", { name: /Preferences/u })).toHaveCount(1);
+          yield* play.expect(HtmlLocator.role("button", { name: /Audit log/u })).toHaveCount(1);
           yield* play.fire(searchForm, "submit");
-          yield* play.expect(HtmlLocator.role("heading", { name: "Preferences" })).toHaveCount(1);
+          yield* play.expect(HtmlLocator.role("heading", { name: "Audit log" })).toHaveCount(1);
           yield* play.expect(searchInput).toHaveValue("");
           yield* play.expect(HtmlLocator.role("main")).toBeFocused();
 
           // Active tab search result exposes aria-current="page"; multi-word hyphenated query ("two step") matches General
-          yield* play.type(searchInput, "dark");
+          yield* play.type(searchInput, "audit");
           yield* play
-            .expect(HtmlLocator.role("button", { name: /Preferences/u }))
+            .expect(HtmlLocator.role("button", { name: /Audit log/u }))
             .toHaveAttribute("aria-current", "page");
           yield* play.type(searchInput, "two step");
           yield* play.click(HtmlLocator.role("button", { name: /General/u }));
           yield* play.expect(HtmlLocator.role("heading", { name: "General" })).toHaveCount(1);
           yield* play.expect(HtmlLocator.role("main")).toBeFocused();
 
-          // 8. External URL navigation via Router syncs activeTab and resets stale search query
-          yield* play.type(searchInput, "webhooks");
+          // 8. External URL navigation via Router syncs activeTab (including legacy ?view=webhooks -> API) and resets stale search query
+          yield* play.type(searchInput, "billing");
           const router = yield* Router.Router;
           yield* router.push(
             AppRoute.WorkspaceSettings({
               params: { workspace: "studio" },
-              search: { view: "notifications" },
+              search: { view: "webhooks" },
             }),
           );
           yield* TestHost.settle;
-          yield* play.expect(HtmlLocator.role("heading", { name: "Notifications" })).toHaveCount(1);
+          yield* play.expect(HtmlLocator.role("heading", { name: "API" })).toHaveCount(1);
           yield* play.expect(searchInput).toHaveValue("");
-          expect(notificationsReads).toBe(1);
+          expect(keysReads).toBe(1);
+          expect(webhooksReads).toBe(1);
+          expect(notificationsReads).toBe(0);
         }).pipe(
           Effect.provide([
             TestHost.layer(),
@@ -930,6 +903,9 @@ describe("SettingsScreen live tabs (General, Members, API keys, Webhooks, Notifi
 
         yield* Effect.gen(function* () {
           const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
+          // Open personal Notifications inside the two-pane Preferences modal via the Account menu
+          yield* play.click(HtmlLocator.role("button", { name: "Account menu" }));
+          yield* play.click(HtmlLocator.role("menuitem", { name: "Notifications" }));
           const everyPostSwitch = HtmlLocator.role("switch", {
             name: "Receive notices for every workspace post (not only your own)",
           });
@@ -973,7 +949,7 @@ describe("SettingsScreen live tabs (General, Members, API keys, Webhooks, Notifi
         }).pipe(
           Effect.provide([
             TestHost.layer(),
-            Router.memory({ routes: AppRoute, url: "/studio/settings?view=notifications" }),
+            Router.memory({ routes: AppRoute, url: "/studio/posts" }),
             makeSignedInAuthLayer(),
             domains,
           ]),
@@ -1025,6 +1001,199 @@ describe("SettingsScreen live tabs (General, Members, API keys, Webhooks, Notifi
           yield* play.expect(HtmlLocator.role("dialog")).toHaveAttribute("data-ending-style", "");
           expect(screenRenders).toBe(1);
         }).pipe(Effect.provide(TestHost.layer()));
+      }),
+  );
+
+  it.effect(
+    "wires General short-links default toggle, Publishing approvals/tags/queues/signatures, and Audit Log filtering + permission denial",
+    () =>
+      Effect.gen(function* () {
+        let shortLinksByDefault = false;
+        let approvals: "never" | "contributorsAndApplications" | "always" = "never";
+        const tags: Record<string, { readonly name: string; readonly colour: "blue" | "green" }> =
+          {};
+        let lastAuditActionFilter: string | undefined = undefined;
+        let auditForbidden = false;
+
+        const studio: Belonging = {
+          workspaceId: wsId,
+          name: "North Studio",
+          slug: Schema.decodeSync(Slug)("studio"),
+          role: "owner",
+          twoStepRequired: false,
+        };
+
+        const domains = makeTestWorkspaceDomainsLayer({
+          accessClient: {
+            Workspaces: () => Effect.succeed({ workspaces: [studio] }),
+            BySlug: () => Effect.succeed(studio),
+            Members: {
+              snapshot: () =>
+                Effect.succeed({
+                  state: {
+                    name: studio.name,
+                    slug: "studio",
+                    members: { [userId]: "owner" },
+                    invitations: {},
+                    twoStepRequired: false,
+                  },
+                  cursor: 1,
+                }),
+              watch: () => Stream.never,
+            },
+          },
+          shortLinksClient: {
+            Default: {
+              snapshot: () =>
+                Effect.succeed({ state: { byDefault: shortLinksByDefault }, cursor: 1 }),
+              watch: () => Stream.never,
+            },
+            ChooseDefault: (input: { readonly byDefault: boolean }) => {
+              shortLinksByDefault = input.byDefault;
+              return Effect.succeed({ byDefault: shortLinksByDefault });
+            },
+          },
+          publishingClient: {
+            Approvals: {
+              snapshot: () => Effect.succeed({ state: { approvals }, cursor: 1 }),
+              watch: () => Stream.never,
+            },
+            ChooseApprovals: (input: {
+              readonly approvals: "never" | "contributorsAndApplications" | "always";
+            }) => {
+              approvals = input.approvals;
+              return Effect.succeed({ approvals });
+            },
+            Shelf: {
+              snapshot: () =>
+                Effect.succeed({
+                  state: {
+                    queue: [],
+                    tag: Object.keys(tags),
+                    signature: [],
+                    set: [],
+                    defaultQueue: null,
+                    defaultSignatures: [],
+                    feed: [],
+                    recyclingRule: [],
+                    followUpRule: [],
+                    endedRecyclingRule: [],
+                    endedFollowUpRule: [],
+                  },
+                  cursor: 1,
+                }),
+              watch: () => Stream.never,
+            },
+            TagCard: {
+              snapshot: (key: string) => {
+                const entry = tags[key];
+                return Effect.succeed({
+                  state:
+                    entry === undefined
+                      ? { _tag: "Absent" }
+                      : { _tag: "Kept", workspaceId: wsId, name: entry.name, colour: entry.colour },
+                  cursor: 1,
+                });
+              },
+              watch: () => Stream.never,
+            },
+            CreateTag: (input: {
+              readonly tagId: string;
+              readonly name: string;
+              readonly colour: string;
+            }) => {
+              tags[input.tagId] = {
+                name: input.name,
+                colour: input.colour === "green" ? "green" : "blue",
+              };
+              return Effect.succeed({ name: input.name });
+            },
+            RemoveTag: (input: { readonly tagId: string }) => {
+              delete tags[input.tagId];
+              return Effect.undefined;
+            },
+          },
+          auditLogsClient: {
+            List: (input: { readonly action?: string; readonly actor?: string }) => {
+              lastAuditActionFilter = input.action;
+              if (auditForbidden) {
+                return Effect.fail(MissingPermission.make({ permission: "audit-logs:read" }));
+              }
+              return Effect.succeed({
+                entries: [
+                  {
+                    id: "2026-12-13:1",
+                    workspaceId: wsId,
+                    day: "2026-12-13",
+                    occurredAt: DateTime.makeUnsafe("2026-12-13T12:00:00Z"),
+                    action: input.action ?? "shortLinks.chooseDefault",
+                    result: "success" as const,
+                    reason: null,
+                    surface: "rpc" as const,
+                    actor: { type: "user" as const, id: userId },
+                    targets: [{ type: "workspace", id: wsId }],
+                    requestId: null,
+                  },
+                ],
+                more: false,
+                cursor: null,
+              });
+            },
+          },
+        });
+
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
+
+          // 1. General tab: Shorten URLs by default switch fires ShortLinksUI.ChooseDefault
+          const shortLinksSwitch = HtmlLocator.role("switch", { name: "Shorten URLs by default" });
+          yield* play.expect(shortLinksSwitch).toHaveAttribute("aria-checked", "false");
+          yield* play.click(shortLinksSwitch);
+          expect(shortLinksByDefault).toBe(true);
+
+          // 2. Publishing tab: change approvals policy + create & remove a label
+          yield* play.click(HtmlLocator.role("tab", { name: "Publishing" }));
+          yield* play.expect(HtmlLocator.role("heading", { name: "Publishing" })).toHaveCount(1);
+          yield* play.click(
+            HtmlLocator.role("combobox", { name: "Require approval before scheduling" }),
+          );
+          yield* play.click(HtmlLocator.role("option", { name: "Everyone" }));
+          expect(approvals).toBe("always");
+
+          yield* play.click(HtmlLocator.role("button", { name: "New label" }));
+          yield* play.type(HtmlLocator.role("textbox", { name: "Launch campaign" }), "Spring");
+          yield* play.click(HtmlLocator.role("button", { name: "Add label" }));
+          yield* play.expect(Locator.text("Spring")).toHaveCount(1);
+          yield* play.click(HtmlLocator.role("button", { name: "Remove Spring" }));
+          yield* play.expect(Locator.text("No labels yet.")).toHaveCount(1);
+
+          // 3. Audit log tab: renders entries and sends action filter
+          yield* play.click(HtmlLocator.role("tab", { name: "Audit log" }));
+          yield* play.expect(Locator.text("shortLinks.chooseDefault")).toHaveCount(1);
+          yield* play.type(
+            HtmlLocator.role("searchbox", { name: "Filter by action…" }),
+            "publishing.createTag",
+          );
+          expect(lastAuditActionFilter).toBe("publishing.createTag");
+          yield* play.expect(Locator.text("publishing.createTag")).toHaveCount(1);
+
+          // 4. Audit log permission denial renders owner-only notice cleanly
+          auditForbidden = true;
+          yield* play.type(
+            HtmlLocator.role("searchbox", { name: "Filter by actor ID…" }),
+            "user-other",
+          );
+          yield* play
+            .expect(Locator.text("Only workspace owners can inspect the workspace audit log."))
+            .toHaveCount(1);
+        }).pipe(
+          Effect.provide([
+            TestHost.layer(),
+            Router.memory({ routes: AppRoute, url: "/studio/settings" }),
+            makeSignedInAuthLayer(),
+            domains,
+          ]),
+        );
       }),
   );
 });
