@@ -37,12 +37,11 @@ export class Editing extends Domain.Decision(EditTarget, {
       return yield* MissingPermission.make({ permission: publishPosts });
     const target = s.targets.find((each: Target) => each.targetId === cmd.targetId);
     if (target === undefined) return yield* TargetNotFound.make({ targetId: cmd.targetId });
-    const refusal = refusalOf(s, target);
+    const refusal = refusalOf(s, target, actor.via);
     if (refusal !== undefined) return yield* NotChangeable.make({ reason: refusal });
     const approvals = settings.state.approvals;
     const held =
       approvals === "always" ||
-      (target.options?.platform === "youtube" && isApplication(actor.via)) ||
       (approvals === "contributorsAndApplications" &&
         (!actor.permissions.includes(schedulePosts) || isApplication(actor.via)));
     if (held) return yield* NotChangeable.make({ reason: "approvalRequired" });

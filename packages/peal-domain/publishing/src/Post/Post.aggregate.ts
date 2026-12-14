@@ -662,7 +662,7 @@ export class Post extends Domain.Aggregate(
           return yield* MissingPermission.make({ permission: publishPosts });
         const target = targetIn(post, cmd.targetId);
         if (target === undefined) return yield* TargetNotFound.make({ targetId: cmd.targetId });
-        const refusal = refusalOf(post, target);
+        const refusal = refusalOf(post, target, actor.via);
         if (refusal !== undefined) return yield* NotChangeable.make({ reason: refusal });
         const parts = partsToRemove(target);
         if (parts === undefined) return yield* NotChangeable.make({ reason: "noPlatformId" });
@@ -679,11 +679,8 @@ export class Post extends Domain.Aggregate(
           return yield* MissingPermission.make({ permission: publishPosts });
         const target = targetIn(post, cmd.targetId);
         if (target === undefined) return yield* TargetNotFound.make({ targetId: cmd.targetId });
-        const refusal = refusalOf(post, target);
+        const refusal = refusalOf(post, target, actor.via);
         if (refusal !== undefined) return yield* NotChangeable.make({ reason: refusal });
-        if (target.options?.platform === "youtube" && isApplication(actor.via)) {
-          return yield* NotChangeable.make({ reason: "approvalRequired" });
-        }
         const part = rootPartOf(target);
         if (part === undefined) return yield* NotChangeable.make({ reason: "noPlatformId" });
 
@@ -697,11 +694,8 @@ export class Post extends Domain.Aggregate(
           return yield* MissingPermission.make({ permission: publishPosts });
         const target = targetIn(post, cmd.targetId);
         if (target === undefined) return yield* TargetNotFound.make({ targetId: cmd.targetId });
-        const refusal = refusalOf(post, target);
+        const refusal = refusalOf(post, target, actor.via);
         if (refusal !== undefined) return yield* NotChangeable.make({ reason: refusal });
-        if (target.options?.platform === "youtube" && isApplication(actor.via)) {
-          return yield* NotChangeable.make({ reason: "approvalRequired" });
-        }
         const part = rootPartOf(target);
         if (part === undefined) return yield* NotChangeable.make({ reason: "noPlatformId" });
 
@@ -715,11 +709,8 @@ export class Post extends Domain.Aggregate(
           return yield* MissingPermission.make({ permission: publishPosts });
         const target = targetIn(post, cmd.targetId);
         if (target === undefined) return yield* TargetNotFound.make({ targetId: cmd.targetId });
-        const refusal = refusalOf(post, target);
+        const refusal = refusalOf(post, target, actor.via);
         if (refusal !== undefined) return yield* NotChangeable.make({ reason: refusal });
-        if (target.options?.platform === "youtube" && isApplication(actor.via)) {
-          return yield* NotChangeable.make({ reason: "approvalRequired" });
-        }
         const part = rootPartOf(target);
         if (part === undefined) return yield* NotChangeable.make({ reason: "noPlatformId" });
 
@@ -740,11 +731,8 @@ export class Post extends Domain.Aggregate(
           return yield* MissingPermission.make({ permission: publishPosts });
         const target = targetIn(post, cmd.targetId);
         if (target === undefined) return yield* TargetNotFound.make({ targetId: cmd.targetId });
-        const refusal = refusalOf(post, target);
+        const refusal = refusalOf(post, target, actor.via);
         if (refusal !== undefined) return yield* NotChangeable.make({ reason: refusal });
-        if (target.options?.platform === "youtube" && isApplication(actor.via)) {
-          return yield* NotChangeable.make({ reason: "approvalRequired" });
-        }
         const part = rootPartOf(target);
         if (part === undefined) return yield* NotChangeable.make({ reason: "noPlatformId" });
 

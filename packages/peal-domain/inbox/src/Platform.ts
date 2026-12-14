@@ -1,6 +1,7 @@
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Schema from "effect/Schema";
+import { requiresHumanConsent } from "peal-domain-shared/PlatformConsent";
 
 // From packages/peal-server/src/engagement/domain/comment-rule.ts and
 // engagement-abilities.ts on main.
@@ -60,7 +61,7 @@ export const automationSupport: Readonly<Record<Platform, "available" | "noApi" 
 
 /** Whether automations may answer comments on the platform. */
 export const automationAllowed = (platform: Platform): boolean =>
-  automationSupport[platform] === "available";
+  automationSupport[platform] === "available" && !requiresHumanConsent(platform);
 
 /**
  * The platforms that bound how long what they give may be kept without
