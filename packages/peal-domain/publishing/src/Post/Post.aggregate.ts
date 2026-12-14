@@ -681,6 +681,9 @@ export class Post extends Domain.Aggregate(
         if (target === undefined) return yield* TargetNotFound.make({ targetId: cmd.targetId });
         const refusal = refusalOf(post, target);
         if (refusal !== undefined) return yield* NotChangeable.make({ reason: refusal });
+        if (target.options?.platform === "youtube" && isApplication(actor.via)) {
+          return yield* NotChangeable.make({ reason: "approvalRequired" });
+        }
         const part = rootPartOf(target);
         if (part === undefined) return yield* NotChangeable.make({ reason: "noPlatformId" });
 
@@ -696,6 +699,9 @@ export class Post extends Domain.Aggregate(
         if (target === undefined) return yield* TargetNotFound.make({ targetId: cmd.targetId });
         const refusal = refusalOf(post, target);
         if (refusal !== undefined) return yield* NotChangeable.make({ reason: refusal });
+        if (target.options?.platform === "youtube" && isApplication(actor.via)) {
+          return yield* NotChangeable.make({ reason: "approvalRequired" });
+        }
         const part = rootPartOf(target);
         if (part === undefined) return yield* NotChangeable.make({ reason: "noPlatformId" });
 
@@ -711,6 +717,9 @@ export class Post extends Domain.Aggregate(
         if (target === undefined) return yield* TargetNotFound.make({ targetId: cmd.targetId });
         const refusal = refusalOf(post, target);
         if (refusal !== undefined) return yield* NotChangeable.make({ reason: refusal });
+        if (target.options?.platform === "youtube" && isApplication(actor.via)) {
+          return yield* NotChangeable.make({ reason: "approvalRequired" });
+        }
         const part = rootPartOf(target);
         if (part === undefined) return yield* NotChangeable.make({ reason: "noPlatformId" });
 
@@ -733,6 +742,9 @@ export class Post extends Domain.Aggregate(
         if (target === undefined) return yield* TargetNotFound.make({ targetId: cmd.targetId });
         const refusal = refusalOf(post, target);
         if (refusal !== undefined) return yield* NotChangeable.make({ reason: refusal });
+        if (target.options?.platform === "youtube" && isApplication(actor.via)) {
+          return yield* NotChangeable.make({ reason: "approvalRequired" });
+        }
         const part = rootPartOf(target);
         if (part === undefined) return yield* NotChangeable.make({ reason: "noPlatformId" });
 

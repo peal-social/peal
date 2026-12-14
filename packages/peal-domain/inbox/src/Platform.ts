@@ -33,9 +33,11 @@ export type Platform = typeof Platform.Type;
 /**
  * Whether Peal supports comment automations on each platform:
  * - Instagram & Facebook: automated DMs (private replies) and/or public replies.
- * - Mastodon, TikTok, Threads, LinkedIn, YouTube: public-reply-only automations
+ * - Mastodon, TikTok, Threads, LinkedIn: public-reply-only automations
  *   (DM fields are rejected with `400`).
- * - X and Bluesky remain `notAllowed`; other platforms have no comments API here.
+ * - X, Bluesky, and YouTube remain `notAllowed` (YouTube API Services Developer Policies
+ *   prohibit automated replies without prior specific express consent); other platforms
+ *   have no comments API here.
  */
 export const automationSupport: Readonly<Record<Platform, "available" | "noApi" | "notAllowed">> = {
   bluesky: "notAllowed",
@@ -53,7 +55,7 @@ export const automationSupport: Readonly<Record<Platform, "available" | "noApi" 
   tiktok: "available",
   whatsapp: "noApi",
   x: "notAllowed",
-  youtube: "available",
+  youtube: "notAllowed",
 };
 
 /** Whether automations may answer comments on the platform. */

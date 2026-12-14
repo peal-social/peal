@@ -2,6 +2,7 @@ import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
 import { Audited } from "peal-domain-shared/Audit.middleware";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
+import { PersonRequired } from "peal-domain-shared/PersonRequired.rejection";
 import { Session } from "peal-domain-shared/Session.middleware";
 import { AttachmentNotSupported } from "./AttachmentNotSupported.rejection.ts";
 import { CommentId } from "./Comment.id.ts";
@@ -62,6 +63,7 @@ export class ReplyToComment extends Domain.Command(
     events: [ReplyWritten],
     rejects: [
       MissingPermission,
+      PersonRequired,
       CommentNotFound,
       CommentGone,
       ReplyEmpty,

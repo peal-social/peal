@@ -150,6 +150,21 @@ describe("Chat Workflows static graph validator", () => {
     assert.isTrue(violations.some((v) => v.includes("unreachable")));
     assert.isTrue(violations.some((v) => v.includes("reply_to_comment")));
   });
+
+  it("rejects automated reply_to_comment nodes targeting YouTube", () => {
+    const violations = validateWorkflowGraph({
+      name: "YouTube comment auto-reply",
+      graph: {
+        trigger: { type: "comment", platforms: ["youtube"] },
+        nodes: [
+          { id: "n1", type: "trigger" },
+          { id: "n2", type: "reply_to_comment", config: { text: "Auto reply" } },
+        ],
+        edges: [{ id: "e1", source: "n1", target: "n2" }],
+      },
+    });
+    assert.isTrue(violations.some((v) => v.includes("reply_to_comment")));
+  });
 });
 
 describe("Chat Workflows lifecycle & execution engine", () => {

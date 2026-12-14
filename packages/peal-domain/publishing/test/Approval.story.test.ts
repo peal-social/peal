@@ -2,7 +2,9 @@ import { Story } from "@alchemy.run/domain/Story";
 import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { UserId } from "peal-domain-shared/User.id";
 import { Allowance } from "../src/Allowance/Allowance.external.ts";
 import { Announcements, type Fact } from "../src/Announcements.ts";
@@ -27,6 +29,7 @@ import { Reader } from "../src/Feeds/Reader.external.ts";
 import { Likes } from "../src/FollowUps/Likes.external.ts";
 import { Responder } from "../src/FollowUps/Responder.external.ts";
 import { Lookups } from "../src/Lookup/Lookups.external.ts";
+import { PostCreated } from "../src/Post/CreatePost.command.ts";
 import { Details } from "../src/Post/Details.view.ts";
 import { Files } from "../src/Post/Files.external.ts";
 import { Members } from "../src/Post/Members.external.ts";
@@ -34,8 +37,11 @@ import { MemoryPostIndex } from "../src/Post/PostIndex.ts";
 import {
   ApprovalRequested,
   PlanLimitReached,
+  PostScheduled,
   SchedulePost,
 } from "../src/Post/SchedulePost.command.ts";
+import { SendPost } from "../src/Post/SendPost.command.ts";
+import type { Destination } from "../src/Post/Target.ts";
 import { Publishing, PublishingHandlers } from "../src/Publishing.model.ts";
 import { Directory } from "../src/Rules/Directory.external.ts";
 import { Reach } from "../src/Rules/Reach.external.ts";
@@ -47,6 +53,7 @@ import {
   author,
   contributor,
   created,
+  file,
   firstCall,
   granted,
   hello,
@@ -62,6 +69,7 @@ import {
   scheduler,
   started,
   story,
+  t1,
   ws,
   standing,
   known,
@@ -497,5 +505,151 @@ describe("a review, told to the workspace's endpoints and members", () => {
         ),
       );
     },
+  );
+});
+
+describe("YouTube requires explicit human approval for application-initiated posts", () => {
+  const youtube = SocialAccountId.make("social-account-youtube");
+  const videoId = MediaAssetId.make("video-1");
+  const youtubeContent = {
+    parts: [{ text: "Synthetic YouTube description", media: [videoId], delaySeconds: 0 }],
+  };
+  const youtubeTargets: ReadonlyArray<Destination> = [
+    {
+      targetId: t1,
+      socialAccountId: youtube,
+      options: {
+        platform: "youtube",
+        title: "Synthetic YouTube video",
+        madeForKids: false,
+      },
+    },
+  ];
+  const youtubeKnown = known({
+    socialAccounts: [{ socialAccountId: youtube, platform: "youtube", login: null }],
+    files: [
+      file("video-1", {
+        type: "video/mp4",
+        byteSize: 1_000_000,
+        durationMs: 30_000,
+        width: 1920,
+        height: 1080,
+      }),
+    ],
+  });
+  const sendYouTube = SendPost.make({
+    postId,
+    workspaceId: ws,
+    content: youtubeContent,
+    targets: youtubeTargets,
+    when: { _tag: "Instant", at: at(ten), timeZone: paris },
+    queueId: null,
+    allowDuplicate: false,
+  });
+  const youtubeSubject = subjectOf(sendYouTube.content, sendYouTube.targets);
+  const youtubeFingerprints = Fingerprints.ref(youtube);
+  const youtubeKept = FingerprintKept.make({
+    postId,
+    digest: digestOf(sendYouTube.content),
+    at: at(ten),
+  });
+  const mcpOrigin = { _tag: "Application" as const, clientId: "mcp-synthetic" };
+  const webOrigin = { _tag: "Web" as const };
+  const holdVideo = [
+    Story.call(Files.hold, {
+      assetId: videoId,
+      workspaceId: ws,
+      postId,
+      occurrence: "Post/post-1:2",
+    }),
+    Story.succeed(Files.hold, undefined),
+  ] as const;
+
+  it.effect(
+    "holds a YouTube post sent via API key or OAuth/MCP even when workspace approvals are never, until a human approves it",
+    () =>
+      story(
+        Story.clock("2026-11-30T09:00:00Z"),
+        as(scheduler, "user-of-ws-1", { _tag: "OAuth", clientId: "mcp-synthetic" }),
+        granted(),
+        youtubeKnown,
+        Story.when(sendYouTube),
+        Story.then(
+          post,
+          PostCreated.make({
+            workspaceId: ws,
+            authorId: author,
+            content: sendYouTube.content,
+            targets: sendYouTube.targets,
+            via: mcpOrigin,
+          }),
+          ApprovalRequested.make({
+            requestId: request1,
+            subjectHash: youtubeSubject,
+            requestedBy: author,
+            asker: "application",
+            schedule: scheduleAt(ten),
+            revision: 1,
+            slot: null,
+            month: november,
+            freed: { slot: null, month: null },
+            via: mcpOrigin,
+          }),
+        ),
+        Story.then(youtubeFingerprints, youtubeKept),
+        standing("PendingApproval", 1),
+        ...holdVideo,
+        // An application cannot approve its own YouTube post.
+        as(reviewer, "reviewer-1", { _tag: "OAuth", clientId: "mcp-synthetic" }),
+        Story.when(ApprovePost.make({ postId, requestId: request1, subjectHash: youtubeSubject })),
+        Story.rejected(MissingPermission.make({ permission: "post:approve" })),
+        // A human member in a session approves it and releases it for scheduling.
+        asReviewer,
+        Story.when(ApprovePost.make({ postId, requestId: request1, subjectHash: youtubeSubject })),
+        Story.then(
+          post,
+          PostApproved.make({
+            requestId: request1,
+            subjectHash: youtubeSubject,
+            by: reviewerId,
+            late: false,
+            revision: 2,
+            freed: { slot: null, month: null },
+          }),
+        ),
+        standing("Scheduled", 2),
+      ),
+  );
+
+  it.effect("allows a human in a browser session to schedule a YouTube post directly", () =>
+    story(
+      Story.clock("2026-11-30T09:00:00Z"),
+      as(scheduler, "user-of-ws-1", { _tag: "Session", secondFactor: false }),
+      granted(),
+      youtubeKnown,
+      Story.when(sendYouTube),
+      Story.then(
+        post,
+        PostCreated.make({
+          workspaceId: ws,
+          authorId: author,
+          content: sendYouTube.content,
+          targets: sendYouTube.targets,
+          via: webOrigin,
+        }),
+        PostScheduled.make({
+          schedule: scheduleAt(ten),
+          revision: 1,
+          slot: null,
+          month: november,
+          freed: { slot: null, month: null },
+          scheduledBy: author,
+          via: webOrigin,
+        }),
+      ),
+      Story.then(youtubeFingerprints, youtubeKept),
+      standing("Scheduled", 1),
+      ...holdVideo,
+    ),
   );
 });

@@ -42,6 +42,7 @@ export class Editing extends Domain.Decision(EditTarget, {
     const approvals = settings.state.approvals;
     const held =
       approvals === "always" ||
+      (target.options?.platform === "youtube" && isApplication(actor.via)) ||
       (approvals === "contributorsAndApplications" &&
         (!actor.permissions.includes(schedulePosts) || isApplication(actor.via)));
     if (held) return yield* NotChangeable.make({ reason: "approvalRequired" });

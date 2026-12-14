@@ -1,6 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import { Audited } from "peal-domain-shared/Audit.middleware";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
+import { PersonRequired } from "peal-domain-shared/PersonRequired.rejection";
 import { Session } from "peal-domain-shared/Session.middleware";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
@@ -52,6 +53,7 @@ export class ModerateComment extends Domain.Command(
     events: [ModerationRequested],
     rejects: [
       MissingPermission,
+      PersonRequired,
       CommentNotFound,
       CommentGone,
       ModerationUnavailable,

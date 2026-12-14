@@ -3,6 +3,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
 import * as Schema from "effect/Schema";
+import { memberInPerson } from "peal-domain-shared/Permission";
 import { PostId } from "peal-domain-shared/Post.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
@@ -211,6 +212,9 @@ export class Thread extends Domain.Aggregate(
           return yield* ThreadNotFound.make({ threadId: cmd.threadId });
         if (actor._tag !== "Member" || actor.workspaceId !== s.workspaceId)
           return yield* ThreadNotFound.make({ threadId: cmd.threadId });
+        if (facts.platform === "youtube") {
+          yield* memberInPerson(replyInInbox, s.workspaceId);
+        }
         if (facts.commenting !== "available")
           return yield* ReplyUnavailable.make({ standing: facts.commenting });
         const refused = checkText(cmd.text, facts.maxLength);

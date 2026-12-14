@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import type { PostId } from "peal-domain-shared/Post.id";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { AllowanceClaim } from "../Allowance/Claim.context.ts";
-import { admissionOf } from "../Approval/Admission.ts";
+import { admissionOf, isApplication } from "../Approval/Admission.ts";
 import type { Approvals } from "../Approval/ChooseApprovals.command.ts";
 import { requestIdOf } from "../Approval/Request.id.ts";
 import { subjectOf } from "../Approval/Subject.ts";
@@ -119,6 +119,26 @@ export const place = Effect.fn(function* (asked: Asked) {
   if (unknown.assetIds.length > 0) return yield* UnknownMedia.make({ assetIds: unknown.assetIds });
   const violations = violationsOf(asked.content, asked.targets, known);
   if (violations.length > 0) return yield* ContentRejected.make({ violations });
+  // YouTube API Services Developer Policies (III.I.2, III.C.3, III.E.3.d) require the
+  // user's prior specific and express consent before uploading or publishing to YouTube.
+  // Any application-initiated (API key, OAuth/MCP, partner key, agent) post targeting
+  // YouTube is therefore held for explicit in-person approval regardless of the
+  // workspace's default approval setting.
+  const targetsYouTube = asked.targets.some(
+    (target) =>
+      target.options?.platform === "youtube" ||
+      known.socialAccounts.some(
+        (account) =>
+          account.socialAccountId === target.socialAccountId && account.platform === "youtube",
+      ),
+  );
+  const effectiveAdmission =
+    admission === "admitted" &&
+    targetsYouTube &&
+    isApplication(actor.via) &&
+    asked.approvedSubject !== subject
+      ? ("held" as const)
+      : admission;
   const placed = yield* slotIn(asked);
   const schedule = scheduleOf(asked.when, asked.now, placed?.next);
   if (schedule === undefined) {
@@ -149,7 +169,7 @@ export const place = Effect.fn(function* (asked: Asked) {
   };
   const revision = asked.revision + 1;
   const postEvent =
-    admission === "admitted"
+    effectiveAdmission === "admitted"
       ? PostScheduled.make({
           schedule,
           revision,

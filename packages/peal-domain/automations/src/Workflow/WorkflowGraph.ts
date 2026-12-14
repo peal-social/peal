@@ -100,8 +100,8 @@ export const WorkflowSpec = Schema.Struct({
 });
 export type WorkflowSpec = typeof WorkflowSpec.Type;
 
-/** Platforms that support `reply_to_comment` nodes. */
-const commentPlatforms = new Set(["instagram", "facebook", "youtube", "tiktok", "x", "linkedin"]);
+/** Platforms that support automated `reply_to_comment` nodes (excludes YouTube per YouTube API Developer Policies). */
+const commentPlatforms = new Set(["instagram", "facebook", "tiktok", "x", "linkedin"]);
 
 /**
  * Static graph validator enforcing:

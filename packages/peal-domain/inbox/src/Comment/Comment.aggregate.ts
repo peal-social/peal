@@ -3,6 +3,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
 import * as Schema from "effect/Schema";
+import { memberInPerson } from "peal-domain-shared/Permission";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { memberActing } from "../Acting.ts";
@@ -497,6 +498,9 @@ export class Comment extends Domain.Aggregate(
         if (facts._tag !== "Known")
           return yield* CommentNotFound.make({ commentId: cmd.commentId });
         const actor = yield* ownComment(facts.workspaceId, cmd.commentId);
+        if (facts.platform === "youtube") {
+          yield* memberInPerson(replyInInbox, facts.workspaceId);
+        }
         if (!facts.shown) return yield* CommentGone.make({ commentId: cmd.commentId });
         if (facts.replying !== "available")
           return yield* ReplyUnavailable.make({ standing: facts.replying });
@@ -677,6 +681,9 @@ export class Comment extends Domain.Aggregate(
         if (facts._tag !== "Known")
           return yield* CommentNotFound.make({ commentId: cmd.commentId });
         yield* ownComment(facts.workspaceId, cmd.commentId);
+        if (facts.platform === "youtube") {
+          yield* memberInPerson(replyInInbox, facts.workspaceId);
+        }
         const now = moderatedAs(s);
         if (now === "deleted" || !facts.shown)
           return yield* CommentGone.make({ commentId: cmd.commentId });
