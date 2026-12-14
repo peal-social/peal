@@ -974,7 +974,7 @@ const runLayer2AnalyticsAndShortLinks = async (
   pageId: number,
   assertContract: AssertContract
 ) => {
-  // First verify pervasive Posts Insights sidebar lens (Cmd+Shift+I) on /posts
+  // First verify pervasive Posts Insights lens reuses the shared SplitInspector shell (desktop + below-laptop drawer)
   await spaNavigate(pageId, "/north-studio/posts", 550);
 
   const postsLensRaw = evalPage(
@@ -983,27 +983,77 @@ const runLayer2AnalyticsAndShortLinks = async (
       const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       const toggleBtn = document.querySelector('button[aria-label="Toggle Insights"]');
       toggleBtn?.click();
-      await wait(240);
+      await wait(260);
+      const asides = [...document.querySelectorAll('aside')];
+      const aside = asides[0] ?? null;
       const lens = document.querySelector('[data-posts-insights-lens="true"]');
+      const sharedShell = asides.length === 1 && aside !== null && aside.contains(lens);
+      const hasExpand = aside?.querySelector('button[aria-label="Open full Insights"]') !== null;
       const hasChart = lens?.querySelector('svg[role="img"]') !== null;
       const hasTable = lens?.querySelector('table') !== null;
-      const closeBtn = lens?.querySelector('button[aria-label="Close Insights"]');
-      closeBtn?.click();
-      await wait(160);
-      const closed = document.querySelector('[data-posts-insights-lens="true"]') === null;
-      return { opened: lens !== null && hasChart && hasTable, closed };
+      return { opened: sharedShell && hasExpand && hasChart && hasTable };
     }`
   );
 
+  // Resize below laptop (1080x800) while open -> SplitInspector must switch to modal Drawer with working nested Select
+  runCdt(["resize_page", String(pageId), "1080", "800"]);
+  await Bun.sleep(360);
+
+  const postsLensDrawerRaw = evalPage(
+    pageId,
+    `async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const dialog = document.querySelector('[role="dialog"]');
+      const lens = document.querySelector('[data-posts-insights-lens="true"]');
+      const noInlineAside = document.querySelectorAll('main aside').length === 0;
+      const inDrawer = dialog !== null && dialog.contains(lens) && noInlineAside;
+      const sliceBtn = dialog?.querySelector('button[aria-label="Slice"]');
+      sliceBtn?.click();
+      await wait(200);
+      const platformOpt = [...document.querySelectorAll('[role="option"]')].find(
+        (el) => el.textContent?.trim() === 'Platform'
+      );
+      platformOpt?.click();
+      await wait(200);
+      const selectWorked =
+        document.querySelector('[role="dialog"]') !== null &&
+        document.querySelector('[role="dialog"] button[aria-label="Slice"]')?.textContent?.trim() === 'Platform';
+      const closeBtn = document.querySelector('[role="dialog"] button[aria-label="Close details"]');
+      closeBtn?.click();
+      await wait(240);
+      const closed =
+        document.querySelector('[data-posts-insights-lens="true"]') === null &&
+        document.querySelector('[role="dialog"]') === null;
+      return { inDrawer, selectWorked, closed };
+    }`
+  );
+
+  runCdt(["resize_page", String(pageId), "1440", "900"]);
+  await Bun.sleep(240);
+
   const postsLensRes = parseEval(
     postsLensRaw,
-    Schema.Struct({ opened: Schema.Boolean, closed: Schema.Boolean })
+    Schema.Struct({ opened: Schema.Boolean })
+  );
+
+  const postsLensDrawerRes = parseEval(
+    postsLensDrawerRaw,
+    Schema.Struct({
+      inDrawer: Schema.Boolean,
+      selectWorked: Schema.Boolean,
+      closed: Schema.Boolean,
+    })
   );
 
   assertContract(
     "L2:posts-pervasive-insights-sidebar-lens",
-    postsLensRes !== null && postsLensRes.opened && postsLensRes.closed,
-    postsLensRaw
+    postsLensRes !== null &&
+      postsLensRes.opened &&
+      postsLensDrawerRes !== null &&
+      postsLensDrawerRes.inDrawer &&
+      postsLensDrawerRes.selectWorked &&
+      postsLensDrawerRes.closed,
+    `${postsLensRaw} | ${postsLensDrawerRaw}`
   );
 
   await spaNavigate(pageId, "/north-studio/analytics", 700);

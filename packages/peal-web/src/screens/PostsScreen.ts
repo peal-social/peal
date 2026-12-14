@@ -5,6 +5,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { Command, type Component, Router, UiSchema } from "effect/ui";
 import { Html, HtmlSubscription } from "effect/ui/html";
+import { Maximize2 } from "lucide";
 import { RequestId } from "peal-domain-publishing/Approval/Request.id";
 import { type PostRow } from "peal-domain-publishing/Post/PostIndex";
 import { PostId } from "peal-domain-shared/Post.id";
@@ -53,10 +54,12 @@ import { SplitInspector } from "#collection/SplitInspector";
 import { formatIsoDate, parseIsoDate } from "#lib/calendar";
 import { cn } from "#lib/cn";
 import { t } from "#lib/i18n";
+import { icon } from "#lib/icons";
 import { formatShortDate } from "#lib/intl-cache";
 import { channelSummaryOf, shortEntityCode } from "#lib/platforms";
 import { AppRoute } from "#routes";
 import {
+  buildPostsInsightsLensPivot,
   PostsInsightsLens,
   type PostsLensSegment,
   type PostsLensSlice,
@@ -727,10 +730,13 @@ export const PostsScreen = Html.component({
     },
 
     ClosedInspector: ($) =>
-      $.evolve({ inspectorOpen: false, activeCalendarTitle: null }).send(
-        PostPreviewProvider,
-        PostPreviewMessage.Cleared(),
-      ),
+      $.evolve({
+        inspectorOpen: false,
+        insightsOpen: false,
+        insightsHoverSlice: null,
+        insightsHoverSegment: null,
+        activeCalendarTitle: null,
+      }).send(PostPreviewProvider, PostPreviewMessage.Cleared()),
 
     OpenedComposer: ($, { defaultScheduleAt }) => {
       const step = $.evolve({
@@ -892,6 +898,7 @@ export const PostsScreen = Html.component({
         activeId: postId,
         activeCalendarTitle: title,
         inspectorOpen: true,
+        insightsOpen: false,
         filterOpen: false,
         displayOpen: false,
       }),
@@ -942,7 +949,12 @@ export const PostsScreen = Html.component({
     ActivatedRow: ($, { id }) => {
       const { rows } = extractRowsAndRoster($.queries);
       const row = rows.find((item) => item.postId === id) ?? null;
-      const base = $.evolve({ activeId: id, activeCalendarTitle: null, inspectorOpen: true });
+      const base = $.evolve({
+        activeId: id,
+        activeCalendarTitle: null,
+        inspectorOpen: true,
+        insightsOpen: false,
+      });
       return row === null
         ? base
         : base.send(PostPreviewProvider, PostPreviewMessage.SetPreview({ post: row }));
@@ -1034,10 +1046,10 @@ export const PostsScreen = Html.component({
           ? $.model.activeId
           : (flattened.visibleItemIds[0] ?? null);
       if (target === null) {
-        return $.evolve({ inspectorOpen: true });
+        return $.evolve({ inspectorOpen: true, insightsOpen: false });
       }
       const row = rows.find((item) => item.postId === target) ?? null;
-      const base = $.evolve({ activeId: target, inspectorOpen: true });
+      const base = $.evolve({ activeId: target, inspectorOpen: true, insightsOpen: false });
       return row === null
         ? base
         : base.send(PostPreviewProvider, PostPreviewMessage.SetPreview({ post: row }));
@@ -1048,7 +1060,7 @@ export const PostsScreen = Html.component({
       if (action === "inspect") {
         const { rows } = extractRowsAndRoster($.queries);
         const row = rows.find((item) => item.postId === id) ?? null;
-        const base = $.evolve({ activeId: id, inspectorOpen: true });
+        const base = $.evolve({ activeId: id, inspectorOpen: true, insightsOpen: false });
         return row === null
           ? base
           : base.send(PostPreviewProvider, PostPreviewMessage.SetPreview({ post: row }));
@@ -1590,6 +1602,110 @@ export const PostsScreen = Html.component({
       });
     };
 
+    const renderSplitInspector = () => {
+      const showingInsights = model.insightsOpen;
+      const lensPivot = showingInsights
+        ? buildPostsInsightsLensPivot(
+            filteredPosts,
+            roster,
+            model.insightsSlice,
+            model.insightsSegment,
+          )
+        : null;
+
+      let panelSubtitle: string | undefined;
+      if (lensPivot !== null) {
+        panelSubtitle = `${lensPivot.heroFormatted} ${lensPivot.unitLabel}`;
+      } else if (resolvedInspectedPostId !== undefined) {
+        panelSubtitle = shortPostCode(resolvedInspectedPostId);
+      }
+
+      let panelBody;
+      if (lensPivot !== null) {
+        panelBody = PostsInsightsLens(h, {
+          pivot: lensPivot,
+          slice: model.insightsSlice,
+          segment: model.insightsSegment,
+          hoveredSlice: model.insightsHoverSlice,
+          hoveredSegment: model.insightsHoverSegment,
+          onChangeSlice: (slice: PostsLensSlice) => PostsScreenMsg.ChangedInsightsSlice({ slice }),
+          onChangeSegment: (segment: PostsLensSegment) =>
+            PostsScreenMsg.ChangedInsightsSegment({ segment }),
+          onHover: (sliceKey, segmentKey) =>
+            PostsScreenMsg.HoveredInsights({ sliceKey, segmentKey }),
+          onExpandToAnalytics: PostsScreenMsg.ExpandedInsightsToAnalytics(),
+        });
+      } else if (!model.inspectorOpen || resolvedInspectedPostId === undefined) {
+        panelBody = h.p
+          .class("m-0 py-8 text-center text-xs text-ink-tertiary")
+          .children(t("collection.inspector.empty"));
+      } else {
+        panelBody = h.div.class("flex flex-col gap-3").children(
+          AlertBanner(h, {
+            message: inspectorAlert,
+            onDismiss: PostsScreenMsg.DismissedError(),
+            class: "mx-0 mt-0",
+          }),
+          PostInspectorPanel(h, {
+            key: `post-inspector-${resolvedInspectedPostId}`,
+            props: {
+              postId: resolvedInspectedPostId,
+              roster: rosterSummaries,
+              pendingAction:
+                model.pendingInspectorActions.find(
+                  (entry) => entry.postId === resolvedInspectedPostId,
+                )?.action ?? null,
+            },
+            onEmit: {
+              RequestedApprove: ({ postId, requestId, subjectHash }) =>
+                PostsScreenMsg.InspectorRequestedApprove({
+                  postId,
+                  requestId,
+                  subjectHash,
+                }),
+              RequestedReject: ({ postId, requestId, subjectHash }) =>
+                PostsScreenMsg.InspectorRequestedReject({
+                  postId,
+                  requestId,
+                  subjectHash,
+                }),
+              RequestedUnschedule: ({ postId }) =>
+                PostsScreenMsg.InspectorRequestedUnschedule({ postId }),
+              RequestedCancel: ({ postId }) => PostsScreenMsg.InspectorRequestedCancel({ postId }),
+              RequestedDelete: ({ postId }) => PostsScreenMsg.InspectorRequestedDelete({ postId }),
+              DomainDenied: ({ tag }) => PostsScreenMsg.DetectedDenial({ tag }),
+            },
+          }),
+        );
+      }
+
+      return SplitInspector(h, {
+        key: "posts-split-inspector",
+        props: {
+          open: model.inspectorOpen || showingInsights,
+          title: showingInsights ? t("analytics.insights") : inspectorTitle,
+          ...(panelSubtitle === undefined ? {} : { subtitle: panelSubtitle }),
+          ...(showingInsights ? { flushBody: true } : {}),
+        },
+        onEmit: {
+          RequestedClose: () => PostsScreenMsg.ClosedInspector(),
+          SelectedTab: () => undefined,
+        },
+        slots: {
+          headerActions:
+            showingInsights &&
+            Button(h, {
+              variant: "pill-ghost",
+              size: "icon-xs",
+              onPress: PostsScreenMsg.ExpandedInsightsToAnalytics(),
+            })
+              .attr("aria-label", t("analytics.lens.expand"))
+              .children(icon(h, Maximize2, { class: "size-3.5" })),
+          body: panelBody,
+        },
+      });
+    };
+
     const urlSearchKey = `${h.props.initialView ?? ""}|${h.props.initialLayout ?? ""}|${h.props.initialCalView ?? ""}|${h.props.initialDate ?? ""}|${h.props.initialFilter ?? ""}`;
     const visibleGroupOptions = isCalendarLayout
       ? []
@@ -1742,83 +1858,7 @@ export const PostsScreen = Html.component({
               onClear: PostsScreenMsg.ClearedSelection(),
             }),
         ),
-        model.insightsOpen &&
-          PostsInsightsLens(h, {
-            posts: filteredPosts,
-            roster,
-            slice: model.insightsSlice,
-            segment: model.insightsSegment,
-            hoveredSlice: model.insightsHoverSlice,
-            hoveredSegment: model.insightsHoverSegment,
-            onChangeSlice: (slice: PostsLensSlice) =>
-              PostsScreenMsg.ChangedInsightsSlice({ slice }),
-            onChangeSegment: (segment: PostsLensSegment) =>
-              PostsScreenMsg.ChangedInsightsSegment({ segment }),
-            onHover: (sliceKey, segmentKey) =>
-              PostsScreenMsg.HoveredInsights({ sliceKey, segmentKey }),
-            onExpandToAnalytics: PostsScreenMsg.ExpandedInsightsToAnalytics(),
-            onClose: PostsScreenMsg.ToggledInsights(),
-          }),
-        SplitInspector(h, {
-          key: "posts-split-inspector",
-          props: {
-            open: model.inspectorOpen,
-            title: inspectorTitle,
-            ...(resolvedInspectedPostId === undefined
-              ? {}
-              : { subtitle: shortPostCode(resolvedInspectedPostId) }),
-          },
-          onEmit: {
-            RequestedClose: () => PostsScreenMsg.ClosedInspector(),
-            SelectedTab: () => undefined,
-          },
-          slots: {
-            body:
-              !model.inspectorOpen || resolvedInspectedPostId === undefined
-                ? h.p
-                    .class("m-0 py-8 text-center text-xs text-ink-tertiary")
-                    .children(t("collection.inspector.empty"))
-                : h.div.class("flex flex-col gap-3").children(
-                    AlertBanner(h, {
-                      message: inspectorAlert,
-                      onDismiss: PostsScreenMsg.DismissedError(),
-                      class: "mx-0 mt-0",
-                    }),
-                    PostInspectorPanel(h, {
-                      key: `post-inspector-${resolvedInspectedPostId}`,
-                      props: {
-                        postId: resolvedInspectedPostId,
-                        roster: rosterSummaries,
-                        pendingAction:
-                          model.pendingInspectorActions.find(
-                            (entry) => entry.postId === resolvedInspectedPostId,
-                          )?.action ?? null,
-                      },
-                      onEmit: {
-                        RequestedApprove: ({ postId, requestId, subjectHash }) =>
-                          PostsScreenMsg.InspectorRequestedApprove({
-                            postId,
-                            requestId,
-                            subjectHash,
-                          }),
-                        RequestedReject: ({ postId, requestId, subjectHash }) =>
-                          PostsScreenMsg.InspectorRequestedReject({
-                            postId,
-                            requestId,
-                            subjectHash,
-                          }),
-                        RequestedUnschedule: ({ postId }) =>
-                          PostsScreenMsg.InspectorRequestedUnschedule({ postId }),
-                        RequestedCancel: ({ postId }) =>
-                          PostsScreenMsg.InspectorRequestedCancel({ postId }),
-                        RequestedDelete: ({ postId }) =>
-                          PostsScreenMsg.InspectorRequestedDelete({ postId }),
-                        DomainDenied: ({ tag }) => PostsScreenMsg.DetectedDenial({ tag }),
-                      },
-                    }),
-                  ),
-          },
-        }),
+        renderSplitInspector(),
       ),
       QuickPostDialog(h, {
         key: `posts-quick-composer-${model.composerSeq}`,

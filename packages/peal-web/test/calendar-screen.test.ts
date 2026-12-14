@@ -24,6 +24,7 @@ import { WorkspaceNotFound } from "peal-domain-shared/WorkspaceNotFound.rejectio
 import type { Entry as RosterEntry } from "peal-domain-social-accounts/Account/Roster.view";
 import { App } from "../src/App.ts";
 import { OfflineAuthCommandsLayer, VerifySessionCommand } from "../src/auth/commands.ts";
+import { DESKTOP_SPLIT_QUERY } from "../src/collection/SplitInspector.ts";
 import {
   addDays,
   addMonths,
@@ -673,7 +674,7 @@ describe("peal-web Posts Calendar view (inside Display popover & /calendar redir
         );
 
         yield* Effect.gen(function* () {
-          // Mobile viewport (`(width > 640px)` = false, `(width > 1024px)` = false)
+          // Mobile viewport (`(width > 640px)` = false, `DESKTOP_SPLIT_QUERY` = false)
           const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
 
           // URL filter hides Instagram post; Mobile Agenda shows Bluesky posts
@@ -689,7 +690,7 @@ describe("peal-web Posts Calendar view (inside Display popover & /calendar redir
           yield* play.click(HtmlLocator.role("button", { name: "Clear" }));
           yield* play.expect(Locator.text("Instagram story drop")).toHaveCount(1);
 
-          // Click scheduled post -> Drawer inspector opens on mobile (`<= 1024px`)
+          // Click scheduled post -> Drawer inspector opens below laptop (`< 1280px`)
           yield* play.click(HtmlLocator.role("button", { name: /Bluesky launch note/u }));
           const drawer = HtmlLocator.role("dialog");
           yield* play.expect(drawer).toHaveCount(1);
@@ -704,7 +705,7 @@ describe("peal-web Posts Calendar view (inside Display popover & /calendar redir
           // Close Drawer, switch to wide month grid, test `m`, `f`, and `c` shortcuts
           yield* play.click(HtmlLocator.role("button", { name: "Close details" }));
           yield* TestMediaQueries.set("(width > 640px)", true);
-          yield* TestMediaQueries.set("(width > 1024px)", true);
+          yield* TestMediaQueries.set(DESKTOP_SPLIT_QUERY, true);
           yield* TestHost.settle;
           yield* play.press("m");
           yield* play.expect(Locator.text("June 2026")).toHaveCount(1);

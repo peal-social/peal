@@ -414,10 +414,10 @@ describe("peal-web collection UI interactions", () => {
   );
 
   it.effect(
-    "drives SplitInspector across Desktop (>1024px) and Compact/Mobile (<=1024px) via TestMediaQueries and toggles closed with Cmd+I while modal",
+    "drives SplitInspector across Desktop (>=1280px) and Below-Laptop (<1280px) via TestMediaQueries and toggles closed with Cmd+I / Cmd+Shift+I while modal",
     () =>
       Effect.gen(function* () {
-        // Start on Desktop (>1024px): Cmd+I opens inline complementary aside, zero dialog
+        // Start on Desktop (>=1280px): Cmd+I opens inline complementary aside, zero dialog
         yield* TestMediaQueries.set(DESKTOP_SPLIT_QUERY, true);
         const play = yield* HtmlPlay.make(makePostsHarness({}), {});
 
@@ -435,7 +435,7 @@ describe("peal-web collection UI interactions", () => {
         yield* play.press("i", { meta: true });
         yield* play.expect(HtmlLocator.role("complementary")).toHaveCount(1);
 
-        // Switch viewport media query below 1024px -> transitions live to accessible Drawer dialog
+        // Switch viewport media query below 1280px -> transitions live to accessible Drawer dialog
         yield* TestMediaQueries.set(DESKTOP_SPLIT_QUERY, false);
         yield* TestHost.settle;
         yield* play.expect(HtmlLocator.role("dialog")).toHaveCount(1);
@@ -443,6 +443,12 @@ describe("peal-web collection UI interactions", () => {
 
         // Pressing Cmd+I while the modal Drawer is open closes it cleanly
         yield* play.press("i", { meta: true, modal: true });
+        yield* play.expect(HtmlLocator.role("dialog")).toHaveCount(0);
+
+        // Re-open in compact mode and confirm Cmd+Shift+I also closes the modal Drawer
+        yield* play.click(HtmlLocator.role("button", { name: "Details" }));
+        yield* play.expect(HtmlLocator.role("dialog")).toHaveCount(1);
+        yield* play.press("i", { meta: true, shift: true, modal: true });
         yield* play.expect(HtmlLocator.role("dialog")).toHaveCount(0);
       }).pipe(
         Effect.provide([

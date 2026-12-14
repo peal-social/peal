@@ -17,7 +17,7 @@ import {
 import { ResizeHandle } from "#ui/resize-handle";
 import { Tabs, TabsList, TabsRoot, TabsTab } from "#ui/tabs";
 
-export const DESKTOP_SPLIT_QUERY = "(width > 1024px)";
+export const DESKTOP_SPLIT_QUERY = "(width >= 1280px)";
 
 const InspectorTabSchema = Schema.Struct({
   id: Schema.String,
@@ -30,6 +30,7 @@ const SplitInspectorProps = Schema.Struct({
   subtitle: Schema.optionalKey(Schema.String),
   tabs: Schema.optionalKey(Schema.Array(InspectorTabSchema)),
   activeTab: Schema.optionalKey(Schema.String),
+  flushBody: Schema.optionalKey(Schema.Boolean),
 });
 
 const SplitInspectorMsg = UiSchema.TaggedEnum({
@@ -44,13 +45,13 @@ const SplitInspectorEvents = UiSchema.TaggedEnum({
 });
 
 /**
- * Responsive collapsible details inspector (`⌘I`):
- * - Wide Desktop (`> 1024px`): renders inline inside `<main>` below the header
- *   as a `420px` inset rounded card (`rounded-row`, `0.5px` subtle border,
- *   `bg-surface-subtle`, `shadow-canvas`) with zero backdrop or focus trap so
- *   list keyboard nav (`j`/`k`) updates the inspector live.
- * - Compact Desktop / Tablet / Mobile (`<= 1024px`): slides in as an accessible
- *   right-side `Drawer` overlay without squeezing the collection list.
+ * Responsive collapsible details / insights inspector (`⌘I` / `⌘⇧I`):
+ * - Laptop & Wide Desktop (`>= 1280px`): renders inline inside `<main>` below
+ *   the header as a resizable inset rounded card (`rounded-row`, `0.5px` subtle
+ *   border, `bg-surface-subtle`, `shadow-canvas`) with zero backdrop or focus
+ *   trap so list keyboard nav (`j`/`k`) updates the inspector live.
+ * - Below Laptop (`< 1280px` — compact desktop, tablet, mobile): slides in as
+ *   an accessible right-side `Drawer` overlay without squeezing the collection list.
  */
 export const SplitInspector = Html.component({
   name: "SplitInspector",
@@ -58,7 +59,7 @@ export const SplitInspector = Html.component({
   model: Schema.Struct({ isDesktop: Schema.Boolean }),
   message: SplitInspectorMsg,
   events: SplitInspectorEvents,
-  slots: ["body"],
+  slots: ["body", "headerActions"],
 }).make({
   init: () => ({ isDesktop: true }),
   update: {
@@ -80,6 +81,15 @@ export const SplitInspector = Html.component({
               {
                 key: "i",
                 mod: true,
+                shift: true,
+                whileModal: true,
+                whileTyping: true,
+                message: SplitInspectorMsg.Closed(),
+              },
+              {
+                key: "i",
+                mod: true,
+                shift: false,
                 whileModal: true,
                 whileTyping: true,
                 message: SplitInspectorMsg.Closed(),
@@ -109,13 +119,16 @@ export const SplitInspector = Html.component({
                     .class("m-0 mt-0.5 truncate text-[11px] text-ink-tertiary")
                     .children(h.props.subtitle),
               ),
-            Button(h, {
-              variant: "pill-ghost",
-              size: "icon-xs",
-              onPress: SplitInspectorMsg.Closed(),
-            })
-              .attr("aria-label", t("collection.inspector.close"))
-              .children(icon(h, X, { class: "size-3.5" })),
+            h.div.class("flex shrink-0 items-center gap-0.5").children(
+              h.slots.headerActions,
+              Button(h, {
+                variant: "pill-ghost",
+                size: "icon-xs",
+                onPress: SplitInspectorMsg.Closed(),
+              })
+                .attr("aria-label", t("collection.inspector.close"))
+                .children(icon(h, X, { class: "size-3.5" })),
+            ),
           ),
           tabs.length > 1 &&
             h.props.activeTab !== undefined &&
@@ -139,8 +152,18 @@ export const SplitInspector = Html.component({
             }),
         );
 
-    const renderBody = () =>
-      h.div.class("flex-1 overflow-y-auto px-3.5 py-3").children(h.slots.body);
+    const renderBody = (isDrawer: boolean) => {
+      let bodyClass = "min-h-0 flex-1 overflow-y-auto px-3.5 py-3";
+      if (h.props.flushBody) {
+        bodyClass = isDrawer
+          ? "min-h-0 flex-1 overflow-y-auto pb-[env(safe-area-inset-bottom)]"
+          : "min-h-0 flex-1 overflow-y-auto";
+      } else if (isDrawer) {
+        bodyClass =
+          "min-h-0 flex-1 overflow-y-auto px-3.5 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]";
+      }
+      return h.div.class(bodyClass).children(h.slots.body);
+    };
 
     if (model.isDesktop) {
       return Collapsible(h, {
@@ -156,7 +179,7 @@ export const SplitInspector = Html.component({
               h.div
                 .attr("data-resize-continuous", "")
                 .class(
-                  "flex min-h-0 min-w-0 max-w-[calc(100%-260px)] shrink-0 items-stretch overflow-hidden " +
+                  "flex min-h-0 min-w-0 max-w-[min(614px,calc(100%-360px))] shrink-0 items-stretch overflow-hidden " +
                     "w-[var(--collapsible-panel-width)] " +
                     "transition-[width,opacity,translate] duration-[var(--peal-duration-layout)] ease-[var(--peal-ease-layout)] " +
                     "data-[starting-style]:w-0 data-[starting-style]:translate-x-2 data-[starting-style]:opacity-0 " +
@@ -179,7 +202,7 @@ export const SplitInspector = Html.component({
               h.aside
                 .attr("aria-label", h.props.title)
                 .class(
-                  "mr-2 mb-2 flex w-[var(--peal-inspector-width,420px)] max-w-[min(600px,45vw)] shrink-0 flex-col overflow-hidden " +
+                  "mr-2 mb-2 flex min-w-0 w-[var(--peal-inspector-width,420px)] max-w-[calc(100%-10px)] flex-initial flex-col overflow-hidden " +
                     "rounded-row border-[0.5px] border-subtle bg-surface-subtle shadow-canvas",
                 )
                 .children(
@@ -188,7 +211,7 @@ export const SplitInspector = Html.component({
                       .class("m-0 truncate text-[13px] font-medium text-ink-primary")
                       .children(h.props.title),
                   ),
-                  renderBody(),
+                  renderBody(false),
                 ),
             ) ?? h.span.attr("aria-hidden", "true").class("hidden"),
       });
@@ -199,6 +222,7 @@ export const SplitInspector = Html.component({
       props: {
         open: h.props.open,
         swipeDirection: "right",
+        initialFocus: false,
       },
       onEmit: {
         RequestedOpen: () => undefined,
@@ -210,11 +234,17 @@ export const SplitInspector = Html.component({
         DrawerPortal(h, drawer)?.children(
           DrawerBackdrop(h, drawer),
           DrawerViewport(h, drawer, { side: "right" }).children(
-            DrawerPopup(h, drawer, { side: "right", class: "w-[min(420px,92vw)]" }).children(
+            DrawerPopup(h, drawer, {
+              side: "right",
+              class:
+                "w-full tablet:my-2 tablet:mr-2 tablet:h-[calc(100%-16px)] " +
+                "tablet:w-[min(420px,calc(100vw-48px))] tablet:rounded-canvas " +
+                "tablet:border-[0.5px] tablet:border-subtle",
+            }).children(
               renderHeader(
                 DrawerTitle(h, drawer, { class: "truncate text-[13px]" }).children(h.props.title),
               ),
-              renderBody(),
+              renderBody(true),
             ),
           ),
         ) ?? h.span.attr("aria-hidden", "true").class("hidden"),
