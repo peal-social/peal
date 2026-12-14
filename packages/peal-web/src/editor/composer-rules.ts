@@ -44,6 +44,9 @@ export interface PlatformTextBudget {
   readonly maximum: number;
   readonly over: boolean;
   readonly near: boolean;
+  readonly mediaRequired: boolean;
+  readonly missingMedia: boolean;
+  readonly issues: ReadonlyArray<string>;
 }
 
 export interface ComposerNotice {
@@ -98,8 +101,11 @@ export const evaluatePostGuidance = (
     const rules = rulesFor(platform, undefined);
     const label = platformMeta[platform].label;
 
-    if (rules.mediaRequired && !hasMedia) {
+    const platformIssues: Array<string> = [];
+    const missingMedia = rules.mediaRequired && !hasMedia;
+    if (missingMedia) {
       mediaRequiredLabels.push(label);
+      platformIssues.push(t("composer.rules.mediaNeeded"));
       blocksSchedule = true;
     }
 
@@ -115,6 +121,9 @@ export const evaluatePostGuidance = (
         maximum: limit.maximum,
         over: length > limit.maximum,
         near: length <= limit.maximum && ratio >= 0.85,
+        mediaRequired: rules.mediaRequired,
+        missingMedia,
+        issues: platformIssues,
       };
       if (
         platformWorst === null ||
@@ -128,14 +137,16 @@ export const evaluatePostGuidance = (
       budgets.push(platformWorst);
       if (platformWorst.over) {
         blocksSchedule = true;
+        const msg = t("composer.rule.textOver", {
+          platform: label,
+          count: platformWorst.length,
+          max: platformWorst.maximum,
+        });
+        platformIssues.push(msg);
         notices.push({
           id: `over-${platform}`,
           severity: "error",
-          message: t("composer.rule.textOver", {
-            platform: label,
-            count: platformWorst.length,
-            max: platformWorst.maximum,
-          }),
+          message: msg,
         });
       }
     }
@@ -143,52 +154,60 @@ export const evaluatePostGuidance = (
     const forbidden = (rules.forbiddenCharacters ?? []).filter((ch) => text.includes(ch));
     if (forbidden.length > 0) {
       blocksSchedule = true;
+      const msg = t("composer.rule.forbiddenChars", {
+        platform: label,
+        chars: forbidden.join(" "),
+      });
+      platformIssues.push(msg);
       notices.push({
         id: `forbidden-${platform}`,
         severity: "error",
-        message: t("composer.rule.forbiddenChars", {
-          platform: label,
-          chars: forbidden.join(" "),
-        }),
+        message: msg,
       });
     }
 
     if (rules.maxHashtags !== undefined && hashtagCount > rules.maxHashtags) {
       blocksSchedule = true;
+      const msg = t("composer.rule.tooManyHashtags", {
+        platform: label,
+        count: hashtagCount,
+        max: rules.maxHashtags,
+      });
+      platformIssues.push(msg);
       notices.push({
         id: `hashtags-${platform}`,
         severity: "error",
-        message: t("composer.rule.tooManyHashtags", {
-          platform: label,
-          count: hashtagCount,
-          max: rules.maxHashtags,
-        }),
+        message: msg,
       });
     }
 
     if (rules.maxMentions !== undefined && mentionCount > rules.maxMentions) {
       blocksSchedule = true;
+      const msg = t("composer.rule.tooManyMentions", {
+        platform: label,
+        count: mentionCount,
+        max: rules.maxMentions,
+      });
+      platformIssues.push(msg);
       notices.push({
         id: `mentions-${platform}`,
         severity: "error",
-        message: t("composer.rule.tooManyMentions", {
-          platform: label,
-          count: mentionCount,
-          max: rules.maxMentions,
-        }),
+        message: msg,
       });
     }
 
     if (rules.maxLinks !== undefined && linkCount > rules.maxLinks) {
       blocksSchedule = true;
+      const msg = t("composer.rule.tooManyLinks", {
+        platform: label,
+        count: linkCount,
+        max: rules.maxLinks,
+      });
+      platformIssues.push(msg);
       notices.push({
         id: `links-${platform}`,
         severity: "error",
-        message: t("composer.rule.tooManyLinks", {
-          platform: label,
-          count: linkCount,
-          max: rules.maxLinks,
-        }),
+        message: msg,
       });
     }
   }

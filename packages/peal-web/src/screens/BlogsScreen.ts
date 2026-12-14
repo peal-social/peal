@@ -943,13 +943,12 @@ export const BlogsScreen = Html.component({
               showPlatform &&
                 rh.span
                   .key(`row-platform-${row.articleId}`)
-                  .class(
-                    "inline-flex h-5 items-center gap-1.5 rounded-pill border-[0.5px] " +
-                      "border-hairline bg-surface-subtle px-2 text-[11px] text-ink-secondary",
-                  )
+                  .class("hidden tablet:inline-flex")
                   .children(
-                    PlatformLogo(rh, row.platform, { class: "size-3 shrink-0" }),
-                    rh.span.class("max-w-[140px] truncate").children(siteName),
+                    Badge(rh).children(
+                      PlatformLogo(rh, row.platform, { class: "size-3 shrink-0" }),
+                      rh.span.class("max-w-[160px] truncate").children(siteName),
+                    ),
                   ),
               showDate &&
                 rh.span

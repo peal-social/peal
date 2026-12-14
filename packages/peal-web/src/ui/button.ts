@@ -35,7 +35,7 @@ const sizes = {
   default: "h-8 px-3 text-[13px] leading-none",
   sm: "h-7 px-2.5 text-xs leading-none",
   pill: "h-7 px-2.5 text-xs leading-none mobile:h-8 mobile:px-3",
-  "pill-compact": "h-6 px-2 text-xs leading-none",
+  "pill-compact": "h-6 px-2 text-xs leading-[1.35]",
   lg: "h-9 px-4 text-[13px] leading-none",
   icon: "size-8 px-0",
   "icon-pill": "size-7 px-0 mobile:size-8",

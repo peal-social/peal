@@ -1,5 +1,6 @@
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -19,9 +20,10 @@ import {
   CalendarRoot,
 } from "#ui/calendar";
 import { Popover, PopoverPopup, PopoverPortal, PopoverPositioner } from "#ui/popover";
+import { TimeField, TimeFieldInput, TimeOfDay } from "#ui/time-field";
 
 const FALLBACK_TODAY_ISO = "2026-12-14";
-const QUICK_TIME_PRESETS: ReadonlyArray<string> = ["09:00", "12:00", "18:00"];
+const decodeTimeOfDay = Schema.decodeUnknownOption(TimeOfDay);
 
 const parseLocalDateTime = (
   raw: string,
@@ -53,10 +55,10 @@ const monthStartOf = (date: DateTime.Utc): DateTime.Utc => {
 
 const addDaysUtc = (date: DateTime.Utc, days: number): DateTime.Utc => DateTime.add(date, { days });
 
-const nextMondayUtc = (today: DateTime.Utc): DateTime.Utc => {
-  const day = DateTime.toDateUtc(today).getUTCDay();
-  const delta = day === 0 ? 1 : 8 - day;
-  return addDaysUtc(today, delta);
+const compactZoneLabel = (zone: string): string => {
+  const segments = zone.split("/");
+  const last = segments.at(-1) ?? zone;
+  return last.replaceAll("_", " ");
 };
 
 const TodayIsoCommand = Command.make("peal/schedule-picker/TodayIso", {}, () =>
@@ -90,7 +92,6 @@ const ScheduleDateTimePickerMsg = UiSchema.TaggedEnum({
   PickedDate: { dateIso: Schema.String },
   ChangedMonth: { monthIso: Schema.String },
   ChangedTime: { time: Schema.String },
-  PickedPreset: { dateIso: Schema.String, time: Schema.String },
 });
 
 const ScheduleDateTimePickerEvents = UiSchema.TaggedEnum({
@@ -118,8 +119,8 @@ const formatTriggerLabel = (raw: string, todayIso: string): string => {
 };
 
 /**
- * Reusable Peal-branded schedule date & time picker backed by `#ui/popover`
- * and `#ui/calendar`. Replaces raw browser `<input type="datetime-local">`
+ * Reusable Peal-branded schedule date & time picker backed by `#ui/popover`,
+ * `#ui/calendar`, and `#ui/time-field`. Replaces raw browser `<input type="datetime-local">`
  * popups across `+ New post`, `+ New article`, and `ArticleInspector`.
  */
 export const ScheduleDateTimePicker = Html.component({
@@ -174,20 +175,14 @@ export const ScheduleDateTimePicker = Html.component({
     ChangedMonth: ($, { monthIso }) => $.evolve({ monthIso }),
 
     ChangedTime: ($, { time }) => {
-      if (!/^\d{2}:\d{2}$/u.test(time)) {
+      const hhmm = time.slice(0, 5);
+      if (!/^\d{2}:\d{2}$/u.test(hhmm)) {
         return $.model;
       }
       const parsed = parseLocalDateTime($.props.value);
       const dateIso = parsed?.dateIso ?? $.model.todayIso;
-      return $.emit(ScheduleDateTimePickerEvents.Changed({ value: `${dateIso}T${time}` }));
+      return $.emit(ScheduleDateTimePickerEvents.Changed({ value: `${dateIso}T${hhmm}` }));
     },
-
-    PickedPreset: ($, { dateIso, time }) =>
-      $.evolve({
-        monthIso: DateTime.formatIsoDateUtc(monthStartOf(isoToUtcMidnight(dateIso))),
-      })
-        .emit(ScheduleDateTimePickerEvents.Changed({ value: `${dateIso}T${time}` }))
-        .emit(ScheduleDateTimePickerEvents.RequestedClose()),
   },
   view: (h, model) => {
     const parsed = parseLocalDateTime(h.props.value);
@@ -195,32 +190,8 @@ export const ScheduleDateTimePicker = Html.component({
     const selectedDateUtc = parsed !== null ? isoToUtcMidnight(parsed.dateIso) : null;
     const monthUtc = isoToUtcMidnight(model.monthIso);
     const activeTime = parsed?.time ?? "09:00";
+    const activeTimeOfDay = Option.getOrNull(decodeTimeOfDay(activeTime));
     const variant = h.props.variant ?? "pill";
-
-    const tomorrowIso = DateTime.formatIsoDateUtc(addDaysUtc(todayUtc, 1));
-    const inThreeDaysIso = DateTime.formatIsoDateUtc(addDaysUtc(todayUtc, 3));
-    const nextMonIso = DateTime.formatIsoDateUtc(nextMondayUtc(todayUtc));
-
-    const presets = [
-      {
-        id: "tomorrow",
-        label: t("composer.schedule.presetTomorrow"),
-        dateIso: tomorrowIso,
-        time: "09:00",
-      },
-      {
-        id: "3days",
-        label: t("composer.schedule.presetInThreeDays"),
-        dateIso: inThreeDaysIso,
-        time: "09:00",
-      },
-      {
-        id: "nextmon",
-        label: t("composer.schedule.presetNextMonday"),
-        dateIso: nextMonIso,
-        time: "09:00",
-      },
-    ];
 
     return Popover(h, {
       key: `schedule-dt-popover-${h.props.id ?? variant}`,
@@ -254,7 +225,7 @@ export const ScheduleDateTimePicker = Html.component({
                       "whitespace-nowrap tabular-nums transition-[background-color,border-color,color] duration-120 " +
                       "disabled:cursor-not-allowed disabled:opacity-45",
                     variant === "pill"
-                      ? "border-hairline bg-surface-overlay-control text-ink-primary hover:bg-surface-overlay-active h-6 rounded-full px-2 text-[12px] leading-none"
+                      ? "border-hairline bg-surface-overlay-control text-ink-primary hover:bg-surface-overlay-active h-6 rounded-full px-2 text-[12px] leading-[1.35]"
                       : "rounded-control border-control bg-canvas text-ink-primary hover:bg-surface-subtle h-7 w-full justify-between px-2.5 text-xs",
                     h.props.open && "border-brand/60 bg-surface-overlay-active",
                     h.props.invalid === true && "border-danger-text/70 text-danger-text",
@@ -263,7 +234,9 @@ export const ScheduleDateTimePicker = Html.component({
             })
             .children(
               icon(h, CalendarIcon, { class: "size-3 shrink-0 text-ink-tertiary" }),
-              h.span.class("truncate").children(formatTriggerLabel(h.props.value, model.todayIso)),
+              h.span
+                .class("truncate leading-[1.35]")
+                .children(formatTriggerLabel(h.props.value, model.todayIso)),
             ),
 
           popover.mounted &&
@@ -271,36 +244,8 @@ export const ScheduleDateTimePicker = Html.component({
               PopoverPositioner(h, popover).children(
                 PopoverPopup(h, popover, {
                   size: "filter",
-                  class: "w-[276px] overflow-hidden rounded-[12px] p-3",
+                  class: "w-[260px] overflow-hidden rounded-[12px] p-3",
                 }).children(
-                  // Quick one-click schedule presets
-                  h.div.class("mb-2.5 flex flex-wrap items-center gap-1").children(
-                    ...presets.map((preset) => {
-                      const active =
-                        parsed?.dateIso === preset.dateIso && parsed.time === preset.time;
-                      return h.button
-                        .key(`preset-${preset.id}`)
-                        .attrs({ type: "button" })
-                        .class(
-                          cn(
-                            "inline-flex h-6 cursor-pointer items-center rounded-full border-[0.5px] px-2 " +
-                              "text-[11px] font-medium transition-colors duration-100",
-                            active
-                              ? "border-brand/50 bg-brand-soft text-brand-soft-foreground"
-                              : "border-hairline bg-surface-overlay-control text-ink-secondary hover:bg-surface-overlay-active hover:text-ink-primary",
-                          ),
-                        )
-                        .on(
-                          "click",
-                          ScheduleDateTimePickerMsg.PickedPreset({
-                            dateIso: preset.dateIso,
-                            time: preset.time,
-                          }),
-                        )
-                        .children(preset.label);
-                    }),
-                  ),
-
                   // Peal brand-matched Calendar month grid
                   Calendar(h, {
                     key: "schedule-calendar",
@@ -340,63 +285,48 @@ export const ScheduleDateTimePicker = Html.component({
                     },
                   }),
 
-                  // Compact time selector & quick time chips
+                  // Brand-matched Peal TimeField footer
                   h.div
-                    .class("mt-2.5 flex flex-col gap-1.5 border-t-[0.5px] border-hairline pt-2.5")
+                    .class(
+                      "mt-2.5 flex items-center justify-between gap-2 border-t-[0.5px] border-hairline pt-2.5",
+                    )
                     .children(
-                      h.div.class("flex items-center justify-between gap-2").children(
-                        h.label
-                          .attrs({
-                            for: `schedule-time-${h.props.id ?? variant}`,
-                          })
-                          .class(
-                            "inline-flex items-center gap-1.5 text-[11.5px] font-medium text-ink-secondary",
-                          )
-                          .children(
-                            icon(h, Clock, { class: "size-3 text-ink-tertiary" }),
-                            t("composer.schedule.timeLabel"),
-                          ),
-                        h.input
-                          .attrs({
-                            id: `schedule-time-${h.props.id ?? variant}`,
-                            name: `schedule-time-${h.props.id ?? variant}`,
-                            type: "time",
-                            "aria-label": t("composer.schedule.timeLabel"),
-                          })
-                          .prop("value", activeTime)
-                          .class(
-                            "h-6 rounded-control border-[0.5px] border-hairline bg-surface-overlay-control " +
-                              "px-2 text-[12px] font-medium text-ink-primary tabular-nums " +
-                              "focus-visible:border-brand focus-visible:outline-none",
-                          )
-                          .on("input", (event) =>
-                            ScheduleDateTimePickerMsg.ChangedTime({ time: event.value }),
-                          ),
-                      ),
-                      h.div.class("flex items-center justify-between gap-1").children(
-                        h.div.class("flex items-center gap-1").children(
-                          ...QUICK_TIME_PRESETS.map((slot) =>
-                            h.button
-                              .key(`time-slot-${slot}`)
-                              .attrs({ type: "button" })
-                              .class(
-                                cn(
-                                  "inline-flex h-5 cursor-pointer items-center rounded-full px-1.5 " +
-                                    "text-[10.5px] font-medium tabular-nums transition-colors duration-100",
-                                  activeTime === slot
-                                    ? "bg-brand-soft text-brand-soft-foreground"
-                                    : "bg-surface-overlay-control text-ink-tertiary hover:bg-surface-overlay-active hover:text-ink-primary",
-                                ),
-                              )
-                              .on("click", ScheduleDateTimePickerMsg.ChangedTime({ time: slot }))
-                              .children(slot),
-                          ),
-                        ),
-                        h.props.timeZoneLabel !== undefined &&
+                      h.div
+                        .class("flex min-w-0 items-center gap-1.5")
+                        .children(
+                          icon(h, Clock, { class: "size-3 shrink-0 text-ink-tertiary" }),
                           h.span
-                            .class("truncate text-[10.5px] text-ink-tertiary")
-                            .children(h.props.timeZoneLabel),
-                      ),
+                            .class("text-[12px] font-medium text-ink-secondary")
+                            .children(t("composer.schedule.timeLabel")),
+                          h.props.timeZoneLabel !== undefined &&
+                            h.props.timeZoneLabel !== "" &&
+                            h.span
+                              .class("truncate text-[10.5px] text-ink-tertiary")
+                              .children(compactZoneLabel(h.props.timeZoneLabel)),
+                        ),
+                      TimeField(h, {
+                        key: `schedule-time-field-${h.props.id ?? variant}`,
+                        props: {
+                          name: `schedule-time-${h.props.id ?? variant}`,
+                          value: activeTimeOfDay,
+                          hourCycle: "h23",
+                          disabled: h.props.disabled === true,
+                        },
+                        onEmit: {
+                          Committed: ({ time }) =>
+                            time !== null
+                              ? ScheduleDateTimePickerMsg.ChangedTime({ time })
+                              : undefined,
+                        },
+                        view: (timeField) =>
+                          TimeFieldInput(h, timeField, {
+                            label: t("composer.schedule.timeLabel"),
+                            placeholder: "09:00",
+                            class:
+                              "h-7 w-[72px] rounded-control border-[0.5px] border-control bg-canvas px-2 " +
+                              "text-center text-xs font-medium text-ink-primary tabular-nums",
+                          }),
+                      }),
                     ),
                 ),
               ),
