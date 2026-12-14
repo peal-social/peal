@@ -164,7 +164,7 @@ const emptyModel = (sites: ReadonlyArray<BlogSiteOption>): typeof NewArticleDial
   tags: [],
   categories: [],
   coverId: null,
-  siteStatus: "draft",
+  siteStatus: sites.length > 0 ? "publish" : "draft",
   scheduleAt: "",
   submittingMode: null,
   error: null,
@@ -364,11 +364,24 @@ export const NewArticleDialog = Html.component({
       if ($.model.title.trim() === "") {
         return $.evolve({ error: t("blogs.error.rejected") });
       }
-      if (publishNow && $.model.siteStatus === "future") {
-        const parsedMs = Date.parse($.model.scheduleAt);
-        const nowMs = DateTime.toEpochMillis(DateTime.nowUnsafe());
-        if (!Number.isFinite(parsedMs) || parsedMs <= nowMs) {
-          return $.evolve({ error: t("blogs.error.scheduleRequired") });
+      if (publishNow) {
+        const guidance = evaluateBlogGuidance({
+          platform: site.platform,
+          title: $.model.title,
+          excerpt: $.model.excerpt,
+          tags: $.model.tags,
+          categories: $.model.categories,
+        });
+        const firstError = guidance.notices.find((n) => n.severity === "error");
+        if (firstError !== undefined) {
+          return $.evolve({ error: firstError.message, rulesOpen: true });
+        }
+        if ($.model.siteStatus === "future") {
+          const parsedMs = Date.parse($.model.scheduleAt);
+          const nowMs = DateTime.toEpochMillis(DateTime.nowUnsafe());
+          if (!Number.isFinite(parsedMs) || parsedMs <= nowMs) {
+            return $.evolve({ error: t("blogs.error.scheduleRequired") });
+          }
         }
       }
       const articleId = ArticleId.make(makeArticleId());
@@ -379,7 +392,7 @@ export const NewArticleDialog = Html.component({
         tagsRaw: formatTermList($.model.tags),
         categoriesRaw: formatTermList($.model.categories),
         coverId: $.model.coverId,
-        siteStatus: $.model.siteStatus,
+        siteStatus: publishNow ? $.model.siteStatus : "draft",
         platform: site.platform,
       });
       return $.evolve({ submittingMode: publishNow ? "publish" : "draft", error: null }).run(

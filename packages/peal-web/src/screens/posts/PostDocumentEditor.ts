@@ -5,7 +5,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { AlertCircle, Check, Trash2, Undo2 } from "lucide";
+import { AlertCircle, CalendarClock, Check, Send, Trash2, Undo2 } from "lucide";
 import { RequestId } from "peal-domain-publishing/Approval/Request.id";
 import type { PostState } from "peal-domain-publishing/Post/PostState";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
@@ -13,11 +13,22 @@ import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { TimeZone } from "peal-domain-shared/TimeZone";
+import type { LocalDate, LocalTime } from "peal-domain-shared/WallClock";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { evaluatePostGuidance } from "#editor/composer-rules";
+import {
+  buildPostRuleItems,
+  buildTargetOptionsForPlatform,
+  EMPTY_REQUIRED_PLATFORM_OPTIONS,
+  evaluatePostGuidance,
+  extractRequiredPlatformOptions,
+  RequiredPlatformOptionsSchema,
+  sameRequiredPlatformOptions,
+  type AttachedMediaMeta,
+} from "#editor/composer-rules";
 import { ComposerMediaPicker, ComposerMediaStrip } from "#editor/ComposerMediaPicker";
 import { ComposerPillPicker } from "#editor/ComposerPillPicker";
 import { LazyRichEditor } from "#editor/lazy";
+import { PlatformRequiredFields } from "#editor/PlatformRequiredFields";
 import { ScheduleDateTimePicker } from "#editor/ScheduleDateTimePicker";
 import { StudioDocumentShell } from "#editor/StudioDocumentShell";
 import { ChannelMark, PlatformLogo } from "#lib/brand-logos";
@@ -34,11 +45,13 @@ import {
   formatPostDomainError,
   NewDraftIdentifiersCommand,
   parseWallClockInput,
+  PostDeliveryModeSchema,
   RosterSummarySchema,
   sameStringSet,
   targetStatusKey,
+  type PostDeliveryMode,
 } from "#screens/post-components";
-import { PublishingUI } from "#sync/domain";
+import { MediaUI, PublishingUI } from "#sync/domain";
 import {
   DenialTagSchema,
   extractDenialTagFromFailure,
@@ -50,6 +63,27 @@ import { Badge, BadgeDot } from "#ui/badge";
 import { Button } from "#ui/button";
 import { Textarea } from "#ui/textarea";
 import { ToastProvider, toastError, toastSuccess } from "#ui/toast";
+
+const isPostDeliveryMode = Schema.is(PostDeliveryModeSchema);
+
+const attachedMediaMetaOf = (
+  mediaAssetIds: ReadonlyArray<MediaAssetId>,
+  mediaRows: ReadonlyArray<{
+    readonly assetId: MediaAssetId;
+    readonly contentType: string;
+    readonly byteSize: number;
+  }>,
+): ReadonlyArray<AttachedMediaMeta> => {
+  const byId = new Map(mediaRows.map((row) => [row.assetId, row] as const));
+  const out: Array<AttachedMediaMeta> = [];
+  for (const id of mediaAssetIds) {
+    const row = byId.get(id);
+    if (row !== undefined) {
+      out.push({ assetId: row.assetId, contentType: row.contentType, byteSize: row.byteSize });
+    }
+  }
+  return out;
+};
 
 const PostDocumentEditorProps = Schema.Struct({
   workspaceId: WorkspaceId,
@@ -64,14 +98,17 @@ const PostDocumentEditorModel = Schema.Struct({
   body: Schema.String,
   selectedChannelIds: Schema.Array(SocialAccountId),
   mediaAssetIds: Schema.Array(MediaAssetId),
+  platformOptions: RequiredPlatformOptionsSchema,
+  deliveryMode: PostDeliveryModeSchema,
   scheduleAt: Schema.String,
   timeZone: TimeZone,
   platformsOpen: Schema.Boolean,
+  deliveryPickerOpen: Schema.Boolean,
   mediaPickerOpen: Schema.Boolean,
   schedulePickerOpen: Schema.Boolean,
   confirmDelete: Schema.Boolean,
   busyAction: Schema.NullOr(Schema.String),
-  pendingScheduleAfterSave: Schema.Boolean,
+  pendingDispatchMode: Schema.NullOr(Schema.Literals(["publish", "schedule"])),
   error: Schema.NullOr(Schema.String),
 });
 
@@ -81,6 +118,7 @@ const PostDocumentEditorMsg = UiSchema.TaggedEnum({
     body: Schema.String,
     channelIds: Schema.Array(SocialAccountId),
     mediaAssetIds: Schema.Array(MediaAssetId),
+    platformOptions: RequiredPlatformOptionsSchema,
   },
   LoadedDefaultSlot: { dateTimeLocal: Schema.String, timeZone: TimeZone },
   ToggledProperties: {},
@@ -88,20 +126,24 @@ const PostDocumentEditorMsg = UiSchema.TaggedEnum({
   ChangedBody: { value: Schema.String },
   SetPlatformsOpen: { open: Schema.Boolean },
   ToggledChannel: { id: SocialAccountId },
+  SetDeliveryPickerOpen: { open: Schema.Boolean },
+  ChangedDeliveryMode: { mode: PostDeliveryModeSchema },
   SetMediaPickerOpen: { open: Schema.Boolean },
   ToggledMediaAsset: { assetId: MediaAssetId },
   RemovedMediaAsset: { assetId: MediaAssetId },
+  ChangedPlatformOptions: { value: RequiredPlatformOptionsSchema },
   SetSchedulePickerOpen: { open: Schema.Boolean },
   ChangedScheduleAt: { value: Schema.String },
   SavedDraft: {},
+  PublishedNow: {},
   ScheduledPost: {},
   PreparedTargetIds: {
     targetIds: Schema.Array(PostTargetId),
     timeZone: TimeZone,
-    scheduleAfter: Schema.Boolean,
+    dispatchAfter: Schema.NullOr(Schema.Literals(["publish", "schedule"])),
   },
-  EditSucceeded: { scheduleAfter: Schema.Boolean },
-  ScheduleSucceeded: {},
+  EditSucceeded: { dispatchAfter: Schema.NullOr(Schema.Literals(["publish", "schedule"])) },
+  ScheduleSucceeded: { publishNow: Schema.Boolean },
   Unscheduled: {},
   Cancelled: {},
   Approved: { requestId: RequestId, subjectHash: Schema.String },
@@ -160,8 +202,14 @@ export const PostDocumentEditor = Html.component({
           body: firstPart?.text ?? "",
           channelIds: state.targets.map((target) => target.socialAccountId),
           mediaAssetIds: [...(firstPart?.media ?? [])],
+          platformOptions: extractRequiredPlatformOptions(state.targets),
         });
       },
+    },
+    mediaList: {
+      query: MediaUI.List,
+      args: () => ({ input: {} }),
+      restore: false,
     },
   },
 }).make({
@@ -172,14 +220,17 @@ export const PostDocumentEditor = Html.component({
       body: "",
       selectedChannelIds: [],
       mediaAssetIds: [],
+      platformOptions: EMPTY_REQUIRED_PLATFORM_OPTIONS,
+      deliveryMode: "publish",
       scheduleAt: "",
       timeZone: detectBrowserTimeZone(),
       platformsOpen: false,
+      deliveryPickerOpen: false,
       mediaPickerOpen: false,
       schedulePickerOpen: false,
       confirmDelete: false,
       busyAction: null,
-      pendingScheduleAfterSave: false,
+      pendingDispatchMode: null,
       error: null,
     }).run(
       DefaultScheduleSlotCommand.make({}).pipe(
@@ -189,7 +240,7 @@ export const PostDocumentEditor = Html.component({
       ),
     ),
   update: {
-    SyncedPost: ($, { revisionKey, body, channelIds, mediaAssetIds }) => {
+    SyncedPost: ($, { revisionKey, body, channelIds, mediaAssetIds, platformOptions }) => {
       if ($.model.hydratedRevision === revisionKey) {
         return $.model;
       }
@@ -198,6 +249,7 @@ export const PostDocumentEditor = Html.component({
         body,
         selectedChannelIds: [...channelIds],
         mediaAssetIds: [...mediaAssetIds],
+        platformOptions,
         error: null,
       });
     },
@@ -217,7 +269,9 @@ export const PostDocumentEditor = Html.component({
     SetPlatformsOpen: ($, { open }) =>
       $.evolve({
         platformsOpen: open,
-        ...(open ? { mediaPickerOpen: false, schedulePickerOpen: false } : {}),
+        ...(open
+          ? { deliveryPickerOpen: false, mediaPickerOpen: false, schedulePickerOpen: false }
+          : {}),
       }),
 
     ToggledChannel: ($, { id }) =>
@@ -227,10 +281,23 @@ export const PostDocumentEditor = Html.component({
         error: null,
       }),
 
+    SetDeliveryPickerOpen: ($, { open }) =>
+      $.evolve({
+        deliveryPickerOpen: open,
+        ...(open
+          ? { platformsOpen: false, mediaPickerOpen: false, schedulePickerOpen: false }
+          : {}),
+      }),
+
+    ChangedDeliveryMode: ($, { mode }) =>
+      $.evolve({ deliveryMode: mode, deliveryPickerOpen: false, error: null }),
+
     SetMediaPickerOpen: ($, { open }) =>
       $.evolve({
         mediaPickerOpen: open,
-        ...(open ? { platformsOpen: false, schedulePickerOpen: false } : {}),
+        ...(open
+          ? { platformsOpen: false, deliveryPickerOpen: false, schedulePickerOpen: false }
+          : {}),
       }),
 
     ToggledMediaAsset: ($, { assetId }) =>
@@ -248,10 +315,14 @@ export const PostDocumentEditor = Html.component({
         error: null,
       }),
 
+    ChangedPlatformOptions: ($, { value }) => $.evolve({ platformOptions: value, error: null }),
+
     SetSchedulePickerOpen: ($, { open }) =>
       $.evolve({
         schedulePickerOpen: open,
-        ...(open ? { platformsOpen: false, mediaPickerOpen: false } : {}),
+        ...(open
+          ? { platformsOpen: false, deliveryPickerOpen: false, mediaPickerOpen: false }
+          : {}),
       }),
 
     ChangedScheduleAt: ($, { value }) => $.evolve({ scheduleAt: value, error: null }),
@@ -261,7 +332,7 @@ export const PostDocumentEditor = Html.component({
         return $.model;
       }
       const trimmed = $.model.body.trim();
-      if (trimmed === "") {
+      if (trimmed === "" && $.model.mediaAssetIds.length === 0) {
         return $.evolve({ error: t("posts.composer.emptyBody") });
       }
       const activeIds = new Set($.props.channels.map((ch) => ch.id));
@@ -269,7 +340,7 @@ export const PostDocumentEditor = Html.component({
       return $.evolve({
         selectedChannelIds: channelIds,
         busyAction: "save",
-        pendingScheduleAfterSave: false,
+        pendingDispatchMode: null,
         error: null,
       }).run(
         NewDraftIdentifiersCommand.make({ targetCount: channelIds.length }).pipe(
@@ -277,7 +348,57 @@ export const PostDocumentEditor = Html.component({
             PostDocumentEditorMsg.PreparedTargetIds({
               targetIds,
               timeZone,
-              scheduleAfter: false,
+              dispatchAfter: null,
+            }),
+          ),
+        ),
+      );
+    },
+
+    PublishedNow: ($) => {
+      if ($.model.busyAction !== null) {
+        return $.model;
+      }
+      const trimmed = $.model.body.trim();
+      if (trimmed === "" && $.model.mediaAssetIds.length === 0) {
+        return $.evolve({ error: t("posts.composer.emptyBody") });
+      }
+      const activeIds = new Set($.props.channels.map((ch) => ch.id));
+      const channelIds = $.model.selectedChannelIds.filter((id) => activeIds.has(id));
+      if (channelIds.length === 0) {
+        return $.evolve({ error: t("posts.composer.missingChannels") });
+      }
+      const selectedChannels = $.props.channels.filter((ch) => channelIds.includes(ch.id));
+      const mediaPage = Option.getOrUndefined(AsyncResult.value($.queries.mediaList));
+      const mediaFiles = attachedMediaMetaOf($.model.mediaAssetIds, mediaPage?.items ?? []);
+      const guidance = evaluatePostGuidance(
+        trimmed,
+        selectedChannels.map((ch) => ch.platform),
+        { count: $.model.mediaAssetIds.length, files: mediaFiles },
+        $.model.platformOptions,
+      );
+      if (guidance.blocksSchedule) {
+        const firstBlocking = guidance.budgets.find((b) => b.blocking);
+        const firstIssue =
+          firstBlocking?.issues[0] ??
+          guidance.notices[0]?.message ??
+          t("composer.rules.fixBeforeSend");
+        return $.evolve({
+          error: firstBlocking !== undefined ? `${firstBlocking.label}: ${firstIssue}` : firstIssue,
+        });
+      }
+      return $.evolve({
+        selectedChannelIds: channelIds,
+        busyAction: "publish",
+        pendingDispatchMode: "publish",
+        error: null,
+      }).run(
+        NewDraftIdentifiersCommand.make({ targetCount: channelIds.length }).pipe(
+          Command.map(({ targetIds, timeZone }) =>
+            PostDocumentEditorMsg.PreparedTargetIds({
+              targetIds,
+              timeZone,
+              dispatchAfter: "publish",
             }),
           ),
         ),
@@ -289,7 +410,7 @@ export const PostDocumentEditor = Html.component({
         return $.model;
       }
       const trimmed = $.model.body.trim();
-      if (trimmed === "") {
+      if (trimmed === "" && $.model.mediaAssetIds.length === 0) {
         return $.evolve({ error: t("posts.composer.emptyBody") });
       }
       const activeIds = new Set($.props.channels.map((ch) => ch.id));
@@ -300,10 +421,29 @@ export const PostDocumentEditor = Html.component({
       if (parseWallClockInput($.model.scheduleAt) === null) {
         return $.evolve({ error: t("posts.composer.invalidSchedule") });
       }
+      const selectedChannels = $.props.channels.filter((ch) => channelIds.includes(ch.id));
+      const mediaPage = Option.getOrUndefined(AsyncResult.value($.queries.mediaList));
+      const mediaFiles = attachedMediaMetaOf($.model.mediaAssetIds, mediaPage?.items ?? []);
+      const guidance = evaluatePostGuidance(
+        trimmed,
+        selectedChannels.map((ch) => ch.platform),
+        { count: $.model.mediaAssetIds.length, files: mediaFiles },
+        $.model.platformOptions,
+      );
+      if (guidance.blocksSchedule) {
+        const firstBlocking = guidance.budgets.find((b) => b.blocking);
+        const firstIssue =
+          firstBlocking?.issues[0] ??
+          guidance.notices[0]?.message ??
+          t("composer.rules.fixBeforeSend");
+        return $.evolve({
+          error: firstBlocking !== undefined ? `${firstBlocking.label}: ${firstIssue}` : firstIssue,
+        });
+      }
       return $.evolve({
         selectedChannelIds: channelIds,
         busyAction: "schedule",
-        pendingScheduleAfterSave: true,
+        pendingDispatchMode: "schedule",
         error: null,
       }).run(
         NewDraftIdentifiersCommand.make({ targetCount: channelIds.length }).pipe(
@@ -311,21 +451,29 @@ export const PostDocumentEditor = Html.component({
             PostDocumentEditorMsg.PreparedTargetIds({
               targetIds,
               timeZone,
-              scheduleAfter: true,
+              dispatchAfter: "schedule",
             }),
           ),
         ),
       );
     },
 
-    PreparedTargetIds: ($, { targetIds, timeZone, scheduleAfter }) => {
+    PreparedTargetIds: ($, { targetIds, timeZone, dispatchAfter }) => {
       const trimmed = $.model.body.trim();
+      const channelById = new Map($.props.channels.map((ch) => [ch.id, ch] as const));
       const targets = $.model.selectedChannelIds
         .slice(0, targetIds.length)
-        .map((socialAccountId, idx) => ({
-          targetId: targetIds[idx]!,
-          socialAccountId,
-        }));
+        .map((socialAccountId, idx) => {
+          const options = buildTargetOptionsForPlatform(
+            channelById.get(socialAccountId)?.platform ?? null,
+            $.model.platformOptions,
+          );
+          return {
+            targetId: targetIds[idx]!,
+            socialAccountId,
+            ...(options !== undefined ? { options } : {}),
+          };
+        });
       const content = {
         parts: [{ text: trimmed, media: [...$.model.mediaAssetIds], delaySeconds: 0 }],
       };
@@ -334,7 +482,7 @@ export const PostDocumentEditor = Html.component({
           input: { postId: $.props.postId, content, targets },
         }).pipe(
           Command.match({
-            onSuccess: () => PostDocumentEditorMsg.EditSucceeded({ scheduleAfter }),
+            onSuccess: () => PostDocumentEditorMsg.EditSucceeded({ dispatchAfter }),
             onFailure: (failure) =>
               PostDocumentEditorMsg.ActionFailed({
                 message: formatPostDomainError(failure),
@@ -345,37 +493,51 @@ export const PostDocumentEditor = Html.component({
       );
     },
 
-    EditSucceeded: ($, { scheduleAfter }) => {
-      if (!scheduleAfter) {
-        return $.evolve({ busyAction: null, pendingScheduleAfterSave: false, error: null }).send(
+    EditSucceeded: ($, { dispatchAfter }) => {
+      if (dispatchAfter === null) {
+        return $.evolve({ busyAction: null, pendingDispatchMode: null, error: null }).send(
           ToastProvider,
           toastSuccess(`post-save-${$.props.postId}`, t("composer.studio.postSaved")),
         );
       }
-      const parsed = parseWallClockInput($.model.scheduleAt);
-      if (parsed === null) {
-        return $.evolve({
-          busyAction: null,
-          pendingScheduleAfterSave: false,
-          error: t("posts.composer.invalidSchedule"),
-        });
+      const publishNow = dispatchAfter === "publish";
+      let when:
+        | { readonly _tag: "Now"; readonly timeZone: TimeZone }
+        | {
+            readonly _tag: "WallClock";
+            readonly date: LocalDate;
+            readonly time: LocalTime;
+            readonly timeZone: TimeZone;
+          };
+      if (publishNow) {
+        when = { _tag: "Now", timeZone: $.model.timeZone };
+      } else {
+        const parsed = parseWallClockInput($.model.scheduleAt);
+        if (parsed === null) {
+          return $.evolve({
+            busyAction: null,
+            pendingDispatchMode: null,
+            error: t("posts.composer.invalidSchedule"),
+          });
+        }
+        when = {
+          _tag: "WallClock",
+          date: parsed.date,
+          time: parsed.time,
+          timeZone: $.model.timeZone,
+        };
       }
       return $.run(
         PublishingUI.SchedulePost.make({
           input: {
             postId: $.props.postId,
             workspaceId: $.props.workspaceId,
-            when: {
-              _tag: "WallClock",
-              date: parsed.date,
-              time: parsed.time,
-              timeZone: $.model.timeZone,
-            },
+            when,
             queueId: null,
           },
         }).pipe(
           Command.match({
-            onSuccess: () => PostDocumentEditorMsg.ScheduleSucceeded(),
+            onSuccess: () => PostDocumentEditorMsg.ScheduleSucceeded({ publishNow }),
             onFailure: (failure) =>
               PostDocumentEditorMsg.ActionFailed({
                 message: formatPostDomainError(failure),
@@ -386,10 +548,13 @@ export const PostDocumentEditor = Html.component({
       );
     },
 
-    ScheduleSucceeded: ($) =>
-      $.evolve({ busyAction: null, pendingScheduleAfterSave: false, error: null }).send(
+    ScheduleSucceeded: ($, { publishNow }) =>
+      $.evolve({ busyAction: null, pendingDispatchMode: null, error: null }).send(
         ToastProvider,
-        toastSuccess(`post-sched-${$.props.postId}`, t("composer.studio.postScheduled")),
+        toastSuccess(
+          `post-sched-${$.props.postId}`,
+          publishNow ? t("composer.studio.postPublished") : t("composer.studio.postScheduled"),
+        ),
       ),
 
     Unscheduled: ($) => {
@@ -524,7 +689,7 @@ export const PostDocumentEditor = Html.component({
     ActionFailed: ($, { message, denial }) => {
       const next = $.evolve({
         busyAction: null,
-        pendingScheduleAfterSave: false,
+        pendingDispatchMode: null,
         error: message,
       }).send(ToastProvider, toastError(`post-err-${$.props.postId}`, message));
       return denial === null
@@ -599,11 +764,13 @@ export const PostDocumentEditor = Html.component({
     const serverBody = written.content.parts[0]?.text ?? "";
     const serverChannels = written.targets.map((target) => target.socialAccountId);
     const serverMedia = written.content.parts[0]?.media ?? [];
+    const serverPlatformOptions = extractRequiredPlatformOptions(written.targets);
     const isDirty =
       isDraft &&
       (model.body !== serverBody ||
         !sameStringSet(model.selectedChannelIds, serverChannels) ||
-        !sameStringSet(model.mediaAssetIds, serverMedia));
+        !sameStringSet(model.mediaAssetIds, serverMedia) ||
+        !sameRequiredPlatformOptions(model.platformOptions, serverPlatformOptions));
 
     const scheduleInfo = Match.valueTags(written.status, {
       Draft: () => null,
@@ -636,11 +803,16 @@ export const PostDocumentEditor = Html.component({
       });
     }
 
+    const mediaPage = Option.getOrUndefined(AsyncResult.value(h.queries.mediaList));
+    const activeMediaIds = isDraft ? model.mediaAssetIds : serverMedia;
+    const mediaFiles = attachedMediaMetaOf(activeMediaIds, mediaPage?.items ?? []);
     const guidance = evaluatePostGuidance(
       isDraft ? model.body : serverBody,
       selectedChannels.map((ch) => ch.platform),
-      (isDraft ? model.mediaAssetIds : serverMedia).length > 0,
+      { count: activeMediaIds.length, files: mediaFiles },
+      model.platformOptions,
     );
+    const draftRuleItems = buildPostRuleItems(guidance, activeMediaIds.length > 0);
 
     const canApprove = written.status._tag === "PendingApproval";
     const canUnschedule =
@@ -682,21 +854,21 @@ export const PostDocumentEditor = Html.component({
             );
         }),
       );
-    } else if (guidance.budgets.length === 0 && unresolvedChannelIds.length === 0) {
+    } else if (draftRuleItems.length === 0 && unresolvedChannelIds.length === 0) {
       targetsBody = h.p
         .class("m-0 text-xs text-ink-tertiary")
         .children(t("composer.studio.postNoPlatforms"));
     } else {
       targetsBody = h.ul.class("m-0 flex list-none flex-col divide-y divide-hairline p-0").children(
-        ...guidance.budgets.map((budget) => {
+        ...draftRuleItems.map((item) => {
           let rowTone = "text-success-text";
-          if (budget.over || budget.issues.some((m) => m !== t("composer.rules.mediaNeeded"))) {
+          if (item.status === "error") {
             rowTone = "text-danger-text";
-          } else if (budget.missingMedia || budget.near) {
+          } else if (item.status === "warning") {
             rowTone = "text-warning-text";
           }
           return h.li
-            .key(`target-budget-${budget.platform}`)
+            .key(`target-budget-${item.id}`)
             .class("flex items-center justify-between gap-3 py-2.5")
             .children(
               h.div
@@ -705,23 +877,28 @@ export const PostDocumentEditor = Html.component({
                   h.div
                     .class("flex items-center gap-2")
                     .children(
-                      PlatformLogo(h, budget.platform, { class: "size-3.5 shrink-0" }),
-                      h.span
-                        .class("text-[13px] font-medium text-ink-primary")
-                        .children(budget.label),
+                      item.platform !== null &&
+                        PlatformLogo(h, item.platform, { class: "size-3.5 shrink-0" }),
+                      h.span.class("text-[13px] font-medium text-ink-primary").children(item.title),
                     ),
-                  budget.issues.length > 0 &&
-                    h.span.class(cn("text-[11.5px]", rowTone)).children(budget.issues.join(" · ")),
+                  item.detail !== undefined &&
+                    item.detail !== "" &&
+                    h.span
+                      .class(
+                        cn("text-[11.5px]", item.status === "ok" ? "text-ink-tertiary" : rowTone),
+                      )
+                      .children(item.detail),
                 ),
               h.div.class("flex shrink-0 items-center gap-1.5").children(
-                h.span
-                  .class(
-                    cn(
-                      "text-xs font-medium tabular-nums",
-                      rowTone === "text-success-text" ? "text-ink-secondary" : rowTone,
-                    ),
-                  )
-                  .children(`${budget.length}/${budget.maximum}`),
+                item.metric !== undefined &&
+                  h.span
+                    .class(
+                      cn(
+                        "text-xs font-medium tabular-nums",
+                        rowTone === "text-success-text" ? "text-ink-secondary" : rowTone,
+                      ),
+                    )
+                    .children(item.metric),
                 icon(h, rowTone === "text-success-text" ? Check : AlertCircle, {
                   class: cn("size-3.5 shrink-0", rowTone),
                 }),
@@ -855,12 +1032,29 @@ export const PostDocumentEditor = Html.component({
         ),
     );
 
+    const schedulingDraft = isDraft && model.deliveryMode === "schedule";
+    const deliveryOptions: Array<{
+      readonly id: PostDeliveryMode;
+      readonly label: string;
+      readonly platform: null;
+    }> = [
+      { id: "publish", label: t("composer.delivery.publish"), platform: null },
+      { id: "schedule", label: t("composer.delivery.schedule"), platform: null },
+      { id: "draft", label: t("composer.delivery.draft"), platform: null },
+    ];
+    let deliveryLabel = t("composer.delivery.publish");
+    if (model.deliveryMode === "schedule") {
+      deliveryLabel = t("composer.delivery.schedule");
+    } else if (model.deliveryMode === "draft") {
+      deliveryLabel = t("composer.delivery.draft");
+    }
+
     const propertiesSlot = h.div.class("flex flex-col gap-5 text-[13px]").children(
       // Top primary action row (single crisp row of rounded-full pills)
       h.div.class("flex flex-wrap items-center gap-1.5").children(
         isDraft &&
           Button(h, {
-            variant: "secondary",
+            variant: model.deliveryMode === "draft" ? "default" : "secondary",
             size: "pill",
             class: "rounded-full",
             loading: model.busyAction === "save",
@@ -868,6 +1062,17 @@ export const PostDocumentEditor = Html.component({
             onPress: PostDocumentEditorMsg.SavedDraft(),
           }).children(t("posts.composer.saveDraft")),
         isDraft &&
+          model.deliveryMode === "publish" &&
+          Button(h, {
+            variant: "default",
+            size: "pill",
+            class: "rounded-full",
+            loading: model.busyAction === "publish",
+            props: { disabled: busy || h.props.channels.length === 0 },
+            onPress: PostDocumentEditorMsg.PublishedNow(),
+          }).children(icon(h, Send, { class: "size-3" }), t("posts.composer.publishNow")),
+        isDraft &&
+          schedulingDraft &&
           Button(h, {
             variant: "default",
             size: "pill",
@@ -875,7 +1080,10 @@ export const PostDocumentEditor = Html.component({
             loading: model.busyAction === "schedule",
             props: { disabled: busy || h.props.channels.length === 0 },
             onPress: PostDocumentEditorMsg.ScheduledPost(),
-          }).children(t("posts.composer.scheduleButton")),
+          }).children(
+            icon(h, CalendarClock, { class: "size-3" }),
+            t("posts.composer.scheduleButton"),
+          ),
         canUnschedule &&
           Button(h, {
             variant: "secondary",
@@ -924,7 +1132,35 @@ export const PostDocumentEditor = Html.component({
             h.span.class("text-xs text-ink-tertiary").children(t("posts.facet.status")),
             Badge(h).children(BadgeDot(h, statusBadge.color), statusBadge.label),
           ),
-        isDraft
+        isDraft &&
+          h.div.class("flex items-center justify-between gap-2").children(
+            h.span.class("text-xs text-ink-tertiary").children(t("posts.composer.deliveryLabel")),
+            ComposerPillPicker(h, {
+              key: "post-doc-delivery-picker",
+              props: {
+                open: model.deliveryPickerOpen,
+                mode: "single",
+                iconKind: "delivery",
+                label: t("posts.composer.deliveryLabel"),
+                triggerLabel: deliveryLabel,
+                searchPlaceholder: t("composer.deliverySearch"),
+                options: deliveryOptions,
+                selectedIds: [model.deliveryMode],
+                disabled: busy,
+              },
+              onEmit: {
+                RequestedOpen: () => PostDocumentEditorMsg.SetDeliveryPickerOpen({ open: true }),
+                RequestedClose: () => PostDocumentEditorMsg.SetDeliveryPickerOpen({ open: false }),
+                Picked: ({ id }) =>
+                  isPostDeliveryMode(id)
+                    ? PostDocumentEditorMsg.ChangedDeliveryMode({ mode: id })
+                    : undefined,
+                Toggled: () => undefined,
+                AddedTerm: () => undefined,
+              },
+            }),
+          ),
+        schedulingDraft
           ? h.div.class("flex items-center justify-between gap-2").children(
               h.span
                 .class("text-xs text-ink-tertiary")
@@ -948,7 +1184,8 @@ export const PostDocumentEditor = Html.component({
                 },
               }),
             )
-          : scheduleInfo !== null &&
+          : !isDraft &&
+              scheduleInfo !== null &&
               h.div
                 .class("flex items-center justify-between gap-2")
                 .children(
@@ -1018,6 +1255,16 @@ export const PostDocumentEditor = Html.component({
                   })),
             ),
       ),
+
+      // Required platform-specific fields (only shown when YouTube, TikTok, or Pinterest is selected)
+      isDraft &&
+        PlatformRequiredFields(h, {
+          platforms: selectedChannels.map((ch) => ch.platform),
+          value: model.platformOptions,
+          disabled: busy,
+          idPrefix: "post-doc",
+          onChange: (value) => PostDocumentEditorMsg.ChangedPlatformOptions({ value }),
+        }),
 
       // Lifecycle / Danger footer
       (canCancel || canDelete) &&

@@ -445,9 +445,10 @@ describe("peal-web Posts Calendar view (inside Display popover & /calendar redir
             HtmlLocator.role("button", { name: "Schedule post on Monday, June 15, 2026" }),
           );
 
-          // Dialog opens with schedule switch ON and "Schedule post" submit button!
-          const scheduleSwitch = HtmlLocator.role("switch", { name: "Schedule for later" });
-          yield* play.expect(scheduleSwitch).toHaveAttribute("aria-checked", "true");
+          // Dialog opens with Delivery pill set to Schedule and "Schedule post" submit button!
+          yield* play
+            .expect(HtmlLocator.role("button", { name: "Delivery" }))
+            .toHaveText("Schedule");
           yield* play.expect(Locator.attr("id", "quick-post-schedule-at")).toHaveCount(1);
 
           // Enter copy, pick channel, and submit

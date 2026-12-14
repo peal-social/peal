@@ -14,6 +14,7 @@ import { ContentType } from "peal-domain-media/Asset/Format";
 import type { PostRow } from "peal-domain-publishing/Post/PostIndex";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { PostId } from "peal-domain-shared/Post.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { App } from "../src/App.ts";
 import { OfflineAuthCommandsLayer, VerifySessionCommand } from "../src/auth/commands.ts";
@@ -937,6 +938,229 @@ describe("RichComposerEditor (lazy TipTap) & live Drafts route", () => {
           expect(editedPayloads).toEqual([
             { text: "Updated draft copy with media", media: [assetId] },
           ]);
+        }).pipe(
+          Effect.provide([
+            TestHost.layer(),
+            Router.memory({ routes: AppRoute, url: "/studio/posts" }),
+            makeSignedInAuthLayer(),
+            domainsLayer,
+          ]),
+        );
+      }),
+  );
+
+  it("enforces full peal-domain-publishing media, format, size, mixing, and required-option constraints", () => {
+    // 1. Instagram rejects PNG (JPEG / MP4 / MOV only)
+    const igPng = evaluatePostGuidance("Photo update", ["instagram"], {
+      count: 1,
+      files: [{ assetId: "a1", contentType: "image/png", byteSize: 50_000 }],
+    });
+    expect(igPng.blocksSchedule).toBe(true);
+    expect(igPng.budgets[0]?.issues.some((m) => m.includes("PNG"))).toBe(true);
+
+    // 2. X rejects > 4 images and rejects mixing image + video or GIF + image
+    const xTooMany = evaluatePostGuidance("Thread opener", ["x"], {
+      count: 5,
+      files: Array.from({ length: 5 }, (_, i) => ({
+        assetId: `img-${i}`,
+        contentType: "image/jpeg",
+        byteSize: 100_000,
+      })),
+    });
+    expect(xTooMany.blocksSchedule).toBe(true);
+    expect(xTooMany.budgets[0]?.issues.some((m) => m.includes("4"))).toBe(true);
+
+    const xMixed = evaluatePostGuidance("Mixed", ["x"], {
+      count: 2,
+      files: [
+        { assetId: "i1", contentType: "image/jpeg", byteSize: 100_000 },
+        { assetId: "v1", contentType: "video/mp4", byteSize: 1_000_000 },
+      ],
+    });
+    expect(xMixed.blocksSchedule).toBe(true);
+    expect(xMixed.budgets[0]?.issues.some((m) => m.includes("mix images and videos"))).toBe(true);
+
+    const xGifAlone = evaluatePostGuidance("GIF plus photo", ["x"], {
+      count: 2,
+      files: [
+        { assetId: "g1", contentType: "image/gif", byteSize: 100_000 },
+        { assetId: "i2", contentType: "image/jpeg", byteSize: 100_000 },
+      ],
+    });
+    expect(xGifAlone.blocksSchedule).toBe(true);
+    expect(xGifAlone.budgets[0]?.issues.some((m) => m.includes("GIF"))).toBe(true);
+
+    // 3. YouTube requires video + title + madeForKids; satisfies all once provided
+    const ytMissing = evaluatePostGuidance("Video description", ["youtube"], {
+      count: 1,
+      files: [{ assetId: "v1", contentType: "video/mp4", byteSize: 5_000_000 }],
+    });
+    expect(ytMissing.blocksSchedule).toBe(true);
+    expect(ytMissing.budgets[0]?.issues.some((m) => m.includes("title"))).toBe(true);
+    expect(ytMissing.budgets[0]?.issues.some((m) => m.includes("made for kids"))).toBe(true);
+
+    const ytReady = evaluatePostGuidance(
+      "Video description",
+      ["youtube"],
+      {
+        count: 1,
+        files: [{ assetId: "v1", contentType: "video/mp4", byteSize: 5_000_000 }],
+      },
+      {
+        youtubeTitle: "Q4 Release Walkthrough",
+        youtubeMadeForKids: false,
+        tiktokPrivacyLevel: null,
+        pinterestBoardId: "",
+      },
+    );
+    expect(ytReady.blocksSchedule).toBe(false);
+
+    // 4. TikTok requires privacyLevel; Pinterest requires numeric boardId
+    const ttMissing = evaluatePostGuidance("Short clip", ["tiktok"], {
+      count: 1,
+      files: [{ assetId: "v1", contentType: "video/mp4", byteSize: 5_000_000 }],
+    });
+    expect(ttMissing.blocksSchedule).toBe(true);
+    expect(ttMissing.budgets[0]?.issues.some((m) => m.includes("visibility"))).toBe(true);
+
+    const pinBadBoard = evaluatePostGuidance(
+      "Pin description",
+      ["pinterest"],
+      {
+        count: 1,
+        files: [{ assetId: "i1", contentType: "image/jpeg", byteSize: 100_000 }],
+      },
+      {
+        youtubeTitle: "",
+        youtubeMadeForKids: null,
+        tiktokPrivacyLevel: null,
+        pinterestBoardId: "not-numeric",
+      },
+    );
+    expect(pinBadBoard.blocksSchedule).toBe(true);
+  });
+
+  it.effect(
+    "defaults QuickPostDialog to Publish now, blocks invalid platform constraints, supports Delivery pill Draft mode, and sends When.Now on Publish",
+    () =>
+      Effect.gen(function* () {
+        const wsId = Schema.decodeSync(WorkspaceId)("ws-publish-now");
+        const accX = Schema.decodeSync(SocialAccountId)("acc-x-pub");
+        const accIg = Schema.decodeSync(SocialAccountId)("acc-ig-pub");
+        const when = DateTime.makeUnsafe("2026-12-10T10:00:00Z");
+        const studio: Belonging = {
+          workspaceId: wsId,
+          name: "North Studio",
+          slug: Schema.decodeSync(Slug)("studio"),
+          role: "owner",
+          twoStepRequired: false,
+        };
+        const scheduledWhenTags: Array<string> = [];
+        let createCalls = 0;
+
+        const domainsLayer = makeTestWorkspaceDomainsLayer({
+          accessClient: {
+            Workspaces: () => Effect.succeed({ workspaces: [studio] }),
+            BySlug: () => Effect.succeed(studio),
+          },
+          socialAccountsClient: {
+            Roster: {
+              snapshot: () =>
+                Effect.succeed({
+                  state: {
+                    accounts: {
+                      [accX]: {
+                        platform: "x",
+                        login: "xOAuth",
+                        handle: "north_x",
+                        displayName: "North X",
+                        avatarUrl: null,
+                        label: "North X",
+                        status: "active",
+                        reconnectNeeded: false,
+                        tokenExpiresAt: null,
+                        tokenRenews: true,
+                        connectedAt: when,
+                      },
+                      [accIg]: {
+                        platform: "instagram",
+                        login: "instagramLogin",
+                        handle: "north_ig",
+                        displayName: "North IG",
+                        avatarUrl: null,
+                        label: "North IG",
+                        status: "active",
+                        reconnectNeeded: false,
+                        tokenExpiresAt: null,
+                        tokenRenews: true,
+                        connectedAt: when,
+                      },
+                    },
+                  },
+                  cursor: 1,
+                }),
+              watch: () => Stream.never,
+            },
+          },
+          publishingClient: {
+            List: () => Effect.succeed({ entries: [], cursor: null }),
+            CreatePost: (input: { readonly postId: PostId }) => {
+              createCalls += 1;
+              return Effect.succeed({
+                commandId: `cmd-c-${createCalls}`,
+                reply: { signed: false, revision: 0, status: { _tag: "Draft" } },
+                receipt: { stream: `Post/${input.postId}`, version: 1 },
+                commits: [{ stream: `Post/${input.postId}`, version: 1 }],
+              });
+            },
+            SchedulePost: (input: {
+              readonly postId: PostId;
+              readonly when: { readonly _tag: string };
+            }) => {
+              scheduledWhenTags.push(input.when._tag);
+              return Effect.succeed({
+                commandId: `cmd-s-${scheduledWhenTags.length}`,
+                reply: { revision: 1, status: { _tag: "Scheduled" } },
+                receipt: { stream: `Post/${input.postId}`, version: 2 },
+                commits: [{ stream: `Post/${input.postId}`, version: 2 }],
+              });
+            },
+          },
+        });
+
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
+
+          // Open composer: defaults to Publish now (not Draft)
+          yield* play.press("c");
+          yield* play.expect(HtmlLocator.role("button", { name: "Publish now" })).toHaveCount(1);
+
+          // Selecting Instagram without media blocks Publish now client-side (0 API calls)
+          yield* play.type(HtmlLocator.label("Post copy"), "Launching today!");
+          yield* play.click(HtmlLocator.role("button", { name: "Channels" }));
+          yield* play.click(HtmlLocator.role("checkbox", { name: "North IG" }));
+          yield* play.click(HtmlLocator.role("button", { name: "Publish now" }));
+          yield* play.expect(HtmlLocator.role("alert")).toHaveText(/Instagram/u);
+          expect(createCalls).toBe(0);
+
+          // Switching Delivery pill to Draft allows saving even with incomplete platform constraints
+          yield* play.click(HtmlLocator.role("button", { name: "Delivery" }));
+          yield* play.click(HtmlLocator.role("button", { name: "Draft" }));
+          yield* play.click(HtmlLocator.role("button", { name: "Save draft" }));
+          yield* play.expect(HtmlLocator.role("heading", { name: "New post" })).toHaveCount(0);
+          expect(createCalls).toBe(1);
+          expect(scheduledWhenTags).toEqual([]);
+
+          // Return via Escape, open again, pick X, and Publish now -> sends SchedulePost with When.Now
+          yield* play.press("Escape");
+          yield* play.press("c");
+          yield* play.type(HtmlLocator.label("Post copy"), "Ship it immediately!");
+          yield* play.click(HtmlLocator.role("button", { name: "Channels" }));
+          yield* play.click(HtmlLocator.role("checkbox", { name: "North X" }));
+          yield* play.click(HtmlLocator.role("button", { name: "Publish now" }));
+          yield* play.expect(HtmlLocator.role("heading", { name: "New post" })).toHaveCount(0);
+          expect(createCalls).toBe(2);
+          expect(scheduledWhenTags).toEqual(["Now"]);
         }).pipe(
           Effect.provide([
             TestHost.layer(),

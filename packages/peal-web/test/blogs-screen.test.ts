@@ -535,11 +535,13 @@ describe("BlogsScreen live workflows", () => {
           yield* play.click(HtmlLocator.role("button", { name: "Confirm delete" }));
           expect(deletedIds).toEqual([publishedId]);
 
-          // Create a new article via + New article modal -> opens directly in fullscreen StudioDocumentShell
+          // Create a new article via + New article modal -> switch Delivery to Draft -> Save draft -> opens directly in fullscreen StudioDocumentShell
           yield* play.click(HtmlLocator.role("button", { name: "New article" }));
           yield* play.expect(HtmlLocator.role("heading", { name: "New article" })).toHaveCount(1);
           yield* play.type(HtmlLocator.label("Title"), "Spring launch post");
           yield* play.type(HtmlLocator.label("Body"), "Fresh draft from dialog.");
+          yield* play.click(HtmlLocator.role("button", { name: "Site delivery" }));
+          yield* play.click(HtmlLocator.role("button", { name: "Draft" }));
           yield* play.click(HtmlLocator.role("button", { name: "Save draft" }));
           expect(createdTitles).toEqual(["Spring launch post"]);
           yield* play.expect(HtmlLocator.role("button", { name: "Blogs" })).toHaveCount(1);

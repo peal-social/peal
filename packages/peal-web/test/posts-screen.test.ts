@@ -485,15 +485,16 @@ describe("peal-web WorkspaceGate and live PostsScreen", () => {
               HtmlLocator.role("button", { name: "New post" }),
             ),
           );
-          yield* play.click(HtmlLocator.role("button", { name: "Save draft" }));
+          yield* play.click(HtmlLocator.role("button", { name: "Publish now" }));
           yield* play
             .expect(HtmlLocator.role("alert"))
             .toHaveText("Write some text before saving your post.");
 
           yield* play.type(HtmlLocator.label("Post copy"), "Scheduled product launch post");
           yield* play.click(HtmlLocator.role("button", { name: "Channels" }));
-          yield* play.click(HtmlLocator.role("checkbox", { name: "Instagram Main" }));
-          yield* play.click(HtmlLocator.role("switch", { name: "Schedule for later" }));
+          yield* play.click(HtmlLocator.role("checkbox", { name: "LinkedIn Page" }));
+          yield* play.click(HtmlLocator.role("button", { name: "Delivery" }));
+          yield* play.click(HtmlLocator.role("button", { name: "Schedule" }));
           yield* play.click(HtmlLocator.role("button", { name: "Publish time" }));
           yield* play.type(HtmlLocator.role("textbox", { name: "Time" }), "14:30");
           yield* play.fire(HtmlLocator.role("textbox", { name: "Time" }), "keydown", {
@@ -881,10 +882,9 @@ describe("peal-web WorkspaceGate and live PostsScreen", () => {
 
         yield* Effect.gen(function* () {
           const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
+          // 1. Workspace with 0 channels defaults Delivery to Draft (only Draft option available) while allowing draft creation
           yield* play.press("c");
-          yield* play
-            .expect(HtmlLocator.role("switch", { name: "Schedule for later" }))
-            .toBeDisabled();
+          yield* play.expect(HtmlLocator.role("button", { name: "Delivery" })).toHaveText("Draft");
           yield* play.type(HtmlLocator.label("Post copy"), "Draft without channels");
           yield* play.click(HtmlLocator.role("button", { name: "Save draft" }));
           yield* play.expect(HtmlLocator.role("heading", { name: "New post" })).toHaveCount(0);
@@ -966,8 +966,9 @@ describe("peal-web WorkspaceGate and live PostsScreen", () => {
           yield* play.press("c");
           yield* play.type(HtmlLocator.label("Post copy"), "Initial draft text");
           yield* play.click(HtmlLocator.role("button", { name: "Channels" }));
-          yield* play.click(HtmlLocator.role("checkbox", { name: "Instagram Main" }));
-          yield* play.click(HtmlLocator.role("switch", { name: "Schedule for later" }));
+          yield* play.click(HtmlLocator.role("checkbox", { name: "LinkedIn Page" }));
+          yield* play.click(HtmlLocator.role("button", { name: "Delivery" }));
+          yield* play.click(HtmlLocator.role("button", { name: "Schedule" }));
           yield* play.click(HtmlLocator.role("button", { name: "Publish time" }));
           yield* play.type(HtmlLocator.role("textbox", { name: "Time" }), "14:30");
           yield* play.fire(HtmlLocator.role("textbox", { name: "Time" }), "keydown", {
@@ -996,13 +997,14 @@ describe("peal-web WorkspaceGate and live PostsScreen", () => {
           expect(editedTexts).toEqual(["Updated draft text"]);
           expect(scheduleCalls).toBe(2);
 
-          // Attempt B: return from fullscreen studio via Escape, then CreatePost -> ScheduleInPast -> toggle schedule OFF -> Save draft closes without duplicate CreatePost
+          // Attempt B: return from fullscreen studio via Escape, then CreatePost -> ScheduleInPast -> top-right Save draft closes without duplicate CreatePost
           yield* play.press("Escape");
           yield* play.press("c");
           yield* play.type(HtmlLocator.label("Post copy"), "Keep as draft instead");
           yield* play.click(HtmlLocator.role("button", { name: "Channels" }));
-          yield* play.click(HtmlLocator.role("checkbox", { name: "Instagram Main" }));
-          yield* play.click(HtmlLocator.role("switch", { name: "Schedule for later" }));
+          yield* play.click(HtmlLocator.role("checkbox", { name: "LinkedIn Page" }));
+          yield* play.click(HtmlLocator.role("button", { name: "Delivery" }));
+          yield* play.click(HtmlLocator.role("button", { name: "Schedule" }));
           yield* play.click(HtmlLocator.role("button", { name: "Publish time" }));
           yield* play.type(HtmlLocator.role("textbox", { name: "Time" }), "14:30");
           yield* play.fire(HtmlLocator.role("textbox", { name: "Time" }), "keydown", {
@@ -1014,7 +1016,8 @@ describe("peal-web WorkspaceGate and live PostsScreen", () => {
             .toHaveText("Choose a valid future date and time.");
           expect(createCalls).toBe(2);
 
-          yield* play.click(HtmlLocator.role("switch", { name: "Schedule for later" }));
+          yield* play.click(HtmlLocator.role("button", { name: "Delivery" }));
+          yield* play.click(HtmlLocator.role("button", { name: "Draft" }));
           yield* play.click(HtmlLocator.role("button", { name: "Save draft" }));
           yield* play.expect(HtmlLocator.role("heading", { name: "New post" })).toHaveCount(0);
           expect(createCalls).toBe(2);
