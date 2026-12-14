@@ -320,13 +320,18 @@ describe("peal-web Posts Calendar view (inside Display popover & /calendar redir
           );
           yield* play.expect(Locator.text("Evening Q&A reminder")).toHaveCount(1);
 
-          // Click a post card -> SplitInspector opens and runs parent-owned UnschedulePost
+          // Click a post card -> fullscreen PostDocumentEditor opens and runs UnschedulePost -> back to Calendar
           yield* play.click(HtmlLocator.role("button", { name: /Morning product launch/u }));
-          yield* play.expect(HtmlLocator.role("button", { name: "Unschedule" })).toHaveCount(1);
-          yield* play.click(HtmlLocator.role("button", { name: "Unschedule" }));
+          yield* play
+            .expect(HtmlLocator.role("button", { name: "Unschedule to edit" }))
+            .toHaveCount(1);
+          yield* play.click(HtmlLocator.role("button", { name: "Unschedule to edit" }));
           yield* Deferred.succeed(unscheduleGate, undefined);
-          yield* play.expect(HtmlLocator.role("button", { name: "Unschedule" })).toHaveCount(0);
+          yield* play
+            .expect(HtmlLocator.role("button", { name: "Unschedule to edit" }))
+            .toHaveCount(0);
           expect(unscheduledIds).toEqual(["post-1"]);
+          yield* play.click(HtmlLocator.role("button", { name: "Posts" }));
 
           // Switch back to Month and step forward to July 2026 -> July post loads!
           yield* play.click(HtmlLocator.role("button", { name: "Month" }));
@@ -454,7 +459,9 @@ describe("peal-web Posts Calendar view (inside Display popover & /calendar redir
           yield* play.click(HtmlLocator.role("checkbox", { name: "North Bluesky" }));
           yield* play.click(HtmlLocator.role("button", { name: "Schedule post" }));
 
-          // Post is created, scheduled on 2026-06-15, and appears on the calendar!
+          // Post is created, scheduled on 2026-06-15, opens in fullscreen studio, and appears on the calendar when returning!
+          yield* play.expect(HtmlLocator.role("button", { name: "Posts" })).toHaveCount(1);
+          yield* play.click(HtmlLocator.role("button", { name: "Posts" }));
           yield* play
             .expect(HtmlLocator.role("button", { name: /Scheduled right from Calendar/u }))
             .toHaveCount(1);
@@ -691,20 +698,18 @@ describe("peal-web Posts Calendar view (inside Display popover & /calendar redir
           yield* play.click(HtmlLocator.role("button", { name: "Clear" }));
           yield* play.expect(Locator.text("Instagram story drop")).toHaveCount(1);
 
-          // Click scheduled post -> Drawer inspector opens below laptop (`< 1280px`)
+          // Click scheduled post -> fullscreen PostDocumentEditor opens on mobile with inline alert on permission failure
           yield* play.click(HtmlLocator.role("button", { name: /Bluesky launch note/u }));
-          const drawer = HtmlLocator.role("dialog");
-          yield* play.expect(drawer).toHaveCount(1);
+          yield* play.expect(HtmlLocator.role("button", { name: "Posts" })).toHaveCount(1);
 
-          // Unschedule rejects -> error alert renders INSIDE Drawer and strictly 1 alert exists
-          yield* play.click(HtmlLocator.role("button", { name: "Unschedule" }));
+          // Unschedule rejects -> error alert renders cleanly in fullscreen studio
+          yield* play.click(HtmlLocator.role("button", { name: "Unschedule to edit" }));
           yield* play
-            .expect(Locator.inside(drawer, HtmlLocator.role("alert")))
+            .expect(HtmlLocator.role("alert"))
             .toHaveText("You don't have permission for this action.");
-          yield* play.expect(HtmlLocator.role("alert")).toHaveCount(1);
 
-          // Close Drawer, switch to wide month grid, test `m`, `f`, and `c` shortcuts
-          yield* play.click(HtmlLocator.role("button", { name: "Close details" }));
+          // Return to Calendar, switch to wide month grid, test `m`, `f`, and `c` shortcuts
+          yield* play.click(HtmlLocator.role("button", { name: "Posts" }));
           yield* TestMediaQueries.set("(width > 640px)", true);
           yield* TestMediaQueries.set(DESKTOP_SPLIT_QUERY, true);
           yield* TestHost.settle;
@@ -718,14 +723,19 @@ describe("peal-web Posts Calendar view (inside Display popover & /calendar redir
 
           yield* play.press("c");
           yield* play.expect(HtmlLocator.role("textbox", { name: "Post copy" })).toHaveCount(1);
-          yield* play.click(HtmlLocator.role("button", { name: "Close" }));
+          yield* play.click(
+            Locator.inside(
+              HtmlLocator.role("dialog"),
+              HtmlLocator.role("button", { name: "Close" }),
+            ),
+          );
           yield* play.expect(HtmlLocator.role("textbox", { name: "Post copy" })).toHaveCount(0);
 
-          // Delete finished post from inspector -> closes inspector cleanly!
+          // Delete finished post from fullscreen studio (2-step confirm) -> returns cleanly to Calendar!
           yield* play.click(HtmlLocator.role("button", { name: /Published recap/u }));
-          yield* play.expect(HtmlLocator.role("complementary")).toHaveCount(1);
           yield* play.click(HtmlLocator.role("button", { name: "Delete post" }));
-          yield* play.expect(HtmlLocator.role("complementary")).toHaveCount(0);
+          yield* play.click(HtmlLocator.role("button", { name: "Delete post" }));
+          yield* play.expect(Locator.text("June 2026")).toHaveCount(1);
           expect(deletedIds).toEqual([postDone]);
         }).pipe(Effect.provide(layer));
       }),

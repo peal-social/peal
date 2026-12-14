@@ -572,15 +572,15 @@ export const NewArticleDialog = Html.component({
     }));
 
     const deliveryOptions = [
-      { id: "publish", label: t("blogs.inspector.siteStatus.publish") },
-      { id: "draft", label: t("blogs.inspector.siteStatus.draft") },
+      { id: "draft", label: t("composer.delivery.draft") },
+      { id: "publish", label: t("composer.delivery.publish") },
       ...(rules?.takesFuture === true
-        ? [{ id: "future", label: t("blogs.inspector.siteStatus.future") }]
+        ? [{ id: "future", label: t("composer.delivery.schedule") }]
         : []),
     ];
     const deliveryLabel =
       deliveryOptions.find((opt) => opt.id === model.siteStatus)?.label ??
-      t("blogs.inspector.siteStatus.publish");
+      t("composer.delivery.draft");
 
     const allTagTerms = [...new Set([...model.tags, ...SUGGESTED_TAGS])];
     const tagOptions = allTagTerms.map((term) => ({ id: term, label: term }));
@@ -617,6 +617,25 @@ export const NewArticleDialog = Html.component({
         ToggledExpand: () => NewArticleDialogMsg.ToggledExpand(),
       },
       slots: {
+        headerRightExtra:
+          selectedSite !== undefined &&
+          ComposerRulesPopover(h, {
+            key: "new-article-rules-popover",
+            props: {
+              open: model.rulesOpen,
+              triggerPlatform: selectedSite.platform,
+              triggerText: rulesTriggerText,
+              triggerVariant: "icon",
+              side: "bottom",
+              status: blogRulesStatus,
+              heading: t("composer.rules.blogHeading"),
+              items: blogRuleItems,
+            },
+            onEmit: {
+              RequestedOpen: () => NewArticleDialogMsg.SetRulesOpen({ open: true }),
+              RequestedClose: () => NewArticleDialogMsg.SetRulesOpen({ open: false }),
+            },
+          }),
         body:
           h.props.sites.length === 0
             ? h.div
@@ -878,13 +897,23 @@ export const NewArticleDialog = Html.component({
                       Picked: () => undefined,
                     },
                   }),
+              ),
 
+        actions:
+          h.props.sites.length === 0
+            ? Button(h, {
+                variant: "pill-ghost",
+                size: "pill-compact",
+                onPress: NewArticleDialogMsg.Closed(),
+              }).children(t("common.close"))
+            : h.div.class("flex items-center gap-1.5").children(
                 ComposerMediaPicker(h, {
                   key: "new-article-cover-picker",
                   props: {
                     open: model.mediaPickerOpen,
                     workspaceId: h.props.workspaceId,
                     mode: "single",
+                    triggerVariant: "icon",
                     selectedIds: model.coverId !== null ? [model.coverId] : [],
                     disabled: busy,
                   },
@@ -896,32 +925,6 @@ export const NewArticleDialog = Html.component({
                     Toggled: () => undefined,
                   },
                 }),
-              ),
-
-        actions:
-          h.props.sites.length === 0
-            ? Button(h, {
-                variant: "pill-ghost",
-                size: "pill-compact",
-                onPress: NewArticleDialogMsg.Closed(),
-              }).children(t("common.close"))
-            : h.div.class("flex items-center gap-1.5").children(
-                selectedSite !== undefined &&
-                  ComposerRulesPopover(h, {
-                    key: "new-article-rules-popover",
-                    props: {
-                      open: model.rulesOpen,
-                      triggerPlatform: selectedSite.platform,
-                      triggerText: rulesTriggerText,
-                      status: blogRulesStatus,
-                      heading: t("composer.rules.blogHeading"),
-                      items: blogRuleItems,
-                    },
-                    onEmit: {
-                      RequestedOpen: () => NewArticleDialogMsg.SetRulesOpen({ open: true }),
-                      RequestedClose: () => NewArticleDialogMsg.SetRulesOpen({ open: false }),
-                    },
-                  }),
                 Button(h, {
                   variant: "default",
                   size: "pill-compact",

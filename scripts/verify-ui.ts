@@ -56,6 +56,7 @@ type AssertContract = (label: string, ok: boolean, detail: string) => void;
 const DEFAULT_ROUTES: readonly RouteCheck[] = [
   { id: "home", path: "/north-studio", checkMobile: true },
   { id: "posts", path: "/north-studio/posts", checkMobile: true },
+  { id: "blogs", path: "/north-studio/blogs", checkMobile: true },
   { id: "connections", path: "/north-studio/channels", checkMobile: false },
   { id: "media", path: "/north-studio/media", checkMobile: false },
   { id: "inbox", path: "/north-studio/inbox", checkMobile: false },

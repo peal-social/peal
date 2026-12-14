@@ -486,14 +486,15 @@ describe("BlogsScreen live workflows", () => {
           yield* play.click(HtmlLocator.role("button", { name: "Clear selection" }));
           yield* play.expect(Locator.text("1 selected")).toHaveCount(0);
 
-          // Open Draft in SplitInspector -> expand to full-canvas document editor -> back -> edit -> Save draft -> Publish now
-          yield* play.click(HtmlLocator.role("button", { name: /Q1 architecture draft/u }));
-          yield* play
-            .expect(HtmlLocator.role("button", { name: "Open full editor" }))
-            .toHaveCount(1);
-          yield* play.click(HtmlLocator.role("button", { name: "Open full editor" }));
+          // Open simplified Details side panel first -> click "Open editor" -> opens fullscreen StudioDocumentShell -> back to list
+          yield* play.click(HtmlLocator.role("button", { name: "Details" }));
+          yield* play.expect(HtmlLocator.role("button", { name: "Open editor" })).toHaveCount(1);
+          yield* play.click(HtmlLocator.role("button", { name: "Open editor" }));
           yield* play.expect(HtmlLocator.role("button", { name: "Blogs" })).toHaveCount(1);
           yield* play.click(HtmlLocator.role("button", { name: "Blogs" }));
+
+          // Clicking a draft row directly opens fullscreen StudioDocumentShell -> edit -> Save draft -> Publish now -> back to list
+          yield* play.click(HtmlLocator.role("button", { name: /Q1 architecture draft/u }));
           yield* play.type(HtmlLocator.label("Title"), "Q1 architecture v2");
           yield* play.click(HtmlLocator.role("button", { name: "Save draft" }));
           expect(editedTitles).toContain("Q1 architecture v2");
@@ -502,19 +503,22 @@ describe("BlogsScreen live workflows", () => {
           expect(scheduledCalls.some((c) => c.articleId === draftId && c.when._tag === "Now")).toBe(
             true,
           );
+          yield* play.click(HtmlLocator.role("button", { name: "Blogs" }));
 
-          // Open Scheduled article -> Unschedule
+          // Open Scheduled article in fullscreen -> Unschedule -> back
           yield* play.click(HtmlLocator.role("button", { name: /Effect RPC streaming guide/u }));
           yield* play.click(HtmlLocator.role("button", { name: "Unschedule" }));
           expect(unscheduledIds).toEqual([scheduledId]);
+          yield* play.click(HtmlLocator.role("button", { name: "Blogs" }));
 
-          // Open Failed article -> failure banner visible -> Retry
+          // Open Failed article -> failure banner visible -> Retry -> back
           yield* play.click(HtmlLocator.role("button", { name: /Webhook delivery deep dive/u }));
           yield* play.expect(Locator.text("Delivery failed: unavailable")).toHaveCount(1);
           yield* play.click(HtmlLocator.role("button", { name: "Retry" }));
           expect(retriedIds).toEqual([failedId]);
+          yield* play.click(HtmlLocator.role("button", { name: "Blogs" }));
 
-          // Open Published article -> external link -> Edit live -> Update -> Unpublish -> Delete
+          // Open Published article -> external link -> Edit live -> Update -> Unpublish -> Delete (returns to list)
           yield* play.click(HtmlLocator.role("button", { name: /Winter release notes/u }));
           yield* play.expect(HtmlLocator.role("link", { name: "Open on site" })).toHaveAttributes({
             href: "https://north.example.com/winter-release-notes",
@@ -531,13 +535,14 @@ describe("BlogsScreen live workflows", () => {
           yield* play.click(HtmlLocator.role("button", { name: "Confirm delete" }));
           expect(deletedIds).toEqual([publishedId]);
 
-          // Create a new article via + New article modal
+          // Create a new article via + New article modal -> opens directly in fullscreen StudioDocumentShell
           yield* play.click(HtmlLocator.role("button", { name: "New article" }));
           yield* play.expect(HtmlLocator.role("heading", { name: "New article" })).toHaveCount(1);
           yield* play.type(HtmlLocator.label("Title"), "Spring launch post");
           yield* play.type(HtmlLocator.label("Body"), "Fresh draft from dialog.");
           yield* play.click(HtmlLocator.role("button", { name: "Save draft" }));
           expect(createdTitles).toEqual(["Spring launch post"]);
+          yield* play.expect(HtmlLocator.role("button", { name: "Blogs" })).toHaveCount(1);
         }).pipe(
           Effect.provide([
             TestHost.layer(),

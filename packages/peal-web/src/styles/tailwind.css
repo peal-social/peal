@@ -331,8 +331,8 @@
 }
 
 .peal-tiptap-document .peal-tiptap-surface .ProseMirror {
-  min-height: 380px;
-  padding: 0.5rem 0 4rem;
+  min-height: 112px;
+  padding: 0.35rem 0 1.25rem;
   line-height: 1.7;
 }
 

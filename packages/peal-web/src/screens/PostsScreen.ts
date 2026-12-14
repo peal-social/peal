@@ -82,6 +82,7 @@ import {
   statusOrder,
   titleOfRow,
 } from "#screens/post-components";
+import { PostDocumentEditor } from "#screens/posts/PostDocumentEditor";
 import {
   CalendarViewModeSchema,
   normalizeCalendarView,
@@ -214,6 +215,7 @@ const PostsScreenModel = Schema.Struct({
   insightsSlice: Schema.Literals(["status", "platform", "account"]),
   insightsSegment: Schema.Literals(["none", "platform", "status"]),
   inspectorOpen: Schema.Boolean,
+  documentPostId: Schema.NullOr(PostId),
   composerOpen: Schema.Boolean,
   composerSeq: Schema.Finite,
   composerDefaultScheduleAt: Schema.NullOr(Schema.String),
@@ -250,6 +252,9 @@ const PostsScreenMsg = UiSchema.TaggedEnum({
   ExpandedInsightsToAnalytics: {},
   ToggledInspector: {},
   ClosedInspector: {},
+  OpenedDocument: { postId: PostId },
+  ClosedDocument: {},
+  DeletedPostFromDocument: { postId: PostId },
   OpenedComposer: { defaultScheduleAt: Schema.optionalKey(Schema.NullOr(Schema.String)) },
   ClosedComposer: {},
   CreatedPost: { postId: PostId },
@@ -572,6 +577,7 @@ export const PostsScreen = Html.component({
     insightsSlice: "status",
     insightsSegment: "platform",
     inspectorOpen: false,
+    documentPostId: null,
     composerOpen: false,
     composerSeq: 0,
     composerDefaultScheduleAt: null,
@@ -642,6 +648,7 @@ export const PostsScreen = Html.component({
         $.model.activeId,
         {
           ...$.model,
+          documentPostId: null,
           activeTab: nextTab,
           calView: nextCalView,
           calDate: nextDate,
@@ -719,6 +726,25 @@ export const PostsScreen = Html.component({
         activeCalendarTitle: null,
       }).send(PostPreviewProvider, PostPreviewMessage.Cleared()),
 
+    OpenedDocument: ($, { postId }) =>
+      $.evolve({
+        documentPostId: postId,
+        activeId: postId,
+        inspectorOpen: false,
+        insightsOpen: false,
+        filterOpen: false,
+        displayOpen: false,
+      }),
+
+    ClosedDocument: ($) => $.evolve({ documentPostId: null }),
+
+    DeletedPostFromDocument: ($, { postId }) =>
+      $.evolve({
+        documentPostId: $.model.documentPostId === postId ? null : $.model.documentPostId,
+        activeId: $.model.activeId === postId ? null : $.model.activeId,
+        selectedIds: $.model.selectedIds.filter((id) => id !== postId),
+      }),
+
     OpenedComposer: ($, { defaultScheduleAt }) => {
       const step = $.evolve({
         composerOpen: true,
@@ -735,7 +761,15 @@ export const PostsScreen = Html.component({
     ClosedComposer: ($) => $.evolve({ composerOpen: false, composerDefaultScheduleAt: null }),
 
     CreatedPost: ($, { postId }) =>
-      $.evolve({ activeId: postId, activeCalendarTitle: null, errorBanner: null }),
+      $.evolve({
+        activeId: postId,
+        documentPostId: postId,
+        composerOpen: false,
+        inspectorOpen: false,
+        insightsOpen: false,
+        activeCalendarTitle: null,
+        errorBanner: null,
+      }),
 
     ToggledFilterValue: ($, { facet, value }) => {
       const { rows, roster } = extractRowsAndRoster($.queries);
@@ -878,7 +912,8 @@ export const PostsScreen = Html.component({
       $.evolve({
         activeId: postId,
         activeCalendarTitle: title,
-        inspectorOpen: true,
+        documentPostId: postId,
+        inspectorOpen: false,
         insightsOpen: false,
         filterOpen: false,
         displayOpen: false,
@@ -930,10 +965,12 @@ export const PostsScreen = Html.component({
     ActivatedRow: ($, { id }) => {
       const { rows } = extractRowsAndRoster($.queries);
       const row = rows.find((item) => item.postId === id) ?? null;
+      const decodedId = Schema.decodeOption(PostId)(id);
       const base = $.evolve({
         activeId: id,
         activeCalendarTitle: null,
-        inspectorOpen: true,
+        documentPostId: Option.isSome(decodedId) ? decodedId.value : $.model.documentPostId,
+        inspectorOpen: false,
         insightsOpen: false,
       });
       return row === null
@@ -1230,6 +1267,13 @@ export const PostsScreen = Html.component({
   subscriptions: ({ model }) => {
     if (model.composerOpen) {
       return [];
+    }
+    if (model.documentPostId !== null) {
+      return [
+        HtmlSubscription.shortcuts([{ key: "Escape", message: PostsScreenMsg.ClosedDocument() }], {
+          preventDefault: true,
+        }),
+      ];
     }
     let escapeMessage: typeof PostsScreenMsg.Type | null = null;
     if (!model.filterOpen && !model.displayOpen) {
@@ -1642,6 +1686,7 @@ export const PostsScreen = Html.component({
                 )?.action ?? null,
             },
             onEmit: {
+              RequestedOpenEditor: ({ postId }) => PostsScreenMsg.OpenedDocument({ postId }),
               RequestedApprove: ({ postId, requestId, subjectHash }) =>
                 PostsScreenMsg.InspectorRequestedApprove({
                   postId,
@@ -1700,6 +1745,63 @@ export const PostsScreen = Html.component({
       ? []
       : postSorts.map((s) => ({ id: s.id, label: s.label }));
     const visiblePropertyOptions = isCalendarLayout ? [] : propertyOptions;
+
+    if (model.documentPostId !== null) {
+      return h.div.class("flex min-h-0 flex-1 flex-col overflow-hidden").children(
+        h.reads.compose === true &&
+          ComposeAutoOpener(h, {
+            key: "posts-compose-auto-opener",
+            onEmit: {
+              Triggered: () => PostsScreenMsg.OpenedComposer({}),
+            },
+          }),
+        UrlSearchSync(h, {
+          key: `posts-url-sync-${urlSearchKey}`,
+          props: {
+            view: h.props.initialView ?? null,
+            layout: h.props.initialLayout ?? null,
+            calView: h.props.initialCalView ?? null,
+            date: h.props.initialDate ?? null,
+            filter: h.props.initialFilter ?? null,
+          },
+          onEmit: {
+            Changed: ({ view, layout, calView, date, filter }) =>
+              PostsScreenMsg.SyncedExternalSearch({ view, layout, calView, date, filter }),
+          },
+        }),
+        PostDocumentEditor(h, {
+          key: `post-document-${model.documentPostId}`,
+          props: {
+            workspaceId: h.props.workspaceId,
+            postId: model.documentPostId,
+            channels: [...activeChannels],
+            roster: rosterSummaries,
+          },
+          onEmit: {
+            RequestedBack: () => PostsScreenMsg.ClosedDocument(),
+            Deleted: ({ postId }) => PostsScreenMsg.DeletedPostFromDocument({ postId }),
+            DomainDenied: ({ tag }) => PostsScreenMsg.DetectedDenial({ tag }),
+          },
+        }),
+        QuickPostDialog(h, {
+          key: `posts-quick-composer-${model.composerSeq}`,
+          props: {
+            open: model.composerOpen,
+            workspaceId: h.props.workspaceId,
+            channels: [...activeChannels],
+            openSeq: model.composerSeq,
+            ...(model.composerDefaultScheduleAt === null
+              ? {}
+              : { defaultScheduleAt: model.composerDefaultScheduleAt }),
+          },
+          onEmit: {
+            RequestedClose: () => PostsScreenMsg.ClosedComposer(),
+            CreatedPost: ({ postId }) => PostsScreenMsg.CreatedPost({ postId }),
+            DomainDenied: ({ tag }) => PostsScreenMsg.DetectedDenial({ tag }),
+          },
+        }),
+      );
+    }
 
     return h.div.class("flex min-h-0 flex-1 flex-col").children(
       h.reads.compose === true &&

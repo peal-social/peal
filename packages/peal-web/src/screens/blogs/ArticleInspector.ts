@@ -6,9 +6,7 @@ import * as Schema from "effect/Schema";
 import { Command, UiSchema, type View } from "effect/ui";
 import { Html } from "effect/ui/html";
 import {
-  ArrowLeft,
   CalendarClock,
-  ChevronRight,
   ExternalLink,
   Maximize2,
   Pencil,
@@ -22,6 +20,7 @@ import type { Block, Body } from "peal-domain-blogs/Article/Body";
 import { SiteStatus } from "peal-domain-blogs/Article/Content";
 import { rulesOf } from "peal-domain-blogs/Article/SiteRules";
 import type { Written } from "peal-domain-blogs/Article/State";
+import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { AuthMessage, AuthProvider } from "#auth/AuthProvider";
 import {
@@ -31,8 +30,12 @@ import {
   EMPTY_ARTICLE_BODY,
   encodeArticleBodyJson,
 } from "#editor/body-codec";
+import { evaluateBlogGuidance } from "#editor/composer-rules";
+import { ComposerMediaPicker, ComposerMediaStrip } from "#editor/ComposerMediaPicker";
+import { ComposerPillPicker } from "#editor/ComposerPillPicker";
 import { LazyRichEditor } from "#editor/lazy";
 import { ScheduleDateTimePicker } from "#editor/ScheduleDateTimePicker";
+import { StudioDocumentShell } from "#editor/StudioDocumentShell";
 import { PlatformLogo } from "#lib/brand-logos";
 import { cn } from "#lib/cn";
 import { t } from "#lib/i18n";
@@ -47,8 +50,7 @@ import {
 import { Alert } from "#ui/alert";
 import { Badge } from "#ui/badge";
 import { Button, buttonVariants } from "#ui/button";
-import { Input } from "#ui/input";
-import { Select, SelectItem, SelectPopup, SelectPositioner, SelectTrigger } from "#ui/select";
+import { Separator } from "#ui/separator";
 import { Textarea } from "#ui/textarea";
 import { ToastProvider, toastError, toastSuccess } from "#ui/toast";
 import {
@@ -59,11 +61,26 @@ import {
   formatFullArticleDate,
   formatTermList,
   localBlogTimeZone,
-  parseTermList,
 } from "./shared.ts";
 
 const isSiteStatus = Schema.is(SiteStatus);
 const emptyBodyJson = encodeArticleBodyJson(EMPTY_ARTICLE_BODY);
+
+const SUGGESTED_TAGS: ReadonlyArray<string> = [
+  "engineering",
+  "release",
+  "changelog",
+  "product",
+  "tutorial",
+  "design",
+];
+
+const SUGGESTED_CATEGORIES: ReadonlyArray<string> = [
+  "Product",
+  "Engineering",
+  "Changelog",
+  "Playbooks",
+];
 
 const ArticleLayoutSchema = Schema.Literals(["inspector", "document"]);
 
@@ -83,13 +100,18 @@ const PendingScheduleSchema = Schema.NullOr(
 
 const ArticleInspectorModel = Schema.Struct({
   hydratedRevision: Schema.NullOr(Schema.String),
+  propertiesOpen: Schema.Boolean,
   title: Schema.String,
   excerpt: Schema.String,
   bodyJson: Schema.String,
-  tagsRaw: Schema.String,
-  categoriesRaw: Schema.String,
+  tags: Schema.Array(Schema.String),
+  categories: Schema.Array(Schema.String),
+  coverId: Schema.NullOr(MediaAssetId),
   siteStatus: SiteStatus,
-  siteStatusSelectOpen: Schema.Boolean,
+  deliveryPickerOpen: Schema.Boolean,
+  tagsPickerOpen: Schema.Boolean,
+  categoriesPickerOpen: Schema.Boolean,
+  mediaPickerOpen: Schema.Boolean,
   editingLive: Schema.Boolean,
   scheduleOpen: Schema.Boolean,
   schedulePickerOpen: Schema.Boolean,
@@ -106,17 +128,26 @@ const ArticleInspectorMsg = UiSchema.TaggedEnum({
     title: Schema.String,
     excerpt: Schema.String,
     bodyJson: Schema.String,
-    tagsRaw: Schema.String,
-    categoriesRaw: Schema.String,
+    tags: Schema.Array(Schema.String),
+    categories: Schema.Array(Schema.String),
+    coverId: Schema.NullOr(MediaAssetId),
     siteStatus: SiteStatus,
   },
+  ToggledProperties: {},
   ChangedTitle: { value: Schema.String },
   ChangedExcerpt: { value: Schema.String },
   ChangedBodyJson: { value: Schema.String },
-  ChangedTags: { value: Schema.String },
-  ChangedCategories: { value: Schema.String },
-  SetSiteStatusSelectOpen: { open: Schema.Boolean },
+  SetDeliveryPickerOpen: { open: Schema.Boolean },
   ChangedSiteStatus: { value: SiteStatus },
+  SetTagsPickerOpen: { open: Schema.Boolean },
+  ToggledTag: { tag: Schema.String },
+  AddedTag: { tag: Schema.String },
+  SetCategoriesPickerOpen: { open: Schema.Boolean },
+  ToggledCategory: { category: Schema.String },
+  AddedCategory: { category: Schema.String },
+  SetMediaPickerOpen: { open: Schema.Boolean },
+  PickedCover: { assetId: MediaAssetId },
+  ClearedCover: {},
   ToggledEditLive: { open: Schema.Boolean },
   ToggledSchedule: { open: Schema.Boolean },
   SetSchedulePickerOpen: { open: Schema.Boolean },
@@ -154,6 +185,17 @@ const defaultScheduleInput = (): string => {
   const parts = DateTime.toParts(DateTime.makeZonedUnsafe(future));
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${parts.year}-${pad(parts.month)}-${pad(parts.day)}T${pad(parts.hour)}:00`;
+};
+
+const toggleTerm = (list: ReadonlyArray<string>, term: string): Array<string> =>
+  list.includes(term) ? list.filter((item) => item !== term) : [...list, term];
+
+const addUniqueTerm = (list: ReadonlyArray<string>, term: string): Array<string> => {
+  const clean = term.trim();
+  if (clean === "" || list.some((item) => item.toLowerCase() === clean.toLowerCase())) {
+    return [...list];
+  }
+  return [...list, clean];
 };
 
 const matchInspectorCommand = <R, A, E>(
@@ -265,9 +307,11 @@ const statusOfWritten = (written: Written) =>
   });
 
 /**
- * Reusable Blogs article editor & details component mounted either inside
- * `SplitInspector` (`layout: "inspector"`) or as a calm full-canvas document
- * studio (`layout: "document"`). Powered by the shared lazy `RichEditor`.
+ * Reusable Blogs article studio & simplified list inspector:
+ * - `layout: "document"`: Fullscreen calm studio built on `StudioDocumentShell`
+ *   with borderless TipTap editor on the left and open Properties rail on the right.
+ * - `layout: "inspector"`: Simplified summary panel for the Blogs list Details drawer
+ *   with quick metadata, clamped preview, and a direct `"Open editor"` action.
  */
 export const ArticleInspector = Html.component({
   name: "ArticleInspector",
@@ -297,8 +341,9 @@ export const ArticleInspector = Html.component({
           title: state.content.title,
           excerpt: state.content.excerpt ?? "",
           bodyJson: encodeArticleBodyJson(state.content.body),
-          tagsRaw: formatTermList(state.content.tags),
-          categoriesRaw: formatTermList(state.content.categories),
+          tags: [...state.content.tags],
+          categories: [...state.content.categories],
+          coverId: state.content.coverId,
           siteStatus: state.content.siteStatus,
         });
       },
@@ -307,13 +352,18 @@ export const ArticleInspector = Html.component({
 }).make({
   init: () => ({
     hydratedRevision: null,
+    propertiesOpen: true,
     title: "",
     excerpt: "",
     bodyJson: emptyBodyJson,
-    tagsRaw: "",
-    categoriesRaw: "",
-    siteStatus: "publish" as const,
-    siteStatusSelectOpen: false,
+    tags: [],
+    categories: [],
+    coverId: null,
+    siteStatus: "draft" as const,
+    deliveryPickerOpen: false,
+    tagsPickerOpen: false,
+    categoriesPickerOpen: false,
+    mediaPickerOpen: false,
     editingLive: false,
     scheduleOpen: false,
     schedulePickerOpen: false,
@@ -332,8 +382,9 @@ export const ArticleInspector = Html.component({
             title: payload.title,
             excerpt: payload.excerpt,
             bodyJson: payload.bodyJson,
-            tagsRaw: payload.tagsRaw,
-            categoriesRaw: payload.categoriesRaw,
+            tags: [...payload.tags],
+            categories: [...payload.categories],
+            coverId: payload.coverId,
             siteStatus: payload.siteStatus,
             editingLive: false,
             scheduleOpen: false,
@@ -342,20 +393,89 @@ export const ArticleInspector = Html.component({
             error: null,
           }),
 
+    ToggledProperties: ($) => $.evolve({ propertiesOpen: (open) => !open }),
+
     ChangedTitle: ($, { value }) => $.evolve({ title: value, error: null }),
 
     ChangedExcerpt: ($, { value }) => $.evolve({ excerpt: value, error: null }),
 
     ChangedBodyJson: ($, { value }) => $.evolve({ bodyJson: value, error: null }),
 
-    ChangedTags: ($, { value }) => $.evolve({ tagsRaw: value, error: null }),
-
-    ChangedCategories: ($, { value }) => $.evolve({ categoriesRaw: value, error: null }),
-
-    SetSiteStatusSelectOpen: ($, { open }) => $.evolve({ siteStatusSelectOpen: open }),
+    SetDeliveryPickerOpen: ($, { open }) =>
+      $.evolve({
+        deliveryPickerOpen: open,
+        ...(open
+          ? {
+              tagsPickerOpen: false,
+              categoriesPickerOpen: false,
+              mediaPickerOpen: false,
+              schedulePickerOpen: false,
+            }
+          : {}),
+      }),
 
     ChangedSiteStatus: ($, { value }) =>
-      $.evolve({ siteStatus: value, siteStatusSelectOpen: false, error: null }),
+      $.evolve({
+        siteStatus: value,
+        deliveryPickerOpen: false,
+        scheduleOpen: value === "future",
+        error: null,
+      }),
+
+    SetTagsPickerOpen: ($, { open }) =>
+      $.evolve({
+        tagsPickerOpen: open,
+        ...(open
+          ? {
+              deliveryPickerOpen: false,
+              categoriesPickerOpen: false,
+              mediaPickerOpen: false,
+              schedulePickerOpen: false,
+            }
+          : {}),
+      }),
+
+    ToggledTag: ($, { tag }) =>
+      $.evolve({ tags: (current) => toggleTerm(current, tag), error: null }),
+
+    AddedTag: ($, { tag }) =>
+      $.evolve({ tags: (current) => addUniqueTerm(current, tag), error: null }),
+
+    SetCategoriesPickerOpen: ($, { open }) =>
+      $.evolve({
+        categoriesPickerOpen: open,
+        ...(open
+          ? {
+              deliveryPickerOpen: false,
+              tagsPickerOpen: false,
+              mediaPickerOpen: false,
+              schedulePickerOpen: false,
+            }
+          : {}),
+      }),
+
+    ToggledCategory: ($, { category }) =>
+      $.evolve({ categories: (current) => toggleTerm(current, category), error: null }),
+
+    AddedCategory: ($, { category }) =>
+      $.evolve({ categories: (current) => addUniqueTerm(current, category), error: null }),
+
+    SetMediaPickerOpen: ($, { open }) =>
+      $.evolve({
+        mediaPickerOpen: open,
+        ...(open
+          ? {
+              deliveryPickerOpen: false,
+              tagsPickerOpen: false,
+              categoriesPickerOpen: false,
+              schedulePickerOpen: false,
+            }
+          : {}),
+      }),
+
+    PickedCover: ($, { assetId }) => $.evolve({ coverId: assetId, mediaPickerOpen: false }),
+
+    ClearedCover: ($) => $.evolve({ coverId: null, mediaPickerOpen: false }),
 
     ToggledEditLive: ($, { open }) => $.evolve({ editingLive: open, error: null }),
 
@@ -368,7 +488,18 @@ export const ArticleInspector = Html.component({
         error: null,
       }),
 
-    SetSchedulePickerOpen: ($, { open }) => $.evolve({ schedulePickerOpen: open }),
+    SetSchedulePickerOpen: ($, { open }) =>
+      $.evolve({
+        schedulePickerOpen: open,
+        ...(open
+          ? {
+              deliveryPickerOpen: false,
+              tagsPickerOpen: false,
+              categoriesPickerOpen: false,
+              mediaPickerOpen: false,
+            }
+          : {}),
+      }),
 
     ChangedScheduleInput: ($, { value }) => $.evolve({ scheduleInput: value, error: null }),
 
@@ -389,8 +520,9 @@ export const ArticleInspector = Html.component({
         title: $.model.title,
         excerpt: $.model.excerpt,
         body: decodeArticleBodyJson($.model.bodyJson),
-        tagsRaw: $.model.tagsRaw,
-        categoriesRaw: $.model.categoriesRaw,
+        tagsRaw: formatTermList($.model.tags),
+        categoriesRaw: formatTermList($.model.categories),
+        coverId: $.model.coverId,
         siteStatus: $.model.siteStatus,
         platform: state.platform,
       });
@@ -412,8 +544,9 @@ export const ArticleInspector = Html.component({
         title: $.model.title,
         excerpt: $.model.excerpt,
         body: decodeArticleBodyJson($.model.bodyJson),
-        tagsRaw: $.model.tagsRaw,
-        categoriesRaw: $.model.categoriesRaw,
+        tagsRaw: formatTermList($.model.tags),
+        categoriesRaw: formatTermList($.model.categories),
+        coverId: $.model.coverId,
         siteStatus: $.model.siteStatus,
         platform: state.platform,
       });
@@ -445,8 +578,9 @@ export const ArticleInspector = Html.component({
         title: $.model.title,
         excerpt: $.model.excerpt,
         body: decodeArticleBodyJson($.model.bodyJson),
-        tagsRaw: $.model.tagsRaw,
-        categoriesRaw: $.model.categoriesRaw,
+        tagsRaw: formatTermList($.model.tags),
+        categoriesRaw: formatTermList($.model.categories),
+        coverId: $.model.coverId,
         siteStatus: $.model.siteStatus,
         platform: state.platform,
       });
@@ -516,8 +650,9 @@ export const ArticleInspector = Html.component({
         title: $.model.title,
         excerpt: $.model.excerpt,
         body: decodeArticleBodyJson($.model.bodyJson),
-        tagsRaw: $.model.tagsRaw,
-        categoriesRaw: $.model.categoriesRaw,
+        tagsRaw: formatTermList($.model.tags),
+        categoriesRaw: formatTermList($.model.categories),
+        coverId: $.model.coverId,
         siteStatus: state.content.siteStatus,
         platform: state.platform,
       });
@@ -618,17 +753,51 @@ export const ArticleInspector = Html.component({
     const state = snap === undefined ? undefined : Option.getOrUndefined(snap.state);
 
     if (loading) {
-      return h.div
-        .class(cn("flex flex-col gap-3 p-4", isDocument && "mx-auto w-full max-w-[740px] py-12"))
+      const skeleton = h.div
+        .class("flex flex-col gap-3 p-4")
         .children(
           h.div.class("h-4 w-32 animate-pulse rounded bg-surface-control/70"),
           h.div.class("h-9 w-full animate-pulse rounded bg-surface-control/50"),
           h.div.class("h-36 w-full animate-pulse rounded bg-surface-control/40"),
         );
+      if (!isDocument) {
+        return skeleton;
+      }
+      return StudioDocumentShell(h, {
+        key: `blog-studio-${h.props.articleId}`,
+        props: {
+          backLabel: t("blogs.title"),
+          title: t("blogs.untitled"),
+          propertiesOpen: false,
+        },
+        onEmit: {
+          RequestedBack: () => ArticleInspectorMsg.RequestedCloseDocument(),
+          ToggledProperties: () => undefined,
+        },
+        slots: { canvas: skeleton },
+      });
     }
 
     if (state === undefined || state._tag !== "Created") {
-      return h.p.class("m-0 p-4 text-xs text-ink-tertiary").children(t("blogs.inspector.missing"));
+      const missing = h.p
+        .class("m-0 p-4 text-xs text-ink-tertiary")
+        .children(t("blogs.inspector.missing"));
+      if (!isDocument) {
+        return missing;
+      }
+      return StudioDocumentShell(h, {
+        key: `blog-studio-${h.props.articleId}`,
+        props: {
+          backLabel: t("blogs.title"),
+          title: t("blogs.untitled"),
+          propertiesOpen: false,
+        },
+        onEmit: {
+          RequestedBack: () => ArticleInspectorMsg.RequestedCloseDocument(),
+          ToggledProperties: () => undefined,
+        },
+        slots: { canvas: missing },
+      });
     }
 
     const status = statusOfWritten(state);
@@ -641,596 +810,709 @@ export const ArticleInspector = Html.component({
     const isEditing = canEditDraft || (isPublished && !isUnpublished && model.editingLive);
     const busy = model.busyAction !== null;
 
-    const siteStatusItems = [
-      { value: "publish", label: t("blogs.inspector.siteStatus.publish") },
-      { value: "draft", label: t("blogs.inspector.siteStatus.draft") },
-      ...(rules.takesFuture
-        ? [{ value: "future", label: t("blogs.inspector.siteStatus.future") }]
-        : []),
-    ];
-
-    const parsedTags = parseTermList(model.tagsRaw);
-    const parsedCategories = parseTermList(model.categoriesRaw);
     const decodedBody = decodeArticleBodyJson(model.bodyJson);
     const wordCount = articleBodyWordCount(decodedBody);
     const wordsLabel =
       wordCount === 1 ? t("composer.wordOne") : t("composer.wordCount", { count: wordCount });
 
-    const actionBar = h.div
-      .class(
-        "flex flex-wrap items-center justify-between gap-2 border-t-[0.5px] border-hairline pt-3",
-      )
-      .children(
-        h.div.class("flex flex-wrap items-center gap-1.5").children(
-          canEditDraft &&
-            Button(h, {
-              variant: "secondary",
-              size: "sm",
-              loading: model.busyAction === "save",
-              props: { disabled: busy },
-              onPress: ArticleInspectorMsg.SavedDraft(),
-            })
-              .key("act-save")
-              .children(t("blogs.action.save")),
-          canEditDraft &&
-            Button(h, {
-              variant: "default",
-              size: "sm",
-              loading: model.busyAction === "publish",
-              props: { disabled: busy },
-              onPress: ArticleInspectorMsg.PublishedNow(),
-            })
-              .key("act-publish")
-              .children(icon(h, Send, { class: "size-3" }), t("blogs.action.publishNow")),
-          canEditDraft &&
-            Button(h, {
-              variant: model.scheduleOpen ? "pill-active" : "secondary",
-              size: "sm",
-              props: { disabled: busy },
-              onPress: ArticleInspectorMsg.ToggledSchedule({ open: !model.scheduleOpen }),
-            })
-              .key("act-schedule")
-              .children(icon(h, CalendarClock, { class: "size-3" }), t("blogs.action.schedule")),
-          status === "scheduled" &&
-            Button(h, {
-              variant: "secondary",
-              size: "sm",
-              loading: model.busyAction === "unschedule",
-              props: { disabled: busy },
-              onPress: ArticleInspectorMsg.Unscheduled(),
-            })
-              .key("act-unschedule")
-              .children(icon(h, Undo2, { class: "size-3" }), t("blogs.action.unschedule")),
-          (status === "failed" || status === "unconfirmed") &&
-            Button(h, {
-              variant: "default",
-              size: "sm",
-              loading: model.busyAction === "retry",
-              props: { disabled: busy },
-              onPress: ArticleInspectorMsg.Retried(),
-            })
-              .key("act-retry")
-              .children(icon(h, RefreshCw, { class: "size-3" }), t("blogs.action.retry")),
-          isPublished &&
-            !isUnpublished &&
-            !model.editingLive &&
-            Button(h, {
-              variant: "secondary",
-              size: "sm",
-              props: { disabled: busy || changeInFlight },
-              onPress: ArticleInspectorMsg.ToggledEditLive({ open: true }),
-            })
-              .key("act-edit-live")
-              .children(icon(h, Pencil, { class: "size-3" }), t("blogs.inspector.editLive")),
-          isPublished &&
-            !isUnpublished &&
-            model.editingLive &&
-            Button(h, {
-              variant: "default",
-              size: "sm",
-              loading: model.busyAction === "update",
-              props: { disabled: busy },
-              onPress: ArticleInspectorMsg.SubmittedLiveUpdate(),
-            })
-              .key("act-update-live")
-              .children(t("blogs.action.updateOnSite")),
-          isPublished &&
-            !isUnpublished &&
-            model.editingLive &&
-            Button(h, {
-              variant: "ghost",
-              size: "sm",
-              props: { disabled: busy },
-              onPress: ArticleInspectorMsg.ToggledEditLive({ open: false }),
-            })
-              .key("act-cancel-live")
-              .children(t("blogs.inspector.cancelEdit")),
-          isPublished &&
-            !isUnpublished &&
-            !model.editingLive &&
-            Button(h, {
-              variant: "ghost",
-              size: "sm",
-              loading: model.busyAction === "unpublish",
-              props: { disabled: busy || changeInFlight },
-              onPress: ArticleInspectorMsg.Unpublished(),
-            })
-              .key("act-unpublish")
-              .children(t("blogs.action.unpublish")),
-        ),
-
-        status !== "publishing" &&
-          (model.confirmDelete
-            ? h.div
-                .key("delete-confirm-group")
-                .class("flex items-center gap-1")
-                .children(
-                  Button(h, {
-                    variant: "destructive",
-                    size: "sm",
-                    loading: model.busyAction === "delete",
-                    props: { disabled: busy },
-                    onPress: ArticleInspectorMsg.Deleted(),
-                  }).children(t("blogs.action.confirmDelete")),
-                  Button(h, {
-                    variant: "ghost",
-                    size: "sm",
-                    props: { disabled: busy },
-                    onPress: ArticleInspectorMsg.ToggledConfirmDelete({ open: false }),
-                  }).children(t("common.cancel")),
-                )
-            : Button(h, {
-                variant: "ghost",
-                size: "sm",
-                props: { disabled: busy },
-                onPress: ArticleInspectorMsg.ToggledConfirmDelete({ open: true }),
-                class: "text-danger-text hover:text-danger-text",
-              })
-                .key("act-delete")
-                .children(icon(h, Trash2, { class: "size-3" }), t("blogs.action.delete"))),
-      );
-
-    const bodyContent = h.div
-      .class(
-        cn(
-          "flex flex-col gap-4",
-          isDocument ? "tablet:px-10 mx-auto w-full max-w-[740px] px-6 py-8" : "p-4",
-        ),
-      )
-      .children(
-        // Site + status metadata header
-        h.div.class("flex flex-wrap items-center justify-between gap-2").children(
+    // --- Simplified Details side panel (list glance, zero cramped form clutter) ---
+    if (!isDocument) {
+      const previewSnippet =
+        (state.content.excerpt ?? "").trim() || articleBodyPlainText(state.content.body).trim();
+      return h.div.class("flex flex-col gap-3.5 text-[13px]").children(
+        h.div.class("flex items-center justify-between gap-2").children(
           h.div
-            .class("flex min-w-0 items-center gap-2")
+            .class("flex flex-wrap items-center gap-1.5")
             .children(
-              PlatformLogo(h, state.platform, { class: "size-3.5 shrink-0" }),
-              h.span
-                .class("truncate text-xs font-medium text-ink-primary")
-                .children(h.props.siteLabel),
-              h.span
-                .class("text-[11px] text-ink-tertiary")
-                .children(`· ${platformMeta[state.platform].label}`),
-              h.span
-                .class("text-[11px] text-ink-tertiary tabular-nums")
-                .children(`· ${wordsLabel}`),
-            ),
-          !isDocument &&
-            h.div.class("flex items-center gap-1.5").children(
               Badge(h, { variant: statusInfo.badgeVariant }).children(t(statusInfo.labelKey)),
               isUnpublished &&
                 Badge(h, { variant: "neutral" })
                   .key("unpublished-badge")
                   .children(t("blogs.status.unpublished")),
+            ),
+          Button(h, {
+            variant: "pill",
+            size: "pill-compact",
+            onPress: ArticleInspectorMsg.RequestedExpandDocument(),
+          })
+            .key("open-full-document-btn")
+            .children(icon(h, Maximize2, { class: "size-3" }), t("composer.studio.openEditor")),
+        ),
+
+        h.div
+          .class("flex flex-col gap-1")
+          .children(
+            h.h3
+              .class("m-0 text-[14px] font-semibold leading-snug text-ink-primary")
+              .children(state.content.title.trim() || t("blogs.untitled")),
+            previewSnippet !== "" &&
+              h.p
+                .class("m-0 line-clamp-4 text-[13px] leading-relaxed text-ink-secondary")
+                .children(previewSnippet),
+          ),
+
+        Separator(h),
+
+        h.dl
+          .class("m-0 grid grid-cols-[84px_minmax(0,1fr)] gap-y-2 text-xs")
+          .children(
+            h.dt.class("text-ink-tertiary").children(t("blogs.inspector.field.site")),
+            h.dd
+              .class("m-0 flex min-w-0 items-center gap-1.5 text-ink-primary")
+              .children(
+                PlatformLogo(h, state.platform, { class: "size-3 shrink-0" }),
+                h.span.class("truncate").children(h.props.siteLabel),
+              ),
+            h.dt.class("text-ink-tertiary").children(t("blogs.inspector.field.body")),
+            h.dd.class("m-0 text-ink-secondary tabular-nums").children(wordsLabel),
+            state.status._tag === "Scheduled" &&
+              h.dt.class("text-ink-tertiary").children(t("posts.inspector.scheduled")),
+            state.status._tag === "Scheduled" &&
+              h.dd
+                .class("m-0 text-ink-primary tabular-nums")
+                .children(formatFullArticleDate(state.status.sendAt)),
+            isPublished && h.dt.class("text-ink-tertiary").children(t("blogs.status.published")),
+            isPublished &&
+              h.dd
+                .class("m-0 text-ink-primary tabular-nums")
+                .children(formatFullArticleDate(state.status.publishedAt)),
+            state.content.tags.length > 0 &&
+              h.dt.class("text-ink-tertiary").children(t("blogs.inspector.field.tags")),
+            state.content.tags.length > 0 &&
+              h.dd
+                .class("m-0 flex min-w-0 flex-wrap gap-1")
+                .children(
+                  ...state.content.tags.map((tag, idx) =>
+                    Badge(h, { variant: "neutral" }).key(`side-tag-${idx}`).children(`#${tag}`),
+                  ),
+                ),
+          ),
+
+        ((isPublished && state.status.permalink !== null) ||
+          status === "scheduled" ||
+          status === "failed") &&
+          h.div
+            .class("flex flex-wrap items-center gap-1.5 border-t-[0.5px] border-hairline pt-3")
+            .children(
               isPublished &&
                 state.status.permalink !== null &&
                 h.a
-                  .key("permalink-link")
+                  .key("side-permalink")
                   .attrs({
                     href: state.status.permalink,
                     target: "_blank",
                     rel: "noopener noreferrer",
                   })
-                  .class(buttonVariants({ variant: "ghost", size: "sm" }))
+                  .class(buttonVariants({ variant: "secondary", size: "sm" }))
                   .children(
                     t("blogs.inspector.openOnSite"),
                     icon(h, ExternalLink, { class: "size-3" }),
                   ),
-              Button(h, {
-                variant: "pill-ghost",
-                size: "icon-xs",
-                onPress: ArticleInspectorMsg.RequestedExpandDocument(),
-              })
-                .key("open-full-document-btn")
-                .attrs({
-                  "aria-label": t("blogs.inspector.openDocument"),
-                  title: t("blogs.inspector.openDocument"),
-                })
-                .children(icon(h, Maximize2, { class: "size-3.5" })),
+              status === "scheduled" &&
+                Button(h, {
+                  variant: "secondary",
+                  size: "sm",
+                  loading: model.busyAction === "unschedule",
+                  props: { disabled: busy },
+                  onPress: ArticleInspectorMsg.Unscheduled(),
+                }).children(icon(h, Undo2, { class: "size-3" }), t("blogs.action.unschedule")),
+              status === "failed" &&
+                Button(h, {
+                  variant: "default",
+                  size: "sm",
+                  loading: model.busyAction === "retry",
+                  props: { disabled: busy },
+                  onPress: ArticleInspectorMsg.Retried(),
+                }).children(icon(h, RefreshCw, { class: "size-3" }), t("blogs.action.retry")),
             ),
-        ),
-
-        // Error / failure / in-flight banners
-        model.error !== null &&
-          Alert(h, { variant: "danger" }).key("blog-error-alert").children(model.error),
-
-        state.status._tag === "Failed" &&
-          Alert(h, { variant: "danger" })
-            .key("blog-failed-alert")
-            .children(t("blogs.inspector.failedBanner", { reason: state.status.reason })),
-
-        state.status._tag === "Unconfirmed" &&
-          Alert(h, { variant: "warning" })
-            .key("blog-unconfirmed-alert")
-            .children(t("blogs.inspector.unconfirmedBanner", { reason: state.status.reason })),
-
-        changeInFlight &&
-          Alert(h, { variant: "info" })
-            .key("blog-change-alert")
-            .children(
-              state.change?._tag === "Unpublish"
-                ? t("blogs.inspector.unpublishInFlight")
-                : t("blogs.inspector.changeInFlight"),
-            ),
-
-        // Lifecycle timestamps
-        state.status._tag === "Scheduled" &&
-          h.p
-            .key("blog-sched-time")
-            .class("m-0 text-[11px] text-ink-tertiary")
-            .children(
-              t("blogs.inspector.scheduledFor", {
-                time: formatFullArticleDate(state.status.sendAt),
-              }),
-            ),
-
-        isPublished &&
-          h.div
-            .key("blog-pub-times")
-            .class("flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-ink-tertiary")
-            .children(
-              h.span.children(
-                t("blogs.inspector.publishedAt", {
-                  time: formatFullArticleDate(state.status.publishedAt),
-                }),
-              ),
-              state.status.updatedAt !== null &&
-                h.span.key("blog-upd-time").children(
-                  t("blogs.inspector.updatedAt", {
-                    time: formatFullArticleDate(state.status.updatedAt),
-                  }),
-                ),
-              state.status.unpublishedAt !== null &&
-                h.span.key("blog-unpub-time").children(
-                  t("blogs.inspector.unpublishedAt", {
-                    time: formatFullArticleDate(state.status.unpublishedAt),
-                  }),
-                ),
-            ),
-
-        // WYSIWYG Rich Editor vs Read-only body
-        isEditing
-          ? h.div
-              .key("blog-editor-form")
-              .class("flex flex-col gap-3")
-              .children(
-                // Borderless auto-wrapping title + subtle site rule counter
-                h.div.class("flex items-start gap-2").children(
-                  Textarea(h, {
-                    variant: "embedded",
-                    value: model.title,
-                    rows: 1,
-                    disabled: busy,
-                    placeholder: t("blogs.inspector.field.titlePlaceholder"),
-                    label: t("blogs.inspector.field.title"),
-                    onUpdate: ({ value }) =>
-                      ArticleInspectorMsg.ChangedTitle({
-                        value: value.replaceAll(/[\r\n]+/gu, " "),
-                      }),
-                    class: cn(
-                      "min-h-0 flex-1 resize-none border-0 bg-transparent px-0 py-0.5 font-semibold " +
-                        "text-ink-primary placeholder:text-ink-tertiary tracking-tight shadow-none " +
-                        "[field-sizing:content] focus-visible:border-0 focus-visible:outline-none",
-                      isDocument ? "text-[26px] leading-[34px]" : "text-[17px] leading-[24px]",
-                    ),
-                  }).attrs({
-                    id: "blog-inspector-title",
-                    name: "title",
-                  }),
-                  h.span
-                    .class(
-                      cn(
-                        "mt-2 shrink-0 text-[11px] tabular-nums",
-                        model.title.length > rules.maxTitleLength
-                          ? "text-danger-text"
-                          : "text-ink-tertiary",
-                      ),
-                    )
-                    .children(`${model.title.length}/${rules.maxTitleLength}`),
-                ),
-
-                // Borderless excerpt
-                Input(h, {
-                  props: { value: model.excerpt, disabled: busy },
-                  onUpdate: ({ value }) => ArticleInspectorMsg.ChangedExcerpt({ value }),
-                  class:
-                    "h-auto border-0 bg-transparent px-0 py-0.5 text-[13px] leading-[20px] " +
-                    "text-ink-secondary shadow-none placeholder:text-ink-tertiary/80 " +
-                    "focus-visible:border-0 focus-visible:outline-none",
-                }).attrs({
-                  id: "blog-inspector-excerpt",
-                  name: "excerpt",
-                  placeholder: t("blogs.editor.excerptPlaceholder"),
-                  "aria-label": t("blogs.inspector.field.excerpt"),
-                }),
-
-                // Live TipTap rich body editor (shared with NewArticleDialog & QuickPostDialog)
-                LazyRichEditor(h, {
-                  key: `article-rich-editor-${h.props.articleId}-${isDocument ? "doc" : "pane"}`,
-                  props: {
-                    inputId: "blog-inspector-body",
-                    mode: "rich",
-                    variant: isDocument ? "document" : "borderless",
-                    label: t("blogs.inspector.field.body"),
-                    value: model.bodyJson,
-                    placeholder: t("blogs.editor.placeholder"),
-                    disabled: busy,
-                    invalid: false,
-                    minHeightClass: isDocument ? "min-h-[380px]" : "min-h-[180px]",
-                  },
-                  onEmit: {
-                    Changed: ({ value }) => ArticleInspectorMsg.ChangedBodyJson({ value }),
-                    Submitted: () =>
-                      isPublished && model.editingLive
-                        ? ArticleInspectorMsg.SubmittedLiveUpdate()
-                        : ArticleInspectorMsg.SavedDraft(),
-                  },
-                  fallback: () =>
-                    Textarea(h, {
-                      variant: "embedded",
-                      value: articleBodyPlainText(decodedBody),
-                      rows: isDocument ? 14 : 7,
-                      placeholder: t("blogs.editor.placeholder"),
-                      label: t("blogs.inspector.field.body"),
-                      class: "border-0 bg-transparent px-0 text-[15px] leading-[24px]",
-                      onUpdate: ({ value }) => ArticleInspectorMsg.ChangedBodyJson({ value }),
-                    }).attrs({ id: "blog-inspector-body", name: "body" }),
-                }),
-
-                // Compact metadata row (Tags, Categories, Site delivery)
-                h.div
-                  .class(
-                    "grid grid-cols-1 gap-2.5 border-t-[0.5px] border-hairline pt-3 " +
-                      (isDocument ? "tablet:grid-cols-3" : ""),
-                  )
-                  .children(
-                    h.div.class("flex flex-col gap-1").children(
-                      h.div
-                        .class("flex items-center justify-between text-[11px]")
-                        .children(
-                          h.label
-                            .attr("for", "blog-inspector-tags")
-                            .class("font-medium text-ink-secondary")
-                            .children(t("blogs.inspector.field.tags")),
-                          h.span
-                            .class(
-                              parsedTags.length > rules.maxTags
-                                ? "text-danger-text tabular-nums"
-                                : "text-ink-tertiary tabular-nums",
-                            )
-                            .children(`${parsedTags.length}/${rules.maxTags}`),
-                        ),
-                      Input(h, {
-                        props: { value: model.tagsRaw, disabled: busy },
-                        onUpdate: ({ value }) => ArticleInspectorMsg.ChangedTags({ value }),
-                        class: "h-7 text-xs",
-                      }).attrs({
-                        id: "blog-inspector-tags",
-                        name: "tags",
-                        placeholder: t("blogs.inspector.field.tagsPlaceholder"),
-                        "aria-label": t("blogs.inspector.field.tags"),
-                      }),
-                    ),
-
-                    rules.maxCategories > 0 &&
-                      h.div
-                        .key("blog-categories-field")
-                        .class("flex flex-col gap-1")
-                        .children(
-                          h.div
-                            .class("flex items-center justify-between text-[11px]")
-                            .children(
-                              h.label
-                                .attr("for", "blog-inspector-categories")
-                                .class("font-medium text-ink-secondary")
-                                .children(t("blogs.inspector.field.categories")),
-                              h.span
-                                .class(
-                                  parsedCategories.length > rules.maxCategories
-                                    ? "text-danger-text tabular-nums"
-                                    : "text-ink-tertiary tabular-nums",
-                                )
-                                .children(`${parsedCategories.length}/${rules.maxCategories}`),
-                            ),
-                          Input(h, {
-                            props: { value: model.categoriesRaw, disabled: busy },
-                            onUpdate: ({ value }) =>
-                              ArticleInspectorMsg.ChangedCategories({ value }),
-                            class: "h-7 text-xs",
-                          }).attrs({
-                            id: "blog-inspector-categories",
-                            name: "categories",
-                            placeholder: t("blogs.inspector.field.categoriesPlaceholder"),
-                            "aria-label": t("blogs.inspector.field.categories"),
-                          }),
-                        ),
-
-                    canEditDraft &&
-                      h.div
-                        .key("blog-site-status-field")
-                        .class("flex flex-col gap-1")
-                        .children(
-                          h.span
-                            .class("text-[11px] font-medium text-ink-secondary")
-                            .children(t("blogs.inspector.field.siteStatus")),
-                          Select(h, {
-                            key: "blog-site-status-select",
-                            props: {
-                              open: model.siteStatusSelectOpen,
-                              value: model.siteStatus,
-                              side: "top",
-                              align: "start",
-                              sideOffset: 4,
-                              items: siteStatusItems,
-                            },
-                            onEmit: {
-                              RequestedOpen: () =>
-                                ArticleInspectorMsg.SetSiteStatusSelectOpen({ open: true }),
-                              RequestedClose: () =>
-                                ArticleInspectorMsg.SetSiteStatusSelectOpen({ open: false }),
-                              Picked: ({ value }) =>
-                                isSiteStatus(value)
-                                  ? ArticleInspectorMsg.ChangedSiteStatus({ value })
-                                  : undefined,
-                              Settled: () => undefined,
-                            },
-                            view: (select) =>
-                              h.div.class("inline-flex").children(
-                                SelectTrigger(h, select, {
-                                  variant: "field",
-                                  size: "sm",
-                                  label: t("blogs.inspector.field.siteStatus"),
-                                  class: "h-7 w-full justify-between text-xs",
-                                }),
-                                select.mounted &&
-                                  SelectPositioner(h, select).children(
-                                    SelectPopup(h, select, {
-                                      label: t("blogs.inspector.field.siteStatus"),
-                                    }).children(
-                                      ...siteStatusItems.map((item) =>
-                                        SelectItem(h, select, {
-                                          value: item.value,
-                                          label: item.label,
-                                        }),
-                                      ),
-                                    ),
-                                  ),
-                              ),
-                          }),
-                        ),
-                  ),
-
-                model.scheduleOpen &&
-                  h.div
-                    .key("blog-schedule-row")
-                    .class(
-                      "flex flex-col gap-2 rounded-control border-[0.5px] border-hairline bg-canvas p-2.5",
-                    )
-                    .children(
-                      h.label
-                        .attr("for", "blog-inspector-schedule-at")
-                        .class("text-[11px] font-medium text-ink-secondary")
-                        .children(t("blogs.inspector.scheduleAt")),
-                      h.div.class("flex items-center gap-2").children(
-                        h.div.class("min-w-0 flex-1").children(
-                          ScheduleDateTimePicker(h, {
-                            key: "blog-inspector-schedule-picker",
-                            props: {
-                              id: "blog-inspector-schedule-at",
-                              open: model.schedulePickerOpen,
-                              value: model.scheduleInput,
-                              label: t("blogs.inspector.scheduleAt"),
-                              variant: "field",
-                              disabled: model.busyAction === "schedule",
-                              timeZoneLabel: localBlogTimeZone(),
-                            },
-                            onEmit: {
-                              RequestedOpen: () =>
-                                ArticleInspectorMsg.SetSchedulePickerOpen({ open: true }),
-                              RequestedClose: () =>
-                                ArticleInspectorMsg.SetSchedulePickerOpen({ open: false }),
-                              Changed: ({ value }) =>
-                                ArticleInspectorMsg.ChangedScheduleInput({ value }),
-                            },
-                          }),
-                        ),
-                        Button(h, {
-                          variant: "default",
-                          size: "sm",
-                          loading: model.busyAction === "schedule",
-                          onPress: ArticleInspectorMsg.ConfirmedSchedule(),
-                        }).children(t("blogs.action.confirmSchedule")),
-                      ),
-                    ),
-              )
-          : h.div
-              .key("blog-readonly-view")
-              .class("flex flex-col gap-3")
-              .children(
-                h.h2
-                  .class(
-                    cn(
-                      "text-ink-primary m-0 font-semibold tracking-tight",
-                      isDocument ? "text-[26px] leading-[34px]" : "text-base",
-                    ),
-                  )
-                  .children(state.content.title.trim() || t("blogs.untitled")),
-                state.content.excerpt !== null &&
-                  h.p
-                    .key("blog-excerpt-read")
-                    .class("m-0 text-[13px] leading-relaxed text-ink-tertiary")
-                    .children(state.content.excerpt),
-                h.div
-                  .class(
-                    isDocument
-                      ? "py-2"
-                      : "rounded-control border-[0.5px] border-hairline bg-canvas p-3",
-                  )
-                  .children(renderBodyReadOnly(h, state.content.body)),
-                (state.content.tags.length > 0 || state.content.categories.length > 0) &&
-                  h.div
-                    .key("blog-terms-read")
-                    .class("flex flex-wrap gap-1.5")
-                    .children(
-                      ...state.content.categories.map((cat, idx) =>
-                        Badge(h, { variant: "brand" }).key(`cat-${idx}`).children(cat),
-                      ),
-                      ...state.content.tags.map((tag, idx) =>
-                        Badge(h, { variant: "neutral" }).key(`tag-${idx}`).children(`#${tag}`),
-                      ),
-                    ),
-              ),
-
-        actionBar,
       );
-
-    if (!isDocument) {
-      return bodyContent;
     }
 
-    // Full-canvas calm document studio wrapper with breadcrumb header
-    return h.div.class("flex min-h-0 flex-1 flex-col overflow-hidden bg-canvas").children(
-      h.header
-        .class(
-          "flex h-11 shrink-0 items-center justify-between gap-3 " +
-            "border-b-[0.5px] border-hairline px-4",
-        )
-        .children(
-          h.div.class("flex min-w-0 items-center gap-1.5").children(
-            Button(h, {
-              variant: "pill-ghost",
-              size: "pill-compact",
-              onPress: ArticleInspectorMsg.RequestedCloseDocument(),
-            }).children(icon(h, ArrowLeft, { class: "size-3.5" }), t("blogs.title")),
-            icon(h, ChevronRight, { class: "size-3 shrink-0 text-ink-tertiary" }),
-            h.span
-              .class("truncate text-xs font-medium text-ink-primary")
-              .children(model.title.trim() || state.content.title.trim() || t("blogs.untitled")),
+    // --- Fullscreen calm blog studio built on StudioDocumentShell ---
+    const guidance = evaluateBlogGuidance({
+      platform: state.platform,
+      title: model.title,
+      excerpt: model.excerpt,
+      tags: model.tags,
+      categories: model.categories,
+    });
+
+    const deliveryOptions = [
+      { id: "draft", label: t("composer.delivery.draft") },
+      { id: "publish", label: t("composer.delivery.publish") },
+      ...(rules.takesFuture ? [{ id: "future", label: t("composer.delivery.schedule") }] : []),
+    ];
+    const deliveryLabel =
+      deliveryOptions.find((opt) => opt.id === model.siteStatus)?.label ??
+      t("composer.delivery.draft");
+
+    const allTagTerms = [...new Set([...model.tags, ...SUGGESTED_TAGS])];
+    const tagOptions = allTagTerms.map((term) => ({ id: term, label: term }));
+    let tagsTriggerLabel = t("blogs.inspector.field.tags");
+    if (model.tags.length === 1 && model.tags[0] !== undefined) {
+      tagsTriggerLabel = model.tags[0];
+    } else if (model.tags.length > 1) {
+      tagsTriggerLabel = t("blogs.editor.tagsCount", { count: model.tags.length });
+    }
+
+    const allCategoryTerms = [...new Set([...model.categories, ...SUGGESTED_CATEGORIES])];
+    const categoryOptions = allCategoryTerms.map((term) => ({ id: term, label: term }));
+    let categoriesTriggerLabel = t("blogs.inspector.field.categories");
+    if (model.categories.length === 1 && model.categories[0] !== undefined) {
+      categoriesTriggerLabel = model.categories[0];
+    } else if (model.categories.length > 1) {
+      categoriesTriggerLabel = t("blogs.editor.categoriesCount", {
+        count: model.categories.length,
+      });
+    }
+
+    const canvasSlot = h.div.class("flex flex-col gap-4").children(
+      model.error !== null &&
+        Alert(h, { variant: "danger" }).key("blog-error-alert").children(model.error),
+
+      state.status._tag === "Failed" &&
+        Alert(h, { variant: "danger" })
+          .key("blog-failed-alert")
+          .children(t("blogs.inspector.failedBanner", { reason: state.status.reason })),
+
+      state.status._tag === "Unconfirmed" &&
+        Alert(h, { variant: "warning" })
+          .key("blog-unconfirmed-alert")
+          .children(t("blogs.inspector.unconfirmedBanner", { reason: state.status.reason })),
+
+      changeInFlight &&
+        Alert(h, { variant: "info" })
+          .key("blog-change-alert")
+          .children(
+            state.change?._tag === "Unpublish"
+              ? t("blogs.inspector.unpublishInFlight")
+              : t("blogs.inspector.changeInFlight"),
           ),
-          h.div.class("flex shrink-0 items-center gap-1.5").children(
-            Badge(h, { variant: statusInfo.badgeVariant }).children(t(statusInfo.labelKey)),
+
+      isEditing
+        ? h.div
+            .key("blog-editor-form")
+            .class("flex flex-col gap-2.5")
+            .children(
+              Textarea(h, {
+                variant: "embedded",
+                value: model.title,
+                rows: 1,
+                disabled: busy,
+                placeholder: t("blogs.inspector.field.titlePlaceholder"),
+                label: t("blogs.inspector.field.title"),
+                onUpdate: ({ value }) =>
+                  ArticleInspectorMsg.ChangedTitle({
+                    value: value.replaceAll(/[\r\n]+/gu, " "),
+                  }),
+                class:
+                  "min-h-0 w-full resize-none border-0 bg-transparent px-0 py-0.5 text-[26px] leading-[34px] " +
+                  "font-semibold tracking-tight text-ink-primary placeholder:text-ink-tertiary shadow-none " +
+                  "[field-sizing:content] focus-visible:border-0 focus-visible:outline-none",
+              }).attrs({
+                id: "blog-inspector-title",
+                name: "title",
+              }),
+
+              Textarea(h, {
+                variant: "embedded",
+                value: model.excerpt,
+                rows: 1,
+                disabled: busy,
+                placeholder: t("blogs.editor.excerptPlaceholder"),
+                label: t("blogs.inspector.field.excerpt"),
+                onUpdate: ({ value }) =>
+                  ArticleInspectorMsg.ChangedExcerpt({
+                    value: value.replaceAll(/[\r\n]+/gu, " "),
+                  }),
+                class:
+                  "min-h-0 w-full resize-none border-0 bg-transparent px-0 py-0.5 text-[14px] leading-[22px] " +
+                  "text-ink-secondary shadow-none placeholder:text-ink-tertiary/80 " +
+                  "[field-sizing:content] focus-visible:border-0 focus-visible:outline-none",
+              }).attrs({
+                id: "blog-inspector-excerpt",
+                name: "excerpt",
+              }),
+
+              LazyRichEditor(h, {
+                key: `article-rich-editor-${h.props.articleId}-doc`,
+                props: {
+                  inputId: "blog-inspector-body",
+                  mode: "rich",
+                  variant: "document",
+                  label: t("blogs.inspector.field.body"),
+                  value: model.bodyJson,
+                  placeholder: t("blogs.editor.placeholder"),
+                  disabled: busy,
+                  invalid: false,
+                  minHeightClass: "min-h-[140px]",
+                },
+                onEmit: {
+                  Changed: ({ value }) => ArticleInspectorMsg.ChangedBodyJson({ value }),
+                  Submitted: () =>
+                    isPublished && model.editingLive
+                      ? ArticleInspectorMsg.SubmittedLiveUpdate()
+                      : ArticleInspectorMsg.SavedDraft(),
+                },
+                fallback: () =>
+                  Textarea(h, {
+                    variant: "embedded",
+                    value: articleBodyPlainText(decodedBody),
+                    rows: 14,
+                    placeholder: t("blogs.editor.placeholder"),
+                    label: t("blogs.inspector.field.body"),
+                    class: "border-0 bg-transparent px-0 text-[15px] leading-[24px]",
+                    onUpdate: ({ value }) => ArticleInspectorMsg.ChangedBodyJson({ value }),
+                  }).attrs({ id: "blog-inspector-body", name: "body" }),
+              }),
+
+              // Quiet inline tool strip right beneath the editor
+              h.div.class("flex items-center justify-between gap-2 pt-1").children(
+                ComposerMediaPicker(h, {
+                  key: "blog-doc-inline-cover",
+                  props: {
+                    open: model.mediaPickerOpen,
+                    workspaceId: h.props.workspaceId,
+                    mode: "single",
+                    triggerVariant: "icon",
+                    selectedIds: model.coverId !== null ? [model.coverId] : [],
+                    disabled: busy,
+                  },
+                  onEmit: {
+                    RequestedOpen: () => ArticleInspectorMsg.SetMediaPickerOpen({ open: true }),
+                    RequestedClose: () => ArticleInspectorMsg.SetMediaPickerOpen({ open: false }),
+                    Picked: ({ assetId }) => ArticleInspectorMsg.PickedCover({ assetId }),
+                    Cleared: () => ArticleInspectorMsg.ClearedCover(),
+                    Toggled: () => undefined,
+                  },
+                }),
+                h.span.class("text-[11px] text-ink-tertiary tabular-nums").children(wordsLabel),
+              ),
+
+              ComposerMediaStrip(h, {
+                assetIds: model.coverId !== null ? [model.coverId] : [],
+                coverMode: true,
+                onRemove: () => ArticleInspectorMsg.ClearedCover(),
+              }),
+            )
+        : h.div
+            .key("blog-readonly-view")
+            .class("flex flex-col gap-3")
+            .children(
+              h.h2
+                .class(
+                  "m-0 text-[26px] leading-[34px] font-semibold tracking-tight text-ink-primary",
+                )
+                .children(state.content.title.trim() || t("blogs.untitled")),
+              state.content.excerpt !== null &&
+                h.p
+                  .key("blog-excerpt-read")
+                  .class("m-0 text-[14px] leading-relaxed text-ink-tertiary")
+                  .children(state.content.excerpt),
+              state.content.coverId !== null &&
+                ComposerMediaStrip(h, {
+                  assetIds: [state.content.coverId],
+                  coverMode: true,
+                  readOnly: true,
+                }),
+              h.div.class("py-2").children(renderBodyReadOnly(h, state.content.body)),
+            ),
+    );
+
+    const schedulingFuture = canEditDraft && (model.siteStatus === "future" || model.scheduleOpen);
+
+    const propertiesSlot = h.div.class("flex flex-col gap-5 text-[13px]").children(
+      // Single crisp row of rounded-full primary lifecycle CTAs
+      h.div.class("flex flex-wrap items-center gap-1.5").children(
+        canEditDraft &&
+          Button(h, {
+            variant: "secondary",
+            size: "pill",
+            class: "rounded-full",
+            loading: model.busyAction === "save",
+            props: { disabled: busy },
+            onPress: ArticleInspectorMsg.SavedDraft(),
+          })
+            .key("act-save")
+            .children(t("blogs.action.save")),
+        canEditDraft &&
+          !schedulingFuture &&
+          Button(h, {
+            variant: "default",
+            size: "pill",
+            class: "rounded-full",
+            loading: model.busyAction === "publish",
+            props: { disabled: busy },
+            onPress: ArticleInspectorMsg.PublishedNow(),
+          })
+            .key("act-publish")
+            .children(icon(h, Send, { class: "size-3" }), t("blogs.action.publishNow")),
+        canEditDraft &&
+          schedulingFuture &&
+          Button(h, {
+            variant: "default",
+            size: "pill",
+            class: "rounded-full",
+            loading: model.busyAction === "schedule",
+            props: { disabled: busy },
+            onPress: ArticleInspectorMsg.ConfirmedSchedule(),
+          })
+            .key("act-confirm-schedule")
+            .children(
+              icon(h, CalendarClock, { class: "size-3" }),
+              t("composer.schedule.articleCta"),
+            ),
+        status === "scheduled" &&
+          Button(h, {
+            variant: "secondary",
+            size: "pill",
+            class: "rounded-full",
+            loading: model.busyAction === "unschedule",
+            props: { disabled: busy },
+            onPress: ArticleInspectorMsg.Unscheduled(),
+          })
+            .key("act-unschedule")
+            .children(icon(h, Undo2, { class: "size-3" }), t("blogs.action.unschedule")),
+        (status === "failed" || status === "unconfirmed") &&
+          Button(h, {
+            variant: "default",
+            size: "pill",
+            class: "rounded-full",
+            loading: model.busyAction === "retry",
+            props: { disabled: busy },
+            onPress: ArticleInspectorMsg.Retried(),
+          })
+            .key("act-retry")
+            .children(icon(h, RefreshCw, { class: "size-3" }), t("blogs.action.retry")),
+        isPublished &&
+          !isUnpublished &&
+          !model.editingLive &&
+          Button(h, {
+            variant: "secondary",
+            size: "pill",
+            class: "rounded-full",
+            props: { disabled: busy || changeInFlight },
+            onPress: ArticleInspectorMsg.ToggledEditLive({ open: true }),
+          })
+            .key("act-edit-live")
+            .children(icon(h, Pencil, { class: "size-3" }), t("blogs.inspector.editLive")),
+        isPublished &&
+          !isUnpublished &&
+          model.editingLive &&
+          Button(h, {
+            variant: "default",
+            size: "pill",
+            class: "rounded-full",
+            loading: model.busyAction === "update",
+            props: { disabled: busy },
+            onPress: ArticleInspectorMsg.SubmittedLiveUpdate(),
+          })
+            .key("act-update-live")
+            .children(t("blogs.action.updateOnSite")),
+        isPublished &&
+          !isUnpublished &&
+          model.editingLive &&
+          Button(h, {
+            variant: "ghost",
+            size: "pill",
+            class: "rounded-full",
+            props: { disabled: busy },
+            onPress: ArticleInspectorMsg.ToggledEditLive({ open: false }),
+          })
+            .key("act-cancel-live")
+            .children(t("blogs.inspector.cancelEdit")),
+      ),
+
+      // Open Properties section
+      h.div.class("flex flex-col gap-2.5").children(
+        h.span
+          .class("text-[11.5px] font-medium text-ink-tertiary")
+          .children(t("composer.studio.properties")),
+        h.div
+          .class("flex items-center justify-between gap-2")
+          .children(
+            h.span.class("text-xs text-ink-tertiary").children(t("blogs.inspector.field.site")),
+            h.div
+              .class("flex min-w-0 items-center gap-1.5")
+              .children(
+                PlatformLogo(h, state.platform, { class: "size-3.5 shrink-0" }),
+                h.span
+                  .class("truncate text-xs font-medium text-ink-primary")
+                  .children(h.props.siteLabel),
+              ),
+          ),
+        canEditDraft &&
+          h.div.class("flex items-center justify-between gap-2").children(
+            h.span
+              .class("text-xs text-ink-tertiary")
+              .children(t("blogs.inspector.field.siteStatus")),
+            ComposerPillPicker(h, {
+              key: "blog-doc-delivery-picker",
+              props: {
+                open: model.deliveryPickerOpen,
+                mode: "single",
+                iconKind: "delivery",
+                label: t("blogs.inspector.field.siteStatus"),
+                triggerLabel: deliveryLabel,
+                searchPlaceholder: t("composer.deliverySearch"),
+                ...(state.platform === "hashnode"
+                  ? { hint: t("composer.rule.hashnodeNoFuture") }
+                  : {}),
+                options: deliveryOptions,
+                selectedIds: [model.siteStatus],
+                disabled: busy,
+              },
+              onEmit: {
+                RequestedOpen: () => ArticleInspectorMsg.SetDeliveryPickerOpen({ open: true }),
+                RequestedClose: () => ArticleInspectorMsg.SetDeliveryPickerOpen({ open: false }),
+                Picked: ({ id }) =>
+                  isSiteStatus(id)
+                    ? ArticleInspectorMsg.ChangedSiteStatus({ value: id })
+                    : undefined,
+                Toggled: () => undefined,
+                AddedTerm: () => undefined,
+              },
+            }),
+          ),
+        schedulingFuture &&
+          h.div
+            .key("blog-schedule-row")
+            .class("flex items-center justify-between gap-2")
+            .children(
+              h.span
+                .class("text-xs text-ink-tertiary")
+                .children(t("posts.composer.scheduleAtLabel")),
+              ScheduleDateTimePicker(h, {
+                key: "blog-inspector-schedule-picker",
+                props: {
+                  id: "blog-inspector-schedule-at",
+                  open: model.schedulePickerOpen,
+                  value: model.scheduleInput,
+                  label: t("blogs.inspector.scheduleAt"),
+                  variant: "pill",
+                  disabled: model.busyAction === "schedule",
+                  timeZoneLabel: localBlogTimeZone(),
+                },
+                onEmit: {
+                  RequestedOpen: () => ArticleInspectorMsg.SetSchedulePickerOpen({ open: true }),
+                  RequestedClose: () => ArticleInspectorMsg.SetSchedulePickerOpen({ open: false }),
+                  Changed: ({ value }) => ArticleInspectorMsg.ChangedScheduleInput({ value }),
+                },
+              }),
+            ),
+        state.status._tag === "Scheduled" &&
+          h.div
+            .class("flex items-center justify-between gap-2")
+            .children(
+              h.span.class("text-xs text-ink-tertiary").children(t("posts.inspector.scheduled")),
+              h.span
+                .class("text-xs text-ink-primary tabular-nums")
+                .children(formatFullArticleDate(state.status.sendAt)),
+            ),
+        isPublished &&
+          h.div
+            .class("flex items-center justify-between gap-2")
+            .children(
+              h.span.class("text-xs text-ink-tertiary").children(t("blogs.status.published")),
+              h.span
+                .class("text-xs text-ink-primary tabular-nums")
+                .children(formatFullArticleDate(state.status.publishedAt)),
+            ),
+      ),
+
+      // Tags & Categories pills
+      h.div.class("flex flex-col gap-2").children(
+        h.span
+          .class("text-[11.5px] font-medium text-ink-tertiary")
+          .children(t("blogs.inspector.field.tags")),
+        isEditing
+          ? ComposerPillPicker(h, {
+              key: "blog-doc-tags-picker",
+              props: {
+                open: model.tagsPickerOpen,
+                mode: "tags",
+                iconKind: "tags",
+                label: t("blogs.inspector.field.tags"),
+                triggerLabel: tagsTriggerLabel,
+                searchPlaceholder: t("composer.tagsSearch"),
+                options: tagOptions,
+                selectedIds: [...model.tags],
+                ...(guidance.invalidTags.length > 0
+                  ? { invalidIds: [...guidance.invalidTags] }
+                  : {}),
+                ...(guidance.tagHint !== undefined ? { hint: guidance.tagHint } : {}),
+                maxSelected: rules.maxTags,
+                disabled: busy,
+              },
+              onEmit: {
+                RequestedOpen: () => ArticleInspectorMsg.SetTagsPickerOpen({ open: true }),
+                RequestedClose: () => ArticleInspectorMsg.SetTagsPickerOpen({ open: false }),
+                Toggled: ({ id }) => ArticleInspectorMsg.ToggledTag({ tag: id }),
+                AddedTerm: ({ term }) => ArticleInspectorMsg.AddedTag({ tag: term }),
+                Picked: () => undefined,
+              },
+            })
+          : h.div
+              .class("flex flex-wrap gap-1")
+              .children(
+                ...(state.content.tags.length === 0
+                  ? [h.span.class("text-xs text-ink-tertiary").children("—")]
+                  : state.content.tags.map((tag, idx) =>
+                      Badge(h, { variant: "neutral" }).key(`doc-tag-${idx}`).children(`#${tag}`),
+                    )),
+              ),
+      ),
+
+      rules.maxCategories > 0 &&
+        h.div
+          .key("blog-doc-categories")
+          .class("flex flex-col gap-2")
+          .children(
+            h.span
+              .class("text-[11.5px] font-medium text-ink-tertiary")
+              .children(t("blogs.inspector.field.categories")),
+            isEditing
+              ? ComposerPillPicker(h, {
+                  key: "blog-doc-categories-picker",
+                  props: {
+                    open: model.categoriesPickerOpen,
+                    mode: "tags",
+                    iconKind: "categories",
+                    label: t("blogs.inspector.field.categories"),
+                    triggerLabel: categoriesTriggerLabel,
+                    searchPlaceholder: t("composer.categoriesSearch"),
+                    options: categoryOptions,
+                    selectedIds: [...model.categories],
+                    maxSelected: rules.maxCategories,
+                    disabled: busy,
+                  },
+                  onEmit: {
+                    RequestedOpen: () =>
+                      ArticleInspectorMsg.SetCategoriesPickerOpen({ open: true }),
+                    RequestedClose: () =>
+                      ArticleInspectorMsg.SetCategoriesPickerOpen({ open: false }),
+                    Toggled: ({ id }) => ArticleInspectorMsg.ToggledCategory({ category: id }),
+                    AddedTerm: ({ term }) => ArticleInspectorMsg.AddedCategory({ category: term }),
+                    Picked: () => undefined,
+                  },
+                })
+              : h.div
+                  .class("flex flex-wrap gap-1")
+                  .children(
+                    ...(state.content.categories.length === 0
+                      ? [h.span.class("text-xs text-ink-tertiary").children("—")]
+                      : state.content.categories.map((cat, idx) =>
+                          Badge(h, { variant: "brand" }).key(`doc-cat-${idx}`).children(cat),
+                        )),
+                  ),
+          ),
+
+      // Quiet Site limits summary
+      isEditing &&
+        h.div
+          .key("blog-doc-limits")
+          .class("flex flex-col gap-1.5 border-t-[0.5px] border-hairline pt-4 text-[11.5px]")
+          .children(
+            h.span.class("font-medium text-ink-tertiary").children(t("composer.rules.blogHeading")),
+            h.div
+              .class("flex items-center justify-between")
+              .children(
+                h.span.class("text-ink-tertiary").children(t("composer.rules.titleLabel")),
+                h.span
+                  .class(
+                    cn(
+                      "tabular-nums",
+                      model.title.length > rules.maxTitleLength
+                        ? "text-danger-text"
+                        : "text-ink-secondary",
+                    ),
+                  )
+                  .children(`${model.title.length}/${rules.maxTitleLength}`),
+              ),
+            h.div
+              .class("flex items-center justify-between")
+              .children(
+                h.span.class("text-ink-tertiary").children(t("composer.rules.tagsLabel")),
+                h.span
+                  .class(
+                    cn(
+                      "tabular-nums",
+                      model.tags.length > rules.maxTags || guidance.invalidTags.length > 0
+                        ? "text-danger-text"
+                        : "text-ink-secondary",
+                    ),
+                  )
+                  .children(`${model.tags.length}/${rules.maxTags}`),
+              ),
+          ),
+
+      // Danger / Unpublish footer
+      (status !== "publishing" || (isPublished && !isUnpublished && !model.editingLive)) &&
+        h.div
+          .class("flex flex-wrap items-center gap-1.5 border-t-[0.5px] border-hairline pt-4")
+          .children(
             isPublished &&
-              state.status.permalink !== null &&
-              h.a
+              !isUnpublished &&
+              !model.editingLive &&
+              Button(h, {
+                variant: "ghost",
+                size: "sm",
+                loading: model.busyAction === "unpublish",
+                props: { disabled: busy || changeInFlight },
+                onPress: ArticleInspectorMsg.Unpublished(),
+              })
+                .key("act-unpublish")
+                .children(t("blogs.action.unpublish")),
+            status !== "publishing" &&
+              (model.confirmDelete
+                ? h.div
+                    .key("delete-confirm-group")
+                    .class("flex items-center gap-1")
+                    .children(
+                      Button(h, {
+                        variant: "destructive",
+                        size: "sm",
+                        loading: model.busyAction === "delete",
+                        props: { disabled: busy },
+                        onPress: ArticleInspectorMsg.Deleted(),
+                      }).children(t("blogs.action.confirmDelete")),
+                      Button(h, {
+                        variant: "ghost",
+                        size: "sm",
+                        props: { disabled: busy },
+                        onPress: ArticleInspectorMsg.ToggledConfirmDelete({ open: false }),
+                      }).children(t("common.cancel")),
+                    )
+                : Button(h, {
+                    variant: "ghost",
+                    size: "sm",
+                    props: { disabled: busy },
+                    onPress: ArticleInspectorMsg.ToggledConfirmDelete({ open: true }),
+                    class: "text-danger-text hover:text-danger-text",
+                  })
+                    .key("act-delete")
+                    .children(icon(h, Trash2, { class: "size-3" }), t("blogs.action.delete"))),
+          ),
+    );
+
+    return StudioDocumentShell(h, {
+      key: `blog-studio-${h.props.articleId}`,
+      props: {
+        backLabel: t("blogs.title"),
+        title: model.title.trim() || state.content.title.trim() || t("blogs.untitled"),
+        propertiesOpen: model.propertiesOpen,
+      },
+      onEmit: {
+        RequestedBack: () => ArticleInspectorMsg.RequestedCloseDocument(),
+        ToggledProperties: () => ArticleInspectorMsg.ToggledProperties(),
+      },
+      slots: {
+        headerBadge: Badge(h, { variant: statusInfo.badgeVariant }).children(
+          t(statusInfo.labelKey),
+        ),
+        headerActions:
+          isPublished && state.status.permalink !== null
+            ? h.a
                 .key("doc-header-permalink")
                 .attrs({
                   href: state.status.permalink,
@@ -1241,10 +1523,13 @@ export const ArticleInspector = Html.component({
                 .children(
                   t("blogs.inspector.openOnSite"),
                   icon(h, ExternalLink, { class: "size-3" }),
-                ),
-          ),
-        ),
-      h.div.class("min-h-0 flex-1 overflow-y-auto").children(bodyContent),
-    );
+                )
+            : h.span
+                .class("hidden text-[11px] text-ink-tertiary tablet:inline")
+                .children(platformMeta[state.platform].label),
+        canvas: canvasSlot,
+        properties: propertiesSlot,
+      },
+    });
   },
 });

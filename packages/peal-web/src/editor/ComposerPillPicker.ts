@@ -1,7 +1,7 @@
 import * as Schema from "effect/Schema";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Check, Folder, Globe, Plus, Radio, Tag } from "lucide";
+import { Check, CircleDashed, Clock, Folder, Globe, Plus, Radio, Send, Tag } from "lucide";
 import { Platform } from "peal-domain-social-accounts/Platform";
 import { ChannelMark, PlatformLogo } from "#lib/brand-logos";
 import { cn } from "#lib/cn";
@@ -88,9 +88,22 @@ const filterOptions = (
   );
 };
 
-const triggerIconOf = (kind: typeof PillPickerIconSchema.Type) => {
+const deliveryIconOf = (id: string | undefined) => {
+  if (id === "future" || id === "schedule") {
+    return Clock;
+  }
+  if (id === "publish") {
+    return Send;
+  }
+  return CircleDashed;
+};
+
+const triggerIconOf = (kind: typeof PillPickerIconSchema.Type, selectedId: string | undefined) => {
   if (kind === "site") {
     return Globe;
+  }
+  if (kind === "delivery") {
+    return deliveryIconOf(selectedId);
   }
   if (kind === "tags") {
     return Tag;
@@ -223,11 +236,11 @@ export const ComposerPillPicker = Html.component({
         );
       }
       if (h.props.iconKind === "delivery") {
-        return h.span
-          .attr("aria-hidden", "true")
-          .class("size-2 shrink-0 rounded-full border-[1.5px] border-ink-secondary");
+        return icon(h, deliveryIconOf(h.props.selectedIds[0]), {
+          class: "size-3 shrink-0 text-ink-secondary",
+        });
       }
-      return icon(h, triggerIconOf(h.props.iconKind), {
+      return icon(h, triggerIconOf(h.props.iconKind, h.props.selectedIds[0]), {
         class: cn("size-3 shrink-0", hasSelection ? "text-ink-primary" : "text-ink-tertiary"),
       });
     };
@@ -238,6 +251,11 @@ export const ComposerPillPicker = Html.component({
       }
       if (opt.color !== undefined) {
         return ChannelMark(h, { color: opt.color, platform: opt.platform ?? null });
+      }
+      if (h.props.iconKind === "delivery") {
+        return icon(h, deliveryIconOf(opt.id), {
+          class: "size-3.5 shrink-0 text-ink-secondary",
+        });
       }
       return undefined;
     };
