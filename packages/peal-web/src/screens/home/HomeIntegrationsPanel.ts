@@ -13,21 +13,11 @@ import {
   Terminal,
   X,
 } from "lucide";
-import { readAnalytics } from "peal-domain-analytics/Permissions";
-import { readMedia, uploadMedia } from "peal-domain-media/Grants";
-import {
-  createPosts,
-  readPosts,
-  schedulePosts,
-  updatePosts,
-} from "peal-domain-publishing/Permissions";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { readSocialAccounts } from "peal-domain-social-accounts/Permissions";
 import { IntegrationLogo } from "#lib/brand-logos";
 import { t } from "#lib/i18n";
 import { icon } from "#lib/icons";
-import { AccessUI } from "#sync/domain";
-import { CreateApiKeyCommand } from "#sync/rest";
+import { getIssuedKeySecret } from "#lib/key-secret-cache";
 import { Badge } from "#ui/badge";
 import { Button, buttonVariants } from "#ui/button";
 import {
@@ -40,7 +30,8 @@ import {
   DialogViewport,
 } from "#ui/dialog";
 import { Select, SelectItem, SelectPopup, SelectPositioner, SelectTrigger } from "#ui/select";
-import { ToastProvider, toastError, toastSuccess } from "#ui/toast";
+import { SlidingTabList } from "#ui/sliding-tabs";
+import { ToastProvider, toastInfo, toastSuccess } from "#ui/toast";
 import {
   FEATURED_INTEGRATIONS,
   findIntegrationById,
@@ -51,17 +42,6 @@ import {
   PEAL_SKILL_INSTALL_CMD,
   type IntegrationSpec,
 } from "./integrations.ts";
-
-const quickstartKeyPermissions: ReadonlyArray<string> = [
-  readPosts,
-  createPosts,
-  updatePosts,
-  schedulePosts,
-  readMedia,
-  uploadMedia,
-  readSocialAccounts,
-  readAnalytics,
-];
 
 const copyToClipboard = (text: string) =>
   Effect.promise(async () => {
@@ -87,10 +67,6 @@ const CopySecretCommand = Command.make(
   ({ copyId, secret }) => copyToClipboard(Redacted.value(secret)).pipe(Effect.as(copyId)),
 );
 
-const InvalidateKeysCommand = Command.make("peal/home/InvalidateKeys", { args: {} }, () =>
-  AccessUI.Keys.invalidate(),
-);
-
 const QuickstartTabSchema = Schema.Literals(["mcp", "skill", "cli"]);
 const PromptModeSchema = Schema.Literals(["agent", "app"]);
 
@@ -108,8 +84,6 @@ const HomeIntegrationsModel = Schema.Struct({
   modalOpen: Schema.Boolean,
   selectedIntegrationId: Schema.NullOr(Schema.String),
   copiedId: Schema.NullOr(Schema.String),
-  revealedSecret: Schema.NullOr(Schema.Redacted(Schema.String)),
-  creatingKey: Schema.Boolean,
 });
 
 const HomeIntegrationsMsg = UiSchema.TaggedEnum({
@@ -122,34 +96,16 @@ const HomeIntegrationsMsg = UiSchema.TaggedEnum({
   ReturnedToDirectory: {},
   ClosedModal: {},
   RequestedCopyApiKey: {},
-  ApiKeyIssued: {
-    secret: Schema.NullOr(Schema.Redacted(Schema.String)),
-    error: Schema.NullOr(Schema.String),
-  },
   RequestedCopy: { copyId: Schema.String, text: Schema.String },
   Copied: { copyId: Schema.String },
 });
 
-const formatMaskedKey = (
-  revealedSecret: Redacted.Redacted<string> | null,
-  activeKeyStart: string | null,
-): string => {
-  if (revealedSecret !== null) {
-    return `${Redacted.value(revealedSecret).slice(0, 12)}${"•".repeat(20)}`;
-  }
-  if (activeKeyStart !== null && activeKeyStart.trim() !== "") {
-    return `${activeKeyStart.trim()}${"•".repeat(20)}`;
-  }
-  return `peal_${"•".repeat(24)}`;
-};
-
 /**
  * Self-contained right-column `Quickstart` panel on `HomeScreen`:
- * - Step 1: `Copy your API key` (half-hidden monospace key + 1-click Copy)
- * - Step 2: `Connect` (`MCP | Skill | CLI` + agent selector with brand SVGs)
- * - Step 3: `Prompt` (`Add to agent | Build into app`)
+ * - Step 1: `Copy your API key` (stable default key preview + Copy, or empty-state link)
+ * - Step 2: `Connect` (`MCP | Skill | CLI` with gliding tab pill + agent selector)
+ * - Step 3: `Prompt` (`Add to agent | Build into app` sharing the exact same tabbed block)
  * - Step 4: `Explore integrations` (clean directory dialog)
- * Steps 2 and 3 share the unified `renderTabbedSnippetBlock` with smooth tab transitions.
  */
 export const HomeIntegrationsPanel = Html.component({
   name: "HomeIntegrationsPanel",
@@ -166,8 +122,6 @@ export const HomeIntegrationsPanel = Html.component({
     modalOpen: false,
     selectedIntegrationId: null,
     copiedId: null,
-    revealedSecret: null,
-    creatingKey: false,
   }),
   update: {
     SelectedQuickstartTab: ($, { tab }) =>
@@ -189,58 +143,22 @@ export const HomeIntegrationsPanel = Html.component({
     ClosedModal: ($) => $.evolve({ modalOpen: false, selectedIntegrationId: null }),
 
     RequestedCopyApiKey: ($) => {
-      if ($.model.revealedSecret !== null) {
+      const start = $.props.activeKeyStart;
+      if (start === null) {
+        return $.model;
+      }
+      const cached = getIssuedKeySecret($.props.workspaceId, start);
+      if (cached !== null) {
         return $.run(
           CopySecretCommand.make({
             copyId: "quickstart-api-key",
-            secret: $.model.revealedSecret,
+            secret: cached,
           }).pipe(Command.map((id) => HomeIntegrationsMsg.Copied({ copyId: id }))),
         );
       }
-      if ($.model.creatingKey) {
-        return $.model;
-      }
-      return $.evolve({ creatingKey: true }).run(
-        CreateApiKeyCommand.make({
-          workspaceId: $.props.workspaceId,
-          name: "Quickstart",
-          permissions: [...quickstartKeyPermissions],
-          expiresAt: null,
-        }).pipe(
-          Command.map((res) =>
-            res._tag === "Created"
-              ? HomeIntegrationsMsg.ApiKeyIssued({ secret: res.secret, error: null })
-              : HomeIntegrationsMsg.ApiKeyIssued({ secret: null, error: res.message }),
-          ),
-        ),
-      );
-    },
-
-    ApiKeyIssued: ($, { secret, error }) => {
-      if (secret !== null) {
-        return $.evolve({
-          creatingKey: false,
-          revealedSecret: secret,
-          copiedId: "quickstart-api-key",
-        })
-          .run(
-            CopySecretCommand.make({
-              copyId: "quickstart-api-key",
-              secret,
-            }).pipe(Command.asNoop),
-          )
-          .run(InvalidateKeysCommand.make({}).pipe(Command.asNoop))
-          .send(
-            ToastProvider,
-            toastSuccess("home-copy-quickstart-api-key", t("home.quickstart.apiKeyCopied")),
-          );
-      }
-      return $.evolve({ creatingKey: false }).send(
+      return $.send(
         ToastProvider,
-        toastError(
-          "home-copy-quickstart-api-key-err",
-          error ?? t("home.quickstart.apiKeyFallbackError"),
-        ),
+        toastInfo("home-api-key-one-time", t("home.quickstart.apiKeySecretOneTime")),
       );
     },
 
@@ -267,29 +185,16 @@ export const HomeIntegrationsPanel = Html.component({
       findIntegrationById(model.selectedMcpClientId) ?? FEATURED_INTEGRATIONS[0]!;
     const selectedModalSpec = findIntegrationById(model.selectedIntegrationId);
 
+    const mcpSnippet = selectedMcpClient.buildSnippet();
+    const mcpHint = selectedMcpClient.quickstartHint ?? selectedMcpClient.summary;
     const activeCommand = (() => {
       if (model.quickstartTab === "skill") {
-        return {
-          activeKey: "qs-skill",
-          copyId: "quickstart-skill",
-          code: PEAL_SKILL_INSTALL_CMD,
-          hint: t("home.quickstart.skillHint"),
-        };
+        return { copyId: "quickstart-skill", code: PEAL_SKILL_INSTALL_CMD };
       }
       if (model.quickstartTab === "cli") {
-        return {
-          activeKey: "qs-cli",
-          copyId: "quickstart-cli",
-          code: PEAL_CLI_INSTALL_CMD,
-          hint: t("home.quickstart.cliHint"),
-        };
+        return { copyId: "quickstart-cli", code: PEAL_CLI_INSTALL_CMD };
       }
-      return {
-        activeKey: `qs-mcp-${selectedMcpClient.id}`,
-        copyId: `quickstart-mcp-${selectedMcpClient.id}`,
-        code: selectedMcpClient.buildSnippet(),
-        hint: selectedMcpClient.quickstartHint ?? selectedMcpClient.summary,
-      };
+      return { copyId: `quickstart-mcp-${selectedMcpClient.id}`, code: mcpSnippet };
     })();
 
     const activePrompt = model.promptMode === "agent" ? PEAL_AGENT_PROMPT : PEAL_APP_PROMPT;
@@ -299,7 +204,11 @@ export const HomeIntegrationsPanel = Html.component({
     const devClients = PEAL_INTEGRATIONS.filter((item) => item.category === "developer");
 
     const apiKeyCopied = model.copiedId === "quickstart-api-key";
-    const maskedApiKey = formatMaskedKey(model.revealedSecret, h.props.activeKeyStart);
+    const activeKeyStart =
+      h.props.activeKeyStart !== null && h.props.activeKeyStart.trim() !== ""
+        ? h.props.activeKeyStart.trim()
+        : null;
+    const apiSettingsHref = `/${h.props.workspace}/settings?view=api`;
 
     const renderStepEyebrow = (step: string, label: string) =>
       h.div.class("flex items-center gap-1.5 text-xs font-medium text-ink-secondary").children(
@@ -314,29 +223,32 @@ export const HomeIntegrationsPanel = Html.component({
       );
 
     /**
-     * Unified tabbed snippet block shared by Step 2 (`Connect`) and Step 3 (`Prompt`)
-     * so tab transitions, header chrome, copy action, and smooth content swaps stay identical.
+     * Unified tabbed snippet block shared by Step 2 (`Connect`) and Step 3 (`Prompt`):
+     * Shadow-DOM gliding active pill (`<peal-sliding-tabs>`) + stacked CSS Grid `[grid-area:1/1]`
+     * simultaneous cross-fade between panels with zero layout height jump.
      */
     const renderTabbedSnippetBlock = (options: {
       readonly step: string;
       readonly heading: string;
       readonly tabListLabel: string;
-      readonly activeKey: string;
       readonly tabs: ReadonlyArray<{
         readonly key: string;
         readonly label: string;
         readonly active: boolean;
         readonly onSelect: typeof HomeIntegrationsMsg.Type;
+        readonly contentKey?: string | undefined;
+        readonly content: string;
+        readonly hint?: string | undefined;
       }>;
       readonly copyId: string;
       readonly copyText: string;
       readonly copyAriaLabel: string;
       readonly showClientSelect?: boolean | undefined;
       readonly mono?: boolean | undefined;
-      readonly content: string;
-      readonly hint?: string | undefined;
     }) => {
       const isCopied = model.copiedId === options.copyId;
+      const clientSelectVisible =
+        options.showClientSelect === true && model.quickstartTab === "mcp";
       return h.div.class("flex flex-col gap-2").children(
         renderStepEyebrow(options.step, options.heading),
         h.div
@@ -348,31 +260,26 @@ export const HomeIntegrationsPanel = Html.component({
                   "border-b-[0.5px] border-hairline px-2.5 py-1.5",
               )
               .children(
-                h.div
-                  .attrs({ role: "tablist", "aria-label": options.tabListLabel })
-                  .class("flex items-center gap-0.5")
-                  .children(
-                    ...options.tabs.map((tab) =>
-                      h.button
-                        .key(tab.key)
-                        .attrs({
-                          type: "button",
-                          role: "tab",
-                          "aria-selected": tab.active ? "true" : "false",
-                        })
-                        .class(
-                          tab.active
-                            ? "cursor-pointer rounded-[5px] bg-surface-tab-active px-2 py-1 text-[11.5px] " +
-                                "font-medium text-ink-primary shadow-pill-ring-active " +
-                                "transition-[background-color,color,box-shadow] duration-150 ease-out"
-                            : "cursor-pointer rounded-[5px] px-2 py-1 text-[11.5px] text-ink-tertiary " +
-                                "transition-[background-color,color,box-shadow] duration-150 ease-out " +
-                                "hover:text-ink-primary",
-                        )
-                        .on("click", tab.onSelect)
-                        .children(tab.label),
-                    ),
+                SlidingTabList(h, { label: options.tabListLabel }).children(
+                  ...options.tabs.map((tab) =>
+                    h.button
+                      .key(tab.key)
+                      .attrs({
+                        type: "button",
+                        role: "tab",
+                        "aria-selected": tab.active ? "true" : "false",
+                      })
+                      .class(
+                        tab.active
+                          ? "relative z-10 cursor-pointer rounded-[5px] px-2 py-1 text-[11.5px] " +
+                              "font-medium text-ink-primary transition-colors duration-150"
+                          : "relative z-10 cursor-pointer rounded-[5px] px-2 py-1 text-[11.5px] " +
+                              "text-ink-tertiary transition-colors duration-150 hover:text-ink-primary",
+                      )
+                      .on("click", tab.onSelect)
+                      .children(tab.label),
                   ),
+                ),
                 h.div.class("flex items-center gap-1.5").children(
                   Button(h, {
                     variant: "ghost",
@@ -384,28 +291,62 @@ export const HomeIntegrationsPanel = Html.component({
                   })
                     .attr("aria-label", options.copyAriaLabel)
                     .children(icon(h, isCopied ? Check : Copy, { class: "size-3.5" })),
-                  options.showClientSelect === true && mcpClientSelect,
+                  options.showClientSelect === true &&
+                    h.div
+                      .class(
+                        clientSelectVisible
+                          ? "flex max-w-[180px] items-center opacity-100 " +
+                              "transition-[max-width,opacity] duration-220 ease-out"
+                          : "pointer-events-none flex max-w-0 items-center overflow-hidden opacity-0 " +
+                              "transition-[max-width,opacity] duration-220 ease-out",
+                      )
+                      .children(mcpClientSelect),
                 ),
               ),
-            h.div
-              .key(options.activeKey)
-              .class("peal-tab-swap flex flex-col gap-2 px-3 py-3")
-              .children(
-                options.mono === true
-                  ? h.pre
+            h.div.class("grid grid-cols-1 grid-rows-1 px-3 py-3").children(
+              ...options.tabs.map((tab) =>
+                h.div
+                  .key(`${tab.key}-panel`)
+                  .attrs({
+                    "aria-hidden": tab.active ? undefined : "true",
+                    "data-active": tab.active ? "true" : "false",
+                  })
+                  .class(
+                    tab.active
+                      ? "col-start-1 row-start-1 flex flex-col justify-center gap-2 " +
+                          "opacity-100 translate-y-0 blur-0 " +
+                          "transition-[opacity,translate,filter] duration-220 ease-out motion-reduce:transition-none"
+                      : "pointer-events-none col-start-1 row-start-1 flex flex-col justify-center gap-2 " +
+                          "opacity-0 translate-y-1 blur-[2px] select-none " +
+                          "transition-[opacity,translate,filter] duration-180 ease-out motion-reduce:transition-none",
+                  )
+                  .children(
+                    h.div
+                      .key(tab.contentKey ?? `${tab.key}-body`)
                       .class(
-                        "m-0 max-h-[116px] overflow-x-auto overflow-y-auto whitespace-pre-wrap break-words " +
-                          "font-mono text-[11.5px] leading-relaxed text-ink-primary select-all",
+                        tab.contentKey !== undefined
+                          ? "peal-tab-swap flex flex-col gap-2"
+                          : "flex flex-col gap-2",
                       )
-                      .children(h.code.children(options.content))
-                  : h.p
-                      .class("m-0 text-xs leading-relaxed text-ink-secondary select-all")
-                      .children(options.content),
-                options.hint !== undefined &&
-                  h.p
-                    .class("m-0 text-[11px] leading-snug text-ink-tertiary")
-                    .children(options.hint),
+                      .children(
+                        options.mono === true
+                          ? h.pre
+                              .class(
+                                "m-0 max-h-[116px] overflow-x-auto overflow-y-auto whitespace-pre-wrap break-words " +
+                                  "font-mono text-[11.5px] leading-relaxed text-ink-primary select-all",
+                              )
+                              .children(h.code.children(tab.content))
+                          : h.p
+                              .class("m-0 text-xs leading-relaxed text-ink-secondary select-all")
+                              .children(tab.content),
+                        tab.hint !== undefined &&
+                          h.p
+                            .class("m-0 text-[11px] leading-snug text-ink-tertiary")
+                            .children(tab.hint),
+                      ),
+                  ),
               ),
+            ),
           ),
       );
     };
@@ -438,11 +379,11 @@ export const HomeIntegrationsPanel = Html.component({
           Button(h, {
             variant: "ghost",
             size: "sm",
-            class: "h-6 px-2 text-[11px]",
+            class: "h-6 min-w-[66px] justify-center px-2 text-[11px]",
             onPress: HomeIntegrationsMsg.RequestedCopy({ copyId, text: code }),
           }).children(
             icon(h, isCopied ? Check : Copy, { class: "size-3" }),
-            isCopied ? t("home.integrations.copied") : t("home.integrations.copy"),
+            isCopied ? t("home.integrations.copiedShort") : t("home.integrations.copy"),
           ),
         ),
         h.pre
@@ -454,55 +395,53 @@ export const HomeIntegrationsPanel = Html.component({
       );
     };
 
-    const mcpClientSelect =
-      model.quickstartTab === "mcp" &&
-      Select(h, {
-        key: "home-mcp-client-select",
-        props: {
-          open: model.clientSelectOpen,
-          value: selectedMcpClient.id,
-          side: "bottom",
-          align: "end",
-          sideOffset: 4,
-          items: FEATURED_INTEGRATIONS.map((item) => ({
-            value: item.id,
-            label: item.name,
-          })),
-        },
-        onEmit: {
-          RequestedOpen: () => HomeIntegrationsMsg.SetClientSelectOpen({ open: true }),
-          RequestedClose: () => HomeIntegrationsMsg.SetClientSelectOpen({ open: false }),
-          Picked: ({ value }) =>
-            Schema.is(Schema.String)(value)
-              ? HomeIntegrationsMsg.SelectedMcpClient({ id: value })
-              : undefined,
-          Settled: () => undefined,
-        },
-        view: (select) =>
-          h.div.class("inline-flex items-center").children(
-            SelectTrigger(h, select, {
-              variant: "overlay",
-              size: "xs",
-              label: t("home.quickstart.clientLabel"),
-              leading: IntegrationLogo(h, selectedMcpClient.id, { class: "size-3.5 shrink-0" }),
-              class: "min-w-[120px] border-[0.5px] border-hairline",
-            }),
-            select.mounted &&
-              SelectPositioner(h, select).children(
-                SelectPopup(h, select, {
-                  label: t("home.quickstart.clientLabel"),
-                }).children(
-                  ...FEATURED_INTEGRATIONS.map((item) =>
-                    SelectItem(h, select, {
-                      value: item.id,
-                      label: item.name,
-                      leading: IntegrationLogo(h, item.id, { class: "size-3.5 shrink-0" }),
-                    }),
-                  ),
+    const mcpClientSelect = Select(h, {
+      key: "home-mcp-client-select",
+      props: {
+        open: model.clientSelectOpen,
+        value: selectedMcpClient.id,
+        side: "bottom",
+        align: "end",
+        sideOffset: 4,
+        items: FEATURED_INTEGRATIONS.map((item) => ({
+          value: item.id,
+          label: item.name,
+        })),
+      },
+      onEmit: {
+        RequestedOpen: () => HomeIntegrationsMsg.SetClientSelectOpen({ open: true }),
+        RequestedClose: () => HomeIntegrationsMsg.SetClientSelectOpen({ open: false }),
+        Picked: ({ value }) =>
+          Schema.is(Schema.String)(value)
+            ? HomeIntegrationsMsg.SelectedMcpClient({ id: value })
+            : undefined,
+        Settled: () => undefined,
+      },
+      view: (select) =>
+        h.div.class("inline-flex items-center").children(
+          SelectTrigger(h, select, {
+            variant: "overlay",
+            size: "xs",
+            label: t("home.quickstart.clientLabel"),
+            leading: IntegrationLogo(h, selectedMcpClient.id, { class: "size-3.5 shrink-0" }),
+            class: "min-w-[120px] border-[0.5px] border-hairline",
+          }),
+          select.mounted &&
+            SelectPositioner(h, select).children(
+              SelectPopup(h, select, {
+                label: t("home.quickstart.clientLabel"),
+              }).children(
+                ...FEATURED_INTEGRATIONS.map((item) =>
+                  SelectItem(h, select, {
+                    value: item.id,
+                    label: item.name,
+                    leading: IntegrationLogo(h, item.id, { class: "size-3.5 shrink-0" }),
+                  }),
                 ),
               ),
-          ),
-      });
+            ),
+        ),
+    });
 
     return h.section
       .attr("aria-label", t("home.quickstart.title"))
@@ -526,7 +465,7 @@ export const HomeIntegrationsPanel = Html.component({
                   .children(t("home.quickstart.title")),
               ),
             h.a
-              .attrs({ href: `/${h.props.workspace}/settings?view=api` })
+              .attrs({ href: apiSettingsHref })
               .class(
                 "inline-flex h-6 items-center gap-1 rounded-control px-2 text-[11px] font-medium " +
                   "text-ink-tertiary no-underline transition-colors duration-120 " +
@@ -539,54 +478,84 @@ export const HomeIntegrationsPanel = Html.component({
           ),
         // Steps 1, 2, 3, 4
         h.div.class("flex flex-1 flex-col gap-3.5 p-4").children(
-          // Step 1: Copy your API key (half-hidden monospace key + 1-click Copy)
+          // Step 1: Copy your API key (stable default key preview, or empty-state CTA)
           h.div.class("flex flex-col gap-2").children(
             renderStepEyebrow("1", t("home.quickstart.apiKeyHeading")),
-            h.div
-              .class(
-                "flex h-9 items-center justify-between gap-2 rounded-[8px] " +
-                  "border-[0.5px] border-hairline bg-canvas px-3",
-              )
-              .children(
-                h.code
-                  .class("min-w-0 truncate font-mono text-[11.5px] text-ink-secondary select-none")
-                  .children(maskedApiKey),
-                Button(h, {
-                  variant: "ghost",
-                  size: "sm",
-                  loading: model.creatingKey,
-                  onPress: HomeIntegrationsMsg.RequestedCopyApiKey(),
-                  class: "h-6 shrink-0 gap-1 px-2 text-[11px]",
-                }).children(
-                  icon(h, apiKeyCopied ? Check : Copy, { class: "size-3" }),
-                  apiKeyCopied ? t("home.integrations.copied") : t("home.integrations.copy"),
-                ),
-              ),
+            activeKeyStart !== null
+              ? h.div
+                  .key("qs-api-key-active")
+                  .class(
+                    "flex h-9 items-center justify-between gap-2 rounded-[8px] " +
+                      "border-[0.5px] border-hairline bg-canvas px-3",
+                  )
+                  .children(
+                    h.code
+                      .class(
+                        "min-w-0 truncate font-mono text-[11.5px] text-ink-secondary select-none",
+                      )
+                      .children(`${activeKeyStart}${"•".repeat(20)}`),
+                    Button(h, {
+                      variant: "ghost",
+                      size: "sm",
+                      onPress: HomeIntegrationsMsg.RequestedCopyApiKey(),
+                      class: "h-6 min-w-[66px] shrink-0 justify-center gap-1 px-2 text-[11px]",
+                    }).children(
+                      icon(h, apiKeyCopied ? Check : Copy, { class: "size-3" }),
+                      apiKeyCopied
+                        ? t("home.integrations.copiedShort")
+                        : t("home.integrations.copy"),
+                    ),
+                  )
+              : h.div
+                  .key("qs-api-key-empty")
+                  .class(
+                    "flex min-h-9 items-center rounded-[8px] border-[0.5px] border-hairline " +
+                      "bg-canvas px-3 py-2 text-xs text-ink-tertiary",
+                  )
+                  .children(
+                    h.span.children(
+                      t("home.quickstart.apiKeyEmptyPrefix"),
+                      h.a
+                        .attrs({ href: apiSettingsHref })
+                        .class(
+                          "font-medium text-brand-text underline underline-offset-2 " +
+                            "transition-colors duration-120 hover:text-brand",
+                        )
+                        .children(t("home.quickstart.apiKeyEmptyAction")),
+                      t("home.quickstart.apiKeyEmptySuffix"),
+                    ),
+                  ),
           ),
           // Step 2: Connect (MCP | Skill | CLI)
           renderTabbedSnippetBlock({
             step: "2",
             heading: t("home.quickstart.connectHeading"),
             tabListLabel: t("home.quickstart.connectHeading"),
-            activeKey: activeCommand.activeKey,
             tabs: [
               {
                 key: "qs-tab-mcp",
                 label: t("home.quickstart.tabMcp"),
                 active: model.quickstartTab === "mcp",
                 onSelect: HomeIntegrationsMsg.SelectedQuickstartTab({ tab: "mcp" }),
+                contentKey: `qs-mcp-${selectedMcpClient.id}`,
+                content: mcpSnippet,
+                hint: mcpHint,
               },
               {
                 key: "qs-tab-skill",
                 label: t("home.quickstart.tabSkill"),
                 active: model.quickstartTab === "skill",
                 onSelect: HomeIntegrationsMsg.SelectedQuickstartTab({ tab: "skill" }),
+                content: PEAL_SKILL_INSTALL_CMD,
+                hint: t("home.quickstart.skillHint"),
               },
               {
                 key: "qs-tab-cli",
                 label: t("home.quickstart.tabCli"),
                 active: model.quickstartTab === "cli",
                 onSelect: HomeIntegrationsMsg.SelectedQuickstartTab({ tab: "cli" }),
+                content: PEAL_CLI_INSTALL_CMD,
+                hint: t("home.quickstart.cliHint"),
               },
             ],
             copyId: activeCommand.copyId,
@@ -594,34 +563,32 @@ export const HomeIntegrationsPanel = Html.component({
             copyAriaLabel: `${t("home.integrations.copy")} ${t("home.quickstart.connectHeading")}`,
             showClientSelect: true,
             mono: true,
-            content: activeCommand.code,
-            hint: activeCommand.hint,
           }),
           // Step 3: Prompt (Add to agent | Build into app)
           renderTabbedSnippetBlock({
             step: "3",
             heading: t("home.quickstart.promptHeading"),
             tabListLabel: t("home.quickstart.promptHeading"),
-            activeKey: `qs-prompt-${model.promptMode}`,
             tabs: [
               {
                 key: "prompt-mode-agent",
                 label: t("home.quickstart.promptAgent"),
                 active: model.promptMode === "agent",
                 onSelect: HomeIntegrationsMsg.SelectedPromptMode({ mode: "agent" }),
+                content: PEAL_AGENT_PROMPT,
               },
               {
                 key: "prompt-mode-app",
                 label: t("home.quickstart.promptApp"),
                 active: model.promptMode === "app",
                 onSelect: HomeIntegrationsMsg.SelectedPromptMode({ mode: "app" }),
+                content: PEAL_APP_PROMPT,
               },
             ],
             copyId: promptCopyId,
             copyText: activePrompt,
             copyAriaLabel: `${t("home.integrations.copy")} ${t("home.quickstart.promptHeading")}`,
             mono: false,
-            content: activePrompt,
           }),
           // Step 4: Explore integrations launcher
           h.div.class("mt-auto flex flex-col gap-2").children(

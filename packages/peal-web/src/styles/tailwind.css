@@ -358,55 +358,80 @@
 /* Peal brand shimmer & dot-matrix greeting entrance (matches marketing site's lavender-over-blue shimmer) */
 @keyframes peal-shimmer {
   from {
-    background-position: 100% 0;
+    background-position: 100% 50%;
   }
   to {
-    background-position: -100% 0;
+    background-position: 0% 50%;
   }
 }
 
-@keyframes peal-greeting-row {
-  from {
-    opacity: 0;
-    translate: 0 2px;
-  }
-  to {
+@keyframes peal-pixel-glow {
+  0%,
+  100% {
     opacity: 1;
-    translate: 0 0;
+  }
+  45% {
+    opacity: 0.42;
+  }
+  70% {
+    opacity: 0.92;
   }
 }
 
+/* Tri-color Peal brand shimmer weaving Blue, Lavender, and Sun Yellow seamlessly */
 .peal-text-shimmer-brand {
   background-image: linear-gradient(
     90deg,
-    var(--peal-accent-text) 30%,
-    var(--peal-lavender) 50%,
-    var(--peal-accent-text) 70%
+    #415eee 0%,
+    #7b5ee6 17%,
+    #c98a00 33%,
+    #415eee 50%,
+    #7b5ee6 67%,
+    #c98a00 83%,
+    #415eee 100%
   );
   background-size: 200% 100%;
   background-clip: text;
   -webkit-background-clip: text;
   color: transparent;
-  animation: peal-shimmer 2.6s linear infinite;
+  animation: peal-shimmer 4.5s linear infinite;
 }
 
-.peal-greeting-row {
-  animation: peal-greeting-row 420ms var(--peal-ease-out) both;
+.dark .peal-text-shimmer-brand {
+  background-image: linear-gradient(
+    90deg,
+    #6b84ff 0%,
+    #b9a6ff 17%,
+    #ffca00 33%,
+    #6b84ff 50%,
+    #b9a6ff 67%,
+    #ffca00 83%,
+    #6b84ff 100%
+  );
+}
+
+.peal-pixel-cell {
+  animation-name: peal-pixel-glow;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  will-change: opacity;
 }
 
 @keyframes peal-tab-swap {
   from {
     opacity: 0;
+    filter: blur(2px);
     translate: 0 3px;
   }
   to {
     opacity: 1;
+    filter: blur(0);
     translate: 0 0;
   }
 }
 
 .peal-tab-swap {
-  animation: peal-tab-swap 160ms var(--peal-ease-out);
+  animation: peal-tab-swap 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* Restrained AI-ready sheen on the Quickstart container on hover */
@@ -430,7 +455,7 @@
     color: var(--peal-accent-text);
   }
 
-  .peal-greeting-row {
+  .peal-pixel-cell {
     animation: none;
   }
 

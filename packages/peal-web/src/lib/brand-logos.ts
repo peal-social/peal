@@ -30,7 +30,7 @@ export const IntegrationLogo = <Msg>(
 
 /**
  * Peal's 18×18 tiny-square pixelated SVG emblem from `peal-ui/icons`,
- * derived mathematically from Peal's official 6-triangle mark with staggered row entrance.
+ * derived mathematically from Peal's official 6-triangle mark with organic per-pixel glow.
  */
 export const PealPixelMark = <Msg>(
   h: Html.H<Msg>,
@@ -38,5 +38,5 @@ export const PealPixelMark = <Msg>(
 ) =>
   pealPixelMark(h, {
     class: cn("size-12", options.class),
-    rowClassName: "peal-greeting-row",
+    cellClassName: "peal-pixel-cell",
   });

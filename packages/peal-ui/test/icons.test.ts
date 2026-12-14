@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "@effect/vitest";
+import { resolveSvgAssetSrc } from "../src/icons/_render.ts";
 import {
   CLIENT_ICON_SPECS,
   PEAL_MARK_FACETS,
@@ -102,7 +103,7 @@ describe("peal-ui/icons single source of truth", () => {
         expect(readIcon(file!)).toContain(`d="${spec.path}"`);
       } else {
         expect(spec.kind).toBe("asset");
-        expect(spec.src.length).toBeGreaterThan(0);
+        expect(resolveSvgAssetSrc(spec.src).length).toBeGreaterThan(0);
       }
     }
   });
@@ -132,10 +133,10 @@ describe("peal-ui/icons single source of truth", () => {
         expect(readIcon(file!)).toContain(`d="${spec.path}"`);
       } else if (spec.kind === "dual-asset") {
         expect(id).toBe("hermes");
-        expect(spec.lightSrc.length).toBeGreaterThan(0);
-        expect(spec.darkSrc.length).toBeGreaterThan(0);
+        expect(resolveSvgAssetSrc(spec.lightSrc).length).toBeGreaterThan(0);
+        expect(resolveSvgAssetSrc(spec.darkSrc).length).toBeGreaterThan(0);
       } else {
-        expect(spec.src.length).toBeGreaterThan(0);
+        expect(resolveSvgAssetSrc(spec.src).length).toBeGreaterThan(0);
       }
     }
   });

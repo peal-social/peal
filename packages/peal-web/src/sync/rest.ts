@@ -10,6 +10,7 @@ import { workspaceHeader } from "peal-domain-shared/Session.middleware";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { SubscribableType } from "peal-domain-webhooks/Event/Catalogue";
 import { t } from "#lib/i18n";
+import { rememberIssuedKeySecret } from "#lib/key-secret-cache";
 import { webAddress } from "#lib/platforms";
 import { DenialTagSchema, type DenialTag } from "#sync/refusals";
 
@@ -426,11 +427,13 @@ export const makeWorkspaceRestCommandsLayer = (options?: WorkspaceRestCommandsOp
         if (Option.isNone(decoded)) {
           return { _tag: "Error" as const, message: t("settings.keys.errorCreate"), denial: null };
         }
+        const secret = Redacted.make(decoded.value.key);
+        rememberIssuedKeySecret(workspaceId, decoded.value.start, secret);
         return {
           _tag: "Created" as const,
           keyId: decoded.value.keyId,
           start: decoded.value.start,
-          secret: Redacted.make(decoded.value.key),
+          secret,
         };
       }),
     ),

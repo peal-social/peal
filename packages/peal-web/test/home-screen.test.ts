@@ -298,4 +298,48 @@ describe("HomeScreen ultra-calm workspace hub & Quickstart", () => {
     );
     expect(activeVariants.size).toBe(3);
   });
+
+  it.effect("shows the disabled/empty API key message when no active keys exist", () =>
+    Effect.gen(function* () {
+      const domains = makeTestWorkspaceDomainsLayer({
+        accessClient: {
+          Workspaces: () => Effect.succeed({ workspaces: [studio] }),
+          BySlug: () => Effect.succeed(studio),
+          Keys: {
+            snapshot: () => Effect.succeed({ cursor: 1, state: { keys: {} } }),
+            watch: () => Stream.never,
+          },
+        },
+        publishingClient: {
+          List: () => Effect.succeed({ entries: [], nextCursor: null }),
+        },
+        socialAccountsClient: {
+          Roster: {
+            snapshot: () => Effect.succeed({ cursor: 1, state: { accounts: {} } }),
+            watch: () => Stream.never,
+          },
+        },
+        inboxClient: {
+          Threads: () => Effect.succeed({ entries: [], nextCursor: null }),
+        },
+        analyticsClient: {
+          Days: () => Effect.succeed({ days: [] }),
+        },
+      });
+
+      const play = yield* HtmlPlay.make(App, Router.props(AppRoute)).pipe(
+        Effect.provide([
+          TestHost.layer(),
+          Router.memory({ routes: AppRoute, url: "/studio" }),
+          makeSignedInAuthLayer(),
+          domains,
+        ]),
+      );
+
+      yield* play.expect(Locator.text("No key can call the APIs yet.")).toHaveCount(1);
+      yield* play.expect(HtmlLocator.role("link", { name: "Create or enable one" })).toHaveCount(1);
+      // New workspace (0 posts & 0 platforms) always locks to autopilot greeting
+      yield* play.expect(Locator.text("Let's run your marketing on")).toHaveCount(1);
+    }),
+  );
 });

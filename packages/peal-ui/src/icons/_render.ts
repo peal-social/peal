@@ -1,5 +1,14 @@
+import * as Schema from "effect/Schema";
 import type { Html } from "effect/ui/html";
 import { cx } from "../effect/cx.ts";
+
+/**
+ * Bundler SVG import result: plain URL string under Vite/Bun, or Astro `ImageMetadata` (`{ src }`).
+ */
+export type SvgAsset = string | { readonly src: string };
+
+export const resolveSvgAssetSrc = (asset: SvgAsset): string =>
+  Schema.is(Schema.String)(asset) ? asset : asset.src;
 
 export interface SinglePathIconSpec {
   readonly kind: "path";
@@ -13,13 +22,13 @@ export interface SinglePathIconSpec {
 
 export interface AssetIconSpec {
   readonly kind: "asset";
-  readonly src: string;
+  readonly src: SvgAsset;
 }
 
 export interface DualThemeAssetIconSpec {
   readonly kind: "dual-asset";
-  readonly lightSrc: string;
-  readonly darkSrc: string;
+  readonly lightSrc: SvgAsset;
+  readonly darkSrc: SvgAsset;
 }
 
 export type IconSpec = SinglePathIconSpec | AssetIconSpec | DualThemeAssetIconSpec;
@@ -28,7 +37,7 @@ export type IconSpec = SinglePathIconSpec | AssetIconSpec | DualThemeAssetIconSp
 export const renderIconSpec = <Msg>(h: Html.H<Msg>, spec: IconSpec, className = "size-3.5") => {
   if (spec.kind === "asset") {
     return h.img.class(cx("shrink-0 object-contain select-none", className)).attrs({
-      src: spec.src,
+      src: resolveSvgAssetSrc(spec.src),
       alt: "",
       "aria-hidden": "true",
       draggable: "false",
@@ -39,18 +48,24 @@ export const renderIconSpec = <Msg>(h: Html.H<Msg>, spec: IconSpec, className = 
       .class(cx("inline-flex shrink-0 items-center justify-center select-none", className))
       .attr("aria-hidden", "true")
       .children(
-        h.img.key("light").class("size-full object-contain dark:hidden").attrs({
-          src: spec.lightSrc,
-          alt: "",
-          "aria-hidden": "true",
-          draggable: "false",
-        }),
-        h.img.key("dark").class("hidden size-full object-contain dark:block").attrs({
-          src: spec.darkSrc,
-          alt: "",
-          "aria-hidden": "true",
-          draggable: "false",
-        }),
+        h.img
+          .key("light")
+          .class("size-full object-contain dark:hidden")
+          .attrs({
+            src: resolveSvgAssetSrc(spec.lightSrc),
+            alt: "",
+            "aria-hidden": "true",
+            draggable: "false",
+          }),
+        h.img
+          .key("dark")
+          .class("hidden size-full object-contain dark:block")
+          .attrs({
+            src: resolveSvgAssetSrc(spec.darkSrc),
+            alt: "",
+            "aria-hidden": "true",
+            draggable: "false",
+          }),
       );
   }
   const pathAttrs = {

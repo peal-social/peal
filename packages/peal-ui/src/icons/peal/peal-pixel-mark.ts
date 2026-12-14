@@ -3,10 +3,16 @@ import { cx } from "../../effect/cx.ts";
 import { PEAL_MARK_FACETS } from "./peal-mark.ts";
 
 export interface PealPixelCell {
+  readonly col: number;
+  readonly row: number;
   readonly x: string;
   readonly y: string;
   readonly fill: string;
   readonly opacity: number;
+  /** Deterministic negative animation-delay (ms) so pixels glow asynchronously from frame 0. */
+  readonly glowDelayMs: number;
+  /** Deterministic cycle duration (ms) per pixel cell so neighbors never pulse in unison. */
+  readonly glowDurationMs: number;
 }
 
 export interface PealPixelRow {
@@ -17,6 +23,12 @@ export interface PealPixelRow {
 
 export const PEAL_PIXEL_GRID = 18;
 export const PEAL_PIXEL_SIZE = 0.84;
+
+/** Deterministic cell hash matching `peal-ui/lib/pixel-glow.ts`. */
+const pixelHash = (col: number, row: number): number => {
+  const value = Math.sin(col * 127.1 + row * 311.7) * 43_758.5453;
+  return value - Math.floor(value);
+};
 
 const triangleSign = (
   px: number,
@@ -61,11 +73,19 @@ export const PEAL_PIXEL_ROWS: ReadonlyArray<PealPixelRow> = (() => {
       if (facet === undefined) {
         continue;
       }
+      const h1 = pixelHash(col, row);
+      const h2 = pixelHash(col + 19, row + 37);
+      const glowDurationMs = Math.round(2200 + h2 * 1800);
+      const glowDelayMs = -Math.round(h1 * glowDurationMs);
       cells.push({
+        col,
+        row,
         x: (col + inset).toFixed(2),
         y: (row + inset).toFixed(2),
         fill: facet.fill,
         opacity: facet.opacity,
+        glowDelayMs,
+        glowDurationMs,
       });
     }
     if (cells.length > 0) {
@@ -82,13 +102,13 @@ export const PEAL_PIXEL_ROWS: ReadonlyArray<PealPixelRow> = (() => {
 
 /**
  * Renders Peal's 18×18 tiny-square pixelated SVG emblem derived directly from `peal/mark.svg`.
- * Pass `rowClassName` (e.g. `"peal-greeting-row"`) for bottom-to-top staggered row entrance.
+ * Pass `cellClassName` (e.g. `"peal-pixel-cell"`) for organic asynchronous per-pixel glow.
  */
 export const pealPixelMark = <Msg>(
   h: Html.H<Msg>,
   options: {
     readonly class?: string | undefined;
-    readonly rowClassName?: string | undefined;
+    readonly cellClassName?: string | undefined;
   } = {},
 ) =>
   h.svg
@@ -98,37 +118,23 @@ export const pealPixelMark = <Msg>(
       viewBox: `0 0 ${PEAL_PIXEL_GRID} ${PEAL_PIXEL_GRID}`,
     })
     .children(
-      ...PEAL_PIXEL_ROWS.map((row) => {
-        const rects = row.cells.map((cell, index) =>
-          cell.opacity < 1
-            ? h.rect.key(`c-${index}`).attrs({
-                x: cell.x,
-                y: cell.y,
-                width: String(PEAL_PIXEL_SIZE),
-                height: String(PEAL_PIXEL_SIZE),
-                fill: cell.fill,
-                "fill-opacity": String(cell.opacity),
-              })
-            : h.rect.key(`c-${index}`).attrs({
-                x: cell.x,
-                y: cell.y,
-                width: String(PEAL_PIXEL_SIZE),
-                height: String(PEAL_PIXEL_SIZE),
-                fill: cell.fill,
-              }),
-        );
-        return options.rowClassName !== undefined
-          ? h
-              .el("g")
-              .key(`px-r-${row.row}`)
-              .attrs({
-                class: options.rowClassName,
-                style: `animation-delay: ${row.delayMs}ms`,
-              })
-              .children(...rects)
-          : h
-              .el("g")
-              .key(`px-r-${row.row}`)
-              .children(...rects);
-      }),
+      ...PEAL_PIXEL_ROWS.flatMap((row) =>
+        row.cells.map((cell) => {
+          const baseAttrs = {
+            x: cell.x,
+            y: cell.y,
+            width: String(PEAL_PIXEL_SIZE),
+            height: String(PEAL_PIXEL_SIZE),
+            fill: cell.fill,
+            ...(cell.opacity < 1 ? { "fill-opacity": String(cell.opacity) } : {}),
+            ...(options.cellClassName !== undefined
+              ? {
+                  class: options.cellClassName,
+                  style: `animation-duration:${cell.glowDurationMs}ms;animation-delay:${cell.glowDelayMs}ms`,
+                }
+              : {}),
+          };
+          return h.rect.key(`px-${cell.row}-${cell.col}`).attrs(baseAttrs);
+        }),
+      ),
     );
