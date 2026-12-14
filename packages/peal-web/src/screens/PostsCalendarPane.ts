@@ -12,6 +12,7 @@ import { TimeZone, zoneOf } from "peal-domain-shared/TimeZone";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import type { Entry as RosterEntry } from "peal-domain-social-accounts/Account/Roster.view";
 import { applyFilters, FilterRuleSchema } from "#collection/model";
+import { ChannelMark } from "#lib/brand-logos";
 import {
   addDays,
   addMonths,
@@ -512,7 +513,7 @@ export const PostsCalendarPane = Html.component({
                 ),
               )
               .children(
-                BadgeDot(h, channel.color),
+                ChannelMark(h, channel),
                 h.span.class("min-w-0 truncate").children(channel.label),
                 row.socialAccountIds.length > 1 &&
                   h.span

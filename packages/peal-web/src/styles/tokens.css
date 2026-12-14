@@ -55,6 +55,9 @@
   --peal-success-soft: color-mix(in srgb, #1c8c54 12%, transparent);
   --peal-success-text: #11663b;
   --peal-info: #0284c7;
+  /* Peal mark prism fills (art & shimmer accents only) */
+  --peal-lavender: #b9a6ff;
+  --peal-sun: #ffca00;
 
   /* Signature 0.5px rings & elevation shadows (Light) */
   --peal-shadow-canvas:

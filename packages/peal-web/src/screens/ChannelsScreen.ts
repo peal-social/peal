@@ -67,6 +67,7 @@ import {
   toggleSelectedId,
 } from "#collection/selection";
 import { SplitInspector } from "#collection/SplitInspector";
+import { PlatformLogo } from "#lib/brand-logos";
 import { cn } from "#lib/cn";
 import { t } from "#lib/i18n";
 import { icon } from "#lib/icons";
@@ -756,7 +757,7 @@ const ConnectChannelDialog = Html.component({
                   h.div
                     .class("flex items-center gap-2")
                     .children(
-                      BadgeDot(h, platformMeta[selectedSpec.platform].color),
+                      PlatformLogo(h, selectedSpec.platform, { class: "size-3.5" }),
                       h.span
                         .class("text-[13px] font-medium text-ink-primary")
                         .children(platformMeta[selectedSpec.platform].label),
@@ -980,7 +981,7 @@ const ConnectChannelDialog = Html.component({
                           h.span
                             .class("flex min-w-0 items-center gap-2")
                             .children(
-                              BadgeDot(h, meta.color),
+                              PlatformLogo(h, item.platform, { class: "size-3.5" }),
                               h.span
                                 .class("truncate text-[13px] font-medium text-ink-primary")
                                 .children(meta.label),
@@ -1394,7 +1395,7 @@ const ChannelInspectorPanel = Html.component({
             h.dd
               .class("m-0 flex min-w-0 items-center gap-1.5 text-ink-primary")
               .children(
-                BadgeDot(h, platformMeta[platform].color),
+                PlatformLogo(h, platform, { class: "size-3.5" }),
                 h.span.class("truncate").children(platformMeta[platform].label),
               ),
           handle !== "" && h.dt.class("text-ink-tertiary").children(t("channels.inspector.handle")),
@@ -2545,7 +2546,7 @@ export const ChannelsScreen = Html.component({
                                     Badge(h, {
                                       class: "min-w-0 shrink max-w-full",
                                     }).children(
-                                      BadgeDot(h, meta.color),
+                                      PlatformLogo(h, row.entry.platform, { class: "size-3" }),
                                       h.span.class("min-w-0 truncate").children(meta.label),
                                     ),
                                   Badge(h, {
@@ -2594,48 +2595,50 @@ export const ChannelsScreen = Html.component({
             row.entry.status === "disabled" ||
             model.display.groupBy !== "status";
 
-          return rowH.div.class("flex min-w-0 flex-1 items-center justify-between gap-2").children(
-            rowH.div.class("flex min-w-0 flex-1 items-center gap-2").children(
-              rowH.span
-                .attr("aria-hidden", "true")
-                .class("inline-flex w-4 shrink-0 items-center justify-center")
+          return rowH.div
+            .class("flex min-w-0 flex-1 items-center justify-between gap-2")
+            .children(
+              rowH.div
+                .class("flex min-w-0 flex-1 items-center gap-2")
                 .children(
-                  rowH.span.class("size-2 rounded-full").style({ backgroundColor: meta.color }),
+                  rowH.span
+                    .attr("aria-hidden", "true")
+                    .class("inline-flex w-4 shrink-0 items-center justify-center")
+                    .children(BadgeDot(rowH, status.color)),
+                  !showStatusPill && rowH.span.class("sr-only").children(status.label),
+                  rowH.span
+                    .class("min-w-0 truncate text-[13px] font-medium text-ink-primary")
+                    .children(title),
+                  visibleProps.has("handle") &&
+                    handle !== "" &&
+                    handle !== title &&
+                    rowH.span
+                      .class("hidden min-w-0 truncate text-xs text-ink-tertiary tablet:inline")
+                      .children(handle),
                 ),
-              !showStatusPill && rowH.span.class("sr-only").children(status.label),
-              rowH.span
-                .class("min-w-0 truncate text-[13px] font-medium text-ink-primary")
-                .children(title),
-              visibleProps.has("handle") &&
-                handle !== "" &&
-                handle !== title &&
-                rowH.span
-                  .class("hidden min-w-0 truncate text-xs text-ink-tertiary tablet:inline")
-                  .children(handle),
-            ),
-            rowH.div
-              .class("flex shrink-0 items-center gap-2")
-              .children(
-                showStatusPill &&
-                  Badge(rowH, { variant: status.badgeVariant }).children(status.label),
-                visibleProps.has("platform") &&
-                  rowH.span
-                    .class("hidden tablet:inline-flex")
-                    .children(
-                      Badge(rowH).children(
-                        BadgeDot(rowH, meta.color),
-                        rowH.span.class("max-w-[140px] truncate").children(meta.label),
+              rowH.div
+                .class("flex shrink-0 items-center gap-2")
+                .children(
+                  showStatusPill &&
+                    Badge(rowH, { variant: status.badgeVariant }).children(status.label),
+                  visibleProps.has("platform") &&
+                    rowH.span
+                      .class("hidden tablet:inline-flex")
+                      .children(
+                        Badge(rowH).children(
+                          PlatformLogo(rowH, row.entry.platform, { class: "size-3" }),
+                          rowH.span.class("max-w-[140px] truncate").children(meta.label),
+                        ),
                       ),
-                    ),
-                visibleProps.has("date") &&
-                  row.entry.connectedAt !== null &&
-                  rowH.span
-                    .class(
-                      "min-w-[3rem] shrink-0 whitespace-nowrap text-right text-xs text-ink-tertiary tabular-nums",
-                    )
-                    .children(formatShortDate(DateTime.toEpochMillis(row.entry.connectedAt))),
-              ),
-          );
+                  visibleProps.has("date") &&
+                    row.entry.connectedAt !== null &&
+                    rowH.span
+                      .class(
+                        "min-w-[3rem] shrink-0 whitespace-nowrap text-right text-xs text-ink-tertiary tabular-nums",
+                      )
+                      .children(formatShortDate(DateTime.toEpochMillis(row.entry.connectedAt))),
+                ),
+            );
         },
       });
     };

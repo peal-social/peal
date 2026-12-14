@@ -19,6 +19,7 @@ import { AppRoute, sectionRoute, WorkspaceSectionSchema } from "#routes";
 import { AgentScreen } from "#screens/AgentScreen";
 import { AnalyticsScreen } from "#screens/AnalyticsScreen";
 import { ChannelsScreen } from "#screens/ChannelsScreen";
+import { HomeScreen } from "#screens/HomeScreen";
 import { InboxScreen } from "#screens/InboxScreen";
 import { MediaScreen } from "#screens/MediaScreen";
 import { PostsScreen } from "#screens/PostsScreen";
@@ -406,9 +407,14 @@ const WorkspaceShellViewInner = Html.component({
       Match.value(h.props.activeSection).pipe(
         Match.literalsExhaustive({
           home: () =>
-            UpcomingSectionScreen(h, {
+            HomeScreen(h, {
               key: `screen-${h.props.workspaceId}-home`,
-              props: { workspace: h.props.workspaceSlug, kind: "home" },
+              props: {
+                workspace: h.props.workspaceSlug,
+                workspaceId: h.props.workspaceId,
+                workspaceName: h.props.workspaceName,
+              },
+              onEmit: onWorkspaceRevoked,
             }),
           posts: () =>
             PostsScreen(h, {

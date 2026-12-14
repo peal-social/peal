@@ -6,6 +6,7 @@ import { DrizzleAnalyticsStores } from "./Analytics/AnalyticsHost.ts";
 import { DrizzleKeyRows } from "./Assistant/DrizzleKeyRows.ts";
 import { DrizzleEntryIndex } from "./AuditLogs/DrizzleEntryIndex.ts";
 import { DrizzleStaffIndex } from "./AuditLogs/DrizzleStaffIndex.ts";
+import { DrizzleApiKeySecretRows } from "./Auth/KeySecrets.ts";
 import { DrizzleAutomationsStores } from "./Automations/DrizzleStores.ts";
 import { DrizzleArticleIndex, DrizzleSiteFiles } from "./Blogs/DrizzleStores.ts";
 import { AccountDirectoryOverIndex } from "./Inbox/AccountDirectory.ts";
@@ -75,6 +76,7 @@ export const DrizzleStores = Layer.mergeAll(
   DrizzleNoticeIndex(indexDatabaseUrl),
   LegalDrizzleStores(indexDatabaseUrl),
   DrizzleKeyRows(indexDatabaseUrl),
+  DrizzleApiKeySecretRows(indexDatabaseUrl),
   DrizzleRateWindows(indexDatabaseUrl),
   DrizzleIdempotencyKeys(indexDatabaseUrl),
   DrizzleWorkspaceLimits(indexDatabaseUrl),

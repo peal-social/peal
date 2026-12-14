@@ -179,7 +179,9 @@ export const makeAuthCommandsLayer = (options?: {
       }),
     ),
     SignOutCommand.toLayer(({ userId }) =>
-      Effect.sync(forgetCrispConversation).pipe(
+      Effect.sync(() => {
+        forgetCrispConversation();
+      }).pipe(
         Effect.andThen(
           signOutEffect({
             userId,

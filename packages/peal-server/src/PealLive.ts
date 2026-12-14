@@ -98,6 +98,11 @@ import { AuthenticatorLive } from "./Auth/Authenticator.ts";
 import { AuthHandleLive } from "./Auth/AuthHandle.ts";
 import { type AuthMail, MemoryAuthMail } from "./Auth/AuthMail.ts";
 import { InvitationMailLive } from "./Auth/InvitationMailLive.ts";
+import {
+  type ApiKeySecretRows,
+  ApiKeySecretsLive,
+  MemoryApiKeySecretRows,
+} from "./Auth/KeySecrets.ts";
 import { type Memberships, MembershipsLive } from "./Auth/Memberships.ts";
 import { BillingForRoomSlot, fillBillingForRoom, RoomLive } from "./Auth/RoomLive.ts";
 import { SessionLive } from "./Auth/SessionLive.ts";
@@ -274,6 +279,7 @@ export type Stores =
   | NoticeIndex
   | LegalStores
   | KeyRows
+  | ApiKeySecretRows
   | RateWindows
   | IdempotencyKeys
   | WorkspaceLimits;
@@ -833,6 +839,8 @@ export const hostPeal = <RP = never, RS = never>(
     aiNeeds(assistant.clients),
     // The provider keys the assistant's provider route seals with.
     assistant.keys,
+    // Sealed workspace API key secrets for Quickstart copy (`GET /api/keys/:keyId/secret`).
+    ApiKeySecretsLive.pipe(Layer.provide(shared)),
     // The images, voice-overs and transcripts the assistant's routes make.
     assistant.making,
     // The public API's rate limit counts in the stores' windows.
@@ -967,6 +975,7 @@ export const MemoryStores = Layer.mergeAll(
   MemoryNoticeIndex,
   LegalMemoryStores,
   MemoryKeyRows,
+  MemoryApiKeySecretRows,
   MemoryRateWindows,
   MemoryIdempotencyKeys,
   MemoryWorkspaceLimits,

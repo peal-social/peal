@@ -20,6 +20,11 @@
   "exports": {
     "./brand-marks/*": "./src/brand-marks/*",
     "./effect/*": "./src/effect/*.ts",
+    "./icons": "./src/icons/index.ts",
+    "./icons/peal/*": "./src/icons/peal/*.ts",
+    "./icons/platforms/*": "./src/icons/platforms/*.ts",
+    "./icons/clients/*": "./src/icons/clients/*.ts",
+    "./icons/*": "./src/icons/*",
     "./lib/*": "./src/lib/*.ts",
     "./styles/*": "./src/styles/*"
   },

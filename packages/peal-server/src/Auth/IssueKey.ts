@@ -4,6 +4,7 @@ import type * as Headers from "effect/http/Headers";
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { digestOf, drawKeyId, drawSecret, startOf } from "./Keys.ts";
+import { ApiKeySecrets } from "./KeySecrets.ts";
 
 /** What a new key is asked with. */
 export interface KeyRequest {
@@ -24,6 +25,7 @@ export const issueKey = Effect.fn("Access.issueKey")(function* (
   headers: Headers.Headers,
 ) {
   const access = yield* AccessApi.Client;
+  const secrets = yield* ApiKeySecrets;
   const secret = yield* drawSecret;
   const start = startOf(secret);
   const receipt = yield* access.CreateKey(
@@ -38,6 +40,7 @@ export const issueKey = Effect.fn("Access.issueKey")(function* (
     },
     { headers, consistency: "strong" },
   );
+  yield* secrets.save(request.workspaceId, receipt.reply.keyId, secret);
 
   return { keyId: receipt.reply.keyId, start, key: secret };
 });

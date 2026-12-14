@@ -83,6 +83,7 @@ import {
   toggleSelectedId,
 } from "#collection/selection";
 import { SplitInspector } from "#collection/SplitInspector";
+import { ChannelMark } from "#lib/brand-logos";
 import { cn } from "#lib/cn";
 import { t, type MessageKey } from "#lib/i18n";
 import { icon } from "#lib/icons";
@@ -3046,7 +3047,7 @@ export const InboxScreen = Html.component({
                         ),
                   visibleProps.has("channel") &&
                     Badge(h, { class: "hidden max-w-[140px] tablet:inline-flex" }).children(
-                      BadgeDot(h, channel.color),
+                      ChannelMark(h, channel),
                       h.span.class("truncate").children(channel.label),
                     ),
                   visibleProps.has("date") &&
@@ -3087,7 +3088,7 @@ export const InboxScreen = Html.component({
                     : h.span.class("sr-only").children(statusInfo.label),
                   visibleProps.has("channel") &&
                     Badge(h, { class: "hidden max-w-[140px] tablet:inline-flex" }).children(
-                      BadgeDot(h, channel.color),
+                      ChannelMark(h, channel),
                       h.span.class("truncate").children(channel.label),
                     ),
                   visibleProps.has("date") &&
@@ -3130,7 +3131,7 @@ export const InboxScreen = Html.component({
                     : h.span.class("sr-only").children(statusInfo.label),
                   visibleProps.has("channel") &&
                     Badge(h, { class: "hidden max-w-[140px] tablet:inline-flex" }).children(
-                      BadgeDot(h, channel.color),
+                      ChannelMark(h, channel),
                       h.span.class("truncate").children(channel.label),
                     ),
                   visibleProps.has("date") &&

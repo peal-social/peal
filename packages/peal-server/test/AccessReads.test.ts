@@ -27,6 +27,7 @@ import { MemoryAuthDatabase } from "../src/Auth/AuthDatabase.ts";
 import { AuthenticatorLive } from "../src/Auth/Authenticator.ts";
 import { AuthHandleLive } from "../src/Auth/AuthHandle.ts";
 import { InvitationMailLive } from "../src/Auth/InvitationMailLive.ts";
+import { ApiKeySecretsLive, MemoryApiKeySecretRows } from "../src/Auth/KeySecrets.ts";
 import { MemberDirectoryRoutes, memberDirectoryPath } from "../src/Auth/MemberDirectory.ts";
 import { MembershipsLive } from "../src/Auth/Memberships.ts";
 import { BillingForRoomSlot, RoomLive } from "../src/Auth/RoomLive.ts";
@@ -34,6 +35,7 @@ import { AuthRoutes } from "../src/Auth/Routes.ts";
 import { SessionLive } from "../src/Auth/SessionLive.ts";
 import { inWorkspaceOfPath, inWorkspacePath } from "../src/Auth/WorkspacePath.ts";
 import { DigestSources, DigestSourcesLive } from "../src/Notifications/DigestSources.ts";
+import { TokenCipherLive } from "../src/SocialAccounts/TokenCipher.ts";
 import { browser, join, keyOf, openWorkspace, origin, type Person, slugOf } from "./accounts.ts";
 import { byText } from "./order.ts";
 import { unique } from "./stores/support.ts";
@@ -93,6 +95,7 @@ const served = () => {
     ),
     session,
     inviteeAddresses,
+    ApiKeySecretsLive.pipe(Layer.provide(Layer.mergeAll(MemoryApiKeySecretRows, TokenCipherLive))),
   );
   const rpc = Layer.mergeAll(
     Layer.unwrap(Effect.map(AccessApi, (api) => HttpRouter.add("*", rpcPath, api.fetch))),

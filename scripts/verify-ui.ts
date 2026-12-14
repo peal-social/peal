@@ -54,6 +54,7 @@ interface DevToolsToolArgs {
 type AssertContract = (label: string, ok: boolean, detail: string) => void;
 
 const DEFAULT_ROUTES: readonly RouteCheck[] = [
+  { id: "home", path: "/north-studio", checkMobile: true },
   { id: "posts", path: "/north-studio/posts", checkMobile: true },
   { id: "connections", path: "/north-studio/channels", checkMobile: false },
   { id: "media", path: "/north-studio/media", checkMobile: false },
@@ -970,6 +971,77 @@ const runLayer2PanelsAndDialogs = async (
   );
 };
 
+const runLayer2HomeScreen = async (
+  pageId: number,
+  assertContract: AssertContract
+) => {
+  await spaNavigate(pageId, "/north-studio", 600);
+
+  const homeRaw = evalPage(
+    pageId,
+    `async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const hasGreeting = document.querySelector('#main-content header h2')?.textContent?.includes('Good ') ?? false;
+      const hasImpressions = document.querySelector('section[aria-label="Impressions"]') !== null;
+      const hasQuickstart = document.querySelector('section[aria-label="Quickstart"]') !== null;
+      const skillTab = document.querySelector('section[aria-label="Quickstart"] [role="tab"]:nth-child(2)');
+      skillTab?.click();
+      await wait(160);
+      const hasSkillCmd = document.querySelector('section[aria-label="Quickstart"]')?.textContent?.includes('npx skills add peal-social/peal') ?? false;
+      const mcpTab = document.querySelector('section[aria-label="Quickstart"] [role="tab"]:nth-child(1)');
+      mcpTab?.click();
+      await wait(160);
+      const exploreBtn = [...document.querySelectorAll('section[aria-label="Quickstart"] button')].find(
+        (b) => b.textContent?.includes('All 15 clients')
+      );
+      exploreBtn?.click();
+      await wait(240);
+      const hasDirectory =
+        (document.querySelector('[role="dialog"]')?.textContent?.includes('OpenClaw') ?? false) &&
+        (document.querySelector('[role="dialog"]')?.textContent?.includes('Grok Bot') ?? false);
+      const claudeBtn = [...document.querySelectorAll('[role="dialog"] button')].find(
+        (b) => b.textContent?.trim() === 'Claude'
+      );
+      claudeBtn?.click();
+      await wait(200);
+      const hasSnippet = document.querySelector('[role="dialog"]')?.textContent?.includes('claude mcp add --transport http peal') ?? false;
+      const backBtn = document.querySelector('[role="dialog"] button[aria-label="Back to all integrations"]');
+      backBtn?.click();
+      await wait(180);
+      const closeBtn = document.querySelector('[role="dialog"] button[aria-label="Close"]');
+      closeBtn?.click();
+      await wait(240);
+      const closed = document.querySelector('[role="dialog"]') === null;
+      return {
+        hasSections: hasGreeting && hasImpressions && hasQuickstart && hasSkillCmd,
+        hasSnippet,
+        hasDirectory,
+        closed,
+      };
+    }`
+  );
+
+  const homeRes = parseEval(
+    homeRaw,
+    Schema.Struct({
+      hasSections: Schema.Boolean,
+      hasSnippet: Schema.Boolean,
+      hasDirectory: Schema.Boolean,
+      closed: Schema.Boolean,
+    })
+  );
+
+  assertContract(
+    "L2:home-command-center-and-integrations",
+    homeRes !== null &&
+      homeRes.hasSections &&
+      homeRes.hasSnippet &&
+      homeRes.hasDirectory &&
+      homeRes.closed,
+    homeRaw
+  );
+};
+
 const runLayer2AnalyticsAndShortLinks = async (
   pageId: number,
   assertContract: AssertContract
@@ -1020,7 +1092,7 @@ const runLayer2AnalyticsAndShortLinks = async (
         document.querySelector('[role="dialog"] button[aria-label="Slice"]')?.textContent?.trim() === 'Platform';
       const closeBtn = document.querySelector('[role="dialog"] button[aria-label="Close details"]');
       closeBtn?.click();
-      await wait(240);
+      await wait(360);
       const closed =
         document.querySelector('[data-posts-insights-lens="true"]') === null &&
         document.querySelector('[role="dialog"]') === null;
@@ -1960,6 +2032,7 @@ const main = async () => {
     runLayer1Geometry(pageId, assertContract);
     await runLayer2PopoversAndMenus(pageId, assertContract);
     await runLayer2PanelsAndDialogs(pageId, assertContract);
+    await runLayer2HomeScreen(pageId, assertContract);
     await runLayer2AnalyticsAndShortLinks(pageId, assertContract);
     await runLayer2SettingsModals(pageId, assertContract);
     await runLayer3KeyboardAndContrast(pageId, outDir, assertContract);
