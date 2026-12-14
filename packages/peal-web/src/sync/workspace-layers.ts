@@ -10,6 +10,7 @@ import { MemberApi as AgentApi } from "peal-domain-agent/MemberApi.api";
 import { MemberApi as AnalyticsApi } from "peal-domain-analytics/MemberApi.api";
 import { MemberApi as AuditLogsApi } from "peal-domain-audit-logs/MemberApi.api";
 import { MemberApi as BillingApi } from "peal-domain-billing/MemberApi.api";
+import { MemberApi as BlogsApi } from "peal-domain-blogs/MemberApi.api";
 import { MemberApi as InboxApi } from "peal-domain-inbox/MemberApi.api";
 import { MemberApi as MediaApi } from "peal-domain-media/MemberApi.api";
 import { MemberApi as NotificationsApi } from "peal-domain-notifications/MemberApi.api";
@@ -26,6 +27,7 @@ import {
   AnalyticsUI,
   AuditLogsUI,
   BillingUI,
+  BlogsUI,
   InboxUI,
   makeBrowserAccessLayer,
   makeBrowserWorkspaceDomainLayers,
@@ -73,6 +75,7 @@ export type WorkspaceLayerServices =
   | Layer.Success<typeof BillingUI.layer>
   | Layer.Success<typeof ShortLinksUI.layer>
   | Layer.Success<typeof AuditLogsUI.layer>
+  | Layer.Success<typeof BlogsUI.layer>
   | Layer.Success<typeof OfflineWorkspaceRestCommandsLayer>
   | Layer.Success<ReturnType<typeof Query.layer>>;
 
@@ -177,6 +180,7 @@ export const makeTestWorkspaceDomainsLayer = (options?: {
   readonly billingClient?: unknown;
   readonly shortLinksClient?: unknown;
   readonly auditLogsClient?: unknown;
+  readonly blogsClient?: unknown;
   readonly restCommandsLayer?: Layer.Layer<Layer.Success<typeof OfflineWorkspaceRestCommandsLayer>>;
   readonly backend?: IdbBackend | undefined;
 }): Layer.Layer<WorkspaceDomains> => {
@@ -426,6 +430,14 @@ export const makeTestWorkspaceDomainsLayer = (options?: {
     },
   };
 
+  const defaultBlogsClient = {
+    List: () => Effect.succeed({ entries: [], nextCursor: null }),
+    Details: {
+      snapshot: () => Effect.succeed({ state: { _tag: "Absent" }, cursor: 0 }),
+      watch: () => Stream.never,
+    },
+  };
+
   const access = options?.accessClient ?? defaultAccessClient;
   const publishing = options?.publishingClient ?? defaultPublishingClient;
   const social = options?.socialAccountsClient ?? defaultSocialAccountsClient;
@@ -438,6 +450,7 @@ export const makeTestWorkspaceDomainsLayer = (options?: {
   const billing = options?.billingClient ?? defaultBillingClient;
   const shortLinks = options?.shortLinksClient ?? defaultShortLinksClient;
   const auditLogs = options?.auditLogsClient ?? defaultAuditLogsClient;
+  const blogs = options?.blogsClient ?? defaultBlogsClient;
 
   return Layer.succeed(WorkspaceDomains, {
     makeAccessLayer: ({ userId, impersonated }) =>
@@ -486,6 +499,7 @@ export const makeTestWorkspaceDomainsLayer = (options?: {
           AuditLogsUI.layer.pipe(
             Layer.provide(Layer.succeed(AuditLogsApi.Client, auditLogs as never)),
           ),
+          BlogsUI.layer.pipe(Layer.provide(Layer.succeed(BlogsApi.Client, blogs as never))),
           options?.restCommandsLayer ?? OfflineWorkspaceRestCommandsLayer,
           Query.layer(),
         ).pipe(
