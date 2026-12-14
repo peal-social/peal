@@ -241,12 +241,14 @@ describe("AnalyticsScreen null-vs-zero semantics & live queries", () => {
             .toHaveCount(1);
           yield* play.expect(HtmlLocator.role("link", { name: /POST-AN-2/u })).toHaveCount(0);
 
-          // SVG trend chart renders Views and switches cleanly to Reach
+          // SVG trend chart renders Views and switches cleanly to Reach via its per-widget Filter button
           yield* play.expect(HtmlLocator.role("img", { name: /Views: 2 days/u })).toHaveCount(1);
-          yield* play.click(HtmlLocator.role("button", { name: "Reach" }));
+          yield* play.click(HtmlLocator.role("button", { name: "Filter Daily views" }));
+          yield* play.click(HtmlLocator.role("button", { name: /^Metric/u }));
+          yield* play.click(HtmlLocator.role("checkbox", { name: /Reach/u }));
           yield* play.expect(HtmlLocator.role("img", { name: /Reach: 2 days/u })).toHaveCount(1);
 
-          // Open "+ New chart" dialog, add a starter preset, and remove it cleanly
+          // Open "+ New chart" dialog, add a starter preset, rename it via triple-dots menu, and verify resize handles
           yield* play.click(HtmlLocator.role("button", { name: "New chart" }));
           yield* play
             .expect(HtmlLocator.role("heading", { name: "New analytics chart" }))
@@ -254,6 +256,9 @@ describe("AnalyticsScreen null-vs-zero semantics & live queries", () => {
           yield* play.click(HtmlLocator.role("button", { name: "Top posts by impressions" }));
           yield* play
             .expect(HtmlLocator.role("heading", { name: "Top posts by impressions" }))
+            .toHaveCount(1);
+          yield* play
+            .expect(HtmlLocator.role("separator", { name: /Drag right edge to resize Top posts/u }))
             .toHaveCount(1);
 
           // Narrowing to Bluesky channel via the shared Filter popover renders "—" instead of fabricating 0%
@@ -270,10 +275,13 @@ describe("AnalyticsScreen null-vs-zero semantics & live queries", () => {
             .expect(Locator.text("No tracked posts published during this range."))
             .toHaveCount(2);
 
-          // Switching date range to 7 days via the shared range menu issues a fresh Comparison query
+          // Switching date range to 7 days inside Filter issues a fresh Comparison query
           const beforeCount = rangesRequested.length;
-          yield* play.click(HtmlLocator.role("button", { name: "Date range" }));
-          yield* play.click(HtmlLocator.role("menuitem", { name: "7 days" }));
+          // Close the open Channel filter submenu, then reopen Filter to choose Date range
+          yield* play.click(HtmlLocator.role("button", { name: "Filter" }));
+          yield* play.click(HtmlLocator.role("button", { name: "Filter" }));
+          yield* play.click(HtmlLocator.role("button", { name: /^Date range/u }));
+          yield* play.click(HtmlLocator.role("checkbox", { name: /7 days/u }));
           expect(rangesRequested.length).toBeGreaterThan(beforeCount);
         }).pipe(
           Effect.provide([

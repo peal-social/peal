@@ -39,6 +39,7 @@ import {
   WorkspaceSectionSchema,
   type WorkspaceSection,
 } from "#routes";
+import { NotificationsPopover, NotificationsUnreadDot } from "#shell/NotificationsPopover";
 import {
   ComposeUiMessage,
   ComposeUiProvider,
@@ -152,7 +153,13 @@ const NavProps = Schema.Struct({
   workspaces: Schema.optionalKey(Schema.Array(WorkspaceSummarySchema)),
 });
 
-const RailMenuKindSchema = Schema.Literals(["none", "workspace", "account", "help"]);
+const RailMenuKindSchema = Schema.Literals([
+  "none",
+  "workspace",
+  "account",
+  "help",
+  "notifications",
+]);
 
 const RailMessage = UiSchema.TaggedEnum({
   SetMenuOpen: { menu: RailMenuKindSchema, open: Schema.Boolean },
@@ -241,10 +248,7 @@ export const DesktopRail = Html.component({
         return closed.send(ShellUiProvider, ShellUiMessage.OpenPreferences({ tab: "appearance" }));
       }
       if (value === "notifications") {
-        return closed.send(
-          ShellUiProvider,
-          ShellUiMessage.OpenPreferences({ tab: "notifications" }),
-        );
+        return $.evolve({ openMenu: "notifications" });
       }
       if (value === "sign-out") {
         return closed.send(AuthProvider, AuthMessage.SignOutRequested());
@@ -573,8 +577,16 @@ export const DesktopRail = Html.component({
               }),
             ),
         }),
-        // Bottom stack: signed-in user avatar account menu above the Peal Help & resources mark
+        // Bottom stack: signed-in user avatar (with unread dot + Notifications in menu) and Help mark
         h.div.class("mt-auto flex flex-col items-center gap-1.5").children(
+          authUser !== null &&
+            NotificationsPopover(h, {
+              key: "rail-notifications-sheet",
+              props: { open: model.openMenu === "notifications" },
+              onEmit: {
+                Closed: () => RailMessage.SetMenuOpen({ menu: "notifications", open: false }),
+              },
+            }),
           authUser !== null &&
             Menu(h, {
               key: "account-menu",
@@ -605,7 +617,7 @@ export const DesktopRail = Html.component({
                         .attr("aria-label", t("nav.accountMenu"))
                         .class(
                           cn(
-                            "flex size-8 cursor-pointer items-center justify-center rounded-full " +
+                            "relative flex size-8 cursor-pointer items-center justify-center rounded-full " +
                               "transition-[background-color,box-shadow,scale] duration-150 ease-[var(--peal-ease-out)] active:scale-[0.96]",
                             model.openMenu === "account"
                               ? "bg-surface-active ring-control ring-1"
@@ -620,6 +632,7 @@ export const DesktopRail = Html.component({
                         src: userAvatarSrc,
                         size: "sm",
                       }),
+                      NotificationsUnreadDot(h, { key: "rail-notifications-dot", props: {} }),
                     ),
                   menu.mounted &&
                     MenuPositioner(h, menu).children(

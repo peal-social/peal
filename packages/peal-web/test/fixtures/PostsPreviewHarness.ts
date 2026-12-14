@@ -891,7 +891,6 @@ export const PostsPreviewScreen = Html.component({
         count: filteredPosts.length,
         favorite: model.favorite,
         onToggleFavorite: PostsPreviewMsg.ToggledFavorite(),
-        onNotifications: PostsPreviewMsg.OpenedPalette(),
         primaryAction: {
           label: t("posts.new"),
           onPress: PostsPreviewMsg.OpenedPalette(),

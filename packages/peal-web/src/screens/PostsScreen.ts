@@ -78,7 +78,6 @@ import {
   PostsCalendarPane,
   type CalendarViewMode,
 } from "#screens/PostsCalendarPane";
-import { NotificationsPopover } from "#shell/NotificationsPopover";
 import {
   ComposeUiMessage,
   ComposeUiProvider,
@@ -1561,10 +1560,6 @@ export const PostsScreen = Html.component({
         ...(isCalendarLayout ? {} : { count: filteredPosts.length }),
         favorite: model.favorite,
         onToggleFavorite: PostsScreenMsg.ToggledFavorite(),
-        notificationsControl: NotificationsPopover(h, {
-          key: "posts-notifications",
-          props: { workspace: h.props.workspace },
-        }),
         primaryAction: {
           label: t("posts.new"),
           onPress: PostsScreenMsg.OpenedComposer({}),

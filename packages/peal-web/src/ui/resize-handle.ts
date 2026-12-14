@@ -649,3 +649,228 @@ export const ResizeHandle = <Msg>(
     options.onCollapse === undefined ? base : base.on("peal-collapse", options.onCollapse);
   return options.onSnap === undefined ? withCollapse : withCollapse.on("peal-snap", options.onSnap);
 };
+
+export const CARD_EDGE_RESIZE_TAG = "peal-card-edge-resize";
+
+export const ensureCardEdgeResizeRegistered = (): boolean => {
+  if (globalThis.customElements === undefined || globalThis.HTMLElement === undefined) {
+    return false;
+  }
+  if (globalThis.customElements.get(CARD_EDGE_RESIZE_TAG) !== undefined) {
+    return true;
+  }
+
+  class PealCardEdgeResizeElement extends globalThis.HTMLElement {
+    #side: "left" | "right" = "right";
+    #expanded = false;
+    #threshold = 48;
+    #dragging = false;
+    #pointerId: number | null = null;
+    #startX = 0;
+
+    set side(value: "left" | "right") {
+      this.#side = value === "left" ? "left" : "right";
+    }
+
+    get side(): "left" | "right" {
+      return this.#side;
+    }
+
+    set expanded(value: boolean) {
+      this.#expanded = value === true;
+    }
+
+    get expanded(): boolean {
+      return this.#expanded;
+    }
+
+    set threshold(value: number) {
+      this.#threshold = Number.isFinite(value) && value > 8 ? value : 48;
+    }
+
+    get threshold(): number {
+      return this.#threshold;
+    }
+
+    connectedCallback(): void {
+      this.addEventListener("pointerdown", this.#onPointerDown);
+      this.addEventListener("pointermove", this.#onPointerMove);
+      this.addEventListener("pointerup", this.#onPointerUp);
+      this.addEventListener("pointercancel", this.#onPointerUp);
+      this.addEventListener("lostpointercapture", this.#onPointerUp);
+      this.addEventListener("dblclick", this.#onDoubleClick);
+      this.addEventListener("keydown", this.#onKeyDown);
+      this.addEventListener("dragstart", this.#onDragStart);
+    }
+
+    disconnectedCallback(): void {
+      this.#stopDrag();
+      this.removeEventListener("pointerdown", this.#onPointerDown);
+      this.removeEventListener("pointermove", this.#onPointerMove);
+      this.removeEventListener("pointerup", this.#onPointerUp);
+      this.removeEventListener("pointercancel", this.#onPointerUp);
+      this.removeEventListener("lostpointercapture", this.#onPointerUp);
+      this.removeEventListener("dblclick", this.#onDoubleClick);
+      this.removeEventListener("keydown", this.#onKeyDown);
+      this.removeEventListener("dragstart", this.#onDragStart);
+    }
+
+    #emitSnap(nextExpanded: boolean): void {
+      if (this.#expanded === nextExpanded) {
+        return;
+      }
+      this.#expanded = nextExpanded;
+      const CustomEventCtor =
+        this.ownerDocument?.defaultView?.CustomEvent ?? globalThis.CustomEvent;
+      if (CustomEventCtor !== undefined) {
+        this.dispatchEvent(
+          new CustomEventCtor("peal-edge-snap", { detail: { expanded: nextExpanded } }),
+        );
+      }
+    }
+
+    #stopDrag(): void {
+      if (!this.#dragging) {
+        return;
+      }
+      this.#dragging = false;
+      this.removeAttribute("data-dragging");
+      if (this.#pointerId !== null) {
+        try {
+          if (this.hasPointerCapture(this.#pointerId)) {
+            this.releasePointerCapture(this.#pointerId);
+          }
+        } catch {
+          // Ignore release failures when pointer already ended.
+        }
+      }
+      this.#pointerId = null;
+    }
+
+    #onDragStart = (event: DragEvent): void => {
+      event.preventDefault();
+      event.stopPropagation();
+    };
+
+    #onPointerDown = (event: PointerEvent): void => {
+      if (event.button !== 0) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      this.#dragging = true;
+      this.#pointerId = event.pointerId;
+      this.#startX = event.clientX;
+      this.setAttribute("data-dragging", "true");
+      try {
+        this.setPointerCapture(event.pointerId);
+      } catch {
+        // Ignore capture failures in synthetic test hosts.
+      }
+    };
+
+    #onPointerMove = (event: PointerEvent): void => {
+      if (!this.#dragging || event.pointerId !== this.#pointerId) {
+        return;
+      }
+      const deltaX = event.clientX - this.#startX;
+      const outward = this.#side === "right" ? deltaX : -deltaX;
+      if (!this.#expanded && outward >= this.#threshold) {
+        this.#startX = event.clientX;
+        this.#emitSnap(true);
+      } else if (this.#expanded && outward <= -this.#threshold) {
+        this.#startX = event.clientX;
+        this.#emitSnap(false);
+      }
+    };
+
+    #onPointerUp = (): void => {
+      this.#stopDrag();
+    };
+
+    #onDoubleClick = (event: MouseEvent): void => {
+      event.preventDefault();
+      event.stopPropagation();
+      this.#emitSnap(!this.#expanded);
+    };
+
+    #onKeyDown = (event: KeyboardEvent): void => {
+      const expandKey = this.#side === "right" ? "ArrowRight" : "ArrowLeft";
+      const shrinkKey = this.#side === "right" ? "ArrowLeft" : "ArrowRight";
+      if (event.key === expandKey && !this.#expanded) {
+        event.preventDefault();
+        this.#emitSnap(true);
+      } else if (event.key === shrinkKey && this.#expanded) {
+        event.preventDefault();
+        this.#emitSnap(false);
+      } else if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        this.#emitSnap(!this.#expanded);
+      }
+    };
+  }
+
+  globalThis.customElements.define(CARD_EDGE_RESIZE_TAG, PealCardEdgeResizeElement);
+  return true;
+};
+
+export const CardEdgeResizeSurface = Html.customElement({
+  tag: CARD_EDGE_RESIZE_TAG,
+  properties: {
+    side: Schema.Literals(["left", "right"]),
+    expanded: Schema.Boolean,
+    threshold: Schema.Finite,
+  },
+  events: {
+    "peal-edge-snap": Schema.Struct({ expanded: Schema.Boolean }),
+  },
+});
+
+/**
+ * Interactive left/right edge drag-to-resize handle for dashboard widget cards.
+ * Dragging either edge outward expands the card across both columns; dragging
+ * inward shrinks it back to half width (double-click or Enter also toggles).
+ */
+export const CardEdgeResizeHandle = <Msg>(
+  h: Html.H<Msg>,
+  options: {
+    readonly side: "left" | "right";
+    readonly expanded: boolean;
+    readonly label: string;
+    readonly threshold?: number | undefined;
+    readonly onSnap: (event: { readonly expanded: boolean }) => Msg;
+  },
+) => {
+  ensureCardEdgeResizeRegistered();
+  return CardEdgeResizeSurface(h)
+    .attrs({
+      role: "separator",
+      "aria-orientation": "vertical",
+      "aria-label": options.label,
+      "aria-valuenow": options.expanded ? "2" : "1",
+      "aria-valuemin": "1",
+      "aria-valuemax": "2",
+      tabindex: "0",
+    })
+    .side(options.side)
+    .expanded(options.expanded)
+    .threshold(options.threshold ?? 48)
+    .class(
+      cn(
+        "group/edge absolute top-2 bottom-2 z-20 hidden w-2.5 cursor-ew-resize touch-none " +
+          "desktop:flex items-center justify-center select-none focus-visible:outline-none",
+        options.side === "left" ? "-left-1" : "-right-1",
+      ),
+    )
+    .on("peal-edge-snap", options.onSnap)
+    .children(
+      h.span
+        .attr("aria-hidden", "true")
+        .class(
+          "h-8 w-[3px] rounded-full bg-control opacity-0 transition-[background-color,height,opacity] " +
+            "duration-150 ease-[var(--peal-ease-out)] " +
+            "group-hover/edge:opacity-80 group-focus-visible/edge:h-10 group-focus-visible/edge:bg-brand group-focus-visible/edge:opacity-100 " +
+            "group-data-[dragging=true]/edge:h-12 group-data-[dragging=true]/edge:bg-brand group-data-[dragging=true]/edge:opacity-100",
+        ),
+    );
+};

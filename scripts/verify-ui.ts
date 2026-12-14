@@ -695,13 +695,24 @@ const runLayer2PopoversAndMenus = async (
         return { name, ok: inViewport && nearTrigger, inViewport, nearTrigger };
       };
       const results = [
-        await checkMenu('bell', '#header-notifications-trigger', '[role="dialog"]'),
         await checkMenu('workspace-menu', 'button[aria-label="Workspace menu"]', '[role="menu"]'),
         await checkMenu('account-menu', 'button[aria-label="Account menu"]', '[role="menu"]'),
         await checkMenu('help-menu', 'button[aria-label="Help and resources"]', '[role="menu"]'),
         await checkMenu('sidebar-options', 'button[aria-label="Sidebar options"]', '[role="menu"]'),
       ];
-      return { allOk: results.every((r) => r.ok), results };
+      // Verify global notifications live inside Account menu (no standalone Bell button in headers/rail)
+      const noHeaderBell = document.querySelector('#header-notifications-trigger') === null;
+      const accBtn = document.querySelector('button[aria-label="Account menu"]');
+      accBtn?.click();
+      await wait(180);
+      const notifItem = [...document.querySelectorAll('[role="menuitem"]')].find((m) => m.textContent?.includes('Notifications'));
+      notifItem?.click();
+      await wait(240);
+      const notifDialog = [...document.querySelectorAll('[role="dialog"]')].find((d) => d.getBoundingClientRect().width > 0);
+      const notifOk = noHeaderBell && notifDialog !== undefined;
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await wait(160);
+      return { allOk: results.every((r) => r.ok) && notifOk, results, notifOk };
     }`
   );
 
@@ -961,38 +972,69 @@ const runLayer2AnalyticsAndShortLinks = async (
       const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       const hasFilterBtn = document.querySelector('button[aria-label="Filter"]') !== null;
       const hasDisplayBtn = document.querySelector('button[aria-label="Display"]') !== null;
-      const hasRangeBtn = document.querySelector('button[aria-label="Date range"]') !== null;
+      const noStandaloneRangeBtn = document.querySelector('button[aria-label="Date range"]') === null;
+      const noHeaderBell = document.querySelector('main header button[aria-label*="notification"]') === null;
       const addChartBtn = document.querySelector('button[aria-label="New chart"]');
       const draggableCards = document.querySelectorAll('[draggable="true"]').length;
+      const edgeHandles = document.querySelectorAll('peal-card-edge-resize').length;
       const areaSvg = document.querySelector('svg[role="img"][aria-label*="Views"]');
       const areaPathCount = areaSvg ? areaSvg.querySelectorAll('path[d]').length : 0;
       const sparklineCount = document.querySelectorAll('svg[aria-hidden="true"][viewBox="0 0 68 26"]').length;
       const channelBar = document.querySelector('[role="img"][aria-label="Impressions by channel"]');
-      const reachBtn = [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Reach');
-      reachBtn?.click();
+      // Verify Display popover has no Grid/Stack layout switcher
+      document.querySelector('button[aria-label="Display"]')?.click();
+      await wait(180);
+      const displayHasLayoutTabs = document.querySelector('[role="tablist"][aria-label="Layout"]') !== null;
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await wait(140);
+      // Verify Date range lives inside Filter popover
+      document.querySelector('button[aria-label="Filter"]')?.click();
+      await wait(180);
+      const filterHasDateRange = [...document.querySelectorAll('button')].some((b) => b.textContent?.trim().startsWith('Date range'));
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await wait(140);
+      // Switch daily metric Views -> Reach -> Views via per-widget Filter button (same pattern as top Filter)
+      const widgetFilterBtn = document.querySelector('button[aria-label="Filter Daily views"]');
+      widgetFilterBtn?.click();
+      await wait(180);
+      const metricFacet = [...document.querySelectorAll('button')].find((b) => b.textContent?.trim().startsWith('Metric'));
+      metricFacet?.click();
+      await wait(160);
+      const reachOpt = [...document.querySelectorAll('[role="checkbox"]')].find((c) => c.textContent?.includes('Reach'));
+      reachOpt?.click();
       await wait(160);
       const reachSvg = document.querySelector('svg[role="img"][aria-label*="Reach"]');
-      const viewsBtn = [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Views');
-      viewsBtn?.click();
+      const viewsOpt = [...document.querySelectorAll('[role="checkbox"]')].find((c) => c.textContent?.includes('Views'));
+      viewsOpt?.click();
       await wait(140);
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await wait(140);
+      // Add chart via "+ New chart", then delete it via triple-dots menu
       addChartBtn?.click();
       await wait(240);
       const presetBtn = [...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent?.includes('Follower growth'));
       presetBtn?.click();
       await wait(240);
       const afterAddCards = document.querySelectorAll('[draggable="true"]').length;
-      const removeBtns = [...document.querySelectorAll('button[aria-label="Remove chart"]')];
-      removeBtns.at(-1)?.click();
+      const menuBtns = [...document.querySelectorAll('button[aria-label="Widget options"]')];
+      menuBtns.at(-1)?.click();
+      await wait(180);
+      const hasRenameItem = [...document.querySelectorAll('[role="menuitem"]')].some((m) => m.textContent?.includes('Rename widget'));
+      const deleteItem = [...document.querySelectorAll('[role="menuitem"]')].find((m) => m.textContent?.includes('Delete widget'));
+      deleteItem?.click();
       await wait(200);
       const afterRemoveCards = document.querySelectorAll('[draggable="true"]').length;
       return {
-        hasShellHeader: hasFilterBtn && hasDisplayBtn && hasRangeBtn && addChartBtn !== null,
+        hasShellHeader: hasFilterBtn && hasDisplayBtn && noStandaloneRangeBtn && noHeaderBell && addChartBtn !== null,
+        gridOnlyDisplay: !displayHasLayoutTabs,
+        filterHasDateRange,
         draggableCards,
+        edgeHandles,
         hasArea: areaSvg !== null && areaPathCount >= 2,
         sparklineCount,
         hasChannelCompare: channelBar !== null,
         switchedReach: reachSvg !== null,
-        addedAndRemovedChart: afterAddCards === draggableCards + 1 && afterRemoveCards === draggableCards,
+        addedAndRemovedChart: hasRenameItem && afterAddCards === draggableCards + 1 && afterRemoveCards === draggableCards,
       };
     }`
   );
@@ -1001,7 +1043,10 @@ const runLayer2AnalyticsAndShortLinks = async (
     analyticsRaw,
     Schema.Struct({
       hasShellHeader: Schema.Boolean,
+      gridOnlyDisplay: Schema.Boolean,
+      filterHasDateRange: Schema.Boolean,
       draggableCards: Schema.Finite,
+      edgeHandles: Schema.Finite,
       hasArea: Schema.Boolean,
       sparklineCount: Schema.Finite,
       hasChannelCompare: Schema.Boolean,
@@ -1014,7 +1059,10 @@ const runLayer2AnalyticsAndShortLinks = async (
     "L2:analytics-svg-charts-and-metrics",
     analyticsRes !== null &&
       analyticsRes.hasShellHeader &&
+      analyticsRes.gridOnlyDisplay &&
+      analyticsRes.filterHasDateRange &&
       analyticsRes.draggableCards >= 3 &&
+      analyticsRes.edgeHandles >= 6 &&
       analyticsRes.hasArea &&
       analyticsRes.sparklineCount >= 2 &&
       analyticsRes.hasChannelCompare &&

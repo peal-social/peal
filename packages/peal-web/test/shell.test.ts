@@ -388,9 +388,10 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
           .toHaveCount(1);
         yield* play.click(HtmlLocator.role("button", { name: "Close" }));
 
-        // Account menu -> Notifications opens Preferences modal directly on the Notifications pane
+        // Account menu -> Notifications opens the global Notifications sheet, and its settings gear opens Preferences -> Notifications
         yield* play.click(accountButton);
         yield* play.click(HtmlLocator.role("menuitem", { name: "Notifications" }));
+        yield* play.click(HtmlLocator.role("button", { name: "Notification settings" }));
         yield* play.expect(HtmlLocator.role("dialog", { name: "Preferences" })).toHaveCount(1);
         yield* play
           .expect(
@@ -1325,9 +1326,12 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
         yield* Effect.gen(function* () {
           const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
 
-          const bellBtn = HtmlLocator.role("button", { name: "2 unread notifications" });
-          yield* play.expect(bellBtn).toHaveCount(1);
-          yield* play.click(bellBtn);
+          // Unread notification indicator renders directly on the rail avatar (no separate Bell button)
+          yield* play
+            .expect(HtmlLocator.role("status", { name: "2 unread notifications" }))
+            .toHaveCount(1);
+          yield* play.click(HtmlLocator.role("button", { name: "Account menu" }));
+          yield* play.click(HtmlLocator.role("menuitem", { name: "Notifications" }));
           yield* play.expect(Locator.text("Post published")).toHaveCount(1);
           yield* play.expect(Locator.text("Post failed to publish")).toHaveCount(1);
 
@@ -1335,10 +1339,12 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
           yield* play.click(HtmlLocator.role("button", { name: /Post published — Mark as read/u }));
           expect(readIds.has(notice1)).toBe(true);
 
-          // Clicking "Mark all read" marks remaining notices read
+          // Clicking "Mark all read" marks remaining notices read and clears the avatar dot
           yield* play.click(HtmlLocator.role("button", { name: "Mark all read" }));
           expect(markAllCalls).toBe(1);
-          yield* play.expect(HtmlLocator.role("button", { name: "Notifications" })).toHaveCount(1);
+          yield* play
+            .expect(HtmlLocator.role("status", { name: "2 unread notifications" }))
+            .toHaveCount(0);
         }).pipe(
           Effect.provide([
             TestHost.layer(),

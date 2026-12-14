@@ -311,6 +311,8 @@ const FilterMenuProps = Schema.Struct({
   facets: Schema.Array(FilterFacetViewSchema),
   rules: Schema.Array(FilterRuleSchema),
   triggerMode: Schema.Literals(["header", "inline-add"]),
+  triggerLabel: Schema.optionalKey(Schema.String),
+  badgeCount: Schema.optionalKey(Schema.Int),
 });
 
 const FilterMenuMsg = UiSchema.TaggedEnum({
@@ -352,7 +354,8 @@ export const FilterMenuPopover = Html.component({
   subscriptions: ({ model, props }) =>
     resetSuppressedTooltipSub(model.tipOpen, props.open, FilterMenuMsg.SetTipOpen({ open: false })),
   view: (h, model) => {
-    const activeRuleCount = h.props.rules.length;
+    const activeRuleCount = h.props.badgeCount ?? h.props.rules.length;
+    const triggerAriaLabel = h.props.triggerLabel ?? t("common.filter");
     const triggerId = h.id("filter-trigger");
 
     const renderPopover = (tooltip?: TooltipParts) =>
@@ -379,12 +382,12 @@ export const FilterMenuPopover = Html.component({
                       ? tooltip.trigger(
                           h.button.attrs({
                             type: "button",
-                            "aria-label": t("common.filter"),
+                            "aria-label": triggerAriaLabel,
                           }),
                         )
                       : h.button.attrs({
                           type: "button",
-                          "aria-label": t("common.filter"),
+                          "aria-label": triggerAriaLabel,
                         })
                     )
                       .id(triggerId)
@@ -446,8 +449,8 @@ export const FilterMenuPopover = Html.component({
           key: "filter-header-tooltip",
           open: model.tipOpen,
           popoverOpen: h.props.open,
-          label: t("collection.addFilter"),
-          keys: ["F"],
+          label: h.props.triggerLabel ?? t("collection.addFilter"),
+          keys: h.props.triggerLabel === undefined ? ["F"] : undefined,
           onTipOpenChange: (open) => FilterMenuMsg.SetTipOpen({ open }),
           renderPopover: (tooltip) => renderPopover(tooltip),
         })

@@ -903,9 +903,10 @@ describe("SettingsScreen live tabs (General, Members, API keys, Webhooks, Notifi
 
         yield* Effect.gen(function* () {
           const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
-          // Open personal Notifications inside the two-pane Preferences modal via the Account menu
+          // Open personal Notifications inside the two-pane Preferences modal via Account menu -> Notifications -> Notification settings
           yield* play.click(HtmlLocator.role("button", { name: "Account menu" }));
           yield* play.click(HtmlLocator.role("menuitem", { name: "Notifications" }));
+          yield* play.click(HtmlLocator.role("button", { name: "Notification settings" }));
           const everyPostSwitch = HtmlLocator.role("switch", {
             name: "Receive notices for every workspace post (not only your own)",
           });

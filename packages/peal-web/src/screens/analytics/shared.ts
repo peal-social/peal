@@ -297,9 +297,11 @@ const safeDecodeSegment = (raw: string): string => {
   }
 };
 
+const isRangeKey = Schema.is(RangeKeySchema);
+
 /**
- * Parses `?filter=` URL rules for Analytics (`channel` dynamic IDs and
- * `platform` literals) so shareable links survive initial boot before
+ * Parses `?filter=` URL rules for Analytics (`range`, `channel` dynamic IDs,
+ * and `platform` literals) so shareable links survive initial boot before
  * `AnalyticsUI.Comparison` and `SocialAccountsUI.Roster` resolve.
  */
 export const parseAnalyticsUrlFilters = (
@@ -318,11 +320,14 @@ export const parseAnalyticsUrlFilters = (
     }
     const [facet, op, rawValues] = pieces;
     if (
-      (facet !== "channel" && facet !== "platform") ||
+      (facet !== "range" && facet !== "channel" && facet !== "platform") ||
       seenFacets.has(facet) ||
       (op !== "is" && op !== "is_not") ||
       rawValues === undefined
     ) {
+      continue;
+    }
+    if (facet === "range" && op !== "is") {
       continue;
     }
     const values: Array<string> = [];
@@ -334,6 +339,11 @@ export const parseAnalyticsUrlFilters = (
       if (facet === "platform" && !isAnalyticsPlatform(decoded)) {
         continue;
       }
+      if (facet === "range") {
+        if (!isRangeKey(decoded) || values.length > 0) {
+          continue;
+        }
+      }
       values.push(decoded);
     }
     if (values.length > 0) {
@@ -342,6 +352,15 @@ export const parseAnalyticsUrlFilters = (
     }
   }
   return rules;
+};
+
+export const rangeFromFilterRules = (
+  rules: ReadonlyArray<FilterRule>,
+  fallback: RangeKey = "30d",
+): RangeKey => {
+  const rangeRule = rules.find((rule) => rule.facet === "range" && rule.operator === "is");
+  const raw = rangeRule?.values[0];
+  return raw !== undefined && isRangeKey(raw) ? raw : fallback;
 };
 
 export const shortLinkPath = (code: string): string => `/l/${code}`;
