@@ -640,6 +640,31 @@ for (const [name, auth, available] of auths) {
             permission: "apiKey:create",
           });
           assert.strictEqual((yield* ask({ "peal-workspace": workspace })).status, 401);
+
+          // GET /api/keys/:keyId/secret reveals the active sealed secret to a member with apiKey:read
+          // (never to a viewer, unauthenticated caller, bearer API key, or after revocation).
+          const reveal = (headers: Record<string, string>) =>
+            call(HttpClientRequest.get(`/api/keys/${issued.body.keyId}/secret`), headers);
+          const revealed = yield* reveal(browser(owner, workspace));
+          assert.strictEqual(revealed.status, 200);
+          assert.strictEqual(revealed.body.key, issued.body.key);
+          assert.strictEqual((yield* reveal(browser(viewer, workspace))).status, 403);
+          assert.strictEqual((yield* reveal({ "peal-workspace": workspace })).status, 401);
+          assert.strictEqual(
+            (yield* reveal({
+              authorization: `Bearer ${issued.body.key}`,
+              "peal-workspace": workspace,
+            })).status,
+            401,
+          );
+
+          // Revoking the key immediately blocks revealing its secret (404) and shreds the sealed row.
+          const client = yield* AccessApi.Client;
+          yield* client.RevokeKey(
+            { keyId: issued.body.keyId as never },
+            { headers: browser(owner, workspace), consistency: "strong" },
+          );
+          assert.strictEqual((yield* reveal(browser(owner, workspace))).status, 404);
         }).pipe(Effect.provide(served(auth()))),
       );
     },

@@ -2,7 +2,7 @@ import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import { Command, Router, UiSchema } from "effect/ui";
+import { Command, Router, UiSchema, type View } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { ArrowUpRight, BarChart3, KeyRound } from "lucide";
 import type { SocialAccountDayRow } from "peal-domain-analytics/Snapshots";
@@ -109,7 +109,7 @@ const buildImpressionsSeries = (rows: ReadonlyArray<SocialAccountDayRow>) => {
 };
 
 /**
- * Self-contained Impressions trend card on `HomeScreen` (Concept E3).
+ * Self-contained Impressions trend card on `HomeScreen`.
  * Owns its own `7D | 30D | 90D` range selector, `AnalyticsUI.Days` query, and
  * chart hover state so switching range or hovering never re-renders the rest
  * of `HomeScreen` or `HomeIntegrationsPanel`.
@@ -340,14 +340,14 @@ const HomeScreenEvents = UiSchema.TaggedEnum({
 });
 
 /**
- * Ultra-Calm Workspace Home Screen (`/:workspace`, Concept E3):
- * - Centered Peal emblem + personalized time-of-day greeting + calm 1-line summary.
- * - Balanced 50/50 bento:
- *   - Left: self-contained Impressions (`7D | 30D | 90D`) trend card + 2×2 clickable
- *     live workspace tiles (`Scheduled`, `Inbox waiting`, `Connected platforms`, `API keys`).
- *   - Right: self-contained `Quickstart` (`HomeIntegrationsPanel`) with unified `1 Connect`
- *     (`MCP | Skill | CLI` + client selector), `2 Prompt` (`Add to agent | Build into app`),
- *     and `3 Explore integrations` (`All 12 clients, SDK & n8n` modal).
+ * Workspace Home Screen (`/:workspace`):
+ * - Centered pixelated Peal emblem + personalized time-of-day greeting + calm tagline.
+ * - Equal-height 50/50 bento:
+ *   - Left: self-contained Impressions (`7D | 30D | 90D`) trend card + 2×2 equal-height
+ *     workspace tiles (`Scheduled`, `Inbox waiting`, `Connected platforms`, `API keys`).
+ *   - Right: self-contained `Quickstart` (`HomeIntegrationsPanel`) with `1 Copy your API key`,
+ *     `2 Connect` (`MCP | Skill | CLI`), `3 Prompt` (`Add to agent | Build into app`), and
+ *     `4 Explore integrations`.
  */
 export const HomeScreen = Html.component({
   name: "HomeScreen",
@@ -431,14 +431,24 @@ export const HomeScreen = Html.component({
     const threadsPage = Option.getOrUndefined(AsyncResult.value(h.queries.threads));
     const unansweredThreads = (threadsPage?.items ?? []).filter((row) => row.unanswered > 0).length;
     const keysSnap = Option.getOrUndefined(AsyncResult.value(h.queries.keys));
-    const activeKeys =
+    const activeKeyEntries =
       keysSnap === undefined
         ? []
-        : Object.values(Option.getOrElse(keysSnap.state, () => ({ keys: {} })).keys).filter(
-            (item) => item.revokedAt === null,
-          );
-    const activeKeyCount = activeKeys.length;
-    const activeKeyStart = activeKeys[0]?.start ?? null;
+        : Object.entries(Option.getOrElse(keysSnap.state, () => ({ keys: {} })).keys)
+            .filter(
+              ([, item]) =>
+                item.revokedAt === null &&
+                (item.expiresAt === null ||
+                  DateTime.toEpochMillis(item.expiresAt) > model.anchorMs),
+            )
+            .toSorted(
+              ([, a], [, b]) =>
+                DateTime.toEpochMillis(a.createdAt) - DateTime.toEpochMillis(b.createdAt),
+            );
+    const activeKeyCount = activeKeyEntries.length;
+    const defaultKeyEntry = activeKeyEntries[0];
+    const activeKeyId = defaultKeyEntry?.[0] ?? null;
+    const activeKeyStart = defaultKeyEntry?.[1].start ?? null;
 
     let scheduledCount = 0;
     let draftCount = 0;
@@ -499,10 +509,32 @@ export const HomeScreen = Html.component({
                 ),
             );
 
-    const tileClass =
-      "group flex flex-col justify-between rounded-row border-[0.5px] border-subtle " +
-      "bg-surface-subtle p-4 no-underline shadow-canvas transition-colors duration-120 " +
-      "hover:border-control hover:bg-surface-active/40";
+    const renderTile = (options: {
+      readonly href: string;
+      readonly label: string;
+      readonly metric: View.Input<typeof HomeScreenMsg.Type>;
+      readonly footer: View.Input<typeof HomeScreenMsg.Type>;
+    }) =>
+      h.a
+        .attrs({ href: options.href })
+        .class(
+          "group flex flex-col justify-between rounded-row border-[0.5px] border-subtle " +
+            "bg-surface-subtle p-4 no-underline shadow-canvas transition-colors duration-120 " +
+            "hover:border-control hover:bg-surface-active/40",
+        )
+        .children(
+          h.div
+            .class("flex items-center justify-between gap-2 text-[11.5px] text-ink-tertiary")
+            .children(
+              h.span.children(options.label),
+              icon(h, ArrowUpRight, {
+                class:
+                  "size-3 shrink-0 transition-[translate] duration-120 group-hover:translate-x-0.5 group-hover:-translate-y-0.5",
+              }),
+            ),
+          options.metric,
+          options.footer,
+        );
 
     return h.div.class("flex min-h-0 flex-1 flex-col overflow-hidden").children(
       CollectionHeader(h, {
@@ -532,9 +564,9 @@ export const HomeScreen = Html.component({
                       .children(t(activeTagline.highlight)),
                   ),
               ),
-            // Balanced 50/50 Bento
+            // Equal-height 50/50 Bento
             h.div.class("grid grid-cols-1 items-stretch gap-4 desktop:grid-cols-2").children(
-              // Left 50%: Impressions chart + 2×2 live workspace tiles
+              // Left 50%: Impressions chart + 2×2 equal-height workspace tiles
               h.div.class("flex min-w-0 flex-col gap-3").children(
                 HomeImpressionsCard(h, {
                   key: "home-impressions-card",
@@ -544,142 +576,92 @@ export const HomeScreen = Html.component({
                     postsCount: posts.length,
                   },
                 }),
-                h.div.class("grid grid-cols-2 gap-3").children(
-                  // 1. Scheduled tile
-                  h.a
-                    .attrs({ href: `/${h.props.workspace}/posts?view=scheduled` })
-                    .class(tileClass)
-                    .children(
-                      h.div
-                        .class(
-                          "flex items-center justify-between gap-2 text-[11.5px] text-ink-tertiary",
-                        )
-                        .children(
-                          h.span.children(t("home.tile.scheduled")),
-                          icon(h, ArrowUpRight, {
-                            class:
-                              "size-3 shrink-0 transition-[translate] duration-120 group-hover:translate-x-0.5 group-hover:-translate-y-0.5",
-                          }),
-                        ),
-                      h.div
-                        .class(
-                          "mt-2 text-[22px] leading-none font-medium text-ink-primary tabular-nums",
-                        )
-                        .children(String(scheduledCount)),
-                      h.div
-                        .class(
-                          "mt-2 flex flex-wrap items-center gap-1 text-[11.5px] text-ink-tertiary",
-                        )
-                        .children(
-                          h.span.children(draftsText),
-                          failedCount > 0 &&
-                            h.span
-                              .key("home-tile-failed")
-                              .class("text-danger-text")
-                              .children(`· ${t("home.tile.failed", { count: failedCount })}`),
-                        ),
-                    ),
-                  // 2. Inbox waiting tile
-                  h.a
-                    .attrs({ href: sectionHref(h.props.workspace, "inbox") })
-                    .class(tileClass)
-                    .children(
-                      h.div
-                        .class(
-                          "flex items-center justify-between gap-2 text-[11.5px] text-ink-tertiary",
-                        )
-                        .children(
-                          h.span.children(t("home.tile.inbox")),
-                          icon(h, ArrowUpRight, {
-                            class:
-                              "size-3 shrink-0 transition-[translate] duration-120 group-hover:translate-x-0.5 group-hover:-translate-y-0.5",
-                          }),
-                        ),
-                      h.div
-                        .class(
-                          "mt-2 text-[22px] leading-none font-medium text-ink-primary tabular-nums",
-                        )
-                        .children(String(unansweredThreads)),
-                      h.div.class("mt-2 text-[11.5px] text-ink-tertiary").children(inboxSubtitle),
-                    ),
-                  // 3. Connected platforms tile
-                  h.a
-                    .attrs({ href: sectionHref(h.props.workspace, "channels") })
-                    .class(tileClass)
-                    .children(
-                      h.div
-                        .class(
-                          "flex items-center justify-between gap-2 text-[11.5px] text-ink-tertiary",
-                        )
-                        .children(
-                          h.span.children(t("home.tile.platforms")),
-                          icon(h, ArrowUpRight, {
-                            class:
-                              "size-3 shrink-0 transition-[translate] duration-120 group-hover:translate-x-0.5 group-hover:-translate-y-0.5",
-                          }),
-                        ),
-                      h.div
-                        .class("mt-2 flex items-baseline gap-1.5")
-                        .children(
+                h.div.class("grid flex-1 grid-cols-2 grid-rows-2 gap-3").children(
+                  renderTile({
+                    href: `/${h.props.workspace}/posts?view=scheduled`,
+                    label: t("home.tile.scheduled"),
+                    metric: h.div
+                      .class(
+                        "mt-2 text-[22px] leading-none font-medium text-ink-primary tabular-nums",
+                      )
+                      .children(String(scheduledCount)),
+                    footer: h.div
+                      .class(
+                        "mt-2 flex flex-wrap items-center gap-1 text-[11.5px] text-ink-tertiary",
+                      )
+                      .children(
+                        h.span.children(draftsText),
+                        failedCount > 0 &&
                           h.span
-                            .class(
-                              "text-[20px] leading-none font-medium text-ink-primary tabular-nums",
-                            )
-                            .children(String(healthyPlatforms)),
-                          h.span
-                            .class("text-xs text-ink-tertiary")
-                            .children(
-                              totalPlatforms === 0
-                                ? t("home.tile.platformsNone")
-                                : t("home.tile.platformsHealthy", { total: totalPlatforms }),
-                            ),
-                        ),
-                      h.div.class("mt-2.5 flex items-center gap-1.5").children(
-                        h.div
-                          .attr("aria-hidden", "true")
-                          .class("flex items-center gap-1")
-                          .children(...platformDots),
-                        reconnectCount > 0 &&
-                          h.span
-                            .key("home-tile-reconnect")
-                            .class("ml-1 text-[11px] font-medium text-warning-text")
-                            .children(t("home.tile.platformsReconnect", { count: reconnectCount })),
+                            .key("home-tile-failed")
+                            .class("text-danger-text")
+                            .children(`· ${t("home.tile.failed", { count: failedCount })}`),
                       ),
+                  }),
+                  renderTile({
+                    href: sectionHref(h.props.workspace, "inbox"),
+                    label: t("home.tile.inbox"),
+                    metric: h.div
+                      .class(
+                        "mt-2 text-[22px] leading-none font-medium text-ink-primary tabular-nums",
+                      )
+                      .children(String(unansweredThreads)),
+                    footer: h.div
+                      .class("mt-2 text-[11.5px] text-ink-tertiary")
+                      .children(inboxSubtitle),
+                  }),
+                  renderTile({
+                    href: sectionHref(h.props.workspace, "channels"),
+                    label: t("home.tile.platforms"),
+                    metric: h.div
+                      .class("mt-2 flex items-baseline gap-1.5")
+                      .children(
+                        h.span
+                          .class(
+                            "text-[20px] leading-none font-medium text-ink-primary tabular-nums",
+                          )
+                          .children(String(healthyPlatforms)),
+                        h.span
+                          .class("text-xs text-ink-tertiary")
+                          .children(
+                            totalPlatforms === 0
+                              ? t("home.tile.platformsNone")
+                              : t("home.tile.platformsHealthy", { total: totalPlatforms }),
+                          ),
+                      ),
+                    footer: h.div.class("mt-2 flex items-center gap-1.5").children(
+                      h.div
+                        .attr("aria-hidden", "true")
+                        .class("flex items-center gap-1")
+                        .children(...platformDots),
+                      reconnectCount > 0 &&
+                        h.span
+                          .key("home-tile-reconnect")
+                          .class("ml-1 text-[11px] font-medium text-warning-text")
+                          .children(t("home.tile.platformsReconnect", { count: reconnectCount })),
                     ),
-                  // 4. API keys tile
-                  h.a
-                    .attrs({ href: `/${h.props.workspace}/settings?view=api` })
-                    .class(tileClass)
-                    .children(
-                      h.div
-                        .class(
-                          "flex items-center justify-between gap-2 text-[11.5px] text-ink-tertiary",
-                        )
-                        .children(
-                          h.span.children(t("home.tile.apiKeys")),
-                          icon(h, ArrowUpRight, {
-                            class:
-                              "size-3 shrink-0 transition-[translate] duration-120 group-hover:translate-x-0.5 group-hover:-translate-y-0.5",
-                          }),
-                        ),
-                      h.div
-                        .class("mt-2 flex items-center gap-2")
-                        .children(
-                          icon(h, KeyRound, { class: "size-3.5 shrink-0 text-brand-text" }),
-                          h.span
-                            .class(
-                              "text-[17px] leading-none font-medium text-ink-primary tabular-nums",
-                            )
-                            .children(
-                              activeKeyCount > 0
-                                ? t("home.tile.apiKeysActive", { count: activeKeyCount })
-                                : t("home.tile.apiKeysEmpty"),
-                            ),
-                        ),
-                      h.div
-                        .class("mt-2 text-[11.5px] text-ink-tertiary")
-                        .children(t("home.tile.apiKeysHint")),
-                    ),
+                  }),
+                  renderTile({
+                    href: `/${h.props.workspace}/settings?view=api`,
+                    label: t("home.tile.apiKeys"),
+                    metric: h.div
+                      .class("mt-2 flex items-center gap-2")
+                      .children(
+                        icon(h, KeyRound, { class: "size-3.5 shrink-0 text-brand-text" }),
+                        h.span
+                          .class(
+                            "text-[17px] leading-none font-medium text-ink-primary tabular-nums",
+                          )
+                          .children(
+                            activeKeyCount > 0
+                              ? t("home.tile.apiKeysActive", { count: activeKeyCount })
+                              : t("home.tile.apiKeysEmpty"),
+                          ),
+                      ),
+                    footer: h.div
+                      .class("mt-2 text-[11.5px] text-ink-tertiary")
+                      .children(t("home.tile.apiKeysHint")),
+                  }),
                 ),
               ),
               // Right 50%: self-contained Quickstart card
@@ -688,6 +670,7 @@ export const HomeScreen = Html.component({
                 props: {
                   workspace: h.props.workspace,
                   workspaceId: h.props.workspaceId,
+                  activeKeyId,
                   activeKeyStart,
                 },
               }),

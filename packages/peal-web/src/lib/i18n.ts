@@ -181,8 +181,7 @@ const en = {
   "home.quickstart.apiKeyEmptyPrefix": "No key can call the APIs yet. ",
   "home.quickstart.apiKeyEmptyAction": "Create or enable one",
   "home.quickstart.apiKeyEmptySuffix": " to get started.",
-  "home.quickstart.apiKeySecretOneTime":
-    "API key secrets are shown once at creation. Create a new key in Settings to copy one.",
+  "home.quickstart.apiKeyCopyError": "Could not copy API key. Please try again.",
   "home.quickstart.connectHeading": "Connect",
   "home.quickstart.manageKeys": "Manage keys",
   "home.quickstart.tabMcp": "MCP",

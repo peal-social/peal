@@ -45,6 +45,7 @@ import { BoostsMayRun, eraseWorkspace as eraseAds } from "../Ads/Erasure.ts";
 import { eraseWorkspace as eraseAnalytics } from "../Analytics/Reactions.ts";
 import { KeyRows } from "../Assistant/ProviderKeys.ts";
 import { AuthHandle } from "../Auth/AuthHandle.ts";
+import { ApiKeySecretRows } from "../Auth/KeySecrets.ts";
 import { eraseWorkspace as eraseBilling } from "../Billing/Erasure.ts";
 import { eraseArticles } from "../Blogs/Cleanup.ts";
 import { legalRetention } from "../Legal/Journaling.ts";
@@ -114,6 +115,7 @@ export const erasureCalls = Effect.gen(function* () {
   const agent = yield* AgentInternalApi.Client;
   const automations = yield* AutomationsInternalApi.Client;
   const keyRows = yield* KeyRows;
+  const apiKeySecretRows = yield* ApiKeySecretRows;
   const entries = yield* EntryIndex;
   const idempotencyKeys = yield* IdempotencyKeys;
   const handle = yield* AuthHandle;
@@ -274,7 +276,14 @@ export const erasureCalls = Effect.gen(function* () {
             return done;
           }).pipe(Effect.orDie),
         shortLinks: () => Effect.succeed(done),
-        idempotency: () => idempotencyKeys.removeWorkspace(workspaceId).pipe(Effect.as(done)),
+        idempotency: () =>
+          Effect.all(
+            [
+              idempotencyKeys.removeWorkspace(workspaceId),
+              apiKeySecretRows.removeWorkspace(workspaceId),
+            ],
+            { concurrency: 1 },
+          ).pipe(Effect.as(done)),
       }),
       Effect.withSpan("Erasure.erase"),
     );

@@ -10,7 +10,6 @@ import { workspaceHeader } from "peal-domain-shared/Session.middleware";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { SubscribableType } from "peal-domain-webhooks/Event/Catalogue";
 import { t } from "#lib/i18n";
-import { rememberIssuedKeySecret } from "#lib/key-secret-cache";
 import { webAddress } from "#lib/platforms";
 import { DenialTagSchema, type DenialTag } from "#sync/refusals";
 
@@ -204,6 +203,31 @@ export class CreateApiKeyCommand extends Command.Service<CreateApiKeyCommand>()(
       expiresAt: Schema.NullOr(Schema.String),
     },
     success: CreateApiKeyResultSchema,
+  },
+) {}
+
+const RevealedKeyPayloadSchema = Schema.Struct({
+  key: Schema.NonEmptyString,
+});
+
+export const RevealApiKeySecretResultSchema = Schema.Union([
+  Schema.TaggedStruct("Revealed", {
+    secret: Schema.Redacted(Schema.String),
+  }),
+  Schema.TaggedStruct("Error", {
+    message: Schema.String,
+    denial: Schema.NullOr(DenialTagSchema),
+  }),
+]);
+
+export class RevealApiKeySecretCommand extends Command.Service<RevealApiKeySecretCommand>()(
+  "peal/rest/RevealApiKeySecret",
+  {
+    args: {
+      workspaceId: WorkspaceId,
+      keyId: Schema.String,
+    },
+    success: RevealApiKeySecretResultSchema,
   },
 ) {}
 
@@ -428,12 +452,58 @@ export const makeWorkspaceRestCommandsLayer = (options?: WorkspaceRestCommandsOp
           return { _tag: "Error" as const, message: t("settings.keys.errorCreate"), denial: null };
         }
         const secret = Redacted.make(decoded.value.key);
-        rememberIssuedKeySecret(workspaceId, decoded.value.start, secret);
         return {
           _tag: "Created" as const,
           keyId: decoded.value.keyId,
           start: decoded.value.start,
           secret,
+        };
+      }),
+    ),
+    RevealApiKeySecretCommand.toLayer(({ workspaceId, keyId }) =>
+      Effect.gen(function* () {
+        const response = yield* Effect.tryPromise({
+          try: () =>
+            fetchFn(`/api/keys/${encodeURIComponent(keyId)}/secret`, {
+              method: "GET",
+              credentials: "include",
+              headers: {
+                accept: "application/json",
+                [workspaceHeader]: workspaceId,
+              },
+            }),
+          catch: () => null,
+        }).pipe(Effect.orElseSucceed(() => null));
+        if (response === null) {
+          return { _tag: "Error" as const, message: t("auth.networkError"), denial: null };
+        }
+        const body = yield* readJsonSafe(response);
+        if (!response.ok) {
+          const refusal = refusalTagOf(response.status, Option.getOrNull(decodeRefusal(body)));
+          let message = t("home.quickstart.apiKeyCopyError");
+          if (refusal.tag === "SecondStepRequired") {
+            message = t("common.secondStepRequired");
+          } else if (refusal.tag === "MissingPermission") {
+            message = t("settings.error.permission");
+          }
+          return {
+            _tag: "Error" as const,
+            message,
+            denial: refusal.denial,
+          };
+        }
+        const decoded = Schema.decodeUnknownOption(RevealedKeyPayloadSchema)(body);
+        if (Option.isNone(decoded)) {
+          return {
+            _tag: "Error" as const,
+            message: t("home.quickstart.apiKeyCopyError"),
+            denial: null,
+          };
+        }
+
+        return {
+          _tag: "Revealed" as const,
+          secret: Redacted.make(decoded.value.key),
         };
       }),
     ),
@@ -544,6 +614,13 @@ export const OfflineWorkspaceRestCommandsLayer = Layer.mergeAll(
     Effect.succeed({
       _tag: "Error" as const,
       message: t("settings.keys.errorCreate"),
+      denial: null,
+    }),
+  ),
+  RevealApiKeySecretCommand.toLayer(() =>
+    Effect.succeed({
+      _tag: "Error" as const,
+      message: t("home.quickstart.apiKeyCopyError"),
       denial: null,
     }),
   ),

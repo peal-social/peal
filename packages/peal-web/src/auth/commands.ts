@@ -13,7 +13,6 @@ import {
   signOutEffect,
   signUpEmailEffect,
 } from "#auth/session";
-import { clearIssuedKeySecrets } from "#lib/key-secret-cache";
 import { forgetCrispConversation } from "#lib/support";
 import {
   forgetUserQueryCacheEffect,
@@ -159,7 +158,6 @@ export const makeAuthCommandsLayer = (options?: {
           clearSessionHint();
         }
         if (userId !== null) {
-          clearIssuedKeySecrets();
           forgetCrispConversation();
           yield* forgetUserQueryCacheEffect(userId, options?.backend);
           if (broadcastSwitchTo !== null) {
@@ -182,7 +180,6 @@ export const makeAuthCommandsLayer = (options?: {
     ),
     SignOutCommand.toLayer(({ userId }) =>
       Effect.sync(() => {
-        clearIssuedKeySecrets();
         forgetCrispConversation();
       }).pipe(
         Effect.andThen(

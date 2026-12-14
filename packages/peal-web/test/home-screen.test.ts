@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { Router } from "effect/ui";
@@ -30,6 +31,7 @@ import {
 } from "../src/screens/home/integrations.ts";
 import { selectGreetingTagline } from "../src/screens/HomeScreen.ts";
 import { OfflineConnectCommandsLayer } from "../src/sync/connect.ts";
+import { OfflineWorkspaceRestCommandsLayer, RevealApiKeySecretCommand } from "../src/sync/rest.ts";
 import { makeTestWorkspaceDomainsLayer } from "../src/sync/workspace-layers.ts";
 
 const wsId = Schema.decodeSync(WorkspaceId)("ws-home-test");
@@ -92,7 +94,18 @@ describe("HomeScreen ultra-calm workspace hub & Quickstart", () => {
         const todayDay = CalendarDay.make(DateTime.formatIsoDateUtc(today));
         let analyticsCalls = 0;
 
+        const revealedKeyIds: Array<string> = [];
         const domains = makeTestWorkspaceDomainsLayer({
+          restCommandsLayer: Layer.merge(
+            OfflineWorkspaceRestCommandsLayer,
+            RevealApiKeySecretCommand.toLayer(({ keyId }) => {
+              revealedKeyIds.push(keyId);
+              return Effect.succeed({
+                _tag: "Revealed" as const,
+                secret: Redacted.make("peal_live_ab_full_secret_token"),
+              });
+            }),
+          ),
           accessClient: {
             Workspaces: () => Effect.succeed({ workspaces: [studio] }),
             BySlug: () => Effect.succeed(studio),
@@ -245,6 +258,9 @@ describe("HomeScreen ultra-calm workspace hub & Quickstart", () => {
         // 3. Right 50%: Step 1 (Copy API key), Step 2 (Connect), Step 3 (Prompt)
         yield* play.expect(Locator.text("Copy your API key")).toHaveCount(1);
         yield* play.expect(Locator.text(`peal_live_ab${"•".repeat(20)}`)).toHaveCount(1);
+        yield* play.click(HtmlLocator.role("button", { name: "Copy" }));
+        yield* play.expect(HtmlLocator.role("button", { name: "Copied" })).toHaveCount(1);
+        expect(revealedKeyIds).toEqual([key1]);
         yield* play
           .expect(
             Locator.text("claude mcp add --transport http peal https://app.peal.social/api/mcp"),
@@ -277,7 +293,12 @@ describe("HomeScreen ultra-calm workspace hub & Quickstart", () => {
           .toHaveCount(1);
         yield* play.click(HtmlLocator.role("button", { name: "Back to all integrations" }));
         yield* play.expect(HtmlLocator.role("button", { name: "Antigravity" })).toHaveCount(1);
-        yield* play.click(HtmlLocator.role("button", { name: "Close" }));
+        yield* play.click(
+          Locator.inside(
+            HtmlLocator.role("dialog", { name: "Integrations" }),
+            HtmlLocator.role("button", { name: "Close" }),
+          ),
+        );
       }),
   );
 

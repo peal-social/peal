@@ -18,6 +18,8 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
 import { InvitationId } from "peal-domain-access/Invitation/Invitation.id";
+import { KeyId } from "peal-domain-access/Key/Key.id";
+import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
 import { surfaceHeader } from "peal-domain-shared/Audit.middleware";
 import { workspaceHeader } from "peal-domain-shared/Session.middleware";
 import { UserId } from "peal-domain-shared/User.id";
@@ -33,6 +35,7 @@ import { trustedOriginsOf } from "./AuthSettings.ts";
 import { Impersonated } from "./Impersonated.ts";
 import { impersonationRefused } from "./Impersonation.ts";
 import { issueKey } from "./IssueKey.ts";
+import { ApiKeySecrets } from "./KeySecrets.ts";
 import {
   apiResourceOf,
   isMcpPath,
@@ -569,46 +572,116 @@ const KeyBody = Schema.Struct({
 /**
  * `POST /api/keys`: issue an API key in the workspace `Peal-Workspace`
  * names, for the caller (a session, or a key holding apiKey:create). The
- * answer carries the key's secret, `key`, this once: only its digest is
- * kept. The model judges the caller (`CreateKey`), so the answer is its
- * verdict: 401 without a credential, 404 for a workspace the caller is not
- * in, 403 for a permission or a missing second step, 400 for an expiry.
+ * model judges the caller (`CreateKey`), so the answer is its verdict:
+ * 401 without a credential, 404 for a workspace the caller is not in,
+ * 403 for a permission or a missing second step, 400 for an expiry.
+ *
+ * `GET /api/keys/:keyId/secret`: reveal an active, unrevoked workspace
+ * API key's sealed secret to a signed-in member with `apiKey:read`
+ * (never to staff impersonating a person, never to a bearer API key).
  */
-export const KeyRoutes = HttpRouter.add(
-  "POST",
-  "/api/keys",
-  Effect.gen(function* () {
-    const request = yield* HttpServerRequest;
-    const body = yield* request.json.pipe(
-      Effect.flatMap(Schema.decodeUnknownEffect(KeyBody)),
-      Effect.option,
-    );
-    const named = request.headers[workspaceHeader];
-    if (Option.isNone(body) || named === undefined) {
-      return answer(400, {
-        _tag: "BadRequest",
-        message: "Send { name, permissions, expiresAt? } and the Peal-Workspace header.",
-      });
-    }
-    return yield* issueKey(
-      {
-        workspaceId: WorkspaceId.make(named),
-        name: body.value.name,
-        permissions: body.value.permissions,
-        expiresAt: body.value.expiresAt ?? null,
-      },
-      atSurface("api", request.headers),
-    ).pipe(
-      Effect.map((issued) => answer(201, issued)),
-      Effect.catchTags({
-        Unauthorized: (e) => Effect.succeed(answer(401, e)),
-        WorkspaceNotFound: (e) => Effect.succeed(answer(404, e)),
-        SecondStepRequired: (e) => Effect.succeed(answer(403, e)),
-        MissingPermission: (e) => Effect.succeed(answer(403, e)),
-        PermissionNotGrantable: (e) => Effect.succeed(answer(403, e)),
-        InvalidExpiry: (e) => Effect.succeed(answer(400, e)),
-      }),
-      Effect.orDie,
-    );
-  }),
-);
+export const KeyRoutes = HttpRouter.addAll([
+  HttpRouter.route(
+    "POST",
+    "/api/keys",
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest;
+      const body = yield* request.json.pipe(
+        Effect.flatMap(Schema.decodeUnknownEffect(KeyBody)),
+        Effect.option,
+      );
+      const named = request.headers[workspaceHeader];
+      if (Option.isNone(body) || named === undefined) {
+        return answer(400, {
+          _tag: "BadRequest",
+          message: "Send { name, permissions, expiresAt? } and the Peal-Workspace header.",
+        });
+      }
+      return yield* issueKey(
+        {
+          workspaceId: WorkspaceId.make(named),
+          name: body.value.name,
+          permissions: body.value.permissions,
+          expiresAt: body.value.expiresAt ?? null,
+        },
+        atSurface("api", request.headers),
+      ).pipe(
+        Effect.map((issued) => answer(201, issued)),
+        Effect.catchTags({
+          Unauthorized: (e) => Effect.succeed(answer(401, e)),
+          WorkspaceNotFound: (e) => Effect.succeed(answer(404, e)),
+          SecondStepRequired: (e) => Effect.succeed(answer(403, e)),
+          MissingPermission: (e) => Effect.succeed(answer(403, e)),
+          PermissionNotGrantable: (e) => Effect.succeed(answer(403, e)),
+          InvalidExpiry: (e) => Effect.succeed(answer(400, e)),
+        }),
+        Effect.orDie,
+      );
+    }),
+  ),
+  HttpRouter.route(
+    "GET",
+    "/api/keys/:keyId/secret",
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest;
+      const params = yield* HttpRouter.params;
+      const person = yield* readerOf;
+      if (Option.isNone(person)) {
+        return answer(401, { _tag: "Unauthorized" });
+      }
+      if (
+        Predicate.isString(person.value.session.impersonatedBy) &&
+        person.value.session.impersonatedBy !== ""
+      ) {
+        return answer(403, impersonationRefused);
+      }
+      const named = request.headers[workspaceHeader];
+      const keyId = Schema.decodeUnknownOption(KeyId)(params["keyId"]);
+      if (named === undefined || Option.isNone(keyId)) {
+        return answer(400, {
+          _tag: "BadRequest",
+          message: "Send a valid keyId and the Peal-Workspace header.",
+        });
+      }
+      const workspaceId = WorkspaceId.make(named);
+      const access = yield* AccessApi.Client;
+      const secrets = yield* ApiKeySecrets;
+      return yield* access.Keys.get(workspaceId, {
+        headers: atSurface("api", request.headers),
+      }).pipe(
+        Effect.flatMap((state) =>
+          Effect.gen(function* () {
+            const listed = state?.keys[keyId.value];
+            const now = yield* DateTime.now;
+            const expired =
+              listed?.expiresAt !== null &&
+              listed?.expiresAt !== undefined &&
+              !DateTime.isGreaterThan(listed.expiresAt, now);
+            if (listed === undefined || listed.revokedAt !== null || expired) {
+              if (listed !== undefined) {
+                yield* secrets.remove(workspaceId, keyId.value);
+              }
+              return answer(404, { _tag: "KeyNotFound" });
+            }
+            const revealed = yield* secrets.reveal(workspaceId, keyId.value);
+            if (Option.isNone(revealed)) {
+              return answer(404, { _tag: "KeyNotFound" });
+            }
+
+            return HttpServerResponse.jsonUnsafe(
+              { key: revealed.value },
+              { status: 200, headers: { "cache-control": "no-store" } },
+            );
+          }),
+        ),
+        Effect.catchTags({
+          Unauthorized: (e) => Effect.succeed(answer(401, e)),
+          WorkspaceNotFound: (e) => Effect.succeed(answer(404, e)),
+          SecondStepRequired: (e) => Effect.succeed(answer(403, e)),
+          MissingPermission: (e) => Effect.succeed(answer(403, e)),
+        }),
+        Effect.orDie,
+      );
+    }),
+  ),
+]);

@@ -14,10 +14,11 @@ import {
   X,
 } from "lucide";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { AuthMessage, AuthProvider } from "#auth/AuthProvider";
 import { IntegrationLogo } from "#lib/brand-logos";
 import { t } from "#lib/i18n";
 import { icon } from "#lib/icons";
-import { getIssuedKeySecret } from "#lib/key-secret-cache";
+import { RevealApiKeySecretCommand, RevealApiKeySecretResultSchema } from "#sync/rest";
 import { Badge } from "#ui/badge";
 import { Button, buttonVariants } from "#ui/button";
 import {
@@ -31,7 +32,7 @@ import {
 } from "#ui/dialog";
 import { Select, SelectItem, SelectPopup, SelectPositioner, SelectTrigger } from "#ui/select";
 import { SlidingTabList } from "#ui/sliding-tabs";
-import { ToastProvider, toastInfo, toastSuccess } from "#ui/toast";
+import { ToastProvider, toastError, toastSuccess } from "#ui/toast";
 import {
   FEATURED_INTEGRATIONS,
   findIntegrationById,
@@ -73,6 +74,7 @@ const PromptModeSchema = Schema.Literals(["agent", "app"]);
 const HomeIntegrationsProps = Schema.Struct({
   workspace: Schema.String,
   workspaceId: WorkspaceId,
+  activeKeyId: Schema.NullOr(Schema.String),
   activeKeyStart: Schema.NullOr(Schema.String),
 });
 
@@ -84,6 +86,7 @@ const HomeIntegrationsModel = Schema.Struct({
   modalOpen: Schema.Boolean,
   selectedIntegrationId: Schema.NullOr(Schema.String),
   copiedId: Schema.NullOr(Schema.String),
+  copyingApiKey: Schema.Boolean,
 });
 
 const HomeIntegrationsMsg = UiSchema.TaggedEnum({
@@ -96,6 +99,7 @@ const HomeIntegrationsMsg = UiSchema.TaggedEnum({
   ReturnedToDirectory: {},
   ClosedModal: {},
   RequestedCopyApiKey: {},
+  RevealedApiKeySecret: { result: RevealApiKeySecretResultSchema },
   RequestedCopy: { copyId: Schema.String, text: Schema.String },
   Copied: { copyId: Schema.String },
 });
@@ -122,6 +126,7 @@ export const HomeIntegrationsPanel = Html.component({
     modalOpen: false,
     selectedIntegrationId: null,
     copiedId: null,
+    copyingApiKey: false,
   }),
   update: {
     SelectedQuickstartTab: ($, { tab }) =>
@@ -143,23 +148,32 @@ export const HomeIntegrationsPanel = Html.component({
     ClosedModal: ($) => $.evolve({ modalOpen: false, selectedIntegrationId: null }),
 
     RequestedCopyApiKey: ($) => {
-      const start = $.props.activeKeyStart;
-      if (start === null) {
+      const keyId = $.props.activeKeyId;
+      if (keyId === null || $.model.copyingApiKey) {
         return $.model;
       }
-      const cached = getIssuedKeySecret($.props.workspaceId, start);
-      if (cached !== null) {
-        return $.run(
+      return $.evolve({ copyingApiKey: true }).run(
+        RevealApiKeySecretCommand.make({
+          workspaceId: $.props.workspaceId,
+          keyId,
+        }).pipe(Command.map((result) => HomeIntegrationsMsg.RevealedApiKeySecret({ result }))),
+      );
+    },
+
+    RevealedApiKeySecret: ($, { result }) => {
+      const idle = $.evolve({ copyingApiKey: false });
+      if (result._tag === "Revealed") {
+        return idle.run(
           CopySecretCommand.make({
             copyId: "quickstart-api-key",
-            secret: cached,
+            secret: result.secret,
           }).pipe(Command.map((id) => HomeIntegrationsMsg.Copied({ copyId: id }))),
         );
       }
-      return $.send(
-        ToastProvider,
-        toastInfo("home-api-key-one-time", t("home.quickstart.apiKeySecretOneTime")),
-      );
+      if (result.denial === "Unauthorized") {
+        return idle.send(AuthProvider, AuthMessage.SignOutRequested());
+      }
+      return idle.send(ToastProvider, toastError("home-api-key-copy-error", result.message));
     },
 
     RequestedCopy: ($, { copyId, text }) =>
@@ -499,12 +513,14 @@ export const HomeIntegrationsPanel = Html.component({
                       size: "sm",
                       onPress: HomeIntegrationsMsg.RequestedCopyApiKey(),
                       class: "h-6 min-w-[66px] shrink-0 justify-center gap-1 px-2 text-[11px]",
-                    }).children(
-                      icon(h, apiKeyCopied ? Check : Copy, { class: "size-3" }),
-                      apiKeyCopied
-                        ? t("home.integrations.copiedShort")
-                        : t("home.integrations.copy"),
-                    ),
+                    })
+                      .attr("disabled", model.copyingApiKey ? "" : undefined)
+                      .children(
+                        icon(h, apiKeyCopied ? Check : Copy, { class: "size-3" }),
+                        apiKeyCopied
+                          ? t("home.integrations.copiedShort")
+                          : t("home.integrations.copy"),
+                      ),
                   )
               : h.div
                   .key("qs-api-key-empty")
@@ -713,30 +729,34 @@ export const HomeIntegrationsPanel = Html.component({
                           }).children(t("common.done")),
                         ),
                       )
-                    : h.div
-                        .class("flex max-h-[70dvh] flex-col gap-4 overflow-y-auto p-5")
-                        .children(
+                    : h.div.class("flex max-h-[70dvh] flex-col gap-4 overflow-y-auto p-5").children(
+                        ...(
+                          [
+                            {
+                              key: "agents",
+                              label: t("home.integrations.category.agents"),
+                              items: agentClients,
+                            },
+                            {
+                              key: "developer",
+                              label: t("home.integrations.category.developer"),
+                              items: devClients,
+                            },
+                          ] as const
+                        ).map((group) =>
                           h.div
+                            .key(`home-category-${group.key}`)
                             .class("flex flex-col gap-2")
                             .children(
                               h.span
                                 .class("text-[11px] font-medium text-ink-tertiary")
-                                .children(t("home.integrations.category.agents")),
+                                .children(group.label),
                               h.div
                                 .class("grid grid-cols-1 gap-1.5 tablet:grid-cols-2")
-                                .children(...agentClients.map(renderIntegrationTile)),
-                            ),
-                          h.div
-                            .class("flex flex-col gap-2")
-                            .children(
-                              h.span
-                                .class("text-[11px] font-medium text-ink-tertiary")
-                                .children(t("home.integrations.category.developer")),
-                              h.div
-                                .class("grid grid-cols-1 gap-1.5 tablet:grid-cols-2")
-                                .children(...devClients.map(renderIntegrationTile)),
+                                .children(...group.items.map(renderIntegrationTile)),
                             ),
                         ),
+                      ),
                 ),
               ),
             ) ?? h.span.attr("aria-hidden", "true").class("hidden"),
