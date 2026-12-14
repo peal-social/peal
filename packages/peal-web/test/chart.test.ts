@@ -68,7 +68,10 @@ describe("#ui/chart pure math & geometry", () => {
   it("reorders and steps analytics dashboard widgets cleanly", () => {
     const defaults = defaultDashboardWidgets();
     expect(isDefaultDashboard(defaults)).toBe(true);
-    expect(defaults.length).toBe(10);
+    expect(defaults.length).toBe(9);
+    expect(defaultDashboardWidgets("posting").length).toBe(9);
+    expect(defaultDashboardWidgets("inbox").length).toBe(7);
+    expect(defaultDashboardWidgets("short-links").length).toBe(4);
 
     const moved = reorderWidgets(defaults, defaults[2]!.id, 0);
     expect(moved.slice(0, 3).map((w) => w.id)).toEqual([

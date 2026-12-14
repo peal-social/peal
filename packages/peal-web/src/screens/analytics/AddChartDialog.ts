@@ -2,7 +2,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Activity, BarChart3, Link2, Plus, RotateCcw, Table2, TrendingUp, X } from "lucide";
+import { Activity, BarChart3, Inbox, Link2, Plus, RotateCcw, Table2, TrendingUp, X } from "lucide";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { cn } from "#lib/cn";
 import { t } from "#lib/i18n";
@@ -109,6 +109,9 @@ const initialBuilderModel = (): typeof AddChartDialogModel.Type => ({
 const presetIconFor = (kind: AnalyticsChartKind, dimension: AnalyticsWidget["dimension"]) => {
   if (dimension === "short-links") {
     return Link2;
+  }
+  if (dimension === "inbox") {
+    return Inbox;
   }
   if (kind === "kpi") {
     return Activity;
@@ -373,12 +376,12 @@ export const AddChartDialog = Html.component({
                       label: t("analytics.dialog.fieldDimension"),
                       open: model.openSelect === "dimension",
                       value: model.dimension,
-                      items: (["kpi", "daily", "channel", "post", "short-links"] as const).map(
-                        (dim) => ({
-                          value: dim,
-                          label: dimensionLabelOf(dim),
-                        }),
-                      ),
+                      items: (
+                        ["kpi", "daily", "channel", "post", "inbox", "short-links"] as const
+                      ).map((dim) => ({
+                        value: dim,
+                        label: dimensionLabelOf(dim),
+                      })),
                       onOpenChange: (open) =>
                         AddChartDialogMsg.SetOpenSelect({ select: open ? "dimension" : null }),
                       onPick: (raw) => {

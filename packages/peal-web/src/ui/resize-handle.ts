@@ -719,6 +719,55 @@ const stepRowSpan = (current: WidgetRowSpan, delta: number): WidgetRowSpan => {
   return WIDGET_ROW_STEPS[nextIdx] ?? current;
 };
 
+const cursorForWidgetDirection = (dir: WidgetResizeDirection): string => {
+  if (dir === "n" || dir === "s") {
+    return "ns-resize";
+  }
+  if (dir === "e" || dir === "w") {
+    return "ew-resize";
+  }
+  if (dir === "nw" || dir === "se") {
+    return "nwse-resize";
+  }
+  return "nesw-resize";
+};
+
+const snapColSpanForWidth = (
+  targetWidth: number,
+  colPitch: number,
+  current: WidgetColSpan,
+): WidgetColSpan => {
+  const desiredCols = targetWidth / Math.max(24, colPitch);
+  let best: WidgetColSpan = current;
+  let bestDist = Math.abs(desiredCols - current) - 0.18;
+  for (const step of WIDGET_COL_STEPS) {
+    const dist = Math.abs(desiredCols - step);
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = step;
+    }
+  }
+  return best;
+};
+
+const snapRowSpanForHeight = (
+  targetHeight: number,
+  rowPitch: number,
+  current: WidgetRowSpan,
+): WidgetRowSpan => {
+  const desiredRows = targetHeight / Math.max(48, rowPitch);
+  let best: WidgetRowSpan = current;
+  let bestDist = Math.abs(desiredRows - current) - 0.16;
+  for (const step of WIDGET_ROW_STEPS) {
+    const dist = Math.abs(desiredRows - step);
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = step;
+    }
+  }
+  return best;
+};
+
 export const ensureWidgetResizeRegistered = (): boolean => {
   if (globalThis.customElements === undefined || globalThis.HTMLElement === undefined) {
     return false;
@@ -731,15 +780,18 @@ export const ensureWidgetResizeRegistered = (): boolean => {
     #direction: WidgetResizeDirection = "se";
     #colSpan: WidgetColSpan = 6;
     #rowSpan: WidgetRowSpan = 2;
-    #stepX = 64;
-    #stepY = 68;
     #dragging = false;
     #pointerId: number | null = null;
     #startX = 0;
     #startY = 0;
+    #startWidth = 0;
+    #startHeight = 0;
+    #colPitch = 84;
+    #rowPitch = 128;
     #startColSpan: WidgetColSpan = 6;
     #startRowSpan: WidgetRowSpan = 2;
     #dragChanged = false;
+    #activeCard: HTMLElement | null = null;
     #windowListenersBound = false;
 
     set direction(value: WidgetResizeDirection) {
@@ -770,22 +822,6 @@ export const ensureWidgetResizeRegistered = (): boolean => {
 
     get rowSpan(): WidgetRowSpan {
       return this.#rowSpan;
-    }
-
-    set stepX(value: number) {
-      this.#stepX = Number.isFinite(value) && value > 12 ? value : 64;
-    }
-
-    get stepX(): number {
-      return this.#stepX;
-    }
-
-    set stepY(value: number) {
-      this.#stepY = Number.isFinite(value) && value > 12 ? value : 68;
-    }
-
-    get stepY(): number {
-      return this.#stepY;
     }
 
     connectedCallback(): void {
@@ -820,6 +856,7 @@ export const ensureWidgetResizeRegistered = (): boolean => {
       win.addEventListener("pointermove", this.#onPointerMove);
       win.addEventListener("pointerup", this.#onPointerUp);
       win.addEventListener("pointercancel", this.#onPointerCancel);
+      win.addEventListener("keydown", this.#onWindowKeyDown);
       win.addEventListener("blur", this.#onWindowBlur);
     }
 
@@ -833,6 +870,7 @@ export const ensureWidgetResizeRegistered = (): boolean => {
         win.removeEventListener("pointermove", this.#onPointerMove);
         win.removeEventListener("pointerup", this.#onPointerUp);
         win.removeEventListener("pointercancel", this.#onPointerCancel);
+        win.removeEventListener("keydown", this.#onWindowKeyDown);
         win.removeEventListener("blur", this.#onWindowBlur);
       }
     }
@@ -862,6 +900,15 @@ export const ensureWidgetResizeRegistered = (): boolean => {
       this.#dragChanged = false;
       this.#unbindWindowListeners();
       this.removeAttribute("data-dragging");
+      if (this.#activeCard !== null) {
+        this.#activeCard.removeAttribute("data-widget-resizing");
+        this.#activeCard = null;
+      }
+      const root = this.ownerDocument?.documentElement;
+      if (root !== null && root !== undefined) {
+        root.removeAttribute("data-resizing");
+        root.style.cursor = "";
+      }
       if (this.#pointerId !== null) {
         try {
           if (this.hasPointerCapture(this.#pointerId)) {
@@ -895,16 +942,38 @@ export const ensureWidgetResizeRegistered = (): boolean => {
       this.#startY = event.clientY;
       this.#startColSpan = this.#colSpan;
       this.#startRowSpan = this.#rowSpan;
+
+      const card = this.closest("[data-widget-id]");
+      const grid = this.closest("[data-analytics-grid]");
+      if (card instanceof globalThis.HTMLElement) {
+        this.#activeCard = card;
+        card.setAttribute("data-widget-resizing", "true");
+        const cardRect = card.getBoundingClientRect();
+        this.#startWidth = cardRect.width > 0 ? cardRect.width : this.#colSpan * 84;
+        this.#startHeight = cardRect.height > 0 ? cardRect.height : this.#rowSpan * 128;
+      } else {
+        this.#startWidth = this.#colSpan * 84;
+        this.#startHeight = this.#rowSpan * 128;
+      }
+      if (grid instanceof globalThis.HTMLElement) {
+        const gridRect = grid.getBoundingClientRect();
+        this.#colPitch = gridRect.width > 0 ? (gridRect.width + 12) / 12 : 84;
+      } else {
+        this.#colPitch = 84;
+      }
+      this.#rowPitch = 128;
+
       this.setAttribute("data-dragging", "true");
-      let captured = false;
+      const root = this.ownerDocument?.documentElement;
+      if (root !== null && root !== undefined) {
+        root.setAttribute("data-resizing", "true");
+        root.style.cursor = cursorForWidgetDirection(this.#direction);
+      }
+      this.#bindWindowListeners();
       try {
         this.setPointerCapture(event.pointerId);
-        captured = true;
       } catch {
         // Ignore capture failures in synthetic test hosts.
-      }
-      if (!captured) {
-        this.#bindWindowListeners();
       }
     };
 
@@ -914,12 +983,22 @@ export const ensureWidgetResizeRegistered = (): boolean => {
       }
       const hAxis = horizontalAxisOf(this.#direction);
       const vAxis = verticalAxisOf(this.#direction);
-      const stepsX =
-        hAxis === 0 ? 0 : Math.trunc(((event.clientX - this.#startX) * hAxis) / this.#stepX);
-      const stepsY =
-        vAxis === 0 ? 0 : Math.trunc(((event.clientY - this.#startY) * vAxis) / this.#stepY);
-      const nextCol = hAxis === 0 ? this.#colSpan : stepColSpan(this.#startColSpan, stepsX);
-      const nextRow = vAxis === 0 ? this.#rowSpan : stepRowSpan(this.#startRowSpan, stepsY);
+      const nextCol =
+        hAxis === 0
+          ? this.#colSpan
+          : snapColSpanForWidth(
+              this.#startWidth + (event.clientX - this.#startX) * hAxis,
+              this.#colPitch,
+              this.#colSpan,
+            );
+      const nextRow =
+        vAxis === 0
+          ? this.#rowSpan
+          : snapRowSpanForHeight(
+              this.#startHeight + (event.clientY - this.#startY) * vAxis,
+              this.#rowPitch,
+              this.#rowSpan,
+            );
       if (nextCol !== this.#colSpan || nextRow !== this.#rowSpan) {
         this.#dragChanged = true;
         this.#emitResize(nextCol, nextRow, false);
@@ -935,6 +1014,13 @@ export const ensureWidgetResizeRegistered = (): boolean => {
         this.#emitResize(this.#startColSpan, this.#startRowSpan, false);
       }
       this.#stopDrag(false);
+    };
+
+    #onWindowKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === "Escape" && this.#dragging) {
+        event.preventDefault();
+        this.#onPointerCancel();
+      }
     };
 
     #onWindowBlur = (): void => {
@@ -1002,8 +1088,6 @@ export const WidgetResizeSurface = Html.customElement({
     direction: WidgetResizeDirectionSchema,
     colSpan: WidgetColSpanSchema,
     rowSpan: WidgetRowSpanSchema,
-    stepX: Schema.Finite,
-    stepY: Schema.Finite,
   },
   events: {
     "peal-widget-resize": Schema.Struct({
@@ -1102,10 +1186,350 @@ export const WidgetResizeHandles = <Msg>(
       .direction(dir)
       .colSpan(options.colSpan)
       .rowSpan(options.rowSpan)
-      .stepX(64)
-      .stepY(68)
       .class(widgetHandleClasses(dir))
       .on("peal-widget-resize", options.onResize)
       .children(h.span.attr("aria-hidden", "true").class(widgetHandleIndicatorClasses(dir)));
   });
+};
+
+export const WIDGET_DRAG_TAG = "peal-widget-drag";
+
+const isInteractiveDragTarget = (target: EventTarget | null): boolean =>
+  target instanceof globalThis.Element &&
+  target.closest('button, input, textarea, select, a, [role="menu"], [role="menuitem"]') !== null;
+
+export const ensureWidgetDragRegistered = (): boolean => {
+  if (globalThis.customElements === undefined || globalThis.HTMLElement === undefined) {
+    return false;
+  }
+  if (globalThis.customElements.get(WIDGET_DRAG_TAG) !== undefined) {
+    return true;
+  }
+
+  class PealWidgetDragElement extends globalThis.HTMLElement {
+    #widgetId = "";
+    #widgetIndex = 0;
+    #pointerId: number | null = null;
+    #pending = false;
+    #dragging = false;
+    #originX = 0;
+    #originY = 0;
+    #lastClientX = 0;
+    #lastClientY = 0;
+    #tx = 0;
+    #ty = 0;
+    #startIndex = 0;
+    #currentIndex = 0;
+    #lastSwapAt = 0;
+    #activeCard: HTMLElement | null = null;
+    #windowListenersBound = false;
+
+    set widgetId(value: string) {
+      this.#widgetId = value;
+    }
+
+    get widgetId(): string {
+      return this.#widgetId;
+    }
+
+    set widgetIndex(value: number) {
+      this.#widgetIndex = Number.isInteger(value) && value >= 0 ? value : 0;
+      if (!this.#dragging) {
+        this.#currentIndex = this.#widgetIndex;
+      }
+    }
+
+    get widgetIndex(): number {
+      return this.#widgetIndex;
+    }
+
+    connectedCallback(): void {
+      this.addEventListener("pointerdown", this.#onPointerDown);
+      this.addEventListener("dragstart", this.#onDragStart);
+    }
+
+    disconnectedCallback(): void {
+      this.#cleanupDrag(false, false);
+      this.removeEventListener("pointerdown", this.#onPointerDown);
+      this.removeEventListener("dragstart", this.#onDragStart);
+    }
+
+    #bindWindowListeners(): void {
+      const win = this.ownerDocument?.defaultView;
+      if (win === null || win === undefined || this.#windowListenersBound) {
+        return;
+      }
+      this.#windowListenersBound = true;
+      win.addEventListener("pointermove", this.#onPointerMove);
+      win.addEventListener("pointerup", this.#onPointerUp);
+      win.addEventListener("pointercancel", this.#onPointerCancel);
+      win.addEventListener("keydown", this.#onWindowKeyDown);
+      win.addEventListener("blur", this.#onWindowBlur);
+    }
+
+    #unbindWindowListeners(): void {
+      if (!this.#windowListenersBound) {
+        return;
+      }
+      this.#windowListenersBound = false;
+      const win = this.ownerDocument?.defaultView;
+      if (win !== null && win !== undefined) {
+        win.removeEventListener("pointermove", this.#onPointerMove);
+        win.removeEventListener("pointerup", this.#onPointerUp);
+        win.removeEventListener("pointercancel", this.#onPointerCancel);
+        win.removeEventListener("keydown", this.#onWindowKeyDown);
+        win.removeEventListener("blur", this.#onWindowBlur);
+      }
+    }
+
+    #emitReorder(targetIndex: number, commit: boolean): void {
+      const CustomEventCtor =
+        this.ownerDocument?.defaultView?.CustomEvent ?? globalThis.CustomEvent;
+      if (CustomEventCtor !== undefined && this.#widgetId.length > 0) {
+        this.dispatchEvent(
+          new CustomEventCtor("peal-widget-reorder", {
+            detail: { sourceId: this.#widgetId, targetIndex, commit },
+          }),
+        );
+      }
+    }
+
+    #applyTransform(dx: number, dy: number): void {
+      this.#tx = dx;
+      this.#ty = dy;
+      if (this.#activeCard !== null) {
+        this.#activeCard.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(1.015)`;
+      }
+    }
+
+    #startActiveDrag(): void {
+      this.#pending = false;
+      this.#dragging = true;
+      this.#startIndex = this.#widgetIndex;
+      this.#currentIndex = this.#widgetIndex;
+      this.#tx = 0;
+      this.#ty = 0;
+      const card = this.closest("[data-widget-id]");
+      if (card instanceof globalThis.HTMLElement) {
+        this.#activeCard = card;
+        card.setAttribute("data-widget-dragging", "true");
+        card.style.transition = "none";
+        card.style.willChange = "transform";
+      }
+      const root = this.ownerDocument?.documentElement;
+      if (root !== null && root !== undefined) {
+        root.setAttribute("data-resizing", "true");
+        root.style.cursor = "grabbing";
+      }
+    }
+
+    #cleanupDrag(commit: boolean, animateSettle: boolean): void {
+      const wasDragging = this.#dragging;
+      const finalIndex = this.#currentIndex;
+      const changed = wasDragging && finalIndex !== this.#startIndex;
+      this.#pending = false;
+      this.#dragging = false;
+      this.#pointerId = null;
+      this.#unbindWindowListeners();
+      const root = this.ownerDocument?.documentElement;
+      if (root !== null && root !== undefined) {
+        root.removeAttribute("data-resizing");
+        root.style.cursor = "";
+      }
+      const card = this.#activeCard;
+      this.#activeCard = null;
+      if (card !== null) {
+        card.removeAttribute("data-widget-dragging");
+        if (animateSettle && (Math.abs(this.#tx) > 1 || Math.abs(this.#ty) > 1)) {
+          const onSettled = () => {
+            if (!card.hasAttribute("data-widget-dragging")) {
+              card.style.transition = "";
+              card.style.transform = "";
+              card.style.willChange = "";
+            }
+          };
+          card.addEventListener("transitionend", onSettled, { once: true });
+          card.addEventListener("transitioncancel", onSettled, { once: true });
+          card.style.transition = "transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1)";
+          card.style.transform = "translate3d(0px, 0px, 0) scale(1)";
+        } else {
+          card.style.transition = "";
+          card.style.transform = "";
+          card.style.willChange = "";
+        }
+      }
+      this.#tx = 0;
+      this.#ty = 0;
+      if (commit && changed) {
+        this.#emitReorder(finalIndex, true);
+      }
+    }
+
+    #onDragStart = (event: DragEvent): void => {
+      event.preventDefault();
+    };
+
+    #onPointerDown = (event: PointerEvent): void => {
+      if (event.button !== 0 || isInteractiveDragTarget(event.target)) {
+        return;
+      }
+      this.#pending = true;
+      this.#pointerId = event.pointerId;
+      this.#originX = event.clientX;
+      this.#originY = event.clientY;
+      this.#lastClientX = event.clientX;
+      this.#lastClientY = event.clientY;
+      this.#bindWindowListeners();
+    };
+
+    #onPointerMove = (event: PointerEvent): void => {
+      if (event.pointerId !== this.#pointerId) {
+        return;
+      }
+      this.#lastClientX = event.clientX;
+      this.#lastClientY = event.clientY;
+      if (this.#pending) {
+        const dist = Math.hypot(event.clientX - this.#originX, event.clientY - this.#originY);
+        if (dist < 4) {
+          return;
+        }
+        event.preventDefault();
+        this.#startActiveDrag();
+      }
+      if (!this.#dragging || this.#activeCard === null) {
+        return;
+      }
+      event.preventDefault();
+      this.#applyTransform(event.clientX - this.#originX, event.clientY - this.#originY);
+
+      const now = event.timeStamp;
+      if (now - this.#lastSwapAt < 110) {
+        return;
+      }
+      const grid = this.#activeCard.closest("[data-analytics-grid]");
+      if (grid === null) {
+        return;
+      }
+      const siblings = [...grid.querySelectorAll<HTMLElement>(":scope > [data-widget-id]")];
+      let hitIdx = -1;
+      for (let i = 0; i < siblings.length; i += 1) {
+        const sibling = siblings[i];
+        if (sibling === undefined || sibling === this.#activeCard) {
+          continue;
+        }
+        const rect = sibling.getBoundingClientRect();
+        if (
+          event.clientX >= rect.left &&
+          event.clientX <= rect.right &&
+          event.clientY >= rect.top &&
+          event.clientY <= rect.bottom
+        ) {
+          hitIdx = i;
+          break;
+        }
+      }
+      if (hitIdx !== -1 && hitIdx !== this.#currentIndex) {
+        const beforeRect = this.#activeCard.getBoundingClientRect();
+        const naturalLeftBefore = beforeRect.left - this.#tx;
+        const naturalTopBefore = beforeRect.top - this.#ty;
+        this.#currentIndex = hitIdx;
+        this.#lastSwapAt = now;
+        this.#emitReorder(hitIdx, false);
+        const card = this.#activeCard;
+        const win = this.ownerDocument?.defaultView ?? globalThis;
+        win.requestAnimationFrame(() => {
+          if (!this.#dragging || this.#activeCard !== card || !card.isConnected) {
+            return;
+          }
+          const afterRect = card.getBoundingClientRect();
+          const naturalLeftAfter = afterRect.left - this.#tx;
+          const naturalTopAfter = afterRect.top - this.#ty;
+          this.#originX += naturalLeftAfter - naturalLeftBefore;
+          this.#originY += naturalTopAfter - naturalTopBefore;
+          this.#applyTransform(
+            this.#lastClientX - this.#originX,
+            this.#lastClientY - this.#originY,
+          );
+        });
+      }
+    };
+
+    #onPointerUp = (): void => {
+      this.#cleanupDrag(true, true);
+    };
+
+    #onPointerCancel = (): void => {
+      if (this.#dragging && this.#currentIndex !== this.#startIndex) {
+        this.#emitReorder(this.#startIndex, false);
+      }
+      this.#cleanupDrag(false, false);
+    };
+
+    #onWindowKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === "Escape" && (this.#dragging || this.#pending)) {
+        event.preventDefault();
+        this.#onPointerCancel();
+      }
+    };
+
+    #onWindowBlur = (): void => {
+      this.#cleanupDrag(true, false);
+    };
+  }
+
+  globalThis.customElements.define(WIDGET_DRAG_TAG, PealWidgetDragElement);
+  return true;
+};
+
+export const WidgetDragSurface = Html.customElement({
+  tag: WIDGET_DRAG_TAG,
+  properties: {
+    widgetId: Schema.String,
+    widgetIndex: Schema.Int,
+  },
+  events: {
+    "peal-widget-reorder": Schema.Struct({
+      sourceId: Schema.String,
+      targetIndex: Schema.Int,
+      commit: Schema.Boolean,
+    }),
+  },
+});
+
+/**
+ * Smooth pointer-driven drag-to-reorder handle wrapping a widget card's grip
+ * and title region. Floats the card 1-to-1 under the pointer with live grid
+ * swaps and zero HTML5 ghost artifacts.
+ */
+export const WidgetDragHandle = <Msg>(
+  h: Html.H<Msg>,
+  options: {
+    readonly widgetId: string;
+    readonly index: number;
+    readonly label: string;
+    readonly disabled?: boolean | undefined;
+    readonly class?: string | undefined;
+    readonly onReorder: (event: {
+      readonly sourceId: string;
+      readonly targetIndex: number;
+      readonly commit: boolean;
+    }) => Msg;
+  },
+) => {
+  ensureWidgetDragRegistered();
+  return WidgetDragSurface(h)
+    .attrs({
+      "aria-label": options.label,
+      title: options.label,
+    })
+    .widgetId(options.disabled === true ? "" : options.widgetId)
+    .widgetIndex(options.index)
+    .class(
+      cn(
+        "flex min-w-0 flex-1 items-center gap-1 select-none",
+        options.disabled !== true && "cursor-grab touch-none active:cursor-grabbing",
+        options.class,
+      ),
+    )
+    .on("peal-widget-reorder", options.onReorder);
 };

@@ -30,112 +30,14 @@ export const FilterOptionViewSchema = Schema.Struct({
 
 export type FilterOptionView = typeof FilterOptionViewSchema.Type;
 
-export const FilterDateRangePickerSchema = Schema.Struct({
-  from: Schema.String,
-  to: Schema.String,
-  max: Schema.optionalKey(Schema.String),
-  maxDays: Schema.optionalKey(Schema.Finite),
-});
-
-export type FilterDateRangePicker = typeof FilterDateRangePickerSchema.Type;
-
 export const FilterFacetViewSchema = Schema.Struct({
   id: Schema.String,
   label: Schema.String,
   icon: CollectionIconSchema,
   options: Schema.Array(FilterOptionViewSchema),
-  dateRangePicker: Schema.optionalKey(FilterDateRangePickerSchema),
 });
 
 export type FilterFacetView = typeof FilterFacetViewSchema.Type;
-
-const ISO_DAY_RE = /^\d{4}-\d{2}-\d{2}$/u;
-const DAY_MS = 24 * 60 * 60_000;
-
-const isValidCustomDateRange = (from: string, to: string, maxDays: number): boolean => {
-  if (!ISO_DAY_RE.test(from) || !ISO_DAY_RE.test(to)) {
-    return false;
-  }
-  const fromMs = Date.parse(`${from}T00:00:00Z`);
-  const toMs = Date.parse(`${to}T00:00:00Z`);
-  if (!Number.isFinite(fromMs) || !Number.isFinite(toMs) || toMs < fromMs) {
-    return false;
-  }
-  return (toMs - fromMs) / DAY_MS + 1 <= maxDays;
-};
-
-const formatFilterOptionValueLabel = (facet: FilterFacetView, value: string): string => {
-  const match = facet.options.find((opt) => opt.value === value);
-  if (match !== undefined) {
-    return match.label;
-  }
-  const parts = value.split("..");
-  if (parts.length === 2 && ISO_DAY_RE.test(parts[0] ?? "") && ISO_DAY_RE.test(parts[1] ?? "")) {
-    return `${parts[0]} → ${parts[1]}`;
-  }
-  return value;
-};
-
-const renderCustomDateRangeSection = <Msg>(
-  h: Html.H<Msg>,
-  options: {
-    readonly from: string;
-    readonly to: string;
-    readonly max?: string | undefined;
-    readonly maxDays: number;
-    readonly onFrom: (value: string) => Msg;
-    readonly onTo: (value: string) => Msg;
-    readonly onApply: Msg;
-  },
-) => {
-  const valid = isValidCustomDateRange(options.from, options.to, options.maxDays);
-  const inputCls =
-    "h-7 w-full min-w-0 rounded-control border border-control bg-canvas px-2 text-[11px] " +
-    "text-ink-primary tabular-nums focus-visible:outline-2 focus-visible:outline-brand";
-
-  return h.div
-    .class("mt-1 flex flex-col gap-2 border-t-[0.5px] border-hairline px-2 pt-2 pb-1.5")
-    .children(
-      h.span
-        .class("text-[11px] font-medium text-ink-tertiary")
-        .children(t("analytics.range.custom")),
-      h.div.class("grid grid-cols-2 gap-1.5").children(
-        h.label.class("flex flex-col gap-0.5").children(
-          h.span.class("text-[10px] text-ink-tertiary").children(t("analytics.range.startDate")),
-          h.input
-            .attrs({
-              type: "date",
-              "aria-label": t("analytics.range.startDate"),
-              ...(options.max !== undefined ? { max: options.max } : {}),
-            })
-            .prop("value", options.from)
-            .class(inputCls)
-            .on("input", (event) => options.onFrom(event.value)),
-        ),
-        h.label.class("flex flex-col gap-0.5").children(
-          h.span.class("text-[10px] text-ink-tertiary").children(t("analytics.range.endDate")),
-          h.input
-            .attrs({
-              type: "date",
-              "aria-label": t("analytics.range.endDate"),
-              ...(options.max !== undefined ? { max: options.max } : {}),
-            })
-            .prop("value", options.to)
-            .class(inputCls)
-            .on("input", (event) => options.onTo(event.value)),
-        ),
-      ),
-      !valid && h.span.class("text-[11px] text-danger-text").children(t("analytics.range.invalid")),
-      Button(h, {
-        variant: "default",
-        size: "sm",
-        class: "w-full justify-center",
-        onPress: options.onApply,
-      })
-        .prop("disabled", !valid)
-        .children(t("analytics.range.apply")),
-    );
-};
 
 const renderOptionBadge = <Msg>(h: Html.H<Msg>, color: string | undefined) =>
   color === undefined
@@ -205,9 +107,6 @@ const FilterMenuBodyMsg = UiSchema.TaggedEnum({
   UpdatedQuery: { query: Schema.String },
   DrilledFacet: { facetId: Schema.NullOr(Schema.String) },
   ToggledOption: { facet: Schema.String, value: Schema.String },
-  UpdatedCustomFrom: { value: Schema.String },
-  UpdatedCustomTo: { value: Schema.String },
-  AppliedCustomRange: { facet: Schema.String },
 });
 
 const FilterMenuBodyEvents = UiSchema.TaggedEnum({
@@ -225,48 +124,21 @@ const FilterMenuBody = Html.component({
   model: Schema.Struct({
     query: Schema.String,
     activeFacet: Schema.NullOr(Schema.String),
-    customFrom: Schema.String,
-    customTo: Schema.String,
   }),
   message: FilterMenuBodyMsg,
   events: FilterMenuBodyEvents,
 }).make({
-  init: () => ({ query: "", activeFacet: null, customFrom: "", customTo: "" }),
+  init: () => ({ query: "", activeFacet: null }),
   update: {
     UpdatedQuery: ($, { query }) => $.evolve({ query }),
 
-    DrilledFacet: ($, { facetId }) => {
-      const target =
-        facetId === null ? undefined : $.props.facets.find((facet) => facet.id === facetId);
-      const picker = target?.dateRangePicker;
-      return $.evolve({
-        activeFacet: facetId,
-        query: "",
-        customFrom: picker?.from ?? $.model.customFrom,
-        customTo: picker?.to ?? $.model.customTo,
-      }).run(HtmlCommand.Focus.make({ ref: FilterSearchRef }).pipe(Command.asNoop));
-    },
+    DrilledFacet: ($, { facetId }) =>
+      $.evolve({ activeFacet: facetId, query: "" }).run(
+        HtmlCommand.Focus.make({ ref: FilterSearchRef }).pipe(Command.asNoop),
+      ),
 
     ToggledOption: ($, { facet, value }) =>
       $.emit(FilterMenuBodyEvents.ToggledValue({ facet, value })),
-
-    UpdatedCustomFrom: ($, { value }) => $.evolve({ customFrom: value }),
-
-    UpdatedCustomTo: ($, { value }) => $.evolve({ customTo: value }),
-
-    AppliedCustomRange: ($, { facet }) => {
-      const target = $.props.facets.find((f) => f.id === facet);
-      const maxDays = target?.dateRangePicker?.maxDays ?? 366;
-      if (!isValidCustomDateRange($.model.customFrom, $.model.customTo, maxDays)) {
-        return $.model;
-      }
-      return $.emit(
-        FilterMenuBodyEvents.ToggledValue({
-          facet,
-          value: `${$.model.customFrom}..${$.model.customTo}`,
-        }),
-      );
-    },
   },
   view: (h, model) => {
     const trimmed = model.query.trim().toLowerCase();
@@ -339,10 +211,9 @@ const FilterMenuBody = Html.component({
                 : drilledFacet.options.filter((opt) => opt.label.toLowerCase().includes(trimmed));
             return h.div
               .attrs({ role: "group", "aria-label": drilledFacet.label })
-              .class("max-h-80 overflow-y-auto p-1")
+              .class("max-h-64 overflow-y-auto p-1")
               .children(
                 visibleOptions.length === 0 &&
-                  drilledFacet.dateRangePicker === undefined &&
                   h.div
                     .class("px-2.5 py-4 text-center text-xs text-ink-tertiary")
                     .children(t("collection.filterEmpty")),
@@ -359,16 +230,6 @@ const FilterMenuBody = Html.component({
                     }),
                   }),
                 ),
-                drilledFacet.dateRangePicker !== undefined &&
-                  renderCustomDateRangeSection(h, {
-                    from: model.customFrom,
-                    to: model.customTo,
-                    max: drilledFacet.dateRangePicker.max,
-                    maxDays: drilledFacet.dateRangePicker.maxDays ?? 366,
-                    onFrom: (value) => FilterMenuBodyMsg.UpdatedCustomFrom({ value }),
-                    onTo: (value) => FilterMenuBodyMsg.UpdatedCustomTo({ value }),
-                    onApply: FilterMenuBodyMsg.AppliedCustomRange({ facet: drilledFacet.id }),
-                  }),
               );
           })()
         : (() => {
@@ -606,9 +467,6 @@ const ChipEditorMsg = UiSchema.TaggedEnum({
   SetOpen: { open: Schema.Boolean },
   ToggledOperator: {},
   ToggledValue: { value: Schema.String },
-  UpdatedCustomFrom: { value: Schema.String },
-  UpdatedCustomTo: { value: Schema.String },
-  AppliedCustomRange: {},
   Removed: {},
 });
 
@@ -625,59 +483,27 @@ const ChipEditorEvents = UiSchema.TaggedEnum({
 const FilterChip = Html.component({
   name: "CollectionFilterChip",
   props: ChipEditorProps,
-  model: Schema.Struct({
-    open: Schema.Boolean,
-    customFrom: Schema.String,
-    customTo: Schema.String,
-  }),
+  model: Schema.Struct({ open: Schema.Boolean }),
   message: ChipEditorMsg,
   events: ChipEditorEvents,
 }).make({
-  init: ({ props }) => ({
-    open: false,
-    customFrom: props.facet.dateRangePicker?.from ?? "",
-    customTo: props.facet.dateRangePicker?.to ?? "",
-  }),
+  init: () => ({ open: false }),
   update: {
-    SetOpen: ($, { open }) =>
-      $.evolve({
-        open,
-        ...(open && $.props.facet.dateRangePicker !== undefined
-          ? {
-              customFrom: $.props.facet.dateRangePicker.from,
-              customTo: $.props.facet.dateRangePicker.to,
-            }
-          : {}),
-      }),
+    SetOpen: ($, { open }) => $.evolve({ open }),
 
     ToggledOperator: ($) => $.emit(ChipEditorEvents.ToggledOperator({ facet: $.props.facet.id })),
 
     ToggledValue: ($, { value }) =>
       $.emit(ChipEditorEvents.ToggledValue({ facet: $.props.facet.id, value })),
 
-    UpdatedCustomFrom: ($, { value }) => $.evolve({ customFrom: value }),
-
-    UpdatedCustomTo: ($, { value }) => $.evolve({ customTo: value }),
-
-    AppliedCustomRange: ($) => {
-      const maxDays = $.props.facet.dateRangePicker?.maxDays ?? 366;
-      if (!isValidCustomDateRange($.model.customFrom, $.model.customTo, maxDays)) {
-        return $.model;
-      }
-      return $.evolve({ open: false }).emit(
-        ChipEditorEvents.ToggledValue({
-          facet: $.props.facet.id,
-          value: `${$.model.customFrom}..${$.model.customTo}`,
-        }),
-      );
-    },
-
     Removed: ($) =>
       $.evolve({ open: false }).emit(ChipEditorEvents.Removed({ facet: $.props.facet.id })),
   },
   view: (h, model) => {
     const { facet, rule } = h.props;
-    const optionLabels = rule.values.map((v) => formatFilterOptionValueLabel(facet, v));
+    const optionLabels = rule.values.map(
+      (v) => facet.options.find((opt) => opt.value === v)?.label ?? v,
+    );
     const summaryLabel =
       optionLabels.length <= 2
         ? optionLabels.join(", ")
@@ -758,7 +584,7 @@ const FilterChip = Html.component({
                   PopoverPopup(h, popover, { size: "filter" }).children(
                     h.div
                       .attrs({ role: "group", "aria-label": facet.label })
-                      .class("max-h-80 overflow-y-auto p-1")
+                      .class("max-h-64 overflow-y-auto p-1")
                       .children(
                         ...facet.options.map((opt) =>
                           renderFilterOptionRow(h, {
@@ -770,16 +596,6 @@ const FilterChip = Html.component({
                             onClick: ChipEditorMsg.ToggledValue({ value: opt.value }),
                           }),
                         ),
-                        facet.dateRangePicker !== undefined &&
-                          renderCustomDateRangeSection(h, {
-                            from: model.customFrom,
-                            to: model.customTo,
-                            max: facet.dateRangePicker.max,
-                            maxDays: facet.dateRangePicker.maxDays ?? 366,
-                            onFrom: (value) => ChipEditorMsg.UpdatedCustomFrom({ value }),
-                            onTo: (value) => ChipEditorMsg.UpdatedCustomTo({ value }),
-                            onApply: ChipEditorMsg.AppliedCustomRange(),
-                          }),
                       ),
                   ),
                 ),

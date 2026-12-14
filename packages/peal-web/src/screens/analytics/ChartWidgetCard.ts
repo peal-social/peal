@@ -28,6 +28,7 @@ import { Input } from "#ui/input";
 import { Menu, MenuItem, MenuPopup, MenuPositioner, MenuTrigger } from "#ui/menu";
 import {
   type WidgetColSpan,
+  WidgetDragHandle,
   WidgetResizeHandles,
   type WidgetResizeDirection,
   type WidgetRowSpan,
@@ -49,6 +50,7 @@ import {
   validKindsForDimension,
   validMetricsForDimension,
 } from "./dashboard.ts";
+import { InboxWidgetBody, kpiValueTextClass } from "./InboxAnalyticsWidget.ts";
 import {
   type ChartMetric,
   type PeriodDelta,
@@ -69,8 +71,6 @@ import {
   type SelectedShortLink,
   ShortLinksWidgetBody,
 } from "./ShortLinksTab.ts";
-
-export const ANALYTICS_WIDGET_DRAG_MIME = "application/x-peal-analytics-widget";
 
 const COL_SPAN_CLASS: Readonly<Record<WidgetColSpan, string>> = {
   3: "desktop:col-span-3",
@@ -100,15 +100,15 @@ const RESIZE_EDGE_LABEL: Readonly<Record<WidgetResizeDirection, string>> = {
 
 const chartHeightForRowSpan = (rowSpan: WidgetRowSpan): number => {
   if (rowSpan === 1) {
-    return 128;
+    return 132;
   }
   if (rowSpan === 3) {
-    return 304;
+    return 320;
   }
   if (rowSpan === 4) {
-    return 424;
+    return 440;
   }
-  return 196;
+  return 204;
 };
 
 const toDailyMetric = (metric: AnalyticsWidget["metric"]): ChartMetric => {
@@ -222,6 +222,7 @@ const renderKpiBody = <Msg>(
     readonly showSparklines: boolean;
   },
 ) => {
+  const { widget } = options;
   const current = aggregateAccountTotals(options.accounts);
   const previous = aggregateAccountTotals(options.previousAccounts);
   const currentEng = engagementOf(current);
@@ -237,41 +238,70 @@ const renderKpiBody = <Msg>(
     ? sparklineSeriesOf(options.days, "views")
     : undefined;
 
-  if (options.widget.metric === "reach") {
+  if (widget.metric === "reach") {
     valueText = formatCount(current.reach);
     delta = formatPeriodDelta(current.reach, previous.reach, options.previousKept);
     sparkline = options.showSparklines ? sparklineSeriesOf(options.days, "reach") : undefined;
-  } else if (options.widget.metric === "engagement") {
+  } else if (widget.metric === "engagement") {
     valueText = formatCount(currentEng);
     delta = formatPeriodDelta(currentEng, previousEng, options.previousKept);
     sparkline = undefined;
-  } else if (options.widget.metric === "engagement-rate") {
+  } else if (widget.metric === "engagement-rate") {
     valueText = formatRate(engagementRateOf(current));
     delta = null;
     sparkline = undefined;
-  } else if (options.widget.metric === "posts") {
+  } else if (widget.metric === "posts") {
     valueText = formatCount(current.posts);
     delta = formatPeriodDelta(current.posts, previous.posts, options.previousKept);
     sparkline = undefined;
   }
 
-  return h.div.class("mt-auto flex items-end justify-between gap-2 pt-1").children(
-    h.div
-      .class("flex flex-wrap items-baseline gap-2")
-      .children(
-        h.span
-          .class("text-xl font-semibold tracking-tight text-ink-primary tabular-nums")
-          .children(valueText),
-        delta !== null &&
-          Badge(h, { variant: delta.positive ? "success" : "danger" }).children(delta.text),
-      ),
-    sparkline !== undefined &&
-      sparkline.length >= 2 &&
-      Sparkline(h, {
-        values: sparkline,
-        color: metricColorOf(options.widget.metric),
-      }),
+  const valueCls = cn(
+    "text-ink-primary font-semibold tracking-tight tabular-nums transition-[font-size] duration-150",
+    kpiValueTextClass(widget.colSpan, widget.rowSpan),
   );
+  const sparkValues = sparkline !== undefined && sparkline.length >= 2 ? sparkline : null;
+  const sparkColor = metricColorOf(widget.metric);
+
+  // Tall KPI cards (`rowSpan >= 2`) stack the large number above a full-bleed fluid sparkline
+  if (widget.rowSpan >= 2) {
+    const sparkHeightCls = widget.rowSpan >= 3 ? "h-32" : "h-20";
+    return h.div
+      .class("flex min-h-0 flex-1 flex-col justify-between gap-3 pt-1")
+      .children(
+        h.div
+          .class("flex flex-wrap items-baseline gap-2.5")
+          .children(
+            h.span.class(valueCls).children(valueText),
+            delta !== null &&
+              Badge(h, { variant: delta.positive ? "success" : "danger" }).children(delta.text),
+          ),
+        sparkValues !== null &&
+          h.div
+            .class(cn("w-full shrink-0", sparkHeightCls))
+            .children(Sparkline(h, { values: sparkValues, color: sparkColor, fluid: true })),
+      );
+  }
+
+  // Single-row KPI cards scale value + sparkline width smoothly with colSpan
+  const wideRowSpark = widget.colSpan >= 6;
+  return h.div
+    .class("mt-auto flex items-end justify-between gap-3 pt-1")
+    .children(
+      h.div
+        .class("flex flex-wrap items-baseline gap-2")
+        .children(
+          h.span.class(valueCls).children(valueText),
+          delta !== null &&
+            Badge(h, { variant: delta.positive ? "success" : "danger" }).children(delta.text),
+        ),
+      sparkValues !== null &&
+        (wideRowSpark
+          ? h.div
+              .class("h-[38px] w-[144px] shrink-0")
+              .children(Sparkline(h, { values: sparkValues, color: sparkColor, fluid: true }))
+          : Sparkline(h, { values: sparkValues, color: sparkColor })),
+    );
 };
 
 const renderChannelTableBody = <Msg>(
@@ -284,7 +314,7 @@ const renderChannelTableBody = <Msg>(
       .class("m-0 py-6 text-center text-xs text-ink-tertiary")
       .children(t("analytics.chartEmpty"));
   }
-  return TableContainer(h, { class: "overflow-x-auto border-0" }).children(
+  return TableContainer(h, { class: "min-h-0 flex-1 overflow-auto border-0" }).children(
     Table(h).children(
       TableHeader(h).children(
         TableRow(h).children(
@@ -341,7 +371,7 @@ const renderPublishedPostsTableBody = <Msg>(
       .class("m-0 py-6 text-center text-xs text-ink-tertiary")
       .children(t("analytics.postsEmpty"));
   }
-  return TableContainer(h, { class: "overflow-x-auto border-0" }).children(
+  return TableContainer(h, { class: "min-h-0 flex-1 overflow-auto border-0" }).children(
     Table(h).children(
       TableHeader(h).children(
         TableRow(h).children(
@@ -421,8 +451,6 @@ export interface ChartWidgetCardOptions<Msg> {
   readonly workspaceId: WorkspaceId;
   readonly from: CalendarDay;
   readonly to: CalendarDay;
-  readonly dragging: boolean;
-  readonly dragOver: boolean;
   readonly filterOpen: boolean;
   readonly menuOpen: boolean;
   readonly renaming: boolean;
@@ -438,12 +466,9 @@ export interface ChartWidgetCardOptions<Msg> {
   readonly roster: Readonly<Record<string, RosterEntry>>;
   readonly rosterMap: Readonly<Record<string, RosterSummary>>;
   readonly globalSingleAccountId: SocialAccountId | null;
+  readonly globalSinglePlatform: string | null;
   readonly selectedShortLinkCode: ShortCode | null;
-  readonly onStartDrag: Msg;
-  readonly onEndDrag: Msg;
-  readonly onDragOver: Msg;
-  readonly onDragLeave: Msg;
-  readonly onDrop: (sourceId: string) => Msg | undefined;
+  readonly onReorder: (sourceId: string, targetIndex: number, commit: boolean) => Msg;
   readonly onSetFilterOpen: (open: boolean) => Msg;
   readonly onToggleWidgetFilter: (facet: string, value: string) => Msg;
   readonly onResize: (colSpan: WidgetColSpan, rowSpan: WidgetRowSpan, commit: boolean) => Msg;
@@ -460,9 +485,10 @@ export interface ChartWidgetCardOptions<Msg> {
 
 /**
  * Unified customizable Analytics widget shell (KPI cards, daily trend charts,
- * account comparison bars, channel breakdown table, published posts table, and
- * short links table) with 8-direction edge/corner drag-to-resize, drag-to-
- * reorder, per-widget `FilterMenuPopover`, and `⋯` Rename / Delete menu.
+ * account comparisons, channel breakdown table, published posts table, Inbox
+ * widgets, and Short links widgets) with smooth pointer-based drag-to-reorder,
+ * grid-calibrated 8-direction drag-to-resize, per-widget `FilterMenuPopover`,
+ * and `⋯` Rename / Delete menu.
  */
 export const ChartWidgetCard = <Msg>(h: Html.H<Msg>, options: ChartWidgetCardOptions<Msg>) => {
   const { widget } = options;
@@ -524,11 +550,32 @@ export const ChartWidgetCard = <Msg>(h: Html.H<Msg>, options: ChartWidgetCardOpt
       });
     }
 
+    if (widget.dimension === "inbox") {
+      return InboxWidgetBody(h, {
+        key: `widget-inbox-${widget.id}`,
+        props: {
+          widgetId: widget.id,
+          title: widget.title,
+          kind: widget.kind,
+          metric: widget.metric,
+          colSpan: widget.colSpan,
+          rowSpan: widget.rowSpan,
+          selectedAccountId: widget.channelId ?? options.globalSingleAccountId,
+          selectedPlatform: widget.platform ?? options.globalSinglePlatform,
+          rosterMap: { ...options.rosterMap },
+        },
+      });
+    }
+
     if (widget.dimension === "short-links") {
       return ShortLinksWidgetBody(h, {
         key: `widget-short-links-${widget.id}`,
         props: {
           workspaceId: options.workspaceId,
+          kind: widget.kind,
+          metric: widget.metric,
+          colSpan: widget.colSpan,
+          rowSpan: widget.rowSpan,
           from: options.from,
           to: options.to,
           selectedAccountId: widget.channelId ?? options.globalSingleAccountId,
@@ -670,7 +717,7 @@ export const ChartWidgetCard = <Msg>(h: Html.H<Msg>, options: ChartWidgetCardOpt
               Badge(h).children(BadgeDot(h, pinnedChannel.color), pinnedChannel.label),
           );
 
-  const cardBase = h.div
+  return h.div
     .key(`widget-card-${widget.id}`)
     .attrs({
       "data-widget-id": widget.id,
@@ -679,136 +726,138 @@ export const ChartWidgetCard = <Msg>(h: Html.H<Msg>, options: ChartWidgetCardOpt
     })
     .class(
       cn(
-        "group relative flex min-w-0 flex-col transition-opacity duration-120",
+        "group/wcard rounded-control relative flex min-w-0 flex-col",
+        "data-[widget-dragging=true]:shadow-popover data-[widget-dragging=true]:ring-brand/60 data-[widget-dragging=true]:z-40 data-[widget-dragging=true]:ring-2",
+        "data-[widget-resizing=true]:shadow-popover data-[widget-resizing=true]:ring-brand/60 data-[widget-resizing=true]:z-30 data-[widget-resizing=true]:ring-2",
         COL_SPAN_CLASS[widget.colSpan],
         ROW_SPAN_CLASS[widget.rowSpan],
-        options.dragging && "opacity-50",
-        options.dragOver && "rounded-control ring-brand/60 ring-2",
       ),
-    );
-
-  const cardInteractive = options.renaming
-    ? cardBase
-    : cardBase
-        .draggable({ [ANALYTICS_WIDGET_DRAG_MIME]: widget.id }, { effectAllowed: "move" })
-        .on("dragstart", options.onStartDrag)
-        .on("dragend", options.onEndDrag)
-        .dropTarget({ accepts: [ANALYTICS_WIDGET_DRAG_MIME], dropEffect: "move" })
-        .on("dragenter", options.onDragOver)
-        .on("dragleave", options.onDragLeave)
-        .on("drop", ({ data }) => {
-          const sourceId = data[ANALYTICS_WIDGET_DRAG_MIME];
-          return sourceId !== undefined && sourceId.length > 0 && sourceId !== widget.id
-            ? options.onDrop(sourceId)
-            : options.onEndDrag;
-        });
-
-  return cardInteractive.children(
-    // All 8 directional edge & corner drag-to-resize handles (N, S, E, W, NW, NE, SW, SE)
-    ...WidgetResizeHandles(h, {
-      colSpan: widget.colSpan,
-      rowSpan: widget.rowSpan,
-      labelFor: (dir) =>
-        t("analytics.widget.resizeEdge", {
-          edge: RESIZE_EDGE_LABEL[dir],
-          title: widget.title,
-        }),
-      onResize: ({ colSpan, rowSpan, commit }) => options.onResize(colSpan, rowSpan, commit),
-    }),
-    Card(h, {
-      class: cn(
-        "rounded-control flex h-full flex-col p-3 shadow-none",
-        widget.kind === "kpi" ? "bg-surface-subtle justify-between gap-2" : "gap-2.5",
-      ),
-    }).children(
-      h.div.class("flex items-center justify-between gap-1.5").children(
-        h.div.class("flex min-w-0 flex-1 items-center gap-1").children(
-          h.span
-            .attrs({
-              "aria-label": t("analytics.widget.dragHandle", { title: widget.title }),
-              title: t("analytics.widget.dragHandle", { title: widget.title }),
-            })
-            .class(
-              "inline-flex size-5 shrink-0 cursor-grab items-center justify-center rounded-control " +
-                "text-ink-tertiary opacity-45 transition-opacity duration-120 " +
-                "group-hover:opacity-100 active:cursor-grabbing",
-            )
-            .children(icon(h, GripVertical, { class: "size-3.5" })),
-          renderTitle(),
-        ),
-        // Uniform circular pill controls matching top header Filter / Display design
-        h.div.class("flex shrink-0 items-center gap-1").children(
-          widgetFacets.length > 0 &&
-            FilterMenuPopover(h, {
-              key: `widget-filter-${widget.id}`,
-              props: {
-                open: options.filterOpen,
-                facets: [...widgetFacets],
-                rules: [...widgetRules],
-                triggerMode: "header",
-                triggerLabel: t("analytics.widget.filter", { title: widget.title }),
-                badgeCount: customFilterCount,
-              },
-              onEmit: {
-                RequestedOpen: () => options.onSetFilterOpen(true),
-                RequestedClose: () => options.onSetFilterOpen(false),
-                ToggledValue: ({ facet, value }) => options.onToggleWidgetFilter(facet, value),
-              },
-            }),
-          Menu(h, {
-            key: `widget-menu-${widget.id}`,
-            props: {
-              open: options.menuOpen,
-              side: "bottom",
-              align: "end",
-              sideOffset: 6,
-              items: [
-                { value: "rename", label: t("analytics.widget.rename") },
-                { value: "delete", label: t("analytics.widget.delete") },
-              ],
-            },
-            onEmit: {
-              Highlighted: () => undefined,
-              RequestedOpen: () => options.onSetMenuOpen(true),
-              RequestedClose: () => options.onSetMenuOpen(false),
-              RequestedQuery: () => undefined,
-              Picked: ({ value }) => {
-                if (value === "rename") {
-                  return options.onStartRename;
-                }
-                if (value === "delete") {
-                  return options.onRemove;
-                }
-                return undefined;
-              },
-              Settled: () => undefined,
-            },
-            view: (menu) =>
-              h.div.class("inline-flex").children(
-                MenuTrigger(h, menu, {
-                  variant: options.menuOpen ? "pill-active" : "pill",
-                  size: "icon-pill",
-                })
-                  .attr("aria-label", t("analytics.widget.menu"))
-                  .children(icon(h, MoreHorizontal, { class: "size-3.5" })),
-                menu.mounted &&
-                  MenuPositioner(h, menu).children(
-                    MenuPopup(h, menu, { class: "min-w-[164px]" }).children(
-                      MenuItem(h, menu, { value: "rename" }).children(
-                        icon(h, Pencil, { class: "size-3.5 text-ink-tertiary" }),
-                        t("analytics.widget.rename"),
-                      ),
-                      MenuItem(h, menu, { value: "delete", variant: "destructive" }).children(
-                        icon(h, Trash2, { class: "size-3.5" }),
-                        t("analytics.widget.delete"),
-                      ),
-                    ),
-                  ),
-              ),
+    )
+    .children(
+      // All 8 calibrated directional edge & corner drag-to-resize handles (N, S, E, W, NW, NE, SW, SE)
+      ...WidgetResizeHandles(h, {
+        colSpan: widget.colSpan,
+        rowSpan: widget.rowSpan,
+        labelFor: (dir) =>
+          t("analytics.widget.resizeEdge", {
+            edge: RESIZE_EDGE_LABEL[dir],
+            title: widget.title,
+          }),
+        onResize: ({ colSpan, rowSpan, commit }) => options.onResize(colSpan, rowSpan, commit),
+      }),
+      // Crisp floating grid-footprint badge visible ONLY while actively resizing
+      h.span
+        .attr("aria-hidden", "true")
+        .class(
+          "pointer-events-none absolute right-2 bottom-2 z-30 rounded-full border-[0.5px] " +
+            "border-brand/40 bg-surface-overlay px-2 py-0.5 font-mono text-[10px] font-medium " +
+            "text-ink-primary tabular-nums opacity-0 shadow-xs transition-opacity duration-120 " +
+            "group-data-[widget-resizing=true]/wcard:opacity-100",
+        )
+        .children(
+          t("analytics.widget.sizeBadge", {
+            cols: widget.colSpan,
+            rows: widget.rowSpan,
           }),
         ),
+      Card(h, {
+        class: cn(
+          "rounded-control flex h-full min-h-0 flex-col p-3 shadow-none",
+          widget.kind === "kpi" ? "bg-surface-subtle justify-between gap-2" : "gap-2.5",
+        ),
+      }).children(
+        h.div.class("flex shrink-0 items-center justify-between gap-1.5").children(
+          WidgetDragHandle(h, {
+            widgetId: widget.id,
+            index: options.index,
+            label: t("analytics.widget.dragHandle", { title: widget.title }),
+            disabled: options.renaming,
+            onReorder: ({ sourceId, targetIndex, commit }) =>
+              options.onReorder(sourceId, targetIndex, commit),
+          }).children(
+            h.span
+              .attr("aria-hidden", "true")
+              .class(
+                "inline-flex size-5 shrink-0 items-center justify-center rounded-control " +
+                  "text-ink-tertiary opacity-40 transition-opacity duration-120 " +
+                  "group-hover/wcard:opacity-100",
+              )
+              .children(icon(h, GripVertical, { class: "size-3.5" })),
+            renderTitle(),
+          ),
+          // Uniform circular pill controls matching top header Filter / Display design
+          h.div.class("flex shrink-0 items-center gap-1").children(
+            widgetFacets.length > 0 &&
+              FilterMenuPopover(h, {
+                key: `widget-filter-${widget.id}`,
+                props: {
+                  open: options.filterOpen,
+                  facets: [...widgetFacets],
+                  rules: [...widgetRules],
+                  triggerMode: "header",
+                  triggerLabel: t("analytics.widget.filter", { title: widget.title }),
+                  badgeCount: customFilterCount,
+                },
+                onEmit: {
+                  RequestedOpen: () => options.onSetFilterOpen(true),
+                  RequestedClose: () => options.onSetFilterOpen(false),
+                  ToggledValue: ({ facet, value }) => options.onToggleWidgetFilter(facet, value),
+                },
+              }),
+            Menu(h, {
+              key: `widget-menu-${widget.id}`,
+              props: {
+                open: options.menuOpen,
+                side: "bottom",
+                align: "end",
+                sideOffset: 6,
+                items: [
+                  { value: "rename", label: t("analytics.widget.rename") },
+                  { value: "delete", label: t("analytics.widget.delete") },
+                ],
+              },
+              onEmit: {
+                Highlighted: () => undefined,
+                RequestedOpen: () => options.onSetMenuOpen(true),
+                RequestedClose: () => options.onSetMenuOpen(false),
+                RequestedQuery: () => undefined,
+                Picked: ({ value }) => {
+                  if (value === "rename") {
+                    return options.onStartRename;
+                  }
+                  if (value === "delete") {
+                    return options.onRemove;
+                  }
+                  return undefined;
+                },
+                Settled: () => undefined,
+              },
+              view: (menu) =>
+                h.div.class("inline-flex").children(
+                  MenuTrigger(h, menu, {
+                    variant: options.menuOpen ? "pill-active" : "pill",
+                    size: "icon-pill",
+                  })
+                    .attr("aria-label", t("analytics.widget.menu"))
+                    .children(icon(h, MoreHorizontal, { class: "size-3.5" })),
+                  menu.mounted &&
+                    MenuPositioner(h, menu).children(
+                      MenuPopup(h, menu, { class: "min-w-[164px]" }).children(
+                        MenuItem(h, menu, { value: "rename" }).children(
+                          icon(h, Pencil, { class: "size-3.5 text-ink-tertiary" }),
+                          t("analytics.widget.rename"),
+                        ),
+                        MenuItem(h, menu, { value: "delete", variant: "destructive" }).children(
+                          icon(h, Trash2, { class: "size-3.5" }),
+                          t("analytics.widget.delete"),
+                        ),
+                      ),
+                    ),
+                ),
+            }),
+          ),
+        ),
+        renderWidgetBody(),
       ),
-      renderWidgetBody(),
-    ),
-  );
+    );
 };

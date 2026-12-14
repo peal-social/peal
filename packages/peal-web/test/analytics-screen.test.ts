@@ -270,7 +270,7 @@ describe("AnalyticsScreen null-vs-zero semantics & live queries", () => {
           yield* play.click(HtmlLocator.role("button", { name: "Filter" }));
           yield* play.click(HtmlLocator.role("button", { name: "Account" }));
           yield* play.click(HtmlLocator.role("checkbox", { name: /ACC-BSKY/u }));
-          yield* play.expect(Locator.text("—")).toHaveCount(5);
+          yield* play.expect(Locator.text("—")).toHaveCount(4);
           yield* play.expect(Locator.text("0%")).toHaveCount(0);
           yield* play.expect(Locator.text("0.00%")).toHaveCount(0);
           yield* play
@@ -280,14 +280,14 @@ describe("AnalyticsScreen null-vs-zero semantics & live queries", () => {
             .expect(Locator.text("No tracked posts published during this range."))
             .toHaveCount(2);
 
-          // Switching date range to 6 months inside Date filter issues a fresh Comparison query
+          // Switching date range to 6 months inside Date filter issues a fresh Comparison query (5 presets, no custom picker)
           const beforeCount = rangesRequested.length;
           yield* play.click(HtmlLocator.role("button", { name: "Filter" }));
           yield* play.click(HtmlLocator.role("button", { name: "Filter" }));
           yield* play.click(HtmlLocator.role("button", { name: /^Date/u }));
           yield* play.expect(HtmlLocator.role("checkbox", { name: /6 months/u })).toHaveCount(1);
           yield* play.expect(HtmlLocator.role("checkbox", { name: /1 year/u })).toHaveCount(1);
-          yield* play.expect(Locator.text("Custom range")).toHaveCount(1);
+          yield* play.expect(Locator.text("Custom range")).toHaveCount(0);
           yield* play.click(HtmlLocator.role("checkbox", { name: /6 months/u }));
           expect(rangesRequested.length).toBeGreaterThan(beforeCount);
         }).pipe(
@@ -430,9 +430,9 @@ describe("AnalyticsScreen null-vs-zero semantics & live queries", () => {
         yield* Effect.gen(function* () {
           const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
 
-          // Short links widget renders directly on the unified Analytics canvas without tabs or settings toggle
+          // Short links view renders directly via ?view=short-links with KPI + bar chart + table widgets and zero settings toggle
           yield* play.expect(HtmlLocator.role("heading", { name: "Short links" })).toHaveCount(1);
-          yield* play.expect(Locator.text("/l/Lnch42a")).toHaveCount(1);
+          yield* play.expect(Locator.text("/l/Lnch42a")).toHaveCount(2);
           yield* play.expect(Locator.text("/l/BadUrl9")).toHaveCount(1);
           yield* play
             .expect(HtmlLocator.role("switch", { name: "Shorten links by default" }))
@@ -450,7 +450,7 @@ describe("AnalyticsScreen null-vs-zero semantics & live queries", () => {
         }).pipe(
           Effect.provide([
             TestHost.layer(),
-            Router.memory({ routes: AppRoute, url: "/studio/analytics" }),
+            Router.memory({ routes: AppRoute, url: "/studio/analytics?view=short-links" }),
             makeSignedInAuthLayer(),
             domains,
           ]),

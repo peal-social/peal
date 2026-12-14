@@ -29,6 +29,7 @@ import { Button } from "#ui/button";
 import { Card } from "#ui/card";
 import { BarChart, type ChartBarItem } from "#ui/chart";
 import { AlertBanner } from "#ui/feedback";
+import { WidgetColSpanSchema, WidgetRowSpanSchema } from "#ui/resize-handle";
 import {
   Table,
   TableBody,
@@ -39,6 +40,7 @@ import {
   TableRow,
 } from "#ui/table";
 import { ToastProvider, toastSuccess } from "#ui/toast";
+import { AnalyticsChartKindSchema, AnalyticsChartMetricSchema } from "./dashboard.ts";
 import { shortLinkFullUrl, shortLinkPath } from "./shared.ts";
 
 const CopyShortLinkCommand = Command.make(
@@ -220,7 +222,7 @@ export const ShortLinkClicksInspector = Html.component({
   },
 });
 
-const RosterSummarySchema = Schema.Struct({
+export const RosterSummarySchema = Schema.Struct({
   label: Schema.String,
   color: Schema.String,
 });
@@ -238,6 +240,10 @@ export const buildRosterSummaryMap = (roster: Readonly<Record<string, RosterEntr
 
 const ShortLinksWidgetProps = Schema.Struct({
   workspaceId: WorkspaceId,
+  kind: AnalyticsChartKindSchema,
+  metric: AnalyticsChartMetricSchema,
+  colSpan: WidgetColSpanSchema,
+  rowSpan: WidgetRowSpanSchema,
   from: CalendarDay,
   to: CalendarDay,
   selectedAccountId: Schema.NullOr(SocialAccountId),
@@ -455,7 +461,57 @@ export const ShortLinksWidgetBody = Html.component({
     const alertText =
       model.errorBanner ?? (loadFailed ? t("analytics.shortLinks.error.load") : null);
 
-    return h.div.class("flex flex-1 flex-col gap-2.5").children(
+    if (h.props.kind === "kpi") {
+      const value =
+        h.props.metric === "short-links-count"
+          ? items.length
+          : items.reduce((sum, item) => sum + item.clicks, 0);
+      let sizeCls = h.props.colSpan >= 6 ? "text-3xl" : "text-2xl";
+      if (h.props.rowSpan >= 3) {
+        sizeCls = h.props.colSpan >= 8 ? "text-5xl" : "text-4xl";
+      } else if (h.props.rowSpan === 2) {
+        sizeCls = h.props.colSpan >= 6 ? "text-4xl" : "text-3xl";
+      }
+      return h.div
+        .class("mt-auto flex flex-1 items-end justify-between gap-2 pt-1")
+        .children(
+          h.span
+            .class(
+              cn(
+                "text-ink-primary font-semibold tracking-tight tabular-nums transition-[font-size] duration-150",
+                sizeCls,
+              ),
+            )
+            .children(value.toLocaleString("en-US")),
+        );
+    }
+
+    if (h.props.kind === "bar-horizontal" || h.props.kind === "bar-vertical") {
+      const topBars: ReadonlyArray<ChartBarItem> = items
+        .filter((item) => item.clicks > 0)
+        .toSorted((a, b) => b.clicks - a.clicks)
+        .slice(0, 6)
+        .map((item) => ({
+          id: item.code,
+          label: shortLinkPath(item.code),
+          value: item.clicks,
+          color: h.props.rosterMap[item.socialAccountId]?.color ?? "var(--peal-accent)",
+          detail: item.destination,
+        }));
+      return BarChart(h, {
+        key: `short-links-top-bars-${h.props.kind}-${h.props.rowSpan}`,
+        props: {
+          items: [...topBars],
+          ariaLabel: t("analytics.shortLinks.topLinksLabel"),
+          valueLabel: t("analytics.shortLinks.col.clicks"),
+          emptyLabel: t("analytics.shortLinks.emptyDescription"),
+          orientation: h.props.kind === "bar-vertical" ? "vertical" : "horizontal",
+          height: h.props.rowSpan >= 3 ? 312 : 196,
+        },
+      });
+    }
+
+    return h.div.class("flex min-h-0 flex-1 flex-col gap-2.5").children(
       AlertBanner(h, {
         key: "short-links-alert",
         message: alertText,

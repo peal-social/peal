@@ -149,7 +149,8 @@ export const buildAreaPath = (
     : `${linePath} L${lastX.toFixed(1)} ${baselineY.toFixed(1)} L${firstX.toFixed(1)} ${baselineY.toFixed(1)} Z`;
 
 /**
- * Compact decorative inline sparkline (`68×26`) for KPI cards and Home tiles.
+ * Decorative inline sparkline (`68×26` compact default, or `fluid: true` to
+ * stretch smoothly across resized KPI cards with constant-weight strokes).
  * Renders directly from Peal CSS variables with zero external dependencies.
  */
 export const Sparkline = <Msg>(
@@ -157,6 +158,7 @@ export const Sparkline = <Msg>(
   options: {
     readonly values: ReadonlyArray<number>;
     readonly color?: string | undefined;
+    readonly fluid?: boolean | undefined;
     readonly class?: string | undefined;
   },
 ) => {
@@ -165,9 +167,10 @@ export const Sparkline = <Msg>(
     return undefined;
   }
   const color = options.color ?? "var(--peal-accent)";
-  const width = 68;
-  const height = 26;
-  const padY = 3;
+  const fluid = options.fluid === true;
+  const width = fluid ? 160 : 68;
+  const height = fluid ? 48 : 26;
+  const padY = 4;
   const minVal = Math.min(...values);
   const maxVal = Math.max(...values);
   const span = Math.max(1, maxVal - minVal);
@@ -189,7 +192,11 @@ export const Sparkline = <Msg>(
     .attrs({
       "aria-hidden": "true",
       viewBox: `0 0 ${width} ${height}`,
-      class: cn("h-[26px] w-[68px] shrink-0 overflow-visible", options.class),
+      ...(fluid ? { preserveAspectRatio: "none" } : {}),
+      class: cn(
+        fluid ? "h-full w-full overflow-visible" : "h-[26px] w-[68px] shrink-0 overflow-visible",
+        options.class,
+      ),
     })
     .children(
       h.el("path").attrs({
@@ -201,9 +208,10 @@ export const Sparkline = <Msg>(
         d: lineD,
         fill: "none",
         stroke: color,
-        "stroke-width": "1.5",
+        "stroke-width": fluid ? "1.75" : "1.5",
         "stroke-linecap": "round",
         "stroke-linejoin": "round",
+        ...(fluid ? { "vector-effect": "non-scaling-stroke" } : {}),
       }),
     );
 };

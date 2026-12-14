@@ -16,15 +16,22 @@ import { channelSummaryOf, platformMetaOf, shortEntityCode } from "#lib/platform
 import type { ChartBarItem, ChartPoint } from "#ui/chart";
 import type { AnalyticsChartMetric } from "./dashboard.ts";
 
-export const RangePresetSchema = Schema.Literals(["7d", "30d", "90d", "6m", "1y"]);
-export type RangePreset = typeof RangePresetSchema.Type;
-export type RangeKey = string;
+export const RangeKeySchema = Schema.Literals(["7d", "30d", "90d", "6m", "1y"]);
+export type RangeKey = typeof RangeKeySchema.Type;
+
+export const AnalyticsViewTabSchema = Schema.Literals([
+  "overview",
+  "posting",
+  "inbox",
+  "short-links",
+]);
+export type AnalyticsViewTab = typeof AnalyticsViewTabSchema.Type;
 
 export const ChartMetricSchema = Schema.Literals(["views", "reach", "followers"]);
 export type ChartMetric = typeof ChartMetricSchema.Type;
 
 export interface RangeTabItem {
-  readonly id: RangePreset;
+  readonly id: RangeKey;
   readonly label: string;
   readonly days: number;
 }
@@ -37,58 +44,38 @@ export const rangeTabs: ReadonlyArray<RangeTabItem> = [
   { id: "1y", label: t("analytics.range.1y"), days: 365 },
 ];
 
-const ISO_DAY_RE = /^\d{4}-\d{2}-\d{2}$/u;
-const DAY_MS = 24 * 60 * 60_000;
-export const MAX_ANALYTICS_RANGE_DAYS = 366;
+export const isRangeKey = Schema.is(RangeKeySchema);
+const isAnalyticsViewTab = Schema.is(AnalyticsViewTabSchema);
 
-const isRangePreset = Schema.is(RangePresetSchema);
+export interface ParsedAnalyticsView {
+  readonly tab: AnalyticsViewTab;
+  readonly range: RangeKey;
+}
+
+export const parseAnalyticsView = (
+  raw: string | null | undefined,
+  fallbackRange: RangeKey = "30d",
+): ParsedAnalyticsView => {
+  if (raw !== null && raw !== undefined) {
+    if (isAnalyticsViewTab(raw)) {
+      return { tab: raw, range: fallbackRange };
+    }
+    if (isRangeKey(raw)) {
+      return { tab: "overview", range: raw };
+    }
+  }
+  return { tab: "overview", range: fallbackRange };
+};
 
 export interface UtcDayRange {
   readonly from: CalendarDay;
   readonly to: CalendarDay;
 }
 
-export const parseCustomDayRange = (raw: string): UtcDayRange | null => {
-  const parts = raw.split("..");
-  if (parts.length !== 2) {
-    return null;
-  }
-  const [from, to] = parts;
-  if (from === undefined || to === undefined || !ISO_DAY_RE.test(from) || !ISO_DAY_RE.test(to)) {
-    return null;
-  }
-  const fromMs = Date.parse(`${from}T00:00:00Z`);
-  const toMs = Date.parse(`${to}T00:00:00Z`);
-  if (!Number.isFinite(fromMs) || !Number.isFinite(toMs) || toMs < fromMs) {
-    return null;
-  }
-  if ((toMs - fromMs) / DAY_MS + 1 > MAX_ANALYTICS_RANGE_DAYS) {
-    return null;
-  }
-  return { from: CalendarDay.make(from), to: CalendarDay.make(to) };
-};
-
-export const isValidRangeValue = (raw: string): boolean =>
-  isRangePreset(raw) || parseCustomDayRange(raw) !== null;
-
-export const parseAnalyticsViewRange = (
-  raw: string | null | undefined,
-  fallbackRange: RangeKey = "30d",
-): RangeKey => {
-  if (raw !== null && raw !== undefined && isValidRangeValue(raw)) {
-    return raw;
-  }
-  return fallbackRange;
-};
-
 export const rangeDaysOf = (range: RangeKey): number =>
   rangeTabs.find((tab) => tab.id === range)?.days ?? 30;
 
 export const utcDayRangeFor = (anchorMs: number, range: RangeKey): UtcDayRange => {
-  const custom = parseCustomDayRange(range);
-  if (custom !== null) {
-    return custom;
-  }
   const days = rangeDaysOf(range);
   const end = DateTime.makeUnsafe(anchorMs);
   const start = DateTime.subtract(end, { days: days - 1 });
@@ -323,9 +310,9 @@ const safeDecodeSegment = (raw: string): string => {
 };
 
 /**
- * Parses `?filter=` URL rules for Analytics (`range` preset or custom
- * `YYYY-MM-DD..YYYY-MM-DD`, `channel` dynamic account IDs, and `platform`
- * literals) so shareable links survive initial boot before queries resolve.
+ * Parses `?filter=` URL rules for Analytics (`range` preset, `channel` dynamic
+ * account IDs, and `platform` literals) so shareable links survive initial boot
+ * before queries resolve.
  */
 export const parseAnalyticsUrlFilters = (
   raw: string | null | undefined,
@@ -363,7 +350,7 @@ export const parseAnalyticsUrlFilters = (
         continue;
       }
       if (facet === "range") {
-        if (!isValidRangeValue(decoded) || values.length > 0) {
+        if (!isRangeKey(decoded) || values.length > 0) {
           continue;
         }
       }
@@ -383,7 +370,7 @@ export const rangeFromFilterRules = (
 ): RangeKey => {
   const rangeRule = rules.find((rule) => rule.facet === "range" && rule.operator === "is");
   const raw = rangeRule?.values[0];
-  return raw !== undefined && isValidRangeValue(raw) ? raw : fallback;
+  return raw !== undefined && isRangeKey(raw) ? raw : fallback;
 };
 
 export const shortLinkPath = (code: string): string => `/l/${code}`;
