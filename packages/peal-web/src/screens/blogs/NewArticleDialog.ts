@@ -98,6 +98,14 @@ const NewArticleDialogModel = Schema.Struct({
   tagsPickerOpen: Schema.Boolean,
   categoriesPickerOpen: Schema.Boolean,
   mediaPickerOpen: Schema.Boolean,
+  mediaPickerIntent: Schema.Literals(["cover", "inline"]),
+  pendingInsertImage: Schema.NullOr(
+    Schema.Struct({
+      seq: Schema.Int,
+      assetId: Schema.String,
+      alt: Schema.String,
+    }),
+  ),
   rulesOpen: Schema.Boolean,
   title: Schema.String,
   excerpt: Schema.String,
@@ -125,7 +133,10 @@ const NewArticleDialogMsg = UiSchema.TaggedEnum({
   SetCategoriesPickerOpen: { open: Schema.Boolean },
   ToggledCategory: { category: Schema.String },
   AddedCategory: { category: Schema.String },
-  SetMediaPickerOpen: { open: Schema.Boolean },
+  SetMediaPickerOpen: {
+    open: Schema.Boolean,
+    intent: Schema.optionalKey(Schema.Literals(["cover", "inline"])),
+  },
   PickedCover: { assetId: MediaAssetId },
   ClearedCover: {},
   SetRulesOpen: { open: Schema.Boolean },
@@ -157,6 +168,8 @@ const emptyModel = (sites: ReadonlyArray<BlogSiteOption>): typeof NewArticleDial
   tagsPickerOpen: false,
   categoriesPickerOpen: false,
   mediaPickerOpen: false,
+  mediaPickerIntent: "cover",
+  pendingInsertImage: null,
   rulesOpen: false,
   title: "",
   excerpt: "",
@@ -312,9 +325,10 @@ export const NewArticleDialog = Html.component({
     AddedCategory: ($, { category }) =>
       $.evolve({ categories: (current) => addUniqueTerm(current, category), error: null }),
 
-    SetMediaPickerOpen: ($, { open }) =>
+    SetMediaPickerOpen: ($, { open, intent }) =>
       $.evolve({
         mediaPickerOpen: open,
+        mediaPickerIntent: open ? (intent ?? "cover") : "cover",
         ...(open
           ? {
               sitePickerOpen: false,
@@ -327,7 +341,17 @@ export const NewArticleDialog = Html.component({
           : {}),
       }),
 
-    PickedCover: ($, { assetId }) => $.evolve({ coverId: assetId, mediaPickerOpen: false }),
+    PickedCover: ($, { assetId }) => {
+      if ($.model.mediaPickerIntent === "inline") {
+        const nextSeq = ($.model.pendingInsertImage?.seq ?? 0) + 1;
+        return $.evolve({
+          mediaPickerOpen: false,
+          mediaPickerIntent: "cover",
+          pendingInsertImage: { seq: nextSeq, assetId, alt: "" },
+        });
+      }
+      return $.evolve({ coverId: assetId, mediaPickerOpen: false, mediaPickerIntent: "cover" });
+    },
 
     ClearedCover: ($) => $.evolve({ coverId: null, mediaPickerOpen: false }),
 
@@ -748,11 +772,17 @@ export const NewArticleDialog = Html.component({
                       disabled: busy,
                       invalid: false,
                       minHeightClass: model.expanded ? "min-h-[380px]" : "min-h-[112px]",
+                      pendingImage: model.pendingInsertImage,
                     },
                     onEmit: {
                       Changed: ({ value }) => NewArticleDialogMsg.ChangedBodyJson({ value }),
                       Submitted: () =>
                         NewArticleDialogMsg.Submitted({ publishNow: publishOnSubmit }),
+                      RequestedMedia: ({ kind }) =>
+                        NewArticleDialogMsg.SetMediaPickerOpen({
+                          open: true,
+                          intent: kind === "media" ? "inline" : "cover",
+                        }),
                     },
                     fallback: () =>
                       Textarea(h, {

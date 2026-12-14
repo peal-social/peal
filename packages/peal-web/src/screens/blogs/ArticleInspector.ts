@@ -112,6 +112,14 @@ const ArticleInspectorModel = Schema.Struct({
   tagsPickerOpen: Schema.Boolean,
   categoriesPickerOpen: Schema.Boolean,
   mediaPickerOpen: Schema.Boolean,
+  mediaPickerIntent: Schema.Literals(["cover", "inline"]),
+  pendingInsertImage: Schema.NullOr(
+    Schema.Struct({
+      seq: Schema.Int,
+      assetId: Schema.String,
+      alt: Schema.String,
+    }),
+  ),
   editingLive: Schema.Boolean,
   scheduleOpen: Schema.Boolean,
   schedulePickerOpen: Schema.Boolean,
@@ -145,7 +153,10 @@ const ArticleInspectorMsg = UiSchema.TaggedEnum({
   SetCategoriesPickerOpen: { open: Schema.Boolean },
   ToggledCategory: { category: Schema.String },
   AddedCategory: { category: Schema.String },
-  SetMediaPickerOpen: { open: Schema.Boolean },
+  SetMediaPickerOpen: {
+    open: Schema.Boolean,
+    intent: Schema.optionalKey(Schema.Literals(["cover", "inline"])),
+  },
   PickedCover: { assetId: MediaAssetId },
   ClearedCover: {},
   ToggledEditLive: { open: Schema.Boolean },
@@ -364,6 +375,8 @@ export const ArticleInspector = Html.component({
     tagsPickerOpen: false,
     categoriesPickerOpen: false,
     mediaPickerOpen: false,
+    mediaPickerIntent: "cover",
+    pendingInsertImage: null,
     editingLive: false,
     scheduleOpen: false,
     schedulePickerOpen: false,
@@ -460,9 +473,10 @@ export const ArticleInspector = Html.component({
     AddedCategory: ($, { category }) =>
       $.evolve({ categories: (current) => addUniqueTerm(current, category), error: null }),
 
-    SetMediaPickerOpen: ($, { open }) =>
+    SetMediaPickerOpen: ($, { open, intent }) =>
       $.evolve({
         mediaPickerOpen: open,
+        mediaPickerIntent: open ? (intent ?? "cover") : "cover",
         ...(open
           ? {
               deliveryPickerOpen: false,
@@ -473,7 +487,17 @@ export const ArticleInspector = Html.component({
           : {}),
       }),
 
-    PickedCover: ($, { assetId }) => $.evolve({ coverId: assetId, mediaPickerOpen: false }),
+    PickedCover: ($, { assetId }) => {
+      if ($.model.mediaPickerIntent === "inline") {
+        const nextSeq = ($.model.pendingInsertImage?.seq ?? 0) + 1;
+        return $.evolve({
+          mediaPickerOpen: false,
+          mediaPickerIntent: "cover",
+          pendingInsertImage: { seq: nextSeq, assetId, alt: "" },
+        });
+      }
+      return $.evolve({ coverId: assetId, mediaPickerOpen: false, mediaPickerIntent: "cover" });
+    },
 
     ClearedCover: ($) => $.evolve({ coverId: null, mediaPickerOpen: false }),
 
@@ -1046,6 +1070,7 @@ export const ArticleInspector = Html.component({
                   disabled: busy,
                   invalid: false,
                   minHeightClass: "min-h-[140px]",
+                  pendingImage: model.pendingInsertImage,
                 },
                 onEmit: {
                   Changed: ({ value }) => ArticleInspectorMsg.ChangedBodyJson({ value }),
@@ -1053,6 +1078,11 @@ export const ArticleInspector = Html.component({
                     isPublished && model.editingLive
                       ? ArticleInspectorMsg.SubmittedLiveUpdate()
                       : ArticleInspectorMsg.SavedDraft(),
+                  RequestedMedia: ({ kind }) =>
+                    ArticleInspectorMsg.SetMediaPickerOpen({
+                      open: true,
+                      intent: kind === "media" ? "inline" : "cover",
+                    }),
                 },
                 fallback: () =>
                   Textarea(h, {
@@ -1518,12 +1548,11 @@ export const ArticleInspector = Html.component({
                   href: state.status.permalink,
                   target: "_blank",
                   rel: "noopener noreferrer",
+                  "aria-label": t("blogs.inspector.openOnSite"),
+                  title: t("blogs.inspector.openOnSite"),
                 })
-                .class(buttonVariants({ variant: "pill-ghost", size: "pill-compact" }))
-                .children(
-                  t("blogs.inspector.openOnSite"),
-                  icon(h, ExternalLink, { class: "size-3" }),
-                )
+                .class(buttonVariants({ variant: "pill-ghost", size: "icon-xs" }))
+                .children(icon(h, ExternalLink, { class: "size-3.5" }))
             : h.span
                 .class("hidden text-[11px] text-ink-tertiary tablet:inline")
                 .children(platformMeta[state.platform].label),

@@ -955,6 +955,7 @@ export const PostDocumentEditor = Html.component({
                 onEmit: {
                   Changed: ({ value }) => PostDocumentEditorMsg.ChangedBody({ value }),
                   Submitted: () => PostDocumentEditorMsg.SavedDraft(),
+                  RequestedMedia: () => PostDocumentEditorMsg.SetMediaPickerOpen({ open: true }),
                 },
                 fallback: () =>
                   Textarea(h, {

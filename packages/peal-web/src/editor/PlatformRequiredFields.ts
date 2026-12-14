@@ -1,15 +1,19 @@
-import type { View } from "effect/ui";
-import type { Html } from "effect/ui/html";
-import type { TikTokPrivacyLevel } from "peal-domain-publishing/Rules/TargetOptions";
+import * as Schema from "effect/Schema";
+import { UiSchema, type View } from "effect/ui";
+import { Html } from "effect/ui/html";
+import { TikTokPrivacyLevelSchema } from "peal-domain-publishing/Rules/TargetOptions";
 import type { Platform } from "peal-domain-social-accounts/Platform";
 import { asPublishingPlatform, type RequiredPlatformOptions } from "#editor/composer-rules";
 import { PlatformLogo } from "#lib/brand-logos";
 import { cn } from "#lib/cn";
 import { t } from "#lib/i18n";
 import { Input } from "#ui/input";
+import { Select, SelectItem, SelectPopup, SelectPositioner, SelectTrigger } from "#ui/select";
 
-const TIKTOK_PRIVACY_OPTIONS: ReadonlyArray<{
-  readonly value: TikTokPrivacyLevel;
+const isTikTokPrivacy = Schema.is(TikTokPrivacyLevelSchema);
+
+const TIKTOK_PRIVACY_ITEMS: ReadonlyArray<{
+  readonly value: typeof TikTokPrivacyLevelSchema.Type;
   readonly label: string;
 }> = [
   { value: "PUBLIC_TO_EVERYONE", label: t("composer.platformOptions.tiktokPublic") },
@@ -18,11 +22,88 @@ const TIKTOK_PRIVACY_OPTIONS: ReadonlyArray<{
   { value: "SELF_ONLY", label: t("composer.platformOptions.tiktokPrivate") },
 ];
 
+const TikTokPrivacySelectProps = Schema.Struct({
+  id: Schema.String,
+  value: Schema.NullOr(TikTokPrivacyLevelSchema),
+  disabled: Schema.Boolean,
+});
+
+const TikTokPrivacySelectMsg = UiSchema.TaggedEnum({
+  SetOpen: { open: Schema.Boolean },
+  Picked: { value: TikTokPrivacyLevelSchema },
+});
+
+const TikTokPrivacySelectEvents = UiSchema.TaggedEnum({
+  Changed: { value: TikTokPrivacyLevelSchema },
+});
+
+const TikTokPrivacySelect = Html.component({
+  name: "TikTokPrivacySelect",
+  restore: false,
+  props: TikTokPrivacySelectProps,
+  model: Schema.Boolean,
+  message: TikTokPrivacySelectMsg,
+  events: TikTokPrivacySelectEvents,
+}).make({
+  init: () => false,
+  update: {
+    SetOpen: ($, { open }) => $.set(open),
+
+    Picked: ($, { value }) => $.set(false).emit(TikTokPrivacySelectEvents.Changed({ value })),
+  },
+  view: (h, open) => {
+    const label = `TikTok ${t("composer.platformOptions.tiktokPrivacy")}`;
+    return Select(h, {
+      key: `${h.props.id}-select`,
+      props: {
+        id: h.props.id,
+        open,
+        modal: false,
+        value: h.props.value ?? null,
+        placeholder: t("composer.platformOptions.tiktokChoosePrivacy"),
+        disabled: h.props.disabled,
+        alignItemWithTrigger: false,
+        side: "bottom",
+        align: "end",
+        sideOffset: 4,
+        items: TIKTOK_PRIVACY_ITEMS.map((item) => ({
+          value: item.value,
+          label: item.label,
+        })),
+      },
+      onEmit: {
+        RequestedOpen: () => TikTokPrivacySelectMsg.SetOpen({ open: true }),
+        RequestedClose: () => TikTokPrivacySelectMsg.SetOpen({ open: false }),
+        Picked: ({ value }) =>
+          isTikTokPrivacy(value) ? TikTokPrivacySelectMsg.Picked({ value }) : undefined,
+        Settled: () => undefined,
+      },
+      view: (select) =>
+        h.div.class("inline-flex shrink-0").children(
+          SelectTrigger(h, select, {
+            variant: "overlay",
+            size: "xs",
+            label,
+            class: "min-w-[108px] rounded-full border-[0.5px] border-hairline px-2.5",
+          }),
+          select.mounted &&
+            SelectPositioner(h, select).children(
+              SelectPopup(h, select, { label }).children(
+                ...TIKTOK_PRIVACY_ITEMS.map((item) =>
+                  SelectItem(h, select, { value: item.value, label: item.label }),
+                ),
+              ),
+            ),
+        ),
+    });
+  },
+});
+
 /**
- * Minimal, zero-clutter fields rendered ONLY when a selected platform requires
+ * Calm, open key-value fields rendered ONLY when a selected platform requires
  * extra metadata before publishing/scheduling (`peal-domain-publishing/Rules/OptionProblems`):
- * - YouTube: `title` + `madeForKids`
- * - TikTok: `privacyLevel`
+ * - YouTube: `title` + `madeForKids` (`No` / `Yes`)
+ * - TikTok: `privacyLevel` (compact `#ui/select` pill)
  * - Pinterest: `boardId`
  *
  * Returns `undefined` for all other platforms.
@@ -50,25 +131,23 @@ export const PlatformRequiredFields = <Msg>(
 
   return h.div
     .key(`${props.idPrefix}-platform-required`)
-    .class(
-      "flex flex-col gap-2.5 rounded-control border-[0.5px] border-hairline bg-surface-subtle/60 px-3 py-2.5",
-    )
+    .class("flex flex-col gap-3 border-t-[0.5px] border-hairline pt-3.5")
     .children(
       h.span
-        .class("text-[11px] font-medium text-ink-tertiary")
+        .class("text-[11.5px] font-medium text-ink-tertiary")
         .children(t("composer.platformOptions.heading")),
 
       needsYouTube &&
         h.div
           .key(`${props.idPrefix}-req-youtube`)
-          .class("flex flex-col gap-1.5")
+          .class("flex flex-col gap-2")
           .children(
             h.div.class("flex items-center gap-1.5").children(
               PlatformLogo(h, "youtube", { class: "size-3.5 shrink-0" }),
               h.label
                 .attrs({ for: `${props.idPrefix}-yt-title` })
-                .class("text-[11.5px] font-medium text-ink-secondary")
-                .children(t("composer.platformOptions.youtubeTitle")),
+                .class("text-xs font-medium text-ink-secondary")
+                .children("YouTube"),
             ),
             Input(h, {
               props: { value: props.value.youtubeTitle, disabled: props.disabled },
@@ -77,19 +156,22 @@ export const PlatformRequiredFields = <Msg>(
             }).attrs({
               id: `${props.idPrefix}-yt-title`,
               name: `${props.idPrefix}-yt-title`,
+              "aria-label": `YouTube ${t("composer.platformOptions.youtubeTitle")}`,
               maxlength: "100",
               placeholder: t("composer.platformOptions.youtubeTitlePlaceholder"),
             }),
-            h.div.class("flex flex-wrap items-center justify-between gap-2 pt-0.5").children(
+            h.div.class("flex items-center justify-between gap-2").children(
               h.span
-                .class("text-[11.5px] text-ink-tertiary")
+                .class("text-xs whitespace-nowrap text-ink-tertiary")
                 .children(t("composer.platformOptions.youtubeAudience")),
               h.div
                 .attrs({
                   role: "group",
                   "aria-label": t("composer.platformOptions.youtubeAudience"),
                 })
-                .class("inline-flex items-center gap-1")
+                .class(
+                  "inline-flex shrink-0 items-center rounded-full border-[0.5px] border-hairline bg-surface-subtle p-0.5",
+                )
                 .children(
                   h.button
                     .attrs({
@@ -99,14 +181,14 @@ export const PlatformRequiredFields = <Msg>(
                     })
                     .class(
                       cn(
-                        "inline-flex h-6 cursor-pointer items-center rounded-full border-[0.5px] px-2.5 text-[11px] font-medium transition-[background-color,border-color,color] duration-120",
+                        "inline-flex h-5 cursor-pointer items-center rounded-full px-2.5 text-[11.5px] leading-none font-medium whitespace-nowrap transition-[background-color,color] duration-120",
                         props.value.youtubeMadeForKids === false
-                          ? "border-brand/60 bg-surface-active text-ink-primary"
-                          : "border-hairline bg-canvas text-ink-secondary hover:text-ink-primary",
+                          ? "bg-surface-active text-ink-primary shadow-pill-ring-active"
+                          : "text-ink-tertiary hover:text-ink-primary bg-transparent",
                       ),
                     )
                     .on("click", props.onChange({ ...props.value, youtubeMadeForKids: false }))
-                    .children(t("composer.platformOptions.youtubeNotForKids")),
+                    .children(t("composer.platformOptions.no")),
                   h.button
                     .attrs({
                       type: "button",
@@ -115,14 +197,14 @@ export const PlatformRequiredFields = <Msg>(
                     })
                     .class(
                       cn(
-                        "inline-flex h-6 cursor-pointer items-center rounded-full border-[0.5px] px-2.5 text-[11px] font-medium transition-[background-color,border-color,color] duration-120",
+                        "inline-flex h-5 cursor-pointer items-center rounded-full px-2.5 text-[11.5px] leading-none font-medium whitespace-nowrap transition-[background-color,color] duration-120",
                         props.value.youtubeMadeForKids === true
-                          ? "border-brand/60 bg-surface-active text-ink-primary"
-                          : "border-hairline bg-canvas text-ink-secondary hover:text-ink-primary",
+                          ? "bg-surface-active text-ink-primary shadow-pill-ring-active"
+                          : "text-ink-tertiary hover:text-ink-primary bg-transparent",
                       ),
                     )
                     .on("click", props.onChange({ ...props.value, youtubeMadeForKids: true }))
-                    .children(t("composer.platformOptions.youtubeForKids")),
+                    .children(t("composer.platformOptions.yes")),
                 ),
             ),
           ),
@@ -130,41 +212,28 @@ export const PlatformRequiredFields = <Msg>(
       needsTikTok &&
         h.div
           .key(`${props.idPrefix}-req-tiktok`)
-          .class("flex flex-col gap-1.5")
+          .class("flex items-center justify-between gap-2")
           .children(
             h.div
-              .class("flex items-center gap-1.5")
+              .class("flex min-w-0 items-center gap-1.5")
               .children(
                 PlatformLogo(h, "tiktok", { class: "size-3.5 shrink-0" }),
                 h.span
-                  .class("text-[11.5px] font-medium text-ink-secondary")
+                  .class("truncate text-xs text-ink-tertiary")
                   .children(t("composer.platformOptions.tiktokPrivacy")),
               ),
-            h.div
-              .attrs({ role: "group", "aria-label": t("composer.platformOptions.tiktokPrivacy") })
-              .class("flex flex-wrap items-center gap-1")
-              .children(
-                ...TIKTOK_PRIVACY_OPTIONS.map((opt) =>
-                  h.button
-                    .key(`${props.idPrefix}-tt-${opt.value}`)
-                    .attrs({
-                      type: "button",
-                      disabled: props.disabled ? "" : undefined,
-                      "aria-pressed":
-                        props.value.tiktokPrivacyLevel === opt.value ? "true" : "false",
-                    })
-                    .class(
-                      cn(
-                        "inline-flex h-6 cursor-pointer items-center rounded-full border-[0.5px] px-2.5 text-[11px] font-medium transition-[background-color,border-color,color] duration-120",
-                        props.value.tiktokPrivacyLevel === opt.value
-                          ? "border-brand/60 bg-surface-active text-ink-primary"
-                          : "border-hairline bg-canvas text-ink-secondary hover:text-ink-primary",
-                      ),
-                    )
-                    .on("click", props.onChange({ ...props.value, tiktokPrivacyLevel: opt.value }))
-                    .children(opt.label),
-                ),
-              ),
+            TikTokPrivacySelect(h, {
+              key: `${props.idPrefix}-tt-privacy`,
+              props: {
+                id: `${props.idPrefix}-tt-privacy`,
+                value: props.value.tiktokPrivacyLevel,
+                disabled: props.disabled,
+              },
+              onEmit: {
+                Changed: ({ value }) =>
+                  props.onChange({ ...props.value, tiktokPrivacyLevel: value }),
+              },
+            }),
           ),
 
       needsPinterest &&
@@ -176,7 +245,7 @@ export const PlatformRequiredFields = <Msg>(
               PlatformLogo(h, "pinterest", { class: "size-3.5 shrink-0" }),
               h.label
                 .attrs({ for: `${props.idPrefix}-pin-board` })
-                .class("text-[11.5px] font-medium text-ink-secondary")
+                .class("text-xs font-medium text-ink-secondary")
                 .children(t("composer.platformOptions.pinterestBoardId")),
             ),
             Input(h, {
