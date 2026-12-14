@@ -19,8 +19,10 @@ import { TimeZone, zoneOf } from "peal-domain-shared/TimeZone";
 import { LocalDate, LocalTime } from "peal-domain-shared/WallClock";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import type { Entry as RosterEntry } from "peal-domain-social-accounts/Account/Roster.view";
+import { Platform } from "peal-domain-social-accounts/Platform";
 import type { CollectionIcon } from "#collection/icons";
 import { parseFilters, type FacetSpec, type FilterRule } from "#collection/model";
+import { ChannelMark } from "#lib/brand-logos";
 import { pad2 } from "#lib/calendar";
 import { cn } from "#lib/cn";
 import { t, type MessageKey } from "#lib/i18n";
@@ -170,6 +172,7 @@ export const activeChannelsOfRoster = (
   readonly id: SocialAccountId;
   readonly label: string;
   readonly color: string;
+  readonly platform: Platform | null;
 }> =>
   Object.entries(roster)
     .filter(([, entry]) => entry.status !== "disabled" && entry.status !== "pending")
@@ -179,14 +182,19 @@ export const activeChannelsOfRoster = (
         id: SocialAccountId.make(id),
         label: summary.label,
         color: summary.color,
+        platform: summary.platform,
       };
     })
     .toSorted((a, b) => a.label.localeCompare(b.label));
 
 export const rosterSummaryMapOf = (
   roster: Readonly<Record<string, RosterEntry>>,
-): Readonly<Record<string, { readonly label: string; readonly color: string }>> =>
-  Object.fromEntries(Object.keys(roster).map((id) => [id, channelSummaryOf(id, roster)]));
+): Readonly<
+  Record<
+    string,
+    { readonly label: string; readonly color: string; readonly platform: Platform | null }
+  >
+> => Object.fromEntries(Object.keys(roster).map((id) => [id, channelSummaryOf(id, roster)]));
 
 export const channelOptionsOfPosts = (
   rows: ReadonlyArray<PostRow>,
@@ -363,6 +371,7 @@ const ChannelChoiceSchema = Schema.Struct({
   id: SocialAccountId,
   label: Schema.String,
   color: Schema.String,
+  platform: Schema.NullOr(Platform),
 });
 
 const DraftSnapshotSchema = Schema.Struct({
@@ -871,7 +880,7 @@ export const QuickPostDialog = Html.component({
                                 )
                                 .on("click", QuickPostDialogMsg.ToggledChannel({ id: channel.id }))
                                 .children(
-                                  BadgeDot(h, channel.color),
+                                  ChannelMark(h, channel),
                                   h.span.class("max-w-[160px] truncate").children(channel.label),
                                   selected && icon(h, Check, { class: "size-3 text-brand" }),
                                 );
@@ -979,6 +988,7 @@ const InspectorPanelProps = Schema.Struct({
     Schema.Struct({
       label: Schema.String,
       color: Schema.String,
+      platform: Schema.NullOr(Platform),
     }),
   ),
   pendingAction: Schema.NullOr(InspectorActionSchema),
@@ -1247,11 +1257,12 @@ export const PostInspectorPanel = Html.component({
                 const info = h.props.roster[target.accountId] ?? {
                   label: shortEntityCode(target.accountId),
                   color: "#9699a3",
+                  platform: null,
                 };
                 return Badge(h, { class: "max-w-full" })
                   .key(`target-${target.id}`)
                   .children(
-                    BadgeDot(h, info.color),
+                    ChannelMark(h, info),
                     h.span.class("min-w-0 truncate").children(info.label),
                     target.statusLabel !== null &&
                       h.span

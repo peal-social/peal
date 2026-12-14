@@ -16,6 +16,7 @@ import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { App } from "../src/App.ts";
 import { OfflineAuthCommandsLayer, VerifySessionCommand } from "../src/auth/commands.ts";
+import { t } from "../src/lib/i18n.ts";
 import { AppRoute } from "../src/routes.ts";
 import {
   FEATURED_INTEGRATIONS,
@@ -27,6 +28,7 @@ import {
   PEAL_SKILL_INSTALL_CMD,
   resolveMcpEndpoint,
 } from "../src/screens/home/integrations.ts";
+import { selectGreetingTagline } from "../src/screens/HomeScreen.ts";
 import { OfflineConnectCommandsLayer } from "../src/sync/connect.ts";
 import { makeTestWorkspaceDomainsLayer } from "../src/sync/workspace-layers.ts";
 
@@ -211,9 +213,10 @@ describe("HomeScreen ultra-calm workspace hub & Quickstart", () => {
           ]),
         );
 
-        // 1. Centered personalized greeting + autopilot tagline + calm header (no New post / New key buttons)
+        // 1. Centered personalized greeting + shimmering tagline + calm header (no New post / New key buttons)
         yield* play.expect(HtmlLocator.role("heading", { name: /, Alex$/ })).toHaveCount(1);
-        yield* play.expect(Locator.text("Let's run your marketing on autopilot")).toHaveCount(1);
+        const expectedTagline = selectGreetingTagline(false, 0);
+        yield* play.expect(Locator.text(t(expectedTagline.highlight))).toHaveCount(1);
         yield* play.expect(HtmlLocator.role("button", { name: "New key" })).toHaveCount(0);
 
         // 2. Left 50%: Impressions chart + 7D/30D/90D toggle + 2x2 workspace tiles
@@ -261,4 +264,22 @@ describe("HomeScreen ultra-calm workspace hub & Quickstart", () => {
         yield* play.click(HtmlLocator.role("button", { name: "Close" }));
       }),
   );
+
+  it("locks new workspaces to the autopilot greeting and rotates active workspaces across 3 variants", () => {
+    const dayMs = 86_400_000;
+    for (let day = 0; day < 6; day += 1) {
+      const tagline = selectGreetingTagline(true, day * dayMs);
+      expect(`${t(tagline.prefix)}${t(tagline.highlight)}`).toBe(
+        "Let's run your marketing on autopilot",
+      );
+    }
+
+    const activeVariants = new Set(
+      [0, 1, 2].map((day) => {
+        const tagline = selectGreetingTagline(false, day * dayMs);
+        return `${t(tagline.prefix)}${t(tagline.highlight)}`;
+      }),
+    );
+    expect(activeVariants.size).toBe(3);
+  });
 });

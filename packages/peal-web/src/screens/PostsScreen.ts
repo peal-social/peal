@@ -51,6 +51,7 @@ import {
   toggleSelectedId,
 } from "#collection/selection";
 import { SplitInspector } from "#collection/SplitInspector";
+import { ChannelMark } from "#lib/brand-logos";
 import { formatIsoDate, parseIsoDate } from "#lib/calendar";
 import { cn } from "#lib/cn";
 import { t } from "#lib/i18n";
@@ -105,7 +106,7 @@ import {
   extractInfiniteQueryDenialTag,
   extractQueryDenialTag,
 } from "#sync/refusals";
-import { Badge, BadgeDot } from "#ui/badge";
+import { Badge } from "#ui/badge";
 import { Button } from "#ui/button";
 import { Empty } from "#ui/empty";
 import { EmptyPostsIllustration } from "#ui/empty-illustrations";
@@ -1483,7 +1484,7 @@ export const PostsScreen = Html.component({
                                     Badge(h, {
                                       class: "min-w-0 shrink max-w-full",
                                     }).children(
-                                      BadgeDot(h, channel.color),
+                                      ChannelMark(h, channel),
                                       h.span.class("min-w-0 truncate").children(channel.label),
                                       extraChannels > 0 &&
                                         h.span
@@ -1562,7 +1563,7 @@ export const PostsScreen = Html.component({
                   .class("hidden tablet:inline-flex")
                   .children(
                     Badge(rowH).children(
-                      BadgeDot(rowH, channel.color),
+                      ChannelMark(rowH, channel),
                       rowH.span.class("max-w-[160px] truncate").children(channel.label),
                       extraChannels > 0 &&
                         rowH.span

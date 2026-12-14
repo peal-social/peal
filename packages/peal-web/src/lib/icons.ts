@@ -1,5 +1,6 @@
 import type { Html } from "effect/ui/html";
 import type { IconNode } from "lucide";
+import { pealMark } from "peal-ui/icons";
 import { cn } from "#lib/cn";
 
 export interface IconOptions {
@@ -45,36 +46,9 @@ export const icon = <Msg>(h: Html.H<Msg>, nodes: IconNode, options: IconOptions 
 };
 
 /**
- * Peal isometric cube brand mark rendered inline for crisp scaling at any DPI.
+ * Peal isometric cube brand mark rendered inline from `peal-ui/icons`.
  */
 export const PealMark = <Msg>(
   h: Html.H<Msg>,
   options: { readonly class?: string | undefined } = {},
-) =>
-  h
-    .el("svg")
-    .attrs({
-      class: cn("size-5 shrink-0", options.class),
-      viewBox: "0 0 64 64",
-      "aria-hidden": "true",
-    })
-    .children(
-      h.el("path").attrs({ d: "M32 8L52.78 20L32 32Z", fill: "#ffca00" }),
-      h.el("path").attrs({
-        d: "M32 8L32 32L11.22 20Z",
-        fill: "#ffca00",
-        "fill-opacity": "0.85",
-      }),
-      h.el("path").attrs({
-        d: "M52.78 20L52.78 44L32 32Z",
-        fill: "#b9a6ff",
-        "fill-opacity": "0.85",
-      }),
-      h.el("path").attrs({ d: "M52.78 44L32 56L32 32Z", fill: "#b9a6ff" }),
-      h.el("path").attrs({ d: "M32 32L32 56L11.22 44Z", fill: "#415eee" }),
-      h.el("path").attrs({
-        d: "M32 32L11.22 44L11.22 20Z",
-        fill: "#415eee",
-        "fill-opacity": "0.85",
-      }),
-    );
+) => pealMark(h, cn("size-5 shrink-0", options.class));

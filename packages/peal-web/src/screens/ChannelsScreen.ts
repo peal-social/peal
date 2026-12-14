@@ -67,6 +67,7 @@ import {
   toggleSelectedId,
 } from "#collection/selection";
 import { SplitInspector } from "#collection/SplitInspector";
+import { PlatformLogo } from "#lib/brand-logos";
 import { cn } from "#lib/cn";
 import { t } from "#lib/i18n";
 import { icon } from "#lib/icons";
@@ -756,7 +757,7 @@ const ConnectChannelDialog = Html.component({
                   h.div
                     .class("flex items-center gap-2")
                     .children(
-                      BadgeDot(h, platformMeta[selectedSpec.platform].color),
+                      PlatformLogo(h, selectedSpec.platform, { class: "size-3.5" }),
                       h.span
                         .class("text-[13px] font-medium text-ink-primary")
                         .children(platformMeta[selectedSpec.platform].label),
@@ -980,7 +981,7 @@ const ConnectChannelDialog = Html.component({
                           h.span
                             .class("flex min-w-0 items-center gap-2")
                             .children(
-                              BadgeDot(h, meta.color),
+                              PlatformLogo(h, item.platform, { class: "size-3.5" }),
                               h.span
                                 .class("truncate text-[13px] font-medium text-ink-primary")
                                 .children(meta.label),
@@ -1394,7 +1395,7 @@ const ChannelInspectorPanel = Html.component({
             h.dd
               .class("m-0 flex min-w-0 items-center gap-1.5 text-ink-primary")
               .children(
-                BadgeDot(h, platformMeta[platform].color),
+                PlatformLogo(h, platform, { class: "size-3.5" }),
                 h.span.class("truncate").children(platformMeta[platform].label),
               ),
           handle !== "" && h.dt.class("text-ink-tertiary").children(t("channels.inspector.handle")),
@@ -2545,7 +2546,7 @@ export const ChannelsScreen = Html.component({
                                     Badge(h, {
                                       class: "min-w-0 shrink max-w-full",
                                     }).children(
-                                      BadgeDot(h, meta.color),
+                                      PlatformLogo(h, row.entry.platform, { class: "size-3" }),
                                       h.span.class("min-w-0 truncate").children(meta.label),
                                     ),
                                   Badge(h, {
@@ -2599,9 +2600,7 @@ export const ChannelsScreen = Html.component({
               rowH.span
                 .attr("aria-hidden", "true")
                 .class("inline-flex w-4 shrink-0 items-center justify-center")
-                .children(
-                  rowH.span.class("size-2 rounded-full").style({ backgroundColor: meta.color }),
-                ),
+                .children(PlatformLogo(rowH, row.entry.platform, { class: "size-3.5" })),
               !showStatusPill && rowH.span.class("sr-only").children(status.label),
               rowH.span
                 .class("min-w-0 truncate text-[13px] font-medium text-ink-primary")
@@ -2623,7 +2622,7 @@ export const ChannelsScreen = Html.component({
                     .class("hidden tablet:inline-flex")
                     .children(
                       Badge(rowH).children(
-                        BadgeDot(rowH, meta.color),
+                        PlatformLogo(rowH, row.entry.platform, { class: "size-3" }),
                         rowH.span.class("max-w-[140px] truncate").children(meta.label),
                       ),
                     ),

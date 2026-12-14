@@ -11,8 +11,9 @@ import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import type { Entry as RosterEntry } from "peal-domain-social-accounts/Account/Roster.view";
 import { AuthMessage, AuthProvider } from "#auth/AuthProvider";
 import { CollectionHeader } from "#collection/CollectionHeader";
+import { PealPixelMark } from "#lib/brand-logos";
 import { t } from "#lib/i18n";
-import { icon, PealMark } from "#lib/icons";
+import { icon } from "#lib/icons";
 import { AppRoute, sectionHref } from "#routes";
 import { formatCount, utcDayRangeFor } from "#screens/analytics/shared";
 import {
@@ -296,11 +297,28 @@ const firstNameOf = (name: string | null | undefined): string | null => {
   return first !== undefined && first !== "" ? first : null;
 };
 
-const pealMarkHero = <Msg>(h: Html.H<Msg>) =>
-  h.span
-    .attr("aria-hidden", "true")
-    .class("peal-mark-halo inline-flex size-9 items-center justify-center rounded-[10px]")
-    .children(PealMark(h, { class: "size-5" }));
+const greetingTaglines = [
+  {
+    prefix: "home.greeting.taglinePrefix",
+    highlight: "home.greeting.taglineHighlight",
+  },
+  {
+    prefix: "home.greeting.taglineAlt1Prefix",
+    highlight: "home.greeting.taglineAlt1Highlight",
+  },
+  {
+    prefix: "home.greeting.taglineAlt2Prefix",
+    highlight: "home.greeting.taglineAlt2Highlight",
+  },
+] as const;
+
+export const selectGreetingTagline = (isNewWorkspace: boolean, anchorMs: number) => {
+  if (isNewWorkspace) {
+    return greetingTaglines[0];
+  }
+  const index = Math.floor(anchorMs / 86_400_000) % greetingTaglines.length;
+  return greetingTaglines[index] ?? greetingTaglines[0];
+};
 
 const HomeScreenProps = Schema.Struct({
   workspace: Schema.String,
@@ -327,9 +345,9 @@ const HomeScreenEvents = UiSchema.TaggedEnum({
  * - Balanced 50/50 bento:
  *   - Left: self-contained Impressions (`7D | 30D | 90D`) trend card + 2×2 clickable
  *     live workspace tiles (`Scheduled`, `Inbox waiting`, `Connected platforms`, `API keys`).
- *   - Right: self-contained `Quickstart` (`HomeIntegrationsPanel`) with `MCP | Skill | CLI`
- *     switcher + client selector, copyable `Prompt`, `All 12 clients, SDK & n8n` modal,
- *     and inline `Create API key` flow.
+ *   - Right: self-contained `Quickstart` (`HomeIntegrationsPanel`) with unified `1 Connect`
+ *     (`MCP | Skill | CLI` + client selector), `2 Prompt` (`Add to agent | Build into app`),
+ *     and `3 Explore integrations` (`All 12 clients, SDK & n8n` modal).
  */
 export const HomeScreen = Html.component({
   name: "HomeScreen",
@@ -445,6 +463,8 @@ export const HomeScreen = Html.component({
       firstName === null
         ? baseGreeting
         : t("home.greeting.named", { greeting: baseGreeting, name: firstName });
+    const isNewWorkspace = posts.length === 0 || totalPlatforms === 0;
+    const activeTagline = selectGreetingTagline(isNewWorkspace, model.anchorMs);
 
     const draftsText =
       draftCount === 1 ? t("home.tile.draftOne") : t("home.tile.drafts", { count: draftCount });
@@ -493,21 +513,21 @@ export const HomeScreen = Html.component({
         )
         .children(
           h.div.class("mx-auto flex w-full max-w-[860px] flex-col gap-7").children(
-            // Centered Peal prism emblem + personalized greeting + shimmering autopilot tagline
+            // Centered pixelated Peal cube + personalized greeting + shimmering tagline
             h.header
               .class("relative z-10 flex flex-col items-center gap-1.5 text-center")
               .children(
-                pealMarkHero(h),
+                PealPixelMark(h),
                 h.h2
-                  .class("m-0 mt-1.5 text-2xl font-medium tracking-tight text-ink-primary")
+                  .class("m-0 mt-1 text-2xl font-medium tracking-tight text-ink-primary")
                   .children(greetingHeading),
                 h.p
                   .class("m-0 text-[13px] text-ink-tertiary")
                   .children(
-                    t("home.greeting.taglinePrefix"),
+                    t(activeTagline.prefix),
                     h.span
                       .class("peal-text-shimmer-brand font-medium")
-                      .children(t("home.greeting.taglineHighlight")),
+                      .children(t(activeTagline.highlight)),
                   ),
               ),
             // Balanced 50/50 Bento

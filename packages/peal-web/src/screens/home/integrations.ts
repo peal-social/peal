@@ -26,21 +26,11 @@ export const resolveMcpEndpoint = (provider?: string): string => {
 
 export type IntegrationCategory = "agents" | "developer";
 
-export type IntegrationIconKind =
-  | "terminal"
-  | "code"
-  | "sparkles"
-  | "bot"
-  | "workflow"
-  | "package"
-  | "globe";
-
 export interface IntegrationSpec {
   readonly id: string;
   readonly name: string;
   readonly category: IntegrationCategory;
   readonly featured: boolean;
-  readonly iconKind: IntegrationIconKind;
   readonly authKind: "oauth" | "api-key";
   readonly summary: string;
   readonly quickstartHint?: string | undefined;
@@ -63,7 +53,6 @@ export const PEAL_INTEGRATIONS: ReadonlyArray<IntegrationSpec> = [
     name: "Claude Code",
     category: "agents",
     featured: true,
-    iconKind: "terminal",
     authKind: "oauth",
     summary: "Connect Peal over Streamable HTTP MCP or install the official Claude Code plugin.",
     quickstartHint: "Run in your terminal, then run /mcp in Claude Code to sign in.",
@@ -80,7 +69,6 @@ export const PEAL_INTEGRATIONS: ReadonlyArray<IntegrationSpec> = [
     name: "Cursor",
     category: "agents",
     featured: true,
-    iconKind: "code",
     authKind: "oauth",
     summary: "Install Peal from the Cursor plugin marketplace or add the remote MCP server.",
     quickstartHint: "Add to .cursor/mcp.json, then approve Peal OAuth on first tool call.",
@@ -104,7 +92,6 @@ export const PEAL_INTEGRATIONS: ReadonlyArray<IntegrationSpec> = [
     name: "Codex",
     category: "agents",
     featured: true,
-    iconKind: "terminal",
     authKind: "oauth",
     summary: "Install the Peal Codex plugin or register the Streamable HTTP MCP server.",
     quickstartHint:
@@ -122,7 +109,6 @@ export const PEAL_INTEGRATIONS: ReadonlyArray<IntegrationSpec> = [
     name: "ChatGPT",
     category: "agents",
     featured: true,
-    iconKind: "sparkles",
     authKind: "oauth",
     summary:
       "Connect Peal via OAuth 2.1 in ChatGPT connectors to draft, schedule, and inspect analytics.",
@@ -136,7 +122,6 @@ export const PEAL_INTEGRATIONS: ReadonlyArray<IntegrationSpec> = [
     name: "Claude",
     category: "agents",
     featured: true,
-    iconKind: "sparkles",
     authKind: "oauth",
     summary: "Add Peal from the Claude Directory or connect the remote MCP server directly.",
     quickstartHint: "Add this URL under Claude Integrations or install Peal from the directory.",
@@ -149,7 +134,6 @@ export const PEAL_INTEGRATIONS: ReadonlyArray<IntegrationSpec> = [
     name: "Hermes",
     category: "agents",
     featured: true,
-    iconKind: "bot",
     authKind: "oauth",
     summary: "Connect Hermes Agent with OAuth 2.1 and the full 129-tool safe Peal MCP catalog.",
     quickstartHint: "Registers Peal with OAuth 2.1 and the full 129-tool safe catalog.",
@@ -162,7 +146,6 @@ export const PEAL_INTEGRATIONS: ReadonlyArray<IntegrationSpec> = [
     name: "OpenClaw",
     category: "agents",
     featured: false,
-    iconKind: "bot",
     authKind: "oauth",
     summary:
       "Add the remote MCP server with the full safe catalog or install the Peal skill bundle.",
@@ -179,7 +162,6 @@ export const PEAL_INTEGRATIONS: ReadonlyArray<IntegrationSpec> = [
     name: "Gemini CLI",
     category: "agents",
     featured: false,
-    iconKind: "terminal",
     authKind: "oauth",
     summary: "Register Peal's Streamable HTTP MCP server in Gemini CLI with one command.",
     snippetLabel: "Add remote MCP server",
@@ -191,7 +173,6 @@ export const PEAL_INTEGRATIONS: ReadonlyArray<IntegrationSpec> = [
     name: "VS Code",
     category: "agents",
     featured: false,
-    iconKind: "code",
     authKind: "oauth",
     summary:
       "Connect from VS Code or GitHub Copilot via the Official MCP Registry (io.github.peal-social/peal).",
@@ -216,7 +197,6 @@ export const PEAL_INTEGRATIONS: ReadonlyArray<IntegrationSpec> = [
     name: "n8n",
     category: "developer",
     featured: false,
-    iconKind: "workflow",
     authKind: "api-key",
     summary:
       "Automate posts, media uploads, and webhooks with the official Peal n8n community node.",
@@ -229,7 +209,6 @@ export const PEAL_INTEGRATIONS: ReadonlyArray<IntegrationSpec> = [
     name: "TypeScript SDK",
     category: "developer",
     featured: false,
-    iconKind: "package",
     authKind: "api-key",
     summary:
       "Typed client generated from Peal's OpenAPI contract for backend apps and CI pipelines.",
@@ -242,7 +221,6 @@ export const PEAL_INTEGRATIONS: ReadonlyArray<IntegrationSpec> = [
     name: "HTTP API & Webhooks",
     category: "developer",
     featured: false,
-    iconKind: "globe",
     authKind: "api-key",
     summary:
       "Call /api/v1 directly with a workspace Bearer API key and verify signed webhook events.",

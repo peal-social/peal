@@ -86,9 +86,10 @@ export const channelTitleOfEntry = (entry: RosterEntry): string => {
 export interface ChannelSummary {
   readonly label: string;
   readonly color: string;
+  readonly platform: Platform | null;
 }
 
-/** Looks up a social account's summary label & color from the live workspace roster. */
+/** Looks up a social account's summary label, color & platform from the live workspace roster. */
 export const channelSummaryOf = (
   accountId: string,
   roster: Readonly<Record<string, RosterEntry>>,
@@ -98,11 +99,13 @@ export const channelSummaryOf = (
     return {
       label: shortEntityCode(accountId),
       color: "#9699a3",
+      platform: null,
     };
   }
   return {
     label: channelTitleOfEntry(entry),
     color: platformMeta[entry.platform].color,
+    platform: entry.platform,
   };
 };
 

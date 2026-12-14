@@ -54,6 +54,7 @@
     "peal-domain-short-links": "workspace:*",
     "peal-domain-social-accounts": "workspace:*",
     "peal-domain-webhooks": "workspace:*",
+    "peal-ui": "workspace:*",
     "tailwind-merge": "3.7.3"
   },
   "devDependencies": {

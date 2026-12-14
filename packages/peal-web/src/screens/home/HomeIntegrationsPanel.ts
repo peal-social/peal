@@ -5,19 +5,14 @@ import { Html } from "effect/ui/html";
 import {
   ArrowLeft,
   ArrowUpRight,
-  Bot,
   Check,
   ChevronRight,
-  Code2,
   Copy,
   ExternalLink,
-  Globe,
-  Package,
-  Sparkles,
   Terminal,
-  Workflow,
   X,
 } from "lucide";
+import { IntegrationLogo } from "#lib/brand-logos";
 import { t } from "#lib/i18n";
 import { icon } from "#lib/icons";
 import { Badge } from "#ui/badge";
@@ -41,7 +36,6 @@ import {
   PEAL_CLI_INSTALL_CMD,
   PEAL_INTEGRATIONS,
   PEAL_SKILL_INSTALL_CMD,
-  type IntegrationIconKind,
   type IntegrationSpec,
 } from "./integrations.ts";
 
@@ -91,16 +85,6 @@ const HomeIntegrationsMsg = UiSchema.TaggedEnum({
   RequestedCopy: { copyId: Schema.String, text: Schema.String },
   Copied: { copyId: Schema.String },
 });
-
-const iconByKind: Readonly<Record<IntegrationIconKind, typeof Terminal>> = {
-  terminal: Terminal,
-  code: Code2,
-  sparkles: Sparkles,
-  bot: Bot,
-  workflow: Workflow,
-  package: Package,
-  globe: Globe,
-};
 
 /**
  * Self-contained right-column `Quickstart` panel on `HomeScreen`.
@@ -304,12 +288,12 @@ export const HomeIntegrationsPanel = Html.component({
         )
         .on("click", HomeIntegrationsMsg.OpenedIntegration({ id: spec.id }))
         .children(
-          h.span.class("flex min-w-0 items-center gap-2").children(
-            icon(h, iconByKind[spec.iconKind], {
-              class: "size-3.5 shrink-0 text-ink-secondary",
-            }),
-            h.span.class("truncate").children(spec.name),
-          ),
+          h.span
+            .class("flex min-w-0 items-center gap-2")
+            .children(
+              IntegrationLogo(h, spec.id, { class: "size-3.5 shrink-0" }),
+              h.span.class("truncate").children(spec.name),
+            ),
           icon(h, ChevronRight, { class: "size-3 shrink-0 text-ink-tertiary" }),
         );
 
@@ -362,7 +346,8 @@ export const HomeIntegrationsPanel = Html.component({
           Settled: () => undefined,
         },
         view: (select) =>
-          h.div.class("inline-flex").children(
+          h.div.class("inline-flex items-center gap-1.5").children(
+            IntegrationLogo(h, selectedMcpClient.id, { class: "size-3.5 shrink-0" }),
             SelectTrigger(h, select, {
               variant: "overlay",
               size: "xs",
@@ -488,12 +473,12 @@ export const HomeIntegrationsPanel = Html.component({
                 h.span.class("flex min-w-0 items-center gap-2").children(
                   h.span
                     .attr("aria-hidden", "true")
-                    .class("inline-flex shrink-0 items-center gap-1.5 text-ink-secondary")
+                    .class("inline-flex shrink-0 items-center gap-1.5")
                     .children(
-                      icon(h, Terminal, { class: "size-3.5" }),
-                      icon(h, Code2, { class: "size-3.5" }),
-                      icon(h, Sparkles, { class: "size-3.5" }),
-                      icon(h, Bot, { class: "size-3.5" }),
+                      IntegrationLogo(h, "claude-code", { class: "size-3.5" }),
+                      IntegrationLogo(h, "cursor", { class: "size-3.5" }),
+                      IntegrationLogo(h, "chatgpt", { class: "size-3.5" }),
+                      IntegrationLogo(h, "n8n", { class: "size-3.5" }),
                     ),
                   h.span
                     .class("truncate")
@@ -531,6 +516,8 @@ export const HomeIntegrationsPanel = Html.component({
                           })
                             .attr("aria-label", t("home.integrations.backToAll"))
                             .children(icon(h, ArrowLeft, { class: "size-3.5" })),
+                        selectedModalSpec !== null &&
+                          IntegrationLogo(h, selectedModalSpec.id, { class: "size-4 shrink-0" }),
                         DialogTitle(h, dialog, { class: "truncate text-sm" }).children(
                           selectedModalSpec !== null
                             ? selectedModalSpec.name
