@@ -16,13 +16,33 @@ import {
   Undo2,
 } from "lucide";
 import { ArticleId } from "peal-domain-blogs/Article/Article.id";
-import type { Block, Body } from "peal-domain-blogs/Article/Body";
+import { assetsOf, type Block, type Body } from "peal-domain-blogs/Article/Body";
 import { SiteStatus } from "peal-domain-blogs/Article/Content";
 import { rulesOf } from "peal-domain-blogs/Article/SiteRules";
 import type { Written } from "peal-domain-blogs/Article/State";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { AuthMessage, AuthProvider } from "#auth/AuthProvider";
+import {
+  applyMarkdownAction,
+  applyPickedBlogMedia,
+  applyTextAttachmentAction,
+  applyUploadedBlogFile,
+  ArticleAssetUrlResolver,
+  ArticleBodyImage,
+  BlogAttachFilePopover,
+  BlogAttachmentList,
+  BlogCoverBanner,
+  BlogFileUploader,
+  BlogMediaStateFields,
+  buildPendingBlogUpload,
+  classifyBlogFile,
+  initialBlogMediaState,
+  MarkdownActionSchema,
+  MarkdownAttachmentDialog,
+  ReadLocalTextFileCommand,
+  ReleaseBlogFileHandleCommand,
+} from "#editor/BlogMediaKit";
 import {
   articleBodyPlainText,
   articleBodyWordCount,
@@ -31,7 +51,7 @@ import {
   encodeArticleBodyJson,
 } from "#editor/body-codec";
 import { evaluateBlogGuidance } from "#editor/composer-rules";
-import { ComposerMediaPicker, ComposerMediaStrip } from "#editor/ComposerMediaPicker";
+import { ComposerMediaPicker } from "#editor/ComposerMediaPicker";
 import { ComposerPillPicker } from "#editor/ComposerPillPicker";
 import { LazyRichEditor } from "#editor/lazy";
 import { ScheduleDateTimePicker } from "#editor/ScheduleDateTimePicker";
@@ -41,7 +61,7 @@ import { cn } from "#lib/cn";
 import { t } from "#lib/i18n";
 import { icon } from "#lib/icons";
 import { platformMeta } from "#lib/platforms";
-import { BlogsUI } from "#sync/domain";
+import { BlogsUI, MediaUI } from "#sync/domain";
 import {
   DenialTagSchema,
   extractDenialTagFromFailure,
@@ -111,15 +131,7 @@ const ArticleInspectorModel = Schema.Struct({
   deliveryPickerOpen: Schema.Boolean,
   tagsPickerOpen: Schema.Boolean,
   categoriesPickerOpen: Schema.Boolean,
-  mediaPickerOpen: Schema.Boolean,
-  mediaPickerIntent: Schema.Literals(["cover", "inline"]),
-  pendingInsertImage: Schema.NullOr(
-    Schema.Struct({
-      seq: Schema.Int,
-      assetId: Schema.String,
-      alt: Schema.String,
-    }),
-  ),
+  ...BlogMediaStateFields,
   editingLive: Schema.Boolean,
   scheduleOpen: Schema.Boolean,
   schedulePickerOpen: Schema.Boolean,
@@ -157,8 +169,38 @@ const ArticleInspectorMsg = UiSchema.TaggedEnum({
     open: Schema.Boolean,
     intent: Schema.optionalKey(Schema.Literals(["cover", "inline"])),
   },
+  SetAttachPickerOpen: { open: Schema.Boolean },
+  RequestedReplaceImage: { pos: Schema.Int },
+  ResolvedMediaUrl: { assetId: MediaAssetId, url: Schema.String },
   PickedCover: { assetId: MediaAssetId },
   ClearedCover: {},
+  ReceivedLocalFile: {
+    handle: Schema.String,
+    fileName: Schema.String,
+    contentType: Schema.String,
+    byteSize: Schema.Int,
+  },
+  MarkdownFileRead: {
+    fileName: Schema.String,
+    contentType: Schema.String,
+    byteSize: Schema.Int,
+    textContent: Schema.String,
+  },
+  MarkdownFileFailed: { message: Schema.String },
+  ChoseMarkdownAction: { action: MarkdownActionSchema },
+  DismissedMarkdownDialog: {},
+  InsertedTextAttachment: { id: Schema.String },
+  ReplacedWithTextAttachment: { id: Schema.String },
+  RemovedAttachment: { id: Schema.String },
+  FileUploadCompleted: {
+    assetId: MediaAssetId,
+    kind: Schema.Literals(["image", "file"]),
+    fileName: Schema.String,
+    byteSize: Schema.Int,
+    contentType: Schema.String,
+    replacePos: Schema.NullOr(Schema.Int),
+  },
+  FileUploadFailed: { message: Schema.String },
   ToggledEditLive: { open: Schema.Boolean },
   ToggledSchedule: { open: Schema.Boolean },
   SetSchedulePickerOpen: { open: Schema.Boolean },
@@ -226,9 +268,15 @@ const matchInspectorCommand = <R, A, E>(
     },
   });
 
-const renderBlockReadOnly = <Msg>(h: Html.H<Msg>, block: Block, key: string): View.Content<Msg> =>
+type ReadOnlyBodyService = typeof MediaUI.Download.Identifier;
+
+const renderBlockReadOnly = <Msg>(
+  h: Html.H<Msg>,
+  block: Block,
+  key: string,
+): View.Content<Msg, ReadOnlyBodyService> =>
   Match.value(block).pipe(
-    Match.withReturnType<View.Content<Msg>>(),
+    Match.withReturnType<View.Content<Msg, ReadOnlyBodyService>>(),
     Match.discriminatorsExhaustive("type")({
       heading: (b) => {
         const text = (b.content ?? []).map((n) => (n.type === "text" ? n.text : " ")).join("");
@@ -295,14 +343,17 @@ const renderBlockReadOnly = <Msg>(h: Html.H<Msg>, block: Block, key: string): Vi
             ),
           ),
       image: (b) =>
-        h.p
-          .key(key)
-          .class("m-0 text-xs italic text-ink-tertiary")
-          .children(b.attrs.alt.length > 0 ? `[Image: ${b.attrs.alt}]` : "[Image]"),
+        ArticleBodyImage(h, {
+          key,
+          props: { assetId: b.attrs.assetId, alt: b.attrs.alt },
+        }),
     }),
   );
 
-const renderBodyReadOnly = <Msg>(h: Html.H<Msg>, body: Body): View.Content<Msg> =>
+const renderBodyReadOnly = <Msg>(
+  h: Html.H<Msg>,
+  body: Body,
+): View.Content<Msg, ReadOnlyBodyService> =>
   h.div
     .class("flex flex-col gap-3")
     .children(...body.content.map((block, idx) => renderBlockReadOnly(h, block, `blk-${idx}`)));
@@ -374,9 +425,7 @@ export const ArticleInspector = Html.component({
     deliveryPickerOpen: false,
     tagsPickerOpen: false,
     categoriesPickerOpen: false,
-    mediaPickerOpen: false,
-    mediaPickerIntent: "cover",
-    pendingInsertImage: null,
+    ...initialBlogMediaState,
     editingLive: false,
     scheduleOpen: false,
     schedulePickerOpen: false,
@@ -477,29 +526,147 @@ export const ArticleInspector = Html.component({
       $.evolve({
         mediaPickerOpen: open,
         mediaPickerIntent: open ? (intent ?? "cover") : "cover",
+        replaceImagePos: open ? $.model.replaceImagePos : null,
         ...(open
           ? {
               deliveryPickerOpen: false,
               tagsPickerOpen: false,
               categoriesPickerOpen: false,
               schedulePickerOpen: false,
+              attachPickerOpen: false,
             }
           : {}),
       }),
 
-    PickedCover: ($, { assetId }) => {
-      if ($.model.mediaPickerIntent === "inline") {
-        const nextSeq = ($.model.pendingInsertImage?.seq ?? 0) + 1;
-        return $.evolve({
-          mediaPickerOpen: false,
-          mediaPickerIntent: "cover",
-          pendingInsertImage: { seq: nextSeq, assetId, alt: "" },
-        });
-      }
-      return $.evolve({ coverId: assetId, mediaPickerOpen: false, mediaPickerIntent: "cover" });
-    },
+    SetAttachPickerOpen: ($, { open }) =>
+      $.evolve({
+        attachPickerOpen: open,
+        ...(open
+          ? {
+              deliveryPickerOpen: false,
+              tagsPickerOpen: false,
+              categoriesPickerOpen: false,
+              mediaPickerOpen: false,
+              schedulePickerOpen: false,
+            }
+          : {}),
+      }),
+
+    RequestedReplaceImage: ($, { pos }) =>
+      $.evolve({
+        mediaPickerOpen: true,
+        mediaPickerIntent: "inline",
+        replaceImagePos: pos,
+        deliveryPickerOpen: false,
+        tagsPickerOpen: false,
+        categoriesPickerOpen: false,
+        schedulePickerOpen: false,
+        attachPickerOpen: false,
+      }),
+
+    ResolvedMediaUrl: ($, { assetId, url }) =>
+      $.model.resolvedMediaUrls[assetId] === url
+        ? $.model
+        : $.evolve({
+            resolvedMediaUrls: (current) => ({ ...current, [assetId]: url }),
+          }),
+
+    PickedCover: ($, { assetId }) => $.evolve(applyPickedBlogMedia($.model, assetId)),
 
     ClearedCover: ($) => $.evolve({ coverId: null, mediaPickerOpen: false }),
+
+    ReceivedLocalFile: ($, { handle, fileName, contentType, byteSize }) => {
+      const classification = classifyBlogFile(fileName, contentType);
+      if (classification === "markdown") {
+        return $.evolve({ attachPickerOpen: false }).run(
+          ReadLocalTextFileCommand.make({ handle }).pipe(
+            Command.map((res) =>
+              res._tag === "Read"
+                ? ArticleInspectorMsg.MarkdownFileRead({
+                    fileName,
+                    contentType,
+                    byteSize,
+                    textContent: res.textContent,
+                  })
+                : ArticleInspectorMsg.MarkdownFileFailed({ message: res.message }),
+            ),
+          ),
+        );
+      }
+      if (classification === "unsupported") {
+        return $.evolve({ attachPickerOpen: false })
+          .run(ReleaseBlogFileHandleCommand.make({ handle }).pipe(Command.asNoop))
+          .send(
+            ToastProvider,
+            toastError(`blog-unsupported-${handle}`, t("composer.attach.unsupported")),
+          );
+      }
+      return $.evolve(
+        buildPendingBlogUpload($.model, {
+          handle,
+          fileName,
+          contentType,
+          byteSize,
+          kind: classification === "image" ? "image" : "file",
+        }),
+      );
+    },
+
+    MarkdownFileRead: ($, payload) => $.evolve({ pendingMarkdownFile: payload }),
+
+    MarkdownFileFailed: ($, { message }) =>
+      $.send(ToastProvider, toastError(`blog-md-err-${$.props.articleId}`, message)),
+
+    ChoseMarkdownAction: ($, { action }) => {
+      const pending = $.model.pendingMarkdownFile;
+      if (pending === null) {
+        return $.model;
+      }
+      const outcome = applyMarkdownAction($.model, pending, action);
+      return $.evolve(outcome.patch).send(
+        ToastProvider,
+        toastSuccess(outcome.toastId, outcome.toastMessage),
+      );
+    },
+
+    DismissedMarkdownDialog: ($) => $.evolve({ pendingMarkdownFile: null }),
+
+    InsertedTextAttachment: ($, { id }) => {
+      const outcome = applyTextAttachmentAction($.model, id, "insert");
+      return outcome === null
+        ? $.model
+        : $.evolve(outcome.patch).send(
+            ToastProvider,
+            toastSuccess(outcome.toastId, outcome.toastMessage),
+          );
+    },
+
+    ReplacedWithTextAttachment: ($, { id }) => {
+      const outcome = applyTextAttachmentAction($.model, id, "replace");
+      return outcome === null
+        ? $.model
+        : $.evolve(outcome.patch).send(
+            ToastProvider,
+            toastSuccess(outcome.toastId, outcome.toastMessage),
+          );
+    },
+
+    RemovedAttachment: ($, { id }) =>
+      $.evolve({ attachments: (current) => current.filter((item) => item.id !== id) }),
+
+    FileUploadCompleted: ($, detail) => {
+      const outcome = applyUploadedBlogFile($.model, detail);
+      const next = $.evolve(outcome.patch);
+      return outcome.toast === null
+        ? next
+        : next.send(ToastProvider, toastSuccess(outcome.toast.id, outcome.toast.message));
+    },
+
+    FileUploadFailed: ($, { message }) =>
+      $.evolve({ pendingUpload: null }).send(
+        ToastProvider,
+        toastError(`blog-upload-err-${$.props.articleId}`, message),
+      ),
 
     ToggledEditLive: ($, { open }) => $.evolve({ editingLive: open, error: null }),
 
@@ -835,6 +1002,7 @@ export const ArticleInspector = Html.component({
     const busy = model.busyAction !== null;
 
     const decodedBody = decodeArticleBodyJson(model.bodyJson);
+    const bodyAssetIds = assetsOf(decodedBody);
     const wordCount = articleBodyWordCount(decodedBody);
     const wordsLabel =
       wordCount === 1 ? t("composer.wordOne") : t("composer.wordCount", { count: wordCount });
@@ -991,6 +1159,43 @@ export const ArticleInspector = Html.component({
     }
 
     const canvasSlot = h.div.class("flex flex-col gap-4").children(
+      // Zero-DOM signed URL resolvers for WYSIWYG inline body images
+      ...bodyAssetIds.map((assetId) =>
+        ArticleAssetUrlResolver(h, {
+          key: `blog-asset-url-${assetId}`,
+          props: { assetId },
+          onEmit: {
+            Resolved: ({ assetId: id, url }) =>
+              ArticleInspectorMsg.ResolvedMediaUrl({ assetId: id, url }),
+          },
+        }),
+      ),
+
+      model.pendingUpload !== null &&
+        BlogFileUploader(h, {
+          key: `blog-file-upload-${model.pendingUpload.seq}`,
+          props: {
+            workspaceId: h.props.workspaceId,
+            upload: model.pendingUpload,
+          },
+          onEmit: {
+            Completed: (detail) => ArticleInspectorMsg.FileUploadCompleted(detail),
+            Failed: ({ message }) => ArticleInspectorMsg.FileUploadFailed({ message }),
+          },
+        }),
+
+      MarkdownAttachmentDialog(h, {
+        key: `blog-md-dialog-${h.props.articleId}`,
+        props: {
+          file: model.pendingMarkdownFile,
+          documentTitle: model.title.trim() || state.content.title.trim() || t("blogs.untitled"),
+        },
+        onEmit: {
+          Chosen: ({ action }) => ArticleInspectorMsg.ChoseMarkdownAction({ action }),
+          Dismissed: () => ArticleInspectorMsg.DismissedMarkdownDialog(),
+        },
+      }),
+
       model.error !== null &&
         Alert(h, { variant: "danger" }).key("blog-error-alert").children(model.error),
 
@@ -1016,8 +1221,19 @@ export const ArticleInspector = Html.component({
       isEditing
         ? h.div
             .key("blog-editor-form")
-            .class("flex flex-col gap-2.5")
+            .class("flex flex-col gap-3")
             .children(
+              model.coverId !== null &&
+                BlogCoverBanner(h, {
+                  key: `blog-doc-cover-${model.coverId}`,
+                  props: { assetId: model.coverId, editable: !busy },
+                  onEmit: {
+                    RequestedReplace: () =>
+                      ArticleInspectorMsg.SetMediaPickerOpen({ open: true, intent: "cover" }),
+                    RequestedRemove: () => ArticleInspectorMsg.ClearedCover(),
+                  },
+                }),
+
               Textarea(h, {
                 variant: "embedded",
                 value: model.title,
@@ -1030,8 +1246,8 @@ export const ArticleInspector = Html.component({
                     value: value.replaceAll(/[\r\n]+/gu, " "),
                   }),
                 class:
-                  "min-h-0 w-full resize-none border-0 bg-transparent px-0 py-0.5 text-[26px] leading-[34px] " +
-                  "font-semibold tracking-tight text-ink-primary placeholder:text-ink-tertiary shadow-none " +
+                  "min-h-0 w-full resize-none border-0 bg-transparent px-0 py-0.5 text-[28px] leading-[36px] " +
+                  "font-semibold tracking-[-0.02em] text-ink-primary placeholder:text-ink-tertiary shadow-none " +
                   "[field-sizing:content] focus-visible:border-0 focus-visible:outline-none",
               }).attrs({
                 id: "blog-inspector-title",
@@ -1069,8 +1285,10 @@ export const ArticleInspector = Html.component({
                   placeholder: t("blogs.editor.placeholder"),
                   disabled: busy,
                   invalid: false,
-                  minHeightClass: "min-h-[140px]",
+                  minHeightClass: "min-h-[160px]",
+                  mediaUrls: model.resolvedMediaUrls,
                   pendingImage: model.pendingInsertImage,
+                  pendingContent: model.pendingContent,
                 },
                 onEmit: {
                   Changed: ({ value }) => ArticleInspectorMsg.ChangedBodyJson({ value }),
@@ -1079,10 +1297,12 @@ export const ArticleInspector = Html.component({
                       ? ArticleInspectorMsg.SubmittedLiveUpdate()
                       : ArticleInspectorMsg.SavedDraft(),
                   RequestedMedia: ({ kind }) =>
-                    ArticleInspectorMsg.SetMediaPickerOpen({
-                      open: true,
-                      intent: kind === "media" ? "inline" : "cover",
-                    }),
+                    kind === "media"
+                      ? ArticleInspectorMsg.SetMediaPickerOpen({ open: true, intent: "inline" })
+                      : ArticleInspectorMsg.SetAttachPickerOpen({ open: true }),
+                  RequestedReplaceImage: ({ pos }) =>
+                    ArticleInspectorMsg.RequestedReplaceImage({ pos }),
+                  DroppedFile: (detail) => ArticleInspectorMsg.ReceivedLocalFile(detail),
                 },
                 fallback: () =>
                   Textarea(h, {
@@ -1096,42 +1316,72 @@ export const ArticleInspector = Html.component({
                   }).attrs({ id: "blog-inspector-body", name: "body" }),
               }),
 
+              BlogAttachmentList(h, {
+                attachments: model.attachments,
+                uploading: model.pendingUpload,
+                disabled: busy,
+                onInsertTextAttachment: (id) => ArticleInspectorMsg.InsertedTextAttachment({ id }),
+                onReplaceWithTextAttachment: (id) =>
+                  ArticleInspectorMsg.ReplacedWithTextAttachment({ id }),
+                onRemove: (id) => ArticleInspectorMsg.RemovedAttachment({ id }),
+              }),
+
               // Quiet inline tool strip right beneath the editor
               h.div.class("flex items-center justify-between gap-2 pt-1").children(
-                ComposerMediaPicker(h, {
-                  key: "blog-doc-inline-cover",
-                  props: {
-                    open: model.mediaPickerOpen,
-                    workspaceId: h.props.workspaceId,
-                    mode: "single",
-                    triggerVariant: "icon",
-                    selectedIds: model.coverId !== null ? [model.coverId] : [],
-                    disabled: busy,
-                  },
-                  onEmit: {
-                    RequestedOpen: () => ArticleInspectorMsg.SetMediaPickerOpen({ open: true }),
-                    RequestedClose: () => ArticleInspectorMsg.SetMediaPickerOpen({ open: false }),
-                    Picked: ({ assetId }) => ArticleInspectorMsg.PickedCover({ assetId }),
-                    Cleared: () => ArticleInspectorMsg.ClearedCover(),
-                    Toggled: () => undefined,
-                  },
-                }),
+                h.div.class("flex items-center gap-1").children(
+                  ComposerMediaPicker(h, {
+                    key: "blog-doc-inline-cover",
+                    props: {
+                      open: model.mediaPickerOpen,
+                      workspaceId: h.props.workspaceId,
+                      mode: "single",
+                      triggerVariant: "icon",
+                      selectedIds: model.coverId !== null ? [model.coverId] : [],
+                      disabled: busy,
+                    },
+                    onEmit: {
+                      RequestedOpen: () =>
+                        ArticleInspectorMsg.SetMediaPickerOpen({ open: true, intent: "cover" }),
+                      RequestedClose: () => ArticleInspectorMsg.SetMediaPickerOpen({ open: false }),
+                      Picked: ({ assetId }) => ArticleInspectorMsg.PickedCover({ assetId }),
+                      Cleared: () => ArticleInspectorMsg.ClearedCover(),
+                      Toggled: () => undefined,
+                    },
+                  }),
+                  BlogAttachFilePopover(h, {
+                    key: "blog-doc-attach-popover",
+                    props: {
+                      open: model.attachPickerOpen,
+                      inputId: `blog-doc-attach-${h.props.articleId}`,
+                      disabled: busy,
+                    },
+                    onEmit: {
+                      RequestedOpen: () => ArticleInspectorMsg.SetAttachPickerOpen({ open: true }),
+                      RequestedClose: () =>
+                        ArticleInspectorMsg.SetAttachPickerOpen({ open: false }),
+                      PickedFile: (detail) => ArticleInspectorMsg.ReceivedLocalFile(detail),
+                    },
+                  }),
+                ),
                 h.span.class("text-[11px] text-ink-tertiary tabular-nums").children(wordsLabel),
               ),
-
-              ComposerMediaStrip(h, {
-                assetIds: model.coverId !== null ? [model.coverId] : [],
-                coverMode: true,
-                onRemove: () => ArticleInspectorMsg.ClearedCover(),
-              }),
             )
         : h.div
             .key("blog-readonly-view")
             .class("flex flex-col gap-3")
             .children(
+              state.content.coverId !== null &&
+                BlogCoverBanner(h, {
+                  key: `blog-read-cover-${state.content.coverId}`,
+                  props: { assetId: state.content.coverId, editable: false },
+                  onEmit: {
+                    RequestedReplace: () => undefined,
+                    RequestedRemove: () => undefined,
+                  },
+                }),
               h.h2
                 .class(
-                  "m-0 text-[26px] leading-[34px] font-semibold tracking-tight text-ink-primary",
+                  "m-0 text-[28px] leading-[36px] font-semibold tracking-[-0.02em] text-ink-primary",
                 )
                 .children(state.content.title.trim() || t("blogs.untitled")),
               state.content.excerpt !== null &&
@@ -1139,12 +1389,6 @@ export const ArticleInspector = Html.component({
                   .key("blog-excerpt-read")
                   .class("m-0 text-[14px] leading-relaxed text-ink-tertiary")
                   .children(state.content.excerpt),
-              state.content.coverId !== null &&
-                ComposerMediaStrip(h, {
-                  assetIds: [state.content.coverId],
-                  coverMode: true,
-                  readOnly: true,
-                }),
               h.div.class("py-2").children(renderBodyReadOnly(h, state.content.body)),
             ),
     );

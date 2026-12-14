@@ -10,6 +10,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
 import { Locator, TestHost } from "effect/ui/testing";
 import type { Belonging } from "peal-domain-access/Workspace/Belonging";
 import { Slug } from "peal-domain-access/Workspace/Slug.id";
+import { Body } from "peal-domain-blogs/Article/Body";
 import { ContentType } from "peal-domain-media/Asset/Format";
 import type { PostRow } from "peal-domain-publishing/Post/PostIndex";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
@@ -18,6 +19,16 @@ import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { App } from "../src/App.ts";
 import { OfflineAuthCommandsLayer, VerifySessionCommand } from "../src/auth/commands.ts";
+import {
+  classifyBlogFile,
+  MarkdownAttachmentDialog,
+  type MarkdownAction,
+} from "../src/editor/BlogMediaKit.ts";
+import {
+  formatAttachmentBytes,
+  isMarkdownFile,
+  parseMarkdownDocument,
+} from "../src/editor/body-codec.ts";
 import { evaluateBlogGuidance, evaluatePostGuidance } from "../src/editor/composer-rules.ts";
 import { ComposerPillPicker } from "../src/editor/ComposerPillPicker.ts";
 import { ComposerRulesPopover } from "../src/editor/ComposerRulesPopover.ts";
@@ -212,6 +223,8 @@ describe("RichComposerEditor (lazy TipTap) & live Drafts route", () => {
                 Changed: ({ value: next }) => HostMsg.Changed({ value: next }),
                 Submitted: () => HostMsg.Submitted(),
                 RequestedMedia: ({ kind }) => HostMsg.RequestedMedia({ kind }),
+                RequestedReplaceImage: () => undefined,
+                DroppedFile: () => undefined,
               },
             }),
         });
@@ -1208,6 +1221,226 @@ describe("RichComposerEditor (lazy TipTap) & live Drafts route", () => {
             domainsLayer,
           ]),
         );
+      }),
+  );
+
+  it("parses Markdown (.md) documents into strict peal-domain-blogs Body with frontmatter and H1 extraction", () => {
+    const isBody = Schema.is(Body);
+    const md = [
+      "---",
+      'title: "Frontmatter Launch Title"',
+      "---",
+      "",
+      "## Overview",
+      "",
+      "Check **bold**, *italic* (keep snake_case_var intact), ~~old~~, `code`, and [docs](https://peal.social/docs) plus [bad](javascript:alert(1)).",
+      "",
+      "- Alpha item",
+      "  - Nested bullet",
+      "- Beta item",
+      "",
+      "1. First step",
+      "2. Second step",
+      "",
+      "> Editorial quote",
+      "",
+      "```ts",
+      "const x = 1;",
+      "```",
+      "",
+      "---",
+      "",
+      "![Hero diagram](https://peal.social/hero.png)",
+    ].join("\n");
+
+    const replaced = parseMarkdownDocument(md, { extractTitle: true });
+    expect(replaced.title).toBe("Frontmatter Launch Title");
+    expect(isBody(replaced.body)).toBe(true);
+    expect(replaced.body.content.map((b) => b.type)).toEqual([
+      "heading",
+      "paragraph",
+      "bulletList",
+      "orderedList",
+      "blockquote",
+      "codeBlock",
+      "horizontalRule",
+      "paragraph",
+    ]);
+
+    // Verify javascript: link was stripped while https:// link survived, and snake_case_var stayed unmarked
+    const para = replaced.body.content[1];
+    expect(para?.type).toBe("paragraph");
+    if (para?.type === "paragraph") {
+      const linkNode = para.content?.find(
+        (n) => n.type === "text" && n.marks?.some((m) => m.type === "link"),
+      );
+      expect(linkNode).toEqual({
+        type: "text",
+        text: "docs",
+        marks: [{ type: "link", attrs: { href: "https://peal.social/docs" } }],
+      });
+      const rawText = (para.content ?? []).map((n) => (n.type === "text" ? n.text : "")).join("");
+      expect(rawText).toContain("snake_case_var");
+      expect(rawText).not.toContain("javascript:");
+    }
+
+    // Leading # H1 extracts title on replace, stays H2 on insert
+    const h1Doc = "# Direct Heading Title\n\nBody paragraph.";
+    const asReplace = parseMarkdownDocument(h1Doc, { extractTitle: true });
+    expect(asReplace.title).toBe("Direct Heading Title");
+    expect(asReplace.body.content).toHaveLength(1);
+    expect(asReplace.body.content[0]?.type).toBe("paragraph");
+
+    const asInsert = parseMarkdownDocument(h1Doc, { extractTitle: false });
+    expect(asInsert.title).toBeNull();
+    expect(asInsert.body.content[0]).toEqual({
+      type: "heading",
+      attrs: { level: 2 },
+      content: [{ type: "text", text: "Direct Heading Title" }],
+    });
+
+    // File classification & byte formatting
+    expect(isMarkdownFile("notes.md", "")).toBe(true);
+    expect(isMarkdownFile("readme.txt", "text/plain")).toBe(true);
+    expect(classifyBlogFile("notes.md", "text/markdown")).toBe("markdown");
+    expect(classifyBlogFile("photo.png", "image/png")).toBe("image");
+    expect(classifyBlogFile("deck.pdf", "application/pdf")).toBe("media");
+    expect(classifyBlogFile("archive.zip", "application/zip")).toBe("unsupported");
+    expect(formatAttachmentBytes(54)).toBe("54 B");
+    expect(formatAttachmentBytes(1536)).toBe("1.5 KB");
+    expect(formatAttachmentBytes(2_621_440)).toBe("2.5 MB");
+  });
+
+  it.effect(
+    "omits Insert media and Attach files from plain (Posts) slash menu while driving MarkdownAttachmentDialog 3-option flow",
+    () =>
+      Effect.gen(function* () {
+        const chosenActions: Array<MarkdownAction> = [];
+        let dismissedCount = 0;
+
+        const HarnessMsg = UiSchema.TaggedEnum({
+          Chose: { action: Schema.Literals(["keep", "insert", "replace"]) },
+          Dismissed: {},
+        });
+        const Harness = Html.component({
+          name: "PlainSlashAndMdDialogHarness",
+          model: Schema.Boolean,
+          message: HarnessMsg,
+        }).make({
+          init: () => true,
+          update: {
+            Chose: (open, { action }) => {
+              chosenActions.push(action);
+              return open;
+            },
+
+            Dismissed: () => {
+              dismissedCount += 1;
+              return false;
+            },
+          },
+          view: (h, dialogOpen) =>
+            h.div.children(
+              RichEditor(h, {
+                key: "plain-post-editor",
+                props: {
+                  inputId: "post-plain-slash",
+                  mode: "plain",
+                  variant: "borderless",
+                  label: "Post body",
+                  value: "",
+                  placeholder: "Write…",
+                  disabled: false,
+                  invalid: false,
+                },
+                onEmit: {
+                  Changed: () => undefined,
+                  Submitted: () => undefined,
+                  RequestedMedia: () => undefined,
+                  RequestedReplaceImage: () => undefined,
+                  DroppedFile: () => undefined,
+                },
+              }),
+              MarkdownAttachmentDialog(h, {
+                key: "md-dialog-under-test",
+                props: {
+                  file: dialogOpen
+                    ? {
+                        fileName: "launch-notes.md",
+                        byteSize: 255,
+                        contentType: "text/markdown",
+                        textContent: "# Launch\n\nHello",
+                      }
+                    : null,
+                  documentTitle: "Q1 Release",
+                },
+                onEmit: {
+                  Chosen: ({ action }) => HarnessMsg.Chose({ action }),
+                  Dismissed: () => HarnessMsg.Dismissed(),
+                },
+              }),
+            ),
+        });
+
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(Harness, {});
+
+          // 1. Plain (Posts) mode slash menu ONLY shows Bulleted list & Numbered list (never Insert media / Attach files)
+          yield* play.fireElement(
+            PealTiptapSurface,
+            Locator.tag("peal-tiptap-editor"),
+            "peal-ready",
+            {},
+          );
+          yield* play.fireElement(
+            PealTiptapSurface,
+            Locator.tag("peal-tiptap-editor"),
+            "peal-slash",
+            { open: true, query: "", x: 10, y: 20 },
+          );
+          yield* play
+            .expect(
+              Locator.inside(
+                HtmlLocator.role("listbox", { name: "Insert block" }),
+                HtmlLocator.role("option"),
+              ),
+            )
+            .toHaveCount(2);
+          yield* play.expect(HtmlLocator.role("option", { name: /Insert media/u })).toHaveCount(0);
+          yield* play.expect(HtmlLocator.role("option", { name: /Attach files/u })).toHaveCount(0);
+
+          // 2. MarkdownAttachmentDialog exposes all 3 options with keyboard navigation & click
+          yield* play
+            .expect(HtmlLocator.role("option", { name: "Keep as attachment" }))
+            .toHaveCount(1);
+          yield* play
+            .expect(HtmlLocator.role("option", { name: "Insert file contents here" }))
+            .toHaveCount(1);
+          yield* play
+            .expect(HtmlLocator.role("option", { name: "Replace document with file contents" }))
+            .toHaveCount(1);
+
+          yield* play.click(HtmlLocator.role("option", { name: "Keep as attachment" }));
+          yield* play.click(HtmlLocator.role("option", { name: "Insert file contents here" }));
+          yield* play.click(
+            HtmlLocator.role("option", { name: "Replace document with file contents" }),
+          );
+          expect(chosenActions).toEqual(["keep", "insert", "replace"]);
+
+          // Filtering narrows options, Enter triggers active row, and Escape dismisses cleanly
+          const filterInput = HtmlLocator.role("textbox", { name: "Add text file" });
+          yield* play.type(filterInput, "replace");
+          yield* play
+            .expect(HtmlLocator.role("option", { name: "Keep as attachment" }))
+            .toHaveCount(0);
+          yield* play
+            .expect(HtmlLocator.role("option", { name: "Replace document with file contents" }))
+            .toHaveCount(1);
+          yield* play.fire(filterInput, "keydown", { key: "Enter" });
+          expect(chosenActions).toEqual(["keep", "insert", "replace", "replace"]);
+          yield* play.fire(filterInput, "keydown", { key: "Escape" });
+          expect(dismissedCount).toBe(1);
+        }).pipe(Effect.provide(TestHost.layer()));
       }),
   );
 });

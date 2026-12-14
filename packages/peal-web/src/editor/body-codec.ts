@@ -547,3 +547,456 @@ export const articleBodyWordCount = (body: Body): number => {
   }
   return text.split(/\s+/u).length;
 };
+
+// ---------------------------------------------------------------------------
+// Markdown (.md / .txt) -> TipTap JSON / peal-domain-blogs Body parser
+// ---------------------------------------------------------------------------
+
+const markdownFileExtensionRe = /\.(?:md|markdown|mdx|txt)$/iu;
+
+export const isMarkdownFile = (fileName: string, contentType: string): boolean => {
+  const normalizedType = (contentType.split(";").at(0) ?? "").trim().toLowerCase();
+  return (
+    normalizedType === "text/markdown" ||
+    normalizedType === "text/x-markdown" ||
+    normalizedType === "text/plain" ||
+    markdownFileExtensionRe.test(fileName.trim())
+  );
+};
+
+export const formatAttachmentBytes = (bytes: number): string => {
+  if (!Number.isFinite(bytes) || bytes <= 0) {
+    return "0 B";
+  }
+  if (bytes < 1024) {
+    return `${Math.round(bytes)} B`;
+  }
+  if (bytes < 1024 * 1024) {
+    const kb = bytes / 1024;
+    return `${kb < 10 ? kb.toFixed(1) : Math.round(kb)} KB`;
+  }
+  const mb = bytes / (1024 * 1024);
+  return `${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB`;
+};
+
+interface FrontmatterStripResult {
+  readonly title: string | null;
+  readonly body: string;
+}
+
+const stripFrontmatter = (raw: string): FrontmatterStripResult => {
+  const normalized = raw.replaceAll("\r\n", "\n").replaceAll("\r", "\n");
+  if (!normalized.startsWith("---\n")) {
+    return { title: null, body: normalized };
+  }
+  const endIdx = normalized.indexOf("\n---\n", 4);
+  const eofEnd = endIdx === -1 && normalized.endsWith("\n---") ? normalized.length - 4 : endIdx;
+  if (eofEnd === -1) {
+    return { title: null, body: normalized };
+  }
+  const header = normalized.slice(4, eofEnd);
+  const rest = normalized.slice(eofEnd + (endIdx === -1 ? 4 : 5));
+  const titleMatch = /^title\s*:\s*(.+)$/mu.exec(header);
+  const rawTitle = titleMatch?.[1]?.trim() ?? "";
+  const title = rawTitle.replace(/^["']|["']$/gu, "").trim();
+  return { title: title !== "" ? title : null, body: rest };
+};
+
+const parseInlineMarkdown = (
+  source: string,
+  inheritedMarks: ReadonlyArray<NonNullable<JSONContent["marks"]>[number]> = [],
+): Array<JSONContent> => {
+  const out: Array<JSONContent> = [];
+  const pushText = (
+    text: string,
+    extraMarks: ReadonlyArray<NonNullable<JSONContent["marks"]>[number]> = [],
+  ) => {
+    if (text.length === 0) {
+      return;
+    }
+    const combined = [...inheritedMarks, ...extraMarks];
+    out.push(
+      combined.length > 0 ? { type: "text", text, marks: combined } : { type: "text", text },
+    );
+  };
+
+  let cursor = 0;
+  let plainStart = 0;
+  const flushPlain = (end: number) => {
+    if (end > plainStart) {
+      pushText(source.slice(plainStart, end));
+    }
+  };
+
+  while (cursor < source.length) {
+    const rest = source.slice(cursor);
+
+    // Inline code: `code`
+    if (rest.startsWith("`")) {
+      const close = rest.indexOf("`", 1);
+      if (close > 1) {
+        flushPlain(cursor);
+        pushText(rest.slice(1, close), [{ type: "code" }]);
+        cursor += close + 1;
+        plainStart = cursor;
+        continue;
+      }
+    }
+
+    // Markdown image: ![alt](url) -> graceful safe link (Body image blocks require workspace MediaAssetId)
+    const imgMatch = /^!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/u.exec(rest);
+    if (imgMatch !== null) {
+      flushPlain(cursor);
+      const alt = (imgMatch[1] ?? "").trim();
+      const href = normalizeLinkHref(imgMatch[2] ?? "");
+      const label = alt !== "" ? alt : (href ?? "Image");
+      if (href !== null) {
+        pushText(label, [{ type: "link", attrs: { href } }]);
+      } else {
+        pushText(label);
+      }
+      cursor += imgMatch[0].length;
+      plainStart = cursor;
+      continue;
+    }
+
+    // Markdown link: [label](url)
+    const linkMatch = /^\[([^\]]+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/u.exec(rest);
+    if (linkMatch !== null) {
+      const href = normalizeLinkHref(linkMatch[2] ?? "");
+      flushPlain(cursor);
+      const innerLabel = linkMatch[1] ?? "";
+      if (href !== null) {
+        out.push(
+          ...parseInlineMarkdown(innerLabel, [
+            ...inheritedMarks,
+            { type: "link", attrs: { href } },
+          ]),
+        );
+      } else {
+        out.push(...parseInlineMarkdown(innerLabel, inheritedMarks));
+      }
+      cursor += linkMatch[0].length;
+      plainStart = cursor;
+      continue;
+    }
+
+    // Bold + italic: ***text*** or ___text___
+    const boldItalic = /^(?:\*\*\*([^\n*]+?)\*\*\*|___([^\n_]+?)___)/u.exec(rest);
+    if (boldItalic !== null) {
+      flushPlain(cursor);
+      const inner = boldItalic[1] ?? boldItalic[2] ?? "";
+      out.push(
+        ...parseInlineMarkdown(inner, [...inheritedMarks, { type: "bold" }, { type: "italic" }]),
+      );
+      cursor += boldItalic[0].length;
+      plainStart = cursor;
+      continue;
+    }
+
+    // Bold: **text** or __text__
+    const bold = /^(?:\*\*([^\n]+?)\*\*|__([^\n]+?)__)/u.exec(rest);
+    if (bold !== null) {
+      flushPlain(cursor);
+      const inner = bold[1] ?? bold[2] ?? "";
+      out.push(...parseInlineMarkdown(inner, [...inheritedMarks, { type: "bold" }]));
+      cursor += bold[0].length;
+      plainStart = cursor;
+      continue;
+    }
+
+    // Strikethrough: ~~text~~
+    const strike = /^~~([^\n]+?)~~/u.exec(rest);
+    if (strike !== null) {
+      flushPlain(cursor);
+      out.push(...parseInlineMarkdown(strike[1] ?? "", [...inheritedMarks, { type: "strike" }]));
+      cursor += strike[0].length;
+      plainStart = cursor;
+      continue;
+    }
+
+    // Italic: *text* or _text_ (avoid splitting snake_case words)
+    const prevChar = cursor > 0 ? (source[cursor - 1] ?? "") : "";
+    const italicStar = /^\*([^\s*][^\n*]*?)\*/u.exec(rest);
+    if (italicStar !== null) {
+      flushPlain(cursor);
+      out.push(
+        ...parseInlineMarkdown(italicStar[1] ?? "", [...inheritedMarks, { type: "italic" }]),
+      );
+      cursor += italicStar[0].length;
+      plainStart = cursor;
+      continue;
+    }
+    if (!/\w/u.test(prevChar)) {
+      const italicUnder = /^_([^\s_][^\n_]*?)_(?!\w)/u.exec(rest);
+      if (italicUnder !== null) {
+        flushPlain(cursor);
+        out.push(
+          ...parseInlineMarkdown(italicUnder[1] ?? "", [...inheritedMarks, { type: "italic" }]),
+        );
+        cursor += italicUnder[0].length;
+        plainStart = cursor;
+        continue;
+      }
+    }
+
+    cursor += 1;
+  }
+
+  flushPlain(source.length);
+  return out;
+};
+
+const markdownParagraphOfLines = (lines: ReadonlyArray<string>): JSONContent => {
+  const content: Array<JSONContent> = [];
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i] ?? "";
+    if (line.length > 0) {
+      content.push(...parseInlineMarkdown(line));
+    }
+    if (i < lines.length - 1) {
+      content.push({ type: "hardBreak" });
+    }
+  }
+  return content.length === 0 ? { type: "paragraph" } : { type: "paragraph", content };
+};
+
+const parseMarkdownListMarker = (
+  line: string,
+): {
+  readonly indent: number;
+  readonly kind: "bullet" | "ordered";
+  readonly start: number;
+  readonly text: string;
+} | null => {
+  const indentMatch = /^([ \t]*)/u.exec(line);
+  const rawIndent = indentMatch?.[1] ?? "";
+  const indent = rawIndent.replaceAll("\t", "  ").length;
+  const rest = line.slice(rawIndent.length);
+  const bullet = /^[-*+]\s+(.*)$/u.exec(rest);
+  if (bullet !== null) {
+    return { indent, kind: "bullet", start: 1, text: bullet[1] ?? "" };
+  }
+  const ordered = /^(\d{1,6})\.\s+(.*)$/u.exec(rest);
+  if (ordered !== null) {
+    const num = Number(ordered[1]);
+    if (Number.isSafeInteger(num)) {
+      return { indent, kind: "ordered", start: num, text: ordered[2] ?? "" };
+    }
+  }
+  return null;
+};
+
+interface MarkdownBlocksResult {
+  readonly blocks: Array<JSONContent>;
+  readonly h1Title: string | null;
+}
+
+const parseMarkdownBlocks = (
+  lines: ReadonlyArray<string>,
+  startIndex: number,
+  extractLeadingH1: boolean,
+): MarkdownBlocksResult => {
+  const blocks: Array<JSONContent> = [];
+  let h1Title: string | null = null;
+  let i = startIndex;
+
+  const isBlockBoundary = (line: string): boolean => {
+    const trimmed = line.trim();
+    return (
+      trimmed === "" ||
+      /^(?:```|~~~)/u.test(trimmed) ||
+      /^#{1,6}\s+/u.test(trimmed) ||
+      /^(?:---+|\*\*\*+|___+)$/u.test(trimmed) ||
+      /^>\s?/u.test(trimmed) ||
+      parseMarkdownListMarker(line) !== null
+    );
+  };
+
+  while (i < lines.length) {
+    const line = lines[i] ?? "";
+    const trimmed = line.trim();
+
+    if (trimmed === "") {
+      i += 1;
+      continue;
+    }
+
+    // Fenced code block
+    const fence = /^(```+|~~~+)/u.exec(trimmed);
+    if (fence !== null) {
+      const marker = fence[1] ?? "```";
+      const codeLines: Array<string> = [];
+      i += 1;
+      while (i < lines.length) {
+        const candidate = lines[i] ?? "";
+        if (candidate.trim().startsWith(marker)) {
+          i += 1;
+          break;
+        }
+        codeLines.push(candidate);
+        i += 1;
+      }
+      const codeText = codeLines.join("\n");
+      blocks.push(
+        codeText.length > 0
+          ? { type: "codeBlock", content: [{ type: "text", text: codeText }] }
+          : { type: "codeBlock" },
+      );
+      continue;
+    }
+
+    // Horizontal rule
+    if (/^(?:---+|\*\*\*+|___+)$/u.test(trimmed)) {
+      blocks.push({ type: "horizontalRule" });
+      i += 1;
+      continue;
+    }
+
+    // ATX Heading (# to ######)
+    const heading = /^(#{1,6})\s+(.+?)\s*#*$/u.exec(trimmed);
+    if (heading !== null) {
+      const depth = heading[1]?.length ?? 2;
+      const headingText = heading[2] ?? "";
+      if (depth === 1 && extractLeadingH1 && h1Title === null && blocks.length === 0) {
+        h1Title = headingText.trim();
+        i += 1;
+        continue;
+      }
+      let clamped: 2 | 3 | 4 = 2;
+      if (depth >= 4) {
+        clamped = 4;
+      } else if (depth === 3) {
+        clamped = 3;
+      }
+      const content = parseInlineMarkdown(headingText);
+      blocks.push(
+        content.length > 0
+          ? { type: "heading", attrs: { level: clamped }, content }
+          : { type: "heading", attrs: { level: clamped } },
+      );
+      i += 1;
+      continue;
+    }
+
+    // Blockquote
+    if (/^>\s?/u.test(trimmed)) {
+      const quoteLines: Array<string> = [];
+      while (i < lines.length) {
+        const qLine = lines[i] ?? "";
+        const qTrimmed = qLine.trim();
+        if (!/^>\s?/u.test(qTrimmed)) {
+          break;
+        }
+        quoteLines.push(qTrimmed.replace(/^>\s?/u, ""));
+        i += 1;
+      }
+      const inner = parseMarkdownBlocks(quoteLines, 0, false).blocks;
+      blocks.push({
+        type: "blockquote",
+        content: inner.length > 0 ? inner : [{ type: "paragraph" }],
+      });
+      continue;
+    }
+
+    // Bullet / ordered list
+    const listMarker = parseMarkdownListMarker(line);
+    if (listMarker !== null) {
+      const kind = listMarker.kind;
+      const baseIndent = listMarker.indent;
+      const startNum = listMarker.start;
+      const items: Array<JSONContent> = [];
+      while (i < lines.length) {
+        const current = lines[i] ?? "";
+        const marker = parseMarkdownListMarker(current);
+        if (marker === null || marker.kind !== kind || marker.indent < baseIndent) {
+          break;
+        }
+        if (marker.indent > baseIndent && items.length > 0) {
+          const nestedLines: Array<string> = [];
+          while (i < lines.length) {
+            const sub = lines[i] ?? "";
+            const subMarker = parseMarkdownListMarker(sub);
+            if (subMarker === null || subMarker.indent <= baseIndent) {
+              break;
+            }
+            nestedLines.push(sub.slice(Math.min(sub.length, baseIndent + 2)));
+            i += 1;
+          }
+          const nested = parseMarkdownBlocks(nestedLines, 0, false).blocks;
+          const prevItem = items[items.length - 1];
+          if (prevItem !== undefined && nested.length > 0) {
+            prevItem.content = [...(prevItem.content ?? []), ...nested];
+          }
+          continue;
+        }
+        const itemContent = parseInlineMarkdown(marker.text);
+        items.push({
+          type: "listItem",
+          content: [
+            itemContent.length > 0
+              ? { type: "paragraph", content: itemContent }
+              : { type: "paragraph" },
+          ],
+        });
+        i += 1;
+      }
+      if (kind === "bullet") {
+        blocks.push({ type: "bulletList", content: items });
+      } else if (startNum === 1) {
+        blocks.push({ type: "orderedList", content: items });
+      } else {
+        blocks.push({ type: "orderedList", attrs: { start: startNum }, content: items });
+      }
+      continue;
+    }
+
+    // Paragraph (coalesce consecutive non-boundary lines)
+    const paraLines: Array<string> = [line];
+    i += 1;
+    while (i < lines.length) {
+      const next = lines[i] ?? "";
+      if (isBlockBoundary(next)) {
+        break;
+      }
+      paraLines.push(next);
+      i += 1;
+    }
+    blocks.push(markdownParagraphOfLines(paraLines));
+  }
+
+  return { blocks, h1Title };
+};
+
+export interface ParsedMarkdownDocument {
+  readonly title: string | null;
+  readonly body: Body;
+  readonly tiptapDoc: JSONContent;
+}
+
+/**
+ * Parses a Markdown (`.md` / `.txt`) document into a strictly allow-listed
+ * `peal-domain-blogs/Article/Body` and TipTap JSON document. When
+ * `extractTitle` is true (used for "Replace document with file contents"),
+ * frontmatter `title:` or a leading `# Heading` is extracted as the article
+ * title instead of duplicating it inside the body.
+ */
+export const parseMarkdownDocument = (
+  markdown: string,
+  options: { readonly extractTitle?: boolean | undefined } = {},
+): ParsedMarkdownDocument => {
+  const { title: fmTitle, body: withoutFm } = stripFrontmatter(markdown);
+  const lines = withoutFm.split("\n");
+  const extractH1 = options.extractTitle === true && fmTitle === null;
+  const { blocks, h1Title } = parseMarkdownBlocks(lines, 0, extractH1);
+  const rawDoc: JSONContent = {
+    type: "doc",
+    content: blocks.length > 0 ? blocks : [{ type: "paragraph" }],
+  };
+  const body = tiptapDocToArticleBody(rawDoc);
+  return {
+    title: options.extractTitle === true ? (fmTitle ?? h1Title) : null,
+    body,
+    tiptapDoc: articleBodyToTiptapDoc(body),
+  };
+};

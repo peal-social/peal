@@ -115,6 +115,9 @@ export const releasePendingUploadFile = (handle: string | null): void => {
 
 export const hasPendingUploadFile = (handle: string): boolean => pendingUploadFiles.has(handle);
 
+export const getPendingUploadFile = (handle: string): File | undefined =>
+  pendingUploadFiles.get(handle);
+
 export const TranscriptMessageSchema = Schema.Union([
   Schema.Struct({
     role: Schema.Literal("person"),
