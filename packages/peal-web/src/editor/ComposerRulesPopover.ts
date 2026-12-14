@@ -1,7 +1,7 @@
 import * as Schema from "effect/Schema";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { AlertCircle, Check } from "lucide";
+import { AlertCircle, Check, ShieldCheck } from "lucide";
 import { Platform } from "peal-domain-social-accounts/Platform";
 import { PlatformLogo } from "#lib/brand-logos";
 import { cn } from "#lib/cn";
@@ -25,6 +25,8 @@ const ComposerRulesPopoverProps = Schema.Struct({
   open: Schema.Boolean,
   triggerPlatform: Schema.NullOr(Platform),
   triggerText: Schema.String,
+  triggerVariant: Schema.optionalKey(Schema.Literals(["pill", "icon"])),
+  side: Schema.optionalKey(Schema.Literals(["top", "bottom"])),
   status: RuleStatusSchema,
   heading: Schema.String,
   items: Schema.Array(ComposerRuleItemSchema),
@@ -78,11 +80,22 @@ export const ComposerRulesPopover = Html.component({
       statusDotClass = "bg-warning-text";
     }
 
+    const isIconVariant = h.props.triggerVariant === "icon";
+    let iconTriggerTone =
+      "border-transparent bg-transparent text-ink-tertiary hover:bg-surface-active hover:text-ink-primary";
+    if (h.props.status === "error") {
+      iconTriggerTone =
+        "border-danger-text/45 bg-danger-soft/75 text-danger-text hover:bg-danger-soft";
+    } else if (h.props.status === "warning") {
+      iconTriggerTone =
+        "border-warning-text/40 bg-warning-soft/70 text-warning-text hover:bg-warning-soft";
+    }
+
     return Popover(h, {
       key: "composer-rules-popover",
       props: {
         open: h.props.open,
-        side: "top",
+        side: h.props.side ?? "top",
         align: "end",
         sideOffset: 6,
       },
@@ -93,35 +106,61 @@ export const ComposerRulesPopover = Html.component({
       },
       view: (popover) =>
         h.div.class("inline-flex").children(
-          popover
-            .trigger({
-              element: h.button
-                .attrs({
-                  type: "button",
-                  "aria-label": t("composer.rules.label"),
+          isIconVariant
+            ? popover
+                .trigger({
+                  element: h.button
+                    .attrs({
+                      type: "button",
+                      "aria-label": t("composer.rules.label"),
+                      title: h.props.heading,
+                    })
+                    .class(
+                      cn(
+                        "relative inline-flex h-6 cursor-pointer items-center justify-center gap-1 rounded-full " +
+                          "border-[0.5px] text-[11px] font-medium whitespace-nowrap tabular-nums " +
+                          "transition-[background-color,border-color,color] duration-120",
+                        issueCount > 0 ? "px-1.5" : "w-6 px-0",
+                        iconTriggerTone,
+                        h.props.open && "border-brand/60",
+                      ),
+                    ),
                 })
-                .class(
-                  cn(
-                    "inline-flex h-6 cursor-pointer items-center gap-1.5 rounded-full border-[0.5px] " +
-                      "px-2 text-[11.5px] leading-[1.35] font-medium whitespace-nowrap tabular-nums " +
-                      "transition-[background-color,border-color,color] duration-120",
-                    triggerTone,
-                    h.props.open && "border-brand/60",
-                  ),
+                .children(
+                  icon(h, issueCount > 0 ? AlertCircle : ShieldCheck, {
+                    class: "size-3.5 shrink-0",
+                  }),
+                  issueCount > 0 && h.span.class("leading-none").children(String(issueCount)),
+                )
+            : popover
+                .trigger({
+                  element: h.button
+                    .attrs({
+                      type: "button",
+                      "aria-label": t("composer.rules.label"),
+                    })
+                    .class(
+                      cn(
+                        "inline-flex h-6 cursor-pointer items-center gap-1.5 rounded-full border-[0.5px] " +
+                          "px-2 text-[11.5px] leading-[1.35] font-medium whitespace-nowrap tabular-nums " +
+                          "transition-[background-color,border-color,color] duration-120",
+                        triggerTone,
+                        h.props.open && "border-brand/60",
+                      ),
+                    ),
+                })
+                .children(
+                  h.props.triggerPlatform !== null
+                    ? PlatformLogo(h, h.props.triggerPlatform, { class: "size-3 shrink-0" })
+                    : h.span
+                        .attr("aria-hidden", "true")
+                        .class(cn("size-1.5 shrink-0 rounded-full", statusDotClass)),
+                  h.span.class("leading-[1.35]").children(h.props.triggerText),
+                  issueCount > 0 &&
+                    h.span
+                      .attr("aria-hidden", "true")
+                      .class(cn("size-1.5 shrink-0 rounded-full", statusDotClass)),
                 ),
-            })
-            .children(
-              h.props.triggerPlatform !== null
-                ? PlatformLogo(h, h.props.triggerPlatform, { class: "size-3 shrink-0" })
-                : h.span
-                    .attr("aria-hidden", "true")
-                    .class(cn("size-1.5 shrink-0 rounded-full", statusDotClass)),
-              h.span.class("leading-[1.35]").children(h.props.triggerText),
-              issueCount > 0 &&
-                h.span
-                  .attr("aria-hidden", "true")
-                  .class(cn("size-1.5 shrink-0 rounded-full", statusDotClass)),
-            ),
 
           popover.mounted &&
             PopoverPortal(h, popover)?.children(

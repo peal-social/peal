@@ -3,6 +3,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import { Router, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
@@ -399,10 +400,13 @@ describe("RichComposerEditor (lazy TipTap) & live Drafts route", () => {
           // Empty submit triggers validation alert
           yield* play.click(HtmlLocator.role("button", { name: "Save draft" }));
           yield* play.expect(HtmlLocator.role("alert")).toHaveCount(1);
-          // Typing valid text and saving submits CreatePost cleanly
+          // Typing valid text and saving submits CreatePost cleanly and opens fullscreen PostDocumentEditor
           yield* play.type(HtmlLocator.label("Post copy"), "Fresh draft from Drafts view");
           yield* play.click(HtmlLocator.role("button", { name: "Save draft" }));
           expect(createdBody).toBe("Fresh draft from Drafts view");
+          yield* play.expect(HtmlLocator.role("button", { name: "Posts" })).toHaveCount(1);
+          // Returning to Posts preserves Drafts tab with the new draft listed
+          yield* play.click(HtmlLocator.role("button", { name: "Posts" }));
           yield* play
             .expect(HtmlLocator.role("button", { name: "Drafts" }))
             .toHaveAttribute("aria-pressed", "true");
@@ -790,6 +794,149 @@ describe("RichComposerEditor (lazy TipTap) & live Drafts route", () => {
           yield* play.expect(HtmlLocator.role("button", { name: "Remove media" })).toHaveCount(1);
           yield* play.click(HtmlLocator.role("button", { name: "Save draft" }));
           expect(submittedMedia).toEqual([[assetId]]);
+          // Creating a post opens fullscreen PostDocumentEditor directly
+          yield* play.expect(HtmlLocator.role("button", { name: "Posts" })).toHaveCount(1);
+        }).pipe(
+          Effect.provide([
+            TestHost.layer(),
+            Router.memory({ routes: AppRoute, url: "/studio/posts" }),
+            makeSignedInAuthLayer(),
+            domainsLayer,
+          ]),
+        );
+      }),
+  );
+
+  it.effect(
+    "edits an existing draft post in fullscreen PostDocumentEditor (copy + media) and submits PublishingUI.EditPost",
+    () =>
+      Effect.gen(function* () {
+        const wsId = Schema.decodeSync(WorkspaceId)("ws-edit-draft");
+        const postId = Schema.decodeSync(PostId)("post-edit-1");
+        const assetId = Schema.decodeSync(MediaAssetId)("asset-edit-01");
+        const when = DateTime.makeUnsafe("2026-12-10T10:00:00Z");
+        const studio: Belonging = {
+          workspaceId: wsId,
+          name: "North Studio",
+          slug: Schema.decodeSync(Slug)("studio"),
+          role: "owner",
+          twoStepRequired: false,
+        };
+        const editedPayloads: Array<{
+          readonly text: string;
+          readonly media: ReadonlyArray<MediaAssetId>;
+        }> = [];
+        const domainsLayer = makeTestWorkspaceDomainsLayer({
+          accessClient: {
+            Workspaces: () => Effect.succeed({ workspaces: [studio] }),
+            BySlug: () => Effect.succeed(studio),
+          },
+          publishingClient: {
+            List: () =>
+              Effect.succeed({
+                entries: [
+                  {
+                    postId,
+                    workspaceId: wsId,
+                    status: "draft",
+                    result: null,
+                    scheduledAt: null,
+                    createdAt: when,
+                    socialAccountIds: [],
+                    tagIds: [],
+                    queueId: null,
+                    firstLine: "Original draft copy",
+                  },
+                ],
+                cursor: null,
+              }),
+            Details: {
+              snapshot: () =>
+                Effect.succeed({
+                  state: {
+                    _tag: "Created" as const,
+                    workspaceId: wsId,
+                    revision: 1,
+                    status: { _tag: "Draft" as const },
+                    content: {
+                      parts: [{ text: "Original draft copy", media: [], delaySeconds: 0 }],
+                    },
+                    targets: [],
+                    tagIds: [],
+                    queueId: null,
+                  },
+                  cursor: 1,
+                }),
+              watch: () => Stream.never,
+            },
+            EditPost: (input: {
+              readonly postId: PostId;
+              readonly content: {
+                readonly parts: ReadonlyArray<{
+                  readonly text: string;
+                  readonly media: ReadonlyArray<MediaAssetId>;
+                }>;
+              };
+            }) => {
+              const part = input.content.parts[0];
+              editedPayloads.push({
+                text: part?.text ?? "",
+                media: part?.media ?? [],
+              });
+              return Effect.succeed({
+                commandId: "cmd-edit-draft-post",
+                reply: undefined,
+                receipt: { stream: `Post/${input.postId}`, version: 2 },
+                commits: [{ stream: `Post/${input.postId}`, version: 2 }],
+              });
+            },
+          },
+          mediaClient: {
+            List: () =>
+              Effect.succeed({
+                entries: [
+                  {
+                    assetId,
+                    workspaceId: wsId,
+                    contentType: Schema.decodeSync(ContentType)("image/png"),
+                    byteSize: 2048,
+                    status: "ready",
+                    aiGenerated: false,
+                    createdAt: when,
+                  },
+                ],
+                cursor: null,
+              }),
+            Download: () =>
+              Effect.succeed({
+                assetId,
+                contentType: Schema.decodeSync(ContentType)("image/png"),
+                download: {
+                  method: "GET" as const,
+                  url: "https://cdn.example.com/asset-edit-01.png",
+                  headers: {},
+                  expiresAt: DateTime.makeUnsafe("2026-12-20T10:00:00Z"),
+                },
+              }),
+          },
+        });
+
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
+
+          // Clicking the draft row opens fullscreen PostDocumentEditor directly
+          yield* play.click(HtmlLocator.role("button", { name: /Original draft copy/u }));
+          yield* play.expect(HtmlLocator.role("button", { name: "Posts" })).toHaveCount(1);
+
+          // Edit post copy, attach workspace media, and save draft
+          yield* play.type(HtmlLocator.label("Post copy"), "Updated draft copy with media");
+          yield* play.click(HtmlLocator.role("button", { name: "Attach media" }));
+          yield* play.click(HtmlLocator.role("button", { name: "ASSET-ED" }));
+          yield* play.click(HtmlLocator.role("button", { name: "Save draft" }));
+
+          expect(editedPayloads).toEqual([
+            { text: "Updated draft copy with media", media: [assetId] },
+          ]);
         }).pipe(
           Effect.provide([
             TestHost.layer(),

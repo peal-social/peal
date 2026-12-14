@@ -446,7 +446,7 @@ describe("peal-web WorkspaceGate and live PostsScreen", () => {
           yield* play.press("Escape");
           yield* play.expect(selRegion).toHaveCount(0);
 
-          // 3. Clicking a row opens SplitInspector showing full PublishingUI.Details body + Approve action
+          // 3. Clicking a row opens fullscreen PostDocumentEditor showing full PublishingUI.Details body + Approve action
           yield* play.click(
             HtmlLocator.role("button", { name: /Autumn product drop announcement/u }),
           );
@@ -458,6 +458,8 @@ describe("peal-web WorkspaceGate and live PostsScreen", () => {
             )
             .toHaveCount(1);
           yield* play.expect(HtmlLocator.role("button", { name: "Approve post" })).toHaveCount(1);
+          // Back to Posts list via breadcrumb
+          yield* play.click(HtmlLocator.role("button", { name: "Posts" }));
 
           // 3b. Toggle Insights reuses the exact same SplitInspector shell (complementary aside, expand action, shared Close details)
           yield* play.click(HtmlLocator.role("button", { name: "Toggle Insights" }));
@@ -506,8 +508,10 @@ describe("peal-web WorkspaceGate and live PostsScreen", () => {
           expect(createPostCalls).toBe(1);
           expect(schedulePostCalls).toBe(1);
 
-          // Retrying SchedulePost reuses the same createdPostId and closes the dialog
+          // Retrying SchedulePost reuses the same createdPostId, closes the dialog, and opens fullscreen PostDocumentEditor
           yield* play.click(HtmlLocator.role("button", { name: "Schedule post" }));
+          yield* play.expect(HtmlLocator.role("button", { name: "Posts" })).toHaveCount(1);
+          yield* play.click(HtmlLocator.role("button", { name: "Posts" }));
           yield* play
             .expect(HtmlLocator.role("button", { name: /Scheduled product launch post/u }))
             .toHaveCount(1);
@@ -640,7 +644,8 @@ describe("peal-web WorkspaceGate and live PostsScreen", () => {
         yield* Effect.gen(function* () {
           const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
 
-          yield* play.click(HtmlLocator.role("button", { name: /Optimistic approval test post/u }));
+          // Open simplified SplitInspector via Details button so optimistic mutation + Dismiss error banner run in PostInspectorPanel
+          yield* play.click(HtmlLocator.role("button", { name: "Details" }));
           yield* play.expect(HtmlLocator.role("button", { name: "Approve post" })).toHaveCount(1);
 
           // Click Approve -> optimistic patch immediately switches status from Needs approval to Scheduled
@@ -991,7 +996,8 @@ describe("peal-web WorkspaceGate and live PostsScreen", () => {
           expect(editedTexts).toEqual(["Updated draft text"]);
           expect(scheduleCalls).toBe(2);
 
-          // Attempt B: CreatePost -> ScheduleInPast -> toggle schedule OFF -> Save draft closes without duplicate CreatePost
+          // Attempt B: return from fullscreen studio via Escape, then CreatePost -> ScheduleInPast -> toggle schedule OFF -> Save draft closes without duplicate CreatePost
+          yield* play.press("Escape");
           yield* play.press("c");
           yield* play.type(HtmlLocator.label("Post copy"), "Keep as draft instead");
           yield* play.click(HtmlLocator.role("button", { name: "Channels" }));
@@ -1177,9 +1183,10 @@ describe("peal-web WorkspaceGate and live PostsScreen", () => {
           yield* play.click(HtmlLocator.role("button", { name: "Toggle Draft group" }));
           yield* play.expect(Locator.text("1 selected")).toHaveCount(0);
 
-          // 4. Inspecting a post whose Details rejects with real PostNotFound renders deleted state cleanly
+          // 4. Opening a post whose Details rejects with real PostNotFound renders deleted state cleanly
           yield* play.click(HtmlLocator.role("button", { name: /Instagram draft item/u }));
           yield* play.expect(Locator.text("This post is no longer available.")).toHaveCount(1);
+          yield* play.click(HtmlLocator.role("button", { name: "Posts" }));
 
           // 4b. Failed finished post exposes exactly one non-color "Failed" status badge (no duplicate sr-only text)
           yield* play
@@ -1192,7 +1199,6 @@ describe("peal-web WorkspaceGate and live PostsScreen", () => {
             .toHaveCount(1);
 
           // 4c. Adding a status filter after a channel filter preserves still-visible selection (order-preserving URL sync)
-          yield* play.click(HtmlLocator.role("button", { name: "Close details" }));
           yield* play.click(HtmlLocator.role("checkbox", { name: "Select Instagram draft item" }));
           yield* play.expect(Locator.text("1 selected")).toHaveCount(1);
           yield* play.click(HtmlLocator.role("button", { name: "Filter" }));
@@ -1206,14 +1212,14 @@ describe("peal-web WorkspaceGate and live PostsScreen", () => {
           yield* play.click(HtmlLocator.role("button", { name: "Clear selection" }));
           yield* play.click(HtmlLocator.role("button", { name: "Clear" }));
 
-          // 5. Inspecting a post whose Details is Draft never shows stale preview Scheduled timestamp inside the inspector
+          // 5. Opening a post whose Details is Draft never shows stale preview Scheduled timestamp inside the Properties rail
           yield* play.click(HtmlLocator.role("button", { name: /LinkedIn scheduled item/u }));
           yield* play
             .expect(Locator.inside(HtmlLocator.role("complementary"), Locator.text("Scheduled")))
             .toHaveCount(0);
-          yield* play.click(HtmlLocator.role("button", { name: "Close details" }));
+          yield* play.click(HtmlLocator.role("button", { name: "Posts" }));
 
-          // 6. Board layout renders Load more posts and sets aria-current="true" on active card
+          // 6. Board layout renders Load more posts and opens card cleanly into fullscreen studio
           yield* play.click(HtmlLocator.role("button", { name: "Display" }));
           yield* play.click(HtmlLocator.role("tab", { name: "Board" }));
           yield* play.click(HtmlLocator.role("button", { name: "Load more posts" }));
@@ -1221,11 +1227,14 @@ describe("peal-web WorkspaceGate and live PostsScreen", () => {
             .expect(HtmlLocator.role("button", { name: /Board page two draft/u }))
             .toHaveCount(1);
           yield* play.click(HtmlLocator.role("button", { name: /Board page two draft/u }));
+          yield* play.expect(HtmlLocator.role("button", { name: "Posts" })).toHaveCount(1);
+          yield* play.click(HtmlLocator.role("button", { name: "Posts" }));
           yield* play
             .expect(HtmlLocator.role("button", { name: /Board page two draft/u }))
             .toHaveAttribute("aria-current", "true");
 
           // 7. Deleting a post directly from PostInspectorPanel completes DeletePost even though optimistic removal closes/unmounts the panel
+          yield* play.click(HtmlLocator.role("button", { name: "Details" }));
           yield* play.click(
             Locator.inside(
               HtmlLocator.role("complementary"),

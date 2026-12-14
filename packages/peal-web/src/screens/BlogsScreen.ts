@@ -523,7 +523,16 @@ export const BlogsScreen = Html.component({
     ToggledGroup: ($, { groupId }) =>
       $.evolve({ collapsedGroups: [...toggleArrayValue($.model.collapsedGroups, groupId)] }),
 
-    ActivatedRow: ($, { id }) => $.evolve({ activeId: id, inspectorOpen: true }),
+    ActivatedRow: ($, { id }) => {
+      const decoded = Schema.decodeOption(ArticleId)(id);
+      return $.evolve({
+        activeId: id,
+        documentArticleId: Option.isSome(decoded) ? decoded.value : $.model.documentArticleId,
+        inspectorOpen: false,
+        filterOpen: false,
+        displayOpen: false,
+      });
+    },
 
     SteppedRow: ($, { delta }) => {
       const allItems = Option.getOrUndefined(AsyncResult.value($.queries.articles))?.items ?? [];
@@ -597,7 +606,22 @@ export const BlogsScreen = Html.component({
 
     OpenedDetails: ($) => ($.model.activeId === null ? $.model : $.evolve({ inspectorOpen: true })),
 
-    ToggledInspector: ($) => $.evolve({ inspectorOpen: !$.model.inspectorOpen }),
+    ToggledInspector: ($) => {
+      if ($.model.inspectorOpen) {
+        return $.evolve({ inspectorOpen: false });
+      }
+      if ($.model.activeId !== null) {
+        return $.evolve({ inspectorOpen: true });
+      }
+      const allItems = Option.getOrUndefined(AsyncResult.value($.queries.articles))?.items ?? [];
+      const rosterSnap = Option.getOrUndefined(AsyncResult.value($.queries.roster));
+      const roster =
+        rosterSnap === undefined
+          ? {}
+          : Option.getOrElse(rosterSnap.state, () => ({ accounts: {} })).accounts;
+      const visibleIds = computeVisibleIds(allItems, roster, $.model);
+      return $.evolve({ inspectorOpen: true, activeId: visibleIds[0] ?? null });
+    },
 
     ClosedInspector: ($) => $.evolve({ inspectorOpen: false }),
 
@@ -625,7 +649,8 @@ export const BlogsScreen = Html.component({
       $.evolve({
         newArticleOpen: false,
         activeId: articleId,
-        inspectorOpen: true,
+        documentArticleId: articleId,
+        inspectorOpen: false,
       }),
 
     DeletedArticleFromInspector: ($, { articleId }) =>
@@ -748,6 +773,9 @@ export const BlogsScreen = Html.component({
     OpenedPalette: ($) => $.send(ShellUiProvider, ShellUiMessage.OpenPalette()),
 
     HandledEscape: ($) => {
+      if ($.model.documentArticleId !== null) {
+        return $.evolve({ documentArticleId: null });
+      }
       if ($.model.selectedIds.length > 0) {
         return $.evolve({ selectedIds: [] });
       }

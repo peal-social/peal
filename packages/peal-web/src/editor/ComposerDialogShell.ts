@@ -54,7 +54,7 @@ export const ComposerDialogShell = Html.component({
   model: Schema.Null,
   message: ComposerDialogShellMsg,
   events: ComposerDialogShellEvents,
-  slots: ["headerExtra", "body", "properties", "actions"],
+  slots: ["headerExtra", "headerRightExtra", "body", "properties", "actions"],
 }).make({
   init: () => null,
   update: {
@@ -118,6 +118,7 @@ export const ComposerDialogShell = Html.component({
                     h.slots.headerExtra,
                   ),
                   h.div.class("flex shrink-0 items-center gap-1").children(
+                    h.slots.headerRightExtra,
                     Button(h, {
                       variant: "pill-ghost",
                       size: "icon-xs",

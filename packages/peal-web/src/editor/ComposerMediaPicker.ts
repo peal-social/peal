@@ -6,7 +6,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { Command, Subscription, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Check, Film, Image as ImageIcon, LoaderCircle, Upload, X } from "lucide";
+import { Check, Film, Image as ImageIcon, LoaderCircle, Paperclip, Upload, X } from "lucide";
 import { kindOf } from "peal-domain-media/Asset/Format";
 import { UploadTarget } from "peal-domain-media/Asset/Target.query";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
@@ -232,6 +232,7 @@ const ComposerMediaPickerProps = Schema.Struct({
   open: Schema.Boolean,
   workspaceId: WorkspaceId,
   mode: Schema.Literals(["multi", "single"]),
+  triggerVariant: Schema.optionalKey(Schema.Literals(["pill", "icon"])),
   selectedIds: Schema.Array(MediaAssetId),
   disabled: Schema.optionalKey(Schema.Boolean),
 });
@@ -487,12 +488,20 @@ export const ComposerMediaPicker = Html.component({
         ? "image/jpeg,image/png,image/gif,image/webp"
         : "image/jpeg,image/png,image/gif,image/webp,video/mp4,video/quicktime";
 
+    const isIconTrigger = h.props.triggerVariant === "icon";
+    const ariaLabel =
+      h.props.mode === "single" ? t("composer.media.coverLabel") : t("composer.media.label");
+    let triggerGlyph = isIconTrigger ? Paperclip : ImageIcon;
+    if (uploading) {
+      triggerGlyph = LoaderCircle;
+    }
+
     return Popover(h, {
       key: `composer-media-picker-${h.props.mode}`,
       props: {
         open: h.props.open,
         side: "bottom",
-        align: "start",
+        align: isIconTrigger ? "end" : "start",
         sideOffset: 6,
       },
       onEmit: {
@@ -513,40 +522,69 @@ export const ComposerMediaPicker = Html.component({
               },
             }),
 
-          popover
-            .trigger({
-              element: h.button
-                .attrs({
-                  type: "button",
-                  "aria-label":
-                    h.props.mode === "single"
-                      ? t("composer.media.coverLabel")
-                      : t("composer.media.label"),
-                  disabled: h.props.disabled === true ? "" : undefined,
+          isIconTrigger
+            ? popover
+                .trigger({
+                  element: h.button
+                    .attrs({
+                      type: "button",
+                      "aria-label": ariaLabel,
+                      title: ariaLabel,
+                      disabled: h.props.disabled === true ? "" : undefined,
+                    })
+                    .class(
+                      cn(
+                        "relative inline-flex h-6 cursor-pointer items-center justify-center gap-1 rounded-full " +
+                          "border-[0.5px] border-transparent text-[11px] font-medium whitespace-nowrap tabular-nums " +
+                          "transition-[background-color,border-color,color] duration-120 " +
+                          "disabled:cursor-not-allowed disabled:opacity-45",
+                        hasSelection
+                          ? "bg-surface-overlay-control text-ink-primary hover:bg-surface-overlay-active px-1.5"
+                          : "text-ink-tertiary hover:bg-surface-overlay-active hover:text-ink-primary w-6 bg-transparent px-0",
+                        h.props.open &&
+                          "border-brand/60 bg-surface-overlay-active text-ink-primary",
+                      ),
+                    ),
                 })
-                .class(
-                  cn(
-                    "inline-flex h-6 cursor-pointer items-center gap-1.5 rounded-full " +
-                      "border-[0.5px] px-2 text-[12px] leading-[1.35] font-medium whitespace-nowrap " +
-                      "transition-[background-color,border-color,color] duration-120 " +
-                      "disabled:cursor-not-allowed disabled:opacity-45",
-                    hasSelection
-                      ? "border-hairline bg-surface-overlay-control text-ink-primary hover:bg-surface-overlay-active"
-                      : "border-hairline bg-surface-overlay-control text-ink-secondary hover:bg-surface-overlay-active hover:text-ink-primary",
-                    h.props.open && "border-brand/60 bg-surface-overlay-active text-ink-primary",
-                  ),
+                .children(
+                  icon(h, triggerGlyph, {
+                    class: cn("size-3.5 shrink-0", uploading && "text-brand animate-spin"),
+                  }),
+                  hasSelection &&
+                    h.span.class("leading-none").children(String(h.props.selectedIds.length)),
+                )
+            : popover
+                .trigger({
+                  element: h.button
+                    .attrs({
+                      type: "button",
+                      "aria-label": ariaLabel,
+                      disabled: h.props.disabled === true ? "" : undefined,
+                    })
+                    .class(
+                      cn(
+                        "inline-flex h-6 cursor-pointer items-center gap-1.5 rounded-full " +
+                          "border-[0.5px] px-2 text-[12px] leading-[1.35] font-medium whitespace-nowrap " +
+                          "transition-[background-color,border-color,color] duration-120 " +
+                          "disabled:cursor-not-allowed disabled:opacity-45",
+                        hasSelection
+                          ? "border-hairline bg-surface-overlay-control text-ink-primary hover:bg-surface-overlay-active"
+                          : "border-hairline bg-surface-overlay-control text-ink-secondary hover:bg-surface-overlay-active hover:text-ink-primary",
+                        h.props.open &&
+                          "border-brand/60 bg-surface-overlay-active text-ink-primary",
+                      ),
+                    ),
+                })
+                .children(
+                  icon(h, triggerGlyph, {
+                    class: cn(
+                      "size-3 shrink-0",
+                      uploading && "text-brand animate-spin",
+                      !uploading && (hasSelection ? "text-ink-primary" : "text-ink-tertiary"),
+                    ),
+                  }),
+                  h.span.class("leading-[1.35]").children(triggerLabel),
                 ),
-            })
-            .children(
-              icon(h, uploading ? LoaderCircle : ImageIcon, {
-                class: cn(
-                  "size-3 shrink-0",
-                  uploading && "text-brand animate-spin",
-                  !uploading && (hasSelection ? "text-ink-primary" : "text-ink-tertiary"),
-                ),
-              }),
-              h.span.class("leading-[1.35]").children(triggerLabel),
-            ),
 
           popover.mounted &&
             PopoverPortal(h, popover)?.children(
@@ -690,13 +728,15 @@ export const ComposerMediaStrip = <Msg>(
   h: Html.H<Msg>,
   options: {
     readonly assetIds: ReadonlyArray<MediaAssetId>;
-    readonly onRemove: (assetId: MediaAssetId) => Msg;
+    readonly onRemove?: ((assetId: MediaAssetId) => Msg) | undefined;
     readonly coverMode?: boolean | undefined;
+    readonly readOnly?: boolean | undefined;
   },
 ) => {
   if (options.assetIds.length === 0) {
     return undefined;
   }
+  const canRemove = options.readOnly !== true && options.onRemove !== undefined;
   return h.div.class("flex flex-wrap items-center gap-2 pt-1").children(
     ...options.assetIds.map((assetId) =>
       h.div
@@ -716,18 +756,19 @@ export const ComposerMediaStrip = <Msg>(
                   "text-center text-[9.5px] font-medium text-ink-primary",
               )
               .children(t("composer.media.coverPill")),
-          h.button
-            .attrs({
-              type: "button",
-              "aria-label": t("composer.media.removeItem"),
-            })
-            .class(
-              "absolute top-0.5 right-0.5 inline-flex size-4 cursor-pointer items-center justify-center " +
-                "rounded-full border-0 bg-canvas/85 text-ink-primary opacity-85 transition-opacity " +
-                "hover:bg-canvas hover:opacity-100",
-            )
-            .on("click", options.onRemove(assetId))
-            .children(icon(h, X, { class: "size-2.5" })),
+          canRemove &&
+            h.button
+              .attrs({
+                type: "button",
+                "aria-label": t("composer.media.removeItem"),
+              })
+              .class(
+                "absolute top-0.5 right-0.5 inline-flex size-4 cursor-pointer items-center justify-center " +
+                  "rounded-full border-0 bg-canvas/85 text-ink-primary opacity-85 transition-opacity " +
+                  "hover:bg-canvas hover:opacity-100",
+              )
+              .on("click", options.onRemove!(assetId))
+              .children(icon(h, X, { class: "size-2.5" })),
         ),
     ),
   );

@@ -7,7 +7,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Clock, Trash2 } from "lucide";
+import { Maximize2, Trash2 } from "lucide";
 import { RequestId } from "peal-domain-publishing/Approval/Request.id";
 import { type Listed, type PostRow } from "peal-domain-publishing/Post/PostIndex";
 import type { PostState, Written } from "peal-domain-publishing/Post/PostState";
@@ -74,7 +74,7 @@ export const statusMeta: Readonly<Record<Listed, StatusDisplay>> = {
   cancelled: { label: t("posts.status.cancelled"), color: "#9699a3" },
 };
 
-const targetStatusKey: Readonly<Record<TargetStatus["_tag"], MessageKey>> = {
+export const targetStatusKey: Readonly<Record<TargetStatus["_tag"], MessageKey>> = {
   Pending: "posts.targetStatus.Pending",
   Publishing: "posts.targetStatus.Publishing",
   Published: "posts.targetStatus.Published",
@@ -96,7 +96,7 @@ const finishedStatusDisplay = (result: string | null | undefined): StatusDisplay
 export const displayStatusOf = (row: PostRow): StatusDisplay =>
   row.status === "finished" ? finishedStatusDisplay(row.result) : statusMeta[row.status];
 
-const displayStatusOfWritten = (status: Written["status"]): StatusDisplay =>
+export const displayStatusOfWritten = (status: Written["status"]): StatusDisplay =>
   Match.valueTags(status, {
     PendingApproval: () => statusMeta.pendingApproval,
     Scheduled: () => statusMeta.scheduled,
@@ -328,7 +328,7 @@ export const parsePostUrlFilters = (raw: string | null | undefined): ReadonlyArr
   return rules;
 };
 
-const parseWallClockInput = (
+export const parseWallClockInput = (
   raw: string,
 ): { readonly date: LocalDate; readonly time: LocalTime } | null => {
   const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/u.exec(raw.trim());
@@ -347,10 +347,10 @@ const parseWallClockInput = (
   return Option.isSome(date) && Option.isSome(time) ? { date: date.value, time: time.value } : null;
 };
 
-const sameStringSet = (a: ReadonlyArray<string>, b: ReadonlyArray<string>): boolean =>
+export const sameStringSet = (a: ReadonlyArray<string>, b: ReadonlyArray<string>): boolean =>
   a.length === b.length && a.every((item) => b.includes(item));
 
-const DefaultScheduleSlotCommand = Command.make("peal/posts/DefaultScheduleSlot", {}, () =>
+export const DefaultScheduleSlotCommand = Command.make("peal/posts/DefaultScheduleSlot", {}, () =>
   Effect.map(DateTime.now, (now) => {
     const timeZone = detectBrowserTimeZone();
     const oneHourLater = DateTime.add(now, { hours: 1 });
@@ -363,7 +363,7 @@ const DefaultScheduleSlotCommand = Command.make("peal/posts/DefaultScheduleSlot"
   }),
 );
 
-const NewDraftIdentifiersCommand = Command.make(
+export const NewDraftIdentifiersCommand = Command.make(
   "peal/posts/NewDraftIdentifiers",
   { args: { targetCount: Schema.Int } },
   ({ targetCount }) =>
@@ -376,8 +376,14 @@ const NewDraftIdentifiersCommand = Command.make(
     })),
 );
 
-const ChannelChoiceSchema = Schema.Struct({
+export const ChannelChoiceSchema = Schema.Struct({
   id: SocialAccountId,
+  label: Schema.String,
+  color: Schema.String,
+  platform: Schema.NullOr(Platform),
+});
+
+export const RosterSummarySchema = Schema.Struct({
   label: Schema.String,
   color: Schema.String,
   platform: Schema.NullOr(Platform),
@@ -900,6 +906,13 @@ export const QuickPostDialog = Html.component({
       rulesStatus = "warning";
     }
 
+    let tightCountTone = "text-ink-tertiary";
+    if (rulesStatus === "error") {
+      tightCountTone = "text-danger-text";
+    } else if (rulesStatus === "warning") {
+      tightCountTone = "text-warning-text";
+    }
+
     return ComposerDialogShell(h, {
       key: `quick-post-dialog-${h.props.openSeq}`,
       props: {
@@ -915,6 +928,25 @@ export const QuickPostDialog = Html.component({
         ToggledExpand: () => QuickPostDialogMsg.ToggledExpand(),
       },
       slots: {
+        headerRightExtra:
+          guidance.tightest !== null &&
+          ComposerRulesPopover(h, {
+            key: "quick-post-rules-popover",
+            props: {
+              open: model.rulesOpen,
+              triggerPlatform: guidance.tightest.platform,
+              triggerText: `${guidance.tightest.length}/${guidance.tightest.maximum}`,
+              triggerVariant: "icon",
+              side: "bottom",
+              status: rulesStatus,
+              heading: t("composer.rules.postHeading"),
+              items: ruleItems,
+            },
+            onEmit: {
+              RequestedOpen: () => QuickPostDialogMsg.SetRulesOpen({ open: true }),
+              RequestedClose: () => QuickPostDialogMsg.SetRulesOpen({ open: false }),
+            },
+          }),
         body: h.div.class("flex flex-1 flex-col gap-2.5").children(
           LazyRichEditor(h, {
             key: `rich-composer-${h.props.openSeq}`,
@@ -996,23 +1028,6 @@ export const QuickPostDialog = Html.component({
               AddedTerm: () => undefined,
             },
           }),
-          ComposerMediaPicker(h, {
-            key: "quick-post-media-picker",
-            props: {
-              open: model.mediaPickerOpen,
-              workspaceId: h.props.workspaceId,
-              mode: "multi",
-              selectedIds: [...model.mediaAssetIds],
-              disabled: model.submitting,
-            },
-            onEmit: {
-              RequestedOpen: () => QuickPostDialogMsg.SetMediaPickerOpen({ open: true }),
-              RequestedClose: () => QuickPostDialogMsg.SetMediaPickerOpen({ open: false }),
-              Toggled: ({ assetId }) => QuickPostDialogMsg.ToggledMediaAsset({ assetId }),
-              Picked: () => undefined,
-              Cleared: () => undefined,
-            },
-          }),
           h.div
             .key("quick-post-schedule-pill")
             .class(
@@ -1027,7 +1042,9 @@ export const QuickPostDialog = Html.component({
             .children(
               Switch(h, {
                 size: "sm",
-                element: h.button.id("quick-post-schedule-toggle"),
+                element: h.button
+                  .id("quick-post-schedule-toggle")
+                  .attr("aria-label", t("posts.composer.scheduleToggle")),
                 props: {
                   checked: model.scheduleEnabled,
                   disabled: model.submitting || (!model.scheduleEnabled && !hasChannels),
@@ -1038,16 +1055,13 @@ export const QuickPostDialog = Html.component({
                 .attrs({ for: "quick-post-schedule-toggle" })
                 .class(
                   cn(
-                    "inline-flex items-center gap-1 leading-[1.35] select-none",
+                    "inline-flex items-center leading-[1.35] select-none",
                     model.submitting || (!model.scheduleEnabled && !hasChannels)
                       ? "cursor-not-allowed opacity-45"
                       : "cursor-pointer",
                   ),
                 )
-                .children(
-                  icon(h, Clock, { class: "size-3 text-ink-tertiary" }),
-                  t("posts.composer.scheduleToggle"),
-                ),
+                .children(t("composer.delivery.schedule")),
             ),
           model.scheduleEnabled &&
             ScheduleDateTimePicker(h, {
@@ -1071,27 +1085,29 @@ export const QuickPostDialog = Html.component({
             }),
         ),
         actions: h.div.class("flex items-center gap-1.5").children(
-          guidance.tightest !== null
-            ? ComposerRulesPopover(h, {
-                key: "quick-post-rules-popover",
-                props: {
-                  open: model.rulesOpen,
-                  triggerPlatform: guidance.tightest.platform,
-                  triggerText: `${guidance.tightest.length}/${guidance.tightest.maximum}`,
-                  status: rulesStatus,
-                  heading: t("composer.rules.postHeading"),
-                  items: ruleItems,
-                },
-                onEmit: {
-                  RequestedOpen: () => QuickPostDialogMsg.SetRulesOpen({ open: true }),
-                  RequestedClose: () => QuickPostDialogMsg.SetRulesOpen({ open: false }),
-                },
-              })
-            : model.body.length > 0 &&
-                h.span
-                  .key("quick-post-char-count")
-                  .class("text-[11px] text-ink-tertiary tabular-nums")
-                  .children(t("composer.charCount", { count: model.body.length })),
+          guidance.tightest !== null &&
+            h.span
+              .key("quick-post-tight-count")
+              .class(cn("text-[11px] font-medium tabular-nums", tightCountTone))
+              .children(`${guidance.tightest.length}/${guidance.tightest.maximum}`),
+          ComposerMediaPicker(h, {
+            key: "quick-post-media-picker",
+            props: {
+              open: model.mediaPickerOpen,
+              workspaceId: h.props.workspaceId,
+              mode: "multi",
+              triggerVariant: "icon",
+              selectedIds: [...model.mediaAssetIds],
+              disabled: model.submitting,
+            },
+            onEmit: {
+              RequestedOpen: () => QuickPostDialogMsg.SetMediaPickerOpen({ open: true }),
+              RequestedClose: () => QuickPostDialogMsg.SetMediaPickerOpen({ open: false }),
+              Toggled: ({ assetId }) => QuickPostDialogMsg.ToggledMediaAsset({ assetId }),
+              Picked: () => undefined,
+              Cleared: () => undefined,
+            },
+          }),
           Button(h, {
             variant: "default",
             size: "pill-compact",
@@ -1138,6 +1154,7 @@ const InspectorPanelProps = Schema.Struct({
 });
 
 const InspectorPanelMsg = UiSchema.TaggedEnum({
+  ClickedOpenEditor: {},
   ClickedApprove: { requestId: RequestId, subjectHash: Schema.String },
   ClickedReject: { requestId: RequestId, subjectHash: Schema.String },
   ClickedUnschedule: {},
@@ -1147,6 +1164,7 @@ const InspectorPanelMsg = UiSchema.TaggedEnum({
 });
 
 const InspectorPanelEvents = UiSchema.TaggedEnum({
+  RequestedOpenEditor: { postId: PostId },
   RequestedApprove: { postId: PostId, requestId: RequestId, subjectHash: Schema.String },
   RequestedReject: { postId: PostId, requestId: RequestId, subjectHash: Schema.String },
   RequestedUnschedule: { postId: PostId },
@@ -1190,6 +1208,9 @@ export const PostInspectorPanel = Html.component({
 }).make({
   init: () => null,
   update: {
+    ClickedOpenEditor: ($) =>
+      $.emit(InspectorPanelEvents.RequestedOpenEditor({ postId: $.props.postId })),
+
     ClickedApprove: ($, { requestId, subjectHash }) =>
       $.props.pendingAction !== null
         ? $.model
@@ -1326,22 +1347,26 @@ export const PostInspectorPanel = Html.component({
 
     const anyPending = h.props.pendingAction !== null;
 
-    return h.div.class("flex flex-col gap-4 text-[13px]").children(
-      h.div
-        .class("flex flex-wrap items-center gap-1.5")
-        .children(
-          statusBadge !== null &&
-            Badge(h).children(BadgeDot(h, statusBadge.color), statusBadge.label),
-          detailsRes.waiting &&
-            h.span
-              .attrs({ role: "status", "aria-live": "polite" })
-              .class("text-[11px] text-ink-tertiary")
-              .children(t("common.loading")),
-        ),
+    return h.div.class("flex flex-col gap-3.5 text-[13px]").children(
+      h.div.class("flex items-center justify-between gap-2").children(
+        h.div
+          .class("flex flex-wrap items-center gap-1.5")
+          .children(
+            statusBadge !== null &&
+              Badge(h).children(BadgeDot(h, statusBadge.color), statusBadge.label),
+            detailsRes.waiting &&
+              h.span
+                .attrs({ role: "status", "aria-live": "polite" })
+                .class("text-[11px] text-ink-tertiary")
+                .children(t("common.loading")),
+          ),
+        Button(h, {
+          variant: "pill",
+          size: "pill-compact",
+          onPress: InspectorPanelMsg.ClickedOpenEditor(),
+        }).children(icon(h, Maximize2, { class: "size-3" }), t("composer.studio.openEditor")),
+      ),
       h.div.class("flex flex-col gap-1.5").children(
-        h.h3
-          .class("m-0 text-xs font-medium text-ink-tertiary")
-          .children(t("posts.inspector.preview")),
         h.div
           .attrs({ "aria-live": "assertive", "aria-atomic": "true" })
           .class(detailsFailedWithoutState ? undefined : "sr-only")
@@ -1355,13 +1380,13 @@ export const PostInspectorPanel = Html.component({
         !detailsFailedWithoutState &&
           (partTexts.length > 0
             ? h.div
-                .class("flex flex-col gap-2")
+                .class("flex flex-col gap-1.5")
                 .children(
                   ...partTexts.map((text, index) =>
                     h.p
                       .key(`part-${index}`)
                       .class(
-                        "m-0 whitespace-pre-wrap break-words text-[13px] leading-relaxed text-ink-secondary",
+                        "m-0 line-clamp-6 whitespace-pre-wrap break-words text-[13px] leading-relaxed text-ink-secondary",
                       )
                       .children(text),
                   ),
