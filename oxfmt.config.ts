@@ -17,7 +17,7 @@ export const generated = [
   // The GNU Affero General Public License's text, word for word and laid
   // out as the Free Software Foundation publishes it, so GitHub recognises
   // it.
-  "LICENSE.md",
+  "LICENSE",
   // The SDK's client and declarations, as hey api writes them from the
   // contract's document (packages/peal-sdk/scripts/generate.ts).
   "packages/peal-sdk/src/generated/**",

@@ -98,7 +98,7 @@ The same command line ships as one executable per system on
 [GitHub](https://github.com/peal-social/peal/releases/tag/peal-cli-v${version}),
 for Homebrew, Scoop and the install script.
 
-AGPL-3.0-only, in LICENSE.md.
+AGPL-3.0-only, in LICENSE.
 `;
 
 /**
@@ -144,7 +144,7 @@ export const writePackage = (out: string, version: string) =>
     const json = (value: ReturnType<typeof mainManifest>) => `${JSON.stringify(value, null, 2)}\n`;
     yield* fs.writeFileString(path.join(folder, "package.json"), json(mainManifest(version)));
     yield* fs.writeFileString(path.join(folder, "README.md"), readme(version));
-    yield* fs.copyFile(path.join(root, "..", "..", "LICENSE.md"), path.join(folder, "LICENSE.md"));
+    yield* fs.copyFile(path.join(root, "..", "..", "LICENSE"), path.join(folder, "LICENSE"));
 
     return folder;
   });

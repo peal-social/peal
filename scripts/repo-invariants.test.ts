@@ -134,7 +134,7 @@ const allDepsOf = (pkg: PackageManifest): string[] => [
 
 // The integration packages, which anyone may build closed software on: the
 // API contract, what it imports, the SDK generated from it and the n8n
-// node. Every other package is under the root LICENSE.md, AGPL-3.0-only.
+// node. Every other package is under the root LICENSE, AGPL-3.0-only.
 // peal-skills is Apache-2.0 too, without a package.json.
 const permissiveLicenses = new Map([
   ["packages/peal-contract", "Apache-2.0"],
@@ -186,9 +186,9 @@ describe("workspace manifest governance", () => {
     expect(unpinned).toStrictEqual([]);
   });
 
-  it("licenses the root manifest and LICENSE.md under AGPL-3.0-only", () => {
+  it("licenses the root manifest and LICENSE under AGPL-3.0-only", () => {
     expect(readManifest("package.json").license).toBe("AGPL-3.0-only");
-    expect(firstLine("LICENSE.md")).toBe("GNU AFFERO GENERAL PUBLIC LICENSE");
+    expect(firstLine("LICENSE")).toBe("GNU AFFERO GENERAL PUBLIC LICENSE");
   });
 
   it("carries standalone Apache-2.0 LICENSE and NOTICE files in every Apache-2.0 package", () => {

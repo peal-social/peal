@@ -294,7 +294,7 @@ See [peal.social/pricing](https://peal.social/pricing/) or [pricing.md](https://
 
 ## Licensing
 
-Peal is open source under the [GNU Affero General Public License, version 3](LICENSE.md) (`AGPL-3.0-only`). The packages you build your own software on are under permissive licences instead, so what you write with them stays under the licence you choose:
+Peal is open source under the [GNU Affero General Public License, version 3](LICENSE) (`AGPL-3.0-only`). The packages you build your own software on are under permissive licences instead, so what you write with them stays under the licence you choose:
 
 | Package                                                                                                   | Licence         | Text                                                             |
 | --------------------------------------------------------------------------------------------------------- | --------------- | ---------------------------------------------------------------- |
@@ -303,7 +303,7 @@ Peal is open source under the [GNU Affero General Public License, version 3](LIC
 | [`packages/peal-skills`](packages/peal-skills): the agent plugin and its skills                           | `Apache-2.0`    | [`LICENSE`](packages/peal-skills/LICENSE), and one in each skill |
 | [`packages/peal-domain/shared`](packages/peal-domain/shared): the ids and rejections the contract imports | `Apache-2.0`    | [`LICENSE`](packages/peal-domain/shared/LICENSE)                 |
 | [`packages/peal-n8n`](packages/peal-n8n): the n8n community nodes, `@peal-social/n8n-nodes-peal`          | `MIT`           | [`LICENSE.md`](packages/peal-n8n/LICENSE.md)                     |
-| Everything else                                                                                           | `AGPL-3.0-only` | [`LICENSE.md`](LICENSE.md)                                       |
+| Everything else                                                                                           | `AGPL-3.0-only` | [`LICENSE`](LICENSE)                                             |
 
 Everything else is the other domain models, the server, the web app, the CLI, the MCP server, the AI processes, the emails, the design system, the site, the docs, the blog, the stacks, the images and the tests. Every `package.json` names its package's licence, and the [`NOTICE`](NOTICE) says the same in full.
 
