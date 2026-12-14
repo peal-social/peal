@@ -13,6 +13,7 @@ import { MemberApi as AgentApi } from "peal-domain-agent/MemberApi.api";
 import { MemberApi as AnalyticsApi } from "peal-domain-analytics/MemberApi.api";
 import { MemberApi as AuditLogsApi } from "peal-domain-audit-logs/MemberApi.api";
 import { MemberApi as BillingApi } from "peal-domain-billing/MemberApi.api";
+import { MemberApi as BlogsApi } from "peal-domain-blogs/MemberApi.api";
 import type { CommentRow } from "peal-domain-inbox/Comment/CommentStore";
 import type { ConversationRow } from "peal-domain-inbox/Conversation/ConversationStore";
 import { MemberApi as InboxApi } from "peal-domain-inbox/MemberApi.api";
@@ -1223,6 +1224,51 @@ export const AuditLogsUI = EffectUI.make(AuditLogsApi, {
   },
 });
 
+/** Workspace blog articles domain client: drafts, schedules, published site posts, and updates. */
+export const BlogsUI = EffectUI.make(BlogsApi, {
+  staleTime: "30 seconds",
+  queries: {
+    List: { key: (row) => row.articleId, take: 50 },
+  },
+  views: {
+    Details: { idleTimeToLive: VIEW_IDLE_TTL },
+  },
+  commands: {
+    CreateArticle: {
+      consistency: "strong",
+      invalidates: (_args, queries) => [queries.List],
+    },
+    EditArticle: {
+      consistency: "strong",
+      invalidates: (_args, queries) => [queries.List, queries.Details],
+    },
+    ScheduleArticle: {
+      consistency: "strong",
+      invalidates: (_args, queries) => [queries.List, queries.Details],
+    },
+    UnscheduleArticle: {
+      consistency: "strong",
+      invalidates: (_args, queries) => [queries.List, queries.Details],
+    },
+    RetryArticle: {
+      consistency: "strong",
+      invalidates: (_args, queries) => [queries.List, queries.Details],
+    },
+    DeleteArticle: {
+      consistency: "strong",
+      invalidates: (_args, queries) => [queries.List, queries.Details],
+    },
+    UpdateArticle: {
+      consistency: "strong",
+      invalidates: (_args, queries) => [queries.List, queries.Details],
+    },
+    UnpublishArticle: {
+      consistency: "strong",
+      invalidates: (_args, queries) => [queries.List, queries.Details],
+    },
+  },
+});
+
 /** Strictly in-memory Billing domain client: billing state is never persisted to IndexedDB. */
 export const BillingUI = EffectUI.make(BillingApi, {
   staleTime: "60 seconds",
@@ -1443,6 +1489,12 @@ export const makeBrowserWorkspaceDomainLayers = (options?: {
     Layer.provide(browserHttpLayer),
   );
 
+  const blogsLayer = BlogsUI.layer.pipe(
+    Layer.provide(wsHeaders),
+    Layer.provide(BlogsApi.layerClientHttp(`${baseUrl}/api/rpc/blogs`)),
+    Layer.provide(browserHttpLayer),
+  );
+
   // Also mount workspace-scoped AccessUI inside WorkspaceBoundary so Settings
   // reads/commands (`Members`, `Keys`, `PendingInvitations`, `RenameWorkspace`,
   // `RequireTwoStep`, etc.) send `peal-workspace` while person-scoped ops still omit it.
@@ -1461,6 +1513,7 @@ export const makeBrowserWorkspaceDomainLayers = (options?: {
     billingLayer,
     shortLinksLayer,
     auditLogsLayer,
+    blogsLayer,
   );
 };
 

@@ -18,6 +18,7 @@ import { PealMark } from "#lib/icons";
 import { AppRoute, sectionRoute, WorkspaceSectionSchema } from "#routes";
 import { AgentScreen } from "#screens/AgentScreen";
 import { AnalyticsScreen } from "#screens/AnalyticsScreen";
+import { BlogsScreen } from "#screens/BlogsScreen";
 import { ChannelsScreen } from "#screens/ChannelsScreen";
 import { HomeScreen } from "#screens/HomeScreen";
 import { InboxScreen } from "#screens/InboxScreen";
@@ -437,9 +438,17 @@ const WorkspaceShellViewInner = Html.component({
               onEmit: onWorkspaceRevoked,
             }),
           blogs: () =>
-            UpcomingSectionScreen(h, {
+            BlogsScreen(h, {
               key: `screen-${h.props.workspaceId}-blogs`,
-              props: { workspace: h.props.workspaceSlug, kind: "blogs" },
+              props: {
+                workspace: h.props.workspaceSlug,
+                workspaceId: h.props.workspaceId,
+                ...(h.props.sectionView === undefined ? {} : { initialView: h.props.sectionView }),
+                ...(h.props.sectionFilter === undefined
+                  ? {}
+                  : { initialFilter: h.props.sectionFilter }),
+              },
+              onEmit: onWorkspaceRevoked,
             }),
           channels: () =>
             ChannelsScreen(h, {

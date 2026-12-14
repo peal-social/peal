@@ -66,6 +66,7 @@ export const AppRoute = Route.union(
       params: workspaceParam,
       search: {
         view: Schema.optionalKey(Schema.String),
+        q: Schema.optionalKey(Schema.String),
         filter: Schema.optionalKey(Schema.String),
       },
     }),

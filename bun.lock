@@ -818,6 +818,7 @@
         "peal-domain-analytics": "workspace:*",
         "peal-domain-audit-logs": "workspace:*",
         "peal-domain-billing": "workspace:*",
+        "peal-domain-blogs": "workspace:*",
         "peal-domain-inbox": "workspace:*",
         "peal-domain-media": "workspace:*",
         "peal-domain-notifications": "workspace:*",

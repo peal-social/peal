@@ -37,6 +37,9 @@ import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
 import { Slug, WorkspaceName } from "peal-domain-access/Workspace/Slug.id";
 import { MemberApi as AgentApi } from "peal-domain-agent/MemberApi.api";
 import { Instructions, SkillId, SkillName } from "peal-domain-agent/Skill/Skill";
+import { ArticleId } from "peal-domain-blogs/Article/Article.id";
+import { MemberApi as BlogsApi } from "peal-domain-blogs/MemberApi.api";
+import { TimeZone as BlogTimeZone } from "peal-domain-blogs/Schedule/TimeZone";
 import { MemberApi as InboxApi } from "peal-domain-inbox/MemberApi.api";
 import { ThreadId } from "peal-domain-inbox/Thread/Thread.id";
 import { MemberApi as MediaApi } from "peal-domain-media/MemberApi.api";
@@ -414,6 +417,29 @@ const seedPrimaryWorkspace = (person: {
       "@north.studio.threads",
     );
 
+    // Connect 3 blog site destinations (WordPress, DEV, Hashnode)
+    const wordpressId = yield* connectAccount(
+      keyHeaders,
+      workspaceId,
+      "wordpress",
+      "wp-north-journal",
+      "journal.northstudio.example",
+    );
+    const devtoId = yield* connectAccount(
+      keyHeaders,
+      workspaceId,
+      "devto",
+      "devto-north-eng",
+      "@northstudio",
+    );
+    const hashnodeId = yield* connectAccount(
+      keyHeaders,
+      workspaceId,
+      "hashnode",
+      "hn-north-blog",
+      "blog.northstudio.example",
+    );
+
     const domainClients = Layer.mergeAll(
       SocialAccountsApi.layerClient.pipe(
         Layer.provide(Domain.protocolHttp(`${baseUrl}/rpc/social-accounts`)),
@@ -422,6 +448,7 @@ const seedPrimaryWorkspace = (person: {
       PublishingApi.layerClient.pipe(
         Layer.provide(Domain.protocolHttp(`${baseUrl}/rpc/publishing`)),
       ),
+      BlogsApi.layerClient.pipe(Layer.provide(Domain.protocolHttp(`${baseUrl}/rpc/blogs`))),
       InboxApi.layerClient.pipe(Layer.provide(Domain.protocolHttp(`${baseUrl}/rpc/inbox`))),
     ).pipe(Layer.provide(FetchHttpClient.layer));
 
@@ -457,6 +484,24 @@ const seedPrimaryWorkspace = (person: {
       yield* accounts
         .RenameAccount(
           { accountId: threadsId, label: Label.make("Archive Handle") },
+          { headers: keyHeaders },
+        )
+        .pipe(Effect.ignore);
+      yield* accounts
+        .RenameAccount(
+          { accountId: wordpressId, label: Label.make("North Journal") },
+          { headers: keyHeaders },
+        )
+        .pipe(Effect.ignore);
+      yield* accounts
+        .RenameAccount(
+          { accountId: devtoId, label: Label.make("DEV Engineering") },
+          { headers: keyHeaders },
+        )
+        .pipe(Effect.ignore);
+      yield* accounts
+        .RenameAccount(
+          { accountId: hashnodeId, label: Label.make("Hashnode Changelog") },
           { headers: keyHeaders },
         )
         .pipe(Effect.ignore);
@@ -1474,6 +1519,233 @@ const seedPrimaryWorkspace = (person: {
         message: `POST /test/short-links/seed failed with status ${shortLinksRes.status}`,
       });
     }
+
+    // Seed blog articles across WordPress, DEV, and Hashnode (published, scheduled, drafts)
+    yield* Effect.gen(function* () {
+      const blogs = yield* BlogsApi.Client;
+      const now = yield* DateTime.now;
+      const plusDays = (days: number) => DateTime.add(now, { days });
+
+      const seededArticles = [
+        {
+          id: "art-north-launch-guide",
+          siteId: wordpressId,
+          title: "Designing an API-First Social Publishing Pipeline",
+          excerpt:
+            "How North Studio coordinates long-form blog releases with cross-platform social queues using a single workspace API.",
+          tags: ["architecture", "publishing", "api"],
+          categories: ["Engineering", "Product"],
+          siteStatus: "publish" as const,
+          mode: "publish" as const,
+          body: {
+            type: "doc" as const,
+            content: [
+              {
+                type: "paragraph" as const,
+                content: [
+                  {
+                    type: "text" as const,
+                    text: "Shipping product announcements across six social platforms and three developer blogs used to take an entire afternoon of copy-pasting.",
+                  },
+                ],
+              },
+              {
+                type: "heading" as const,
+                attrs: { level: 2 as const },
+                content: [{ type: "text" as const, text: "One source of truth for every channel" }],
+              },
+              {
+                type: "paragraph" as const,
+                content: [
+                  {
+                    type: "text" as const,
+                    text: "By writing long-form posts in Peal Blogs and scheduling social distribution from the same workspace, every announcement stays synchronized.",
+                  },
+                ],
+              },
+            ],
+          },
+        },
+        {
+          id: "art-north-mcp-agents",
+          siteId: devtoId,
+          title: "Connecting AI Agents to Your Publishing Queue Over MCP",
+          excerpt:
+            "Walkthrough of connecting Claude, Cursor, and Codex to a Peal workspace over Streamable HTTP MCP.",
+          tags: ["mcp", "typescript", "automation", "ai"],
+          categories: [] as ReadonlyArray<string>,
+          siteStatus: "publish" as const,
+          mode: "publish" as const,
+          body: {
+            type: "doc" as const,
+            content: [
+              {
+                type: "paragraph" as const,
+                content: [
+                  {
+                    type: "text" as const,
+                    text: "Streamable HTTP MCP lets your coding assistant draft release notes, attach screenshots, and queue announcements without leaving the terminal.",
+                  },
+                ],
+              },
+              {
+                type: "codeBlock" as const,
+                content: [
+                  {
+                    type: "text" as const,
+                    text: "claude mcp add --transport http peal https://app.peal.social/api/mcp",
+                  },
+                ],
+              },
+            ],
+          },
+        },
+        {
+          id: "art-north-analytics-deep-dive",
+          siteId: hashnodeId,
+          title: "Measuring Cross-Platform Reach Without Vanity Dashboards",
+          excerpt:
+            "Why we switched to composable slice-and-segment insights over static social scorecards.",
+          tags: ["analytics", "growth", "engineering"],
+          categories: [] as ReadonlyArray<string>,
+          siteStatus: "publish" as const,
+          mode: "schedule" as const,
+          scheduleAt: plusDays(3),
+          body: {
+            type: "doc" as const,
+            content: [
+              {
+                type: "paragraph" as const,
+                content: [
+                  {
+                    type: "text" as const,
+                    text: "Static KPI cards hide which platform or format actually drives traffic. Grouping impressions and clicks by platform reveals what compounds.",
+                  },
+                ],
+              },
+            ],
+          },
+        },
+        {
+          id: "art-north-spring-changelog",
+          siteId: wordpressId,
+          title: "Spring Release Notes: Faster Media Pipelines & Webhooks",
+          excerpt:
+            "Overview of our updated video transcoding pipeline, webhook retry backoff, and short-link click breakdowns.",
+          tags: ["changelog", "webhooks", "media"],
+          categories: ["Changelog"],
+          siteStatus: "future" as const,
+          mode: "schedule" as const,
+          scheduleAt: plusDays(6),
+          body: {
+            type: "doc" as const,
+            content: [
+              {
+                type: "paragraph" as const,
+                content: [
+                  {
+                    type: "text" as const,
+                    text: "This release brings faster asset validation, deterministic webhook signing, and unified workspace navigation.",
+                  },
+                ],
+              },
+            ],
+          },
+        },
+        {
+          id: "art-north-editorial-draft",
+          siteId: wordpressId,
+          title: "Building a Calm Editorial Calendar for Small Engineering Teams",
+          excerpt:
+            "Draft playbook covering weekly release cadences, review checklists, and sustainable developer marketing.",
+          tags: ["editorial", "workflow"],
+          categories: ["Playbooks"],
+          siteStatus: "publish" as const,
+          mode: "draft" as const,
+          body: {
+            type: "doc" as const,
+            content: [
+              {
+                type: "paragraph" as const,
+                content: [
+                  {
+                    type: "text" as const,
+                    text: "Great developer marketing feels like helpful documentation rather than hype. Start with one changelog post and two short platform updates per week.",
+                  },
+                ],
+              },
+            ],
+          },
+        },
+        {
+          id: "art-north-devto-draft",
+          siteId: devtoId,
+          title: "Zero-Dependency SVG Charts With Type-Safe State Machines",
+          excerpt:
+            "Notes on rendering crisp stacked bar and line charts directly in SVG with keyboard-accessible hover states.",
+          tags: ["svg", "typescript", "frontend"],
+          categories: [] as ReadonlyArray<string>,
+          siteStatus: "draft" as const,
+          mode: "draft" as const,
+          body: {
+            type: "doc" as const,
+            content: [
+              {
+                type: "paragraph" as const,
+                content: [
+                  {
+                    type: "text" as const,
+                    text: "Draft outline covering SVG coordinate geometry, responsive viewBox sizing, and reduced-motion friendly transitions.",
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      ];
+
+      for (const spec of seededArticles) {
+        const articleId = ArticleId.make(spec.id);
+        yield* blogs
+          .CreateArticle(
+            {
+              articleId,
+              workspaceId,
+              socialAccountId: spec.siteId,
+              content: {
+                title: spec.title,
+                body: spec.body,
+                excerpt: spec.excerpt,
+                tags: [...spec.tags],
+                categories: [...spec.categories],
+                coverId: null,
+                siteStatus: spec.siteStatus,
+              },
+            },
+            { headers: keyHeaders, consistency: "strong" },
+          )
+          .pipe(Effect.ignore);
+
+        if (spec.mode === "publish") {
+          yield* blogs
+            .ScheduleArticle(
+              { articleId, when: { _tag: "Now", timeZone: BlogTimeZone.make("UTC") } },
+              { headers: keyHeaders, consistency: "strong" },
+            )
+            .pipe(Effect.ignore);
+        } else if (spec.mode === "schedule") {
+          yield* blogs
+            .ScheduleArticle(
+              {
+                articleId,
+                when: { _tag: "Instant", at: spec.scheduleAt, timeZone: BlogTimeZone.make("UTC") },
+              },
+              { headers: keyHeaders, consistency: "strong" },
+            )
+            .pipe(Effect.ignore);
+        }
+      }
+    }).pipe(Effect.provide(domainClients));
   });
 
 const seedSecondaryWorkspace = (person: {
