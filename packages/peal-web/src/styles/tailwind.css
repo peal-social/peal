@@ -378,38 +378,38 @@
   }
 }
 
-/* Tri-color Peal brand shimmer: Blue & Lavender dominate with a brief forward Sun Yellow glint */
+/* Lavender-led Peal brand shimmer (reusable for Home & AI agent streaming states) */
 .peal-text-shimmer-brand {
   background-image: linear-gradient(
     90deg,
     #415eee 0%,
-    #7b5ee6 16.67%,
-    #415eee 33.33%,
-    #7b5ee6 45%,
-    #c98a00 50%,
-    #7b5ee6 55%,
-    #415eee 66.67%,
-    #7b5ee6 83.33%,
+    #7b5ee6 14%,
+    #9d7dff 25%,
+    #7b5ee6 36%,
+    #415eee 50%,
+    #7b5ee6 64%,
+    #9d7dff 75%,
+    #7b5ee6 86%,
     #415eee 100%
   );
-  background-size: 300% 100%;
+  background-size: 200% 100%;
   background-clip: text;
   -webkit-background-clip: text;
   color: transparent;
-  animation: peal-shimmer 5.5s linear infinite;
+  animation: peal-shimmer 3.6s linear infinite;
 }
 
 .dark .peal-text-shimmer-brand {
   background-image: linear-gradient(
     90deg,
     #6b84ff 0%,
-    #b9a6ff 16.67%,
-    #6b84ff 33.33%,
-    #b9a6ff 45%,
-    #ffca00 50%,
-    #b9a6ff 55%,
-    #6b84ff 66.67%,
-    #b9a6ff 83.33%,
+    #b9a6ff 14%,
+    #ded3ff 25%,
+    #b9a6ff 36%,
+    #6b84ff 50%,
+    #b9a6ff 64%,
+    #ded3ff 75%,
+    #b9a6ff 86%,
     #6b84ff 100%
   );
 }
