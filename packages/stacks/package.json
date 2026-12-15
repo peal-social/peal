@@ -1,7 +1,7 @@
 {
   "name": "@peal/stacks",
   "private": true,
-  "description": "Alchemy Infrastructure-as-Effect stacks for Peal V2 (Cloudflare, Docker, Drizzle, Better Auth, Effect Cluster, Stripe, Axiom, PostHog, Resend, GitHub).",
+  "description": "Alchemy Infrastructure-as-Effect stacks for Peal V2 (Cloudflare, Docker, Stripe, Axiom, GitHub SDK repos).",
   "homepage": "https://peal.social",
   "bugs": "https://github.com/peal-social/peal/issues",
   "license": "AGPL-3.0-only",
@@ -17,14 +17,23 @@
   },
   "scripts": {
     "typecheck": "tsrs --noEmit --fast -p tsconfig.json",
-    "build": "tsrs --noEmit --fast -p tsconfig.json"
+    "build": "tsrs --noEmit --fast -p tsconfig.json",
+    "test": "bun test --preload ../../scripts/test-preload.ts"
   },
   "dependencies": {
+    "@alchemy.run/axiom": "2.0.0-beta.88",
+    "@alchemy.run/cloudflare": "2.0.0-beta.88",
+    "@alchemy.run/docker": "2.0.0-beta.88",
+    "@alchemy.run/github": "2.0.0-beta.88",
+    "@alchemy.run/stripe": "2.0.0-beta.88",
+    "@peal/shared": "workspace:*",
     "alchemy": "2.0.0-beta.88",
     "effect": "4.2.0"
   },
   "devDependencies": {
     "@effect/platform-node": "4.2.0",
+    "@effect/vitest": "4.2.0",
+    "@types/bun": "1.4.5",
     "@types/node": "26.6.6",
     "typescript": "7.0.2"
   }
