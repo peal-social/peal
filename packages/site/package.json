@@ -13,14 +13,21 @@
   "type": "module",
   "sideEffects": false,
   "scripts": {
+    "dev": "astro dev --port 4321",
+    "preview": "astro preview --port 4321",
     "typecheck": "tsrs --noEmit --fast -p tsconfig.json",
-    "build": "tsrs --noEmit --fast -p tsconfig.json"
+    "build": "astro build && tsrs --noEmit --fast -p tsconfig.json",
+    "test": "bun test"
   },
   "dependencies": {
+    "@astrojs/mdx": "8.2.0",
+    "@astrojs/rss": "4.0.20",
     "@peal/shared": "workspace:*",
     "@peal/ui": "workspace:*",
-    "astro": "7.4.13",
-    "effect": "4.2.0"
+    "@tailwindcss/vite": "4.3.5",
+    "astro": "7.5.1",
+    "effect": "4.2.0",
+    "tailwindcss": "4.3.5"
   },
   "devDependencies": {
     "@types/bun": "1.4.5",

@@ -1,0 +1,63 @@
+---
+layout: ../../layouts/docs-layout.astro
+title: 8 Social & 2 Ads Networks
+description: Complete platform validation rules, Instagram Stories, TikTok 5-minute visibility verification, X $0.20 link guardrail, and Meta/Google Ads specs.
+---
+
+import {
+  marketingAdNetworks,
+  marketingPlatformSpecs,
+} from "@peal/ui/marketing";
+
+# 8 Social Networks & 2 Paid Ads Networks
+
+Every character counter, aspect-ratio check, media byte cap, and follow-up rule below is sourced directly from `@peal/shared/PostText` so pre-flight validation matches across the web Composer, CLI, HTTP API, and Remote MCP tools.
+
+## Social Publishing Matrix
+
+<table>
+  <thead>
+    <tr>
+      <th>Platform</th>
+      <th>Text Limit</th>
+      <th>Max Media</th>
+      <th>Follow-Ups</th>
+      <th>Key Capabilities &amp; Guardrails</th>
+    </tr>
+  </thead>
+  <tbody>
+    {marketingPlatformSpecs.map((platform) => (
+      <tr>
+        <td>
+          <strong>{platform.label}</strong>
+        </td>
+        <td>
+          <code>{platform.textLimit}</code>
+        </td>
+        <td>{platform.maxMedia}</td>
+        <td>{platform.followUps}</td>
+        <td>{platform.notes}</td>
+      </tr>
+    ))}
+  </tbody>
+</table>
+
+## High-Impact Platform Guardrails
+
+- **X `$0.20` Link-Post Guardrail:** X charges `$0.20` for posts containing outbound links versus `$0.015` for standard text/media posts. Peal flags every outbound URL in real time and offers a 1-click **Move link to self-reply** workflow plus per-workspace monthly spend caps (`includedAllowance`, `atCostCapped`, or `byoApp`). X analytics sync is opt-in per account (`$0.005/read`).
+- **Instagram Stories (Photo & Video):** Supports feed posts, carousels (up to 20 items), Reels, and Stories (photo JPEG up to 8 MB and video MP4/MOV 3–60 s up to 100 MB) plus scheduled first comments.
+- **TikTok Direct Post & Draft/Inbox:** Supports Direct Post and Draft/Inbox delivery, displays an explicit watermark warning before upload, and schedules a 5-minute post-publish live visibility check so private or blocked posts surface immediately.
+- **Zero Re-Compression Media Vault:** Assets stream directly from the browser to your S3 or Cloudflare R2 bucket via SigV4 presigned URLs without silent compression, and drafts are always preserved on any upstream failure.
+
+## Paid Ads Networks (Read-Only by Default)
+
+{marketingAdNetworks.map((network) => (
+
+  <div>
+    <h3>{network.label}</h3>
+    <p>{network.description}</p>
+  </div>
+))}
+
+- **Organic vs. Paid Separation:** Paid campaign spend, clicks, and conversions always render alongside explicit `attributionWindow` and `conversionAction` labels in the Ads tab and are never summed into organic social analytics.
+- **Human-Owner Change Sheets:** AI agents and team editors can propose budget updates, campaign pauses, negative keywords, or 1-click Meta organic post boosts, but execution is blocked unless an authenticated human workspace owner approves within hard daily and monthly USD ceilings. Every executed change is verified via live API read-back and can be reverted in 1 click.

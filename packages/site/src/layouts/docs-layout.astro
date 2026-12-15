@@ -1,0 +1,68 @@
+---
+import BaseLayout from "./base-layout.astro";
+
+interface Props {
+  description?: string;
+  frontmatter?: {
+    description?: string;
+    title?: string;
+  };
+  title?: string;
+}
+
+const { description, frontmatter, title } = Astro.props;
+
+const resolvedTitle = title ?? frontmatter?.title ?? "Documentation";
+
+const resolvedDescription =
+  description ??
+  frontmatter?.description ??
+  "Peal V2 technical documentation for social scheduling, Meta/Google Ads Change Sheets, Remote MCP, Fern SDKs, and self-hosting.";
+
+const currentPath = Astro.url.pathname.replace(/\/$/u, "") || "/";
+
+const docLinks = [
+  { href: "/docs", label: "Overview & Quickstart" },
+  { href: "/docs/platforms", label: "8 Social & 2 Ads Networks" },
+  { href: "/docs/mcp", label: "Remote MCP Server" },
+  { href: "/docs/sdk-and-api", label: "HTTP API, CLI & Fern SDKs" },
+  { href: "/docs/self-hosting", label: "2-Container Self-Hosting" },
+  { href: "/docs/environment-variables", label: "Environment Variables" },
+] as const;
+---
+
+<BaseLayout title={resolvedTitle} description={resolvedDescription}>
+  <div class="mx-auto grid max-w-6xl grid-cols-1 gap-8 px-4 py-10 sm:px-6 lg:grid-cols-[240px_minmax(0,1fr)]">
+    <aside aria-label="Documentation navigation" class="lg:sticky lg:top-24 lg:self-start">
+      <p class="mb-3 text-xs font-semibold uppercase tracking-wider text-neutral-500">
+        Documentation
+      </p>
+      <nav class="flex flex-col gap-1">
+        {
+          docLinks.map((item) => {
+            const active = currentPath === item.href;
+
+            return (
+              <a
+                href={item.href}
+                aria-current={active ? "page" : undefined}
+                class:list={[
+                  "rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                  active
+                    ? "bg-[#eef1fe] text-[#2840bd]"
+                    : "text-neutral-700 hover:bg-neutral-100 hover:text-neutral-950",
+                ]}
+              >
+                {item.label}
+              </a>
+            );
+          })
+        }
+      </nav>
+    </aside>
+
+    <article class="docs-prose min-w-0 rounded-2xl border border-neutral-200 bg-white p-6 shadow-2xs sm:p-8">
+      <slot />
+    </article>
+  </div>
+</BaseLayout>

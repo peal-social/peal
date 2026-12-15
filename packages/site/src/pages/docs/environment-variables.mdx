@@ -1,0 +1,61 @@
+---
+layout: ../../layouts/docs-layout.astro
+title: Environment Variables
+description: Canonical reference for every environment variable read by Peal V2 server, CLI, and SDKs.
+---
+
+# Environment Variables
+
+Peal keeps self-hosting clean with zero root `.env.example` clutter. Every environment variable read by `@peal/server` (`ServerConfig.ts`) is documented below with its default value and production requirements.
+
+## Core Runtime & Security
+
+| Variable               | Required in Prod | Default                       | Purpose                                                                                                                 |
+| ---------------------- | ---------------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `PORT`                 | No               | `4000`                        | HTTP port bound by the Peal server container.                                                                           |
+| `PEAL_API_URL`         | Yes              | `http://localhost:4000`       | Public API origin used in RFC 9728 OAuth 2.1 MCP discovery, OAuth callbacks, and OpenAPI server metadata.               |
+| `PEAL_APP_URL`         | Yes              | `http://localhost:5173`       | Public web application origin used in transactional email links and `/review/:token` shares.                            |
+| `DATABASE_URL`         | Yes              | _(in-memory dev)_             | PostgreSQL 18 connection string (e.g. `postgres://peal:peal@postgres:5432/peal`).                                       |
+| `BETTER_AUTH_SECRET`   | Yes              | _(dev-only fallback)_         | 32+ character secret signing Better Auth human sessions and CSRF tokens. Always generate a unique secret in production. |
+| `PEAL_ENCRYPTION_KEY`  | Yes              | _(dev-only fallback)_         | 32+ character master key encrypting OAuth refresh tokens and API credentials at rest.                                   |
+| `PEAL_BILLING_ENABLED` | No               | `false`                       | Set `false` for AGPL-3.0 self-hosting (unlimited entitlements, no Stripe dependency); set `true` on Peal Cloud.         |
+| `PEAL_EMAIL_FROM`      | No               | `Peal <no-reply@peal.social>` | Sender address for transactional invite, review, and token-expiry emails.                                               |
+
+## Human Sign-In OAuth Providers (Optional)
+
+| Variable               | Required | Default | Purpose                                       |
+| ---------------------- | -------- | ------- | --------------------------------------------- |
+| `GITHUB_CLIENT_ID`     | No       | —       | GitHub OAuth app client ID for human sign-in. |
+| `GITHUB_CLIENT_SECRET` | No       | —       | GitHub OAuth app client secret (redacted).    |
+| `GOOGLE_CLIENT_ID`     | No       | —       | Google OAuth client ID for human sign-in.     |
+| `GOOGLE_CLIENT_SECRET` | No       | —       | Google OAuth client secret (redacted).        |
+
+## Media Storage (S3 / Cloudflare R2 — Zero Re-Compression)
+
+| Variable               | Required for Uploads | Default      | Purpose                                                                      |
+| ---------------------- | -------------------- | ------------ | ---------------------------------------------------------------------------- |
+| `S3_BUCKET`            | No                   | `peal-media` | Bucket storing original-byte images, videos, and LinkedIn PDF carousels.     |
+| `S3_REGION`            | No                   | `auto`       | S3 region or `auto` for Cloudflare R2.                                       |
+| `S3_ENDPOINT`          | Yes (for R2/MinIO)   | —            | Custom S3-compatible endpoint URL for SigV4 presigned uploads.               |
+| `S3_PUBLIC_BASE_URL`   | Yes (for media)      | —            | Public CDN/bucket URL used by social networks when fetching uploaded assets. |
+| `S3_ACCESS_KEY_ID`     | Yes (for media)      | —            | S3 access key ID (redacted).                                                 |
+| `S3_SECRET_ACCESS_KEY` | Yes (for media)      | —            | S3 secret access key (redacted).                                             |
+
+## Transactional Email, Billing & Telemetry (Optional for Self-Host)
+
+| Variable                | Required                            | Default                  | Purpose                                                                                                     |
+| ----------------------- | ----------------------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| `RESEND_API_KEY`        | No                                  | —                        | Resend API key used by `@distilled.cloud/resend` for invites and proactive 7-day/3-day OAuth expiry alerts. |
+| `STRIPE_API_KEY`        | Only if `PEAL_BILLING_ENABLED=true` | —                        | Stripe secret key for flat USD plans (`$29 / $49 / $99`), 1-click cancel, and card removal.                 |
+| `STRIPE_WEBHOOK_SECRET` | Only if `PEAL_BILLING_ENABLED=true` | —                        | Stripe webhook signing secret for subscription lifecycle sync.                                              |
+| `POSTHOG_API_KEY`       | No                                  | —                        | Server-side PostHog API key for funnel events and GDPR person erasure on workspace deletion.                |
+| `POSTHOG_HOST`          | No                                  | `https://us.posthog.com` | Upstream PostHog ingest host (browser traffic uses the first-party `/pulse/site/e/` relay).                 |
+| `POSTHOG_PROJECT_ID`    | No                                  | —                        | PostHog project ID targeted during 1-click GDPR person erasure.                                             |
+| `POSTHOG_PUBLIC_KEY`    | No                                  | —                        | Public PostHog browser token injected when product analytics is enabled.                                    |
+
+## CLI & SDK Client Variables
+
+| Variable       | Default                   | Purpose                                                                                                               |
+| -------------- | ------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `PEAL_API_KEY` | —                         | Scoped API key automatically read by `@peal-social/sdk` (TypeScript), `peal-social` (Python), and `@peal-social/cli`. |
+| `PEAL_API_URL` | `https://api.peal.social` | Overrides the API target for the `peal` CLI and SDK clients when talking to a self-hosted instance.                   |

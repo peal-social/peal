@@ -1,0 +1,44 @@
+---
+layout: ../../layouts/docs-layout.astro
+title: Remote MCP Server
+description: Connect Claude Desktop, Cursor, or any MCP client to Peal over Streamable HTTP with RFC 9728 OAuth 2.1 discovery and structural ad-safety invariants.
+---
+
+# Remote MCP Server
+
+Peal includes a first-party **Streamable HTTP Remote MCP server** at `/api/mcp` on every plan—including Free (`$0/mo`) and AGPL-3.0 self-hosting. It is generated directly from `@peal/domain` via `@alchemy.run/domain/Ai`, guaranteeing zero drift between your domain rules and AI agent tools.
+
+## Connect Claude Desktop or Cursor
+
+Add Peal to your MCP client configuration:
+
+```json
+{
+  "mcpServers": {
+    "peal": {
+      "type": "http",
+      "url": "https://app.peal.social/api/mcp"
+    }
+  }
+}
+```
+
+Peal publishes RFC 9728 Protected Resource Metadata at `/.well-known/oauth-protected-resource` so OAuth 2.1 MCP clients discover authorization endpoints and scopes (`workspace:read`, `workspace:write`, `ads:read`, `ads:propose`) automatically. You can also authenticate with a scoped `Authorization: Bearer <PEAL_API_KEY>` header.
+
+## Curated 20-Tool Surface
+
+Every MCP tool maps 1:1 to an explicitly allowlisted command or view on `PealApi` (`pealMcpExpose`):
+
+- **Workspace & Channels:** `Peal_WorkspaceMembers_get`, `Peal_WorkspaceChannels_get`, `Peal_WorkspaceEntitlements_get`, `Peal_CreateConnectLink_send`
+- **Media & Publishing:** `Peal_ReserveMediaUpload_send`, `Peal_MarkMediaReady_send`, `Peal_CreatePost_send`, `Peal_UpdatePost_send`, `Peal_SubmitPostForReview_send`, `Peal_SchedulePost_send`, `Peal_CancelPost_send`, `Peal_ConfigureQueueSlots_send`, `Peal_WorkspacePosts_get`
+- **Agency Reviews:** `Peal_CreateReviewBatch_send`, `Peal_WorkspaceReviews_get`
+- **Analytics & Safety-First Ads:** `Peal_WorkspaceAnalytics_get`, `Peal_WorkspaceAds_get`, `Peal_ProposeAdChange_send`, `Peal_RecordOrganicPostMetrics_send`, `Peal_RecordPaidCampaignSnapshot_send`
+
+## Structural Safety Invariants (What Agents Cannot Do)
+
+The following sensitive mutations are **structurally omitted** from the MCP tool catalog AND additionally rejected with HTTP `403 HumanSessionRequired` on the HTTP API if called with an API key:
+
+- `ApproveAdChange`, `RejectAdChange`, `RollbackAdChange`, `ConfigureAdAccountWrites`
+- `CancelSubscription`, `RemovePaymentMethod`, `EraseWorkspace`
+
+AI agents can inspect live performance and draft fully reasoned **Change Sheet proposals** (`Peal_ProposeAdChange_send`), while real ad spend mutations always require an authenticated human workspace owner.

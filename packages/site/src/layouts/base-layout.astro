@@ -1,0 +1,50 @@
+---
+import SiteFooter from "../components/site-footer.astro";
+import SiteHeader from "../components/site-header.astro";
+import "../styles/site.css";
+
+interface Props {
+  description?: string;
+  title: string;
+}
+
+const {
+  description = "Open-source social media scheduling across 8 networks and safety-first Meta & Google Ads control plane for teams and AI agents.",
+  title,
+} = Astro.props;
+
+const currentPath = Astro.url.pathname;
+
+const fullTitle =
+  title === "Peal"
+    ? "Peal — Social Scheduling & Ads Control Plane"
+    : `${title} · Peal`;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{fullTitle}</title>
+    <meta name="description" content={description} />
+    <meta property="og:title" content={fullTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content="website" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="alternate" type="application/rss+xml" title="Peal Changelog" href="/rss.xml" />
+  </head>
+  <body class="min-h-screen bg-[#fafafa] text-neutral-950 antialiased">
+    <a
+      href="#main-content"
+      class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-[#415eee] focus:px-3 focus:py-2 focus:text-xs focus:font-semibold focus:text-white"
+    >
+      Skip to content
+    </a>
+    <SiteHeader currentPath={currentPath} />
+    <main id="main-content">
+      <slot />
+    </main>
+    <SiteFooter />
+  </body>
+</html>
