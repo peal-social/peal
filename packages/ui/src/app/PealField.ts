@@ -21,7 +21,7 @@ export const PealInput = <M>(h: Html.H<M>, options: PealInputOptions<M>) => {
   return h.div.class(cx("space-y-1.5", options.className)).children(
     h.label
       .attr("for", options.id)
-      .class("block text-xs font-medium text-zinc-700")
+      .class("block text-xs font-medium text-zinc-700 dark:text-zinc-300")
       .children(options.label),
     h.input
       .attrs({
@@ -33,20 +33,25 @@ export const PealInput = <M>(h: Html.H<M>, options: PealInputOptions<M>) => {
       })
       .class(
         cx(
-          "block h-8.5 w-full rounded-md border bg-white px-3 text-[13px] text-zinc-950 shadow-2xs",
-          "placeholder:text-zinc-400 transition-[border-color,box-shadow] duration-150 focus:outline-none focus:ring-3",
+          "block h-8.5 w-full rounded-md border bg-white px-3 text-[13px] text-zinc-950 shadow-2xs dark:bg-zinc-950 dark:text-zinc-50",
+          "placeholder:text-zinc-400 dark:placeholder:text-zinc-500 transition-[border-color,box-shadow] duration-150 focus:outline-none focus:ring-3",
           hasError
             ? "border-red-400 focus:border-red-500 focus:ring-red-500/15"
-            : "border-zinc-200 focus:border-zinc-400 focus:ring-zinc-900/8",
-          options.disabled && "bg-zinc-50 text-zinc-500 cursor-not-allowed",
+            : "border-zinc-200 focus:border-zinc-400 focus:ring-zinc-900/8 dark:border-zinc-800 dark:focus:border-zinc-600 dark:focus:ring-zinc-400/15",
+          options.disabled &&
+            "bg-zinc-50 text-zinc-500 cursor-not-allowed dark:bg-zinc-900 dark:text-zinc-500",
         ),
       )
       .value(options.value)
       .on("input", ({ value }) => options.onInput(value)),
-    hasError && h.p.attr("role", "alert").class("text-xs text-red-600").children(options.error),
+    hasError &&
+      h.p
+        .attr("role", "alert")
+        .class("text-xs text-red-600 dark:text-red-400")
+        .children(options.error),
     !hasError &&
       options.hint !== undefined &&
-      h.p.class("text-xs text-zinc-500").children(options.hint),
+      h.p.class("text-xs text-zinc-500 dark:text-zinc-400").children(options.hint),
   );
 };
 
@@ -70,7 +75,7 @@ export const PealTextarea = <M>(h: Html.H<M>, options: PealTextareaOptions<M>) =
   return h.div.class(cx("space-y-1.5", options.className)).children(
     h.label
       .attr("for", options.id)
-      .class("block text-xs font-medium text-zinc-700")
+      .class("block text-xs font-medium text-zinc-700 dark:text-zinc-300")
       .children(options.label),
     h.textarea
       .attrs({
@@ -82,19 +87,24 @@ export const PealTextarea = <M>(h: Html.H<M>, options: PealTextareaOptions<M>) =
       })
       .class(
         cx(
-          "block w-full resize-y rounded-md border bg-white px-3 py-2 text-[13px] leading-relaxed text-zinc-950 shadow-2xs",
-          "placeholder:text-zinc-400 transition-[border-color,box-shadow] duration-150 focus:outline-none focus:ring-3",
+          "block w-full resize-y rounded-md border bg-white px-3 py-2 text-[13px] leading-relaxed text-zinc-950 shadow-2xs dark:bg-zinc-950 dark:text-zinc-50",
+          "placeholder:text-zinc-400 dark:placeholder:text-zinc-500 transition-[border-color,box-shadow] duration-150 focus:outline-none focus:ring-3",
           hasError
             ? "border-red-400 focus:border-red-500 focus:ring-red-500/15"
-            : "border-zinc-200 focus:border-zinc-400 focus:ring-zinc-900/8",
-          options.disabled && "bg-zinc-50 text-zinc-500 cursor-not-allowed",
+            : "border-zinc-200 focus:border-zinc-400 focus:ring-zinc-900/8 dark:border-zinc-800 dark:focus:border-zinc-600 dark:focus:ring-zinc-400/15",
+          options.disabled &&
+            "bg-zinc-50 text-zinc-500 cursor-not-allowed dark:bg-zinc-900 dark:text-zinc-500",
         ),
       )
       .value(options.value)
       .on("input", ({ value }) => options.onInput(value)),
-    hasError && h.p.attr("role", "alert").class("text-xs text-red-600").children(options.error),
+    hasError &&
+      h.p
+        .attr("role", "alert")
+        .class("text-xs text-red-600 dark:text-red-400")
+        .children(options.error),
     !hasError &&
       options.hint !== undefined &&
-      h.p.class("text-xs text-zinc-500").children(options.hint),
+      h.p.class("text-xs text-zinc-500 dark:text-zinc-400").children(options.hint),
   );
 };

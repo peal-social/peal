@@ -13,7 +13,9 @@ export interface PealAreaChartOptions<M> {
   readonly className?: string;
   readonly description?: string;
   readonly formatValue?: (value: number) => string;
+  readonly hoveredIndex?: number | null;
   readonly idPrefix: string;
+  readonly onHoverPoint?: (index: number | null) => M;
   readonly onSelectRange?: (range: "7d" | "14d" | "30d") => M;
   readonly points: readonly PealAreaChartPoint[];
   readonly primaryColor?: string;
@@ -68,13 +70,14 @@ const buildAreaPath = (coords: readonly Coord[], baselineY: number): string => {
 const ranges: readonly ("7d" | "14d" | "30d")[] = ["7d", "14d", "30d"];
 
 /**
- * Pure Effect UI interactive SVG area chart modeled on shadcn/ui `charts/area` (`chart-area-interactive`):
- * smooth cubic gradients, hairline horizontal gridlines, tabular-nums legend, and zero Recharts/React.
+ * Pure Effect UI interactive SVG area chart:
+ * smooth cubic gradients, hairline gridlines, interactive hover scrubbing cursor + datum readout,
+ * and `7d`/`14d`/`30d` toggle — zero Recharts or React.
  */
 export const PealAreaChart = <M>(h: Html.H<M>, options: PealAreaChartOptions<M>) => {
   const width = 680;
   const height = 188;
-  const padTop = 10;
+  const padTop = 12;
   const padBottom = 6;
   const padX = 4;
   const plotHeight = height - padTop - padBottom;
@@ -120,11 +123,31 @@ export const PealAreaChart = <M>(h: Html.H<M>, options: PealAreaChartOptions<M>)
   const primaryTotal = options.points.reduce((sum, point) => sum + point.primary, 0);
   const secondaryTotal = options.points.reduce((sum, point) => sum + (point.secondary ?? 0), 0);
   const onSelectRange = options.onSelectRange;
+  const onHoverPoint = options.onHoverPoint;
+
+  const activeIdx =
+    options.hoveredIndex !== undefined &&
+    options.hoveredIndex !== null &&
+    options.hoveredIndex >= 0 &&
+    options.hoveredIndex < options.points.length
+      ? options.hoveredIndex
+      : null;
+
+  const activePoint = activeIdx === null ? undefined : options.points[activeIdx];
+  const activePrimaryCoord = activeIdx === null ? undefined : primaryCoords[activeIdx];
+  const activeSecondaryCoord = activeIdx === null ? undefined : secondaryCoords[activeIdx];
+
+  const primaryReadout =
+    activePoint !== undefined ? formatter(activePoint.primary) : formatter(primaryTotal);
+  const secondaryReadout =
+    activePoint !== undefined ? formatter(activePoint.secondary ?? 0) : formatter(secondaryTotal);
+
+  const hitBandWidth = count === 1 ? plotWidth : plotWidth / Math.max(1, count - 1);
 
   return h.section
     .class(
       cx(
-        "rounded-xl border border-zinc-200/80 bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.02)]",
+        "rounded-xl border border-zinc-200/80 bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.02)] dark:border-zinc-800/90 dark:bg-zinc-900/55 dark:shadow-none",
         options.className,
       ),
     )
@@ -133,15 +156,27 @@ export const PealAreaChart = <M>(h: Html.H<M>, options: PealAreaChartOptions<M>)
         h.div
           .class("space-y-0.5")
           .children(
-            h.h2
-              .class("text-[14px] font-medium tracking-[-0.01em] text-zinc-950")
-              .children(options.title),
+            h.div
+              .class("flex items-center gap-2")
+              .children(
+                h.h2
+                  .class(
+                    "text-[14px] font-medium tracking-[-0.01em] text-zinc-950 dark:text-zinc-50",
+                  )
+                  .children(options.title),
+                activePoint !== undefined &&
+                  h.span
+                    .class(
+                      "rounded-md border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200",
+                    )
+                    .children(activePoint.label),
+              ),
             options.description !== undefined &&
-              h.p.class("text-xs text-zinc-500").children(options.description),
+              h.p.class("text-xs text-zinc-500 dark:text-zinc-400").children(options.description),
           ),
         h.div.class("flex flex-wrap items-center gap-3").children(
           h.div
-            .class("flex items-center gap-3 text-xs text-zinc-600")
+            .class("flex items-center gap-3 text-xs text-zinc-600 dark:text-zinc-300")
             .children(
               h.span
                 .class("inline-flex items-center gap-1.5 tabular-nums")
@@ -149,7 +184,7 @@ export const PealAreaChart = <M>(h: Html.H<M>, options: PealAreaChartOptions<M>)
                   h.span
                     .attr("style", `background-color:${primaryColor}`)
                     .class("h-2 w-2 rounded-full"),
-                  `${options.primaryLabel}: ${formatter(primaryTotal)}`,
+                  `${options.primaryLabel}: ${primaryReadout}`,
                 ),
               hasSecondary &&
                 options.secondaryLabel !== undefined &&
@@ -159,13 +194,13 @@ export const PealAreaChart = <M>(h: Html.H<M>, options: PealAreaChartOptions<M>)
                     h.span
                       .attr("style", `background-color:${secondaryColor}`)
                       .class("h-2 w-2 rounded-full"),
-                    `${options.secondaryLabel}: ${formatter(secondaryTotal)}`,
+                    `${options.secondaryLabel}: ${secondaryReadout}`,
                   ),
             ),
           onSelectRange !== undefined &&
             h.div
               .attrs({ "aria-label": "Chart time range", role: "group" })
-              .class("inline-flex rounded-lg bg-zinc-100/90 p-0.5")
+              .class("inline-flex rounded-lg bg-zinc-100/90 p-0.5 dark:bg-zinc-800/80")
               .children(
                 ranges.map((range) => {
                   const active = (options.activeRange ?? "14d") === range;
@@ -180,8 +215,8 @@ export const PealAreaChart = <M>(h: Html.H<M>, options: PealAreaChartOptions<M>)
                       cx(
                         "h-6 rounded-md px-2 text-[11px] font-medium transition-all cursor-pointer",
                         active
-                          ? "bg-white text-zinc-950 shadow-2xs"
-                          : "text-zinc-500 hover:text-zinc-900",
+                          ? "bg-white text-zinc-950 shadow-2xs dark:bg-zinc-950 dark:text-zinc-50"
+                          : "text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100",
                       ),
                     )
                     .on("click", onSelectRange(range))
@@ -190,7 +225,7 @@ export const PealAreaChart = <M>(h: Html.H<M>, options: PealAreaChartOptions<M>)
               ),
         ),
       ),
-      h.div.class("mt-4 w-full").children(
+      h.div.class("relative mt-4 w-full").children(
         h.svg
           .attrs({
             "aria-label": options.title,
@@ -246,16 +281,19 @@ export const PealAreaChart = <M>(h: Html.H<M>, options: PealAreaChartOptions<M>)
             ...gridLevels.map((level) => {
               const y = (padTop + plotHeight * (1 - level)).toFixed(1);
 
-              return h.line.key(`grid-${String(level)}`).attrs({
-                stroke: "#e4e4e7",
-                "stroke-dasharray": "3 3",
-                "stroke-width": "1",
-                "vector-effect": "non-scaling-stroke",
-                x1: String(padX),
-                x2: String(width - padX),
-                y1: y,
-                y2: y,
-              });
+              return h.line
+                .key(`grid-${String(level)}`)
+                .class("text-zinc-200 dark:text-zinc-800")
+                .attrs({
+                  stroke: "currentColor",
+                  "stroke-dasharray": "3 3",
+                  "stroke-width": "1",
+                  "vector-effect": "non-scaling-stroke",
+                  x1: String(padX),
+                  x2: String(width - padX),
+                  y1: y,
+                  y2: y,
+                });
             }),
             hasSecondary &&
               h.path.attrs({
@@ -283,10 +321,70 @@ export const PealAreaChart = <M>(h: Html.H<M>, options: PealAreaChartOptions<M>)
               "stroke-width": "2",
               "vector-effect": "non-scaling-stroke",
             }),
+            activePrimaryCoord !== undefined &&
+              h.line.class("text-zinc-400 dark:text-zinc-600").attrs({
+                stroke: "currentColor",
+                "stroke-dasharray": "2 2",
+                "stroke-width": "1",
+                "vector-effect": "non-scaling-stroke",
+                x1: activePrimaryCoord.x.toFixed(1),
+                x2: activePrimaryCoord.x.toFixed(1),
+                y1: String(padTop),
+                y2: String(baselineY),
+              }),
           ),
+        // Crisp non-distorted HTML overlay for interactive point scrubbing + circular active dots
+        onHoverPoint !== undefined &&
+          h.div
+            .class("absolute inset-0 flex h-[200px] items-stretch")
+            .on("pointerleave", onHoverPoint(null))
+            .children(
+              options.points.map((point, index) => {
+                const isActive = activeIdx === index;
+                const bandFraction = `${String((hitBandWidth / width) * 100)}%`;
+
+                return h.button
+                  .key(`${options.idPrefix}-hit-${point.label}`)
+                  .attrs({
+                    "aria-label": `${point.label}: ${options.primaryLabel} ${formatter(point.primary)}`,
+                    style: `flex:1 1 ${bandFraction};`,
+                    type: "button",
+                  })
+                  .class(
+                    cx(
+                      "relative h-full bg-transparent focus:outline-none cursor-crosshair",
+                      isActive && "bg-zinc-950/[0.015] dark:bg-white/[0.025]",
+                    ),
+                  )
+                  .on("pointerenter", onHoverPoint(index))
+                  .on("focus", onHoverPoint(index))
+                  .on("click", onHoverPoint(isActive ? null : index));
+              }),
+            ),
+        activePrimaryCoord !== undefined &&
+          h.span
+            .attr("aria-hidden", "true")
+            .attr(
+              "style",
+              `left:${((activePrimaryCoord.x / width) * 100).toFixed(2)}%;top:${((activePrimaryCoord.y / height) * 200).toFixed(1)}px;background-color:${primaryColor};`,
+            )
+            .class(
+              "pointer-events-none absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-white shadow-xs dark:ring-zinc-950",
+            ),
+        hasSecondary &&
+          activeSecondaryCoord !== undefined &&
+          h.span
+            .attr("aria-hidden", "true")
+            .attr(
+              "style",
+              `left:${((activeSecondaryCoord.x / width) * 100).toFixed(2)}%;top:${((activeSecondaryCoord.y / height) * 200).toFixed(1)}px;background-color:${secondaryColor};`,
+            )
+            .class(
+              "pointer-events-none absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-white shadow-xs dark:ring-zinc-950",
+            ),
         h.div
           .class(
-            "mt-2 flex items-center justify-between gap-2 px-0.5 text-[11px] tabular-nums text-zinc-400",
+            "mt-2 flex items-center justify-between gap-2 px-0.5 text-[11px] tabular-nums text-zinc-500 dark:text-zinc-400",
           )
           .children(
             axisLabels.map((point) => h.span.key(`axis-${point.label}`).children(point.label)),

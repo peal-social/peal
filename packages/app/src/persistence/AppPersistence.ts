@@ -3,12 +3,41 @@ import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import { QueryPersistence } from "effect/ui";
 
 export const APP_CACHE_VERSION = "2.0.0";
+export const THEME_STORAGE_KEY = "peal:theme";
+
+export type PersistedTheme = "system" | "light" | "dark";
 
 /** Builds the user+workspace-scoped localStorage prefix so distinct users never share cached reads. */
 export const persistencePrefixFor = (userId: string, workspaceId: string): string =>
   `peal:${userId}:${workspaceId}:`;
 
 const hasBrowserStorage = (): boolean => "localStorage" in globalThis;
+
+/** Reads the user's persisted theme preference (`system`, `light`, or `dark`), safe in SSR/tests. */
+export const readThemePreference = (storage?: Storage): PersistedTheme => {
+  const target = storage ?? (hasBrowserStorage() ? globalThis.localStorage : undefined);
+
+  if (target === undefined) {
+    return "system";
+  }
+
+  const stored = target.getItem(THEME_STORAGE_KEY);
+
+  if (stored === "light" || stored === "dark" || stored === "system") {
+    return stored;
+  }
+
+  return "system";
+};
+
+/** Persists the user's theme preference cleanly in browser `localStorage`. */
+export const saveThemePreference = (theme: PersistedTheme, storage?: Storage): void => {
+  const target = storage ?? (hasBrowserStorage() ? globalThis.localStorage : undefined);
+
+  if (target !== undefined) {
+    target.setItem(THEME_STORAGE_KEY, theme);
+  }
+};
 
 /**
  * Provides Effect UI `QueryPersistence` backed by browser `localStorage` when available,

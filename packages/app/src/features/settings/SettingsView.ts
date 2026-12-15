@@ -16,12 +16,14 @@ import type { Html } from "effect/ui/html";
 import type { SampleWorkspace } from "../../state/WorkspaceData.ts";
 
 export type SettingsTab = "workspace" | "connections" | "team" | "apiMcp" | "webhooks" | "billing";
+export type ThemePreference = "system" | "light" | "dark";
 
 export interface SettingsViewOptions<M> {
   readonly activeTab: SettingsTab;
   readonly erasureCompleted: boolean;
   readonly onCancelSubscription: M;
   readonly onChangePlanTier: (tier: PlanTier) => M;
+  readonly onChangeTheme: (theme: ThemePreference) => M;
   readonly onChangeWorkspaceName: (name: string) => M;
   readonly onChangeXBillingMode: (mode: XBillingMode) => M;
   readonly onEraseWorkspace: M;
@@ -30,6 +32,7 @@ export interface SettingsViewOptions<M> {
   readonly onRemovePaymentMethod: M;
   readonly onSelectTab: (tab: SettingsTab) => M;
   readonly onToggleXAnalyticsOptIn: (connectionId: string, enabled: boolean) => M;
+  readonly theme: ThemePreference;
   readonly workspace: SampleWorkspace;
 }
 
@@ -100,7 +103,7 @@ export const SettingsView = <M>(h: Html.H<M>, options: SettingsViewOptions<M>) =
                 value: workspace.name,
               }),
               h.div
-                .class("flex flex-wrap items-center gap-2 text-xs text-zinc-600")
+                .class("flex flex-wrap items-center gap-2 text-xs text-zinc-600 dark:text-zinc-400")
                 .children(
                   PealBadge(h, { label: workspace.timezone, tone: "neutral" }),
                   PealBadge(h, { label: "English · USD", tone: "neutral" }),
@@ -111,9 +114,25 @@ export const SettingsView = <M>(h: Html.H<M>, options: SettingsViewOptions<M>) =
         }),
         PealCard(h, {
           children: [
+            PealTabs(h, {
+              active: options.theme,
+              ariaLabel: "Appearance theme",
+              items: [
+                { id: "system", label: "System" },
+                { id: "light", label: "Light" },
+                { id: "dark", label: "Dark" },
+              ],
+              onSelect: options.onChangeTheme,
+            }),
+          ],
+          description: "Matches your OS preference or forces light or dark mode.",
+          title: "Appearance",
+        }),
+        PealCard(h, {
+          children: [
             h.div.class("space-y-3").children(
               h.p
-                .class("text-xs leading-relaxed text-zinc-600")
+                .class("text-xs leading-relaxed text-zinc-600 dark:text-zinc-400")
                 .children(
                   "Permanently removes posts, OAuth tokens, analytics profiles, and local cache.",
                 ),
@@ -138,6 +157,12 @@ export const SettingsView = <M>(h: Html.H<M>, options: SettingsViewOptions<M>) =
     // Tab 2: Connections
     options.activeTab === "connections" &&
       h.div.class("space-y-4").children(
+        expiringCount > 0 &&
+          PealCallout(h, {
+            body: "Reconnect expiring OAuth tokens below to prevent scheduled publishing interruptions.",
+            title: `${String(expiringCount)} connection token expiring soon`,
+            tone: "warning",
+          }),
         PealCallout(h, {
           action: [
             PealButton(h, {
@@ -166,7 +191,7 @@ export const SettingsView = <M>(h: Html.H<M>, options: SettingsViewOptions<M>) =
               children: [
                 h.div.class("space-y-3").children(
                   h.p
-                    .class("text-xs text-zinc-500")
+                    .class("text-xs text-zinc-500 dark:text-zinc-400")
                     .children(
                       `${socialPlatformMeta[connection.platform].label} · ${connection.handle}`,
                     ),
@@ -200,7 +225,7 @@ export const SettingsView = <M>(h: Html.H<M>, options: SettingsViewOptions<M>) =
       PealCard(h, {
         action: [PealBadge(h, { label: "Unlimited seats", tone: "neutral" })],
         children: [
-          h.div.class("divide-y divide-zinc-100").children(
+          h.div.class("divide-y divide-zinc-100 dark:divide-zinc-800/80").children(
             workspace.members.map((member) =>
               h.div
                 .key(member.id)
@@ -209,8 +234,10 @@ export const SettingsView = <M>(h: Html.H<M>, options: SettingsViewOptions<M>) =
                 )
                 .children(
                   h.div.children(
-                    h.p.class("text-[13px] font-medium text-zinc-950").children(member.name),
-                    h.p.class("text-xs text-zinc-500").children(member.email),
+                    h.p
+                      .class("text-[13px] font-medium text-zinc-950 dark:text-zinc-50")
+                      .children(member.name),
+                    h.p.class("text-xs text-zinc-500 dark:text-zinc-400").children(member.email),
                   ),
                   PealBadge(h, {
                     label: member.role.toUpperCase(),
@@ -234,11 +261,11 @@ export const SettingsView = <M>(h: Html.H<M>, options: SettingsViewOptions<M>) =
               .class("space-y-3")
               .children(
                 h.p
-                  .class("text-xs text-zinc-500")
+                  .class("text-xs text-zinc-500 dark:text-zinc-400")
                   .children("Ad approvals and destructive actions require human sign-off."),
                 h.pre
                   .class(
-                    "overflow-x-auto rounded-lg border border-zinc-200/80 bg-zinc-950 p-3.5 font-mono text-xs text-zinc-100",
+                    "overflow-x-auto rounded-lg border border-zinc-200/80 bg-zinc-950 p-3.5 font-mono text-xs text-zinc-100 dark:border-zinc-800",
                   )
                   .children(mcpSnippet),
               ),
@@ -248,7 +275,7 @@ export const SettingsView = <M>(h: Html.H<M>, options: SettingsViewOptions<M>) =
         }),
         PealCard(h, {
           children: [
-            h.div.class("divide-y divide-zinc-100").children(
+            h.div.class("divide-y divide-zinc-100 dark:divide-zinc-800/80").children(
               workspace.apiKeys.map((apiKey) =>
                 h.div
                   .key(apiKey.id)
@@ -257,9 +284,11 @@ export const SettingsView = <M>(h: Html.H<M>, options: SettingsViewOptions<M>) =
                   )
                   .children(
                     h.div.children(
-                      h.p.class("text-[13px] font-medium text-zinc-950").children(apiKey.name),
                       h.p
-                        .class("font-mono text-xs text-zinc-500")
+                        .class("text-[13px] font-medium text-zinc-950 dark:text-zinc-50")
+                        .children(apiKey.name),
+                      h.p
+                        .class("font-mono text-xs text-zinc-500 dark:text-zinc-400")
                         .children(`${apiKey.prefix}•••• · ${apiKey.createdAt}`),
                     ),
                     h.div.class("flex flex-wrap gap-1").children(
@@ -285,20 +314,24 @@ export const SettingsView = <M>(h: Html.H<M>, options: SettingsViewOptions<M>) =
       PealCard(h, {
         action: [PealBadge(h, { label: "HMAC-SHA256", tone: "neutral" })],
         children: [
-          h.div.class("divide-y divide-zinc-100").children(
+          h.div.class("divide-y divide-zinc-100 dark:divide-zinc-800/80").children(
             workspace.webhooks.map((hook) =>
               h.div
                 .key(hook.id)
                 .class("space-y-2 py-3 first:pt-0 last:pb-0")
                 .children(
                   h.div.class("flex flex-wrap items-center justify-between gap-2").children(
-                    h.p.class("font-mono text-xs font-medium text-zinc-950").children(hook.url),
+                    h.p
+                      .class("font-mono text-xs font-medium text-zinc-950 dark:text-zinc-100")
+                      .children(hook.url),
                     PealBadge(h, {
                       label: hook.active ? "Active" : "Paused",
                       tone: hook.active ? "success" : "neutral",
                     }),
                   ),
-                  h.p.class("text-xs text-emerald-700").children(hook.lastDeliveryStatus),
+                  h.p
+                    .class("text-xs text-emerald-700 dark:text-emerald-400")
+                    .children(hook.lastDeliveryStatus),
                   h.div.class("flex flex-wrap gap-1").children(
                     hook.events.map((eventName) =>
                       PealBadge(h, {
@@ -338,7 +371,9 @@ export const SettingsView = <M>(h: Html.H<M>, options: SettingsViewOptions<M>) =
                   .key(tier)
                   .class(
                     `flex flex-col justify-between rounded-xl border p-3.5 transition-colors ${
-                      isCurrent ? "border-zinc-900 bg-zinc-50/80" : "border-zinc-200/80 bg-white"
+                      isCurrent
+                        ? "border-zinc-900 bg-zinc-50/80 dark:border-zinc-100 dark:bg-zinc-800/70"
+                        : "border-zinc-200/80 bg-white dark:border-zinc-800 dark:bg-zinc-950/60"
                     }`,
                   )
                   .children(
@@ -349,15 +384,19 @@ export const SettingsView = <M>(h: Html.H<M>, options: SettingsViewOptions<M>) =
                           .class("flex items-center justify-between")
                           .children(
                             h.span
-                              .class("text-[13px] font-medium capitalize text-zinc-950")
+                              .class(
+                                "text-[13px] font-medium capitalize text-zinc-950 dark:text-zinc-50",
+                              )
                               .children(tier),
                             h.span
                               .class(
-                                "font-mono text-[13px] font-semibold tabular-nums text-zinc-950",
+                                "font-mono text-[13px] font-semibold tabular-nums text-zinc-950 dark:text-zinc-50",
                               )
                               .children(`${formatUsdCents(ent.monthlyPriceUsdCents)}/mo`),
                           ),
-                        h.p.class("text-xs text-zinc-500").children(tierSummary(tier)),
+                        h.p
+                          .class("text-xs text-zinc-500 dark:text-zinc-400")
+                          .children(tierSummary(tier)),
                       ),
                     h.div.class("mt-3").children(
                       PealButton(h, {
@@ -407,14 +446,14 @@ export const SettingsView = <M>(h: Html.H<M>, options: SettingsViewOptions<M>) =
                 .class("space-y-1")
                 .children(
                   h.p
-                    .class("text-[13px] font-medium text-zinc-950")
+                    .class("text-[13px] font-medium text-zinc-950 dark:text-zinc-50")
                     .children(
                       workspace.cardOnFile === null
                         ? "No payment method on file"
                         : workspace.cardOnFile,
                     ),
                   h.p
-                    .class("text-xs text-zinc-500")
+                    .class("text-xs text-zinc-500 dark:text-zinc-400")
                     .children(
                       workspace.billingCancelled
                         ? "Cancels at end of billing period."

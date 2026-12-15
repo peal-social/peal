@@ -23,7 +23,7 @@ export const OnboardingBanner = <M>(h: Html.H<M>, options: OnboardingBannerOptio
   h.div.class("space-y-2.5").children(
     h.div
       .class(
-        "flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-200/80 bg-zinc-50/70 px-3.5 py-2",
+        "flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-200/80 bg-zinc-50/70 px-3.5 py-2 dark:border-zinc-800 dark:bg-zinc-900/70",
       )
       .children(
         h.div
@@ -33,9 +33,9 @@ export const OnboardingBanner = <M>(h: Html.H<M>, options: OnboardingBannerOptio
               .attr("aria-hidden", "true")
               .class("h-1.5 w-1.5 shrink-0 rounded-full bg-[#415eee]"),
             h.p
-              .class("truncate text-zinc-600")
+              .class("truncate text-zinc-600 dark:text-zinc-400")
               .children(
-                h.span.class("font-medium text-zinc-950").children("Sample week"),
+                h.span.class("font-medium text-zinc-950 dark:text-zinc-50").children("Sample week"),
                 ` · ${options.workspaceName}`,
               ),
           ),

@@ -50,3 +50,20 @@
   --peal-ink: var(--foreground);
   --peal-ink-muted: var(--muted-foreground);
 }
+
+.dark {
+  color-scheme: dark;
+  --background: #0f0f12;
+  --foreground: #fafafa;
+  --sidebar: #09090b;
+  --card: #121216;
+  --muted: #18181b;
+  --muted-foreground: #a1a1aa;
+  --accent: #27272a;
+  --accent-foreground: #fafafa;
+  --border: #27272a;
+  --input: #27272a;
+  --ring: #d4d4d8;
+  --primary: #fafafa;
+  --primary-foreground: #09090b;
+}

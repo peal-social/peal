@@ -21,6 +21,11 @@ export {
 } from "./PealButton.ts";
 export { PealCallout, type PealCalloutOptions, type PealCalloutTone } from "./PealCallout.ts";
 export { PealCard, type PealCardOptions } from "./PealCard.ts";
+export {
+  PealCommandPalette,
+  type PealCommandItem,
+  type PealCommandPaletteOptions,
+} from "./PealCommandPalette.ts";
 export { PealEmptyState, type PealEmptyStateOptions } from "./PealEmptyState.ts";
 export {
   PealInput,
@@ -28,6 +33,7 @@ export {
   type PealInputOptions,
   type PealTextareaOptions,
 } from "./PealField.ts";
+export { PealKbd, type PealKbdOptions } from "./PealKbd.ts";
 export { PealMarkSvg, type PealMarkSvgOptions } from "./PealMarkSvg.ts";
 export { PealMeter, type PealMeterOptions } from "./PealMeter.ts";
 export { PealStatCard, type PealStatCardOptions } from "./PealStatCard.ts";

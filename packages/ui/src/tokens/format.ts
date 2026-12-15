@@ -43,7 +43,8 @@ export interface PlatformMeta {
   readonly shortLabel: string;
 }
 
-const calmPlatformChip = "border-zinc-200/90 bg-zinc-50 text-zinc-700";
+const calmPlatformChip =
+  "border-zinc-200/90 bg-zinc-50 text-zinc-700 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300";
 
 /** Display labels and calm uniform styling for all 8 supported social networks. */
 export const socialPlatformMeta: Readonly<Record<SocialPlatform, PlatformMeta>> = {
@@ -73,19 +74,19 @@ export const socialPlatformMeta: Readonly<Record<SocialPlatform, PlatformMeta>> 
   },
   threads: {
     badgeClass: calmPlatformChip,
-    dotClass: "bg-zinc-900",
+    dotClass: "bg-zinc-900 dark:bg-zinc-100",
     label: "Threads",
     shortLabel: "TH",
   },
   tiktok: {
     badgeClass: calmPlatformChip,
-    dotClass: "bg-zinc-900",
+    dotClass: "bg-zinc-900 dark:bg-zinc-100",
     label: "TikTok",
     shortLabel: "TT",
   },
   x: {
     badgeClass: calmPlatformChip,
-    dotClass: "bg-zinc-900",
+    dotClass: "bg-zinc-900 dark:bg-zinc-100",
     label: "X",
     shortLabel: "X",
   },

@@ -29,7 +29,7 @@ export const PealCard = <M, C extends View.Children<M> = [], A extends View.Chil
   return root
     .class(
       cx(
-        "rounded-xl border border-zinc-200/80 bg-white shadow-[0_1px_2px_rgba(0,0,0,0.02)]",
+        "rounded-xl border border-zinc-200/80 bg-white shadow-[0_1px_2px_rgba(0,0,0,0.02)] dark:border-zinc-800/90 dark:bg-zinc-900/55 dark:shadow-none",
         options.className,
       ),
     )
@@ -43,10 +43,14 @@ export const PealCard = <M, C extends View.Children<M> = [], A extends View.Chil
               .children(
                 options.title !== undefined &&
                   h.h2
-                    .class("text-[14px] font-medium tracking-[-0.01em] text-zinc-950")
+                    .class(
+                      "text-[14px] font-medium tracking-[-0.01em] text-zinc-950 dark:text-zinc-50",
+                    )
                     .children(options.title),
                 options.description !== undefined &&
-                  h.p.class("text-xs text-zinc-500").children(options.description),
+                  h.p
+                    .class("text-xs text-zinc-500 dark:text-zinc-400")
+                    .children(options.description),
               ),
             options.action !== undefined &&
               h.div.class("flex shrink-0 items-center gap-1.5").children(options.action),

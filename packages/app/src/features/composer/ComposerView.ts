@@ -23,7 +23,7 @@ import {
 } from "@peal/ui/app";
 import * as Schema from "effect/Schema";
 import type { Html } from "effect/ui/html";
-import type { SampleMediaAsset, SamplePost } from "../../state/WorkspaceData.ts";
+import type { SampleConnection, SampleMediaAsset, SamplePost } from "../../state/WorkspaceData.ts";
 
 export const ComposerDraft = Schema.Struct({
   dayOfWeek: Schema.Literals(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]),
@@ -70,6 +70,7 @@ export const makeDefaultComposerDraft = (): ComposerDraft => ({
 });
 
 export interface ComposerViewOptions<M> {
+  readonly connections: readonly SampleConnection[];
   readonly draft: ComposerDraft;
   readonly mediaAssets: readonly SampleMediaAsset[];
   readonly onChangeDay: (day: SamplePost["dayOfWeek"]) => M;
@@ -84,10 +85,12 @@ export interface ComposerViewOptions<M> {
   readonly onMoveXLinkToReply: M;
   readonly onSaveDraft: M;
   readonly onSchedulePost: M;
+  readonly onSelectPreviewPlatform: (platform: SocialPlatform) => M;
   readonly onSubmitForReview: M;
   readonly onToggleMedia: (mediaId: string) => M;
   readonly onTogglePlatform: (platform: SocialPlatform) => M;
   readonly onToggleXLinkCapConfirmed: (confirmed: boolean) => M;
+  readonly previewPlatform: SocialPlatform | null;
   readonly savedNotice: string | null;
 }
 
@@ -160,6 +163,26 @@ export const ComposerView = <M>(h: Html.H<M>, options: ComposerViewOptions<M>) =
     draft.platforms.includes("facebook") ||
     draft.platforms.includes("youtube");
   const supportsThread = draft.platforms.includes("x") || draft.platforms.includes("bluesky");
+  const activePreviewPlatform: SocialPlatform | null =
+    options.previewPlatform !== null && draft.platforms.includes(options.previewPlatform)
+      ? options.previewPlatform
+      : (draft.platforms[0] ?? null);
+  const previewConnection =
+    activePreviewPlatform === null
+      ? undefined
+      : options.connections.find((connection) => connection.platform === activePreviewPlatform);
+  const previewText =
+    activePreviewPlatform === null ? "" : textForPlatform(draft, activePreviewPlatform);
+  const previewShowsFirstComment =
+    draft.firstComment.trim().length > 0 &&
+    (activePreviewPlatform === "linkedin" ||
+      activePreviewPlatform === "instagram" ||
+      activePreviewPlatform === "facebook" ||
+      activePreviewPlatform === "youtube");
+  const previewShowsThread =
+    draft.threadFollowUp.trim().length > 0 &&
+    (activePreviewPlatform === "x" || activePreviewPlatform === "bluesky");
+  const issueCount = platformValidations.reduce((sum, entry) => sum + entry.issues.length, 0);
 
   return h.div.class("grid grid-cols-1 gap-5 lg:grid-cols-12").children(
     // Left column: editor & platform controls
@@ -174,7 +197,9 @@ export const ComposerView = <M>(h: Html.H<M>, options: ComposerViewOptions<M>) =
         children: [
           h.div.class("space-y-4").children(
             h.div.class("space-y-2").children(
-              h.span.class("block text-xs font-medium text-zinc-700").children("Connections"),
+              h.span
+                .class("block text-xs font-medium text-zinc-700 dark:text-zinc-300")
+                .children("Connections"),
               h.div.class("flex flex-wrap gap-1.5").children(
                 allSocialPlatforms.map((platform) => {
                   const selected = draft.platforms.includes(platform);
@@ -189,8 +214,8 @@ export const ComposerView = <M>(h: Html.H<M>, options: ComposerViewOptions<M>) =
                       cx(
                         "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer",
                         selected
-                          ? "border-zinc-900 bg-zinc-900 text-white"
-                          : "border-zinc-200/90 bg-white text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900",
+                          ? "border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-950"
+                          : "border-zinc-200/90 bg-white text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300 dark:hover:bg-zinc-800/80 dark:hover:text-zinc-50",
                       ),
                     )
                     .on("click", options.onTogglePlatform(platform))
@@ -200,7 +225,7 @@ export const ComposerView = <M>(h: Html.H<M>, options: ComposerViewOptions<M>) =
                           "h-1.5 w-1.5 rounded-full",
                           selected &&
                             (platform === "x" || platform === "tiktok" || platform === "threads")
-                            ? "bg-white/85"
+                            ? "bg-white/85 dark:bg-zinc-900"
                             : socialPlatformMeta[platform].dotClass,
                         ),
                       ),
@@ -282,7 +307,7 @@ export const ComposerView = <M>(h: Html.H<M>, options: ComposerViewOptions<M>) =
               instagramSelected &&
                 h.div.class("space-y-2").children(
                   h.span
-                    .class("block text-xs font-medium text-zinc-700")
+                    .class("block text-xs font-medium text-zinc-700 dark:text-zinc-300")
                     .children("Instagram format"),
                   h.div.class("flex flex-wrap gap-1.5").children(
                     (["feed", "reel", "story"] as const).map((format) =>
@@ -298,7 +323,7 @@ export const ComposerView = <M>(h: Html.H<M>, options: ComposerViewOptions<M>) =
               tiktokSelected &&
                 h.div.class("space-y-2").children(
                   h.span
-                    .class("block text-xs font-medium text-zinc-700")
+                    .class("block text-xs font-medium text-zinc-700 dark:text-zinc-300")
                     .children("TikTok delivery mode"),
                   h.div.class("flex flex-wrap gap-1.5").children(
                     PealButton(h, {
@@ -326,9 +351,152 @@ export const ComposerView = <M>(h: Html.H<M>, options: ComposerViewOptions<M>) =
         }),
     ),
 
-    // Right column: media picker, live rules meter, schedule actions
+    // Right column: live post preview, rules meter, media picker, schedule actions
     h.div.class("space-y-4 lg:col-span-5").children(
       PealCard(h, {
+        action: [
+          activePreviewPlatform !== null &&
+            h.div
+              .attrs({ "aria-label": "Preview connection", role: "group" })
+              .class(
+                "inline-flex flex-wrap gap-0.5 rounded-lg bg-zinc-100/90 p-0.5 dark:bg-zinc-800/80",
+              )
+              .children(
+                draft.platforms.map((platform) => {
+                  const selected = platform === activePreviewPlatform;
+
+                  return h.button
+                    .key(`preview-tab-${platform}`)
+                    .attrs({
+                      "aria-label": `Preview ${socialPlatformMeta[platform].label}`,
+                      "aria-pressed": selected ? "true" : "false",
+                      type: "button",
+                    })
+                    .class(
+                      cx(
+                        "h-6 rounded-md px-2 text-[11px] font-medium transition-all cursor-pointer",
+                        selected
+                          ? "bg-white text-zinc-950 shadow-2xs dark:bg-zinc-950 dark:text-zinc-50"
+                          : "text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100",
+                      ),
+                    )
+                    .on("click", options.onSelectPreviewPlatform(platform))
+                    .children(socialPlatformMeta[platform].shortLabel);
+                }),
+              ),
+        ],
+        children: [
+          activePreviewPlatform === null &&
+            h.p
+              .class("text-xs text-zinc-500 dark:text-zinc-400")
+              .children("Select a connection to preview."),
+          activePreviewPlatform !== null &&
+            h.div
+              .class(
+                "rounded-xl border border-zinc-200/80 bg-zinc-50/40 p-3.5 dark:border-zinc-800 dark:bg-zinc-950/60",
+              )
+              .children(
+                h.div.class("flex items-center justify-between gap-2").children(
+                  h.div.class("flex min-w-0 items-center gap-2.5").children(
+                    h.span
+                      .attr("aria-hidden", "true")
+                      .class(
+                        "flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-[11px] font-semibold text-white dark:bg-zinc-100 dark:text-zinc-950",
+                      )
+                      .children((previewConnection?.name ?? "Peal").slice(0, 2).toUpperCase()),
+                    h.div
+                      .class("min-w-0")
+                      .children(
+                        h.p
+                          .class("truncate text-xs font-semibold text-zinc-950 dark:text-zinc-50")
+                          .children(
+                            previewConnection?.name ??
+                              socialPlatformMeta[activePreviewPlatform].label,
+                          ),
+                        h.p
+                          .class("truncate text-[11px] text-zinc-500 dark:text-zinc-400")
+                          .children(
+                            `${previewConnection?.handle ?? "@workspace"} · ${draft.scheduledAtLabel}`,
+                          ),
+                      ),
+                  ),
+                  h.span
+                    .class(
+                      "inline-flex shrink-0 items-center gap-1 rounded-md border border-zinc-200/80 bg-white px-2 py-0.5 text-[10px] font-medium text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300",
+                    )
+                    .children(
+                      h.span
+                        .attr("aria-hidden", "true")
+                        .class(
+                          `h-1.5 w-1.5 rounded-full ${socialPlatformMeta[activePreviewPlatform].dotClass}`,
+                        ),
+                      socialPlatformMeta[activePreviewPlatform].label,
+                    ),
+                ),
+                h.p
+                  .class(
+                    "mt-3 whitespace-pre-wrap text-[13px] leading-relaxed text-zinc-800 dark:text-zinc-200",
+                  )
+                  .children(
+                    previewText.trim().length > 0 ? previewText : "Start writing your post...",
+                  ),
+                selectedMedia.length > 0 &&
+                  h.div
+                    .class("mt-3 space-y-1.5")
+                    .children(
+                      selectedMedia.map((asset) =>
+                        h.div
+                          .key(`preview-media-${asset.id}`)
+                          .class(
+                            "flex items-center justify-between gap-2 rounded-lg border border-zinc-200/80 bg-white px-2.5 py-2 text-[11px] dark:border-zinc-800 dark:bg-zinc-900",
+                          )
+                          .children(
+                            h.span
+                              .class("truncate font-medium text-zinc-800 dark:text-zinc-200")
+                              .children(asset.filename),
+                            h.span
+                              .class(
+                                "shrink-0 font-mono text-[10px] text-zinc-500 dark:text-zinc-400 tabular-nums",
+                              )
+                              .children(asset.dimensions),
+                          ),
+                      ),
+                    ),
+                previewShowsFirstComment &&
+                  h.div
+                    .class(
+                      "mt-3 border-l-2 border-zinc-200 pl-3 text-xs text-zinc-600 dark:border-zinc-700 dark:text-zinc-300",
+                    )
+                    .children(
+                      h.p
+                        .class("text-[10px] font-medium text-zinc-500 dark:text-zinc-400")
+                        .children("First comment"),
+                      h.p.class("mt-0.5").children(draft.firstComment),
+                    ),
+                previewShowsThread &&
+                  h.div
+                    .class(
+                      "mt-3 border-l-2 border-zinc-900/20 pl-3 text-xs text-zinc-600 dark:border-zinc-500/40 dark:text-zinc-300",
+                    )
+                    .children(
+                      h.p
+                        .class("text-[10px] font-medium text-zinc-500 dark:text-zinc-400")
+                        .children("Self-reply · 2/2"),
+                      h.p.class("mt-0.5").children(draft.threadFollowUp),
+                    ),
+              ),
+        ],
+        title: "Live preview",
+      }),
+      PealCard(h, {
+        action: [
+          PealBadge(h, {
+            label: hasBlockingIssues
+              ? `${String(Math.max(1, issueCount + (xLinkBlocked ? 1 : 0)))} check`
+              : "Ready",
+            tone: hasBlockingIssues ? "yellow" : "success",
+          }),
+        ],
         children: [
           h.div.class("space-y-3").children(
             platformValidations.length === 0 &&
@@ -377,8 +545,8 @@ export const ComposerView = <M>(h: Html.H<M>, options: ComposerViewOptions<M>) =
                   cx(
                     "flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-xs transition-colors cursor-pointer",
                     attached
-                      ? "border-zinc-900/20 bg-zinc-50 text-zinc-950"
-                      : "border-zinc-200/80 bg-white text-zinc-700 hover:bg-zinc-50",
+                      ? "border-zinc-900/20 bg-zinc-50 text-zinc-950 dark:border-zinc-600 dark:bg-zinc-800/80 dark:text-zinc-50"
+                      : "border-zinc-200/80 bg-white text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300 dark:hover:bg-zinc-900",
                   ),
                 )
                 .on("click", options.onToggleMedia(asset.id))
@@ -388,7 +556,7 @@ export const ComposerView = <M>(h: Html.H<M>, options: ComposerViewOptions<M>) =
                     .children(
                       h.p.class("truncate font-medium").children(asset.filename),
                       h.p
-                        .class("text-[11px] text-zinc-500")
+                        .class("text-[11px] text-zinc-500 dark:text-zinc-400")
                         .children(`${asset.contentType} · ${asset.dimensions}`),
                     ),
                   PealBadge(h, {
@@ -407,7 +575,9 @@ export const ComposerView = <M>(h: Html.H<M>, options: ComposerViewOptions<M>) =
           h.div.class("space-y-3").children(
             h.div
               .attrs({ "aria-label": "Schedule day of week", role: "group" })
-              .class("inline-flex flex-wrap gap-0.5 rounded-lg bg-zinc-100/90 p-0.5")
+              .class(
+                "inline-flex flex-wrap gap-0.5 rounded-lg bg-zinc-100/90 p-0.5 dark:bg-zinc-800/80",
+              )
               .children(
                 (["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const).map((day) => {
                   const active = draft.dayOfWeek === day;
@@ -419,8 +589,8 @@ export const ComposerView = <M>(h: Html.H<M>, options: ComposerViewOptions<M>) =
                       cx(
                         "h-7 rounded-md px-2.5 text-xs font-medium transition-all cursor-pointer",
                         active
-                          ? "bg-white text-zinc-950 shadow-2xs"
-                          : "text-zinc-500 hover:text-zinc-900",
+                          ? "bg-white text-zinc-950 shadow-2xs dark:bg-zinc-950 dark:text-zinc-50"
+                          : "text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100",
                       ),
                     )
                     .on("click", options.onChangeDay(day))

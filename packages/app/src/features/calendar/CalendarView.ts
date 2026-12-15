@@ -1,17 +1,21 @@
-import { PealBadge, PealButton, PealCard, PealTabs, socialPlatformMeta } from "@peal/ui/app";
+import { cx, PealBadge, PealButton, PealCard, PealTabs, socialPlatformMeta } from "@peal/ui/app";
 import type { Html } from "effect/ui/html";
 import type { PostStatus, SamplePost } from "../../state/WorkspaceData.ts";
 
 export type CalendarRange = "week" | "month";
 
-const weekDays: readonly SamplePost["dayOfWeek"][] = [
-  "Mon",
-  "Tue",
-  "Wed",
-  "Thu",
-  "Fri",
-  "Sat",
-  "Sun",
+const weekDays: readonly {
+  readonly dateNumber: string;
+  readonly day: SamplePost["dayOfWeek"];
+  readonly isToday?: boolean;
+}[] = [
+  { dateNumber: "15", day: "Mon" },
+  { dateNumber: "16", day: "Tue", isToday: true },
+  { dateNumber: "17", day: "Wed" },
+  { dateNumber: "18", day: "Thu" },
+  { dateNumber: "19", day: "Fri" },
+  { dateNumber: "20", day: "Sat" },
+  { dateNumber: "21", day: "Sun" },
 ];
 
 const statusLabel: Readonly<Record<PostStatus, string>> = {
@@ -30,6 +34,14 @@ const statusTone: Readonly<
   inReview: "lavender",
   published: "success",
   scheduled: "blue",
+};
+
+const statusDotClass: Readonly<Record<PostStatus, string>> = {
+  draft: "bg-zinc-400",
+  failed: "bg-red-500",
+  inReview: "bg-[#9278f5]",
+  published: "bg-emerald-500",
+  scheduled: "bg-[#415eee]",
 };
 
 export interface CalendarViewOptions<M> {
@@ -55,8 +67,10 @@ export const CalendarView = <M>(h: Html.H<M>, options: CalendarViewOptions<M>) =
         ],
         onSelect: options.onSelectRange,
       }),
-      h.div.class("flex flex-wrap items-center gap-2").children(
-        h.span.class("text-xs text-zinc-400").children(options.timezone),
+      h.div.class("flex flex-wrap items-center gap-2.5").children(
+        h.span
+          .class("text-xs tabular-nums text-zinc-500 dark:text-zinc-400")
+          .children(`Dec 15–21 · ${options.timezone}`),
         PealButton(h, {
           children: ["Share review link"],
           onPress: options.onOpenReviewLink,
@@ -68,30 +82,62 @@ export const CalendarView = <M>(h: Html.H<M>, options: CalendarViewOptions<M>) =
     options.range === "week" &&
       h.div
         .class(
-          "grid grid-cols-1 divide-y divide-zinc-100 overflow-hidden rounded-xl border border-zinc-200/80 bg-white md:grid-cols-2 lg:grid-cols-7 lg:divide-x lg:divide-y-0",
+          "grid grid-cols-1 divide-y divide-zinc-100 overflow-hidden rounded-xl border border-zinc-200/80 bg-white md:grid-cols-2 lg:grid-cols-7 lg:divide-x lg:divide-y-0 dark:divide-zinc-800/80 dark:border-zinc-800/90 dark:bg-zinc-900/40",
         )
         .children(
-          weekDays.map((day) => {
+          weekDays.map(({ dateNumber, day, isToday }) => {
             const dayPosts = options.posts.filter((post) => post.dayOfWeek === day);
 
             return h.section
               .key(day)
-              .class("flex min-h-48 flex-col p-2.5")
+              .class(
+                cx(
+                  "group/day flex min-h-52 flex-col p-2.5",
+                  isToday === true && "bg-zinc-50/45 dark:bg-zinc-900/75",
+                ),
+              )
               .children(
                 h.header.class("mb-2.5 flex items-center justify-between px-1").children(
-                  h.span.class("text-xs font-medium text-zinc-500").children(day),
+                  h.div
+                    .class("flex items-center gap-1.5")
+                    .children(
+                      h.span
+                        .class(
+                          cx(
+                            "text-xs font-medium",
+                            isToday === true
+                              ? "text-zinc-950 dark:text-zinc-50"
+                              : "text-zinc-500 dark:text-zinc-400",
+                          ),
+                        )
+                        .children(day),
+                      h.span
+                        .class(
+                          cx(
+                            "inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[11px] font-medium tabular-nums",
+                            isToday === true
+                              ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-950"
+                              : "text-zinc-500 dark:text-zinc-400",
+                          ),
+                        )
+                        .children(dateNumber),
+                    ),
                   h.button
                     .attrs({ "aria-label": `Schedule post on ${day}`, type: "button" })
                     .class(
-                      "inline-flex h-5 w-5 items-center justify-center rounded text-xs text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-900 cursor-pointer",
+                      "inline-flex h-5 w-5 items-center justify-center rounded text-xs text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100 cursor-pointer",
                     )
                     .on("click", options.onCreateForDay(day))
                     .children("+"),
                 ),
                 dayPosts.length === 0 &&
-                  h.div
-                    .class("flex flex-1 items-center justify-center py-6")
-                    .children(h.span.class("text-[11px] text-zinc-300").children("—")),
+                  h.button
+                    .attrs({ "aria-label": `Add post on ${day}`, type: "button" })
+                    .class(
+                      "flex flex-1 items-center justify-center rounded-lg border border-dashed border-transparent py-6 text-[11px] text-zinc-500 transition-colors hover:border-zinc-200 hover:bg-zinc-50/60 hover:text-zinc-900 dark:text-zinc-400 dark:hover:border-zinc-700 dark:hover:bg-zinc-800/50 dark:hover:text-zinc-100 cursor-pointer",
+                    )
+                    .on("click", options.onCreateForDay(day))
+                    .children("+ Add"),
                 dayPosts.length > 0 &&
                   h.div.class("space-y-2").children(
                     dayPosts.map((post) =>
@@ -99,28 +145,36 @@ export const CalendarView = <M>(h: Html.H<M>, options: CalendarViewOptions<M>) =
                         .key(post.id)
                         .attrs({ type: "button" })
                         .class(
-                          "group w-full rounded-lg border border-zinc-200/80 bg-zinc-50/40 p-2.5 text-left transition-colors hover:border-zinc-300 hover:bg-zinc-50 cursor-pointer",
+                          "group w-full rounded-lg border border-zinc-200/80 bg-white p-2.5 text-left shadow-[0_1px_1px_rgba(0,0,0,0.02)] transition-all hover:border-zinc-300 hover:bg-zinc-50/70 dark:border-zinc-800 dark:bg-zinc-950/75 dark:shadow-none dark:hover:border-zinc-700 dark:hover:bg-zinc-900 cursor-pointer",
                         )
                         .on("click", options.onOpenPost(post.id))
                         .children(
-                          PealBadge(h, {
-                            label: statusLabel[post.status],
-                            tone: statusTone[post.status],
-                          }),
+                          h.div
+                            .class(
+                              "flex items-center gap-1.5 text-[11px] font-medium text-zinc-500 dark:text-zinc-400",
+                            )
+                            .children(
+                              h.span
+                                .attr("aria-hidden", "true")
+                                .class(
+                                  `h-1.5 w-1.5 shrink-0 rounded-full ${statusDotClass[post.status]}`,
+                                ),
+                              h.span.children(statusLabel[post.status]),
+                            ),
                           h.p
                             .class(
-                              "mt-2 text-xs font-medium leading-snug text-zinc-900 line-clamp-2",
+                              "mt-1.5 text-xs font-medium leading-snug text-zinc-900 dark:text-zinc-100 line-clamp-2",
                             )
                             .children(post.title),
                           h.p
-                            .class("mt-1 text-[11px] text-zinc-400 tabular-nums")
+                            .class("mt-1 text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums")
                             .children(post.scheduledAtLabel),
                           h.div.class("mt-2 flex flex-wrap gap-1").children(
                             post.platforms.map((platform) =>
                               h.span
                                 .key(`${post.id}-${platform}`)
                                 .class(
-                                  "inline-flex items-center gap-1 rounded border border-zinc-200/80 bg-white px-1.5 py-0.5 text-[10px] font-medium text-zinc-600",
+                                  "inline-flex items-center gap-1 rounded border border-zinc-200/80 bg-zinc-50/70 px-1.5 py-0.5 text-[10px] font-medium text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300",
                                 )
                                 .children(
                                   h.span
@@ -141,7 +195,7 @@ export const CalendarView = <M>(h: Html.H<M>, options: CalendarViewOptions<M>) =
     options.range === "month" &&
       PealCard(h, {
         children: [
-          h.div.class("divide-y divide-zinc-100").children(
+          h.div.class("divide-y divide-zinc-100 dark:divide-zinc-800/80").children(
             options.posts.map((post) =>
               h.div
                 .key(post.id)
@@ -151,7 +205,9 @@ export const CalendarView = <M>(h: Html.H<M>, options: CalendarViewOptions<M>) =
                 .children(
                   h.div.class("min-w-0 space-y-1").children(
                     h.div.class("flex flex-wrap items-center gap-2").children(
-                      h.span.class("text-[13px] font-medium text-zinc-950").children(post.title),
+                      h.span
+                        .class("text-[13px] font-medium text-zinc-950 dark:text-zinc-50")
+                        .children(post.title),
                       PealBadge(h, {
                         label: statusLabel[post.status],
                         tone: statusTone[post.status],
@@ -160,7 +216,7 @@ export const CalendarView = <M>(h: Html.H<M>, options: CalendarViewOptions<M>) =
                         PealBadge(h, { label: "Live verified", tone: "success" }),
                     ),
                     h.p
-                      .class("text-xs text-zinc-500")
+                      .class("text-xs text-zinc-500 dark:text-zinc-400")
                       .children(
                         `${post.scheduledAtLabel} · ${post.platforms.map((p) => socialPlatformMeta[p].label).join(", ")}`,
                       ),

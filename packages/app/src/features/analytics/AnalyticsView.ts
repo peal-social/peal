@@ -19,7 +19,9 @@ export type AnalyticsChartRange = "7d" | "14d" | "30d";
 export interface AnalyticsViewOptions<M> {
   readonly chartRange: AnalyticsChartRange;
   readonly csvPreviewOpen: boolean;
+  readonly hoveredChartIndex: number | null;
   readonly metrics: readonly SampleOrganicMetric[];
+  readonly onHoverChartPoint: (index: number | null) => M;
   readonly onSelectChartRange: (range: AnalyticsChartRange) => M;
   readonly onSelectOriginFilter: (filter: AnalyticsOriginFilter) => M;
   readonly onToggleCsvPreview: M;
@@ -161,7 +163,9 @@ export const AnalyticsView = <M>(h: Html.H<M>, options: AnalyticsViewOptions<M>)
     PealAreaChart(h, {
       activeRange: options.chartRange,
       description: "Peal vs native posts",
+      hoveredIndex: options.hoveredChartIndex,
       idPrefix: "organic-reach",
+      onHoverPoint: options.onHoverChartPoint,
       onSelectRange: options.onSelectChartRange,
       points: sliceTrend(options.chartRange),
       primaryColor: "#415eee",
@@ -201,7 +205,9 @@ export const AnalyticsView = <M>(h: Html.H<M>, options: AnalyticsViewOptions<M>)
           h.div.class("overflow-x-auto").children(
             h.table.class("w-full border-collapse text-left text-[13px]").children(
               h.thead
-                .class("border-b border-zinc-100 text-xs text-zinc-500")
+                .class(
+                  "border-b border-zinc-100 text-xs text-zinc-500 dark:border-zinc-800/80 dark:text-zinc-400",
+                )
                 .children(
                   h.tr(
                     h.th.class("pb-2.5 pr-4 font-medium").children("Post"),
@@ -213,14 +219,18 @@ export const AnalyticsView = <M>(h: Html.H<M>, options: AnalyticsViewOptions<M>)
                     h.th.class("pb-2.5 text-right font-medium").children("Clicks"),
                   ),
                 ),
-              h.tbody.class("divide-y divide-zinc-100").children(
+              h.tbody.class("divide-y divide-zinc-100 dark:divide-zinc-800/80").children(
                 filtered.map((row) =>
                   h.tr.key(`${row.postId}-${row.platform}`).children(
                     h.td
                       .class("py-3 pr-4")
                       .children(
-                        h.p.class("font-medium text-zinc-950").children(row.postTitle),
-                        h.p.class("text-xs text-zinc-400 tabular-nums").children(row.publishedDate),
+                        h.p
+                          .class("font-medium text-zinc-950 dark:text-zinc-50")
+                          .children(row.postTitle),
+                        h.p
+                          .class("text-xs text-zinc-500 dark:text-zinc-400 tabular-nums")
+                          .children(row.publishedDate),
                       ),
                     h.td
                       .class("py-3 pr-4")
@@ -245,16 +255,24 @@ export const AnalyticsView = <M>(h: Html.H<M>, options: AnalyticsViewOptions<M>)
                       }),
                     ),
                     h.td
-                      .class("py-3 pr-4 text-right font-mono text-xs text-zinc-700 tabular-nums")
+                      .class(
+                        "py-3 pr-4 text-right font-mono text-xs text-zinc-700 dark:text-zinc-300 tabular-nums",
+                      )
                       .children(String(row.impressions)),
                     h.td
-                      .class("py-3 pr-4 text-right font-mono text-xs text-zinc-700 tabular-nums")
+                      .class(
+                        "py-3 pr-4 text-right font-mono text-xs text-zinc-700 dark:text-zinc-300 tabular-nums",
+                      )
                       .children(String(row.likes)),
                     h.td
-                      .class("py-3 pr-4 text-right font-mono text-xs text-zinc-700 tabular-nums")
+                      .class(
+                        "py-3 pr-4 text-right font-mono text-xs text-zinc-700 dark:text-zinc-300 tabular-nums",
+                      )
                       .children(String(row.comments)),
                     h.td
-                      .class("py-3 text-right font-mono text-xs text-zinc-700 tabular-nums")
+                      .class(
+                        "py-3 text-right font-mono text-xs text-zinc-700 dark:text-zinc-300 tabular-nums",
+                      )
                       .children(String(row.clicks)),
                   ),
                 ),

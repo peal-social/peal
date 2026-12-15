@@ -15,6 +15,7 @@ export type PostsFilter = "all" | PostStatus;
 export interface PostsViewOptions<M> {
   readonly activeFilter: PostsFilter;
   readonly onBoostPost: (postId: string) => M;
+  readonly onChangeSearchQuery: (query: string) => M;
   readonly onCreatePost: M;
   readonly onEditPost: (postId: string) => M;
   readonly onOpenReviewBatch: M;
@@ -22,6 +23,7 @@ export interface PostsViewOptions<M> {
   readonly onSelectFilter: (filter: PostsFilter) => M;
   readonly posts: readonly SamplePost[];
   readonly reviewShareLink: string;
+  readonly searchQuery: string;
 }
 
 const statusTone: Readonly<
@@ -42,12 +44,24 @@ const statusLabel: Readonly<Record<PostStatus, string>> = {
   scheduled: "Scheduled",
 };
 
-/** Filterable Posts queue with preserved-draft failure retry, live verification badges, and 1-click Meta Boost. */
+/** Filterable Posts queue with instant search, preserved-draft failure retry, live verification badges, and 1-click Meta Boost. */
 export const PostsView = <M>(h: Html.H<M>, options: PostsViewOptions<M>) => {
-  const filtered =
+  const statusFiltered =
     options.activeFilter === "all"
       ? options.posts
       : options.posts.filter((post) => post.status === options.activeFilter);
+
+  const query = options.searchQuery.trim().toLowerCase();
+  const filtered =
+    query.length === 0
+      ? statusFiltered
+      : statusFiltered.filter((post) => {
+          const platforms = post.platforms
+            .map((platform) => socialPlatformMeta[platform].label)
+            .join(" ");
+
+          return `${post.title} ${post.text} ${platforms}`.toLowerCase().includes(query);
+        });
 
   const failedCount = options.posts.filter((post) => post.status === "failed").length;
   const reviewCount = options.posts.filter((post) => post.status === "inReview").length;
@@ -67,27 +81,40 @@ export const PostsView = <M>(h: Html.H<M>, options: PostsViewOptions<M>) => {
         title: `${String(reviewCount)} awaiting review`,
         tone: "lavender",
       }),
-    PealTabs(h, {
-      active: options.activeFilter,
-      ariaLabel: "Filter posts by status",
-      items: [
-        { badge: String(options.posts.length), id: "all", label: "All" },
-        { id: "scheduled", label: "Scheduled" },
-        {
-          ...(reviewCount > 0 ? { badge: String(reviewCount) } : {}),
-          id: "inReview",
-          label: "In review",
-        },
-        { id: "published", label: "Published" },
-        {
-          ...(failedCount > 0 ? { badge: String(failedCount) } : {}),
-          id: "failed",
-          label: "Failed",
-        },
-        { id: "draft", label: "Drafts" },
-      ],
-      onSelect: options.onSelectFilter,
-    }),
+    h.div.class("flex flex-wrap items-center justify-between gap-3").children(
+      PealTabs(h, {
+        active: options.activeFilter,
+        ariaLabel: "Filter posts by status",
+        items: [
+          { badge: String(options.posts.length), id: "all", label: "All" },
+          { id: "scheduled", label: "Scheduled" },
+          {
+            ...(reviewCount > 0 ? { badge: String(reviewCount) } : {}),
+            id: "inReview",
+            label: "In review",
+          },
+          { id: "published", label: "Published" },
+          {
+            ...(failedCount > 0 ? { badge: String(failedCount) } : {}),
+            id: "failed",
+            label: "Failed",
+          },
+          { id: "draft", label: "Drafts" },
+        ],
+        onSelect: options.onSelectFilter,
+      }),
+      h.input
+        .attrs({
+          "aria-label": "Search posts",
+          placeholder: "Filter posts...",
+          type: "search",
+        })
+        .class(
+          "h-8 w-full rounded-lg border border-zinc-200/90 bg-white px-2.5 text-xs text-zinc-950 placeholder:text-zinc-400 transition-colors hover:border-zinc-300 focus:border-zinc-400 focus:outline-none sm:w-52 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-50 dark:placeholder:text-zinc-500 dark:hover:border-zinc-700 dark:focus:border-zinc-600",
+        )
+        .value(options.searchQuery)
+        .on("input", ({ value }) => options.onChangeSearchQuery(value)),
+    ),
     filtered.length === 0 &&
       PealEmptyState(h, {
         action: [
@@ -98,7 +125,10 @@ export const PostsView = <M>(h: Html.H<M>, options: PostsViewOptions<M>) => {
             variant: "primary",
           }),
         ],
-        description: "No posts in this filter.",
+        description:
+          query.length > 0
+            ? `No posts matching "${options.searchQuery}".`
+            : "No posts in this filter.",
         title: "No posts",
       }),
     filtered.length > 0 &&
@@ -115,10 +145,11 @@ export const PostsView = <M>(h: Html.H<M>, options: PostsViewOptions<M>) => {
               post.linkedAdCampaignId !== null &&
                 PealBadge(h, { label: "Linked to Meta Ad", tone: "lavender" }),
             ],
-            key: post.id,
             children: [
               h.div.class("space-y-3").children(
-                h.p.class("text-[13px] leading-relaxed text-zinc-700").children(post.text),
+                h.p
+                  .class("text-[13px] leading-relaxed text-zinc-700 dark:text-zinc-300")
+                  .children(post.text),
                 h.div.class("flex flex-wrap items-center gap-1.5").children(
                   post.platforms.map((platform) =>
                     h.span
@@ -135,7 +166,9 @@ export const PostsView = <M>(h: Html.H<M>, options: PostsViewOptions<M>) => {
                   ),
                 ),
                 post.liveVerifiedNote !== null &&
-                  h.p.class("text-xs text-emerald-700").children(`✓ ${post.liveVerifiedNote}`),
+                  h.p
+                    .class("text-xs text-emerald-700 dark:text-emerald-400")
+                    .children(`✓ ${post.liveVerifiedNote}`),
                 post.status === "failed" &&
                   post.failureReason !== null &&
                   PealCallout(h, {
@@ -153,7 +186,7 @@ export const PostsView = <M>(h: Html.H<M>, options: PostsViewOptions<M>) => {
                   }),
                 h.div
                   .class(
-                    "flex flex-wrap items-center justify-end gap-2 border-t border-zinc-100 pt-3",
+                    "flex flex-wrap items-center justify-end gap-2 border-t border-zinc-100 pt-3 dark:border-zinc-800/80",
                   )
                   .children(
                     canBoost &&
@@ -173,6 +206,7 @@ export const PostsView = <M>(h: Html.H<M>, options: PostsViewOptions<M>) => {
               ),
             ],
             description: post.scheduledAtLabel,
+            key: post.id,
             title: post.title,
           });
         }),

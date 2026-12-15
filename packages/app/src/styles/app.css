@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 @source "../../../ui/src";
 @import "@peal/ui/tokens/colors.css";
 
@@ -15,11 +16,22 @@
     background-color: var(--sidebar);
   }
 
+  html:has(.dark) {
+    color-scheme: dark;
+    background-color: #09090b;
+    color: #fafafa;
+  }
+
   body {
     font-size: 14px;
     line-height: 1.5;
     background-color: var(--sidebar);
     color: var(--foreground);
+  }
+
+  html:has(.dark) body {
+    background-color: #09090b;
+    color: #fafafa;
   }
 
   code,

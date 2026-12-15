@@ -53,17 +53,21 @@ export const MediaView = <M>(h: Html.H<M>, options: MediaViewOptions<M>) => {
               h.div.class("space-y-3").children(
                 h.div
                   .class(
-                    "flex h-24 items-center justify-center rounded-lg border border-zinc-200/70 bg-zinc-50 px-4 text-center",
+                    "flex h-24 items-center justify-center rounded-lg border border-zinc-200/70 bg-zinc-50 px-4 text-center dark:border-zinc-800 dark:bg-zinc-950/70",
                   )
                   .children(
                     h.div
                       .class("space-y-1")
                       .children(
                         h.p
-                          .class("text-xs font-medium tabular-nums text-zinc-900")
+                          .class(
+                            "text-xs font-medium tabular-nums text-zinc-900 dark:text-zinc-100",
+                          )
                           .children(asset.dimensions),
                         h.p
-                          .class("text-[11px] font-mono tabular-nums text-zinc-500")
+                          .class(
+                            "text-[11px] font-mono tabular-nums text-zinc-500 dark:text-zinc-400",
+                          )
                           .children(
                             asset.durationLabel === null
                               ? formatMegabytes(asset.byteSize)

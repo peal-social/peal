@@ -32,9 +32,11 @@ export interface AdsViewOptions<M> {
   readonly boostPost: SamplePost | null;
   readonly campaigns: readonly SampleAdCampaign[];
   readonly chartRange: AdsChartRange;
+  readonly hoveredChartIndex: number | null;
   readonly onApproveProposal: (proposalId: string) => M;
   readonly onCreateBoostProposal: (postId: string) => M;
   readonly onDismissBoostPrompt: M;
+  readonly onHoverChartPoint: (index: number | null) => M;
   readonly onRejectProposal: (proposalId: string) => M;
   readonly onRollbackProposal: (proposalId: string) => M;
   readonly onSelectChartRange: (range: AdsChartRange) => M;
@@ -142,7 +144,7 @@ export const AdsView = <M>(h: Html.H<M>, options: AdsViewOptions<M>) => {
         ],
         onSelect: options.onSelectTab,
       }),
-      h.span.class("text-xs text-zinc-400").children("Read-only by default"),
+      h.span.class("text-xs text-zinc-500 dark:text-zinc-400").children("Read-only by default"),
     ),
 
     // Tab 1: Overview
@@ -179,7 +181,9 @@ export const AdsView = <M>(h: Html.H<M>, options: AdsViewOptions<M>) => {
           activeRange: options.chartRange,
           description: "Meta and Google daily spend",
           formatValue: (cents) => formatUsdCents(cents),
+          hoveredIndex: options.hoveredChartIndex,
           idPrefix: "paid-spend",
+          onHoverPoint: options.onHoverChartPoint,
           onSelectRange: options.onSelectChartRange,
           points: sliceSpendTrend(options.chartRange),
           primaryColor: "#9278f5",
@@ -213,42 +217,58 @@ export const AdsView = <M>(h: Html.H<M>, options: AdsViewOptions<M>) => {
                       .class("grid grid-cols-2 gap-2.5 sm:grid-cols-4")
                       .children(
                         h.div
-                          .class("rounded-lg border border-zinc-100 bg-zinc-50/70 p-2.5")
+                          .class(
+                            "rounded-lg border border-zinc-100 bg-zinc-50/70 p-2.5 dark:border-zinc-800 dark:bg-zinc-950/60",
+                          )
                           .children(
-                            h.p.class("text-[11px] text-zinc-500").children("Spend"),
+                            h.p
+                              .class("text-[11px] text-zinc-500 dark:text-zinc-400")
+                              .children("Spend"),
                             h.p
                               .class(
-                                "mt-0.5 font-mono text-[13px] font-medium text-zinc-950 tabular-nums",
+                                "mt-0.5 font-mono text-[13px] font-medium text-zinc-950 dark:text-zinc-50 tabular-nums",
                               )
                               .children(formatUsdCents(campaign.spendCents)),
                           ),
                         h.div
-                          .class("rounded-lg border border-zinc-100 bg-zinc-50/70 p-2.5")
+                          .class(
+                            "rounded-lg border border-zinc-100 bg-zinc-50/70 p-2.5 dark:border-zinc-800 dark:bg-zinc-950/60",
+                          )
                           .children(
-                            h.p.class("text-[11px] text-zinc-500").children("Daily budget"),
+                            h.p
+                              .class("text-[11px] text-zinc-500 dark:text-zinc-400")
+                              .children("Daily budget"),
                             h.p
                               .class(
-                                "mt-0.5 font-mono text-[13px] font-medium text-zinc-950 tabular-nums",
+                                "mt-0.5 font-mono text-[13px] font-medium text-zinc-950 dark:text-zinc-50 tabular-nums",
                               )
                               .children(formatUsdCents(campaign.dailyBudgetCents)),
                           ),
                         h.div
-                          .class("rounded-lg border border-zinc-100 bg-zinc-50/70 p-2.5")
+                          .class(
+                            "rounded-lg border border-zinc-100 bg-zinc-50/70 p-2.5 dark:border-zinc-800 dark:bg-zinc-950/60",
+                          )
                           .children(
-                            h.p.class("text-[11px] text-zinc-500").children("Clicks"),
+                            h.p
+                              .class("text-[11px] text-zinc-500 dark:text-zinc-400")
+                              .children("Clicks"),
                             h.p
                               .class(
-                                "mt-0.5 font-mono text-[13px] font-medium text-zinc-950 tabular-nums",
+                                "mt-0.5 font-mono text-[13px] font-medium text-zinc-950 dark:text-zinc-50 tabular-nums",
                               )
                               .children(String(campaign.clicks)),
                           ),
                         h.div
-                          .class("rounded-lg border border-zinc-100 bg-zinc-50/70 p-2.5")
+                          .class(
+                            "rounded-lg border border-zinc-100 bg-zinc-50/70 p-2.5 dark:border-zinc-800 dark:bg-zinc-950/60",
+                          )
                           .children(
-                            h.p.class("text-[11px] text-zinc-500").children("Conversions"),
+                            h.p
+                              .class("text-[11px] text-zinc-500 dark:text-zinc-400")
+                              .children("Conversions"),
                             h.p
                               .class(
-                                "mt-0.5 font-mono text-[13px] font-medium text-zinc-950 tabular-nums",
+                                "mt-0.5 font-mono text-[13px] font-medium text-zinc-950 dark:text-zinc-50 tabular-nums",
                               )
                               .children(String(campaign.conversions)),
                           ),
@@ -327,12 +347,14 @@ export const AdsView = <M>(h: Html.H<M>, options: AdsViewOptions<M>) => {
                     tone: proposal.proposedByKind === "agent" ? "lavender" : "neutral",
                   }),
                   h.span
-                    .class("font-mono text-zinc-500")
+                    .class("font-mono text-zinc-500 dark:text-zinc-400")
                     .children(
                       `${proposal.field}: ${proposal.currentValue} → ${proposal.proposedValue}`,
                     ),
                 ),
-                h.p.class("text-[13px] leading-relaxed text-zinc-700").children(proposal.rationale),
+                h.p
+                  .class("text-[13px] leading-relaxed text-zinc-700 dark:text-zinc-300")
+                  .children(proposal.rationale),
                 account !== undefined &&
                   PealMeter(h, {
                     key: `cap-${proposal.id}`,
@@ -349,10 +371,12 @@ export const AdsView = <M>(h: Html.H<M>, options: AdsViewOptions<M>) => {
                     tone: "warning",
                   }),
                 proposal.verificationNote !== null &&
-                  h.p.class("text-xs text-emerald-700").children(`✓ ${proposal.verificationNote}`),
+                  h.p
+                    .class("text-xs text-emerald-700 dark:text-emerald-400")
+                    .children(`✓ ${proposal.verificationNote}`),
                 h.div
                   .class(
-                    "flex flex-wrap items-center justify-end gap-2 border-t border-zinc-100 pt-3",
+                    "flex flex-wrap items-center justify-end gap-2 border-t border-zinc-100 pt-3 dark:border-zinc-800/80",
                   )
                   .children(
                     proposal.status === "pendingApproval" &&
@@ -415,7 +439,7 @@ export const AdsView = <M>(h: Html.H<M>, options: AdsViewOptions<M>) => {
                   valueText: `${formatUsdCents(account.currentMonthSpendCents)} / ${formatUsdCents(account.monthlySpendCeilingCents)}`,
                 }),
                 h.p
-                  .class("text-xs text-zinc-500")
+                  .class("text-xs text-zinc-500 dark:text-zinc-400")
                   .children(
                     `Daily cap: ${formatUsdCents(account.dailyBudgetCapCents)}/day · ${account.currency}`,
                   ),

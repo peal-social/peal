@@ -5,11 +5,15 @@ import { cx } from "../tokens/cx.ts";
 export type PealCalloutTone = "info" | "warning" | "danger" | "success" | "lavender";
 
 const calloutClasses: Readonly<Record<PealCalloutTone, string>> = {
-  danger: "border-red-200/80 bg-red-50/50 text-zinc-900",
-  info: "border-zinc-200/80 bg-zinc-50/70 text-zinc-900",
-  lavender: "border-zinc-200/80 bg-zinc-50/70 text-zinc-900",
-  success: "border-emerald-200/80 bg-emerald-50/50 text-zinc-900",
-  warning: "border-amber-200/90 bg-amber-50/55 text-zinc-900",
+  danger:
+    "border-red-200/80 bg-red-50/50 text-zinc-900 dark:border-red-500/30 dark:bg-red-950/35 dark:text-zinc-100",
+  info: "border-zinc-200/80 bg-zinc-50/70 text-zinc-900 dark:border-zinc-800 dark:bg-zinc-900/70 dark:text-zinc-100",
+  lavender:
+    "border-zinc-200/80 bg-zinc-50/70 text-zinc-900 dark:border-zinc-800 dark:bg-zinc-900/70 dark:text-zinc-100",
+  success:
+    "border-emerald-200/80 bg-emerald-50/50 text-zinc-900 dark:border-emerald-500/30 dark:bg-emerald-950/35 dark:text-zinc-100",
+  warning:
+    "border-amber-200/90 bg-amber-50/55 text-zinc-900 dark:border-amber-500/30 dark:bg-amber-950/30 dark:text-zinc-100",
 };
 
 const dotClasses: Readonly<Record<PealCalloutTone, string>> = {
@@ -55,8 +59,10 @@ export const PealCallout = <M, A extends View.Children<M> = []>(
           h.div
             .class("min-w-0 space-y-0.5")
             .children(
-              h.p.class("font-medium text-zinc-900").children(options.title),
-              h.p.class("text-xs leading-relaxed text-zinc-500").children(options.body),
+              h.p.class("font-medium text-zinc-900 dark:text-zinc-100").children(options.title),
+              h.p
+                .class("text-xs leading-relaxed text-zinc-500 dark:text-zinc-400")
+                .children(options.body),
             ),
         ),
       options.action !== undefined &&

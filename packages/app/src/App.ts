@@ -1,11 +1,18 @@
 import { SocialPlatform } from "@peal/shared/Platforms";
 import { xLinksIn } from "@peal/shared/PostText";
 import { PlanTier, planRateCard, XBillingMode } from "@peal/shared/Pricing";
-import type { PealNavId, PealNavItem } from "@peal/ui/app";
-import { AppShell, formatUsdCents, PealButton, PealCard } from "@peal/ui/app";
+import type { PealCommandItem, PealNavId, PealNavItem } from "@peal/ui/app";
+import {
+  AppShell,
+  cx,
+  formatUsdCents,
+  PealButton,
+  PealCard,
+  PealCommandPalette,
+} from "@peal/ui/app";
 import * as Schema from "effect/Schema";
 import { Command, Head, Router, UiSchema } from "effect/ui";
-import { Html, HtmlHead } from "effect/ui/html";
+import { Html, HtmlHead, HtmlSubscription } from "effect/ui/html";
 import type { AdsTab } from "./features/ads/AdsView.ts";
 import { AdsView } from "./features/ads/AdsView.ts";
 import type { AnalyticsOriginFilter } from "./features/analytics/AnalyticsView.ts";
@@ -24,9 +31,13 @@ import type { PostsFilter } from "./features/posts/PostsView.ts";
 import { PostsView } from "./features/posts/PostsView.ts";
 import { ClientConnectView } from "./features/review/ClientConnectView.ts";
 import { ExternalReviewView } from "./features/review/ExternalReviewView.ts";
-import type { SettingsTab } from "./features/settings/SettingsView.ts";
+import type { SettingsTab, ThemePreference } from "./features/settings/SettingsView.ts";
 import { SettingsView } from "./features/settings/SettingsView.ts";
-import { clearUserPersistence } from "./persistence/AppPersistence.ts";
+import {
+  clearUserPersistence,
+  readThemePreference,
+  saveThemePreference,
+} from "./persistence/AppPersistence.ts";
 import { AppRoute } from "./routes.ts";
 import type { SampleChangeProposal, SamplePost, SampleWorkspace } from "./state/WorkspaceData.ts";
 import {
@@ -50,6 +61,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   ChangedAnalyticsOriginFilter: { filter: Schema.Literals(["all", "peal", "native"]) },
   ChangedCalendarRange: { range: Schema.Literals(["week", "month"]) },
   ChangedChartRange: { range: Schema.Literals(["7d", "14d", "30d"]) },
+  ChangedCommandQuery: { query: Schema.String },
   ChangedComposerDay: { day: Schema.Literals(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]) },
   ChangedComposerFirstComment: { value: Schema.String },
   ChangedComposerInstagramFormat: { format: Schema.Literals(["feed", "reel", "story"]) },
@@ -64,19 +76,25 @@ export const AppMessage = UiSchema.TaggedEnum({
   ChangedPostsFilter: {
     filter: Schema.Literals(["all", "draft", "inReview", "scheduled", "published", "failed"]),
   },
+  ChangedPostsSearchQuery: { query: Schema.String },
+  ChangedPreviewPlatform: { platform: SocialPlatform },
   ChangedReviewComment: { comment: Schema.String, postId: Schema.String },
   ChangedReviewerName: { name: Schema.String },
   ChangedRoute: { route: AppRoute },
   ChangedSettingsTab: {
     tab: Schema.Literals(["workspace", "connections", "team", "apiMcp", "webhooks", "billing"]),
   },
+  ChangedSystemTheme: { dark: Schema.Boolean },
+  ChangedTheme: { theme: Schema.Literals(["system", "light", "dark"]) },
   ChangedWorkspaceName: { name: Schema.String },
   ChangedXBillingMode: { mode: XBillingMode },
+  ClosedCommandPalette: {},
   ConnectedClientPlatform: { platform: SocialPlatform },
   CreatedBoostProposal: { postId: Schema.String },
   DismissedBoostPrompt: {},
   DismissedSampleBanner: {},
   ErasedWorkspace: {},
+  HoveredChartPoint: { index: Schema.NullOr(Schema.Finite) },
   MovedXLinkToSelfReply: {},
   NavigatedToSection: {
     section: Schema.Literals([
@@ -108,12 +126,14 @@ export const AppMessage = UiSchema.TaggedEnum({
   SelectedWorkspace: { workspaceId: Schema.String },
   ToggledAdAccountWrites: { accountId: Schema.String, enableWrites: Schema.Boolean },
   ToggledAnalyticsCsvPreview: {},
+  ToggledCommandPalette: {},
   ToggledComposerMedia: { mediaId: Schema.String },
   ToggledComposerPlatform: { platform: SocialPlatform },
   ToggledComposerXLinkCap: { confirmed: Schema.Boolean },
   ToggledMcpSnippet: {},
   ToggledMobileMenu: {},
   ToggledSidebar: {},
+  ToggledTheme: {},
   ToggledXAnalyticsOptIn: { connectionId: Schema.String, enabled: Schema.Boolean },
   UpdatedMediaAltText: { altText: Schema.String, assetId: Schema.String },
 });
@@ -127,14 +147,19 @@ const AppModel = Schema.Struct({
   boostPostId: Schema.NullOr(Schema.String),
   calendarRange: Schema.Literals(["week", "month"]),
   chartRange: Schema.Literals(["7d", "14d", "30d"]),
+  commandPaletteOpen: Schema.Boolean,
+  commandQuery: Schema.String,
   composerDraft: ComposerDraft,
+  composerPreviewPlatform: Schema.NullOr(SocialPlatform),
   composerSavedNotice: Schema.NullOr(Schema.String),
   erasureCompleted: Schema.Boolean,
+  hoveredChartIndex: Schema.NullOr(Schema.Finite),
   mcpSnippetOpen: Schema.Boolean,
   mediaFilter: Schema.Literals(["all", "document", "image", "video"]),
   mobileMenuOpen: Schema.Boolean,
   nextPostSeq: Schema.Finite,
   postsFilter: Schema.Literals(["all", "draft", "inReview", "scheduled", "published", "failed"]),
+  postsSearchQuery: Schema.String,
   reviewCommentDrafts: Schema.Record(Schema.String, Schema.String),
   reviewerName: Schema.String,
   route: AppRoute,
@@ -148,6 +173,8 @@ const AppModel = Schema.Struct({
   ]),
   sidebarCollapsed: Schema.Boolean,
   snapshot: WorkspaceSnapshot,
+  systemDark: Schema.Boolean,
+  theme: Schema.Literals(["system", "light", "dark"]),
 });
 
 type AppModel = typeof AppModel.Type;
@@ -303,23 +330,61 @@ export const App = Html.component({
     boostPostId: null,
     calendarRange: "week" as CalendarRange,
     chartRange: "14d" as const,
+    commandPaletteOpen: false,
+    commandQuery: "",
     composerDraft: makeDefaultComposerDraft(),
+    composerPreviewPlatform: null,
     composerSavedNotice: null,
     erasureCompleted: false,
+    hoveredChartIndex: null,
     mcpSnippetOpen: false,
     mediaFilter: "all" as MediaFilter,
     mobileMenuOpen: false,
     nextPostSeq: 100,
     postsFilter: "all" as PostsFilter,
+    postsSearchQuery: "",
     reviewCommentDrafts: {},
     reviewerName: "",
     route: $.props.route,
     settingsTab: "workspace" as SettingsTab,
     sidebarCollapsed: false,
     snapshot: makeInitialWorkspaceSnapshot(),
+    systemDark: false,
+    theme: readThemePreference(),
   }),
   subscriptions: ({ model }) => [
     Router.subscription(AppRoute, model.route, (route) => AppMessage.ChangedRoute({ route })),
+    HtmlSubscription.onMediaQuery("(prefers-color-scheme: dark)", (dark) =>
+      AppMessage.ChangedSystemTheme({ dark }),
+    ),
+    HtmlSubscription.keySequences([
+      {
+        key: "k",
+        message: AppMessage.ToggledCommandPalette(),
+        mod: true,
+        whileModal: true,
+        whileTyping: true,
+      },
+      {
+        key: "b",
+        message: AppMessage.ToggledSidebar(),
+        mod: true,
+        whileTyping: true,
+      },
+      {
+        key: "Escape",
+        message: AppMessage.ClosedCommandPalette(),
+        whileModal: true,
+        whileTyping: true,
+      },
+      { key: "c", message: AppMessage.NavigatedToSection({ section: "compose" }) },
+      { keys: ["g", "c"], message: AppMessage.NavigatedToSection({ section: "calendar" }) },
+      { keys: ["g", "p"], message: AppMessage.NavigatedToSection({ section: "posts" }) },
+      { keys: ["g", "m"], message: AppMessage.NavigatedToSection({ section: "media" }) },
+      { keys: ["g", "a"], message: AppMessage.NavigatedToSection({ section: "ads" }) },
+      { keys: ["g", "n"], message: AppMessage.NavigatedToSection({ section: "analytics" }) },
+      { keys: ["g", "s"], message: AppMessage.NavigatedToSection({ section: "settings" }) },
+    ]),
   ],
   update: {
     ApprovedAdProposal: ($, { proposalId }) => {
@@ -371,7 +436,9 @@ export const App = Html.component({
 
     ChangedCalendarRange: ($, { range }) => $.evolve({ calendarRange: range }),
 
-    ChangedChartRange: ($, { range }) => $.evolve({ chartRange: range }),
+    ChangedChartRange: ($, { range }) => $.evolve({ chartRange: range, hoveredChartIndex: null }),
+
+    ChangedCommandQuery: ($, { query }) => $.evolve({ commandQuery: query }),
 
     ChangedComposerDay: ($, { day }) =>
       $.evolve({
@@ -440,6 +507,10 @@ export const App = Html.component({
 
     ChangedPostsFilter: ($, { filter }) => $.evolve({ postsFilter: filter }),
 
+    ChangedPostsSearchQuery: ($, { query }) => $.evolve({ postsSearchQuery: query }),
+
+    ChangedPreviewPlatform: ($, { platform }) => $.evolve({ composerPreviewPlatform: platform }),
+
     ChangedReviewComment: ($, { comment, postId }) =>
       $.evolve({
         reviewCommentDrafts: { ...$.model.reviewCommentDrafts, [postId]: comment },
@@ -450,10 +521,24 @@ export const App = Html.component({
     ChangedRoute: ($, { route }) => {
       captureAppPageview(AppRoute.printPath(route));
 
-      return $.evolve({ mobileMenuOpen: false, route });
+      return $.evolve({
+        commandPaletteOpen: false,
+        commandQuery: "",
+        hoveredChartIndex: null,
+        mobileMenuOpen: false,
+        route,
+      });
     },
 
     ChangedSettingsTab: ($, { tab }) => $.evolve({ settingsTab: tab }),
+
+    ChangedSystemTheme: ($, { dark }) => $.evolve({ systemDark: dark }),
+
+    ChangedTheme: ($, { theme }) => {
+      saveThemePreference(theme);
+
+      return $.evolve({ commandPaletteOpen: false, commandQuery: "", theme });
+    },
 
     ChangedWorkspaceName: ($, { name }) =>
       $.evolve({
@@ -470,6 +555,8 @@ export const App = Html.component({
           xBillingMode: mode,
         })),
       }),
+
+    ClosedCommandPalette: ($) => $.evolve({ commandPaletteOpen: false, commandQuery: "" }),
 
     ConnectedClientPlatform: ($, { platform }) => {
       captureAppEvent("connection_connected", { platform });
@@ -568,6 +655,8 @@ export const App = Html.component({
       return $.evolve({ erasureCompleted: true });
     },
 
+    HoveredChartPoint: ($, { index }) => $.evolve({ hoveredChartIndex: index }),
+
     MovedXLinkToSelfReply: ($) => {
       const moved = stripXLinksToReply($.model.composerDraft);
 
@@ -582,32 +671,39 @@ export const App = Html.component({
     },
 
     NavigatedToSection: ($, { section }) =>
-      $.evolve({ mobileMenuOpen: false }).run(routeCommandForSection(section)),
+      $.evolve({ commandPaletteOpen: false, commandQuery: "", mobileMenuOpen: false }).run(
+        routeCommandForSection(section),
+      ),
 
     OpenedBoostForPost: ($, { postId }) =>
-      $.evolve({ adsTab: "overview", boostPostId: postId }).run(
+      $.evolve({ adsTab: "overview", boostPostId: postId, commandPaletteOpen: false }).run(
         AppNavigation.Ads.push().pipe(Command.asNoop),
       ),
 
     OpenedClientConnectPreview: ($) =>
-      $.run(
+      $.evolve({ commandPaletteOpen: false, commandQuery: "" }).run(
         AppNavigation.Connect.push({ params: { token: "tok_northstar_q4_client" } }).pipe(
           Command.asNoop,
         ),
       ),
 
     OpenedConnectionsSettings: ($) =>
-      $.evolve({ mobileMenuOpen: false, settingsTab: "connections" as const }).run(
-        AppNavigation.Settings.push().pipe(Command.asNoop),
-      ),
+      $.evolve({
+        commandPaletteOpen: false,
+        commandQuery: "",
+        mobileMenuOpen: false,
+        settingsTab: "connections" as const,
+      }).run(AppNavigation.Settings.push().pipe(Command.asNoop)),
 
     OpenedNewPostForDay: ($, { day }) =>
       $.evolve({
+        commandPaletteOpen: false,
         composerDraft: {
           ...makeDefaultComposerDraft(),
           dayOfWeek: day,
           scheduledAtLabel: `${day} Dec 2026 · 10:00 AM EST`,
         },
+        composerPreviewPlatform: null,
         composerSavedNotice: null,
       }).run(AppNavigation.Compose.push().pipe(Command.asNoop)),
 
@@ -620,13 +716,16 @@ export const App = Html.component({
       }
 
       return $.evolve({
+        commandPaletteOpen: false,
+        commandQuery: "",
         composerDraft: postToDraft(found),
+        composerPreviewPlatform: found.platforms[0] ?? null,
         composerSavedNotice: null,
       }).run(AppNavigation.Compose.push().pipe(Command.asNoop));
     },
 
     OpenedReviewBatchPreview: ($) =>
-      $.run(
+      $.evolve({ commandPaletteOpen: false, commandQuery: "" }).run(
         AppNavigation.Review.push({ params: { token: "wk_dec15_northstar" } }).pipe(Command.asNoop),
       ),
 
@@ -776,6 +875,8 @@ export const App = Html.component({
       captureAppEvent("workspace_switched", { workspaceId });
 
       return $.evolve({
+        commandPaletteOpen: false,
+        commandQuery: "",
         composerSavedNotice: null,
         snapshot: { ...$.model.snapshot, activeWorkspaceId: workspaceId },
       });
@@ -799,6 +900,12 @@ export const App = Html.component({
       }),
 
     ToggledAnalyticsCsvPreview: ($) => $.evolve({ analyticsCsvOpen: !$.model.analyticsCsvOpen }),
+
+    ToggledCommandPalette: ($) =>
+      $.evolve({
+        commandPaletteOpen: !$.model.commandPaletteOpen,
+        commandQuery: "",
+      }),
 
     ToggledComposerMedia: ($, { mediaId }) => {
       const current = $.model.composerDraft.mediaIds;
@@ -841,6 +948,16 @@ export const App = Html.component({
 
     ToggledSidebar: ($) => $.evolve({ sidebarCollapsed: !$.model.sidebarCollapsed }),
 
+    ToggledTheme: ($) => {
+      const currentlyDark =
+        $.model.theme === "dark" || ($.model.theme === "system" && $.model.systemDark);
+      const nextTheme: ThemePreference = currentlyDark ? "light" : "dark";
+
+      saveThemePreference(nextTheme);
+
+      return $.evolve({ commandPaletteOpen: false, commandQuery: "", theme: nextTheme });
+    },
+
     ToggledXAnalyticsOptIn: ($, { connectionId, enabled }) =>
       $.evolve({
         snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
@@ -865,31 +982,37 @@ export const App = Html.component({
   },
   view: (h, model) => {
     const workspace = activeWorkspaceOf(model.snapshot);
+    const isDark = model.theme === "dark" || (model.theme === "system" && model.systemDark);
 
     if (model.route._tag === "Review") {
-      return ExternalReviewView(h, {
-        commentDrafts: model.reviewCommentDrafts,
-        decisions: workspace.reviewDecisions,
-        onBackToWorkspace: AppMessage.NavigatedToSection({ section: "posts" }),
-        onChangeComment: (postId, comment) => AppMessage.ChangedReviewComment({ comment, postId }),
-        onChangeReviewerName: (name) => AppMessage.ChangedReviewerName({ name }),
-        onRecordDecision: (postId, decision) =>
-          AppMessage.RecordedReviewDecision({ decision, postId }),
-        posts: workspace.posts,
-        reviewerName: model.reviewerName,
-        token: model.route.params.token,
-        workspaceName: workspace.name,
-      });
+      return h.div.class(cx("min-h-screen", isDark && "dark")).children(
+        ExternalReviewView(h, {
+          commentDrafts: model.reviewCommentDrafts,
+          decisions: workspace.reviewDecisions,
+          onBackToWorkspace: AppMessage.NavigatedToSection({ section: "posts" }),
+          onChangeComment: (postId, comment) =>
+            AppMessage.ChangedReviewComment({ comment, postId }),
+          onChangeReviewerName: (name) => AppMessage.ChangedReviewerName({ name }),
+          onRecordDecision: (postId, decision) =>
+            AppMessage.RecordedReviewDecision({ decision, postId }),
+          posts: workspace.posts,
+          reviewerName: model.reviewerName,
+          token: model.route.params.token,
+          workspaceName: workspace.name,
+        }),
+      );
     }
 
     if (model.route._tag === "Connect") {
-      return ClientConnectView(h, {
-        connectedPlatforms: workspace.connections.map((connection) => connection.platform),
-        onBackToWorkspace: AppMessage.OpenedConnectionsSettings(),
-        onConnectPlatform: (platform) => AppMessage.ConnectedClientPlatform({ platform }),
-        token: model.route.params.token,
-        workspaceName: workspace.name,
-      });
+      return h.div.class(cx("min-h-screen", isDark && "dark")).children(
+        ClientConnectView(h, {
+          connectedPlatforms: workspace.connections.map((connection) => connection.platform),
+          onBackToWorkspace: AppMessage.OpenedConnectionsSettings(),
+          onConnectPlatform: (platform) => AppMessage.ConnectedClientPlatform({ platform }),
+          token: model.route.params.token,
+          workspaceName: workspace.name,
+        }),
+      );
     }
 
     const activeNav = navIdOfRoute(model.route);
@@ -933,207 +1056,338 @@ export const App = Html.component({
 
     const isCalendarRoute = model.route._tag === "Calendar" || model.route._tag === "Index";
 
-    return AppShell(h, {
-      activeNav,
-      activeWorkspace: {
-        id: workspace.id,
-        name: workspace.name,
-        planLabel: planBadgeLabel(workspace),
+    const commandItems: readonly PealCommandItem<AppMessage>[] = [
+      {
+        group: "Navigation",
+        id: "nav-calendar",
+        keywords: "schedule week month",
+        label: "Calendar",
+        onSelect: AppMessage.NavigatedToSection({ section: "calendar" }),
+        shortcut: "G C",
       },
-      children: [
-        h.div.class("space-y-5").children(
-          isCalendarRoute &&
-            workspace.sampleDataActive &&
-            OnboardingBanner(h, {
-              mcpSnippetOpen: model.mcpSnippetOpen,
-              onAddConnection: AppMessage.OpenedConnectionsSettings(),
-              onDismissSampleBanner: AppMessage.DismissedSampleBanner(),
-              onToggleMcpSnippet: AppMessage.ToggledMcpSnippet(),
-              workspaceName: workspace.name,
-            }),
-          expiringConnections > 0 &&
-            h.div
-              .attr("role", "status")
-              .class(
-                "flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200/80 bg-amber-50/50 px-3.5 py-2 text-xs text-zinc-700",
-              )
-              .children(
-                h.div
-                  .class("flex items-center gap-2")
-                  .children(
-                    h.span
-                      .attr("aria-hidden", "true")
-                      .class("h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500"),
-                    "TikTok connection expires in 3 days.",
-                  ),
-                PealButton(h, {
-                  children: ["Reconnect"],
-                  onPress: AppMessage.OpenedConnectionsSettings(),
-                  size: "sm",
-                  variant: "ghost",
-                }),
-              ),
-          AppRoute.match(model.route, {
-            Ads: () =>
-              AdsView(h, {
-                accounts: workspace.adAccounts,
-                activeTab: model.adsTab,
-                boostPost:
-                  model.boostPostId === null
-                    ? null
-                    : (workspace.posts.find((post) => post.id === model.boostPostId) ?? null),
-                campaigns: workspace.adCampaigns,
-                chartRange: model.chartRange,
-                onApproveProposal: (proposalId) => AppMessage.ApprovedAdProposal({ proposalId }),
-                onCreateBoostProposal: (postId) => AppMessage.CreatedBoostProposal({ postId }),
-                onDismissBoostPrompt: AppMessage.DismissedBoostPrompt(),
-                onRejectProposal: (proposalId) => AppMessage.RejectedAdProposal({ proposalId }),
-                onRollbackProposal: (proposalId) => AppMessage.RolledBackAdProposal({ proposalId }),
-                onSelectChartRange: (range) => AppMessage.ChangedChartRange({ range }),
-                onSelectTab: (tab) => AppMessage.ChangedAdsTab({ tab }),
-                onToggleAccountWrites: (accountId, enableWrites) =>
-                  AppMessage.ToggledAdAccountWrites({ accountId, enableWrites }),
-                proposals: workspace.changeProposals,
-              }),
-            Analytics: () =>
-              AnalyticsView(h, {
-                chartRange: model.chartRange,
-                csvPreviewOpen: model.analyticsCsvOpen,
-                metrics: workspace.organicMetrics,
-                onSelectChartRange: (range) => AppMessage.ChangedChartRange({ range }),
-                onSelectOriginFilter: (filter) =>
-                  AppMessage.ChangedAnalyticsOriginFilter({ filter }),
-                onToggleCsvPreview: AppMessage.ToggledAnalyticsCsvPreview(),
-                originFilter: model.analyticsOriginFilter,
-              }),
-            Calendar: () =>
-              CalendarView(h, {
-                onCreateForDay: (day) => AppMessage.OpenedNewPostForDay({ day }),
-                onOpenPost: (postId) => AppMessage.OpenedPostInComposer({ postId }),
-                onOpenReviewLink: AppMessage.OpenedReviewBatchPreview(),
-                onSelectRange: (range) => AppMessage.ChangedCalendarRange({ range }),
-                posts: workspace.posts,
-                range: model.calendarRange,
-                timezone: workspace.timezone,
-              }),
-            Compose: () =>
-              ComposerView(h, {
-                draft: model.composerDraft,
-                mediaAssets: workspace.mediaAssets,
-                onChangeDay: (day) => AppMessage.ChangedComposerDay({ day }),
-                onChangeFirstComment: (value) => AppMessage.ChangedComposerFirstComment({ value }),
-                onChangeInstagramFormat: (format) =>
-                  AppMessage.ChangedComposerInstagramFormat({ format }),
-                onChangeScheduledAt: (value) => AppMessage.ChangedComposerScheduledAt({ value }),
-                onChangeText: (value) => AppMessage.ChangedComposerText({ value }),
-                onChangeThreadFollowUp: (value) =>
-                  AppMessage.ChangedComposerThreadFollowUp({ value }),
-                onChangeTiktokMode: (mode) => AppMessage.ChangedComposerTiktokMode({ mode }),
-                onChangeTitle: (value) => AppMessage.ChangedComposerTitle({ value }),
-                onChangeXOverride: (value) => AppMessage.ChangedComposerXOverride({ value }),
-                onMoveXLinkToReply: AppMessage.MovedXLinkToSelfReply(),
-                onSaveDraft: AppMessage.SavedComposerPost({ status: "draft" }),
-                onSchedulePost: AppMessage.SavedComposerPost({ status: "scheduled" }),
-                onSubmitForReview: AppMessage.SavedComposerPost({ status: "inReview" }),
-                onToggleMedia: (mediaId) => AppMessage.ToggledComposerMedia({ mediaId }),
-                onTogglePlatform: (platform) => AppMessage.ToggledComposerPlatform({ platform }),
-                onToggleXLinkCapConfirmed: (confirmed) =>
-                  AppMessage.ToggledComposerXLinkCap({ confirmed }),
-                savedNotice: model.composerSavedNotice,
-              }),
-            Connect: () => null,
-            Index: () =>
-              CalendarView(h, {
-                onCreateForDay: (day) => AppMessage.OpenedNewPostForDay({ day }),
-                onOpenPost: (postId) => AppMessage.OpenedPostInComposer({ postId }),
-                onOpenReviewLink: AppMessage.OpenedReviewBatchPreview(),
-                onSelectRange: (range) => AppMessage.ChangedCalendarRange({ range }),
-                posts: workspace.posts,
-                range: model.calendarRange,
-                timezone: workspace.timezone,
-              }),
-            Media: () =>
-              MediaView(h, {
-                activeFilter: model.mediaFilter,
-                assets: workspace.mediaAssets,
-                onAttachToComposer: (assetId) => AppMessage.AttachedMediaToComposer({ assetId }),
-                onSelectFilter: (filter) => AppMessage.ChangedMediaFilter({ filter }),
-                onUpdateAltText: (assetId, altText) =>
-                  AppMessage.UpdatedMediaAltText({ altText, assetId }),
-              }),
-            NotFound: () =>
-              PealCard(h, {
-                action: [
-                  PealButton(h, {
-                    children: ["Return to Calendar"],
-                    onPress: AppMessage.NavigatedToSection({ section: "calendar" }),
-                    size: "sm",
-                    variant: "primary",
-                  }),
-                ],
-                children: [
-                  h.p
-                    .class("text-sm text-neutral-600")
-                    .children("Check the URL or use the sidebar to jump back to your workspace."),
-                ],
-                title: "Route not found",
-              }),
-            Posts: () =>
-              PostsView(h, {
-                activeFilter: model.postsFilter,
-                onBoostPost: (postId) => AppMessage.OpenedBoostForPost({ postId }),
-                onCreatePost: AppMessage.NavigatedToSection({ section: "compose" }),
-                onEditPost: (postId) => AppMessage.OpenedPostInComposer({ postId }),
-                onOpenReviewBatch: AppMessage.OpenedReviewBatchPreview(),
-                onRetryFailedPost: (postId) => AppMessage.RetriedFailedPost({ postId }),
-                onSelectFilter: (filter) => AppMessage.ChangedPostsFilter({ filter }),
-                posts: workspace.posts,
-                reviewShareLink: workspace.reviewShareLink,
-              }),
-            Review: () => null,
-            Settings: () =>
-              SettingsView(h, {
-                activeTab: model.settingsTab,
-                erasureCompleted: model.erasureCompleted,
-                onCancelSubscription: AppMessage.CancelledSubscription(),
-                onChangePlanTier: (tier) => AppMessage.ChangedPlanTier({ tier }),
-                onChangeWorkspaceName: (name) => AppMessage.ChangedWorkspaceName({ name }),
-                onChangeXBillingMode: (mode) => AppMessage.ChangedXBillingMode({ mode }),
-                onEraseWorkspace: AppMessage.ErasedWorkspace(),
-                onOpenClientConnectLink: AppMessage.OpenedClientConnectPreview(),
-                onReconnectConnection: (connectionId) =>
-                  AppMessage.ReconnectedConnection({ connectionId }),
-                onRemovePaymentMethod: AppMessage.RemovedPaymentMethod(),
-                onSelectTab: (tab) => AppMessage.ChangedSettingsTab({ tab }),
-                onToggleXAnalyticsOptIn: (connectionId, enabled) =>
-                  AppMessage.ToggledXAnalyticsOptIn({ connectionId, enabled }),
-                workspace,
-              }),
-          }),
-        ),
-      ],
-      headerActions: [
-        PealButton(h, {
-          children: ["New post"],
-          onPress: AppMessage.NavigatedToSection({ section: "compose" }),
-          size: "sm",
-          variant: "primary",
-        }),
-      ],
-      mobileMenuOpen: model.mobileMenuOpen,
-      navItems,
-      onNavigate: (section) => AppMessage.NavigatedToSection({ section }),
-      onSelectWorkspace: (workspaceId) => AppMessage.SelectedWorkspace({ workspaceId }),
-      onToggleMobileMenu: AppMessage.ToggledMobileMenu(),
-      onToggleSidebar: AppMessage.ToggledSidebar(),
-      pageSubtitle: meta.subtitle,
-      pageTitle: meta.title,
-      sidebarCollapsed: model.sidebarCollapsed,
-      workspaces: model.snapshot.workspaces.map((ws) => ({
-        id: ws.id,
-        name: ws.name,
-        planLabel: planBadgeLabel(ws),
+      {
+        group: "Navigation",
+        id: "nav-compose",
+        keywords: "new write draft post",
+        label: "Compose",
+        onSelect: AppMessage.NavigatedToSection({ section: "compose" }),
+        shortcut: "C",
+      },
+      {
+        group: "Navigation",
+        id: "nav-posts",
+        keywords: "queue failed review published",
+        label: "Posts",
+        onSelect: AppMessage.NavigatedToSection({ section: "posts" }),
+        shortcut: "G P",
+      },
+      {
+        group: "Navigation",
+        id: "nav-media",
+        keywords: "images video assets library",
+        label: "Media",
+        onSelect: AppMessage.NavigatedToSection({ section: "media" }),
+        shortcut: "G M",
+      },
+      {
+        group: "Navigation",
+        id: "nav-ads",
+        keywords: "meta google change sheets boost campaigns",
+        label: "Ads",
+        onSelect: AppMessage.NavigatedToSection({ section: "ads" }),
+        shortcut: "G A",
+      },
+      {
+        group: "Navigation",
+        id: "nav-analytics",
+        keywords: "impressions csv metrics organic",
+        label: "Analytics",
+        onSelect: AppMessage.NavigatedToSection({ section: "analytics" }),
+        shortcut: "G N",
+      },
+      {
+        group: "Navigation",
+        id: "nav-settings",
+        keywords: "workspace team billing webhooks api mcp",
+        label: "Settings",
+        onSelect: AppMessage.NavigatedToSection({ section: "settings" }),
+        shortcut: "G S",
+      },
+      {
+        group: "Actions",
+        id: "act-connections",
+        keywords: "oauth accounts token reconnect",
+        label: "Manage Connections",
+        meta:
+          expiringConnections > 0
+            ? `${String(expiringConnections)} expiring`
+            : `${String(workspace.connections.length)} connected`,
+        onSelect: AppMessage.OpenedConnectionsSettings(),
+      },
+      {
+        group: "Actions",
+        id: "act-review",
+        keywords: "client approval share link",
+        label: "Share review link",
+        onSelect: AppMessage.OpenedReviewBatchPreview(),
+      },
+      {
+        group: "Actions",
+        id: "act-connect-link",
+        keywords: "client oauth onboarding link",
+        label: "Preview client connect link",
+        onSelect: AppMessage.OpenedClientConnectPreview(),
+      },
+      {
+        group: "Actions",
+        id: "act-theme-toggle",
+        keywords: "dark light mode appearance theme",
+        label: isDark ? "Switch to light mode" : "Switch to dark mode",
+        ...(model.theme === "system" ? { meta: "System" } : {}),
+        onSelect: AppMessage.ToggledTheme(),
+      },
+      {
+        group: "Actions",
+        id: "act-theme-system",
+        keywords: "system auto appearance theme",
+        label: "Use system theme",
+        onSelect: AppMessage.ChangedTheme({ theme: "system" }),
+      },
+      {
+        group: "Actions",
+        id: "act-sidebar",
+        keywords: "collapse expand rail",
+        label: model.sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar",
+        onSelect: AppMessage.ToggledSidebar(),
+        shortcut: "⌘B",
+      },
+      ...model.snapshot.workspaces
+        .filter((ws) => ws.id !== workspace.id)
+        .map((ws): PealCommandItem<AppMessage> => ({
+          group: "Workspaces",
+          id: `ws-${ws.id}`,
+          keywords: "switch workspace",
+          label: `Switch to ${ws.name}`,
+          meta: planBadgeLabel(ws),
+          onSelect: AppMessage.SelectedWorkspace({ workspaceId: ws.id }),
+        })),
+      ...workspace.posts.map((post): PealCommandItem<AppMessage> => ({
+        group: "Posts",
+        id: `post-${post.id}`,
+        keywords: `${post.status} ${post.platforms.join(" ")}`,
+        label: post.title,
+        meta: post.scheduledAtLabel,
+        onSelect: AppMessage.OpenedPostInComposer({ postId: post.id }),
       })),
-    });
+    ];
+
+    return h.div.class(cx("min-h-screen", isDark && "dark")).children(
+      AppShell(h, {
+        activeNav,
+        activeWorkspace: {
+          id: workspace.id,
+          name: workspace.name,
+          planLabel: planBadgeLabel(workspace),
+        },
+        darkMode: isDark,
+        children: [
+          h.div.class("space-y-5").children(
+            isCalendarRoute &&
+              workspace.sampleDataActive &&
+              OnboardingBanner(h, {
+                mcpSnippetOpen: model.mcpSnippetOpen,
+                onAddConnection: AppMessage.OpenedConnectionsSettings(),
+                onDismissSampleBanner: AppMessage.DismissedSampleBanner(),
+                onToggleMcpSnippet: AppMessage.ToggledMcpSnippet(),
+                workspaceName: workspace.name,
+              }),
+            AppRoute.match(model.route, {
+              Ads: () =>
+                AdsView(h, {
+                  accounts: workspace.adAccounts,
+                  activeTab: model.adsTab,
+                  boostPost:
+                    model.boostPostId === null
+                      ? null
+                      : (workspace.posts.find((post) => post.id === model.boostPostId) ?? null),
+                  campaigns: workspace.adCampaigns,
+                  chartRange: model.chartRange,
+                  hoveredChartIndex: model.hoveredChartIndex,
+                  onApproveProposal: (proposalId) => AppMessage.ApprovedAdProposal({ proposalId }),
+                  onCreateBoostProposal: (postId) => AppMessage.CreatedBoostProposal({ postId }),
+                  onDismissBoostPrompt: AppMessage.DismissedBoostPrompt(),
+                  onHoverChartPoint: (index) => AppMessage.HoveredChartPoint({ index }),
+                  onRejectProposal: (proposalId) => AppMessage.RejectedAdProposal({ proposalId }),
+                  onRollbackProposal: (proposalId) =>
+                    AppMessage.RolledBackAdProposal({ proposalId }),
+                  onSelectChartRange: (range) => AppMessage.ChangedChartRange({ range }),
+                  onSelectTab: (tab) => AppMessage.ChangedAdsTab({ tab }),
+                  onToggleAccountWrites: (accountId, enableWrites) =>
+                    AppMessage.ToggledAdAccountWrites({ accountId, enableWrites }),
+                  proposals: workspace.changeProposals,
+                }),
+              Analytics: () =>
+                AnalyticsView(h, {
+                  chartRange: model.chartRange,
+                  csvPreviewOpen: model.analyticsCsvOpen,
+                  hoveredChartIndex: model.hoveredChartIndex,
+                  metrics: workspace.organicMetrics,
+                  onHoverChartPoint: (index) => AppMessage.HoveredChartPoint({ index }),
+                  onSelectChartRange: (range) => AppMessage.ChangedChartRange({ range }),
+                  onSelectOriginFilter: (filter) =>
+                    AppMessage.ChangedAnalyticsOriginFilter({ filter }),
+                  onToggleCsvPreview: AppMessage.ToggledAnalyticsCsvPreview(),
+                  originFilter: model.analyticsOriginFilter,
+                }),
+              Calendar: () =>
+                CalendarView(h, {
+                  onCreateForDay: (day) => AppMessage.OpenedNewPostForDay({ day }),
+                  onOpenPost: (postId) => AppMessage.OpenedPostInComposer({ postId }),
+                  onOpenReviewLink: AppMessage.OpenedReviewBatchPreview(),
+                  onSelectRange: (range) => AppMessage.ChangedCalendarRange({ range }),
+                  posts: workspace.posts,
+                  range: model.calendarRange,
+                  timezone: workspace.timezone,
+                }),
+              Compose: () =>
+                ComposerView(h, {
+                  connections: workspace.connections,
+                  draft: model.composerDraft,
+                  mediaAssets: workspace.mediaAssets,
+                  onChangeDay: (day) => AppMessage.ChangedComposerDay({ day }),
+                  onChangeFirstComment: (value) =>
+                    AppMessage.ChangedComposerFirstComment({ value }),
+                  onChangeInstagramFormat: (format) =>
+                    AppMessage.ChangedComposerInstagramFormat({ format }),
+                  onChangeScheduledAt: (value) => AppMessage.ChangedComposerScheduledAt({ value }),
+                  onChangeText: (value) => AppMessage.ChangedComposerText({ value }),
+                  onChangeThreadFollowUp: (value) =>
+                    AppMessage.ChangedComposerThreadFollowUp({ value }),
+                  onChangeTiktokMode: (mode) => AppMessage.ChangedComposerTiktokMode({ mode }),
+                  onChangeTitle: (value) => AppMessage.ChangedComposerTitle({ value }),
+                  onChangeXOverride: (value) => AppMessage.ChangedComposerXOverride({ value }),
+                  onMoveXLinkToReply: AppMessage.MovedXLinkToSelfReply(),
+                  onSaveDraft: AppMessage.SavedComposerPost({ status: "draft" }),
+                  onSchedulePost: AppMessage.SavedComposerPost({ status: "scheduled" }),
+                  onSelectPreviewPlatform: (platform) =>
+                    AppMessage.ChangedPreviewPlatform({ platform }),
+                  onSubmitForReview: AppMessage.SavedComposerPost({ status: "inReview" }),
+                  onToggleMedia: (mediaId) => AppMessage.ToggledComposerMedia({ mediaId }),
+                  onTogglePlatform: (platform) => AppMessage.ToggledComposerPlatform({ platform }),
+                  onToggleXLinkCapConfirmed: (confirmed) =>
+                    AppMessage.ToggledComposerXLinkCap({ confirmed }),
+                  previewPlatform: model.composerPreviewPlatform,
+                  savedNotice: model.composerSavedNotice,
+                }),
+              Connect: () => null,
+              Index: () =>
+                CalendarView(h, {
+                  onCreateForDay: (day) => AppMessage.OpenedNewPostForDay({ day }),
+                  onOpenPost: (postId) => AppMessage.OpenedPostInComposer({ postId }),
+                  onOpenReviewLink: AppMessage.OpenedReviewBatchPreview(),
+                  onSelectRange: (range) => AppMessage.ChangedCalendarRange({ range }),
+                  posts: workspace.posts,
+                  range: model.calendarRange,
+                  timezone: workspace.timezone,
+                }),
+              Media: () =>
+                MediaView(h, {
+                  activeFilter: model.mediaFilter,
+                  assets: workspace.mediaAssets,
+                  onAttachToComposer: (assetId) => AppMessage.AttachedMediaToComposer({ assetId }),
+                  onSelectFilter: (filter) => AppMessage.ChangedMediaFilter({ filter }),
+                  onUpdateAltText: (assetId, altText) =>
+                    AppMessage.UpdatedMediaAltText({ altText, assetId }),
+                }),
+              NotFound: () =>
+                PealCard(h, {
+                  action: [
+                    PealButton(h, {
+                      children: ["Return to Calendar"],
+                      onPress: AppMessage.NavigatedToSection({ section: "calendar" }),
+                      size: "sm",
+                      variant: "primary",
+                    }),
+                  ],
+                  children: [
+                    h.p
+                      .class("text-sm text-neutral-600")
+                      .children("Check the URL or use the sidebar to jump back to your workspace."),
+                  ],
+                  title: "Route not found",
+                }),
+              Posts: () =>
+                PostsView(h, {
+                  activeFilter: model.postsFilter,
+                  onBoostPost: (postId) => AppMessage.OpenedBoostForPost({ postId }),
+                  onChangeSearchQuery: (query) => AppMessage.ChangedPostsSearchQuery({ query }),
+                  onCreatePost: AppMessage.NavigatedToSection({ section: "compose" }),
+                  onEditPost: (postId) => AppMessage.OpenedPostInComposer({ postId }),
+                  onOpenReviewBatch: AppMessage.OpenedReviewBatchPreview(),
+                  onRetryFailedPost: (postId) => AppMessage.RetriedFailedPost({ postId }),
+                  onSelectFilter: (filter) => AppMessage.ChangedPostsFilter({ filter }),
+                  posts: workspace.posts,
+                  reviewShareLink: workspace.reviewShareLink,
+                  searchQuery: model.postsSearchQuery,
+                }),
+              Review: () => null,
+              Settings: () =>
+                SettingsView(h, {
+                  activeTab: model.settingsTab,
+                  erasureCompleted: model.erasureCompleted,
+                  onCancelSubscription: AppMessage.CancelledSubscription(),
+                  onChangePlanTier: (tier) => AppMessage.ChangedPlanTier({ tier }),
+                  onChangeTheme: (theme) => AppMessage.ChangedTheme({ theme }),
+                  onChangeWorkspaceName: (name) => AppMessage.ChangedWorkspaceName({ name }),
+                  onChangeXBillingMode: (mode) => AppMessage.ChangedXBillingMode({ mode }),
+                  onEraseWorkspace: AppMessage.ErasedWorkspace(),
+                  onOpenClientConnectLink: AppMessage.OpenedClientConnectPreview(),
+                  onReconnectConnection: (connectionId) =>
+                    AppMessage.ReconnectedConnection({ connectionId }),
+                  onRemovePaymentMethod: AppMessage.RemovedPaymentMethod(),
+                  onSelectTab: (tab) => AppMessage.ChangedSettingsTab({ tab }),
+                  onToggleXAnalyticsOptIn: (connectionId, enabled) =>
+                    AppMessage.ToggledXAnalyticsOptIn({ connectionId, enabled }),
+                  theme: model.theme,
+                  workspace,
+                }),
+            }),
+          ),
+        ],
+        expiringConnectionsCount: expiringConnections,
+        headerActions: [
+          PealButton(h, {
+            children: ["New post"],
+            onPress: AppMessage.NavigatedToSection({ section: "compose" }),
+            size: "sm",
+            variant: "primary",
+          }),
+        ],
+        mobileMenuOpen: model.mobileMenuOpen,
+        navItems,
+        onNavigate: (section) => AppMessage.NavigatedToSection({ section }),
+        onOpenCommandPalette: AppMessage.ToggledCommandPalette(),
+        onOpenConnectionsHealth: AppMessage.OpenedConnectionsSettings(),
+        onSelectWorkspace: (workspaceId) => AppMessage.SelectedWorkspace({ workspaceId }),
+        onToggleMobileMenu: AppMessage.ToggledMobileMenu(),
+        onToggleSidebar: AppMessage.ToggledSidebar(),
+        onToggleTheme: AppMessage.ToggledTheme(),
+        pageSubtitle: meta.subtitle,
+        pageTitle: meta.title,
+        sidebarCollapsed: model.sidebarCollapsed,
+        workspaces: model.snapshot.workspaces.map((ws) => ({
+          id: ws.id,
+          name: ws.name,
+          planLabel: planBadgeLabel(ws),
+        })),
+      }),
+      PealCommandPalette(h, {
+        items: commandItems,
+        onChangeQuery: (query) => AppMessage.ChangedCommandQuery({ query }),
+        onClose: AppMessage.ClosedCommandPalette(),
+        open: model.commandPaletteOpen,
+        query: model.commandQuery,
+      }),
+    );
   },
 });

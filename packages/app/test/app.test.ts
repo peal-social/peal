@@ -226,4 +226,58 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings (Phase 7)", () => {
         settingsScene.expect(Locator.text("Cancelled (period end)")).toExist();
       }),
   );
+
+  it.effect(
+    "supports Cmd+K command menu, live Composer preview switching, and interactive chart scrubbing",
+    () =>
+      Effect.gen(function* () {
+        const calScene = yield* HtmlScene.make(App, {
+          route: AppRoute.Calendar(),
+        }).pipe(Effect.provide(makeTestAppLayer("/calendar")));
+
+        calScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
+        calScene.fireDocument("keydown", { key: "k", meta: true }).expectDefaultPrevented();
+        calScene.expect(HtmlLocator.role("dialog", { name: "Command menu" })).toExist();
+
+        calScene.type(
+          HtmlLocator.role("searchbox", { name: "Search commands and posts" }),
+          "Manage Connections",
+        );
+        calScene.expect(Locator.text("Manage Connections")).toExist();
+
+        calScene.fireDocument("keydown", { editable: true, key: "Escape" });
+        calScene.expect(HtmlLocator.role("dialog", { name: "Command menu" })).toBeAbsent();
+
+        const composeScene = yield* HtmlScene.make(App, {
+          route: AppRoute.Compose(),
+        }).pipe(Effect.provide(makeTestAppLayer("/compose")));
+
+        composeScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
+        composeScene.expect(Locator.text("Live preview")).toExist();
+        composeScene.type(
+          HtmlLocator.role("textbox", { name: "X override" }),
+          "Short X hook without links",
+        );
+        composeScene.click(HtmlLocator.role("button", { name: "Preview X" }));
+        composeScene.expect(Locator.text("Short X hook without links")).toExist();
+
+        const analyticsScene = yield* HtmlScene.make(App, {
+          route: AppRoute.Analytics(),
+        }).pipe(Effect.provide(makeTestAppLayer("/analytics")));
+
+        analyticsScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
+        analyticsScene.click(HtmlLocator.role("button", { name: /^Dec 14:/u }));
+        analyticsScene.expect(Locator.text("Peal: 14.6k")).toExist();
+
+        // Dark mode toggle + OS prefers-color-scheme reactivity
+        analyticsScene.click(HtmlLocator.role("button", { name: "Switch to dark mode" }));
+        analyticsScene
+          .expect(HtmlLocator.role("button", { name: "Switch to light mode" }))
+          .toExist();
+        analyticsScene.click(HtmlLocator.role("button", { name: "Switch to light mode" }));
+        analyticsScene
+          .expect(HtmlLocator.role("button", { name: "Switch to dark mode" }))
+          .toExist();
+      }),
+  );
 });
