@@ -14,6 +14,8 @@
   "type": "module",
   "scripts": {
     "prepare": "bun scripts/patch-typescript.ts",
+    "docs:generate": "bun scripts/generate-docs.ts",
+    "docs:check": "bun scripts/generate-docs.ts --check",
     "openapi:export": "bun scripts/export-openapi.ts",
     "pr:artifacts": "bun scripts/generate-pr-artifacts.ts",
     "references": "bun scripts/references.ts",

@@ -43,6 +43,7 @@ const runStep = async (step: Step): Promise<StepOutcome> => {
 
 const steps: readonly Step[] = [
   { cmd: ["bun", "run", "check"], label: "check (fmt + effect-tsgo oxlint)" },
+  { cmd: ["bun", "run", "docs:check"], label: "docs:check (zero-drift docs)" },
   { cmd: ["bun", "run", "typecheck"], label: "typecheck (tsrs + vp)" },
   { cmd: ["bun", "run", "test"], label: "test (scripts + vp)" },
 ];
