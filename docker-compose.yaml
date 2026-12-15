@@ -26,7 +26,9 @@ services:
     ports:
       - "${PEAL_PORT:-3001}:3001"
     environment:
+      HOST: "0.0.0.0"
       PORT: "3001"
+      PEAL_APP_DIST_DIR: "/app/packages/app/dist"
       DATABASE_URL: postgres://${POSTGRES_USER:-peal}:${POSTGRES_PASSWORD:-peal}@postgres:5432/${POSTGRES_DB:-peal}
       PEAL_API_URL: ${PEAL_API_URL:-http://localhost:3001}
       PEAL_APP_URL: ${PEAL_APP_URL:-http://localhost:3001}
@@ -52,7 +54,13 @@ services:
       STRIPE_API_KEY: ${STRIPE_API_KEY:-}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:3001/healthz || exit 1"]
+      test:
+        [
+          "CMD",
+          "bun",
+          "-e",
+          "const r = await fetch('http://127.0.0.1:3001/healthz'); if (!r.ok) process.exit(1);",
+        ]
       interval: 15s
       timeout: 5s
       retries: 5

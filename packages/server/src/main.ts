@@ -1,4 +1,4 @@
-import { BunHttpServer, BunRuntime } from "@effect/platform-bun";
+import { BunFileSystem, BunHttpServer, BunRuntime } from "@effect/platform-bun";
 import { CreatePost, CreateWorkspace, PealApi } from "@peal/domain";
 import {
   ApiKeyId,
@@ -10,10 +10,13 @@ import {
 } from "@peal/shared/Ids";
 import { TimeZone } from "@peal/shared/TimeZone";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Headers from "effect/http/Headers";
 import * as HttpRouter from "effect/http/HttpRouter";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 import { AuthService, AuthServiceMemory, SessionLive } from "./auth/AuthService.ts";
 import { makePaymentProviderMemory } from "./billing/StripePaymentProvider.ts";
 import { ServerConfig, ServerConfigLive } from "./config/ServerConfig.ts";
@@ -108,6 +111,92 @@ const seedLocalDemo = Layer.effectDiscard(
   }),
 );
 
+const contentTypeForPath = (filePath: string): string => {
+  if (filePath.endsWith(".js") || filePath.endsWith(".mjs")) {
+    return "application/javascript; charset=utf-8";
+  }
+
+  if (filePath.endsWith(".css")) {
+    return "text/css; charset=utf-8";
+  }
+
+  if (filePath.endsWith(".svg")) {
+    return "image/svg+xml";
+  }
+
+  if (filePath.endsWith(".png")) {
+    return "image/png";
+  }
+
+  if (filePath.endsWith(".json")) {
+    return "application/json; charset=utf-8";
+  }
+
+  if (filePath.endsWith(".html")) {
+    return "text/html; charset=utf-8";
+  }
+
+  return "application/octet-stream";
+};
+
+const StaticAppSpaRoutes = HttpRouter.use(
+  Effect.fn(function* (router) {
+    const config = yield* ServerConfig;
+    const fs = yield* FileSystem.FileSystem;
+    const pathApi = yield* Path.Path;
+
+    if (Option.isNone(config.appDistDir)) {
+      return;
+    }
+
+    const distRoot = pathApi.resolve(config.appDistDir.value);
+    const indexPath = pathApi.join(distRoot, "index.html");
+    const hasIndex = yield* fs.exists(indexPath).pipe(Effect.orElseSucceed(() => false));
+
+    if (!hasIndex) {
+      return;
+    }
+
+    const serveAsset = (pathname: string) =>
+      Effect.gen(function* () {
+        const cleanRelative = pathname.replace(/^\/+/u, "");
+        const candidate = pathApi.resolve(distRoot, cleanRelative);
+
+        if (candidate.startsWith(`${distRoot}${pathApi.sep}`)) {
+          const exists = yield* fs.exists(candidate).pipe(Effect.orElseSucceed(() => false));
+
+          if (exists) {
+            const bytes = yield* fs.readFile(candidate).pipe(Effect.orElseSucceed(() => null));
+
+            if (bytes !== null) {
+              return HttpServerResponse.uint8Array(bytes, {
+                contentType: contentTypeForPath(candidate),
+              });
+            }
+          }
+        }
+
+        const html = yield* fs.readFileString(indexPath).pipe(Effect.orElseSucceed(() => ""));
+
+        return HttpServerResponse.html(html);
+      });
+
+    yield* router.add("GET", "/", () => serveAsset("/index.html"));
+    yield* router.add("GET", "/assets/*", (request) =>
+      serveAsset(new URL(request.url, "http://peal.local").pathname),
+    );
+    yield* router.add("GET", "/calendar", () => serveAsset("/index.html"));
+    yield* router.add("GET", "/compose", () => serveAsset("/index.html"));
+    yield* router.add("GET", "/posts", () => serveAsset("/index.html"));
+    yield* router.add("GET", "/media", () => serveAsset("/index.html"));
+    yield* router.add("GET", "/ads", () => serveAsset("/index.html"));
+    yield* router.add("GET", "/analytics", () => serveAsset("/index.html"));
+    yield* router.add("GET", "/settings", () => serveAsset("/index.html"));
+    yield* router.add("GET", "/review/:token", () => serveAsset("/index.html"));
+    yield* router.add("GET", "/connect/:token", () => serveAsset("/index.html"));
+  }),
+).pipe(Layer.provide([BunFileSystem.layer, Path.layer]));
+
 const buildServerLayer = () => {
   const payments = makePaymentProviderMemory();
   const dispatcher = makePublishDispatcherMemory();
@@ -139,12 +228,14 @@ const buildServerLayer = () => {
     Effect.gen(function* () {
       const config = yield* ServerConfig;
 
-      return BunHttpServer.layer({ hostname: "127.0.0.1", port: config.port });
+      return BunHttpServer.layer({ hostname: config.host, port: config.port });
     }),
   ).pipe(Layer.provide(infra));
 
+  const allRoutes = Layer.mergeAll(PealServerRoutes, StaticAppSpaRoutes);
+
   return Layer.mergeAll(
-    HttpRouter.serve(PealServerRoutes, { disableListenLog: false }).pipe(Layer.provide(httpServer)),
+    HttpRouter.serve(allRoutes, { disableListenLog: false }).pipe(Layer.provide(httpServer)),
     seedLocalDemo,
   ).pipe(Layer.provide(runtime));
 };

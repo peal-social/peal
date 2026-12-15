@@ -11,7 +11,9 @@ RUN bun run --cwd packages/app build
 FROM oven/bun:1.4.5-slim AS runner
 WORKDIR /app
 ENV NODE_ENV=production
+ENV HOST=0.0.0.0
 ENV PORT=3001
+ENV PEAL_APP_DIST_DIR=/app/packages/app/dist
 
 COPY --from=builder /app/package.json ./
 COPY --from=builder /app/node_modules ./node_modules

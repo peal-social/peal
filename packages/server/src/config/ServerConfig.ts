@@ -17,7 +17,9 @@ export interface ServerConfigValues {
   readonly githubClientSecret: Option.Option<Redacted.Redacted<string>>;
   readonly googleClientId: Option.Option<string>;
   readonly googleClientSecret: Option.Option<Redacted.Redacted<string>>;
+  readonly host: string;
   readonly port: number;
+  readonly appDistDir: Option.Option<string>;
   readonly posthogApiKey: Option.Option<Redacted.Redacted<string>>;
   readonly posthogHost: string;
   readonly posthogProjectId: Option.Option<string>;
@@ -39,6 +41,7 @@ export interface ServerConfigValues {
  */
 export const ServerConfigSchema: Config.Config<ServerConfigValues> = Config.all({
   apiUrl: Config.String("PEAL_API_URL").pipe(Config.withDefault("http://localhost:4000")),
+  appDistDir: Config.option(Config.String("PEAL_APP_DIST_DIR")),
   appUrl: Config.String("PEAL_APP_URL").pipe(Config.withDefault("http://localhost:5173")),
   authSecret: Config.Redacted("BETTER_AUTH_SECRET").pipe(
     Config.withDefault(Redacted.make("dev-only-better-auth-secret-replace-in-production")),
@@ -55,6 +58,7 @@ export const ServerConfigSchema: Config.Config<ServerConfigValues> = Config.all(
   githubClientSecret: Config.option(Config.Redacted("GITHUB_CLIENT_SECRET")),
   googleClientId: Config.option(Config.String("GOOGLE_CLIENT_ID")),
   googleClientSecret: Config.option(Config.Redacted("GOOGLE_CLIENT_SECRET")),
+  host: Config.String("HOST").pipe(Config.withDefault("127.0.0.1")),
   port: Config.Int("PORT").pipe(Config.withDefault(4000)),
   posthogApiKey: Config.option(Config.Redacted("POSTHOG_API_KEY")),
   posthogHost: Config.String("POSTHOG_HOST").pipe(Config.withDefault("https://us.posthog.com")),
@@ -88,6 +92,7 @@ export const makeTestServerConfig = (
   overrides?: Partial<ServerConfigValues>,
 ): ServerConfigValues => ({
   apiUrl: "https://api.peal.example",
+  appDistDir: Option.none(),
   appUrl: "https://app.peal.example",
   authSecret: Redacted.make("test-better-auth-secret-32-characters-long"),
   billingEnabled: false,
@@ -98,6 +103,7 @@ export const makeTestServerConfig = (
   githubClientSecret: Option.none(),
   googleClientId: Option.none(),
   googleClientSecret: Option.none(),
+  host: "127.0.0.1",
   port: 4000,
   posthogApiKey: Option.none(),
   posthogHost: "https://us.posthog.com",
