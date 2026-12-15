@@ -1,0 +1,27 @@
+{
+  "name": "@peal/e2e",
+  "private": true,
+  "description": "End-to-end Playwright, Chrome DevTools CLI, Effect UI DevTools MCP, and Tear suites for Peal V2.",
+  "homepage": "https://peal.social",
+  "bugs": "https://github.com/peal-social/peal/issues",
+  "license": "AGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/peal-social/peal.git",
+    "directory": "packages/e2e"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "scripts": {
+    "typecheck": "tsrs --noEmit --fast -p tsconfig.json",
+    "build": "tsrs --noEmit --fast -p tsconfig.json"
+  },
+  "dependencies": {
+    "@peal/shared": "workspace:*",
+    "effect": "4.2.0"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5",
+    "typescript": "7.0.2"
+  }
+}

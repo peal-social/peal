@@ -1,0 +1,138 @@
+import { describe, expect, it } from "bun:test";
+import * as DateTime from "effect/DateTime";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import type { AdSpendCeiling } from "../src/Ads.ts";
+import { AdChangeProposalSummary, AdPerformanceRow, exceedsSpendCeiling } from "../src/Ads.ts";
+import { AdAccountId, AdCampaignId, AdChangeProposalId, WorkspaceId } from "../src/Ids.ts";
+import { entitlementsFor, planRateCard, xApiCostCents } from "../src/Pricing.ts";
+import { roleHasCapability } from "../src/Roles.ts";
+import {
+  deliveryOf,
+  Subscribable,
+  SubscribableEventType,
+  webhookSchemaVersion,
+} from "../src/WebhookEvents.ts";
+
+describe("Ads safety guardrails and schemas", () => {
+  const ceiling: AdSpendCeiling = {
+    currency: "USD",
+    dailyBudgetCapCents: 10_000,
+    monthlySpendCeilingCents: 200_000,
+  };
+
+  it("blocks daily budgets exceeding the daily cap or projected monthly ceiling", () => {
+    expect(exceedsSpendCeiling(ceiling, 10_000, 100_000, 10)).toBe(false);
+    expect(exceedsSpendCeiling(ceiling, 10_001, 0, 1)).toBe(true);
+    expect(exceedsSpendCeiling(ceiling, 10_000, 100_001, 10)).toBe(true);
+    expect(exceedsSpendCeiling(ceiling, -100, 0, 10)).toBe(true);
+  });
+
+  it("decodes structured Change Sheet proposals and attribution-tagged performance rows", () => {
+    const proposal = Schema.decodeOption(AdChangeProposalSummary)({
+      adAccountId: AdAccountId.make("adacct_meta_1"),
+      campaignId: AdCampaignId.make("camp_1"),
+      currentValue: "$50.00/day",
+      estimatedDailySpendDeltaCents: 2500,
+      field: "dailyBudgetCents",
+      id: AdChangeProposalId.make("prop_1"),
+      kind: "updateBudget",
+      linkedPostId: null,
+      network: "meta",
+      proposedByKind: "agent",
+      proposedValue: "$75.00/day",
+      rationale: "ROAS stayed above 3.4x for 7 consecutive days.",
+      status: "pendingApproval",
+      targetRef: "campaign:camp_1",
+    });
+
+    expect(Option.isSome(proposal)).toBe(true);
+
+    const metrics = Schema.decodeOption(AdPerformanceRow)({
+      adAccountId: AdAccountId.make("adacct_google_1"),
+      attributionWindow: "30d_click",
+      campaignId: AdCampaignId.make("camp_g_1"),
+      clicks: 412,
+      conversionAction: "signup_completed",
+      conversions: 28,
+      currency: "USD",
+      impressions: 9800,
+      linkedPostId: null,
+      network: "google",
+      spendCents: 42_500,
+    });
+
+    expect(Option.isSome(metrics)).toBe(true);
+  });
+});
+
+describe("Flat USD pricing and role permissions", () => {
+  it("enforces $0 / $29 / $49 / $99 flat USD tiers and unlimited self-hosted mode", () => {
+    expect(planRateCard.free.monthlyPriceUsdCents).toBe(0);
+    expect(planRateCard.free.maxSocialAccounts).toBe(3);
+    expect(planRateCard.free.adsWriteApprovalEnabled).toBe(false);
+
+    expect(planRateCard.pro.monthlyPriceUsdCents).toBe(2900);
+    expect(planRateCard.pro.maxSocialAccounts).toBe(10);
+    expect(planRateCard.pro.adsWriteApprovalEnabled).toBe(true);
+
+    expect(planRateCard.agency.monthlyPriceUsdCents).toBe(4900);
+    expect(planRateCard.agency.maxSocialAccounts).toBe(30);
+    expect(planRateCard.agency.unlimitedWeeklyReviewLinks).toBe(true);
+    expect(planRateCard.agency.clientConnectLinksIncluded).toBe(true);
+
+    expect(planRateCard.scale.monthlyPriceUsdCents).toBe(9900);
+    expect(planRateCard.scale.maxSocialAccounts).toBe(100);
+
+    const selfHosted = entitlementsFor("free", false);
+
+    expect(selfHosted.tier).toBe("selfHosted");
+    expect(selfHosted.maxSocialAccounts).toBeNull();
+    expect(selfHosted.adsWriteApprovalEnabled).toBe(true);
+    expect(xApiCostCents.linkPost).toBe(20);
+  });
+
+  it("restricts ad spend approvals and spend-cap changes exclusively to workspace owners", () => {
+    expect(roleHasCapability("owner", "ads:approve")).toBe(true);
+    expect(roleHasCapability("owner", "ads:configureCaps")).toBe(true);
+    expect(roleHasCapability("editor", "ads:propose")).toBe(true);
+    expect(roleHasCapability("editor", "ads:approve")).toBe(false);
+    expect(roleHasCapability("approver", "posts:review")).toBe(true);
+    expect(roleHasCapability("approver", "ads:approve")).toBe(false);
+  });
+});
+
+describe("Standard Webhooks catalogue", () => {
+  it("keeps SubscribableEventType aligned 1-to-1 with Subscribable event definitions", () => {
+    const typesFromSchemas = Subscribable.map((schema) => schema.fields.type.literal);
+
+    expect(typesFromSchemas).toEqual([...SubscribableEventType.literals]);
+  });
+
+  it("validates signed delivery envelopes for ad change proposals", () => {
+    const adProposedSchema = Subscribable.find(
+      (entry) => entry.fields.type.literal === "ad_change.proposed",
+    );
+
+    expect(adProposedSchema).toBeDefined();
+
+    if (adProposedSchema !== undefined) {
+      const envelope = deliveryOf(adProposedSchema);
+      const decoded = Schema.decodeOption(envelope)({
+        data: {
+          adAccountId: AdAccountId.make("adacct_1"),
+          kind: "pauseCampaign",
+          network: "meta",
+          proposalId: AdChangeProposalId.make("prop_9"),
+          workspaceId: WorkspaceId.make("ws_1"),
+        },
+        id: "evt_01",
+        timestamp: DateTime.formatIso(DateTime.makeUnsafe("2026-12-15T12:00:00Z")),
+        type: "ad_change.proposed",
+        version: webhookSchemaVersion,
+      });
+
+      expect(Option.isSome(decoded)).toBe(true);
+    }
+  });
+});

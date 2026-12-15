@@ -1,0 +1,749 @@
+import * as Schema from "effect/Schema";
+import type { MediaType, SocialPlatform } from "./Platforms.ts";
+import { mediaKindOf } from "./Platforms.ts";
+import type { TargetOptions } from "./TargetOptions.ts";
+import { xLinksIn } from "./XLinks.ts";
+
+export { xLinksIn, type XLink } from "./XLinks.ts";
+
+/** Maximum text stored on a post part, in UTF-16 code units. */
+export const maxPostTextLength = 65_536;
+
+/** Maximum alt text length stored on an attachment. */
+export const maxAltTextLength = 5000;
+
+/** Maximum media attachments on a single post part. */
+export const maxMediaPerPost = 35;
+
+/** Maximum follow-up parts after the first part (25 parts total). */
+export const maxFollowUps = 24;
+
+/** Maximum delay before a follow-up part, in seconds (24 hours). */
+export const maxPartDelaySeconds = 86_400;
+
+export const TextUnitSchema = Schema.Literals([
+  "graphemes",
+  "codePoints",
+  "utf8Bytes",
+  "emojiBytes",
+  "utf16Units",
+  "weighted",
+]).annotate({
+  description: "How a social platform measures text length.",
+  identifier: "TextUnit",
+});
+export type TextUnit = typeof TextUnitSchema.Type;
+
+const graphemes = new Intl.Segmenter("und", { granularity: "grapheme" });
+
+const segmentsOf = (text: string): readonly string[] =>
+  Array.from(graphemes.segment(text), ({ segment }) => segment);
+
+const codePointsOf = (text: string): readonly number[] =>
+  Array.from(text, (character) => character.codePointAt(0) ?? 0);
+
+const utf8Length = (codePoint: number): number => {
+  if (codePoint < 0x80) {
+    return 1;
+  }
+
+  if (codePoint < 0x800) {
+    return 2;
+  }
+
+  return codePoint < 0x1_00_00 ? 3 : 4;
+};
+
+const singleWeightRanges: readonly (readonly [number, number])[] = [
+  [0, 4351],
+  [8192, 8205],
+  [8208, 8223],
+  [8242, 8247],
+];
+
+const codePointWeight = (codePoint: number): number =>
+  singleWeightRanges.some(([first, last]) => codePoint >= first && codePoint <= last) ? 1 : 2;
+
+/** Fixed weighted character cost X assigns to every link. */
+export const weightedLinkLength = 23;
+
+const emojiWeight = 2;
+const singleEmoji = /^\p{RGI_Emoji}$/v;
+const allEmojis = /\p{RGI_Emoji}|[#*0-9]\u20E3/gv;
+
+const codePointsWeight = (text: string): number =>
+  codePointsOf(text).reduce((weight, codePoint) => weight + codePointWeight(codePoint), 0);
+
+const weightOf = (text: string): number => {
+  let length = 0;
+  let from = 0;
+
+  for (const match of text.matchAll(allEmojis)) {
+    length += codePointsWeight(text.slice(from, match.index)) + emojiWeight;
+    from = match.index + match[0].length;
+  }
+
+  return length + codePointsWeight(text.slice(from));
+};
+
+const weightedLength = (text: string): number => {
+  const normalized = text.normalize("NFC");
+  let length = 0;
+  let from = 0;
+
+  for (const link of xLinksIn(normalized)) {
+    length += weightOf(normalized.slice(from, link.start)) + weightedLinkLength;
+    from = link.end;
+  }
+
+  return length + weightOf(normalized.slice(from));
+};
+
+const utf8BytesOf = (text: string): number =>
+  codePointsOf(text).reduce((bytes, codePoint) => bytes + utf8Length(codePoint), 0);
+
+const emojiBytesLength = (text: string): number =>
+  segmentsOf(text).reduce(
+    (length, segment) =>
+      length + (singleEmoji.test(segment) ? utf8BytesOf(segment) : codePointsOf(segment).length),
+    0,
+  );
+
+const measures: Readonly<Record<TextUnit, (text: string) => number>> = {
+  codePoints: (text) => codePointsOf(text).length,
+  emojiBytes: emojiBytesLength,
+  graphemes: (text) => segmentsOf(text).length,
+  utf16Units: (text) => text.length,
+  utf8Bytes: utf8BytesOf,
+  weighted: weightedLength,
+};
+
+/** Measures `text` in the specified `TextUnit`. */
+export const measureText = (text: string, unit: TextUnit): number => measures[unit](text);
+
+const hashtags = /(?<![\p{L}\p{N}_&#])#[\p{L}\p{N}_]*\p{L}[\p{L}\p{N}_]*/gu;
+const mentions = /(?<![\p{L}\p{N}_@])@[\p{L}\p{N}_.]*[\p{L}\p{N}_]/gu;
+
+export const countHashtags = (text: string): number => [...text.matchAll(hashtags)].length;
+
+export const countMentions = (text: string): number => [...text.matchAll(mentions)].length;
+
+export const countLinks = (text: string): number =>
+  new Set(xLinksIn(text).map(({ url }) => url)).size;
+
+/**
+ * True when an X post or self-reply contains at least one link detected by X
+ * (used by the X API `$0.20` link-post cost guardrail).
+ */
+export const hasXLink = (text: string): boolean => xLinksIn(text).length > 0;
+
+export interface TextLimit {
+  readonly maximum: number;
+  readonly unit: TextUnit;
+}
+
+export interface AspectRatioRange {
+  readonly maximum: number;
+  readonly minimum: number;
+}
+
+export interface SideRange {
+  readonly maximum: number;
+  readonly minimum: number;
+}
+
+export interface FormatLimits {
+  readonly aspectRatio?: AspectRatioRange;
+  readonly maxByteSize?: number;
+  readonly maxDurationMs?: number;
+  readonly maxMediaWith?: number;
+  readonly maxPixels?: number;
+  readonly minByteSize?: number;
+  readonly minDurationMs?: number;
+  readonly sideRange?: SideRange;
+}
+
+export interface MediaRules {
+  readonly formats: Readonly<Partial<Record<MediaType, FormatLimits>>>;
+  readonly maxAltTextLength?: number;
+  readonly maxVideos?: number;
+  readonly mixesKinds: boolean;
+  readonly showsAltText: boolean;
+}
+
+export type FollowUpKind = "comment" | "thread";
+
+export interface CommentRules {
+  readonly needs?: "pageAdministrator";
+  readonly textLimits: readonly TextLimit[];
+}
+
+export interface FollowUpRules {
+  readonly comment?: CommentRules;
+  readonly kind: FollowUpKind;
+  readonly maximum: number;
+}
+
+export type PollDuration =
+  | {
+      readonly _tag: "range";
+      readonly maximumMinutes: number;
+      readonly minimumMinutes: number;
+    }
+  | { readonly _tag: "platformDecides" };
+
+export interface PollRules {
+  readonly choiceLimit: TextLimit;
+  readonly duration: PollDuration;
+  readonly maxChoices: number;
+  readonly minChoices: number;
+  readonly multipleChoice: boolean;
+}
+
+export interface PostFormatRules {
+  readonly followUps?: FollowUpRules;
+  readonly maxMedia?: number;
+  readonly media?: MediaRules;
+  readonly mediaRequired: boolean;
+  readonly sendsText: boolean;
+}
+
+export interface PlatformRules {
+  readonly followUps?: FollowUpRules;
+  readonly forbiddenCharacters?: readonly string[];
+  readonly maxHashtags?: number;
+  readonly maxLinks?: number;
+  readonly maxMedia?: number;
+  readonly maxMentions?: number;
+  readonly media?: MediaRules;
+  readonly mediaRequired: boolean;
+  readonly poll?: PollRules;
+  readonly postFormats?: Readonly<Record<string, PostFormatRules>>;
+  readonly sendsText?: boolean;
+  readonly textLimits: readonly TextLimit[];
+}
+
+const mebibyte = 1024 * 1024;
+const second = 1000;
+const minute = 60 * second;
+
+const blueskyImage: FormatLimits = { maxByteSize: 2_000_000 };
+const linkedinImage: FormatLimits = { maxPixels: 36_152_320 };
+const xImage: FormatLimits = { maxByteSize: 5 * mebibyte };
+const xVideo: FormatLimits = {
+  maxByteSize: 512 * mebibyte,
+  maxDurationMs: 140 * second,
+  minDurationMs: 500,
+};
+const threadsImage: FormatLimits = {
+  aspectRatio: { maximum: 10, minimum: 0.1 },
+  maxByteSize: 8 * mebibyte,
+};
+const threadsVideo: FormatLimits = {
+  aspectRatio: { maximum: 10, minimum: 0.01 },
+  maxByteSize: 1024 * mebibyte,
+  maxDurationMs: 5 * minute,
+};
+const facebookImage: FormatLimits = { maxByteSize: 10 * mebibyte };
+const youtubeVideo: FormatLimits = {
+  maxByteSize: 256 * 1024 * mebibyte,
+  maxDurationMs: 12 * 60 * minute,
+};
+const instagramVideo: FormatLimits = {
+  aspectRatio: { maximum: 10, minimum: 0.01 },
+  maxByteSize: 300 * mebibyte,
+  maxDurationMs: 15 * minute,
+  minDurationMs: 3 * second,
+};
+const tiktokImage: FormatLimits = {
+  maxByteSize: 20 * mebibyte,
+  maxPixels: 1920 * 1080,
+};
+const tiktokVideo: FormatLimits = {
+  maxByteSize: 4096 * mebibyte,
+  maxDurationMs: 10 * minute,
+  sideRange: { maximum: 4096, minimum: 360 },
+};
+
+const verticalVideo: FormatLimits = {
+  aspectRatio: { maximum: 0.6, minimum: 0.5 },
+  minDurationMs: 3 * second,
+  sideRange: { maximum: 8192, minimum: 540 },
+};
+
+const instagramStoryVideo: FormatLimits = {
+  aspectRatio: { maximum: 10, minimum: 0.1 },
+  maxByteSize: 100 * mebibyte,
+  maxDurationMs: 60 * second,
+  minDurationMs: 3 * second,
+};
+
+const instagramStory: PostFormatRules = {
+  maxMedia: 1,
+  media: {
+    formats: {
+      "image/jpeg": {
+        aspectRatio: { maximum: 10, minimum: 0.1 },
+        maxByteSize: 8 * mebibyte,
+      },
+      "video/mp4": instagramStoryVideo,
+      "video/quicktime": instagramStoryVideo,
+    },
+    maxVideos: 1,
+    mixesKinds: false,
+    showsAltText: false,
+  },
+  mediaRequired: true,
+  sendsText: false,
+};
+
+const facebookStory: PostFormatRules = {
+  maxMedia: 1,
+  media: {
+    formats: {
+      "image/gif": { maxByteSize: 10 * mebibyte },
+      "image/jpeg": { maxByteSize: 10 * mebibyte },
+      "image/png": { maxByteSize: 10 * mebibyte },
+      "video/mp4": { ...verticalVideo, maxDurationMs: 60 * second },
+    },
+    maxVideos: 1,
+    mixesKinds: false,
+    showsAltText: false,
+  },
+  mediaRequired: true,
+  sendsText: false,
+};
+
+const facebookReel: PostFormatRules = {
+  maxMedia: 1,
+  media: {
+    formats: { "video/mp4": { ...verticalVideo, maxDurationMs: 90 * second } },
+    maxVideos: 1,
+    mixesKinds: false,
+    showsAltText: false,
+  },
+  mediaRequired: true,
+  sendsText: true,
+};
+
+const thread: FollowUpRules = { kind: "thread", maximum: maxFollowUps };
+const shortChoices: TextLimit = { maximum: 25, unit: "codePoints" };
+
+const firstComment = (
+  textLimits: readonly TextLimit[],
+  needs?: "pageAdministrator",
+): FollowUpRules => ({
+  comment: needs === undefined ? { textLimits } : { needs, textLimits },
+  kind: "comment",
+  maximum: 1,
+});
+
+/** Official V1 text, media, thread, and first-comment rules for all 8 social platforms. */
+export const platformRules: Readonly<Record<SocialPlatform, PlatformRules>> = {
+  bluesky: {
+    followUps: thread,
+    maxMedia: 4,
+    media: {
+      formats: {
+        "image/gif": blueskyImage,
+        "image/jpeg": blueskyImage,
+        "image/png": blueskyImage,
+        "image/webp": blueskyImage,
+        "video/mp4": { maxByteSize: 300_000_000, maxDurationMs: 3 * minute },
+      },
+      maxVideos: 1,
+      mixesKinds: false,
+      showsAltText: true,
+    },
+    mediaRequired: false,
+    textLimits: [
+      { maximum: 300, unit: "graphemes" },
+      { maximum: 3000, unit: "utf8Bytes" },
+    ],
+  },
+  facebook: {
+    followUps: firstComment([{ maximum: 63_206, unit: "codePoints" }]),
+    media: {
+      formats: {
+        "image/gif": facebookImage,
+        "image/jpeg": facebookImage,
+        "image/png": facebookImage,
+        "video/mp4": {},
+        "video/quicktime": {},
+      },
+      maxVideos: 1,
+      mixesKinds: false,
+      showsAltText: true,
+    },
+    mediaRequired: false,
+    postFormats: { reel: facebookReel, story: facebookStory },
+    textLimits: [{ maximum: 63_206, unit: "codePoints" }],
+  },
+  instagram: {
+    followUps: firstComment([{ maximum: 2200, unit: "codePoints" }]),
+    maxHashtags: 30,
+    maxMedia: 20,
+    maxMentions: 20,
+    media: {
+      formats: {
+        "image/jpeg": {
+          aspectRatio: { maximum: 1.91, minimum: 0.8 },
+          maxByteSize: 8 * mebibyte,
+        },
+        "video/mp4": instagramVideo,
+        "video/quicktime": instagramVideo,
+      },
+      maxAltTextLength: 1000,
+      mixesKinds: true,
+      showsAltText: true,
+    },
+    mediaRequired: true,
+    postFormats: { story: instagramStory },
+    textLimits: [{ maximum: 2200, unit: "codePoints" }],
+  },
+  linkedin: {
+    followUps: firstComment([{ maximum: 3000, unit: "codePoints" }], "pageAdministrator"),
+    maxMedia: 20,
+    media: {
+      formats: {
+        "application/pdf": { maxByteSize: 100 * mebibyte, maxMediaWith: 1 },
+        "image/gif": linkedinImage,
+        "image/jpeg": linkedinImage,
+        "image/png": linkedinImage,
+        "video/mp4": {
+          maxByteSize: 500 * mebibyte,
+          maxDurationMs: 30 * minute,
+          minByteSize: 75_000,
+          minDurationMs: 3 * second,
+        },
+      },
+      maxAltTextLength: 4086,
+      maxVideos: 1,
+      mixesKinds: false,
+      showsAltText: true,
+    },
+    mediaRequired: false,
+    textLimits: [{ maximum: 3000, unit: "codePoints" }],
+  },
+  threads: {
+    maxLinks: 5,
+    maxMedia: 20,
+    media: {
+      formats: {
+        "image/jpeg": threadsImage,
+        "image/png": threadsImage,
+        "video/mp4": threadsVideo,
+        "video/quicktime": threadsVideo,
+      },
+      maxAltTextLength: 1000,
+      mixesKinds: true,
+      showsAltText: true,
+    },
+    mediaRequired: false,
+    poll: {
+      choiceLimit: shortChoices,
+      duration: { _tag: "platformDecides" },
+      maxChoices: 4,
+      minChoices: 2,
+      multipleChoice: false,
+    },
+    textLimits: [{ maximum: 500, unit: "emojiBytes" }],
+  },
+  tiktok: {
+    maxMedia: 35,
+    media: {
+      formats: {
+        "image/jpeg": tiktokImage,
+        "image/webp": tiktokImage,
+        "video/mp4": tiktokVideo,
+        "video/quicktime": tiktokVideo,
+      },
+      maxVideos: 1,
+      mixesKinds: false,
+      showsAltText: false,
+    },
+    mediaRequired: true,
+    textLimits: [{ maximum: 2200, unit: "utf16Units" }],
+  },
+  x: {
+    followUps: thread,
+    maxMedia: 4,
+    media: {
+      formats: {
+        "image/gif": { maxByteSize: 15 * mebibyte, maxMediaWith: 1 },
+        "image/jpeg": xImage,
+        "image/png": xImage,
+        "image/webp": xImage,
+        "video/mp4": xVideo,
+        "video/quicktime": xVideo,
+      },
+      maxAltTextLength: 1000,
+      maxVideos: 1,
+      mixesKinds: false,
+      showsAltText: true,
+    },
+    mediaRequired: false,
+    poll: {
+      choiceLimit: shortChoices,
+      duration: { _tag: "range", maximumMinutes: 10_080, minimumMinutes: 5 },
+      maxChoices: 4,
+      minChoices: 2,
+      multipleChoice: false,
+    },
+    textLimits: [{ maximum: 280, unit: "weighted" }],
+  },
+  youtube: {
+    followUps: firstComment([{ maximum: 5000, unit: "utf8Bytes" }]),
+    forbiddenCharacters: ["<", ">"],
+    maxMedia: 1,
+    media: {
+      formats: { "video/mp4": youtubeVideo, "video/quicktime": youtubeVideo },
+      maxVideos: 1,
+      mixesKinds: false,
+      showsAltText: false,
+    },
+    mediaRequired: true,
+    textLimits: [{ maximum: 5000, unit: "utf8Bytes" }],
+  },
+};
+
+export const postFormatOf = (
+  platform: SocialPlatform,
+  options: TargetOptions | undefined,
+): string | undefined =>
+  options?.platform === platform &&
+  (options.platform === "instagram" || options.platform === "facebook") &&
+  options.format !== undefined &&
+  options.format !== "feed"
+    ? options.format
+    : undefined;
+
+export const rulesFor = (
+  platform: SocialPlatform,
+  options: TargetOptions | undefined,
+): PlatformRules => {
+  const rules = platformRules[platform];
+  const name = postFormatOf(platform, options);
+  const format = name === undefined ? undefined : rules.postFormats?.[name];
+
+  if (format === undefined) {
+    return rules;
+  }
+
+  const {
+    followUps: _followUps,
+    maxMedia: _maxMedia,
+    media: _media,
+    postFormats: _postFormats,
+    ...base
+  } = rules;
+
+  return { ...base, ...format };
+};
+
+export const partRulesFor = (platform: SocialPlatform, options?: TargetOptions): PlatformRules => {
+  const rules = rulesFor(platform, options);
+  const comment = rules.followUps?.comment;
+
+  return comment === undefined
+    ? rules
+    : { maxMedia: 0, mediaRequired: false, textLimits: comment.textLimits };
+};
+
+export interface MediaAttachmentMeta {
+  readonly altText?: string;
+  readonly byteSize: number;
+  readonly contentType: MediaType;
+  readonly durationMs?: number;
+  readonly height?: number;
+  readonly width?: number;
+}
+
+export interface PartValidationIssue {
+  readonly code:
+    | "alt_text_too_long"
+    | "aspect_ratio_out_of_range"
+    | "duration_out_of_range"
+    | "forbidden_character"
+    | "media_byte_size_out_of_range"
+    | "media_required"
+    | "mixed_media_kinds"
+    | "text_too_long"
+    | "too_many_hashtags"
+    | "too_many_links"
+    | "too_many_media"
+    | "too_many_mentions"
+    | "too_many_videos"
+    | "unsupported_media_type";
+  readonly message: string;
+}
+
+const validateMediaFormat = (
+  attachment: MediaAttachmentMeta,
+  limit: FormatLimits,
+  totalCount: number,
+  issues: PartValidationIssue[],
+): void => {
+  if (limit.maxByteSize !== undefined && attachment.byteSize > limit.maxByteSize) {
+    issues.push({
+      code: "media_byte_size_out_of_range",
+      message: `File exceeds ${String(limit.maxByteSize)} bytes.`,
+    });
+  }
+
+  if (limit.minByteSize !== undefined && attachment.byteSize < limit.minByteSize) {
+    issues.push({
+      code: "media_byte_size_out_of_range",
+      message: `File is smaller than ${String(limit.minByteSize)} bytes.`,
+    });
+  }
+
+  if (limit.maxMediaWith !== undefined && totalCount > limit.maxMediaWith) {
+    issues.push({
+      code: "too_many_media",
+      message: `${attachment.contentType} allows at most ${String(limit.maxMediaWith)} file(s) per post.`,
+    });
+  }
+
+  if (
+    attachment.durationMs !== undefined &&
+    ((limit.maxDurationMs !== undefined && attachment.durationMs > limit.maxDurationMs) ||
+      (limit.minDurationMs !== undefined && attachment.durationMs < limit.minDurationMs))
+  ) {
+    issues.push({
+      code: "duration_out_of_range",
+      message: "Media duration is outside platform limits.",
+    });
+  }
+
+  if (
+    limit.aspectRatio !== undefined &&
+    attachment.width !== undefined &&
+    attachment.height !== undefined &&
+    attachment.height > 0
+  ) {
+    const ratio = attachment.width / attachment.height;
+
+    if (ratio < limit.aspectRatio.minimum || ratio > limit.aspectRatio.maximum) {
+      issues.push({
+        code: "aspect_ratio_out_of_range",
+        message: "Media aspect ratio is outside platform limits.",
+      });
+    }
+  }
+};
+
+/** Pure pre-flight validator checking text and media limits for a post part on one platform. */
+export const validatePostPart = (
+  platform: SocialPlatform,
+  text: string,
+  media: readonly MediaAttachmentMeta[],
+  options?: TargetOptions,
+  isFollowUp = false,
+): readonly PartValidationIssue[] => {
+  const rules = isFollowUp ? partRulesFor(platform, options) : rulesFor(platform, options);
+  const issues: PartValidationIssue[] = [];
+
+  if (rules.sendsText !== false) {
+    for (const limit of rules.textLimits) {
+      const length = measureText(text, limit.unit);
+
+      if (length > limit.maximum) {
+        issues.push({
+          code: "text_too_long",
+          message: `Text length ${String(length)} exceeds ${String(limit.maximum)} (${limit.unit}).`,
+        });
+      }
+    }
+
+    for (const forbidden of rules.forbiddenCharacters ?? []) {
+      if (text.includes(forbidden)) {
+        issues.push({
+          code: "forbidden_character",
+          message: `Text contains forbidden character "${forbidden}".`,
+        });
+      }
+    }
+
+    if (rules.maxHashtags !== undefined && countHashtags(text) > rules.maxHashtags) {
+      issues.push({
+        code: "too_many_hashtags",
+        message: `At most ${String(rules.maxHashtags)} hashtags are allowed.`,
+      });
+    }
+
+    if (rules.maxMentions !== undefined && countMentions(text) > rules.maxMentions) {
+      issues.push({
+        code: "too_many_mentions",
+        message: `At most ${String(rules.maxMentions)} mentions are allowed.`,
+      });
+    }
+
+    if (rules.maxLinks !== undefined && countLinks(text) > rules.maxLinks) {
+      issues.push({
+        code: "too_many_links",
+        message: `At most ${String(rules.maxLinks)} links are allowed.`,
+      });
+    }
+  }
+
+  if (rules.mediaRequired && media.length === 0) {
+    issues.push({
+      code: "media_required",
+      message: `${platform} requires at least one media attachment.`,
+    });
+  }
+
+  if (rules.maxMedia !== undefined && media.length > rules.maxMedia) {
+    issues.push({
+      code: "too_many_media",
+      message: `At most ${String(rules.maxMedia)} media attachments are allowed.`,
+    });
+  }
+
+  if (rules.media !== undefined && media.length > 0) {
+    const kinds = new Set(media.map((item) => mediaKindOf(item.contentType)));
+
+    if (!rules.media.mixesKinds && kinds.size > 1) {
+      issues.push({
+        code: "mixed_media_kinds",
+        message: `${platform} does not allow mixing media kinds in one part.`,
+      });
+    }
+
+    const videoCount = media.filter((item) => mediaKindOf(item.contentType) === "video").length;
+
+    if (rules.media.maxVideos !== undefined && videoCount > rules.media.maxVideos) {
+      issues.push({
+        code: "too_many_videos",
+        message: `At most ${String(rules.media.maxVideos)} video(s) are allowed.`,
+      });
+    }
+
+    for (const item of media) {
+      const format = rules.media.formats[item.contentType];
+
+      if (format === undefined) {
+        issues.push({
+          code: "unsupported_media_type",
+          message: `${item.contentType} is not supported on ${platform}.`,
+        });
+      } else {
+        validateMediaFormat(item, format, media.length, issues);
+      }
+
+      if (
+        item.altText !== undefined &&
+        rules.media.maxAltTextLength !== undefined &&
+        measureText(item.altText, "codePoints") > rules.media.maxAltTextLength
+      ) {
+        issues.push({
+          code: "alt_text_too_long",
+          message: `Alt text exceeds ${String(rules.media.maxAltTextLength)} characters.`,
+        });
+      }
+    }
+  }
+
+  return issues;
+};

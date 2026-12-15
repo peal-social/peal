@@ -1,0 +1,32 @@
+{
+  "name": "@peal-social/sdk",
+  "version": "2.0.0-alpha.0",
+  "description": "Official TypeScript SDK for Peal's unified social media scheduling and Meta/Google Ads API (OpenAPI 3.1, zero runtime dependencies).",
+  "homepage": "https://peal.social/sdk/",
+  "bugs": "https://github.com/peal-social/peal/issues",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/peal-social/peal.git",
+    "directory": "packages/sdk"
+  },
+  "files": [
+    "src",
+    "types",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "build": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.6",
+    "typescript": "6.0.3"
+  }
+}

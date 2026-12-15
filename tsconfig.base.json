@@ -23,20 +23,11 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "types": ["node"],
-    // Effect's language service: diagnostics in the editor, tsc and tsrs,
-    // which `effect-tsgo patch` (the root package's prepare) makes Effect's.
-    // Errors and warnings fail typecheck; suggestions show in the editor.
     "plugins": [
       {
         "name": "@effect/language-service",
         "includeSuggestionsInTsc": false,
-        // Effect 4 ships unstable APIs across `effect` and `@effect/*`, and
-        // Peal is built directly on them: allow by package subtree.
         "allowedUnstableApis": [
-          "@effect/ai-anthropic",
-          "@effect/ai-openai",
-          "@effect/ai-openai-compat",
-          "@effect/atom-react",
           "@effect/platform-bun",
           "@effect/platform-node",
           "@effect/platform-node-shared",
@@ -45,19 +36,12 @@
           "@effect/vitest",
           "effect"
         ],
-        // The outbound guard resolves names itself (Dns), and the MCP tests
-        // call the server as a client would.
         "allowedExperimentalApis": [
           "@effect/ui-devtools/DevTools",
           "@effect/ui-devtools/node/DevToolsVite",
           "effect/ai/McpClient",
           "effect/net/Dns"
         ],
-        // The distilled packages pinned to a pull request's build name their
-        // own preview copy of `@distilled.cloud/core` (by URL, which Bun's
-        // overrides cannot replace), beside the release every other distilled
-        // and Alchemy package installs. The language service warns once
-        // their version labels differ.
         "allowedDuplicatedPackages": ["@distilled.cloud/core"]
       }
     ]

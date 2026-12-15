@@ -1,0 +1,30 @@
+{
+  "name": "@peal/app",
+  "private": true,
+  "description": "Peal V2 Effect UI webapp built with Vite 8, @effect/ui-devtools, @alchemy.run/domain/EffectUI, and PostHog.",
+  "homepage": "https://app.peal.social",
+  "bugs": "https://github.com/peal-social/peal/issues",
+  "license": "AGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/peal-social/peal.git",
+    "directory": "packages/app"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "scripts": {
+    "typecheck": "tsrs --noEmit --fast -p tsconfig.json",
+    "build": "tsrs --noEmit --fast -p tsconfig.json"
+  },
+  "dependencies": {
+    "@peal/shared": "workspace:*",
+    "@peal/ui": "workspace:*",
+    "effect": "4.2.0",
+    "posthog-js": "1.453.2"
+  },
+  "devDependencies": {
+    "@effect/vitest": "4.2.0",
+    "@types/bun": "1.4.5",
+    "typescript": "7.0.2"
+  }
+}

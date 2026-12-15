@@ -1,0 +1,35 @@
+{
+  "name": "@peal/server",
+  "private": true,
+  "description": "Peal V2 server runtime: Effect HTTP API, Effect Cluster, Drizzle (Effect), Better Auth, 8 social + 2 ads adapters, curated Remote MCP, and PostHog server telemetry.",
+  "homepage": "https://peal.social",
+  "bugs": "https://github.com/peal-social/peal/issues",
+  "license": "AGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/peal-social/peal.git",
+    "directory": "packages/server"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "typecheck": "tsrs --noEmit --fast -p tsconfig.json",
+    "build": "tsrs --noEmit --fast -p tsconfig.json"
+  },
+  "dependencies": {
+    "@distilled.cloud/core": "1.0.0-rc.23",
+    "@peal/domain": "workspace:*",
+    "@peal/emails": "workspace:*",
+    "@peal/shared": "workspace:*",
+    "effect": "4.2.0"
+  },
+  "devDependencies": {
+    "@effect/vitest": "4.2.0",
+    "@types/bun": "1.4.5",
+    "typescript": "7.0.2"
+  }
+}

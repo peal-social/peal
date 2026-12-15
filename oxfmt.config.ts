@@ -1,56 +1,39 @@
 import core from "ultracite/oxlint/core";
 
-// Generated files, vendored upstream sources, and reference clones in .local
-// stay exactly as their upstream tools or repositories wrote them.
+// Generated files, vendored upstream sources, and license texts stay verbatim.
 export const generated = [
-  "packages/peal-site/changelog.json",
-  "packages/peal-blog/emdash-env.d.ts",
+  "packages/site/changelog.json",
   ".local/**",
-  // Vendored upstream reference repositories (git subtrees), MIT skills, and
-  // upstream effect-traits markdown & oxlint plugin files.
+  ".trail/**",
   ".repos",
   ".repos/**",
   ".agents/skills/effect/**",
   ".agents/skills/tear/**",
   ".agents/traits/**",
   "oxlint/**",
-  // The GNU Affero General Public License's text, word for word and laid
-  // out as the Free Software Foundation publishes it, so GitHub recognises
-  // it.
   "LICENSE",
-  // The SDK's client and declarations, as hey api writes them from the
-  // contract's document (packages/peal-sdk/scripts/generate.ts).
-  "packages/peal-sdk/src/generated/**",
-  "packages/peal-sdk/types/**",
-  // The OpenAPI overlays the docs generate, as their script writes them
-  // and its --check compares them (packages/peal-docs/scripts/generate-overlays.ts).
-  "packages/peal-docs/overlays/generated/**",
-  // The n8n node's ESLint config, the file n8n's CLI writes, which its lint
-  // compares with its own in strict mode (packages/peal-n8n/AGENTS.md).
-  "packages/peal-n8n/eslint.config.mjs",
-  // Written by server generators and compared byte-for-byte with their output.
-  "packages/peal-server/src/Migrations.generated.ts",
-  "packages/peal-server/src/Auth/AuthSchema.ts",
+  "packages/shared/LICENSE",
+  "packages/sdk/LICENSE",
+  "packages/skills/LICENSE",
+  "packages/skills/skills/peal/LICENSE",
+  "packages/sdk/src/generated/**",
+  "packages/sdk/types/**",
+  "packages/server/src/Migrations.generated.ts",
+  "packages/server/src/auth/AuthSchema.ts",
 ];
 
-// Packages built on Effect, Effect UI, and Alchemy.
+// Flattened packages built on Effect, Effect UI, and Alchemy.
 export const effectPackages = [
-  "packages/peal-domain/**",
-  "packages/peal-ai/**",
-  "packages/peal-contract/**",
-  "packages/peal-server/**",
-  "packages/peal-mcp/**",
-  "packages/peal-cli/**",
-  "packages/peal-ui/**",
-  "packages/peal-web/**",
-  "packages/peal-stacks/**",
+  "packages/shared/**",
+  "packages/domain/**",
+  "packages/server/**",
+  "packages/ui/**",
+  "packages/app/**",
+  "packages/cli/**",
+  "packages/stacks/**",
 ];
 
-// Parked until ported to the new server (tagged `parked` in its project.json).
-export const parked = ["packages/peal-load/**"];
-
-// Non-TS files inside Effect packages keep their own tools' layouts
-// (contract's `out/openapi.json`, servers' cloud-init YAML templates, etc.).
+// Non-TS files inside Effect packages keep their own tools' layouts.
 const effectNonCodeIgnores = effectPackages.flatMap((pattern) => {
   const base = pattern.replace(/\/\*\*$/u, "");
 
@@ -68,20 +51,17 @@ export default {
   ignorePatterns: [
     ...(core.ignorePatterns ?? []),
     ...generated,
-    ...parked,
     "**/drizzle/**",
     ...effectNonCodeIgnores,
   ],
   jsxSingleQuote: false,
   overrides: [
     {
-      // Compose and Nx files keep a wider layout.
       files: ["**/*.{yml,yaml,json}"],
       options: { printWidth: 100 },
     },
     {
-      // Effect & Alchemy packages keep Alchemy's 100-col / trailing-comma-all /
-      // compact import formatting.
+      // Effect & Alchemy packages keep 100-col / trailing-comma-all / compact import formatting.
       files: effectPackages,
       options: {
         printWidth: 100,
@@ -92,7 +72,6 @@ export default {
     },
   ],
   printWidth: 80,
-  // Keep prose wrapped as written rather than joining each paragraph into one line.
   proseWrap: "preserve",
   quoteProps: "as-needed",
   semi: true,

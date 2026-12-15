@@ -1,8 +1,0 @@
-{
-  "mcpServers": {
-    "peal": {
-      "type": "http",
-      "url": "https://app.peal.social/api/mcp"
-    }
-  }
-}

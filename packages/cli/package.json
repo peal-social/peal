@@ -1,0 +1,32 @@
+{
+  "name": "@peal-social/cli",
+  "version": "2.0.0-alpha.0",
+  "description": "Official CLI for Peal's social media scheduling and Meta/Google Ads control plane.",
+  "homepage": "https://peal.social/docs/cli/",
+  "bugs": "https://github.com/peal-social/peal/issues",
+  "license": "AGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/peal-social/peal.git",
+    "directory": "packages/cli"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsrs --noEmit --fast -p tsconfig.json",
+    "build": "tsrs --noEmit --fast -p tsconfig.json"
+  },
+  "dependencies": {
+    "@peal-social/sdk": "workspace:*",
+    "@peal/shared": "workspace:*",
+    "effect": "4.2.0"
+  },
+  "devDependencies": {
+    "@effect/vitest": "4.2.0",
+    "@types/node": "26.6.6",
+    "typescript": "7.0.2"
+  }
+}

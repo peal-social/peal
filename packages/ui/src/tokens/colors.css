@@ -1,0 +1,33 @@
+/* Shared Peal V2 core color ramps derived from peal-b2-tight.svg */
+:root {
+  /* Blue (brand) */
+  --peal-blue-50: #eef1fe;
+  --peal-blue-100: #dbe2fd;
+  --peal-blue-200: #c3cffc;
+  --peal-blue-400: #6c83f3;
+  --peal-blue-500: #415eee;
+  --peal-blue-600: #2840bd;
+
+  /* Lavender (AI / MCP / Paid Ads accents) */
+  --peal-lavender-50: #f5f2ff;
+  --peal-lavender-100: #e8e1ff;
+  --peal-lavender-200: #dcd2ff;
+  --peal-lavender-400: #cbbdff;
+  --peal-lavender-500: #b9a6ff;
+  --peal-lavender-600: #9278f5;
+
+  /* Yellow (sun / warnings / caps / highlights) */
+  --peal-yellow-50: #fffbeb;
+  --peal-yellow-100: #fff3c4;
+  --peal-yellow-200: #ffe899;
+  --peal-yellow-400: #ffd84d;
+  --peal-yellow-500: #ffca00;
+  --peal-yellow-600: #e3a800;
+
+  /* Semantic light-mode surface defaults */
+  --peal-bg: #ffffff;
+  --peal-surface: #fafafa;
+  --peal-border: #e5e7eb;
+  --peal-ink: #111827;
+  --peal-ink-muted: #4b5563;
+}

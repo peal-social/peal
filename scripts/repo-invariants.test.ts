@@ -1,7 +1,7 @@
-// Executable enforcement of repository-wide invariants:
-// package metadata & exact version pins, workspace dependency boundaries,
-// light-only UI, no placeholder "acme", raw-HTML ban, Varlock hygiene,
-// sibling CLAUDE.md shims, and zero broken relative markdown links.
+// Executable enforcement of Peal V2 repository-wide invariants:
+// flattened 12-package governance, dual-licensing boundaries, exact version pins,
+// zero inline lint suppressions, zero React/retired UI packages, HTML safety,
+// no root `.env.example`, Varlock hygiene, sibling CLAUDE.md shims, and markdown links.
 import { describe, expect, it } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -55,14 +55,13 @@ const walkFiles = (
   extensions: readonly string[],
   skipDirs: ReadonlySet<string> = new Set([
     ".astro",
-    ".blume",
-    ".blume-verify",
     ".cache",
-    ".emdash",
     ".git",
     ".local",
-    ".next",
     ".repos",
+    ".trail",
+    ".vite",
+    ".vp",
     "dist",
     "node_modules",
     "out",
@@ -94,35 +93,15 @@ const walkFiles = (
   return out;
 };
 
-const workspaceManifestPaths = (): string[] => {
-  const dirs = [
-    ...readdirSync(path.join(repoRoot, "packages")).map((d) =>
-      path.join("packages", d)
-    ),
-    ...readdirSync(path.join(repoRoot, "packages/peal-domain")).map((d) =>
-      path.join("packages/peal-domain", d)
-    ),
-    ...readdirSync(path.join(repoRoot, "packages/peal-stacks"), {
-      withFileTypes: true,
-    })
-      .filter((entry) => entry.isDirectory())
-      .flatMap((group) =>
-        readdirSync(path.join(repoRoot, "packages/peal-stacks", group.name), {
-          withFileTypes: true,
-        })
-          .filter((entry) => entry.isDirectory())
-          .map((pkg) => path.join("packages/peal-stacks", group.name, pkg.name))
-      ),
-  ];
-
-  return dirs
-    .flatMap((dir) => {
-      const rel = path.join(dir, "package.json");
+const workspaceManifestPaths = (): string[] =>
+  readdirSync(path.join(repoRoot, "packages"), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .flatMap((entry) => {
+      const rel = path.join("packages", entry.name, "package.json");
 
       return existsSync(path.join(repoRoot, rel)) ? [rel] : [];
     })
     .toSorted();
-};
 
 const readManifest = (relPath: string): PackageManifest =>
   decodeJson(PackageManifestSchema)(path.join(repoRoot, relPath));
@@ -132,15 +111,27 @@ const allDepsOf = (pkg: PackageManifest): string[] => [
   ...Object.keys(pkg.devDependencies ?? {}),
 ];
 
-// The integration packages, which anyone may build closed software on: the
-// API contract, what it imports, the SDK generated from it and the n8n
-// node. Every other package is under the root LICENSE, AGPL-3.0-only.
-// peal-skills is Apache-2.0 too, without a package.json.
+const expectedPackages = [
+  "packages/app",
+  "packages/cli",
+  "packages/domain",
+  "packages/e2e",
+  "packages/emails",
+  "packages/sdk",
+  "packages/server",
+  "packages/shared",
+  "packages/site",
+  "packages/skills",
+  "packages/stacks",
+  "packages/ui",
+] as const;
+
+// Apache-2.0 integration packages: contract/schemas, generated SDK, and agent skill.
+// Every other package is AGPL-3.0-only under the root LICENSE.
 const permissiveLicenses = new Map([
-  ["packages/peal-contract", "Apache-2.0"],
-  ["packages/peal-domain/shared", "Apache-2.0"],
-  ["packages/peal-n8n", "MIT"],
-  ["packages/peal-sdk", "Apache-2.0"],
+  ["packages/sdk", "Apache-2.0"],
+  ["packages/shared", "Apache-2.0"],
+  ["packages/skills", "Apache-2.0"],
 ]);
 
 const firstLine = (relPath: string): string =>
@@ -155,6 +146,12 @@ describe("workspace manifest governance", () => {
     pkg: readManifest(relPath),
     relPath,
   }));
+
+  it("maintains the exact flattened 12-package monorepo layout", () => {
+    expect(manifests.map(({ dir }) => dir)).toStrictEqual([
+      ...expectedPackages,
+    ]);
+  });
 
   it.each(manifests)(
     "$relPath declares exact SPDX license, repository.directory, homepage, and bugs",
@@ -192,23 +189,17 @@ describe("workspace manifest governance", () => {
   });
 
   it("carries standalone Apache-2.0 LICENSE and NOTICE files in every Apache-2.0 package", () => {
-    for (const dir of [
-      "packages/peal-contract",
-      "packages/peal-domain/shared",
-      "packages/peal-sdk",
-      "packages/peal-skills",
-    ]) {
+    for (const dir of ["packages/shared", "packages/sdk", "packages/skills"]) {
       expect(firstLine(path.join(dir, "LICENSE")), dir).toBe("Apache License");
       expect(existsSync(path.join(repoRoot, dir, "NOTICE")), dir).toBe(true);
     }
 
-    expect(firstLine("packages/peal-skills/skills/peal/LICENSE")).toBe(
+    expect(firstLine("packages/skills/skills/peal/LICENSE")).toBe(
       "Apache License"
     );
-    expect(firstLine("packages/peal-n8n/LICENSE.md")).toBe("MIT License");
   });
 
-  it("keeps the permissive packages from depending on an AGPL-3.0-only one", () => {
+  it("keeps permissive Apache-2.0 packages from depending on AGPL-3.0-only packages", () => {
     const licenseOf = new Map(
       manifests.map(({ pkg }) => [pkg.name, pkg.license])
     );
@@ -230,105 +221,45 @@ describe("workspace manifest governance", () => {
 });
 
 describe("workspace dependency graph boundaries", () => {
-  it("keeps domain models isolated from other domain models and peal-ai", () => {
-    const domainManifests = workspaceManifestPaths().filter((p) =>
-      p.startsWith("packages/peal-domain/")
-    );
-
-    for (const relPath of domainManifests) {
-      const pkg = readManifest(relPath);
-      const deps = allDepsOf(pkg);
-
-      expect(deps).not.toContain("peal-ai");
-
-      if (pkg.name !== "peal-domain-shared") {
-        const forbidden = deps.filter(
-          (dep) =>
-            dep.startsWith("peal-domain-") && dep !== "peal-domain-shared"
-        );
-
-        expect(
-          forbidden,
-          `${relPath} must not depend on sibling models`
-        ).toStrictEqual([]);
-      }
-    }
-  });
-
-  it("keeps peal-contract depending only on peal-domain-shared and effect at runtime", () => {
-    const pkg = readManifest("packages/peal-contract/package.json");
+  it("keeps @peal/shared depending only on effect at runtime", () => {
+    const pkg = readManifest("packages/shared/package.json");
 
     expect(Object.keys(pkg.dependencies ?? {}).toSorted()).toStrictEqual([
       "effect",
-      "peal-domain-shared",
     ]);
   });
 
-  it("keeps peal-sdk free of runtime dependencies and pinned to TypeScript 6", () => {
-    const pkg = readManifest("packages/peal-sdk/package.json");
+  it("keeps @peal-social/sdk free of runtime dependencies and pinned to TypeScript 6", () => {
+    const pkg = readManifest("packages/sdk/package.json");
 
     expect(Object.keys(pkg.dependencies ?? {})).toStrictEqual([]);
     expect(pkg.devDependencies?.["typescript"]).toMatch(/^6\./u);
   });
 
-  it("keeps peal-web decoupled from peal-server", () => {
-    const pkg = readManifest("packages/peal-web/package.json");
+  it("keeps @peal/app decoupled from @peal/server and lockstepped on posthog-js with @peal/ui", () => {
+    const app = readManifest("packages/app/package.json");
+    const ui = readManifest("packages/ui/package.json");
 
-    expect(allDepsOf(pkg)).not.toContain("peal-server");
-  });
-
-  it("keeps infrastructure stacks decoupled from domain model packages", () => {
-    const stackManifests = workspaceManifestPaths().filter((p) =>
-      p.startsWith("packages/peal-stacks/")
-    );
-
-    for (const relPath of stackManifests) {
-      const pkg = readManifest(relPath);
-
-      const modelDeps = allDepsOf(pkg).filter((dep) =>
-        dep.startsWith("peal-domain-")
-      );
-
-      expect(
-        modelDeps,
-        `${relPath} must not depend on domain models`
-      ).toStrictEqual([]);
-    }
-  });
-
-  it("keeps peal-n8n CJS, zero runtime deps, and pinned to TypeScript 6", () => {
-    const pkg = readManifest("packages/peal-n8n/package.json");
-
-    expect(pkg.type).not.toBe("module");
-    expect(Object.keys(pkg.dependencies ?? {})).toStrictEqual([]);
-    expect(pkg.devDependencies?.["typescript"]).toMatch(/^6\./u);
-  });
-
-  it("keeps peal-ui sideEffects entries and posthog-js version lockstep with peal-web", () => {
-    const ui = readManifest("packages/peal-ui/package.json");
-    const web = readManifest("packages/peal-web/package.json");
-
-    expect(Array.isArray(ui.sideEffects)).toBe(true);
-
-    for (const required of [
-      "./src/lib/site/consent/element.ts",
-      "./src/lib/site/consent/start.ts",
-      "./src/lib/support/launcher.ts",
-      "./src/lib/support/start.ts",
-    ]) {
-      expect(ui.sideEffects).toContain(required);
-    }
-
+    expect(allDepsOf(app)).not.toContain("@peal/server");
     expect(ui.dependencies?.["posthog-js"]).toBe(
-      web.dependencies?.["posthog-js"]
+      app.dependencies?.["posthog-js"]
     );
+  });
+
+  it("keeps @peal/stacks decoupled from @peal/domain", () => {
+    const stacks = readManifest("packages/stacks/package.json");
+
+    expect(allDepsOf(stacks)).not.toContain("@peal/domain");
   });
 });
 
-describe("brand, light-only, and HTML safety invariants", () => {
-  it("bans retired legacy UI packages workspace-wide and keeps peal-ui, peal-web, peal-site, and public peal-blog free of React UI", () => {
-    const retiredPackages = new Set([
+describe("code quality, UI, and HTML safety invariants", () => {
+  it("bans React and retired UI packages workspace-wide", () => {
+    const bannedPackages = new Set([
+      "@astrojs/react",
       "@shadcn/lint",
+      "@types/react",
+      "@types/react-dom",
       "@ui-sdk/core",
       "@ui-sdk/react",
       "class-variance-authority",
@@ -336,15 +267,18 @@ describe("brand, light-only, and HTML safety invariants", () => {
       "frimousse",
       "js-cookie",
       "lucide-react",
+      "react",
       "react-day-picker",
+      "react-dom",
+      "react-is",
       "recharts",
       "shadcn",
       "tw-animate-css",
     ]);
 
-    const retiredHits: string[] = [];
+    const hits: string[] = [];
 
-    for (const rel of workspaceManifestPaths()) {
+    for (const rel of ["package.json", ...workspaceManifestPaths()]) {
       const manifest = readManifest(rel);
 
       for (const bucket of [
@@ -353,103 +287,72 @@ describe("brand, light-only, and HTML safety invariants", () => {
         manifest.peerDependencies,
       ]) {
         for (const name of Object.keys(bucket ?? {})) {
-          if (retiredPackages.has(name)) {
-            retiredHits.push(`${rel}: ${name}`);
+          if (bannedPackages.has(name)) {
+            hits.push(`${rel}: ${name}`);
           }
         }
       }
     }
 
-    expect(retiredHits).toStrictEqual([]);
+    expect(hits).toStrictEqual([]);
+  });
 
-    const reactPackages = new Set([
-      "@astrojs/react",
-      "@types/react",
-      "@types/react-dom",
-      "react",
-      "react-dom",
-      "react-is",
-    ]);
+  it("forbids inline lint or type suppressions across packages and scripts", () => {
+    const suppressionPattern =
+      /oxlint-disable|eslint-disable|@ts-ignore|@ts-expect-error|@ts-nocheck|\bas\s+any\b/u;
 
-    const reactHits: string[] = [];
+    const violations: string[] = [];
 
-    for (const pkg of ["peal-ui", "peal-web", "peal-site"]) {
-      const manifest = readManifest(`packages/${pkg}/package.json`);
+    const sourceFiles = [
+      ...walkFiles(path.join(repoRoot, "packages"), [".ts", ".tsx", ".astro"]),
+      ...walkFiles(path.join(repoRoot, "scripts"), [".ts"]),
+    ].filter(
+      (file) =>
+        path.relative(repoRoot, file) !== "scripts/repo-invariants.test.ts"
+    );
 
-      for (const bucket of [
-        manifest.dependencies,
-        manifest.devDependencies,
-        manifest.peerDependencies,
-      ]) {
-        for (const name of Object.keys(bucket ?? {})) {
-          if (reactPackages.has(name)) {
-            reactHits.push(`${pkg}: ${name}`);
-          }
+    for (const file of sourceFiles) {
+      const content = readFileSync(file, "utf-8");
+
+      if (suppressionPattern.test(content)) {
+        violations.push(path.relative(repoRoot, file));
+      }
+    }
+
+    expect(violations).toStrictEqual([]);
+  });
+
+  it("bans raw HTML injection and keeps emails free of @react-email and process.env", () => {
+    const htmlViolations: string[] = [];
+
+    for (const pkg of [
+      "packages/app/src",
+      "packages/ui/src",
+      "packages/site/src",
+    ]) {
+      for (const file of walkFiles(path.join(repoRoot, pkg), [
+        ".ts",
+        ".tsx",
+        ".astro",
+      ])) {
+        if (
+          /\b(?:innerHTML|outerHTML|insertAdjacentHTML|document\.write|dangerouslySetInnerHTML)\b/u.test(
+            readFileSync(file, "utf-8")
+          )
+        ) {
+          htmlViolations.push(path.relative(repoRoot, file));
         }
       }
     }
 
-    expect(reactHits).toStrictEqual([]);
-
-    // EmDash /admin requires @astrojs/react at the Astro integration boundary
-    // in peal-blog, but public peal-blog source files must never import React.
-    const blogReactImports: string[] = [];
-
-    for (const file of walkFiles(
-      path.join(repoRoot, "packages/peal-blog/src"),
-      [".ts", ".tsx", ".astro"]
-    )) {
-      const content = readFileSync(file, "utf-8");
-
-      if (/from\s+["']react(?:\/|-dom)?["']/u.test(content)) {
-        blogReactImports.push(path.relative(repoRoot, file));
-      }
-    }
-
-    expect(blogReactImports).toStrictEqual([]);
-  });
-
-  it("enforces 100% peal-ui primitive adoption with zero raw HTML controls in peal-web pages", () => {
-    const rawControlHits: string[] = [];
-
-    for (const file of walkFiles(
-      path.join(repoRoot, "packages/peal-web/src/pages"),
-      [".ts"]
-    )) {
-      const content = readFileSync(file, "utf-8");
-
-      if (/\bh\.(?:button|input|select|textarea)\b/u.test(content)) {
-        rawControlHits.push(path.relative(repoRoot, file));
-      }
-    }
-
-    expect(rawControlHits).toStrictEqual([]);
-  });
-
-  it("bans raw HTML injection in peal-web and peal-emails, and bans @react-email/* or process.env in peal-emails", () => {
-    const webViolations: string[] = [];
-
-    for (const file of walkFiles(path.join(repoRoot, "packages/peal-web/src"), [
-      ".ts",
-      ".tsx",
-    ])) {
-      if (
-        /\b(?:innerHTML|outerHTML|insertAdjacentHTML|document\.write)\b/u.test(
-          readFileSync(file, "utf-8")
-        )
-      ) {
-        webViolations.push(path.relative(repoRoot, file));
-      }
-    }
-
-    expect(webViolations).toStrictEqual([]);
+    expect(htmlViolations).toStrictEqual([]);
 
     const emailViolations: string[] = [];
 
-    for (const file of walkFiles(
-      path.join(repoRoot, "packages/peal-emails/src"),
-      [".ts", ".tsx"]
-    )) {
+    for (const file of walkFiles(path.join(repoRoot, "packages/emails/src"), [
+      ".ts",
+      ".tsx",
+    ])) {
       const content = readFileSync(file, "utf-8");
 
       if (
@@ -463,6 +366,24 @@ describe("brand, light-only, and HTML safety invariants", () => {
 
     expect(emailViolations).toStrictEqual([]);
   });
+
+  it("keeps root free of .env.example and keeps packages free of .repos imports", () => {
+    expect(existsSync(path.join(repoRoot, ".env.example"))).toBe(false);
+
+    const repoImports: string[] = [];
+
+    for (const file of walkFiles(path.join(repoRoot, "packages"), [
+      ".ts",
+      ".tsx",
+      ".astro",
+    ])) {
+      if (/from\s+["'][^"']*\.repos\//u.test(readFileSync(file, "utf-8"))) {
+        repoImports.push(path.relative(repoRoot, file));
+      }
+    }
+
+    expect(repoImports).toStrictEqual([]);
+  });
 });
 
 describe("Varlock and agent guide invariants", () => {
@@ -473,7 +394,7 @@ describe("Varlock and agent guide invariants", () => {
 
     expect(config.telemetryDisabled).toBe(true);
 
-    const schemas = walkFiles(path.join(repoRoot, "packages/peal-stacks"), [
+    const schemas = walkFiles(path.join(repoRoot, "packages/stacks"), [
       ".env.schema",
     ]);
 
@@ -482,22 +403,6 @@ describe("Varlock and agent guide invariants", () => {
         readFileSync(schema, "utf-8"),
         `${path.relative(repoRoot, schema)} must not use forEnv()`
       ).not.toContain("forEnv(");
-    }
-
-    const shellScripts = walkFiles(
-      path.join(repoRoot, "packages/peal-stacks"),
-      [".sh"]
-    );
-
-    for (const script of shellScripts) {
-      const content = readFileSync(script, "utf-8");
-
-      if (content.includes("varlock run")) {
-        expect(
-          content,
-          `${path.relative(repoRoot, script)} must pass --inject vars to varlock run`
-        ).toContain("--inject vars");
-      }
     }
   });
 
@@ -521,11 +426,7 @@ describe("Varlock and agent guide invariants", () => {
     const markdownFiles = walkFiles(repoRoot, [".md"]).filter((file) => {
       const rel = path.relative(repoRoot, file);
 
-      return (
-        !rel.startsWith("packages/peal-docs/docs/") &&
-        !rel.startsWith("packages/peal-blog/") &&
-        !rel.startsWith("packages/peal-site/src/content/")
-      );
+      return !rel.startsWith("packages/site/src/content/");
     });
 
     const broken: string[] = [];

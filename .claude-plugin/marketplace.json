@@ -6,13 +6,13 @@
     "url": "https://peal.social"
   },
   "metadata": {
-    "description": "Peal's plugin: its MCP server and its agent skill."
+    "description": "Peal's plugin: its curated Remote MCP server and agent skill."
   },
   "plugins": [
     {
       "name": "peal",
-      "source": "./packages/peal-skills",
-      "description": "Social media publishing, inbox, and analytics for teams and AI agents: Peal's MCP server and skill.",
+      "source": "./packages/skills",
+      "description": "Open-source social media scheduling and Meta/Google Ads control plane for teams and AI agents.",
       "category": "productivity"
     }
   ]

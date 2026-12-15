@@ -1,7 +1,0 @@
-{
-  "extends": "../../tsconfig.base.json",
-  "compilerOptions": {
-    "types": ["node"]
-  },
-  "include": ["e2e.config.ts", "scripts/**/*.ts", "tests/**/*.ts"]
-}

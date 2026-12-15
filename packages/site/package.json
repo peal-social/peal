@@ -1,0 +1,29 @@
+{
+  "name": "@peal/site",
+  "private": true,
+  "description": "Unified Astro 7 site for Peal V2: marketing, docs, blog, platform specs, and OpenAPI reference.",
+  "homepage": "https://peal.social",
+  "bugs": "https://github.com/peal-social/peal/issues",
+  "license": "AGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/peal-social/peal.git",
+    "directory": "packages/site"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "scripts": {
+    "typecheck": "tsrs --noEmit --fast -p tsconfig.json",
+    "build": "tsrs --noEmit --fast -p tsconfig.json"
+  },
+  "dependencies": {
+    "@peal/shared": "workspace:*",
+    "@peal/ui": "workspace:*",
+    "astro": "7.4.13",
+    "effect": "4.2.0"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5",
+    "typescript": "7.0.2"
+  }
+}
