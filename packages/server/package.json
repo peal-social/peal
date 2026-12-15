@@ -1,7 +1,7 @@
 {
   "name": "@peal/server",
   "private": true,
-  "description": "Peal V2 server runtime: Effect HTTP API, Effect Cluster, Drizzle (Effect), Better Auth, 8 social + 2 ads adapters, curated Remote MCP, and PostHog server telemetry.",
+  "description": "Peal V2 server runtime: Effect HTTP API, Effect Cluster, Drizzle (Effect), Better Auth, 8 social + 2 ads @distilled.cloud SDK adapters, curated 24-tool Remote MCP, and PostHog server telemetry.",
   "homepage": "https://peal.social",
   "bugs": "https://github.com/peal-social/peal/issues",
   "license": "AGPL-3.0-only",
@@ -18,18 +18,42 @@
   },
   "scripts": {
     "typecheck": "tsrs --noEmit --fast -p tsconfig.json",
-    "build": "tsrs --noEmit --fast -p tsconfig.json"
+    "build": "tsrs --noEmit --fast -p tsconfig.json",
+    "test": "bun test --preload ../../scripts/test-preload.ts"
   },
   "dependencies": {
-    "@distilled.cloud/core": "1.0.0-rc.23",
+    "@alchemy.run/better-auth": "2.0.0-beta.88",
+    "@alchemy.run/domain": "2.0.0-beta.88",
+    "@alchemy.run/drizzle": "2.0.0-beta.88",
+    "@alchemy.run/effect-cluster": "2.0.0-beta.88",
+    "@alchemy.run/sql": "2.0.0-beta.88",
+    "@better-auth/drizzle-adapter": "1.7.29",
+    "@distilled.cloud/bluesky": "1.0.0-rc.24",
+    "@distilled.cloud/core": "1.0.0-rc.24",
+    "@distilled.cloud/gcp": "1.0.0-rc.24",
+    "@distilled.cloud/linkedin": "1.0.0-rc.24",
+    "@distilled.cloud/meta-business": "1.0.0-rc.24",
+    "@distilled.cloud/meta-threads": "1.0.0-rc.24",
+    "@distilled.cloud/posthog": "1.0.0-rc.24",
+    "@distilled.cloud/resend": "1.0.0-rc.24",
+    "@distilled.cloud/s3": "1.0.0-rc.24",
+    "@distilled.cloud/stripe": "1.0.0-rc.24",
+    "@distilled.cloud/tiktok-business": "1.0.0-rc.24",
+    "@distilled.cloud/x": "1.0.0-rc.24",
+    "@effect/platform-bun": "4.2.0",
+    "@effect/platform-node": "4.2.0",
+    "@effect/sql-pg": "4.2.0",
     "@peal/domain": "workspace:*",
     "@peal/emails": "workspace:*",
     "@peal/shared": "workspace:*",
+    "better-auth": "1.7.29",
+    "drizzle-orm": "1.0.0-rc.5",
     "effect": "4.2.0"
   },
   "devDependencies": {
     "@effect/vitest": "4.2.0",
     "@types/bun": "1.4.5",
+    "@types/node": "26.6.6",
     "typescript": "7.0.2"
   }
 }

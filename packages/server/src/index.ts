@@ -1,4 +1,9 @@
-import { domainModels } from "@peal/domain";
-
-/** Peal V2 server runtime entry point (wired in Phases 3–5). */
-export const serverDomainModels = domainModels;
+export * from "./auth/AuthService.ts";
+export * from "./billing/StripePaymentProvider.ts";
+export * from "./config/ServerConfig.ts";
+export * from "./db/schema.ts";
+export * from "./mail/Mailer.ts";
+export * from "./media/MediaStorage.ts";
+export * from "./outbound/PublicHttp.ts";
+export * from "./runtime/PealRuntime.ts";
+export * from "./telemetry/PostHogService.ts";

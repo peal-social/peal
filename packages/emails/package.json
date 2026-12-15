@@ -17,7 +17,8 @@
   },
   "scripts": {
     "typecheck": "tsrs --noEmit --fast -p tsconfig.json",
-    "build": "tsrs --noEmit --fast -p tsconfig.json"
+    "build": "tsrs --noEmit --fast -p tsconfig.json",
+    "test": "bun test"
   },
   "dependencies": {
     "@peal/shared": "workspace:*",

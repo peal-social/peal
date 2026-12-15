@@ -1,0 +1,145 @@
+import * as StripeCredentials from "@distilled.cloud/stripe/Credentials";
+import {
+  CreatePaymentMethodDetach,
+  DeleteSubscription,
+  GetCustomerPaymentMethods,
+  UpdateSubscription,
+} from "@distilled.cloud/stripe/stripe";
+import { PaymentProvider, PaymentSyncFailed } from "@peal/domain";
+import * as Effect from "effect/Effect";
+import * as HttpClient from "effect/http/HttpClient";
+import type * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Ref from "effect/Ref";
+import { ServerConfig } from "../config/ServerConfig.ts";
+
+/**
+ * Live domain `PaymentProvider` backed by `@distilled.cloud/stripe/stripe` over Effect `HttpClient`.
+ * Implements 1-click self-serve cancel (immediate or at period end) and payment-method detachment.
+ */
+export const StripePaymentProviderLive = PaymentProvider.toLayer(
+  Effect.gen(function* () {
+    const config = yield* ServerConfig;
+    const httpClient = yield* HttpClient.HttpClient;
+
+    const requireStripeLayer = (): Effect.Effect<
+      Layer.Layer<StripeCredentials.Credentials>,
+      PaymentSyncFailed
+    > => {
+      if (Option.isNone(config.stripeApiKey)) {
+        return Effect.fail(
+          new PaymentSyncFailed({
+            reason: "STRIPE_API_KEY is not configured",
+          }),
+        );
+      }
+
+      return Effect.succeed(
+        StripeCredentials.credentials({
+          apiKey: config.stripeApiKey.value,
+        }),
+      );
+    };
+
+    return {
+      cancelSubscription: Effect.fn(function* (args) {
+        if (!config.billingEnabled && Option.isNone(config.stripeApiKey)) {
+          return { canceled: true };
+        }
+
+        const creds = yield* requireStripeLayer();
+        if (args.cancelImmediately) {
+          yield* DeleteSubscription({
+            subscription_exposed_id: args.stripeSubscriptionId,
+          }).pipe(
+            Effect.provide(creds),
+            Effect.provideService(HttpClient.HttpClient, httpClient),
+            Effect.mapError((err) => new PaymentSyncFailed({ reason: String(err) })),
+          );
+        } else {
+          yield* UpdateSubscription({
+            cancel_at_period_end: true,
+            subscription_exposed_id: args.stripeSubscriptionId,
+          }).pipe(
+            Effect.provide(creds),
+            Effect.provideService(HttpClient.HttpClient, httpClient),
+            Effect.mapError((err) => new PaymentSyncFailed({ reason: String(err) })),
+          );
+        }
+
+        return { canceled: true };
+      }),
+      detachPaymentMethods: Effect.fn(function* (args) {
+        if (!config.billingEnabled && Option.isNone(config.stripeApiKey)) {
+          return { detachedCount: 0 };
+        }
+
+        const creds = yield* requireStripeLayer();
+        const listed = yield* GetCustomerPaymentMethods({
+          customer: args.stripeCustomerId,
+          limit: 100,
+        }).pipe(
+          Effect.provide(creds),
+          Effect.provideService(HttpClient.HttpClient, httpClient),
+          Effect.mapError((err) => new PaymentSyncFailed({ reason: String(err) })),
+        );
+
+        yield* Effect.forEach(
+          listed.data,
+          (pm) =>
+            CreatePaymentMethodDetach({ payment_method: pm.id }).pipe(
+              Effect.provide(creds),
+              Effect.provideService(HttpClient.HttpClient, httpClient),
+              Effect.mapError((err) => new PaymentSyncFailed({ reason: String(err) })),
+            ),
+          { concurrency: 4 },
+        );
+
+        return { detachedCount: listed.data.length };
+      }),
+    };
+  }),
+);
+
+export interface RecordedPaymentAction {
+  readonly kind: "cancelSubscription" | "detachPaymentMethods";
+  readonly targetId: string;
+  readonly workspaceId: string;
+}
+
+/**
+ * In-memory `PaymentProvider` layer for local development, self-hosting, and tests.
+ */
+export const makePaymentProviderMemory = () => {
+  const actionsRef = Ref.makeUnsafe<readonly RecordedPaymentAction[]>([]);
+
+  const layer = PaymentProvider.toLayer(
+    Effect.succeed({
+      cancelSubscription: Effect.fn(function* (args) {
+        const entry: RecordedPaymentAction = {
+          kind: "cancelSubscription",
+          targetId: args.stripeSubscriptionId,
+          workspaceId: args.workspaceId,
+        };
+        yield* Ref.update(actionsRef, (items) => [...items, entry]);
+
+        return { canceled: true };
+      }),
+      detachPaymentMethods: Effect.fn(function* (args) {
+        const entry: RecordedPaymentAction = {
+          kind: "detachPaymentMethods",
+          targetId: args.stripeCustomerId,
+          workspaceId: args.workspaceId,
+        };
+        yield* Ref.update(actionsRef, (items) => [...items, entry]);
+
+        return { detachedCount: 1 };
+      }),
+    }),
+  );
+
+  return {
+    getActions: () => Ref.get(actionsRef),
+    layer,
+  };
+};

@@ -1,11 +1,9 @@
-/** Core transactional email template identifiers (implemented in Phase 3). */
-export const emailTemplateNames = [
-  "verifyEmail",
-  "workspaceInvitation",
-  "accountReconnectRequired",
-  "postPublishFailed",
-  "reviewBatchReady",
-  "adChangePendingApproval",
-] as const;
+export { escapeHtml, safeHttpUrl } from "./escape.ts";
 
-export type EmailTemplateName = (typeof emailTemplateNames)[number];
+export {
+  emailTemplateNames,
+  renderEmail,
+  type EmailTemplateName,
+  type PealEmail,
+  type RenderedEmail,
+} from "./templates.ts";

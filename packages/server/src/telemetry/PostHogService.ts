@@ -1,0 +1,204 @@
+import * as PosthogCredentials from "@distilled.cloud/posthog/Credentials";
+import { personsBulkDeleteCreate } from "@distilled.cloud/posthog/persons";
+import { ErasureDeliveryFailed, ErasureNotifier } from "@peal/domain";
+import type { UserId, WorkspaceId } from "@peal/shared/Ids";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import type * as Headers from "effect/http/Headers";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Ref from "effect/Ref";
+import * as Schema from "effect/Schema";
+import { ServerConfig } from "../config/ServerConfig.ts";
+import { PublicHttp } from "../outbound/PublicHttp.ts";
+
+/** Canonical 9 Peal V2 server funnel events. */
+export const FunnelEventName = Schema.Literals([
+  "user_signed_up",
+  "channel_connected",
+  "ad_account_connected",
+  "mcp_connected",
+  "first_post_scheduled",
+  "review_batch_shared",
+  "ad_change_approved",
+  "plan_upgraded",
+  "plan_canceled",
+]);
+export type FunnelEventName = typeof FunnelEventName.Type;
+
+export interface FunnelEventInput {
+  readonly distinctId: string;
+  readonly event: FunnelEventName;
+  readonly posthogSessionId?: string;
+  readonly properties?: Readonly<Record<string, string | number | boolean | null>>;
+  readonly workspaceId?: WorkspaceId;
+}
+
+export interface RecordedErasure {
+  readonly erasedBy: UserId;
+  readonly workspaceId: WorkspaceId;
+}
+
+export interface PostHogServiceShape {
+  readonly capture: (input: FunnelEventInput) => Effect.Effect<void>;
+  readonly erasePerson: (distinctId: string) => Effect.Effect<boolean, ErasureDeliveryFailed>;
+  readonly getCapturedEvents: Effect.Effect<readonly FunnelEventInput[]>;
+  readonly getErasures: Effect.Effect<readonly string[]>;
+}
+
+export class PostHogService extends Context.Service<PostHogService, PostHogServiceShape>()(
+  "Peal/PostHogService",
+) {}
+
+/**
+ * Extracts `x-posthog-session-id` from incoming headers and annotates the active Effect span
+ * so browser sessions correlate 1-to-1 with server Effect traces.
+ */
+export const extractPostHogSessionId = (headers: Headers.Headers): string | undefined => {
+  const raw = headers["x-posthog-session-id"];
+  if (raw === undefined) {
+    return undefined;
+  }
+
+  const trimmed = raw.trim();
+  return trimmed.length > 0 && trimmed.length <= 128 ? trimmed : undefined;
+};
+
+export const annotatePostHogSession = (
+  headers: Headers.Headers,
+): Effect.Effect<string | undefined> =>
+  Effect.gen(function* () {
+    const sessionId = extractPostHogSessionId(headers);
+    if (sessionId !== undefined) {
+      yield* Effect.annotateCurrentSpan("posthog.session_id", sessionId);
+    }
+
+    return sessionId;
+  });
+
+/**
+ * In-memory `PostHogService` capturing funnel events and GDPR person deletions for tests & self-hosting.
+ */
+export const PostHogServiceMemory: Layer.Layer<PostHogService> = Layer.effect(
+  PostHogService,
+  Effect.gen(function* () {
+    const eventsRef = yield* Ref.make<readonly FunnelEventInput[]>([]);
+    const erasuresRef = yield* Ref.make<readonly string[]>([]);
+
+    return {
+      capture: (input) => Ref.update(eventsRef, (items) => [...items, input]),
+      erasePerson: (distinctId) =>
+        Effect.gen(function* () {
+          yield* Ref.update(erasuresRef, (items) => [...items, distinctId]);
+
+          return true;
+        }),
+      getCapturedEvents: Ref.get(eventsRef),
+      getErasures: Ref.get(erasuresRef),
+    };
+  }),
+);
+
+/**
+ * Live `PostHogService`:
+ * - Sends funnel events to `${posthogHost}/capture/` through SSRF-guarded `PublicHttp`
+ * - Executes GDPR person + event erasure via `@distilled.cloud/posthog/persons` (`personsBulkDeleteCreate`)
+ * - Safely no-ops when PostHog keys are omitted (self-hosted default).
+ */
+export const PostHogServiceLive: Layer.Layer<
+  PostHogService,
+  never,
+  ServerConfig | PublicHttp | HttpClient.HttpClient
+> = Layer.effect(
+  PostHogService,
+  Effect.gen(function* () {
+    const config = yield* ServerConfig;
+    const publicHttp = yield* PublicHttp;
+    const httpClient = yield* HttpClient.HttpClient;
+    const eventsRef = yield* Ref.make<readonly FunnelEventInput[]>([]);
+    const erasuresRef = yield* Ref.make<readonly string[]>([]);
+
+    const capture: PostHogServiceShape["capture"] = Effect.fn(function* (input) {
+      yield* Ref.update(eventsRef, (items) => [...items, input]);
+      if (Option.isNone(config.posthogPublicKey)) {
+        return;
+      }
+
+      const captureUrl = `${config.posthogHost.replace(/\/+$/, "")}/capture/`;
+      const payload = {
+        api_key: config.posthogPublicKey.value,
+        distinct_id: input.distinctId,
+        event: input.event,
+        properties: {
+          ...input.properties,
+          ...(input.posthogSessionId !== undefined ? { $session_id: input.posthogSessionId } : {}),
+          ...(input.workspaceId !== undefined ? { workspace_id: input.workspaceId } : {}),
+        },
+      };
+
+      const request = yield* HttpClientRequest.post(captureUrl).pipe(
+        HttpClientRequest.bodyJson(payload),
+        Effect.option,
+      );
+      if (Option.isNone(request)) {
+        return;
+      }
+
+      // Telemetry capture must never fail product mutations.
+      yield* publicHttp.execute(request.value).pipe(Effect.ignore);
+    });
+
+    const erasePerson: PostHogServiceShape["erasePerson"] = Effect.fn(function* (distinctId) {
+      yield* Ref.update(erasuresRef, (items) => [...items, distinctId]);
+      if (Option.isNone(config.posthogApiKey) || Option.isNone(config.posthogProjectId)) {
+        return true;
+      }
+
+      const credsLayer = PosthogCredentials.credentials({
+        apiBaseUrl: config.posthogHost,
+        apiKey: config.posthogApiKey.value,
+      });
+
+      yield* personsBulkDeleteCreate({
+        delete_events: true,
+        delete_recordings: true,
+        distinct_ids: [distinctId],
+        project_id: config.posthogProjectId.value,
+      }).pipe(
+        Effect.provide(credsLayer),
+        Effect.provideService(HttpClient.HttpClient, httpClient),
+        Effect.mapError(
+          (err) => new ErasureDeliveryFailed({ reason: `PostHog erasure failed: ${String(err)}` }),
+        ),
+      );
+
+      return true;
+    });
+
+    return {
+      capture,
+      erasePerson,
+      getCapturedEvents: Ref.get(eventsRef),
+      getErasures: Ref.get(erasuresRef),
+    };
+  }),
+);
+
+/**
+ * Domain `ErasureNotifier` ExternalSystem implementation backed by `PostHogService`.
+ */
+export const ErasureNotifierLive = ErasureNotifier.toLayer(
+  Effect.gen(function* () {
+    const posthog = yield* PostHogService;
+
+    return {
+      purgeWorkspace: Effect.fn(function* (args) {
+        const erased = yield* posthog.erasePerson(args.erasedBy);
+
+        return { purged: erased };
+      }),
+    };
+  }),
+);
