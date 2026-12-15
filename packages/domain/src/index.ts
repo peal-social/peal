@@ -17,12 +17,23 @@ export * from "./accounts/SocialAccount.aggregate.ts";
 export * from "./accounts/SocialAccount.command.ts";
 export * from "./accounts/TokenExpiryAlerting.policy.ts";
 export * from "./accounts/WorkspaceChannels.view.ts";
+export * from "./ads/AdAccount.aggregate.ts";
+export * from "./ads/AdChangeProposal.aggregate.ts";
+export * from "./ads/Ads.model.ts";
+export * from "./analytics/Analytics.model.ts";
 export * from "./billing/Billing.model.ts";
 export * from "./billing/BillingAccount.aggregate.ts";
 export * from "./billing/BillingAccount.command.ts";
 export * from "./billing/BillingSync.policy.ts";
 export * from "./billing/PaymentProvider.external.ts";
 export * from "./billing/WorkspaceEntitlements.view.ts";
+export * from "./publishing/MediaAsset.aggregate.ts";
+export * from "./publishing/MediaAsset.command.ts";
+export * from "./publishing/Post.aggregate.ts";
+export * from "./publishing/Post.command.ts";
+export * from "./publishing/Publishing.model.ts";
+export * from "./publishing/QueueAndWebhooks.aggregate.ts";
+export * from "./reviews/Reviews.model.ts";
 export * from "./shared/index.ts";
 
 /** V2 domain models (`access`, `accounts`, `publishing`, `reviews`, `ads`, `analytics`, `billing`). */

@@ -1,0 +1,269 @@
+import * as Domain from "@alchemy.run/domain";
+import { AdPerformanceRow } from "@peal/shared/Ads";
+import { AdCampaignId, PostId, SocialAccountId, WorkspaceId } from "@peal/shared/Ids";
+import { SocialPlatform } from "@peal/shared/Platforms";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import { requireWorkspaceAccess } from "../shared/Authorization.ts";
+import { Forbidden } from "../shared/Rejections.ts";
+import { Session } from "../shared/Session.middleware.ts";
+
+export const PostMetricKey = Schema.NonEmptyString.check(Schema.isMaxLength(200)).pipe(
+  Schema.brand("PostMetricKey"),
+);
+export type PostMetricKey = typeof PostMetricKey.Type;
+
+export const OrganicPostSource = Schema.Literals(["peal", "native"]);
+export type OrganicPostSource = typeof OrganicPostSource.Type;
+
+const NonNegativeInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
+
+export class OrganicPostMetricsRecorded extends Domain.Event("OrganicPostMetricsRecorded", {
+  clicks: NonNegativeInt,
+  comments: NonNegativeInt,
+  externalPostId: Schema.NonEmptyString,
+  impressions: NonNegativeInt,
+  likes: NonNegativeInt,
+  metricKey: PostMetricKey,
+  platform: SocialPlatform,
+  postId: Schema.NullOr(PostId),
+  publishedAt: Schema.DateTimeUtc,
+  saves: NonNegativeInt,
+  shares: NonNegativeInt,
+  socialAccountId: SocialAccountId,
+  source: OrganicPostSource,
+  syncedAt: Schema.DateTimeUtc,
+  views: NonNegativeInt,
+  workspaceId: WorkspaceId,
+}) {}
+
+export class RecordOrganicPostMetrics extends Domain.Command("RecordOrganicPostMetrics", {
+  events: [OrganicPostMetricsRecorded],
+  input: {
+    clicks: NonNegativeInt,
+    comments: NonNegativeInt,
+    externalPostId: Schema.NonEmptyString,
+    impressions: NonNegativeInt,
+    likes: NonNegativeInt,
+    metricKey: PostMetricKey,
+    platform: SocialPlatform,
+    postId: Schema.NullOr(PostId),
+    publishedAt: Schema.DateTimeUtc,
+    saves: NonNegativeInt,
+    shares: NonNegativeInt,
+    socialAccountId: SocialAccountId,
+    source: OrganicPostSource,
+    syncedAt: Schema.DateTimeUtc,
+    views: NonNegativeInt,
+    workspaceId: WorkspaceId,
+  },
+  middleware: [Session],
+  rejects: [Forbidden],
+}) {}
+
+export const PostMetricSnapshotState = Schema.Union([
+  Schema.TaggedStruct("Absent", {}),
+  Schema.TaggedStruct("Recorded", {
+    clicks: NonNegativeInt,
+    comments: NonNegativeInt,
+    externalPostId: Schema.NonEmptyString,
+    impressions: NonNegativeInt,
+    likes: NonNegativeInt,
+    platform: SocialPlatform,
+    postId: Schema.NullOr(PostId),
+    publishedAt: Schema.DateTimeUtc,
+    saves: NonNegativeInt,
+    shares: NonNegativeInt,
+    socialAccountId: SocialAccountId,
+    source: OrganicPostSource,
+    syncedAt: Schema.DateTimeUtc,
+    views: NonNegativeInt,
+    workspaceId: WorkspaceId,
+  }),
+]);
+
+/**
+ * Synced organic metrics for BOTH Peal-published posts (`source: "peal"`) and
+ * recent native posts on connected channels (`source: "native"`), giving Day-1 analytics.
+ */
+export class PostMetricSnapshot extends Domain.Aggregate("PostMetricSnapshot", {
+  commands: [RecordOrganicPostMetrics],
+  decide: {
+    RecordOrganicPostMetrics: Effect.fn(function* (_state, cmd) {
+      yield* requireWorkspaceAccess(cmd.workspaceId, "analytics:read", "workspace:read");
+
+      return [
+        new OrganicPostMetricsRecorded({
+          clicks: cmd.clicks,
+          comments: cmd.comments,
+          externalPostId: cmd.externalPostId,
+          impressions: cmd.impressions,
+          likes: cmd.likes,
+          metricKey: cmd.metricKey,
+          platform: cmd.platform,
+          postId: cmd.postId,
+          publishedAt: cmd.publishedAt,
+          saves: cmd.saves,
+          shares: cmd.shares,
+          socialAccountId: cmd.socialAccountId,
+          source: cmd.source,
+          syncedAt: cmd.syncedAt,
+          views: cmd.views,
+          workspaceId: cmd.workspaceId,
+        }),
+      ];
+    }),
+  },
+  evolve: {
+    OrganicPostMetricsRecorded: (_, event) => ({
+      _tag: "Recorded" as const,
+      clicks: event.clicks,
+      comments: event.comments,
+      externalPostId: event.externalPostId,
+      impressions: event.impressions,
+      likes: event.likes,
+      platform: event.platform,
+      postId: event.postId,
+      publishedAt: event.publishedAt,
+      saves: event.saves,
+      shares: event.shares,
+      socialAccountId: event.socialAccountId,
+      source: event.source,
+      syncedAt: event.syncedAt,
+      views: event.views,
+      workspaceId: event.workspaceId,
+    }),
+  },
+  id: PostMetricKey,
+  initial: { _tag: "Absent" },
+  keyOf: (cmd) => cmd.metricKey,
+  state: PostMetricSnapshotState,
+}) {}
+
+export class PaidCampaignSnapshotRecorded extends Domain.Event("PaidCampaignSnapshotRecorded", {
+  row: AdPerformanceRow,
+  syncedAt: Schema.DateTimeUtc,
+  workspaceId: WorkspaceId,
+}) {}
+
+export class RecordPaidCampaignSnapshot extends Domain.Command("RecordPaidCampaignSnapshot", {
+  events: [PaidCampaignSnapshotRecorded],
+  input: {
+    row: AdPerformanceRow,
+    syncedAt: Schema.DateTimeUtc,
+    workspaceId: WorkspaceId,
+  },
+  middleware: [Session],
+  rejects: [Forbidden],
+}) {}
+
+export const AdCampaignSnapshotState = Schema.Union([
+  Schema.TaggedStruct("Absent", {}),
+  Schema.TaggedStruct("Recorded", {
+    row: AdPerformanceRow,
+    syncedAt: Schema.DateTimeUtc,
+    workspaceId: WorkspaceId,
+  }),
+]);
+
+/** Synced paid Meta & Google Ads metrics kept strictly separate from organic metrics. */
+export class AdCampaignSnapshot extends Domain.Aggregate("AdCampaignSnapshot", {
+  commands: [RecordPaidCampaignSnapshot],
+  decide: {
+    RecordPaidCampaignSnapshot: Effect.fn(function* (_state, cmd) {
+      yield* requireWorkspaceAccess(cmd.workspaceId, "ads:read", "ads:read");
+
+      return [
+        new PaidCampaignSnapshotRecorded({
+          row: cmd.row,
+          syncedAt: cmd.syncedAt,
+          workspaceId: cmd.workspaceId,
+        }),
+      ];
+    }),
+  },
+  evolve: {
+    PaidCampaignSnapshotRecorded: (_, event) => ({
+      _tag: "Recorded" as const,
+      row: event.row,
+      syncedAt: event.syncedAt,
+      workspaceId: event.workspaceId,
+    }),
+  },
+  id: AdCampaignId,
+  initial: { _tag: "Absent" },
+  keyOf: (cmd) => cmd.row.campaignId,
+  state: AdCampaignSnapshotState,
+}) {}
+
+const OrganicSummaryRow = Schema.Struct({
+  comments: NonNegativeInt,
+  impressions: NonNegativeInt,
+  likes: NonNegativeInt,
+  platform: SocialPlatform,
+  postId: Schema.NullOr(PostId),
+  saves: NonNegativeInt,
+  shares: NonNegativeInt,
+  source: OrganicPostSource,
+  views: NonNegativeInt,
+});
+
+export class WorkspaceAnalytics extends Domain.View("WorkspaceAnalytics", {
+  evolve: {
+    OrganicPostMetricsRecorded: (view, event) => ({
+      ...view,
+      organicPosts: {
+        ...view.organicPosts,
+        [event.metricKey]: {
+          comments: event.comments,
+          impressions: event.impressions,
+          likes: event.likes,
+          platform: event.platform,
+          postId: event.postId,
+          saves: event.saves,
+          shares: event.shares,
+          source: event.source,
+          views: event.views,
+        },
+      },
+    }),
+    PaidCampaignSnapshotRecorded: (view, event) => ({
+      ...view,
+      paidCampaigns: {
+        ...view.paidCampaigns,
+        [event.row.campaignId]: event.row,
+      },
+    }),
+  },
+  from: [PostMetricSnapshot, AdCampaignSnapshot],
+  initial: { organicPosts: {}, paidCampaigns: {} },
+  key: WorkspaceId,
+  keyOf: {
+    OrganicPostMetricsRecorded: ({ event }) => event.workspaceId,
+    PaidCampaignSnapshotRecorded: ({ event }) => event.workspaceId,
+  },
+  middleware: [Session],
+  rejects: [Forbidden],
+  state: Schema.Struct({
+    // Strictly separate maps: organic and paid metrics are NEVER summed!
+    organicPosts: Schema.Record(Schema.String, OrganicSummaryRow),
+    paidCampaigns: Schema.Record(Schema.String, AdPerformanceRow),
+  }),
+}) {}
+
+export const WorkspaceAnalyticsLive = WorkspaceAnalytics.toLayer(
+  Effect.succeed(
+    Effect.fn(function* (request) {
+      yield* requireWorkspaceAccess(request.key, "analytics:read", "workspace:read");
+    }),
+  ),
+);
+
+/** Day-1 organic analytics (Peal + native posts) kept strictly separate from paid Meta/Google Ads rows. */
+export class Analytics extends Domain.Model("Analytics", {
+  aggregates: [PostMetricSnapshot, AdCampaignSnapshot],
+  views: [WorkspaceAnalytics],
+}) {}
+
+export const AnalyticsHandlers = Layer.mergeAll(WorkspaceAnalyticsLive);
