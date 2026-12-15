@@ -1189,7 +1189,6 @@ const MediaScreenProps = Schema.Struct({
 });
 
 const MediaScreenModel = Schema.Struct({
-  favorite: Schema.Boolean,
   activeTab: Schema.Literals(["all", "image", "video", "document", "audio"]),
   filterOpen: Schema.Boolean,
   displayOpen: Schema.Boolean,
@@ -1212,7 +1211,6 @@ const MediaScreenMsg = UiSchema.TaggedEnum({
     view: Schema.NullOr(Schema.String),
     filter: Schema.NullOr(Schema.String),
   },
-  ToggledFavorite: {},
   SelectedTab: { id: Schema.String },
   SetFilterOpen: { open: Schema.Boolean },
   SetDisplayOpen: { open: Schema.Boolean },
@@ -1330,7 +1328,6 @@ export const MediaScreen = Html.component({
   },
 }).make({
   init: ({ props }) => ({
-    favorite: false,
     activeTab: normalizeMediaTab(props.initialView),
     filterOpen: false,
     displayOpen: false,
@@ -1363,8 +1360,6 @@ export const MediaScreen = Html.component({
         (serializeFilters($.model.rules) ?? "") === (serializeFilters(nextRules) ?? "");
       return sameTab && sameFilter ? $.model : $.evolve({ activeTab: nextTab, rules: nextRules });
     },
-
-    ToggledFavorite: ($) => $.evolve({ favorite: (v) => !v }),
 
     SelectedTab: ($, { id }) => {
       const nextTab = normalizeMediaTab(id);
@@ -1875,8 +1870,6 @@ export const MediaScreen = Html.component({
       CollectionHeader(h, {
         title: t("media.title"),
         count: filteredRows.length,
-        favorite: model.favorite,
-        onToggleFavorite: MediaScreenMsg.ToggledFavorite(),
         primaryAction: {
           label: t("media.upload"),
           onPress: MediaScreenMsg.OpenedUpload(),

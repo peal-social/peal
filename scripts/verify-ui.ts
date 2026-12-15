@@ -709,7 +709,6 @@ const runLayer2PopoversAndMenus = async (
       const results = [
         await checkMenu('workspace-menu', 'button[aria-label="Workspace menu"]', '[role="menu"]'),
         await checkMenu('account-menu', 'button[aria-label="Account menu"]', '[role="menu"]'),
-        await checkMenu('help-menu', 'button[aria-label="Help and resources"]', '[role="menu"]'),
         await checkMenu('sidebar-options', 'button[aria-label="Sidebar options"]', '[role="menu"]'),
       ];
       // Verify global notifications live inside Account menu (no standalone Bell button in headers/rail)

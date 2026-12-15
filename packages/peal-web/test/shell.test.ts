@@ -315,9 +315,12 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
           .toHaveAttribute("aria-current", "true");
         yield* play.expect(HtmlLocator.role("menuitem", { name: "Sign out" })).toHaveCount(0);
 
-        // Bottom Account avatar sits above the Peal logo, renders initials fallback before image loads, displays the user picture once loaded, and owns Preferences, Notifications, and Sign out
+        // Bottom Account avatar is the single bottom-left trigger (no separate Peal help button), renders initials fallback before image loads, displays the user picture once loaded, and owns Preferences, Notifications, Help resources, and Sign out
         const accountButton = HtmlLocator.role("button", { name: "Account menu" });
         yield* play.expect(accountButton).toHaveCount(1);
+        yield* play
+          .expect(HtmlLocator.role("button", { name: "Help and resources" }))
+          .toHaveCount(0);
         yield* play.expect(Locator.inside(accountButton, Locator.text("ST"))).toHaveCount(1);
         yield* TestImages.load({ src: "https://cdn.example.com/shell-avatar.png" });
         yield* TestHost.settle;
@@ -330,6 +333,24 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
         yield* play.expect(Locator.text("shell@example.com")).toHaveCount(1);
         yield* play.expect(HtmlLocator.role("menuitem", { name: "Preferences" })).toHaveCount(1);
         yield* play.expect(HtmlLocator.role("menuitem", { name: "Notifications" })).toHaveCount(1);
+        const docsItem = HtmlLocator.role("menuitem", { name: "Docs" });
+        yield* play.expect(docsItem).toHaveAttributes({
+          href: "https://docs.peal.social",
+          target: "_blank",
+          rel: "noopener noreferrer",
+        });
+        yield* play.expect(HtmlLocator.role("menuitem", { name: "Status" })).toHaveAttributes({
+          href: "https://status.peal.social",
+          target: "_blank",
+        });
+        yield* play.expect(HtmlLocator.role("menuitem", { name: "Support" })).toHaveCount(1);
+        yield* play
+          .expect(HtmlLocator.role("menuitem", { name: "Discord community" }))
+          .toHaveAttributes({ href: "https://discord.gg/VBZ5pPT9ss", target: "_blank" });
+        yield* play.expect(HtmlLocator.role("menuitem", { name: "Changelog" })).toHaveAttributes({
+          href: "https://peal.social/changelog",
+          target: "_blank",
+        });
         yield* play.expect(HtmlLocator.role("menuitem", { name: "Sign out" })).toHaveCount(1);
 
         // Clicking Preferences opens the two-pane Preferences modal (Appearance, Notifications, Interface)
@@ -344,27 +365,8 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
         yield* play.click(HtmlLocator.role("button", { name: "Close" }));
         yield* play.expect(HtmlLocator.role("dialog", { name: "Preferences" })).toHaveCount(0);
 
-        // Bottom Peal logo opens Help & resources (Docs, Support, Keyboard shortcuts, Status, Discord, Changelog) with no Sign out
-        yield* play.click(HtmlLocator.role("button", { name: "Help and resources" }));
-        yield* play.expect(HtmlLocator.role("menuitem", { name: "Sign out" })).toHaveCount(0);
-        const docsItem = HtmlLocator.role("menuitem", { name: "Docs" });
-        yield* play.expect(docsItem).toHaveAttributes({
-          href: "https://docs.peal.social",
-          target: "_blank",
-          rel: "noopener noreferrer",
-        });
-        yield* play.expect(HtmlLocator.role("menuitem", { name: "Support" })).toHaveCount(1);
-        yield* play.expect(HtmlLocator.role("menuitem", { name: "Status" })).toHaveAttributes({
-          href: "https://status.peal.social",
-          target: "_blank",
-        });
-        yield* play
-          .expect(HtmlLocator.role("menuitem", { name: "Discord community" }))
-          .toHaveAttributes({ href: "https://discord.gg/VBZ5pPT9ss", target: "_blank" });
-        yield* play.expect(HtmlLocator.role("menuitem", { name: "Changelog" })).toHaveAttributes({
-          href: "https://peal.social/changelog",
-          target: "_blank",
-        });
+        // Account menu -> Keyboard shortcuts opens the floating right-hand Keyboard shortcuts sheet
+        yield* play.click(accountButton);
         yield* play.click(HtmlLocator.role("menuitem", { name: "Keyboard shortcuts" }));
         yield* play
           .expect(HtmlLocator.role("dialog", { name: "Keyboard shortcuts" }))
@@ -756,7 +758,7 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
             ),
           )
           .toHaveCount(0);
-        for (const name of ["Home", "Blogs", "Media", "Connections", "Ads", "Automations"]) {
+        for (const name of ["Home", "Articles", "Media", "Connections", "Ads", "Automations"]) {
           yield* play.click(HtmlLocator.role("combobox", { name: `Visibility for ${name}` }));
           yield* play.click(HtmlLocator.role("option", { name: "Don't show" }));
         }

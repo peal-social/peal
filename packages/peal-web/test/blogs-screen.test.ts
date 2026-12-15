@@ -466,7 +466,7 @@ describe("BlogsScreen live workflows", () => {
           const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
 
           // Initial render: heading + 4 articles visible
-          yield* play.expect(HtmlLocator.role("heading", { name: "Blogs" })).toHaveCount(1);
+          yield* play.expect(HtmlLocator.role("heading", { name: "Articles" })).toHaveCount(1);
           yield* play.expect(Locator.text("Q1 architecture draft")).toHaveCount(1);
           yield* play.expect(Locator.text("Effect RPC streaming guide")).toHaveCount(1);
           yield* play.expect(Locator.text("Winter release notes")).toHaveCount(1);
@@ -490,8 +490,8 @@ describe("BlogsScreen live workflows", () => {
           yield* play.click(HtmlLocator.role("button", { name: "Details" }));
           yield* play.expect(HtmlLocator.role("button", { name: "Open editor" })).toHaveCount(1);
           yield* play.click(HtmlLocator.role("button", { name: "Open editor" }));
-          yield* play.expect(HtmlLocator.role("button", { name: "Blogs" })).toHaveCount(1);
-          yield* play.click(HtmlLocator.role("button", { name: "Blogs" }));
+          yield* play.expect(HtmlLocator.role("button", { name: "Articles" })).toHaveCount(1);
+          yield* play.click(HtmlLocator.role("button", { name: "Articles" }));
 
           // Clicking a draft row directly opens fullscreen StudioDocumentShell -> edit -> Save draft -> Publish now -> back to list
           yield* play.click(HtmlLocator.role("button", { name: /Q1 architecture draft/u }));
@@ -503,20 +503,20 @@ describe("BlogsScreen live workflows", () => {
           expect(scheduledCalls.some((c) => c.articleId === draftId && c.when._tag === "Now")).toBe(
             true,
           );
-          yield* play.click(HtmlLocator.role("button", { name: "Blogs" }));
+          yield* play.click(HtmlLocator.role("button", { name: "Articles" }));
 
           // Open Scheduled article in fullscreen -> Unschedule -> back
           yield* play.click(HtmlLocator.role("button", { name: /Effect RPC streaming guide/u }));
           yield* play.click(HtmlLocator.role("button", { name: "Unschedule" }));
           expect(unscheduledIds).toEqual([scheduledId]);
-          yield* play.click(HtmlLocator.role("button", { name: "Blogs" }));
+          yield* play.click(HtmlLocator.role("button", { name: "Articles" }));
 
           // Open Failed article -> failure banner visible -> Retry -> back
           yield* play.click(HtmlLocator.role("button", { name: /Webhook delivery deep dive/u }));
           yield* play.expect(Locator.text("Delivery failed: unavailable")).toHaveCount(1);
           yield* play.click(HtmlLocator.role("button", { name: "Retry" }));
           expect(retriedIds).toEqual([failedId]);
-          yield* play.click(HtmlLocator.role("button", { name: "Blogs" }));
+          yield* play.click(HtmlLocator.role("button", { name: "Articles" }));
 
           // Open Published article -> external link -> Edit live -> Update -> Unpublish -> Delete (returns to list)
           yield* play.click(HtmlLocator.role("button", { name: /Winter release notes/u }));
@@ -544,7 +544,7 @@ describe("BlogsScreen live workflows", () => {
           yield* play.click(HtmlLocator.role("button", { name: "Draft" }));
           yield* play.click(HtmlLocator.role("button", { name: "Save draft" }));
           expect(createdTitles).toEqual(["Spring launch post"]);
-          yield* play.expect(HtmlLocator.role("button", { name: "Blogs" })).toHaveCount(1);
+          yield* play.expect(HtmlLocator.role("button", { name: "Articles" })).toHaveCount(1);
         }).pipe(
           Effect.provide([
             TestHost.layer(),

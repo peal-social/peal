@@ -283,7 +283,6 @@ const PostsPreviewProps = Schema.Struct({
 });
 
 const PostsPreviewModel = Schema.Struct({
-  favorite: Schema.Boolean,
   activeTab: Schema.String,
   filterOpen: Schema.Boolean,
   displayOpen: Schema.Boolean,
@@ -302,7 +301,6 @@ const PostsPreviewModel = Schema.Struct({
 type PostsPreviewState = typeof PostsPreviewModel.Type;
 
 const PostsPreviewMsg = UiSchema.TaggedEnum({
-  ToggledFavorite: {},
   SelectedTab: { id: Schema.String },
   SetFilterOpen: { open: Schema.Boolean },
   SetDisplayOpen: { open: Schema.Boolean },
@@ -405,7 +403,6 @@ export const PostsPreviewScreen = Html.component({
 }).make({
   init: ({ props }) => {
     const base: PostsPreviewState = {
-      favorite: false,
       activeTab:
         props.initialView !== undefined && viewTabs.some((tab) => tab.id === props.initialView)
           ? props.initialView
@@ -433,8 +430,6 @@ export const PostsPreviewScreen = Html.component({
     return reconcileVisibility(base);
   },
   update: {
-    ToggledFavorite: ($) => $.evolve({ favorite: (v) => !v }),
-
     SelectedTab: ($, { id }) => {
       const next = reconcileVisibility({ ...$.model, activeTab: id, selectedIds: [] });
       return $.set(next).run(syncSearchUrl($.props.workspace, next.activeTab, next.rules));
@@ -889,8 +884,6 @@ export const PostsPreviewScreen = Html.component({
       CollectionHeader(h, {
         title: t("posts.title"),
         count: filteredPosts.length,
-        favorite: model.favorite,
-        onToggleFavorite: PostsPreviewMsg.ToggledFavorite(),
         primaryAction: {
           label: t("posts.new"),
           onPress: PostsPreviewMsg.OpenedPalette(),

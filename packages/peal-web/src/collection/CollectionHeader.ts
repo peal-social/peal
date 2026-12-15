@@ -1,7 +1,7 @@
 import * as Schema from "effect/Schema";
 import { UiSchema, type View } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { BarChart3, ChevronDown, PanelRight, Plus, Star } from "lucide";
+import { BarChart3, ChevronDown, PanelRight, Plus } from "lucide";
 import { cn } from "#lib/cn";
 import { t } from "#lib/i18n";
 import { icon } from "#lib/icons";
@@ -98,8 +98,6 @@ export interface CollectionHeaderOptions<Msg> {
   readonly title: string;
   readonly count?: number | undefined;
   readonly desktopSidebarToggle?: boolean | undefined;
-  readonly favorite?: boolean | undefined;
-  readonly onToggleFavorite?: Msg | undefined;
   readonly primaryAction?: { readonly label: string; readonly onPress: Msg } | undefined;
   readonly trailingAction?: View.Content<Msg> | undefined;
   readonly tabs?: ReadonlyArray<{ readonly id: string; readonly label: string }> | undefined;
@@ -148,28 +146,6 @@ export const CollectionHeader = <Msg>(h: Html.H<Msg>, options: CollectionHeaderO
                 h.span
                   .class("shrink-0 text-xs text-ink-tertiary tabular-nums")
                   .children(String(options.count)),
-              options.onToggleFavorite !== undefined &&
-                TooltipButton(h, {
-                  key: "header-favorite-btn",
-                  props: {
-                    label: t("collection.favorite"),
-                    side: "bottom",
-                    variant: "pill-ghost",
-                    size: "icon-xs",
-                    pressed: options.favorite === true,
-                  },
-                  onEmit: { Pressed: () => options.onToggleFavorite },
-                  slots: {
-                    icon: icon(h, Star, {
-                      class: cn(
-                        "size-3.5 transition-colors duration-150",
-                        options.favorite === true
-                          ? "fill-warning text-warning"
-                          : "text-ink-tertiary",
-                      ),
-                    }),
-                  },
-                }),
             ),
             h.div.class("flex shrink-0 items-center gap-1").children(
               options.trailingAction,

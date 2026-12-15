@@ -399,11 +399,11 @@ describe("peal-web collection UI interactions", () => {
         yield* play.expect(HtmlLocator.role("region", { name: "1 selected" })).toHaveCount(0);
 
         // Toolbar button focus & click works cleanly with zero Enter hijacking
-        const favBtn = HtmlLocator.role("button", { name: "Toggle favorite" });
-        yield* play.focus(favBtn);
-        yield* play.expect(favBtn).toBeFocused();
-        yield* play.click(favBtn);
-        yield* play.expect(favBtn).toHaveAttribute("aria-pressed", "true");
+        const detailsBtn = HtmlLocator.role("button", { name: "Details" });
+        yield* play.focus(detailsBtn);
+        yield* play.expect(detailsBtn).toBeFocused();
+        yield* play.click(detailsBtn);
+        yield* play.expect(detailsBtn).toHaveAttribute("aria-pressed", "true");
       }).pipe(
         Effect.provide([
           TestHost.layer(),

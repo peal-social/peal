@@ -57,7 +57,7 @@ export const workspaceSections: ReadonlyArray<WorkspaceSectionSpec> = [
     labelKey: "nav.blogs",
     iconNode: FileText,
     shortcutKey: "b",
-    keywords: "blogs articles longform wordpress publishing",
+    keywords: "articles blogs longform wordpress publishing",
   },
   {
     section: "media",
