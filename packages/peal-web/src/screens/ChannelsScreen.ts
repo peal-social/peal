@@ -1531,7 +1531,6 @@ const ChannelsScreenProps = Schema.Struct({
 });
 
 const ChannelsScreenModel = Schema.Struct({
-  favorite: Schema.Boolean,
   activeTab: Schema.String,
   filterOpen: Schema.Boolean,
   displayOpen: Schema.Boolean,
@@ -1554,7 +1553,6 @@ const ChannelsScreenModel = Schema.Struct({
 type ChannelsScreenState = typeof ChannelsScreenModel.Type;
 
 const ChannelsScreenMsg = UiSchema.TaggedEnum({
-  ToggledFavorite: {},
   SelectedTab: { id: Schema.String },
   SyncedExternalSearch: {
     view: Schema.NullOr(Schema.String),
@@ -1793,7 +1791,6 @@ export const ChannelsScreen = Html.component({
   },
 }).make({
   init: ({ props }) => ({
-    favorite: false,
     activeTab: normalizeChannelsTab(props.initialView),
     filterOpen: false,
     displayOpen: false,
@@ -1820,8 +1817,6 @@ export const ChannelsScreen = Html.component({
     handledDenial: null,
   }),
   update: {
-    ToggledFavorite: ($) => $.evolve({ favorite: (v) => !v }),
-
     SelectedTab: ($, { id }) => {
       const rows = extractChannelRows($.queries.roster);
       const { state, previewAction } = reconcileChannelVisibility(
@@ -2657,8 +2652,6 @@ export const ChannelsScreen = Html.component({
       CollectionHeader(h, {
         title: t("channels.title"),
         count: filteredRows.length,
-        favorite: model.favorite,
-        onToggleFavorite: ChannelsScreenMsg.ToggledFavorite(),
         primaryAction: {
           label: t("channels.connect"),
           onPress: ChannelsScreenMsg.OpenedConnect({ reconnectTarget: null }),

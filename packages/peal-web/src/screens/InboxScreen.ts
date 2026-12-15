@@ -1684,7 +1684,6 @@ const InboxScreenProps = Schema.Struct({
 });
 
 const InboxScreenModel = Schema.Struct({
-  favorite: Schema.Boolean,
   activeTab: InboxTabSchema,
   filterOpen: Schema.Boolean,
   displayOpen: Schema.Boolean,
@@ -1707,7 +1706,6 @@ type InboxScreenState = typeof InboxScreenModel.Type;
 
 const InboxScreenMsg = UiSchema.TaggedEnum({
   ClockLoaded: { nowMs: Schema.Finite },
-  ToggledFavorite: {},
   SelectedTab: { id: Schema.String },
   SyncedExternalSearch: {
     view: Schema.NullOr(Schema.String),
@@ -2178,7 +2176,6 @@ export const InboxScreen = Html.component({
   init: ($) => {
     const initialTab = normalizeInboxTab($.props.initialView);
     const initialModel: InboxScreenState = {
-      favorite: false,
       activeTab: initialTab,
       filterOpen: false,
       displayOpen: false,
@@ -2209,8 +2206,6 @@ export const InboxScreen = Html.component({
   },
   update: {
     ClockLoaded: ($, { nowMs }) => $.evolve({ nowMs }),
-
-    ToggledFavorite: ($) => $.evolve({ favorite: (value) => !value }),
 
     SelectedTab: ($, { id }) => {
       const nextTab = normalizeInboxTab(id);
@@ -3367,8 +3362,6 @@ export const InboxScreen = Html.component({
         title: t("inbox.title"),
         count: filteredItems.length,
         desktopSidebarToggle: false,
-        favorite: model.favorite,
-        onToggleFavorite: InboxScreenMsg.ToggledFavorite(),
         tabs,
         activeTab: model.activeTab,
         onSelectTab: (id) => InboxScreenMsg.SelectedTab({ id }),

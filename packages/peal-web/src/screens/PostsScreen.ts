@@ -205,7 +205,6 @@ const PostsScreenProps = Schema.Struct({
 });
 
 const PostsScreenModel = Schema.Struct({
-  favorite: Schema.Boolean,
   activeTab: Schema.String,
   calView: CalendarViewModeSchema,
   calDate: Schema.NullOr(Schema.String),
@@ -235,7 +234,6 @@ const PostsScreenModel = Schema.Struct({
 type PostsScreenState = typeof PostsScreenModel.Type;
 
 const PostsScreenMsg = UiSchema.TaggedEnum({
-  ToggledFavorite: {},
   SelectedTab: { id: Schema.String },
   SyncedExternalSearch: {
     view: Schema.NullOr(Schema.String),
@@ -567,7 +565,6 @@ export const PostsScreen = Html.component({
   },
 }).make({
   init: ({ props }) => ({
-    favorite: false,
     activeTab: normalizeTab(props.initialView),
     calView: normalizeCalendarView(props.initialCalView),
     calDate: normalizeDateParam(props.initialDate),
@@ -601,8 +598,6 @@ export const PostsScreen = Html.component({
     handledDenial: null,
   }),
   update: {
-    ToggledFavorite: ($) => $.evolve({ favorite: (v) => !v }),
-
     SelectedTab: ($, { id }) => {
       const { rows, roster } = extractRowsAndRoster($.queries);
       const { state, previewAction } = reconcileVisibility(
@@ -1828,8 +1823,6 @@ export const PostsScreen = Html.component({
       CollectionHeader(h, {
         title: t("posts.title"),
         ...(isCalendarLayout ? {} : { count: filteredPosts.length }),
-        favorite: model.favorite,
-        onToggleFavorite: PostsScreenMsg.ToggledFavorite(),
         primaryAction: {
           label: t("posts.new"),
           onPress: PostsScreenMsg.OpenedComposer({}),

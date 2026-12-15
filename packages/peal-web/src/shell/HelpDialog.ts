@@ -28,7 +28,6 @@ import {
   DialogViewport,
 } from "#ui/dialog";
 import { Kbd } from "#ui/kbd";
-import { Separator } from "#ui/separator";
 
 const SupportIdentitySchema = Schema.Struct({
   userId: Schema.String,
@@ -64,8 +63,8 @@ const rowClass =
 
 /**
  * Compact Help & resources dialog triggered globally via `?`.
- * Mirrors the bottom-left Peal icon help menu and delegates keyboard
- * shortcuts (`⌘/`) directly to the right-hand floating `ShortcutSheet`.
+ * Mirrors the Help & resources items in the bottom-left Account menu and
+ * delegates keyboard shortcuts (`⌘/`) directly to the floating `ShortcutSheet`.
  */
 export const HelpDialog = Html.component({
   name: "HelpDialog",
@@ -173,6 +172,7 @@ export const HelpDialog = Html.component({
                 ),
               h.div.class("flex flex-col gap-0.5 p-1.5").children(
                 externalRow("help-docs", HELP_LINKS.docs, t("help.docs"), BookOpen),
+                externalRow("help-status", HELP_LINKS.status, t("help.status"), Activity),
                 h.button
                   .key("help-support")
                   .attrs({ type: "button" })
@@ -182,6 +182,7 @@ export const HelpDialog = Html.component({
                     icon(h, LifeBuoy, { class: "size-3.5 shrink-0 text-ink-tertiary" }),
                     h.span.class("min-w-0 flex-1 truncate").children(t("help.support")),
                   ),
+                externalRow("help-discord", HELP_LINKS.discord, t("help.discord"), MessageSquare),
                 h.button
                   .key("help-shortcuts")
                   .attrs({ type: "button", autofocus: "" })
@@ -198,9 +199,6 @@ export const HelpDialog = Html.component({
                         Kbd(h, { class: "h-[18px] min-w-[18px] text-[10px]" }).children("/"),
                       ),
                   ),
-                externalRow("help-status", HELP_LINKS.status, t("help.status"), Activity),
-                externalRow("help-discord", HELP_LINKS.discord, t("help.discord"), MessageSquare),
-                Separator(h, { class: "my-1" }),
                 externalRow(
                   "help-changelog",
                   HELP_LINKS.changelog,

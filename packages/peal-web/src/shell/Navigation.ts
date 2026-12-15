@@ -29,7 +29,7 @@ import {
 import { AuthMessage, AuthProvider } from "#auth/AuthProvider";
 import { cn } from "#lib/cn";
 import { t } from "#lib/i18n";
-import { icon, PealMark } from "#lib/icons";
+import { icon } from "#lib/icons";
 import { webAddress } from "#lib/platforms";
 import { HELP_LINKS, openSupportChat } from "#lib/support";
 import {
@@ -153,20 +153,13 @@ const NavProps = Schema.Struct({
   workspaces: Schema.optionalKey(Schema.Array(WorkspaceSummarySchema)),
 });
 
-const RailMenuKindSchema = Schema.Literals([
-  "none",
-  "workspace",
-  "account",
-  "help",
-  "notifications",
-]);
+const RailMenuKindSchema = Schema.Literals(["none", "workspace", "account", "notifications"]);
 
 const RailMessage = UiSchema.TaggedEnum({
   SetMenuOpen: { menu: RailMenuKindSchema, open: Schema.Boolean },
   MediaChanged: { isDesktop: Schema.Boolean },
   PickedWorkspaceMenu: { value: Schema.String },
   PickedAccountMenu: { value: Schema.String },
-  PickedHelpMenu: { value: Schema.String },
   SetRailExpanded: { expanded: Schema.Boolean },
   OpenedPalette: {},
   HomePointerEntered: {},
@@ -195,8 +188,8 @@ const isResizingDocument = (): boolean =>
  * and `88px` expanded icon-plus-label mode.
  * - Top: workspace monogram badge menu (Workspace settings, Switch workspace).
  * - Middle: core destination shortcuts (Home, Inbox, Agent, Search).
- * - Bottom: signed-in user avatar account menu stacked above the Peal mark
- *   opening Help & resources.
+ * - Bottom: signed-in user avatar opening the consolidated Account, Help &
+ *   resources, and Sign out menu.
  */
 export const DesktopRail = Html.component({
   name: "DesktopRail",
@@ -250,14 +243,6 @@ export const DesktopRail = Html.component({
       if (value === "notifications") {
         return $.evolve({ openMenu: "notifications" });
       }
-      if (value === "sign-out") {
-        return closed.send(AuthProvider, AuthMessage.SignOutRequested());
-      }
-      return closed;
-    },
-
-    PickedHelpMenu: ($, { value }) => {
-      const closed = $.evolve({ openMenu: "none" });
       if (value === "support") {
         const user = $.reads.auth?.status === "signed-in" ? $.reads.auth.user : null;
         const person =
@@ -274,6 +259,9 @@ export const DesktopRail = Html.component({
       }
       if (value === "shortcuts") {
         return closed.send(ShellUiProvider, ShellUiMessage.OpenShortcuts());
+      }
+      if (value === "sign-out") {
+        return closed.send(AuthProvider, AuthMessage.SignOutRequested());
       }
       return closed;
     },
@@ -577,8 +565,8 @@ export const DesktopRail = Html.component({
               }),
             ),
         }),
-        // Bottom stack: signed-in user avatar (with unread dot + Notifications in menu) and Help mark
-        h.div.class("mt-auto flex flex-col items-center gap-1.5").children(
+        // Bottom anchor: signed-in user avatar opening consolidated Account & resources menu
+        h.div.class("mt-auto flex flex-col items-center").children(
           authUser !== null &&
             NotificationsPopover(h, {
               key: "rail-notifications-sheet",
@@ -598,6 +586,12 @@ export const DesktopRail = Html.component({
                 items: [
                   { value: "preferences", label: t("settings.tab.preferences") },
                   { value: "notifications", label: t("settings.tab.notifications") },
+                  { value: "docs", label: t("help.docs") },
+                  { value: "status", label: t("help.status") },
+                  { value: "support", label: t("help.support") },
+                  { value: "discord", label: t("help.discord") },
+                  { value: "shortcuts", label: t("help.shortcuts") },
+                  { value: "changelog", label: t("help.changelog") },
                   { value: "sign-out", label: t("auth.signOut") },
                 ],
               },
@@ -636,8 +630,8 @@ export const DesktopRail = Html.component({
                     ),
                   menu.mounted &&
                     MenuPositioner(h, menu).children(
-                      MenuPopup(h, menu, { class: "min-w-[228px]" }).children(
-                        h.div.class("flex items-center gap-2.5 px-2.5 py-2").children(
+                      MenuPopup(h, menu, { class: "min-w-[232px]" }).children(
+                        h.div.class("flex items-center gap-2.5 px-2.5 pt-2 pb-1.5").children(
                           Avatar(h, {
                             key: "rail-account-menu-avatar",
                             name: authUser.name || authUser.email,
@@ -656,7 +650,6 @@ export const DesktopRail = Html.component({
                                 .children(authUser.email),
                             ),
                         ),
-                        MenuSeparator(h, menu),
                         MenuItem(h, menu, { value: "preferences" }).children(
                           icon(h, SlidersHorizontal),
                           t("settings.tab.preferences"),
@@ -666,6 +659,34 @@ export const DesktopRail = Html.component({
                           t("settings.tab.notifications"),
                         ),
                         MenuSeparator(h, menu),
+                        MenuLinkItem(h, menu, { value: "docs", href: HELP_LINKS.docs })
+                          .attrs({ target: "_blank", rel: "noopener noreferrer" })
+                          .children(icon(h, BookOpen), t("help.docs")),
+                        MenuLinkItem(h, menu, { value: "status", href: HELP_LINKS.status })
+                          .attrs({ target: "_blank", rel: "noopener noreferrer" })
+                          .children(icon(h, Activity), t("help.status")),
+                        MenuItem(h, menu, { value: "support" }).children(
+                          icon(h, LifeBuoy),
+                          t("help.support"),
+                        ),
+                        MenuLinkItem(h, menu, { value: "discord", href: HELP_LINKS.discord })
+                          .attrs({ target: "_blank", rel: "noopener noreferrer" })
+                          .children(icon(h, MessageSquare), t("help.discord")),
+                        MenuItem(h, menu, { value: "shortcuts" }).children(
+                          icon(h, Keyboard),
+                          h.span.class("flex-1").children(t("help.shortcuts")),
+                          h.span
+                            .attr("aria-hidden", "true")
+                            .class("inline-flex items-center gap-0.5")
+                            .children(
+                              Kbd(h, { class: "h-[18px] min-w-[18px] text-[10px]" }).children("⌘"),
+                              Kbd(h, { class: "h-[18px] min-w-[18px] text-[10px]" }).children("/"),
+                            ),
+                        ),
+                        MenuLinkItem(h, menu, { value: "changelog", href: HELP_LINKS.changelog })
+                          .attrs({ target: "_blank", rel: "noopener noreferrer" })
+                          .children(icon(h, ScrollText), t("help.changelog")),
+                        MenuSeparator(h, menu),
                         MenuItem(h, menu, {
                           value: "sign-out",
                           variant: "destructive",
@@ -674,82 +695,6 @@ export const DesktopRail = Html.component({
                     ),
                 ),
             }),
-          Menu(h, {
-            key: "help-menu",
-            props: {
-              open: model.openMenu === "help",
-              side: "top",
-              align: "start",
-              sideOffset: 8,
-              items: [
-                { value: "docs", label: t("help.docs") },
-                { value: "support", label: t("help.support") },
-                { value: "shortcuts", label: t("help.shortcuts") },
-                { value: "status", label: t("help.status") },
-                { value: "discord", label: t("help.discord") },
-                { value: "changelog", label: t("help.changelog") },
-              ],
-            },
-            onEmit: {
-              Highlighted: () => undefined,
-              RequestedOpen: () => RailMessage.SetMenuOpen({ menu: "help", open: true }),
-              RequestedClose: () => RailMessage.SetMenuOpen({ menu: "help", open: false }),
-              RequestedQuery: () => undefined,
-              Picked: ({ value }) => RailMessage.PickedHelpMenu({ value }),
-              Settled: () => undefined,
-            },
-            view: (menu) =>
-              h.div.children(
-                menu
-                  .trigger({
-                    element: h.button
-                      .attr("aria-label", t("nav.help"))
-                      .class(
-                        cn(
-                          "flex size-8 cursor-pointer items-center justify-center rounded-full " +
-                            "transition-[background-color,opacity,scale] duration-150 ease-[var(--peal-ease-out)] active:scale-[0.96]",
-                          model.openMenu === "help"
-                            ? "bg-surface-active opacity-100"
-                            : "hover:bg-surface-active/70 opacity-85 hover:opacity-100",
-                        ),
-                      ),
-                  })
-                  .children(PealMark(h, { class: "size-[18px]" })),
-                menu.mounted &&
-                  MenuPositioner(h, menu).children(
-                    MenuPopup(h, menu, { class: "min-w-[216px]" }).children(
-                      MenuLinkItem(h, menu, { value: "docs", href: HELP_LINKS.docs })
-                        .attrs({ target: "_blank", rel: "noopener noreferrer" })
-                        .children(icon(h, BookOpen), t("help.docs")),
-                      MenuItem(h, menu, { value: "support" }).children(
-                        icon(h, LifeBuoy),
-                        t("help.support"),
-                      ),
-                      MenuItem(h, menu, { value: "shortcuts" }).children(
-                        icon(h, Keyboard),
-                        h.span.class("flex-1").children(t("help.shortcuts")),
-                        h.span
-                          .attr("aria-hidden", "true")
-                          .class("inline-flex items-center gap-0.5")
-                          .children(
-                            Kbd(h, { class: "h-[18px] min-w-[18px] text-[10px]" }).children("⌘"),
-                            Kbd(h, { class: "h-[18px] min-w-[18px] text-[10px]" }).children("/"),
-                          ),
-                      ),
-                      MenuLinkItem(h, menu, { value: "status", href: HELP_LINKS.status })
-                        .attrs({ target: "_blank", rel: "noopener noreferrer" })
-                        .children(icon(h, Activity), t("help.status")),
-                      MenuLinkItem(h, menu, { value: "discord", href: HELP_LINKS.discord })
-                        .attrs({ target: "_blank", rel: "noopener noreferrer" })
-                        .children(icon(h, MessageSquare), t("help.discord")),
-                      MenuSeparator(h, menu),
-                      MenuLinkItem(h, menu, { value: "changelog", href: HELP_LINKS.changelog })
-                        .attrs({ target: "_blank", rel: "noopener noreferrer" })
-                        .children(icon(h, ScrollText), t("help.changelog")),
-                    ),
-                  ),
-              ),
-          }),
         ),
         // Draggable snap-resize seam on the rail's right edge (48px compact <-> 88px expanded)
         ResizeHandle(h, {
