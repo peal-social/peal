@@ -17,6 +17,8 @@
     "./*": "./src/*.ts"
   },
   "scripts": {
+    "dev": "bun run src/main.ts",
+    "start": "bun run src/main.ts",
     "typecheck": "tsrs --noEmit --fast -p tsconfig.json",
     "build": "tsrs --noEmit --fast -p tsconfig.json",
     "test": "bun test --preload ../../scripts/test-preload.ts"

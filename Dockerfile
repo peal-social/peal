@@ -22,4 +22,4 @@ COPY --from=builder /app/packages/server ./packages/server
 COPY --from=builder /app/packages/app/dist ./packages/app/dist
 
 EXPOSE 3001
-CMD ["bun", "run", "packages/server/src/index.ts"]
+CMD ["bun", "run", "packages/server/src/main.ts"]
