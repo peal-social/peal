@@ -18,6 +18,7 @@ source:
 
 api:
   baseUrl: https://api.peal.social
+  defaultEnvironment: Production
   auth:
     schemes:
       - id: bearerAuth
@@ -25,21 +26,100 @@ api:
         environmentVariable: PEAL_API_KEY
         description: Workspace API key or OAuth 2.1 bearer token (`PEAL_API_KEY`).
 
-# ElevenLabs-grade ergonomics: automatic retries with backoff, sensible default timeout,
-# `.withRawResponse()` / `.with_raw_response` header access, and AbortSignal / httpx parity.
+# Ergonomic SDK defaults: automatic retries with exponential backoff, sensible timeout,
+# `.withRawResponse()` / `.with_raw_response` header access, optional request bodies, and AbortSignal / httpx parity.
 client:
   retry:
     maxAttempts: 2
   timeoutMs: 60000
   responseHeaders: true
+  respectOptionalRequestBody: true
 
 package:
   description: Official Peal SDK for social media scheduling (8 networks) and Meta/Google Ads control plane.
+  homepage: https://peal.social
+  documentationUrl: https://peal.social/docs/sdk-and-api
+  keywords:
+    - peal
+    - social-media
+    - scheduler
+    - meta-ads
+    - google-ads
+    - mcp
   license:
     type: Apache-2.0
   authors:
     - name: Peal Team
       email: hello@peal.social
+
+docs:
+  readme:
+    apiName: Peal
+    apiReferenceLink: https://peal.social/docs/sdk-and-api
+    introduction: |
+      Official Apache-2.0 SDK for **Peal** — the open-source social media scheduling (LinkedIn, X, Instagram, Facebook, TikTok, YouTube, Threads, Bluesky) and Meta/Google Ads control plane for teams and AI agents.
+
+      Set `PEAL_API_KEY` in your environment (or pass `token` / `api_key` to the client constructor), and point `baseUrl` / `base_url` at your own instance when self-hosting.
+    defaultEndpoint:
+      method: POST
+      path: /v1/CreatePost
+    features:
+      Posts:
+        - method: POST
+          path: /v1/CreatePost
+        - method: POST
+          path: /v1/SchedulePost
+        - method: GET
+          path: /v1/WorkspacePosts/{key}
+        - method: GET
+          path: /v1/WorkspacePosts/{key}/watch
+          stream: true
+      Connections:
+        - method: GET
+          path: /v1/WorkspaceConnections/{key}
+        - method: POST
+          path: /v1/CreateConnectLink
+        - method: GET
+          path: /v1/WorkspaceConnections/{key}/watch
+          stream: true
+      Ads:
+        - method: GET
+          path: /v1/WorkspaceAds/{key}
+        - method: POST
+          path: /v1/ProposeAdChange
+        - method: POST
+          path: /v1/ApproveAdChange
+        - method: POST
+          path: /v1/RollbackAdChange
+      Analytics:
+        - method: GET
+          path: /v1/WorkspaceAnalytics/{key}
+      Reviews:
+        - method: POST
+          path: /v1/CreateReviewBatch
+        - method: GET
+          path: /v1/WorkspaceReviews/{key}
+      Webhooks:
+        - method: POST
+          path: /v1/RegisterWebhookEndpoint
+      Billing:
+        - method: GET
+          path: /v1/WorkspaceEntitlements/{key}
+    customSections:
+      - title: Read-Your-Writes Consistency
+        content: |
+          Every write command returns a `CommandReceipt` containing `{ stream, version, sig }`. Pass `stream` and `version` into any subsequent `get()` call so reads reflect your write immediately with zero stale-cache races.
+      - title: Standard Webhooks Verification (HMAC-SHA256)
+        content: |
+          Peal signs every outbound webhook delivery using Standard Webhooks headers (`webhook-id`, `webhook-timestamp`, `webhook-signature` with `v1,<base64>` HMAC-SHA256 over `${webhookId}.${webhookTimestamp}.${rawBody}`).
+
+          Use `client.webhooks.constructEvent(rawBody, headers, secret)` (TypeScript) or `client.webhooks.construct_event(raw_body, headers, secret)` (Python) from the `.fernignore`d SDK wrapper (`fern/custom/`) to verify signatures with constant-time comparison and 5-minute replay protection.
+      - title: Human-in-the-Loop Ads Safety
+        content: |
+          AI agents and scoped API keys may call `ads.proposeChange` to create structured Meta/Google Ads Change Sheets, while `ads.approveChange`, `ads.rejectChange`, `ads.rollbackChange`, `ads.configureWrites`, `billing.cancelSubscription`, `billing.removePaymentMethod`, and `workspaces.erase` require a human owner session (returning `403 HumanSessionRequired` for non-human keys).
+      - title: Self-Hosted Instances
+        content: |
+          Self-hosting Peal is $0 with unlimited connections and seats. Pass `environment: PealEnvironment.Local` (or `baseUrl: "https://peal.yourdomain.com"`) to target your own server.
 
 # External Apache-2.0 SDK repositories provisioned via `@alchemy.run/github` in `packages/stacks`.
 # Run `fern generate --target typescript` and `fern generate --target python` explicitly
@@ -48,16 +128,21 @@ targets:
   - language: typescript
     package:
       packageName: "@peal-social/sdk"
+      repository: https://github.com/peal-social/peal-typescript-sdk
     generation:
       naming:
         clientName: PealClient
       namespaceExportName: Peal
+      exportClassDefault: true
       httpClient:
         name: fetch
       allowCustomFetcher: true
       allowExtraFields: true
+      useBigInt: false
       generateSubpackageExports: true
       includeOtherInUnionTypes: true
+      wireTests:
+        enabled: true
       packageManager: pnpm
       testFramework: vitest
     output:
@@ -72,14 +157,23 @@ targets:
   - language: python
     package:
       packageName: peal-social
+      moduleName: peal_social
+      repository: https://github.com/peal-social/peal-python-sdk
+      classifiers:
+        - "License :: OSI Approved :: Apache Software License"
+        - "Programming Language :: Python :: 3"
+        - "Typing :: Typed"
     generation:
       naming:
         clientName: Peal
       pydantic:
         versionCompatibility: both
       useTypedDictRequests: true
+      streamAbstraction: true
       followRedirectsByDefault: true
       defaultBytesStreamChunkSize: 65536
+      wireTests:
+        enabled: true
     output:
       delivery: github
       github:

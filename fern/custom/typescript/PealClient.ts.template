@@ -1,0 +1,70 @@
+// Template copied into `peal-social/peal-typescript-sdk/src/wrapper/PealClient.ts`
+// and preserved via `.fernignore` across Fern SDK regenerations.
+
+import { PealClient as FernPealClient } from "../Client";
+import { WebhooksClient as GeneratedWebhooksClient } from "../api/resources/webhooks/client/Client";
+import {
+  constructStandardWebhookEvent,
+  verifyStandardWebhookSignature,
+  type StandardWebhookHeaders,
+  type VerifiedPealWebhookEvent,
+  type VerifyWebhookOptions,
+} from "./webhooks";
+
+export class PealWebhooksClient extends GeneratedWebhooksClient {
+  public async verifySignature(
+    rawBody: string,
+    headers: StandardWebhookHeaders | Headers,
+    secret: string,
+    options?: VerifyWebhookOptions
+  ): Promise<boolean> {
+    return verifyStandardWebhookSignature(rawBody, headers, secret, options);
+  }
+
+  public async constructEvent(
+    rawBody: string,
+    headers: StandardWebhookHeaders | Headers,
+    secret: string,
+    options?: VerifyWebhookOptions
+  ): Promise<VerifiedPealWebhookEvent> {
+    return constructStandardWebhookEvent(rawBody, headers, secret, options);
+  }
+}
+
+export declare namespace PealClient {
+  interface Options extends FernPealClient.Options {
+    /**
+     * Workspace API key or OAuth 2.1 token. Defaults to `process.env.PEAL_API_KEY`.
+     */
+    token?: FernPealClient.Options["token"];
+    /**
+     * Self-hosted base URL override. Defaults to `process.env.PEAL_BASE_URL` or `PealEnvironment.Production`.
+     */
+    baseUrl?: FernPealClient.Options["baseUrl"];
+  }
+}
+
+export class PealClient extends FernPealClient {
+  private _customWebhooks: PealWebhooksClient | undefined;
+
+  constructor(options: PealClient.Options = {}) {
+    const envBaseUrl =
+      typeof process !== "undefined" ? process.env?.PEAL_BASE_URL : undefined;
+    const envToken =
+      typeof process !== "undefined" ? process.env?.PEAL_API_KEY : undefined;
+
+    super({
+      ...options,
+      baseUrl: options.baseUrl ?? envBaseUrl,
+      token: options.token ?? envToken,
+    });
+  }
+
+  public override get webhooks(): PealWebhooksClient {
+    if (!this._customWebhooks) {
+      this._customWebhooks = new PealWebhooksClient(this._options);
+    }
+
+    return this._customWebhooks;
+  }
+}

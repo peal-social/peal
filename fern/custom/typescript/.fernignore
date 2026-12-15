@@ -1,0 +1,8 @@
+# Files owned by Peal and preserved across `fern generate --target typescript` runs
+
+src/wrapper/
+src/index.ts
+tests/custom/
+README.md
+LICENSE
+NOTICE

@@ -348,7 +348,7 @@ const renderAssessmentMarkdown = (data: {
     "",
     "- **Calm, minimalist Effect UI webapp** (`@peal/ui/app` + `@peal/app`): collapsible inset sidebar modeled on `effectcn` and `ui.shadcn.com`, monochrome zinc surfaces, de-bloated copy, pure Effect UI SVG interactive area charts (`7d` / `14d` / `30d`), 8-network Composer with X `$0.20` link guardrail, Day-1 Peal + Native analytics, safety-first Meta/Google Ads Change Sheets, and zero-login `/review/:token` + `/connect/:token` flows.",
     `- **Zero-drift domain naming** (\`@peal/domain\`): canonical \`Connections\`, \`Posts\`, \`Media\`, \`Ads\`, \`Analytics\`, \`Reviews\`, \`Queues\`, \`Webhooks\`, \`Billing\`, and \`Workspaces\` across **${String(pealHttpExpose.length)}** HTTP/OpenAPI endpoints, **${String(pealCliExpose.length)}** CLI commands, and **${String(pealMcpExpose.length)}** Streamable HTTP MCP tools.`,
-    `- **ElevenLabs-grade Fern SDKs** (\`fern/sdk-config.yml\` + \`fern/openapi/openapi.json\`): clean resource namespaces across **${String(groups.length)}** groups, inherited \`PEAL_API_KEY\` bearer auth, shared \`CommandReceipt\` read-your-writes schema, **${String(streamingCount)}** SSE \`watch\` streams, \`.withRawResponse()\` / \`.with_raw_response\`, TypeScript \`PealClient\`, and Python sync \`Peal\` + async \`AsyncPeal\`.`,
+    `- **Ergonomic Fern SDKs** (\`fern/sdk-config.yml\` + \`fern/openapi/openapi.json\`): clean resource namespaces across **${String(groups.length)}** groups, inherited \`PEAL_API_KEY\` bearer auth, shared \`CommandReceipt\` read-your-writes schema, **${String(streamingCount)}** SSE \`watch\` streams, \`.withRawResponse()\` / \`.with_raw_response\`, TypeScript \`PealClient\`, and Python sync \`Peal\` + async \`AsyncPeal\`.`,
     `- **Dual-license invariant**: **${String(apachePackages.length)}** permissive \`Apache-2.0\` packages (\`packages/shared\`, \`packages/skills\`) + **${String(agplPackages.length)}** \`AGPL-3.0-only\` workspace packages, with zero permissive-to-AGPL dependencies.`,
     "",
     "## Verification Gates",
@@ -699,7 +699,7 @@ const renderInteractiveTourHtml = (data: {
             <table>
               <tbody>
                 <tr><td><strong>Calm Inset Shell</strong></td><td>Rebuilt <code>@peal/ui/app</code> with <code>effectcn</code> monochrome zinc tokens, collapsible icon rail, floating rounded canvas, and pure Effect UI SVG interactive area charts (zero React/Recharts).</td></tr>
-                <tr><td><strong>ElevenLabs-Grade Fern SDKs</strong></td><td>Clean namespaces across 10 groups, inherited <code>PEAL_API_KEY</code> bearer auth, shared <code>CommandReceipt</code>, SSE <code>watch</code> annotations, TypeScript <code>PealClient</code> + <code>.withRawResponse()</code>, Python sync <code>Peal</code> + async <code>AsyncPeal</code>.</td></tr>
+                <tr><td><strong>Ergonomic Fern SDKs</strong></td><td>Clean namespaces across 10 groups, inherited <code>PEAL_API_KEY</code> bearer auth, shared <code>CommandReceipt</code>, SSE <code>watch</code> annotations, TypeScript <code>PealClient</code> + <code>.withRawResponse()</code>, Python sync <code>Peal</code> + async <code>AsyncPeal</code>.</td></tr>
                 <tr><td><strong>Ads Change Sheets</strong></td><td>Meta &amp; Google Ads accounts start read-only; AI agents can only propose changes; human owners approve, verify live state, and roll back in 1 click.</td></tr>
               </tbody>
             </table>

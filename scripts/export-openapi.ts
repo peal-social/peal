@@ -10,13 +10,33 @@ interface FernEndpointSpec {
   readonly description: string;
   readonly group: string;
   readonly method: string;
+  readonly requestExample?: Schema.Json;
+  readonly responseExample?: Schema.Json;
   readonly streaming?: "sse";
   readonly summary: string;
   readonly tag: string;
 }
 
+const commandReceiptExample: Schema.Json = {
+  commits: [
+    { sig: null, stream: "post:ws_northstar:post_q4_launch", version: 1 },
+  ],
+  reply: null,
+  sig: null,
+  stream: "post:ws_northstar:post_q4_launch",
+  version: 1,
+};
+
+const adReceiptExample: Schema.Json = {
+  commits: [{ sig: null, stream: "ad:ws_northstar:prop_meta_01", version: 2 }],
+  reply: null,
+  sig: null,
+  stream: "ad:ws_northstar:prop_meta_01",
+  version: 2,
+};
+
 /**
- * ElevenLabs-style clean resource namespace, summary, and docstring metadata
+ * Clean resource namespace, summary, and docstring metadata
  * for every Peal V2 endpoint (`client.posts.create()`, `client.connections.get()`,
  * `client.ads.proposeChange()`, `client.posts.watch()`, etc.).
  */
@@ -39,6 +59,23 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
         "Human-owner-only approval of a pending Meta or Google Ads Change Sheet proposal. Executes the change live and verifies post-write state.",
       group: "ads",
       method: "approveChange",
+      requestExample: {
+        commandId: "cmd_approve_prop_meta_01",
+        consistency: "strong",
+        input: {
+          accountStatus: "writesApproved",
+          ceiling: {
+            currency: "USD",
+            dailyBudgetCapCents: 25_000,
+            monthlySpendCeilingCents: 500_000,
+          },
+          currentMonthSpendCents: 184_000,
+          proposalId: "prop_meta_01",
+          remainingDaysInMonth: 15,
+          workspaceId: "ws_northstar",
+        },
+      },
+      responseExample: adReceiptExample,
       summary: "Approve an Ads Change Sheet",
       tag: "Ads",
     },
@@ -149,6 +186,20 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
         "Generates a scoped, zero-password `/connect/:token` link so agency clients can authorize social accounts directly via OAuth.",
       group: "connections",
       method: "createConnectLink",
+      requestExample: {
+        commandId: "cmd_connect_link_01",
+        input: {
+          allowedAdNetworks: ["meta"],
+          allowedPlatforms: ["linkedin", "instagram", "tiktok"],
+          connectLinkId: "lnk_northstar_q4",
+          expiresAt: "2026-12-30T23:59:59.000Z",
+          label: "Northstar Q4 Client Onboarding",
+          maxUses: 5,
+          tokenDigest: "sha256_demo_digest_northstar_q4",
+          workspaceId: "ws_northstar",
+        },
+      },
+      responseExample: commandReceiptExample,
       summary: "Create a client OAuth connect link",
       tag: "Connections",
     },
@@ -160,6 +211,47 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
         "Creates a multi-network social post draft validated against each network's live text, media, and X $0.20 link-post rules.",
       group: "posts",
       method: "create",
+      requestExample: {
+        commandId: "cmd_create_post_q4_launch",
+        consistency: "strong",
+        input: {
+          idempotencyKey: "release_2026_12_15",
+          parts: [
+            {
+              mediaIds: ["med_img_03"],
+              text: "Shipping Peal V2 with native Effect 4 publishing, zero-recompression uploads, and human-approved Ads Change Sheets.",
+            },
+          ],
+          postId: "post_q4_launch",
+          targets: [
+            {
+              platform: "linkedin",
+              socialAccountId: "conn_li_northstar",
+              targetId: "tgt_li_01",
+            },
+            {
+              platform: "x",
+              socialAccountId: "conn_x_northstar",
+              targetId: "tgt_x_01",
+            },
+            {
+              platform: "bluesky",
+              socialAccountId: "conn_bsky_northstar",
+              targetId: "tgt_bsky_01",
+            },
+          ],
+          workspaceId: "ws_northstar",
+        },
+      },
+      responseExample: {
+        commits: [
+          { sig: null, stream: "post:ws_northstar:post_q4_launch", version: 1 },
+        ],
+        reply: { postId: "post_q4_launch" },
+        sig: null,
+        stream: "post:ws_northstar:post_q4_launch",
+        version: 1,
+      },
       summary: "Create a social post",
       tag: "Posts",
     },
@@ -171,6 +263,18 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
         "Creates a zero-login `/review/:token` weekly approval link so clients can approve or request changes from mobile with no Peal account.",
       group: "reviews",
       method: "createBatch",
+      requestExample: {
+        commandId: "cmd_review_batch_wk51",
+        input: {
+          expiresAt: "2026-12-22T23:59:59.000Z",
+          postIds: ["post_q4_launch"],
+          reviewBatchId: "rev_wk51_northstar",
+          title: "Week of Dec 15–21",
+          tokenDigest: "sha256_demo_review_wk51",
+          workspaceId: "ws_northstar",
+        },
+      },
+      responseExample: commandReceiptExample,
       summary: "Create a client review batch",
       tag: "Reviews",
     },
@@ -281,6 +385,27 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
         "Creates a safety-first Ads Change Sheet proposal (budget, status, schedule, or boost). Safe for AI agents; requires human owner approval before executing.",
       group: "ads",
       method: "proposeChange",
+      requestExample: {
+        commandId: "cmd_propose_meta_01",
+        input: {
+          adAccountId: "ad_meta_northstar",
+          campaignId: "cmp_meta_retarg",
+          currentValue: "$100/day",
+          estimatedDailySpendDeltaCents: 2000,
+          field: "dailyBudgetUsd",
+          kind: "updateBudget",
+          linkedPostId: null,
+          network: "meta",
+          proposalId: "prop_meta_01",
+          proposedDailyBudgetCents: 12_000,
+          proposedValue: "$120/day",
+          rationale:
+            "7-day click ROAS reached 3.8x with zero frequency fatigue.",
+          targetRef: "adset_q4_retarg",
+          workspaceId: "ws_northstar",
+        },
+      },
+      responseExample: adReceiptExample,
       summary: "Propose an Ads Change Sheet",
       tag: "Ads",
     },
@@ -325,6 +450,23 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
         "Registers an outbound Standard Webhooks endpoint signed with HMAC-SHA256 (`webhook-id`, `webhook-timestamp`, `webhook-signature`).",
       group: "webhooks",
       method: "register",
+      requestExample: {
+        commandId: "cmd_register_hook_01",
+        input: {
+          endpointId: "wh_northstar_ops",
+          events: [
+            "post.published",
+            "post.failed",
+            "social_account.reconnect_required",
+            "ad_change.proposed",
+            "ad_change.updated",
+          ],
+          secret: "whsec_northstar_demo_signing_key",
+          url: "https://hooks.northstar.example/peal",
+          workspaceId: "ws_northstar",
+        },
+      },
+      responseExample: commandReceiptExample,
       summary: "Register a webhook endpoint",
       tag: "Webhooks",
     },
@@ -378,6 +520,18 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
         "Reserves a zero-recompression direct S3-compatible media upload and validates MIME type and byte size limits upfront.",
       group: "media",
       method: "reserveUpload",
+      requestExample: {
+        commandId: "cmd_reserve_media_01",
+        input: {
+          byteSize: 28_400_000,
+          contentType: "video/mp4",
+          fileName: "warehouse-reel-v3-original.mp4",
+          mediaId: "med_reel_q4",
+          storageKey: "ws_northstar/med_reel_q4/warehouse-reel-v3-original.mp4",
+          workspaceId: "ws_northstar",
+        },
+      },
+      responseExample: commandReceiptExample,
       summary: "Reserve a media upload",
       tag: "Media",
     },
@@ -450,6 +604,15 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
         "Human-owner-only 1-click rollback that restores the exact pre-change Meta or Google Ads state captured on the Change Sheet.",
       group: "ads",
       method: "rollbackChange",
+      requestExample: {
+        commandId: "cmd_rollback_prop_meta_01",
+        consistency: "strong",
+        input: {
+          proposalId: "prop_meta_01",
+          workspaceId: "ws_northstar",
+        },
+      },
+      responseExample: adReceiptExample,
       summary: "Rollback an approved Ads Change Sheet",
       tag: "Ads",
     },
@@ -461,6 +624,17 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
         "Schedules a validated post for exact-timestamp or queue-slot publishing across all selected networks.",
       group: "posts",
       method: "schedule",
+      requestExample: {
+        commandId: "cmd_schedule_post_q4_launch",
+        consistency: "strong",
+        input: {
+          postId: "post_q4_launch",
+          scheduledAt: "2026-12-18T15:00:00.000Z",
+          timeZone: "America/New_York",
+          workspaceId: "ws_northstar",
+        },
+      },
+      responseExample: commandReceiptExample,
       summary: "Schedule a post",
       tag: "Posts",
     },
@@ -731,18 +905,65 @@ const NullReplyCommandReceiptSchema = Schema.Struct({
   type: Schema.Literal("object"),
 });
 
+const AnyReplyCommandReceiptSchema = Schema.Struct({
+  properties: Schema.Struct({
+    commits: Schema.Json,
+    reply: Schema.Json,
+    sig: Schema.optional(Schema.Json),
+    stream: Schema.Json,
+    version: Schema.Json,
+  }),
+  type: Schema.Literal("object"),
+});
+
 const JsonRecordSchema = Schema.Record(Schema.String, Schema.Json);
 const JsonArraySchema = Schema.Array(Schema.Json);
 
 const isNumericAnyOf = Schema.is(NumericAnyOfSchema);
 const isQueryVersionAnyOf = Schema.is(QueryVersionAnyOfSchema);
 const isNullReplyCommandReceipt = Schema.is(NullReplyCommandReceiptSchema);
+const isAnyReplyCommandReceipt = Schema.is(AnyReplyCommandReceiptSchema);
 const isJsonRecord = Schema.is(JsonRecordSchema);
 const isJsonArray = Schema.is(JsonArraySchema);
 
+const CommandEnvelopeSchema = Schema.Struct({
+  additionalProperties: Schema.optional(Schema.Boolean),
+  properties: Schema.Struct({
+    commandId: Schema.Json,
+    consistency: Schema.Json,
+    input: Schema.Json,
+  }),
+  required: Schema.optional(Schema.Array(Schema.String)),
+  type: Schema.Literal("object"),
+});
+
+const isCommandEnvelope = Schema.is(CommandEnvelopeSchema);
+
+const SocialPlatformEnumSchema = Schema.Struct({
+  enum: Schema.Tuple([
+    Schema.Literal("linkedin"),
+    Schema.Literal("x"),
+    Schema.Literal("instagram"),
+    Schema.Literal("facebook"),
+    Schema.Literal("tiktok"),
+    Schema.Literal("youtube"),
+    Schema.Literal("threads"),
+    Schema.Literal("bluesky"),
+  ]),
+  type: Schema.Literal("string"),
+});
+
+const AdNetworkEnumSchema = Schema.Struct({
+  enum: Schema.Tuple([Schema.Literal("meta"), Schema.Literal("google")]),
+  type: Schema.Literal("string"),
+});
+
+const isSocialPlatformEnum = Schema.is(SocialPlatformEnumSchema);
+const isAdNetworkEnum = Schema.is(AdNetworkEnumSchema);
+
 /**
  * Replaces Effect's JSON-safe non-finite number union (`anyOf: [number, "Infinity" | "-Infinity" | "NaN"]`)
- * with crisp OpenAPI `number` / `integer` schemas so Fern generates idiomatic TypeScript & Python types.
+ * and inline repeated enums with crisp `$ref` OpenAPI schemas so Fern generates idiomatic TypeScript & Python types.
  */
 const sanitizeJsonNode = (node: Schema.Json): Schema.Json => {
   if (isNumericAnyOf(node)) {
@@ -757,6 +978,14 @@ const sanitizeJsonNode = (node: Schema.Json): Schema.Json => {
         "Monotonic stream version cursor for read-your-writes consistency.",
       type: "integer",
     };
+  }
+
+  if (isSocialPlatformEnum(node)) {
+    return { $ref: "#/components/schemas/SocialPlatform" };
+  }
+
+  if (isAdNetworkEnum(node)) {
+    return { $ref: "#/components/schemas/AdNetwork" };
   }
 
   if (isJsonArray(node)) {
@@ -789,9 +1018,195 @@ type EnrichedPathItem = Omit<OpenApi.OpenAPISpecPathItem, "get" | "post"> & {
   readonly post?: EnrichedOperation;
 };
 
+const extractCommandName = (routePath: string): string | undefined => {
+  if (!routePath.startsWith("/v1/") || routePath.includes("{")) {
+    return undefined;
+  }
+
+  return routePath.slice("/v1/".length);
+};
+
+interface MediaObjectWithExample {
+  example?: Schema.Json;
+  schema: { readonly $ref: string };
+}
+
+const buildRefMedia = (
+  refPath: string,
+  example: Schema.Json | undefined
+): MediaObjectWithExample => {
+  const media: MediaObjectWithExample = {
+    schema: { $ref: refPath },
+  };
+
+  if (example !== undefined) {
+    media.example = example;
+  }
+
+  return media;
+};
+
+const enrichRequestBody = (
+  requestBody: OpenApiOperation["requestBody"],
+  commandName: string | undefined,
+  spec: FernEndpointSpec | undefined,
+  extractedSchemas: Record<string, Schema.Json>
+): OpenApiOperation["requestBody"] => {
+  const rawJsonBody = requestBody?.content["application/json"];
+
+  if (
+    requestBody === undefined ||
+    rawJsonBody === undefined ||
+    commandName === undefined
+  ) {
+    return requestBody;
+  }
+
+  const decodedBodySchema = Schema.decodeSync(
+    Schema.fromJsonString(Schema.Json)
+  )(JSON.stringify(rawJsonBody.schema));
+
+  if (!isCommandEnvelope(decodedBodySchema)) {
+    return requestBody;
+  }
+
+  const inputSchemaName = `${commandName}Input`;
+  const requestSchemaName = `${commandName}Request`;
+
+  extractedSchemas[inputSchemaName] = sanitizeJsonNode(
+    decodedBodySchema.properties.input
+  );
+  extractedSchemas[requestSchemaName] = {
+    additionalProperties: false,
+    description:
+      spec?.summary ?? `Request envelope for ${commandName} command.`,
+    properties: {
+      commandId: {
+        anyOf: [{ type: "string" }, { type: "null" }],
+        description:
+          "Optional client-generated idempotency key so retries safely deduplicate.",
+      },
+      consistency: {
+        anyOf: [
+          { $ref: "#/components/schemas/ConsistencyMode" },
+          { type: "null" },
+        ],
+        description:
+          "Read-your-writes consistency mode (`strong` waits for projection catch-up; `eventual` returns immediately).",
+      },
+      input: {
+        $ref: `#/components/schemas/${inputSchemaName}`,
+        description: `Validated input payload for ${commandName}.`,
+      },
+    },
+    required: ["input"],
+    type: "object",
+  };
+
+  return {
+    ...requestBody,
+    content: {
+      ...requestBody.content,
+      "application/json": buildRefMedia(
+        `#/components/schemas/${requestSchemaName}`,
+        spec?.requestExample
+      ),
+    },
+  };
+};
+
+const enrichResponses = (
+  responses: OpenApiOperation["responses"],
+  commandName: string | undefined,
+  spec: FernEndpointSpec | undefined,
+  extractedSchemas: Record<string, Schema.Json>
+): OpenApiOperation["responses"] => {
+  const existing200 = responses["200"];
+  const json200 = existing200?.content?.["application/json"];
+
+  if (existing200 === undefined || json200 === undefined) {
+    return responses;
+  }
+
+  if (isNullReplyCommandReceipt(json200.schema)) {
+    return {
+      ...responses,
+      "200": {
+        ...existing200,
+        content: {
+          ...existing200.content,
+          "application/json": buildRefMedia(
+            "#/components/schemas/CommandReceipt",
+            spec?.responseExample
+          ),
+        },
+        description: "Command accepted and committed to the event log.",
+      },
+    };
+  }
+
+  if (commandName === undefined) {
+    return responses;
+  }
+
+  const decoded200 = Schema.decodeSync(Schema.fromJsonString(Schema.Json))(
+    JSON.stringify(json200.schema)
+  );
+
+  if (!isAnyReplyCommandReceipt(decoded200)) {
+    return responses;
+  }
+
+  const responseSchemaName = `${commandName}Response`;
+
+  extractedSchemas[responseSchemaName] = {
+    additionalProperties: false,
+    description: `Commit receipt and typed reply returned by ${commandName}.`,
+    properties: {
+      commits: {
+        description: "All event streams touched by this command.",
+        items: { $ref: "#/components/schemas/StreamCommit" },
+        type: "array",
+      },
+      reply: sanitizeJsonNode(decoded200.properties.reply),
+      sig: {
+        anyOf: [{ type: "string" }, { type: "null" }],
+        description: "Optional signed consistency token.",
+      },
+      stream: {
+        description: "Primary aggregate stream identifier.",
+        type: "string",
+      },
+      version: {
+        description: "Committed monotonic stream version.",
+        type: "integer",
+      },
+    },
+    required: ["reply", "stream", "version", "commits"],
+    type: "object",
+  };
+
+  return {
+    ...responses,
+    "200": {
+      ...existing200,
+      content: {
+        ...existing200.content,
+        "application/json": buildRefMedia(
+          `#/components/schemas/${responseSchemaName}`,
+          spec?.responseExample
+        ),
+      },
+      description: "Command accepted and committed to the event log.",
+    },
+  };
+};
+
 const enrichOperation = (
+  routePath: string,
   operation: OpenApiOperation,
-  spec: FernEndpointSpec | undefined
+  spec: FernEndpointSpec | undefined,
+  extractedSchemas: Record<string, Schema.Json>
 ): EnrichedOperation => {
   // Drop Effect's operation-level `security: []` so every endpoint cleanly inherits top-level `bearerAuth`.
   const { security: _ignored, ...withoutEmptySecurity } = operation;
@@ -816,34 +1231,31 @@ const enrichOperation = (
     return description === undefined ? param : { ...param, description };
   });
 
-  const existing200 = withoutEmptySecurity.responses["200"];
-  const json200 = existing200?.content?.["application/json"];
+  const commandName = extractCommandName(routePath);
 
-  const responses =
-    existing200 !== undefined &&
-    json200 !== undefined &&
-    isNullReplyCommandReceipt(json200.schema)
-      ? {
-          ...withoutEmptySecurity.responses,
-          "200": {
-            ...existing200,
-            content: {
-              ...existing200.content,
-              "application/json": {
-                ...json200,
-                schema: { $ref: "#/components/schemas/CommandReceipt" },
-              },
-            },
-            description: "Command accepted and committed to the event log.",
-          },
-        }
-      : withoutEmptySecurity.responses;
+  const requestBody = enrichRequestBody(
+    withoutEmptySecurity.requestBody,
+    commandName,
+    spec,
+    extractedSchemas
+  );
+
+  const responses = enrichResponses(
+    withoutEmptySecurity.responses,
+    commandName,
+    spec,
+    extractedSchemas
+  );
 
   const enriched: EnrichedOperation = {
     ...withoutEmptySecurity,
     parameters,
     responses,
   };
+
+  if (requestBody !== undefined) {
+    enriched.requestBody = requestBody;
+  }
 
   if (spec !== undefined) {
     enriched.summary = spec.summary;
@@ -867,12 +1279,19 @@ mkdirSync(fernOpenApiDir, { recursive: true });
 
 const baseDoc = buildPealOpenApiDocument();
 const enrichedEntries: [string, EnrichedPathItem][] = [];
+const extractedSchemas: Record<string, Schema.Json> = {};
 let endpointCount = 0;
 
 for (const [routePath, pathItem] of Object.entries(baseDoc.paths).toSorted(
   ([a], [b]) => a.localeCompare(b)
 )) {
   const spec = fernEndpointMap.get(routePath);
+
+  if (spec === undefined) {
+    throw new Error(
+      `Missing Fern endpoint metadata in scripts/export-openapi.ts for route: ${routePath}`
+    );
+  }
 
   if (pathItem.post === undefined && pathItem.get === undefined) {
     enrichedEntries.push([routePath, pathItem]);
@@ -882,7 +1301,7 @@ for (const [routePath, pathItem] of Object.entries(baseDoc.paths).toSorted(
       routePath,
       {
         ...pathItem,
-        post: enrichOperation(pathItem.post, spec),
+        post: enrichOperation(routePath, pathItem.post, spec, extractedSchemas),
       },
     ]);
   } else if (pathItem.get !== undefined) {
@@ -891,22 +1310,48 @@ for (const [routePath, pathItem] of Object.entries(baseDoc.paths).toSorted(
       routePath,
       {
         ...pathItem,
-        get: enrichOperation(pathItem.get, spec),
+        get: enrichOperation(routePath, pathItem.get, spec, extractedSchemas),
       },
     ]);
   }
 }
 
-const rawFernDoc = {
+const rawBaseSchemas = Schema.decodeSync(Schema.fromJsonString(Schema.Json))(
+  JSON.stringify(baseDoc.components.schemas)
+);
+
+const sanitizedBaseSchemas = isJsonRecord(rawBaseSchemas)
+  ? Object.fromEntries(
+      Object.entries(rawBaseSchemas).map(([k, v]) => [k, sanitizeJsonNode(v)])
+    )
+  : {};
+
+const sortedExtractedSchemas = Object.fromEntries(
+  Object.entries(extractedSchemas).toSorted(([a], [b]) => a.localeCompare(b))
+);
+
+const sanitizedPaths = sanitizeJsonNode(
+  Schema.decodeSync(Schema.fromJsonString(Schema.Json))(
+    JSON.stringify(Object.fromEntries(enrichedEntries))
+  )
+);
+
+const cleanFernDoc = {
   ...baseDoc,
   components: {
     ...baseDoc.components,
     schemas: {
-      ...baseDoc.components.schemas,
+      ...sanitizedBaseSchemas,
+      AdNetwork: {
+        description: "Supported paid advertising networks in Peal V2.",
+        enum: ["meta", "google"],
+        type: "string",
+      },
       CommandReceipt: {
         additionalProperties: false,
         description:
           "Read-your-writes commit receipt returned by Peal domain commands. Pass `stream` and `version` to subsequent view reads to guarantee immediate consistency.",
+        example: commandReceiptExample,
         properties: {
           commits: {
             description: "All event streams touched by this command.",
@@ -933,6 +1378,27 @@ const rawFernDoc = {
         required: ["reply", "stream", "version", "commits"],
         type: "object",
       },
+      ConsistencyMode: {
+        description:
+          "Command consistency mode (`strong` awaits projection catch-up; `eventual` returns immediately).",
+        enum: ["strong", "eventual"],
+        type: "string",
+      },
+      SocialPlatform: {
+        description:
+          "One of the 8 social publishing networks natively supported by Peal.",
+        enum: [
+          "linkedin",
+          "x",
+          "instagram",
+          "facebook",
+          "tiktok",
+          "youtube",
+          "threads",
+          "bluesky",
+        ],
+        type: "string",
+      },
       StreamCommit: {
         additionalProperties: false,
         description:
@@ -951,6 +1417,7 @@ const rawFernDoc = {
         required: ["stream", "version"],
         type: "object",
       },
+      ...sortedExtractedSchemas,
     },
     securitySchemes: {
       ...baseDoc.components.securitySchemes,
@@ -976,7 +1443,7 @@ const rawFernDoc = {
       url: "https://www.apache.org/licenses/LICENSE-2.0",
     },
   },
-  paths: Object.fromEntries(enrichedEntries),
+  paths: sanitizedPaths,
   security: [{ bearerAuth: [] }],
   servers: [
     {
@@ -999,12 +1466,6 @@ const rawFernDoc = {
     },
   ],
 };
-
-const decodedDoc = Schema.decodeSync(Schema.fromJsonString(Schema.Json))(
-  JSON.stringify(rawFernDoc)
-);
-
-const cleanFernDoc = sanitizeJsonNode(decodedDoc);
 
 writeFileSync(
   path.resolve(fernOpenApiDir, "openapi.json"),
