@@ -1,10 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import {
-  AccessApi,
-  AccountsApi,
-  AdsApi,
   ApproveAdChange,
-  BillingApi,
   CancelSubscription,
   ChangePlanTier,
   ConfigureAdAccountWrites,
@@ -14,6 +10,7 @@ import {
   EraseWorkspace,
   InitializeBilling,
   MarkTokenExpiringSoon,
+  PealApi,
   ProposeAdChange,
   RemovePaymentMethod,
 } from "@peal/domain";
@@ -335,7 +332,7 @@ describe("Distilled Mailer (Resend), PostHog telemetry, and Stripe PaymentProvid
           const auth = yield* AuthService;
           const mailer = yield* Mailer;
           const posthog = yield* PostHogService;
-          const billing = yield* BillingApi.Client;
+          const billing = yield* PealApi.Client;
 
           const wsId = WorkspaceId.make("ws_stripe_1");
           const ownerId = UserId.make("usr_alice");
@@ -440,9 +437,10 @@ describe("Full 7-model PealRuntimeMemory integration", () => {
         const auth = yield* AuthService;
         const mailer = yield* Mailer;
         const posthog = yield* PostHogService;
-        const access = yield* AccessApi.Client;
-        const accounts = yield* AccountsApi.Client;
-        const ads = yield* AdsApi.Client;
+        const peal = yield* PealApi.Client;
+        const access = peal;
+        const accounts = peal;
+        const ads = peal;
 
         const wsId = WorkspaceId.make("ws_e2e_1");
         const ownerId = UserId.make("usr_owner_1");

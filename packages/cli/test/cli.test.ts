@@ -1,144 +1,233 @@
+import * as Domain from "@alchemy.run/domain";
+import { InMemory } from "@alchemy.run/domain/InMemory";
 import { describe, expect, it } from "@effect/vitest";
-import { createPealClient } from "@peal-social/sdk";
+import {
+  AdExecutor,
+  CurrentActor,
+  ErasureNotifier,
+  NotSignedIn,
+  PaymentProvider,
+  Peal,
+  PealApi,
+  PealHandlers,
+  PublishDispatcher,
+  ReconnectAlerts,
+  Session,
+  humanMember,
+  person,
+} from "@peal/domain";
+import { UserId, WorkspaceId } from "@peal/shared/Ids";
+import * as Command from "effect/cli/Command";
+import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
+import * as FileSystem from "effect/FileSystem";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as Headers from "effect/http/Headers";
+import * as HttpEffect from "effect/http/HttpEffect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import * as Runtime from "effect/Runtime";
 import * as Schema from "effect/Schema";
-import { runPealCli } from "../src/cli.ts";
+import * as Stdio from "effect/Stdio";
+import * as Terminal from "effect/Terminal";
+import { makePealCli } from "../src/cli.ts";
 
-const PlatformsOutputSchema = Schema.fromJsonString(
+const wsId = WorkspaceId.make("ws_cli_test");
+const ownerId = UserId.make("usr_cli_owner");
+
+const ReceiptSchema = Schema.fromJsonString(
   Schema.Struct({
-    adsNetworks: Schema.Array(Schema.String),
-    platforms: Schema.Array(Schema.Struct({ platform: Schema.String })),
+    stream: Schema.String,
+    version: Schema.Finite,
   }),
 );
 
-const ValidateOutputSchema = Schema.fromJsonString(
-  Schema.Struct({
-    linkCount: Schema.Int,
-    valid: Schema.Boolean,
-    warnings: Schema.Array(Schema.String),
+const TestSessionLive = Layer.succeed(Session, (effect, { headers }) =>
+  Option.match(Headers.get(headers, "authorization"), {
+    onNone: () => new NotSignedIn(),
+    onSome: (value) => {
+      if (value === "Bearer cli_person_token") {
+        return Effect.provideService(effect, CurrentActor, person(ownerId, true));
+      }
+
+      if (value === "Bearer cli_owner_token") {
+        return Effect.provideService(
+          effect,
+          CurrentActor,
+          humanMember(wsId, ownerId, "owner", true),
+        );
+      }
+
+      return new NotSignedIn();
+    },
   }),
 );
 
-describe("@peal-social/cli", () => {
-  it.effect("lists all 8 platforms and validates X link-post cost surcharge locally", () =>
-    Effect.gen(function* () {
-      const platformsOut = yield* runPealCli(["platforms"], {
-        baseUrl: "https://app.peal.example",
-      });
-      const platformsJson = yield* Schema.decodeEffect(PlatformsOutputSchema)(platformsOut);
-      expect(platformsJson.platforms.length).toBe(8);
-      expect(platformsJson.adsNetworks).toEqual(["meta", "google"]);
-
-      const validateOut = yield* runPealCli(
-        [
-          "posts",
-          "validate",
-          "--platform",
-          "x",
-          "--text",
-          "Launching Peal V2 today: https://peal.social",
-        ],
-        { baseUrl: "https://app.peal.example" },
-      );
-      const validated = yield* Schema.decodeEffect(ValidateOutputSchema)(validateOut);
-      expect(validated.valid).toBe(true);
-      expect(validated.linkCount).toBe(1);
-      expect(validated.warnings[0]).toContain("$0.20");
+const ExternalStubs = Layer.mergeAll(
+  ErasureNotifier.toLayer(
+    Effect.succeed({ purgeWorkspace: () => Effect.succeed({ purged: true }) }),
+  ),
+  ReconnectAlerts.toLayer(
+    Effect.succeed({ notifyReconnectRequired: () => Effect.succeed({ delivered: true }) }),
+  ),
+  PaymentProvider.toLayer(
+    Effect.succeed({
+      cancelSubscription: () => Effect.succeed({ canceled: true }),
+      detachPaymentMethods: () => Effect.succeed({ detachedCount: 0 }),
     }),
-  );
+  ),
+  PublishDispatcher.toLayer(
+    Effect.succeed({
+      emitWebhook: () => Effect.succeed({ queued: true }),
+      enqueueLiveVerification: () => Effect.succeed({ queued: true }),
+    }),
+  ),
+  AdExecutor.toLayer(
+    Effect.succeed({
+      applyAndVerify: () =>
+        Effect.succeed({ liveVerifiedValue: "ok", previousValueSnapshot: "prev" }),
+      rollbackChange: () => Effect.succeed({ reverted: true }),
+    }),
+  ),
+);
 
-  it.effect(
-    "calls @peal-social/sdk for draft creation and ads proposals, and fails cleanly on missing flags",
+const HostedPeal = Layer.mergeAll(
+  Peal.layer(PealHandlers).pipe(Layer.provide(ExternalStubs)),
+  TestSessionLive,
+).pipe(Layer.provide(InMemory));
+
+const CliEnvironment = Layer.mergeAll(
+  FileSystem.layerNoop({}),
+  Path.layer,
+  Stdio.layerTest({}),
+  Layer.succeed(
+    Terminal.Terminal,
+    Terminal.make({
+      columns: Effect.succeed(120),
+      display: () => Effect.void,
+      readInput: Effect.die("unused"),
+      readLine: Effect.die("unused"),
+      rows: Effect.succeed(24),
+      size: Effect.die("unused"),
+    }),
+  ),
+  Layer.succeed(
+    ChildProcessSpawner.ChildProcessSpawner,
+    ChildProcessSpawner.make(() => Effect.die("unused")),
+  ),
+);
+
+const makeCliRunner = Effect.gen(function* () {
+  const server = yield* PealApi;
+  const handler = HttpEffect.toWebHandler(server.fetch);
+  const fetchFn = (input: string | URL | Request, init?: RequestInit) =>
+    handler(input instanceof Request ? new Request(input, init) : new Request(String(input), init));
+  const transport: typeof globalThis.fetch = Object.assign(fetchFn, {
+    preconnect: () => undefined,
+  });
+
+  return (cli: ReturnType<typeof makePealCli>, args: readonly string[]) =>
+    Effect.gen(function* () {
+      const stdout: string[] = [];
+      const stderr: string[] = [];
+      const customConsole: Console.Console = {
+        ...globalThis.console,
+        error: (...line: readonly unknown[]) => {
+          stderr.push(line.join(" "));
+        },
+        log: (...line: readonly unknown[]) => {
+          stdout.push(line.join(" "));
+        },
+      };
+
+      const cliLayers = Layer.mergeAll(
+        Domain.protocolHttp("http://peal.test/rpc").pipe(
+          Layer.provide(FetchHttpClient.layer),
+          Layer.provide(Layer.succeed(FetchHttpClient.Fetch, transport)),
+        ),
+        CliEnvironment,
+        Layer.succeed(Console.Console, customConsole),
+      );
+
+      const exit = yield* Command.runWith(cli, { version: "2.0.0" })(args).pipe(
+        Effect.provide(cliLayers),
+        Effect.exit,
+      );
+
+      let code = -1;
+      Runtime.defaultTeardown(exit, (exitCode) => {
+        code = exitCode;
+      });
+
+      return { code, stderr: stderr.join("\n"), stdout: stdout.join("\n") };
+    });
+});
+
+describe("@peal-social/cli (@alchemy.run/domain/Cli)", () => {
+  it.live(
+    "runs domain commands and views end-to-end against PealApi over Domain.protocolHttp",
     () =>
       Effect.gen(function* () {
-        const client = createPealClient({
-          apiKey: "peal_sk_cli_1",
-          baseUrl: "https://app.peal.example",
-          fetch: async (url) => {
-            if (url.endsWith("/posts")) {
-              return new Response(
-                JSON.stringify({
-                  liveVerification: "pending",
-                  postId: "post_cli_1",
-                  scheduledForIso: null,
-                  status: "draft",
-                  targetAccountIds: ["soc_li_1"],
-                  text: "Hello from CLI",
-                  workspaceId: "ws_1",
-                }),
-                { headers: { "content-type": "application/json" }, status: 201 },
-              );
-            }
+        const run = yield* makeCliRunner;
+        const personCli = makePealCli({ authorization: "Bearer cli_person_token" });
+        const ownerCli = makePealCli({ authorization: "Bearer cli_owner_token" });
+        const anonCli = makePealCli({});
 
-            return new Response(
-              JSON.stringify({
-                adAccountId: "ad_meta_1",
-                currentValue: "5000",
-                field: "daily_budget",
-                kind: "updateBudget",
-                liveVerifiedValue: null,
-                network: "meta",
-                proposalId: "prop_cli_1",
-                proposedValue: "7500",
-                rationale: "ROAS 3.5x",
-                status: "pendingApproval",
-                targetRef: "camp_1",
-              }),
-              { headers: { "content-type": "application/json" }, status: 201 },
-            );
-          },
-        });
+        const createdWs = yield* run(personCli, [
+          "create-workspace",
+          "--workspace-id",
+          wsId,
+          "--name",
+          "Northstar CLI",
+          "--slug",
+          "northstar-cli",
+          "--owner-id",
+          ownerId,
+          "--time-zone",
+          "America/New_York",
+        ]);
 
-        const createdOut = yield* runPealCli(
-          [
-            "posts",
-            "create",
-            "--workspace",
-            "ws_1",
-            "--text",
-            "Hello from CLI",
-            "--targets",
-            "soc_li_1",
-          ],
-          { baseUrl: "https://app.peal.example", client },
-        );
-        expect(createdOut).toContain("post_cli_1");
+        expect(createdWs.code).toBe(0);
+        expect(createdWs.stderr).toBe("");
+        const wsReceipt = Schema.decodeSync(ReceiptSchema)(createdWs.stdout);
+        expect(wsReceipt.stream).toBe(`Workspace/${wsId}`);
 
-        const proposedOut = yield* runPealCli(
-          [
-            "ads",
-            "propose",
-            "--workspace",
-            "ws_1",
-            "--account",
-            "ad_meta_1",
-            "--network",
-            "meta",
-            "--target",
-            "camp_1",
-            "--field",
-            "daily_budget",
-            "--current",
-            "5000",
-            "--proposed",
-            "7500",
-            "--budget-cents",
-            "7500",
-            "--rationale",
-            "ROAS 3.5x",
-          ],
-          { baseUrl: "https://app.peal.example", client },
-        );
-        expect(proposedOut).toContain("pendingApproval");
+        const members = yield* run(ownerCli, [
+          "workspace-members",
+          "get",
+          "--key",
+          wsId,
+          "--at-least",
+          JSON.stringify({ stream: wsReceipt.stream, version: wsReceipt.version }),
+        ]);
+        expect(members.code).toBe(0);
+        expect(members.stdout).toContain("Northstar CLI");
 
-        const missingFlagExit = yield* Effect.exit(
-          runPealCli(["posts", "create", "--workspace", "ws_1"], {
-            baseUrl: "https://app.peal.example",
-            client,
+        const createdPost = yield* run(ownerCli, [
+          "create-post",
+          "--json",
+          JSON.stringify({
+            idempotencyKey: "cli_post_1",
+            parts: [{ mediaIds: [], text: "Hello from @alchemy.run/domain/Cli!" }],
+            postId: "post_cli_1",
+            targets: [
+              {
+                platform: "linkedin",
+                socialAccountId: "soc_li_1",
+                targetId: "tgt_cli_1",
+              },
+            ],
+            workspaceId: wsId,
           }),
-        );
-        expect(Exit.isFailure(missingFlagExit)).toBe(true);
-      }),
+        ]);
+        expect(createdPost.code).toBe(0);
+        expect(createdPost.stdout).toContain("post_cli_1");
+
+        const unauth = yield* run(anonCli, ["workspace-members", "get", "--key", wsId]);
+        expect(unauth.code).toBe(1);
+        expect(unauth.stderr).toContain("NotSignedIn");
+      }).pipe(Effect.provide(HostedPeal), Effect.scoped),
   );
 });

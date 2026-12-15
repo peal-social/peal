@@ -9,20 +9,20 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) first for general contribution rules.
 A Bun workspace orchestrated by Vite+ (`vp`) and written in strict TypeScript
 with [Effect 4](https://effect.website) and Alchemy (`@alchemy.run/*`):
 
-| Package                                 | Role                                                                                                                                                 |
-| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`packages/shared`](../packages/shared) | Apache-2.0 shared branded IDs, 8-platform PostText/media rules, Ads schemas, flat USD pricing rate card, Standard Webhooks, and OpenAPI 3.1 contract |
-| [`packages/sdk`](../packages/sdk)       | Apache-2.0 zero-dependency generated TypeScript SDK (`@peal-social/sdk`)                                                                             |
-| [`packages/skills`](../packages/skills) | Apache-2.0 agent skill & plugin manifests (`@peal-social/skills`)                                                                                    |
-| [`packages/domain`](../packages/domain) | 7 lean `@alchemy.run/domain` models (`access`, `accounts`, `publishing`, `reviews`, `ads`, `analytics`, `billing`)                                   |
-| [`packages/server`](../packages/server) | Effect HTTP API, Effect Cluster, Drizzle (Effect), Better Auth, 8 social + 2 ads adapters, curated 24-tool Remote MCP, PostHog server capture        |
-| [`packages/ui`](../packages/ui)         | Split subpath exports: `./tokens`, `./marketing` (Astro), `./app` (Effect UI primitives + shadcn-style shell)                                        |
-| [`packages/app`](../packages/app)       | Effect UI webapp (Vite 8 + `@effect/ui-devtools` + `@alchemy.run/domain/EffectUI` persistence + PostHog)                                             |
-| [`packages/cli`](../packages/cli)       | Official CLI (`@peal-social/cli`)                                                                                                                    |
-| [`packages/emails`](../packages/emails) | Core transactional email templates                                                                                                                   |
-| [`packages/site`](../packages/site)     | Unified Astro 7 site (marketing, docs, blog, platform specs, OpenAPI reference)                                                                      |
-| [`packages/stacks`](../packages/stacks) | Alchemy Infrastructure-as-Effect stacks                                                                                                              |
-| [`packages/e2e`](../packages/e2e)       | Playwright, Chrome DevTools CLI, Effect UI DevTools MCP, and Tear suites                                                                             |
+| Package                                 | Role                                                                                                                                          |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`packages/shared`](../packages/shared) | Apache-2.0 shared branded IDs, 8-platform PostText/media rules, Ads schemas, flat USD pricing rate card, and Standard Webhooks                |
+| [`packages/skills`](../packages/skills) | Apache-2.0 agent skill & plugin manifests (`@peal-social/skills`)                                                                             |
+| [`fern`](../fern/sdk-config.yml)        | Fern SDK config (`org: peal`) generating external Apache-2.0 TypeScript & Python SDK repos from `@peal/domain` OpenAPI 3.1                    |
+| [`packages/domain`](../packages/domain) | 7 lean `@alchemy.run/domain` models (`access`, `accounts`, `publishing`, `reviews`, `ads`, `analytics`, `billing`)                            |
+| [`packages/server`](../packages/server) | Effect HTTP API, Effect Cluster, Drizzle (Effect), Better Auth, 8 social + 2 ads adapters, curated 24-tool Remote MCP, PostHog server capture |
+| [`packages/ui`](../packages/ui)         | Split subpath exports: `./tokens`, `./marketing` (Astro), `./app` (Effect UI primitives + shadcn-style shell)                                 |
+| [`packages/app`](../packages/app)       | Effect UI webapp (Vite 8 + `@effect/ui-devtools` + `@alchemy.run/domain/EffectUI` persistence + PostHog)                                      |
+| [`packages/cli`](../packages/cli)       | Official CLI (`@peal-social/cli`)                                                                                                             |
+| [`packages/emails`](../packages/emails) | Core transactional email templates                                                                                                            |
+| [`packages/site`](../packages/site)     | Unified Astro 7 site (marketing, docs, blog, platform specs, OpenAPI reference)                                                               |
+| [`packages/stacks`](../packages/stacks) | Alchemy Infrastructure-as-Effect stacks                                                                                                       |
+| [`packages/e2e`](../packages/e2e)       | Playwright, Chrome DevTools CLI, Effect UI DevTools MCP, and Tear suites                                                                      |
 
 Rules are enforced in [AGENTS.md](../AGENTS.md), [`oxlint.config.ts`](../oxlint.config.ts),
 [`oxfmt.config.ts`](../oxfmt.config.ts), and [`scripts/repo-invariants.test.ts`](../scripts/repo-invariants.test.ts).

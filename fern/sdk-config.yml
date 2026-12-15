@@ -1,0 +1,83 @@
+schemaVersion: sdk-config/v1
+sdkName: Peal
+sdkVersion: 0.1.0
+apiVersion: 2.0.0
+
+# Canonical OpenAPI 3.1.0 exported directly from `@peal/domain` (`DomainHttp.toHttpApi`)
+# via `bun run openapi:export`.
+source:
+  apiImportSettings:
+    discriminatedUnionV2: true
+    ignoreTags: true
+    idiomaticRequestNames: true
+    undiscriminatedUnionsWithLiterals: true
+  specs:
+    - id: peal
+      type: openapi
+      path: ./openapi/openapi.json
+
+api:
+  baseUrl: https://api.peal.social
+  auth:
+    schemes:
+      - id: bearerAuth
+        type: bearer
+        environmentVariable: PEAL_API_KEY
+        description: Workspace API key or OAuth 2.1 bearer token (`PEAL_API_KEY`).
+
+client:
+  retry:
+    maxAttempts: 2
+  timeoutMs: 60000
+  responseHeaders: true
+
+package:
+  description: Official Peal SDK for social media scheduling (8 networks) and Meta/Google Ads control plane.
+  authors:
+    - name: Peal Team
+      email: hello@peal.social
+
+# External SDK repositories provisioned via `@alchemy.run/github` in `packages/stacks`.
+# Run `fern generate --target typescript` and `fern generate --target python` explicitly
+# so non-SDK targets are never regenerated.
+targets:
+  - language: typescript
+    package:
+      packageName: "@peal-social/sdk"
+    generation:
+      naming:
+        clientName: PealClient
+      namespaceExportName: Peal
+      httpClient:
+        name: fetch
+      allowCustomFetcher: true
+      packageManager: pnpm
+      testFramework: vitest
+    output:
+      delivery: github
+      github:
+        repository: peal-social/peal-typescript-sdk
+        mode: pull-request
+      publish:
+        registry: npm
+        token: ${NPM_TOKEN}
+
+  - language: python
+    package:
+      packageName: peal-social
+    generation:
+      naming:
+        clientName: Peal
+      pydantic:
+        versionCompatibility: both
+      useTypedDictRequests: true
+      followRedirectsByDefault: true
+    output:
+      delivery: github
+      github:
+        repository: peal-social/peal-python-sdk
+        mode: pull-request
+      publish:
+        registry: pypi
+        username: ${PYPI_USERNAME}
+        password: ${PYPI_PASSWORD}

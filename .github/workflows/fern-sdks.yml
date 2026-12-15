@@ -1,0 +1,46 @@
+name: Generate Fern SDKs
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "packages/domain/**"
+      - "packages/shared/**"
+      - "fern/**"
+      - "scripts/export-openapi.ts"
+  workflow_dispatch:
+
+jobs:
+  generate-sdks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.5"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - run: bun install --frozen-lockfile
+
+      - name: Export canonical OpenAPI from @peal/domain
+        run: bun run openapi:export
+
+      - name: Verify exported OpenAPI has no drift
+        run: git diff --exit-code fern/openapi/openapi.json
+
+      - name: Validate Fern SDK definition
+        run: npx fern-api@5.250.0 check
+
+      - name: Generate TypeScript SDK (@peal-social/sdk)
+        env:
+          FERN_TOKEN: ${{ secrets.FERN_TOKEN }}
+        run: npx fern-api@5.250.0 generate --target typescript
+
+      - name: Generate Python SDK (peal-social)
+        env:
+          FERN_TOKEN: ${{ secrets.FERN_TOKEN }}
+        run: npx fern-api@5.250.0 generate --target python

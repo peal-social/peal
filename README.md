@@ -20,20 +20,20 @@
 
 Flattened 12-package Bun workspace orchestrated with Vite+ (`vp`), Effect 4, Alchemy (`@alchemy.run/*`), and distilled (`@distilled.cloud/*`):
 
-| Package                              | License                               | Purpose                                                                                                                    |
-| ------------------------------------ | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| [`packages/shared`](packages/shared) | [Apache-2.0](packages/shared/LICENSE) | Branded IDs, 8-platform PostText/media specs, Ads schemas, flat pricing rate card, Standard Webhooks, OpenAPI 3.1 contract |
-| [`packages/sdk`](packages/sdk)       | [Apache-2.0](packages/sdk/LICENSE)    | Official zero-dependency generated TypeScript SDK (`@peal-social/sdk`)                                                     |
-| [`packages/skills`](packages/skills) | [Apache-2.0](packages/skills/LICENSE) | Agent skill & plugin manifests (`@peal-social/skills`)                                                                     |
-| [`packages/domain`](packages/domain) | [AGPL-3.0-only](LICENSE)              | 7 lean `@alchemy.run/domain` models (`access`, `accounts`, `publishing`, `reviews`, `ads`, `analytics`, `billing`)         |
-| [`packages/server`](packages/server) | [AGPL-3.0-only](LICENSE)              | Effect HTTP API, Effect Cluster, Drizzle (Effect), Better Auth, 8 social + 2 ads adapters, Remote MCP, PostHog capture     |
-| [`packages/ui`](packages/ui)         | [AGPL-3.0-only](LICENSE)              | Shared tokens & brand mark (`./tokens`), Astro marketing blocks (`./marketing`), Effect UI primitives & shell (`./app`)    |
-| [`packages/app`](packages/app)       | [AGPL-3.0-only](LICENSE)              | Effect UI webapp built with Vite 8, `@effect/ui-devtools`, and PostHog                                                     |
-| [`packages/cli`](packages/cli)       | [AGPL-3.0-only](LICENSE)              | Official CLI (`@peal-social/cli`)                                                                                          |
-| [`packages/emails`](packages/emails) | [AGPL-3.0-only](LICENSE)              | Core transactional email templates                                                                                         |
-| [`packages/site`](packages/site)     | [AGPL-3.0-only](LICENSE)              | Unified Astro 7 marketing, docs, blog, platform specs, and OpenAPI reference                                               |
-| [`packages/stacks`](packages/stacks) | [AGPL-3.0-only](LICENSE)              | Alchemy Infrastructure-as-Effect deployment stacks                                                                         |
-| [`packages/e2e`](packages/e2e)       | [AGPL-3.0-only](LICENSE)              | Playwright, Chrome DevTools CLI, Effect UI DevTools MCP, and Tear suites                                                   |
+| Package                              | License                               | Purpose                                                                                                                                              |
+| ------------------------------------ | ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`packages/shared`](packages/shared) | [Apache-2.0](packages/shared/LICENSE) | Branded IDs, 8-platform PostText/media specs, Ads schemas, flat pricing rate card, Standard Webhooks                                                 |
+| [`packages/skills`](packages/skills) | [Apache-2.0](packages/skills/LICENSE) | Agent skill & plugin manifests (`@peal-social/skills`)                                                                                               |
+| [`fern`](fern/sdk-config.yml)        | Apache-2.0 SDK output                 | Fern SDK config (`org: peal`) generating external TypeScript (`@peal-social/sdk`) & Python (`peal-social`) SDK repos from `@peal/domain` OpenAPI 3.1 |
+| [`packages/domain`](packages/domain) | [AGPL-3.0-only](LICENSE)              | 7 lean `@alchemy.run/domain` models (`access`, `accounts`, `publishing`, `reviews`, `ads`, `analytics`, `billing`)                                   |
+| [`packages/server`](packages/server) | [AGPL-3.0-only](LICENSE)              | Effect HTTP API, Effect Cluster, Drizzle (Effect), Better Auth, 8 social + 2 ads adapters, Remote MCP, PostHog capture                               |
+| [`packages/ui`](packages/ui)         | [AGPL-3.0-only](LICENSE)              | Shared tokens & brand mark (`./tokens`), Astro marketing blocks (`./marketing`), Effect UI primitives & shell (`./app`)                              |
+| [`packages/app`](packages/app)       | [AGPL-3.0-only](LICENSE)              | Effect UI webapp built with Vite 8, `@effect/ui-devtools`, and PostHog                                                                               |
+| [`packages/cli`](packages/cli)       | [AGPL-3.0-only](LICENSE)              | Official CLI (`@peal-social/cli`)                                                                                                                    |
+| [`packages/emails`](packages/emails) | [AGPL-3.0-only](LICENSE)              | Core transactional email templates                                                                                                                   |
+| [`packages/site`](packages/site)     | [AGPL-3.0-only](LICENSE)              | Unified Astro 7 marketing, docs, blog, platform specs, and OpenAPI reference                                                                         |
+| [`packages/stacks`](packages/stacks) | [AGPL-3.0-only](LICENSE)              | Alchemy Infrastructure-as-Effect deployment stacks                                                                                                   |
+| [`packages/e2e`](packages/e2e)       | [AGPL-3.0-only](LICENSE)              | Playwright, Chrome DevTools CLI, Effect UI DevTools MCP, and Tear suites                                                                             |
 
 ## Quick Verification
 
@@ -49,4 +49,4 @@ See [`.github/CONTRIBUTING.md`](.github/CONTRIBUTING.md), [`.github/DEVELOPMENT.
 
 ## Licensing
 
-Peal is licensed under [`AGPL-3.0-only`](LICENSE) (see [`NOTICE`](NOTICE)), except for the three integration packages — [`packages/shared`](packages/shared), [`packages/sdk`](packages/sdk), and [`packages/skills`](packages/skills) — which are licensed under `Apache-2.0` and never depend on any `AGPL-3.0-only` package.
+Peal is licensed under [`AGPL-3.0-only`](LICENSE) (see [`NOTICE`](NOTICE)), except for the in-repo integration packages — [`packages/shared`](packages/shared) and [`packages/skills`](packages/skills) — and the external Fern-generated TypeScript and Python SDK repositories (`peal-social/peal-typescript-sdk`, `peal-social/peal-python-sdk`), which are licensed under `Apache-2.0` and never depend on any `AGPL-3.0-only` package.

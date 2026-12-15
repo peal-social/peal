@@ -1,7 +1,7 @@
 {
   "name": "@peal-social/cli",
   "version": "2.0.0-alpha.0",
-  "description": "Official CLI for Peal's social media scheduling and Meta/Google Ads control plane.",
+  "description": "Official CLI for Peal's social media scheduling and Meta/Google Ads control plane, generated from @peal/domain via @alchemy.run/domain/Cli.",
   "homepage": "https://peal.social/docs/cli/",
   "bugs": "https://github.com/peal-social/peal/issues",
   "license": "AGPL-3.0-only",
@@ -24,7 +24,9 @@
     "test": "bun test --preload ../../scripts/test-preload.ts"
   },
   "dependencies": {
-    "@peal-social/sdk": "workspace:*",
+    "@alchemy.run/domain": "2.0.0-beta.88",
+    "@effect/platform-bun": "4.2.0",
+    "@peal/domain": "workspace:*",
     "@peal/shared": "workspace:*",
     "effect": "4.2.0"
   },

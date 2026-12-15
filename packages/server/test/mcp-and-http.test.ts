@@ -1,27 +1,17 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "@effect/vitest";
-import { createPealClient } from "@peal-social/sdk";
-import {
-  AccessApi,
-  AdsApi,
-  ApproveAdChange,
-  ConfigureAdAccountWrites,
-  ConnectAdAccount,
-  CreateWorkspace,
-} from "@peal/domain";
-import { PEAL_MCP_TOOL_CATALOG } from "@peal/shared/Api";
-import { AdAccountId, AdChangeProposalId, ApiKeyId, UserId, WorkspaceId } from "@peal/shared/Ids";
-import { TimeZone } from "@peal/shared/TimeZone";
+import { buildPealOpenApiDocument, pealMcpExpose } from "@peal/domain";
+import { ApiKeyId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import * as Effect from "effect/Effect";
-import * as Headers from "effect/http/Headers";
+import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
-import * as ManagedRuntime from "effect/ManagedRuntime";
+import * as Schema from "effect/Schema";
 import { AuthService, AuthServiceMemory, SessionLive } from "../src/auth/AuthService.ts";
 import { makePaymentProviderMemory } from "../src/billing/StripePaymentProvider.ts";
 import { ServerConfigTest } from "../src/config/ServerConfig.ts";
-import { handlePealHttpRequest } from "../src/http/PealHttpServer.ts";
+import { PealServerRoutes } from "../src/http/PealHttpServer.ts";
 import { MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
-import { handlePealMcpRequest } from "../src/mcp/PealMcpServer.ts";
-import { MediaStorageMemory } from "../src/media/MediaStorage.ts";
 import {
   makeAdExecutorMemory,
   makePealRuntimeInMemory,
@@ -29,303 +19,358 @@ import {
 } from "../src/runtime/PealRuntime.ts";
 import { ErasureNotifierLive, PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
 
-describe("Phase 5 — 24-tool Remote MCP, OAuth 2.1 metadata, and OpenAPI HTTP/SDK integration", () => {
-  it.effect(
-    "exposes the exact 24 curated MCP tools, enforces write vs publish and ads:propose vs human-approval gates, and serves the SDK end to end",
-    () => {
-      const paymentsMem = makePaymentProviderMemory();
-      const publishMem = makePublishDispatcherMemory();
-      const adExecMem = makeAdExecutorMemory();
-      const runtime = makePealRuntimeInMemory({ manual: true });
+const wsId = WorkspaceId.make("ws_http_mcp_1");
+const ownerId = UserId.make("usr_http_owner");
+const agentId = UserId.make("usr_mcp_agent");
 
-      const infra = Layer.mergeAll(
-        AuthServiceMemory,
-        MailerMemory,
-        MediaStorageMemory,
-        PostHogServiceMemory,
-        ServerConfigTest(),
-      );
+const HealthSchema = Schema.Struct({
+  ok: Schema.Boolean,
+  posthogSessionId: Schema.optional(Schema.String),
+});
 
-      const externals = Layer.mergeAll(
-        SessionLive,
-        ErasureNotifierLive,
-        ReconnectAlertsLive,
-        paymentsMem.layer,
-        publishMem.layer,
-        adExecMem.layer,
-      ).pipe(Layer.provide(infra));
+const OAuthMetaSchema = Schema.Struct({
+  resource: Schema.String,
+  scopes_supported: Schema.Array(Schema.String),
+});
 
-      const fullLayer = Layer.mergeAll(infra, runtime.layer.pipe(Layer.provide(externals)));
+const CommandReceiptSchema = Schema.Struct({
+  stream: Schema.String,
+  version: Schema.Finite,
+});
 
-      return Effect.gen(function* () {
-        const auth = yield* AuthService;
-        const access = yield* AccessApi.Client;
-        const ads = yield* AdsApi.Client;
+const WorkspacePostsViewSchema = Schema.Struct({
+  posts: Schema.Record(
+    Schema.String,
+    Schema.Struct({
+      previewText: Schema.String,
+      status: Schema.String,
+    }),
+  ),
+});
 
-        const wsId = WorkspaceId.make("ws_mcp_1");
-        const ownerId = UserId.make("usr_mcp_owner");
-        const adAccId = AdAccountId.make("ad_meta_mcp");
+const McpListToolsResponseSchema = Schema.fromJsonString(
+  Schema.Struct({
+    result: Schema.Struct({
+      tools: Schema.Array(Schema.Struct({ name: Schema.String })),
+    }),
+  }),
+);
 
-        // Setup human owner, draft-only MCP token (workspace:write + ads:propose), and publisher API key
-        yield* auth.registerSession({
-          secondFactor: true,
-          token: "human_person",
-          userId: ownerId,
+const McpCallToolResponseSchema = Schema.fromJsonString(
+  Schema.Struct({
+    result: Schema.Struct({
+      content: Schema.Array(Schema.Struct({ text: Schema.optional(Schema.String) })),
+      isError: Schema.Boolean,
+      structuredContent: Schema.optional(Schema.Unknown),
+    }),
+  }),
+);
+
+const makeServerLayer = () => {
+  const payments = makePaymentProviderMemory();
+  const dispatcher = makePublishDispatcherMemory();
+  const executor = makeAdExecutorMemory();
+  const runtime = makePealRuntimeInMemory();
+
+  const infra = Layer.mergeAll(
+    AuthServiceMemory,
+    MailerMemory,
+    PostHogServiceMemory,
+    ServerConfigTest({ apiUrl: "https://api.peal.example", appUrl: "https://app.peal.example" }),
+  );
+
+  const externals = Layer.mergeAll(
+    SessionLive,
+    ErasureNotifierLive,
+    ReconnectAlertsLive,
+    payments.layer,
+    dispatcher.layer,
+    executor.layer,
+  ).pipe(Layer.provide(infra));
+
+  const runtimeWithAuth = Layer.mergeAll(
+    infra,
+    externals,
+    runtime.layer.pipe(Layer.provide(externals)),
+  );
+
+  const seedTokens = Layer.effectDiscard(
+    Effect.gen(function* () {
+      const auth = yield* AuthService;
+      yield* auth.registerSession({
+        secondFactor: true,
+        token: "person_token",
+        userId: ownerId,
+      });
+      yield* auth.registerSession({
+        role: "owner",
+        secondFactor: true,
+        token: "owner_token",
+        userId: ownerId,
+        workspaceId: wsId,
+      });
+      yield* auth.registerApiKey({
+        apiKeyId: ApiKeyId.make("key_mcp_agent"),
+        revoked: false,
+        role: "editor",
+        scopes: ["workspace:read", "workspace:write", "ads:read", "ads:propose"],
+        secret: "agent_token",
+        userId: agentId,
+        workspaceId: wsId,
+      });
+    }),
+  ).pipe(Layer.provide(runtimeWithAuth));
+
+  return Layer.mergeAll(PealServerRoutes, seedTokens).pipe(Layer.provide(runtimeWithAuth));
+};
+
+describe("Unified @alchemy.run/domain HTTP API, OpenAPI, Fern Export, and MCP Server", () => {
+  it.live(
+    "serves /healthz, RFC 9728 OAuth metadata, /openapi.json in sync with fern/openapi/openapi.json, and /v1 endpoints",
+    () =>
+      Effect.gen(function* () {
+        const { dispose, handler } = HttpRouter.toWebHandler(makeServerLayer(), {
+          disableLogger: true,
         });
-        yield* auth.registerSession({
-          role: "owner",
-          secondFactor: true,
-          token: "human_owner",
-          userId: ownerId,
-          workspaceId: wsId,
-        });
-        yield* auth.registerMcpToken({
-          clientId: "claude-code",
-          revoked: false,
-          role: "editor",
-          scopes: ["workspace:read", "workspace:write", "ads:read", "ads:propose"],
-          token: "peal_mcp_agent_token",
-          userId: ownerId,
-          workspaceId: wsId,
-        });
-        yield* auth.registerApiKey({
-          apiKeyId: ApiKeyId.make("key_pub"),
-          revoked: false,
-          role: "owner",
-          scopes: ["workspace:read", "workspace:write", "workspace:publish", "ads:read"],
-          secret: "peal_sk_publisher",
-          userId: ownerId,
-          workspaceId: wsId,
-        });
+        yield* Effect.addFinalizer(() => Effect.promise(dispose));
 
-        const personHeaders = Headers.fromInput({ authorization: "Bearer human_person" });
-        const ownerHeaders = Headers.fromInput({ authorization: "Bearer human_owner" });
-        const mcpHeaders = Headers.fromInput({ authorization: "Bearer peal_mcp_agent_token" });
-        const pubHeaders = Headers.fromInput({ authorization: "Bearer peal_sk_publisher" });
-
-        // Bootstrap workspace & ad account as human owner
-        yield* access.CreateWorkspace(
-          new CreateWorkspace({
-            name: "Northwind MCP",
-            ownerId,
-            slug: "northwind-mcp",
-            timeZone: TimeZone.make("America/New_York"),
-            workspaceId: wsId,
-          }),
-          { headers: personHeaders },
+        const healthRes = yield* Effect.promise(() =>
+          handler(
+            new Request("https://api.peal.example/healthz", {
+              headers: { "x-posthog-session-id": "ph_sess_99" },
+            }),
+          ),
         );
-        yield* ads.ConnectAdAccount(
-          new ConnectAdAccount({
-            adAccountId: adAccId,
-            defaultAttributionWindow: "1d_view_7d_click",
-            displayName: "Northwind Meta Ads",
-            externalAccountId: "act_99001",
-            network: "meta",
-            vaultRef: "vault/meta/mcp",
-            workspaceId: wsId,
-          }),
-          { headers: ownerHeaders },
+        expect(healthRes.status).toBe(200);
+        const healthRaw = yield* Effect.promise(() => healthRes.json());
+        const healthJson = Schema.decodeUnknownSync(HealthSchema)(healthRaw);
+        expect(healthJson.ok).toBe(true);
+        expect(healthJson.posthogSessionId).toBe("ph_sess_99");
+
+        const oauthRes = yield* Effect.promise(() =>
+          handler(new Request("https://api.peal.example/.well-known/oauth-protected-resource")),
         );
-        yield* ads.ConfigureAdAccountWrites(
-          new ConfigureAdAccountWrites({
-            adAccountId: adAccId,
-            dailyBudgetCapCents: 15_000,
-            enableWrites: true,
-            monthlySpendCeilingCents: 200_000,
-            workspaceId: wsId,
-          }),
-          { headers: ownerHeaders },
-        );
-        yield* runtime.control.drain;
+        expect(oauthRes.status).toBe(200);
+        const oauthRaw = yield* Effect.promise(() => oauthRes.json());
+        const oauthJson = Schema.decodeUnknownSync(OAuthMetaSchema)(oauthRaw);
+        expect(oauthJson.resource).toBe("https://api.peal.example/api/mcp");
+        expect(oauthJson.scopes_supported).toContain("ads:propose");
 
-        // 1. Verify exact 24 MCP tools list (18 social + 6 ads, zero direct approve_ad_change tool!)
-        const listRes = yield* handlePealMcpRequest(mcpHeaders, {
-          id: 1,
-          jsonrpc: "2.0",
-          method: "tools/list",
-        });
-        const listedNames = (listRes.result?.tools ?? []).map((t) => t.name);
-        expect(listedNames.length).toBe(24);
-        expect(listedNames).toEqual(PEAL_MCP_TOOL_CATALOG.map((t) => t.name));
-        expect(listedNames).not.toContain("approve_ad_change");
-
-        // 2. Agent drafts post -> submits for review -> creates zero-login review link
-        const draftRes = yield* handlePealMcpRequest(mcpHeaders, {
-          id: 2,
-          jsonrpc: "2.0",
-          method: "tools/call",
-          params: {
-            arguments: {
-              postId: "post_mcp_1",
-              text: "Shipping Peal V2 with 24 focused MCP tools.",
-              workspaceId: wsId,
-            },
-            name: "create_post",
-          },
-        });
-        expect(draftRes.result?.isError).toBeUndefined();
-        expect(draftRes.result?.content?.[0]?.text).toContain("post_mcp_1");
-
-        const reviewRes = yield* handlePealMcpRequest(mcpHeaders, {
-          id: 3,
-          jsonrpc: "2.0",
-          method: "tools/call",
-          params: {
-            arguments: { postId: "post_mcp_1", workspaceId: wsId },
-            name: "submit_for_review",
-          },
-        });
-        expect(reviewRes.result?.content?.[0]?.text).toContain("inReview");
-
-        const batchRes = yield* handlePealMcpRequest(mcpHeaders, {
-          id: 4,
-          jsonrpc: "2.0",
-          method: "tools/call",
-          params: {
-            arguments: {
-              batchId: "rev_mcp_1",
-              postIds: ["post_mcp_1"],
-              title: "Week of Dec 16",
-              workspaceId: wsId,
-            },
-            name: "create_review_batch_link",
-          },
-        });
-        expect(batchRes.result?.content?.[0]?.text).toContain("/review/rev_mcp_1");
-
-        // 3. Scope safety: `workspace:write`-only agent CANNOT publish (`schedule_post` blocked!)
-        const blockedSchedule = yield* handlePealMcpRequest(mcpHeaders, {
-          id: 5,
-          jsonrpc: "2.0",
-          method: "tools/call",
-          params: {
-            arguments: {
-              postId: "post_mcp_1",
-              scheduledForIso: "2026-12-20T15:00:00.000Z",
-              workspaceId: wsId,
-            },
-            name: "schedule_post",
-          },
-        });
-        expect(blockedSchedule.error?.code).toBe(-32003);
-        expect(blockedSchedule.error?.message).toContain("workspace:publish");
-
-        // Token WITH `workspace:publish` succeeds
-        const allowedSchedule = yield* handlePealMcpRequest(pubHeaders, {
-          id: 6,
-          jsonrpc: "2.0",
-          method: "tools/call",
-          params: {
-            arguments: {
-              postId: "post_mcp_1",
-              scheduledForIso: "2026-12-20T15:00:00.000Z",
-              workspaceId: wsId,
-            },
-            name: "schedule_post",
-          },
-        });
-        expect(allowedSchedule.result?.content?.[0]?.text).toContain("scheduled");
-
-        // 4. Ads safety loop: MCP `ads:propose` writes Change Sheet proposal (never spends directly)
-        const proposeRes = yield* handlePealMcpRequest(mcpHeaders, {
-          id: 7,
-          jsonrpc: "2.0",
-          method: "tools/call",
-          params: {
-            arguments: {
-              adAccountId: adAccId,
-              currentValue: "5000",
-              field: "daily_budget",
-              network: "meta",
-              proposalId: "prop_mcp_1",
-              proposedDailyBudgetCents: 7500,
-              proposedValue: "7500",
-              rationale: "7-day ROAS at 3.8x",
-              targetRef: "camp_meta_1",
-              workspaceId: wsId,
-            },
-            name: "propose_ad_change",
-          },
-        });
-        expect(proposeRes.result?.content?.[0]?.text).toContain("pendingApproval");
-        expect(proposeRes.result?.content?.[0]?.text).toContain("requiresHumanOwnerApproval");
-        yield* runtime.control.drain;
-
-        // Nothing executed on Meta until human owner approves!
-        expect((yield* adExecMem.getExecutions()).length).toBe(0);
-
-        // Attempting to call non-existent approve tool via MCP fails closed
-        const blockedApprove = yield* handlePealMcpRequest(mcpHeaders, {
-          id: 8,
-          jsonrpc: "2.0",
-          method: "tools/call",
-          params: {
-            arguments: { proposalId: "prop_mcp_1", workspaceId: wsId },
-            name: "approve_ad_change",
-          },
-        });
-        expect(blockedApprove.error?.code).toBe(-32602);
-
-        // Human owner approves Change Sheet -> AdExecutor runs & verifies!
-        yield* ads.ApproveAdChange(
-          new ApproveAdChange({
-            accountStatus: "writesApproved",
-            ceiling: {
-              currency: "USD",
-              dailyBudgetCapCents: 15_000,
-              monthlySpendCeilingCents: 200_000,
-            },
-            currentMonthSpendCents: 20_000,
-            proposalId: AdChangeProposalId.make("prop_mcp_1"),
-            remainingDaysInMonth: 10,
-            workspaceId: wsId,
-          }),
-          { headers: ownerHeaders },
-        );
-        yield* runtime.control.drain;
-        expect((yield* adExecMem.getExecutions()).length).toBe(1);
-
-        // 5. Verify HTTP surface (`/openapi.json`, `/.well-known/oauth-protected-resource`) & `@peal-social/sdk` client
-        const openApiRes = yield* handlePealHttpRequest(
-          new Request("https://api.peal.example/openapi.json"),
+        // /openapi.json matches buildPealOpenApiDocument(), and fern/openapi/openapi.json carries every route path
+        const openApiRes = yield* Effect.promise(() =>
+          handler(new Request("https://api.peal.example/openapi.json")),
         );
         expect(openApiRes.status).toBe(200);
-        const openApiText = yield* Effect.promise(() => openApiRes.text());
-        expect(openApiText).toContain("Peal V2 API");
+        const servedSpec = yield* Effect.promise(() => openApiRes.json());
+        expect(servedSpec).toEqual(buildPealOpenApiDocument());
 
-        const oauthMetaRes = yield* handlePealHttpRequest(
-          new Request("https://api.peal.example/.well-known/oauth-protected-resource"),
+        const fernSpecPath = path.resolve(
+          import.meta.dirname,
+          "../../../fern/openapi/openapi.json",
         );
-        expect(oauthMetaRes.status).toBe(200);
-        const oauthMetaText = yield* Effect.promise(() => oauthMetaRes.text());
-        expect(oauthMetaText).toContain("/api/mcp");
+        const fernSpecRaw = readFileSync(fernSpecPath, "utf-8");
+        expect(fernSpecRaw).toContain('"x-fern-sdk-group-name": "posts"');
+        expect(fernSpecRaw).toContain('"x-fern-sdk-method-name": "proposeChange"');
 
-        // Drive the zero-dep `@peal-social/sdk` directly against `handlePealHttpRequest`
-        const managed = ManagedRuntime.make(fullLayer);
-        const sdkClient = createPealClient({
-          apiKey: "peal_sk_publisher",
-          baseUrl: "https://api.peal.example",
-          fetch: async (url, init) => {
-            const req = new Request(url, init);
+        // DomainHttp.toHttpApi command + read-your-writes view round-trip
+        const wsRes = yield* Effect.promise(() =>
+          handler(
+            new Request("https://api.peal.example/v1/CreateWorkspace", {
+              body: JSON.stringify({
+                input: {
+                  name: "Northstar HTTP",
+                  ownerId,
+                  slug: "northstar-http",
+                  timeZone: "America/New_York",
+                  workspaceId: wsId,
+                },
+              }),
+              headers: {
+                authorization: "Bearer person_token",
+                "content-type": "application/json",
+              },
+              method: "POST",
+            }),
+          ),
+        );
+        expect(wsRes.status).toBe(200);
+        const wsRaw = yield* Effect.promise(() => wsRes.json());
+        const wsReceipt = Schema.decodeUnknownSync(CommandReceiptSchema)(wsRaw);
+        expect(wsReceipt.stream).toBe(`Workspace/${wsId}`);
 
-            return await managed.runPromise(handlePealHttpRequest(req));
-          },
+        const postRes = yield* Effect.promise(() =>
+          handler(
+            new Request("https://api.peal.example/v1/CreatePost", {
+              body: JSON.stringify({
+                input: {
+                  idempotencyKey: "http_post_1",
+                  parts: [{ mediaIds: [], text: "Published via @alchemy.run/domain/Http!" }],
+                  postId: "post_http_1",
+                  targets: [
+                    {
+                      platform: "linkedin",
+                      socialAccountId: "soc_li_1",
+                      targetId: "tgt_http_1",
+                    },
+                  ],
+                  workspaceId: wsId,
+                },
+              }),
+              headers: {
+                authorization: "Bearer owner_token",
+                "content-type": "application/json",
+              },
+              method: "POST",
+            }),
+          ),
+        );
+        expect(postRes.status).toBe(200);
+        const postRaw = yield* Effect.promise(() => postRes.json());
+        const postReceipt = Schema.decodeUnknownSync(CommandReceiptSchema)(postRaw);
+
+        const viewRes = yield* Effect.promise(() =>
+          handler(
+            new Request(
+              `https://api.peal.example/v1/WorkspacePosts/${wsId}?stream=${encodeURIComponent(postReceipt.stream)}&version=${String(postReceipt.version)}`,
+              {
+                headers: { authorization: "Bearer owner_token" },
+              },
+            ),
+          ),
+        );
+        expect(viewRes.status).toBe(200);
+        expect(viewRes.headers.get("cache-control")).toBe("private, no-store");
+        const viewRaw = yield* Effect.promise(() => viewRes.json());
+        const postsView = Schema.decodeUnknownSync(WorkspacePostsViewSchema)(viewRaw);
+        expect(postsView.posts["post_http_1"]?.status).toBe("draft");
+      }).pipe(Effect.scoped),
+  );
+
+  it.live(
+    "serves Streamable HTTP MCP via @alchemy.run/domain/Ai with human-only ad approvals structurally omitted",
+    () =>
+      Effect.gen(function* () {
+        const { dispose, handler } = HttpRouter.toWebHandler(makeServerLayer(), {
+          disableLogger: true,
         });
+        yield* Effect.addFinalizer(() => Effect.promise(dispose));
 
-        const sdkPlatforms = yield* Effect.promise(() => sdkClient.system.listPlatforms());
-        expect(sdkPlatforms.platforms.length).toBe(8);
-        expect(sdkPlatforms.adsNetworks).toEqual(["meta", "google"]);
+        let sessionId: string | undefined;
 
-        const sdkValidated = yield* Effect.promise(() =>
-          sdkClient.posts.validate(wsId, {
-            platform: "x",
-            text: "Check https://peal.social",
+        const sendMcp = (bodyJson: string, extraHeaders?: Readonly<Record<string, string>>) =>
+          Effect.gen(function* () {
+            const response = yield* Effect.promise(() =>
+              handler(
+                new Request("https://api.peal.example/api/mcp", {
+                  body: bodyJson,
+                  headers: {
+                    accept: "application/json, text/event-stream",
+                    "content-type": "application/json",
+                    "mcp-protocol-version": "2025-11-25",
+                    ...(sessionId !== undefined ? { "mcp-session-id": sessionId } : {}),
+                    ...extraHeaders,
+                  },
+                  method: "POST",
+                }),
+              ),
+            );
+            sessionId ??= response.headers.get("mcp-session-id") ?? undefined;
+
+            return yield* Effect.promise(() => response.text());
+          });
+
+        yield* sendMcp(
+          JSON.stringify({
+            id: 1,
+            jsonrpc: "2.0",
+            method: "initialize",
+            params: {
+              capabilities: {},
+              clientInfo: { name: "peal-test", version: "2.0.0" },
+              protocolVersion: "2025-11-25",
+            },
           }),
         );
-        expect(sdkValidated.linkCount).toBe(1);
-        expect(sdkValidated.warnings[0]).toContain("$0.20");
-        yield* Effect.promise(() => managed.dispose());
-      }).pipe(Effect.provide(fullLayer));
-    },
+        yield* sendMcp(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }));
+
+        const listedRaw = yield* sendMcp(
+          JSON.stringify({ id: 2, jsonrpc: "2.0", method: "tools/list", params: {} }),
+        );
+        const listed = Schema.decodeSync(McpListToolsResponseSchema)(listedRaw);
+        const names = listed.result.tools.map((tool) => tool.name);
+
+        expect(names.length).toBe(pealMcpExpose.length);
+        expect(names).toContain("Peal_CreatePost_send");
+        expect(names).toContain("Peal_ProposeAdChange_send");
+        expect(names).toContain("Peal_WorkspacePosts_get");
+        expect(names).toContain("Peal_WorkspaceAds_get");
+
+        expect(names).not.toContain("Peal_ApproveAdChange_send");
+        expect(names).not.toContain("Peal_RejectAdChange_send");
+        expect(names).not.toContain("Peal_RollbackAdChange_send");
+        expect(names).not.toContain("Peal_ConfigureAdAccountWrites_send");
+        expect(names).not.toContain("Peal_EraseWorkspace_send");
+        expect(names).not.toContain("Peal_CancelSubscription_send");
+
+        const createdRaw = yield* sendMcp(
+          JSON.stringify({
+            id: 3,
+            jsonrpc: "2.0",
+            method: "tools/call",
+            params: {
+              arguments: {
+                input: {
+                  idempotencyKey: "mcp_post_1",
+                  parts: [{ mediaIds: [], text: "Drafted by Claude over @alchemy.run/domain/Ai!" }],
+                  postId: "post_mcp_1",
+                  targets: [
+                    {
+                      platform: "bluesky",
+                      socialAccountId: "soc_bsky_1",
+                      targetId: "tgt_mcp_1",
+                    },
+                  ],
+                  workspaceId: wsId,
+                },
+              },
+              name: "Peal_CreatePost_send",
+            },
+          }),
+          { authorization: "Bearer agent_token" },
+        );
+        const created = Schema.decodeSync(McpCallToolResponseSchema)(createdRaw);
+        expect(created.result.isError).toBe(false);
+
+        const readBackRaw = yield* sendMcp(
+          JSON.stringify({
+            id: 4,
+            jsonrpc: "2.0",
+            method: "tools/call",
+            params: {
+              arguments: { key: wsId },
+              name: "Peal_WorkspacePosts_get",
+            },
+          }),
+          { authorization: "Bearer agent_token" },
+        );
+        const readBack = Schema.decodeSync(McpCallToolResponseSchema)(readBackRaw);
+        expect(readBack.result.isError).toBe(false);
+        expect(JSON.stringify(readBack.result.structuredContent)).toContain("post_mcp_1");
+
+        const anonRaw = yield* sendMcp(
+          JSON.stringify({
+            id: 5,
+            jsonrpc: "2.0",
+            method: "tools/call",
+            params: {
+              arguments: { key: wsId },
+              name: "Peal_WorkspacePosts_get",
+            },
+          }),
+        );
+        const anon = Schema.decodeSync(McpCallToolResponseSchema)(anonRaw);
+        expect(anon.result.isError).toBe(true);
+        expect(JSON.stringify(anon.result.content)).toContain("NotSignedIn");
+      }).pipe(Effect.scoped),
   );
 });

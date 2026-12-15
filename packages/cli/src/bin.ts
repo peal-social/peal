@@ -1,29 +1,24 @@
+import * as Domain from "@alchemy.run/domain";
+import { BunRuntime, BunServices } from "@effect/platform-bun";
+import * as Command from "effect/cli/Command";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
-import * as Option from "effect/Option";
-import * as Redacted from "effect/Redacted";
-import { runPealCli } from "./cli.ts";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as Layer from "effect/Layer";
+import { pealCli } from "./cli.ts";
 
-const program = Effect.gen(function* () {
-  const baseUrl = yield* Config.String("PEAL_API_URL").pipe(
+const run = Effect.gen(function* () {
+  const apiUrl = yield* Config.String("PEAL_API_URL").pipe(
     Config.withDefault("https://app.peal.social"),
   );
-  const apiKeyOpt = yield* Config.option(Config.Redacted("PEAL_API_KEY"));
-  const apiKey = Option.isSome(apiKeyOpt) ? Redacted.value(apiKeyOpt.value) : undefined;
-  const argv = Bun.argv.slice(2);
-  const output = yield* runPealCli(argv, {
-    ...(apiKey !== undefined ? { apiKey } : {}),
-    baseUrl,
-  });
+  const rpcUrl = `${apiUrl.replace(/\/+$/u, "")}/rpc`;
 
-  yield* Effect.promise(async () => {
-    await Bun.write(Bun.stdout, `${output}\n`);
-  });
+  yield* Command.run(pealCli, { version: "2.0.0" }).pipe(
+    Effect.provide([
+      Domain.protocolHttp(rpcUrl).pipe(Layer.provide(FetchHttpClient.layer)),
+      BunServices.layer,
+    ]),
+  );
 });
 
-const exit = await Effect.runPromiseExit(program);
-if (Exit.isFailure(exit)) {
-  await Bun.write(Bun.stderr, `${String(exit.cause)}\n`);
-  process.exitCode = 1;
-}
+BunRuntime.runMain(run);

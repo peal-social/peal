@@ -2,29 +2,11 @@ import * as Domain from "@alchemy.run/domain";
 import * as DomainCluster from "@alchemy.run/domain/EffectCluster";
 import * as DomainInMemory from "@alchemy.run/domain/InMemory";
 import {
-  Access,
-  AccessApi,
-  AccessHandlers,
-  Accounts,
-  AccountsApi,
-  AccountsHandlers,
   AdExecutor,
-  Ads,
-  AdsApi,
-  AdsHandlers,
-  Analytics,
-  AnalyticsApi,
-  AnalyticsHandlers,
-  Billing,
-  BillingApi,
-  BillingHandlers,
+  Peal,
+  PealApi,
+  PealHandlers,
   PublishDispatcher,
-  Publishing,
-  PublishingApi,
-  PublishingHandlers,
-  Reviews,
-  ReviewsApi,
-  ReviewsHandlers,
   domainModels,
 } from "@peal/domain";
 import * as Clock from "effect/Clock";
@@ -43,7 +25,7 @@ export interface RecordedPublishDispatch {
 }
 
 /**
- * Default in-memory `PublishDispatcher` ExternalSystem layer (upgraded by Phase 4 adapters & webhook worker).
+ * Default in-memory `PublishDispatcher` ExternalSystem layer for tests and local dev.
  */
 export const makePublishDispatcherMemory = () => {
   const dispatchesRef = Ref.makeUnsafe<readonly RecordedPublishDispatch[]>([]);
@@ -91,7 +73,7 @@ export interface RecordedAdExecution {
 }
 
 /**
- * Default in-memory `AdExecutor` ExternalSystem layer (upgraded by Phase 4 Meta & Google Ads adapters).
+ * Default in-memory `AdExecutor` ExternalSystem layer for tests and local dev.
  */
 export const makeAdExecutorMemory = () => {
   const executionsRef = Ref.makeUnsafe<readonly RecordedAdExecution[]>([]);
@@ -137,23 +119,17 @@ export const makeAdExecutorMemory = () => {
 };
 
 /**
- * Builds all 7 Peal V2 domain API clients (`AccessApi.Client` .. `AnalyticsApi.Client`)
- * over a single shared `@alchemy.run/domain` `Platform`.
- *
- * Each model gets its own isolated `Model.Internals` fed directly into its matching `Api.layerClientInProcess`,
- * so all 7 bounded contexts coexist cleanly in one process without colliding on `Model.Internals`.
+ * Unified hosted `Peal` domain model layer + in-process `PealApi.Client`.
+ * Keeps `Model.Internals` in context via `provideMerge` so `toHttpApi`, `toMcp`,
+ * RPC HTTP (`/rpc`), and direct `PealApi.Client` calls all share ONE hosted model instance.
  */
-export const PealDomainLayer = Layer.mergeAll(
-  AccessApi.layerClientInProcess.pipe(Layer.provide(Access.layer(AccessHandlers))),
-  AccountsApi.layerClientInProcess.pipe(Layer.provide(Accounts.layer(AccountsHandlers))),
-  BillingApi.layerClientInProcess.pipe(Layer.provide(Billing.layer(BillingHandlers))),
-  PublishingApi.layerClientInProcess.pipe(Layer.provide(Publishing.layer(PublishingHandlers))),
-  ReviewsApi.layerClientInProcess.pipe(Layer.provide(Reviews.layer(ReviewsHandlers))),
-  AdsApi.layerClientInProcess.pipe(Layer.provide(Ads.layer(AdsHandlers))),
-  AnalyticsApi.layerClientInProcess.pipe(Layer.provide(Analytics.layer(AnalyticsHandlers))),
+export const PealModelLayer = Peal.layer(PealHandlers);
+
+export const PealDomainLayer = PealApi.layerClientInProcess.pipe(
+  Layer.provideMerge(PealModelLayer),
 );
 
-/** In-memory runtime hosting all 7 domain models for local development and single-process apps. */
+/** In-memory runtime hosting the unified `Peal` domain model for local dev and single-process apps. */
 export const PealRuntimeMemory = PealDomainLayer.pipe(Layer.provide(Domain.InMemory));
 
 /**
@@ -169,7 +145,7 @@ export const makePealRuntimeInMemory = (options?: DomainInMemory.Options) => {
   };
 };
 
-/** Production Effect Cluster runtime hosting all 7 domain models via `@alchemy.run/domain/EffectCluster`. */
+/** Production Effect Cluster runtime hosting the unified `Peal` domain model. */
 export const PealRuntimeCluster = PealDomainLayer.pipe(
   Layer.provide(DomainCluster.layerEntities()),
 );

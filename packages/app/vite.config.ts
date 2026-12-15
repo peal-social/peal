@@ -1,0 +1,25 @@
+import { DevToolsVite } from "@effect/ui-devtools/node";
+import tailwindcss from "@tailwindcss/vite";
+import { defineConfig } from "vite";
+
+export default defineConfig({
+  build: {
+    outDir: "dist",
+    sourcemap: true,
+    target: "es2022",
+  },
+  plugins: [
+    tailwindcss(),
+    DevToolsVite.plugin({
+      dispatch: true,
+      fields: ["commandId"],
+      overlay: { position: "BottomRight" },
+      port: 4774,
+    }),
+  ],
+  server: {
+    host: "127.0.0.1",
+    port: 5173,
+    strictPort: true,
+  },
+});

@@ -12,12 +12,10 @@ export const generated = [
   ".agents/traits/**",
   "oxlint/**",
   "LICENSE",
+  "fern/openapi/openapi.json",
   "packages/shared/LICENSE",
-  "packages/sdk/LICENSE",
   "packages/skills/LICENSE",
   "packages/skills/skills/peal/LICENSE",
-  "packages/sdk/src/generated/**",
-  "packages/sdk/types/**",
   "packages/server/src/Migrations.generated.ts",
   "packages/server/src/auth/AuthSchema.ts",
 ];

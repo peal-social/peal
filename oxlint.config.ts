@@ -20,7 +20,6 @@ import { effectPackages, generated } from "./oxfmt.config.ts";
 const nonEffectPackages = [
   "*.config.ts",
   "scripts/**",
-  "packages/sdk/**",
   "packages/skills/**",
   "packages/emails/**",
   "packages/site/**",

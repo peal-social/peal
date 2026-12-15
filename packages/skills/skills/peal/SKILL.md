@@ -1,44 +1,52 @@
 ---
 name: peal
-description: Schedule social posts across 8 networks and propose human-approved Meta & Google Ads changes via Peal's 24-tool Remote MCP server, REST API, or CLI.
+description: Schedule social posts across 8 networks, manage client review batches, and inspect or propose Meta & Google Ads Change Sheets via Peal's Domain-derived Remote MCP server and CLI.
 ---
 
 # Peal Agent Skill
 
-Use this skill whenever the user asks you to plan, validate, draft, schedule, review, or analyze social media posts across **LinkedIn, X, Instagram, Facebook Pages, TikTok, YouTube, Threads, and Bluesky**, or to audit and propose **Meta Ads / Google Ads** changes.
+Peal is an open-source social media scheduling (LinkedIn, X, Instagram, Facebook, TikTok, YouTube, Threads, Bluesky) and Meta/Google Ads control plane. Its HTTP API, CLI, and Remote MCP server are all derived directly from `@peal/domain` via `@alchemy.run/domain/{Http,Cli,Ai}`.
 
-## Hard Safety Rules
+## Remote MCP Endpoint (Streamable HTTP)
 
-1. **Drafts first (`workspace:write`), publish only when explicitly authorized (`workspace:publish`):**
-   - Prefer `validate_post` -> `create_post` -> `submit_for_review` or `create_review_batch_link` so humans can review before publishing.
-   - Only call `schedule_post` when the user explicitly asks to schedule and the token holds `workspace:publish`.
-2. **Never approve or directly spend ad money (`ads:propose` only):**
-   - Always call `list_ad_accounts` and `get_ad_performance` first to inspect `readOnly` status, hard USD spend ceilings, `attributionWindow`, and `conversionAction`.
-   - Use `propose_ad_change` or `propose_post_boost` to write a Change Sheet proposal (`currentValue -> proposedValue`, rationale, estimated daily delta). Human workspace owners approve and execute changes in the Peal UI with live verification and 1-click rollback.
-3. **Never sum organic and paid metrics:** Keep `get_post_metrics` (organic Peal + native posts) strictly separate from `get_ad_performance` (paid campaigns).
-4. **Respect platform rules:**
-   - **X:** Posts or replies containing links carry a `$0.20` X API cost surcharge—always run `validate_post` first and surface link warnings.
-   - **Instagram:** Supports Feed, Carousels, Reels, and Stories (photo + video) with zero cloud re-compression.
-   - **TikTok:** Offer `draftInbox` mode when the user wants to attach trending audio natively; check `get_delivery_status` after 5 minutes to confirm public visibility.
-   - **LinkedIn:** Put external URLs in `firstComment` when the user wants clean reach.
+Connect your MCP client (Claude Desktop, Cursor, or custom agent) to:
 
-## Curated 24-Tool Remote MCP Catalog (`https://app.peal.social/api/mcp`)
+```json
+{
+  "mcpServers": {
+    "peal": {
+      "type": "http",
+      "url": "https://app.peal.social/api/mcp"
+    }
+  }
+}
+```
 
-- **Discovery (`workspace:read`):** `list_workspaces`, `list_channels`, `get_platform_specs`
-- **Media (`workspace:write` / `workspace:read`):** `create_media_upload`, `list_media`
-- **Authoring (`workspace:write` / `workspace:read`):** `validate_post`, `create_post`, `update_post`, `get_post`, `list_posts`, `list_queue_slots`
-- **Publishing (`workspace:publish` / `workspace:read`):** `schedule_post`, `get_delivery_status`
-- **Approvals (`workspace:write` / `workspace:read`):** `submit_for_review`, `create_review_batch_link`, `get_review_status`
-- **Organic Analytics (`workspace:read`):** `get_post_metrics`, `list_top_posts`
-- **Meta & Google Ads (`ads:read` / `ads:propose`):** `list_ad_accounts`, `get_ad_performance`, `list_search_terms`, `propose_ad_change`, `propose_post_boost`, `get_ad_change_status`
+OAuth 2.1 Protected Resource Metadata is published at `/.well-known/oauth-protected-resource`. All 20 curated MCP tools are included on every plan (including Free `$0/mo` and AGPL self-hosted `$0`).
 
-## CLI Quick Reference (`@peal-social/cli`)
+### Exposed MCP Tools (`Peal_<Call>_<op>`)
 
-```bash
-peal platforms
-peal posts validate --platform linkedin --text "Shipping Peal V2."
-peal posts create --workspace ws_1 --text "Weekly update" --targets soc_li_1,soc_bsky_1
-peal reviews create --workspace ws_1 --title "Week of Dec 16" --posts post_1,post_2
-peal ads accounts --workspace ws_1
-peal ads propose --workspace ws_1 --account ad_1 --network meta --kind updateBudget --target camp_1 --field daily_budget --current 5000 --proposed 7500 --budget-cents 7500 --rationale "ROAS above 3.2x for 7 days"
+- **Workspace & Reads:** `Peal_WorkspaceMembers_get`, `Peal_WorkspaceChannels_get`, `Peal_WorkspaceEntitlements_get`, `Peal_WorkspacePosts_get`, `Peal_WorkspaceReviews_get`, `Peal_WorkspaceAnalytics_get`, `Peal_WorkspaceAds_get`
+- **Social Publishing & Media:** `Peal_ReserveMediaUpload_send`, `Peal_MarkMediaReady_send`, `Peal_CreatePost_send`, `Peal_UpdatePost_send`, `Peal_SubmitPostForReview_send`, `Peal_SchedulePost_send`, `Peal_CancelPost_send`, `Peal_ConfigureQueueSlots_send`, `Peal_CreateReviewBatch_send`, `Peal_CreateConnectLink_send`
+- **Paid Ads (Read + Propose ONLY):** `Peal_ProposeAdChange_send`, `Peal_RecordOrganicPostMetrics_send`, `Peal_RecordPaidCampaignSnapshot_send`
+
+## Hard Safety Rules for AI Agents
+
+1. **Ads are read-only + Change Sheet proposals only:** `Peal_ApproveAdChange_send`, `Peal_RejectAdChange_send`, `Peal_RollbackAdChange_send`, `Peal_ConfigureAdAccountWrites_send`, `Peal_EraseWorkspace_send`, and `Peal_CancelSubscription_send` are structurally omitted from the MCP server. Always propose ad mutations with a clear `rationale`, `currentValue`, `proposedValue`, and spend delta for a human owner to approve in the Peal UI.
+2. **Never blend organic and paid metrics:** Organic metrics (`Peal` / `Native`) and paid campaign rows (`attributionWindow`, `conversionAction`) are kept strictly separate.
+3. **X API `$0.20` link guardrail:** Before putting an outbound URL in an X post body, warn the user about the `$0.20` X API link surcharge or place the link in a thread self-reply.
+4. **TikTok delivery:** Prefer Draft / Inbox mode when human sound/caption polish is desired; Direct Posts are verified publicly live 5 minutes after publishing.
+
+## CLI (`@peal-social/cli`)
+
+Every command and read view is generated directly from `PealApi` via `@alchemy.run/domain/Cli`:
+
+```sh
+export PEAL_API_URL="https://app.peal.social"
+export PEAL_API_KEY="peal_live_..."
+
+peal workspace-channels get --key ws_123
+peal create-post --json '{"workspaceId":"ws_123","postId":"post_1","idempotencyKey":"k1","parts":[{"text":"Hello","mediaIds":[]}],"targets":[{"targetId":"t1","socialAccountId":"soc_1","platform":"linkedin"}]}'
+peal workspace-posts get --key ws_123
+peal workspace-ads get --key ws_123
 ```
