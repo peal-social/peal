@@ -12,12 +12,16 @@
   },
   "type": "module",
   "sideEffects": false,
+  "bin": {
+    "peal": "./src/bin.ts"
+  },
   "exports": {
     ".": "./src/index.ts"
   },
   "scripts": {
     "typecheck": "tsrs --noEmit --fast -p tsconfig.json",
-    "build": "tsrs --noEmit --fast -p tsconfig.json"
+    "build": "tsrs --noEmit --fast -p tsconfig.json",
+    "test": "bun test --preload ../../scripts/test-preload.ts"
   },
   "dependencies": {
     "@peal-social/sdk": "workspace:*",
