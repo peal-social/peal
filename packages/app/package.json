@@ -12,6 +12,12 @@
   },
   "type": "module",
   "sideEffects": false,
+  "exports": {
+    ".": "./src/App.ts",
+    "./persistence": "./src/persistence/AppPersistence.ts",
+    "./routes": "./src/routes.ts",
+    "./workspace-data": "./src/state/WorkspaceData.ts"
+  },
   "scripts": {
     "dev": "vite --port 5173",
     "typecheck": "tsrs --noEmit --fast -p tsconfig.json",

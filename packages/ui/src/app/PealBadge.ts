@@ -14,6 +14,7 @@ const toneClasses: Readonly<Record<PealBadgeTone, string>> = {
 
 export interface PealBadgeOptions {
   readonly className?: string;
+  readonly key?: string;
   readonly label: string;
   readonly tone?: PealBadgeTone;
 }
@@ -21,14 +22,13 @@ export interface PealBadgeOptions {
 /** Compact semantic pill badge for platform tags, status, and safety states. */
 export const PealBadge = <M>(h: Html.H<M>, options: PealBadgeOptions) => {
   const tone = options.tone ?? "neutral";
+  const span = h.span.class(
+    cx(
+      "inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium whitespace-nowrap",
+      toneClasses[tone],
+      options.className,
+    ),
+  );
 
-  return h.span
-    .class(
-      cx(
-        "inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium whitespace-nowrap",
-        toneClasses[tone],
-        options.className,
-      ),
-    )
-    .children(options.label);
+  return (options.key !== undefined ? span.key(options.key) : span).children(options.label);
 };

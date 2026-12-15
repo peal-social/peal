@@ -18,6 +18,9 @@ import {
   WorkspaceSnapshotQuery,
 } from "../src/state/WorkspaceData.ts";
 
+const firstOf = (locator: Locator.Locator): Locator.Locator =>
+  Locator.make(`first(${locator.description})`, (root) => Locator.all(root, locator).slice(0, 1));
+
 const makeTestAppLayer = (initialPath: string) =>
   Layer.mergeAll(
     Router.memory({ routes: AppRoute, url: initialPath }),
@@ -114,4 +117,105 @@ describe("Peal V2 Core App (Phase 6)", () => {
     assert.isDefined(pealDomainUi.CreatePost);
     assert.isDefined(pealDomainUi.ProposeAdChange);
   });
+});
+
+describe("Peal V2 Ads, Agency Reviews, Analytics & Settings (Phase 7)", () => {
+  it.effect(
+    "approves a Meta Change Sheet proposal to Live verified and supports 1-click Rollback",
+    () =>
+      Effect.gen(function* () {
+        const adsScene = yield* HtmlScene.make(App, {
+          route: AppRoute.Ads(),
+        }).pipe(Effect.provide(makeTestAppLayer("/ads")));
+
+        adsScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
+
+        adsScene.expect(Locator.text("Attribution: 1d_view_7d_click")).toExist();
+        adsScene.click(HtmlLocator.role("tab", { name: /Change Sheet Queue/u }));
+        adsScene.expect(Locator.text("Account is read-only")).toExist();
+
+        const approveButtons = HtmlLocator.role("button", { name: "Approve & verify live" });
+        adsScene.click(firstOf(approveButtons));
+        adsScene.expect(Locator.text("Live verified")).toExist();
+
+        adsScene.click(HtmlLocator.role("button", { name: "1-click Rollback" }));
+        adsScene.expect(Locator.text("Rolled back")).toExist();
+      }),
+  );
+
+  it.effect(
+    "renders standalone zero-login /review/:token without AppShell and records client sign-off",
+    () =>
+      Effect.gen(function* () {
+        const rendered = yield* HtmlServer.renderToHtml(App, {
+          route: AppRoute.Review({ params: { token: "wk_dec15_northstar" } }),
+        }).pipe(Effect.provide(makeTestAppLayer("/review/wk_dec15_northstar")));
+
+        assert.include(rendered.html, "Weekly Review");
+        assert.notInclude(rendered.html, "Connect Claude / Cursor MCP");
+
+        const reviewScene = yield* HtmlScene.make(App, {
+          route: AppRoute.Review({ params: { token: "wk_dec15_northstar" } }),
+        }).pipe(Effect.provide(makeTestAppLayer("/review/wk_dec15_northstar")));
+
+        reviewScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
+        reviewScene
+          .expect(firstOf(HtmlLocator.role("button", { name: "Approve post" })))
+          .toHaveAttribute("aria-disabled", "true");
+
+        reviewScene.type(
+          HtmlLocator.role("textbox", { name: "Your name for the approval log" }),
+          "Dana Sterling",
+        );
+        reviewScene.click(firstOf(HtmlLocator.role("button", { name: "Approve post" })));
+        reviewScene.expect(Locator.text("Recorded by Dana Sterling: Approved")).toExist();
+      }),
+  );
+
+  it.effect("renders Day-1 organic analytics with Peal + Native badges and CSV export", () =>
+    Effect.gen(function* () {
+      const analyticsScene = yield* HtmlScene.make(App, {
+        route: AppRoute.Analytics(),
+      }).pipe(Effect.provide(makeTestAppLayer("/analytics")));
+
+      analyticsScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
+      analyticsScene.expect(Locator.text("Peal")).toExist();
+      analyticsScene.expect(Locator.text("Native")).toExist();
+
+      analyticsScene.click(HtmlLocator.role("button", { name: "Export organic CSV" }));
+      analyticsScene
+        .expect(
+          Locator.text(
+            "post_id,title,platform,origin,published_date,impressions,likes,comments,shares,clicks",
+          ),
+        )
+        .toExist();
+    }),
+  );
+
+  it.effect(
+    "supports 1-click self-serve cancellation, card removal, and workspace erasure in Settings",
+    () =>
+      Effect.gen(function* () {
+        const settingsScene = yield* HtmlScene.make(App, {
+          route: AppRoute.Settings(),
+        }).pipe(Effect.provide(makeTestAppLayer("/settings")));
+
+        settingsScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
+
+        // Workspace erasure
+        settingsScene.click(
+          HtmlLocator.role("button", { name: "Erase workspace & delete account" }),
+        );
+        settingsScene.expect(Locator.text("Workspace erasure initiated")).toExist();
+
+        // Billing 1-click cancel & card removal
+        settingsScene.click(HtmlLocator.role("tab", { name: "Billing" }));
+        settingsScene.click(HtmlLocator.role("button", { name: "Remove card" }));
+        settingsScene.expect(Locator.text("No payment method stored on file")).toExist();
+
+        settingsScene.click(HtmlLocator.role("button", { name: "1-click Cancel subscription" }));
+        settingsScene.expect(Locator.text("Cancelled (period end)")).toExist();
+      }),
+  );
 });

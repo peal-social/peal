@@ -1,6 +1,6 @@
 import { SocialPlatform } from "@peal/shared/Platforms";
 import { xLinksIn } from "@peal/shared/PostText";
-import { planRateCard } from "@peal/shared/Pricing";
+import { PlanTier, planRateCard, XBillingMode } from "@peal/shared/Pricing";
 import type { PealNavId, PealNavItem } from "@peal/ui/app";
 import {
   AppShell,
@@ -14,6 +14,10 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { Command, Head, Router, UiSchema } from "effect/ui";
 import { Html, HtmlHead } from "effect/ui/html";
+import type { AdsTab } from "./features/ads/AdsView.ts";
+import { AdsView } from "./features/ads/AdsView.ts";
+import type { AnalyticsOriginFilter } from "./features/analytics/AnalyticsView.ts";
+import { AnalyticsView } from "./features/analytics/AnalyticsView.ts";
 import type { CalendarRange } from "./features/calendar/CalendarView.ts";
 import { CalendarView } from "./features/calendar/CalendarView.ts";
 import {
@@ -26,19 +30,32 @@ import { MediaView } from "./features/media/MediaView.ts";
 import { OnboardingBanner } from "./features/onboarding/OnboardingBanner.ts";
 import type { PostsFilter } from "./features/posts/PostsView.ts";
 import { PostsView } from "./features/posts/PostsView.ts";
+import { ClientConnectView } from "./features/review/ClientConnectView.ts";
+import { ExternalReviewView } from "./features/review/ExternalReviewView.ts";
+import type { SettingsTab } from "./features/settings/SettingsView.ts";
+import { SettingsView } from "./features/settings/SettingsView.ts";
+import { clearUserPersistence } from "./persistence/AppPersistence.ts";
 import { AppRoute } from "./routes.ts";
-import type { SamplePost, SampleWorkspace } from "./state/WorkspaceData.ts";
+import type { SampleChangeProposal, SamplePost, SampleWorkspace } from "./state/WorkspaceData.ts";
 import {
   makeInitialWorkspaceSnapshot,
   WorkspaceSnapshot,
   WorkspaceSnapshotQuery,
 } from "./state/WorkspaceData.ts";
-import { captureAppEvent, captureAppPageview } from "./telemetry/PostHogClient.ts";
+import {
+  captureAppEvent,
+  captureAppPageview,
+  resetPostHogOnSignOut,
+} from "./telemetry/PostHogClient.ts";
 
 const AppNavigation = Router.navigable(AppRoute);
 
 export const AppMessage = UiSchema.TaggedEnum({
+  ApprovedAdProposal: { proposalId: Schema.String },
   AttachedMediaToComposer: { assetId: Schema.String },
+  CancelledSubscription: {},
+  ChangedAdsTab: { tab: Schema.Literals(["overview", "queue", "accounts"]) },
+  ChangedAnalyticsOriginFilter: { filter: Schema.Literals(["all", "peal", "native"]) },
   ChangedCalendarRange: { range: Schema.Literals(["week", "month"]) },
   ChangedComposerDay: { day: Schema.Literals(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]) },
   ChangedComposerFirstComment: { value: Schema.String },
@@ -50,11 +67,23 @@ export const AppMessage = UiSchema.TaggedEnum({
   ChangedComposerTitle: { value: Schema.String },
   ChangedComposerXOverride: { value: Schema.String },
   ChangedMediaFilter: { filter: Schema.Literals(["all", "document", "image", "video"]) },
+  ChangedPlanTier: { tier: PlanTier },
   ChangedPostsFilter: {
     filter: Schema.Literals(["all", "draft", "inReview", "scheduled", "published", "failed"]),
   },
+  ChangedReviewComment: { comment: Schema.String, postId: Schema.String },
+  ChangedReviewerName: { name: Schema.String },
   ChangedRoute: { route: AppRoute },
+  ChangedSettingsTab: {
+    tab: Schema.Literals(["workspace", "channels", "team", "apiMcp", "webhooks", "billing"]),
+  },
+  ChangedWorkspaceName: { name: Schema.String },
+  ChangedXBillingMode: { mode: XBillingMode },
+  ConnectedClientPlatform: { platform: SocialPlatform },
+  CreatedBoostProposal: { postId: Schema.String },
+  DismissedBoostPrompt: {},
   DismissedSampleBanner: {},
+  ErasedWorkspace: {},
   MovedXLinkToSelfReply: {},
   NavigatedToSection: {
     section: Schema.Literals([
@@ -68,34 +97,53 @@ export const AppMessage = UiSchema.TaggedEnum({
     ]),
   },
   OpenedBoostForPost: { postId: Schema.String },
+  OpenedClientConnectPreview: {},
   OpenedNewPostForDay: { day: Schema.Literals(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]) },
   OpenedPostInComposer: { postId: Schema.String },
   OpenedReviewBatchPreview: {},
+  ReconnectedChannel: { channelId: Schema.String },
+  RecordedReviewDecision: {
+    decision: Schema.Literals(["approved", "changesRequested"]),
+    postId: Schema.String,
+  },
+  RejectedAdProposal: { proposalId: Schema.String },
+  RemovedPaymentMethod: {},
   RetriedFailedPost: { postId: Schema.String },
+  RolledBackAdProposal: { proposalId: Schema.String },
   SavedComposerPost: { status: Schema.Literals(["draft", "inReview", "scheduled"]) },
   SelectedWorkspace: { workspaceId: Schema.String },
+  ToggledAdAccountWrites: { accountId: Schema.String, enableWrites: Schema.Boolean },
+  ToggledAnalyticsCsvPreview: {},
   ToggledComposerMedia: { mediaId: Schema.String },
   ToggledComposerPlatform: { platform: SocialPlatform },
   ToggledComposerXLinkCap: { confirmed: Schema.Boolean },
   ToggledMcpSnippet: {},
   ToggledMobileMenu: {},
   ToggledSidebar: {},
+  ToggledXAnalyticsOptIn: { channelId: Schema.String, enabled: Schema.Boolean },
   UpdatedMediaAltText: { altText: Schema.String, assetId: Schema.String },
 });
 
 export type AppMessage = typeof AppMessage.Type;
 
 const AppModel = Schema.Struct({
+  adsTab: Schema.Literals(["overview", "queue", "accounts"]),
+  analyticsCsvOpen: Schema.Boolean,
+  analyticsOriginFilter: Schema.Literals(["all", "peal", "native"]),
   boostPostId: Schema.NullOr(Schema.String),
   calendarRange: Schema.Literals(["week", "month"]),
   composerDraft: ComposerDraft,
   composerSavedNotice: Schema.NullOr(Schema.String),
+  erasureCompleted: Schema.Boolean,
   mcpSnippetOpen: Schema.Boolean,
   mediaFilter: Schema.Literals(["all", "document", "image", "video"]),
   mobileMenuOpen: Schema.Boolean,
   nextPostSeq: Schema.Finite,
   postsFilter: Schema.Literals(["all", "draft", "inReview", "scheduled", "published", "failed"]),
+  reviewCommentDrafts: Schema.Record(Schema.String, Schema.String),
+  reviewerName: Schema.String,
   route: AppRoute,
+  settingsTab: Schema.Literals(["workspace", "channels", "team", "apiMcp", "webhooks", "billing"]),
   sidebarCollapsed: Schema.Boolean,
   snapshot: WorkspaceSnapshot,
 });
@@ -280,16 +328,23 @@ export const App = Html.component({
 }).make({
   head: () => [Head.titleTemplate((title) => `${title} · Peal`), HtmlHead.lang("en")],
   init: ($) => ({
+    adsTab: "overview" as AdsTab,
+    analyticsCsvOpen: false,
+    analyticsOriginFilter: "all" as AnalyticsOriginFilter,
     boostPostId: null,
     calendarRange: "week" as CalendarRange,
     composerDraft: makeDefaultComposerDraft(),
     composerSavedNotice: null,
+    erasureCompleted: false,
     mcpSnippetOpen: false,
     mediaFilter: "all" as MediaFilter,
     mobileMenuOpen: false,
     nextPostSeq: 100,
     postsFilter: "all" as PostsFilter,
+    reviewCommentDrafts: {},
+    reviewerName: "",
     route: $.props.route,
+    settingsTab: "workspace" as SettingsTab,
     sidebarCollapsed: false,
     snapshot: makeInitialWorkspaceSnapshot(),
   }),
@@ -297,6 +352,26 @@ export const App = Html.component({
     Router.subscription(AppRoute, model.route, (route) => AppMessage.ChangedRoute({ route })),
   ],
   update: {
+    ApprovedAdProposal: ($, { proposalId }) => {
+      captureAppEvent("ad_change_approved", { proposalId });
+
+      return $.evolve({
+        snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
+          ...workspace,
+          changeProposals: workspace.changeProposals.map((proposal) =>
+            proposal.id === proposalId
+              ? {
+                  ...proposal,
+                  status: "verified" as const,
+                  verificationNote:
+                    "Live read-back confirmed via platform Ads API — rollback snapshot captured.",
+                }
+              : proposal,
+          ),
+        })),
+      });
+    },
+
     AttachedMediaToComposer: ($, { assetId }) => {
       const exists = $.model.composerDraft.mediaIds.includes(assetId);
       const nextMediaIds = exists
@@ -308,6 +383,21 @@ export const App = Html.component({
         composerSavedNotice: null,
       }).run(AppNavigation.Compose.push().pipe(Command.asNoop));
     },
+
+    CancelledSubscription: ($) => {
+      captureAppEvent("subscription_cancelled");
+
+      return $.evolve({
+        snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
+          ...workspace,
+          billingCancelled: true,
+        })),
+      });
+    },
+
+    ChangedAdsTab: ($, { tab }) => $.evolve({ adsTab: tab }),
+
+    ChangedAnalyticsOriginFilter: ($, { filter }) => $.evolve({ analyticsOriginFilter: filter }),
 
     ChangedCalendarRange: ($, { range }) => $.evolve({ calendarRange: range }),
 
@@ -367,13 +457,126 @@ export const App = Html.component({
 
     ChangedMediaFilter: ($, { filter }) => $.evolve({ mediaFilter: filter }),
 
+    ChangedPlanTier: ($, { tier }) =>
+      $.evolve({
+        snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
+          ...workspace,
+          billingCancelled: false,
+          planTier: tier,
+        })),
+      }),
+
     ChangedPostsFilter: ($, { filter }) => $.evolve({ postsFilter: filter }),
+
+    ChangedReviewComment: ($, { comment, postId }) =>
+      $.evolve({
+        reviewCommentDrafts: { ...$.model.reviewCommentDrafts, [postId]: comment },
+      }),
+
+    ChangedReviewerName: ($, { name }) => $.evolve({ reviewerName: name }),
 
     ChangedRoute: ($, { route }) => {
       captureAppPageview(AppRoute.printPath(route));
 
       return $.evolve({ mobileMenuOpen: false, route });
     },
+
+    ChangedSettingsTab: ($, { tab }) => $.evolve({ settingsTab: tab }),
+
+    ChangedWorkspaceName: ($, { name }) =>
+      $.evolve({
+        snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
+          ...workspace,
+          name,
+        })),
+      }),
+
+    ChangedXBillingMode: ($, { mode }) =>
+      $.evolve({
+        snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
+          ...workspace,
+          xBillingMode: mode,
+        })),
+      }),
+
+    ConnectedClientPlatform: ($, { platform }) => {
+      captureAppEvent("channel_connected", { platform });
+
+      return $.evolve({
+        snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => {
+          const existing = workspace.channels.find((channel) => channel.platform === platform);
+
+          if (existing !== undefined) {
+            return {
+              ...workspace,
+              channels: workspace.channels.map((channel) =>
+                channel.platform === platform
+                  ? { ...channel, expiresInDays: null, health: "connected" as const }
+                  : channel,
+              ),
+            };
+          }
+
+          return {
+            ...workspace,
+            channels: [
+              ...workspace.channels,
+              {
+                expiresInDays: null,
+                handle: `@${workspace.id}_${platform}`,
+                health: "connected" as const,
+                id: `ch_${platform}_client`,
+                name: `${workspace.name} (${platform})`,
+                platform,
+                xAnalyticsOptIn: false,
+              },
+            ],
+          };
+        }),
+      });
+    },
+
+    CreatedBoostProposal: ($, { postId }) => {
+      const workspace = activeWorkspaceOf($.model.snapshot);
+      const post = workspace.posts.find((item) => item.id === postId);
+
+      if (post === undefined) {
+        return $.evolve({ boostPostId: null });
+      }
+
+      const proposal: SampleChangeProposal = {
+        adAccountId: "ad_meta_northstar",
+        campaignId: null,
+        currentValue: "$0/day",
+        estimatedDailySpendDeltaCents: 5000,
+        field: "boostDailyBudgetUsd",
+        id: `prop_boost_${String($.model.nextPostSeq)}`,
+        kind: "boostOrganicPost",
+        linkedPostId: post.id,
+        network: "meta",
+        proposedByKind: "member",
+        proposedByLabel: "Maya Chen (Owner)",
+        proposedValue: "$50/day · 5 days",
+        rationale: `Boost organic post "${post.title}" for 5 days at $50/day ($250 cap) within Northstar Meta Ads spend ceilings.`,
+        status: "pendingApproval",
+        targetRef: `adset_boost_${post.id}`,
+        verificationNote: null,
+      };
+
+      captureAppEvent("ad_change_proposed", { kind: "boostPost" });
+
+      return $.evolve({
+        adsTab: "queue",
+        boostPostId: null,
+        nextPostSeq: $.model.nextPostSeq + 1,
+        snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
+          ...ws,
+          changeProposals: [proposal, ...ws.changeProposals],
+        })),
+      });
+    },
+
+    DismissedBoostPrompt: ($) => $.evolve({ boostPostId: null }),
 
     DismissedSampleBanner: ($) =>
       $.evolve({
@@ -382,6 +585,14 @@ export const App = Html.component({
           sampleDataActive: false,
         })),
       }),
+
+    ErasedWorkspace: ($) => {
+      clearUserPersistence("user_maya");
+      captureAppEvent("account_deleted");
+      resetPostHogOnSignOut();
+
+      return $.evolve({ erasureCompleted: true });
+    },
 
     MovedXLinkToSelfReply: ($) => {
       const moved = stripXLinksToReply($.model.composerDraft);
@@ -400,7 +611,16 @@ export const App = Html.component({
       $.evolve({ mobileMenuOpen: false }).run(routeCommandForSection(section)),
 
     OpenedBoostForPost: ($, { postId }) =>
-      $.evolve({ boostPostId: postId }).run(AppNavigation.Ads.push().pipe(Command.asNoop)),
+      $.evolve({ adsTab: "overview", boostPostId: postId }).run(
+        AppNavigation.Ads.push().pipe(Command.asNoop),
+      ),
+
+    OpenedClientConnectPreview: ($) =>
+      $.run(
+        AppNavigation.Connect.push({ params: { token: "tok_northstar_q4_client" } }).pipe(
+          Command.asNoop,
+        ),
+      ),
 
     OpenedNewPostForDay: ($, { day }) =>
       $.evolve({
@@ -431,6 +651,65 @@ export const App = Html.component({
         AppNavigation.Review.push({ params: { token: "wk_dec15_northstar" } }).pipe(Command.asNoop),
       ),
 
+    ReconnectedChannel: ($, { channelId }) => {
+      captureAppEvent("channel_connected", { channelId });
+
+      return $.evolve({
+        snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
+          ...workspace,
+          channels: workspace.channels.map((channel) =>
+            channel.id === channelId
+              ? { ...channel, expiresInDays: null, health: "connected" as const }
+              : channel,
+          ),
+        })),
+      });
+    },
+
+    RecordedReviewDecision: ($, { decision, postId }) => {
+      const reviewer = $.model.reviewerName.trim();
+      const comment = $.model.reviewCommentDrafts[postId] ?? "";
+
+      if (decision === "approved") {
+        captureAppEvent("review_batch_approved", { postId });
+      }
+
+      return $.evolve({
+        snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
+          ...workspace,
+          posts:
+            decision === "approved"
+              ? workspace.posts.map((post) =>
+                  post.id === postId && post.status === "inReview"
+                    ? { ...post, status: "scheduled" as const }
+                    : post,
+                )
+              : workspace.posts,
+          reviewDecisions: workspace.reviewDecisions.map((item) =>
+            item.postId === postId ? { ...item, comment, decision, reviewerName: reviewer } : item,
+          ),
+        })),
+      });
+    },
+
+    RejectedAdProposal: ($, { proposalId }) =>
+      $.evolve({
+        snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
+          ...workspace,
+          changeProposals: workspace.changeProposals.map((proposal) =>
+            proposal.id === proposalId ? { ...proposal, status: "rejected" as const } : proposal,
+          ),
+        })),
+      }),
+
+    RemovedPaymentMethod: ($) =>
+      $.evolve({
+        snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
+          ...workspace,
+          cardOnFile: null,
+        })),
+      }),
+
     RetriedFailedPost: ($, { postId }) =>
       $.evolve({
         snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
@@ -447,6 +726,26 @@ export const App = Html.component({
           ),
         })),
       }),
+
+    RolledBackAdProposal: ($, { proposalId }) => {
+      captureAppEvent("ad_change_rolled_back", { proposalId });
+
+      return $.evolve({
+        snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
+          ...workspace,
+          changeProposals: workspace.changeProposals.map((proposal) =>
+            proposal.id === proposalId
+              ? {
+                  ...proposal,
+                  status: "rolledBack" as const,
+                  verificationNote:
+                    "Reverted live campaign state to pre-change snapshot via 1-click rollback.",
+                }
+              : proposal,
+          ),
+        })),
+      });
+    },
 
     SavedComposerPost: ($, { status }) => {
       const draft = $.model.composerDraft;
@@ -503,6 +802,25 @@ export const App = Html.component({
       });
     },
 
+    ToggledAdAccountWrites: ($, { accountId, enableWrites }) =>
+      $.evolve({
+        snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
+          ...workspace,
+          adAccounts: workspace.adAccounts.map((account) =>
+            account.id === accountId
+              ? {
+                  ...account,
+                  status: enableWrites
+                    ? ("writesApproved" as const)
+                    : ("connectedReadOnly" as const),
+                }
+              : account,
+          ),
+        })),
+      }),
+
+    ToggledAnalyticsCsvPreview: ($) => $.evolve({ analyticsCsvOpen: !$.model.analyticsCsvOpen }),
+
     ToggledComposerMedia: ($, { mediaId }) => {
       const current = $.model.composerDraft.mediaIds;
       const nextMediaIds = current.includes(mediaId)
@@ -544,6 +862,16 @@ export const App = Html.component({
 
     ToggledSidebar: ($) => $.evolve({ sidebarCollapsed: !$.model.sidebarCollapsed }),
 
+    ToggledXAnalyticsOptIn: ($, { channelId, enabled }) =>
+      $.evolve({
+        snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
+          ...workspace,
+          channels: workspace.channels.map((channel) =>
+            channel.id === channelId ? { ...channel, xAnalyticsOptIn: enabled } : channel,
+          ),
+        })),
+      }),
+
     UpdatedMediaAltText: ($, { altText, assetId }) =>
       $.evolve({
         snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
@@ -556,6 +884,33 @@ export const App = Html.component({
   },
   view: (h, model) => {
     const workspace = activeWorkspaceOf(model.snapshot);
+
+    if (model.route._tag === "Review") {
+      return ExternalReviewView(h, {
+        commentDrafts: model.reviewCommentDrafts,
+        decisions: workspace.reviewDecisions,
+        onBackToWorkspace: AppMessage.NavigatedToSection({ section: "posts" }),
+        onChangeComment: (postId, comment) => AppMessage.ChangedReviewComment({ comment, postId }),
+        onChangeReviewerName: (name) => AppMessage.ChangedReviewerName({ name }),
+        onRecordDecision: (postId, decision) =>
+          AppMessage.RecordedReviewDecision({ decision, postId }),
+        posts: workspace.posts,
+        reviewerName: model.reviewerName,
+        token: model.route.params.token,
+        workspaceName: workspace.name,
+      });
+    }
+
+    if (model.route._tag === "Connect") {
+      return ClientConnectView(h, {
+        connectedPlatforms: workspace.channels.map((channel) => channel.platform),
+        onBackToWorkspace: AppMessage.NavigatedToSection({ section: "settings" }),
+        onConnectPlatform: (platform) => AppMessage.ConnectedClientPlatform({ platform }),
+        token: model.route.params.token,
+        workspaceName: workspace.name,
+      });
+    }
+
     const activeNav = navIdOfRoute(model.route);
     const meta = pageMetadata(model.route);
     const pendingChanges = workspace.changeProposals.filter(
@@ -630,35 +985,32 @@ export const App = Html.component({
             }),
           AppRoute.match(model.route, {
             Ads: () =>
-              PealCard(h, {
-                action: [
-                  PealBadge(h, {
-                    label: `${String(pendingChanges)} pending Change Sheet(s)`,
-                    tone: "lavender",
-                  }),
-                ],
-                children: [
-                  h.p
-                    .class("text-sm text-neutral-700")
-                    .children(
-                      `Connected ${String(workspace.adAccounts.length)} ad account(s) across Meta Ads and Google Ads. Paid campaigns are strictly separated from organic metrics with explicit attribution windows.`,
-                    ),
-                ],
-                description: "Meta & Google Ads control plane",
-                title: "Ads Overview & Change Sheet Queue",
+              AdsView(h, {
+                accounts: workspace.adAccounts,
+                activeTab: model.adsTab,
+                boostPost:
+                  model.boostPostId === null
+                    ? null
+                    : (workspace.posts.find((post) => post.id === model.boostPostId) ?? null),
+                campaigns: workspace.adCampaigns,
+                onApproveProposal: (proposalId) => AppMessage.ApprovedAdProposal({ proposalId }),
+                onCreateBoostProposal: (postId) => AppMessage.CreatedBoostProposal({ postId }),
+                onDismissBoostPrompt: AppMessage.DismissedBoostPrompt(),
+                onRejectProposal: (proposalId) => AppMessage.RejectedAdProposal({ proposalId }),
+                onRollbackProposal: (proposalId) => AppMessage.RolledBackAdProposal({ proposalId }),
+                onSelectTab: (tab) => AppMessage.ChangedAdsTab({ tab }),
+                onToggleAccountWrites: (accountId, enableWrites) =>
+                  AppMessage.ToggledAdAccountWrites({ accountId, enableWrites }),
+                proposals: workspace.changeProposals,
               }),
             Analytics: () =>
-              PealCard(h, {
-                action: [PealBadge(h, { label: "Organic only", tone: "blue" })],
-                children: [
-                  h.p
-                    .class("text-sm text-neutral-700")
-                    .children(
-                      `${String(workspace.organicMetrics.length)} organic posts tracked across Peal-published and natively posted items.`,
-                    ),
-                ],
-                description: "Day-1 organic performance separated from paid spend",
-                title: "Organic Analytics",
+              AnalyticsView(h, {
+                csvPreviewOpen: model.analyticsCsvOpen,
+                metrics: workspace.organicMetrics,
+                onSelectOriginFilter: (filter) =>
+                  AppMessage.ChangedAnalyticsOriginFilter({ filter }),
+                onToggleCsvPreview: AppMessage.ToggledAnalyticsCsvPreview(),
+                originFilter: model.analyticsOriginFilter,
               }),
             Calendar: () =>
               CalendarView(h, {
@@ -695,17 +1047,7 @@ export const App = Html.component({
                   AppMessage.ToggledComposerXLinkCap({ confirmed }),
                 savedNotice: model.composerSavedNotice,
               }),
-            Connect: ({ params }) =>
-              PealCard(h, {
-                children: [
-                  h.p
-                    .class("text-sm text-neutral-700")
-                    .children(
-                      `Client OAuth invite token ${params.token} ready for zero-password channel handoff.`,
-                    ),
-                ],
-                title: "Client Channel Connect",
-              }),
+            Connect: () => null,
             Index: () =>
               CalendarView(h, {
                 onCreateForDay: (day) => AppMessage.OpenedNewPostForDay({ day }),
@@ -754,27 +1096,23 @@ export const App = Html.component({
                 posts: workspace.posts,
                 reviewShareLink: workspace.reviewShareLink,
               }),
-            Review: ({ params }) =>
-              PealCard(h, {
-                children: [
-                  h.p
-                    .class("text-sm text-neutral-700")
-                    .children(
-                      `Weekly review batch ${params.token} ready for mobile client sign-off.`,
-                    ),
-                ],
-                title: "Weekly Client Review Batch",
-              }),
+            Review: () => null,
             Settings: () =>
-              PealCard(h, {
-                children: [
-                  h.p
-                    .class("text-sm text-neutral-700")
-                    .children(
-                      `Workspace ${workspace.name} · ${String(workspace.channels.length)} connected social channels · ${planBadgeLabel(workspace)}.`,
-                    ),
-                ],
-                title: "Workspace Settings",
+              SettingsView(h, {
+                activeTab: model.settingsTab,
+                erasureCompleted: model.erasureCompleted,
+                onCancelSubscription: AppMessage.CancelledSubscription(),
+                onChangePlanTier: (tier) => AppMessage.ChangedPlanTier({ tier }),
+                onChangeWorkspaceName: (name) => AppMessage.ChangedWorkspaceName({ name }),
+                onChangeXBillingMode: (mode) => AppMessage.ChangedXBillingMode({ mode }),
+                onEraseWorkspace: AppMessage.ErasedWorkspace(),
+                onOpenClientConnectLink: AppMessage.OpenedClientConnectPreview(),
+                onReconnectChannel: (channelId) => AppMessage.ReconnectedChannel({ channelId }),
+                onRemovePaymentMethod: AppMessage.RemovedPaymentMethod(),
+                onSelectTab: (tab) => AppMessage.ChangedSettingsTab({ tab }),
+                onToggleXAnalyticsOptIn: (channelId, enabled) =>
+                  AppMessage.ToggledXAnalyticsOptIn({ channelId, enabled }),
+                workspace,
               }),
           }),
         ),

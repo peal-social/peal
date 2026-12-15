@@ -79,10 +79,14 @@
     "packages/e2e": {
       "name": "@peal/e2e",
       "dependencies": {
+        "@peal/app": "workspace:*",
+        "@peal/domain": "workspace:*",
+        "@peal/server": "workspace:*",
         "@peal/shared": "workspace:*",
         "effect": "4.2.0",
       },
       "devDependencies": {
+        "@effect/vitest": "4.2.0",
         "@types/bun": "1.4.5",
         "typescript": "7.0.2",
       },
